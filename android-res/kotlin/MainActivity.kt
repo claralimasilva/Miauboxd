@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
@@ -18,12 +19,22 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
     private var permissionResult: MethodChannel.Result? = null
+    private var releaseChannel: MethodChannel? = null
+    private var pendingReleaseEntry: String? = null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingReleaseEntry = intent.getStringExtra("releaseEntryId")
+        releaseChannel?.invokeMethod("releaseOpened", pendingReleaseEntry)
+    }
     private val notificationChannel = "miauboxd_reminders_v1"
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
-        MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/app")
-            .setMethodCallHandler { call, result ->
+        pendingReleaseEntry = intent?.getStringExtra("releaseEntryId")
+        releaseChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/app")
+        releaseChannel?.setMethodCallHandler { call, result ->
                 try {
                     when (call.method) {
                         "verifyApk" -> {
@@ -42,6 +53,15 @@ class MainActivity : FlutterActivity() {
                             } else result.success(notificationsAllowed())
                         }
                         "testNotification" -> result.success(testNotification())
+                        "scheduleReleases" -> {
+                            ReleaseAlarms.replace(this, call.argument<String>("json") ?: "[]")
+                            result.success(true)
+                        }
+                        "consumeReleaseEntry" -> {
+                            result.success(pendingReleaseEntry)
+                            pendingReleaseEntry = null
+                            intent?.removeExtra("releaseEntryId")
+                        }
                         else -> result.notImplemented()
                     }
                 } catch (e: Exception) {
