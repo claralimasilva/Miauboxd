@@ -6,6 +6,7 @@ import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'share_card.dart';
 import 'episode_preview.dart';
 import 'catalog_screen.dart';
 import 'rating_stars.dart';
@@ -476,6 +477,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   subtitle: Text(
                     '${event.record.label} · ${MaterialLocalizations.of(context).formatShortDate(event.record.at.toLocal())}',
                   ),
+                  trailing: IconButton(
+                    tooltip: 'Compartilhar atividade',
+                    icon: const Icon(Icons.share_outlined),
+                    onPressed: () => openShareCard(
+                      context,
+                      event.item,
+                      record: event.record,
+                    ),
+                  ),
                   onTap: () => edit(event.item),
                 ),
               ),
@@ -530,12 +540,28 @@ class _LibraryScreenState extends State<LibraryScreen> {
       setState(() => items[index] = next);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            gameSession
-                ? 'Sessão de jogo registrada!'
-                : item.episodic
-                ? 'Episódio assistido!'
-                : 'Progresso salvo!',
+          content: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  gameSession
+                      ? 'Sessão de jogo registrada!'
+                      : item.episodic
+                      ? 'Episódio assistido!'
+                      : 'Progresso salvo!',
+                ),
+              ),
+              if (next.history.length > previous.history.length)
+                IconButton(
+                  tooltip: 'Compartilhar atividade',
+                  color: Theme.of(context).colorScheme.onInverseSurface,
+                  icon: const Icon(Icons.share_outlined),
+                  onPressed: () {
+                    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                    openShareCard(context, next, record: next.history.last);
+                  },
+                ),
+            ],
           ),
           action: SnackBarAction(
             label: 'Desfazer',
@@ -797,6 +823,12 @@ class _EntryDialogState extends State<EntryDialog> {
                 Text(widget.entry!.externalRating),
                 Text(widget.entry!.source),
                 SelectableText(widget.entry!.sourceUrl),
+                if (widget.entry!.status != MediaStatus.planned)
+                  OutlinedButton.icon(
+                    onPressed: () => openShareCard(context, widget.entry!),
+                    icon: const Icon(Icons.share_outlined),
+                    label: const Text('Compartilhar card'),
+                  ),
               ],
               if (imported) ...[
                 const SizedBox(height: 12),
