@@ -7,3 +7,5 @@
 - Registre a duração de filmes e sessões de jogos; episódios usam a duração do catálogo quando disponível.
 - Mantenha pressionada uma atividade no Diário para corrigir data, registrar duração ou excluir o registro sem apagar o progresso.
 - Favoritos, notas, resenhas e durações são preservados nos backups. Atividades sem data ou duração não recebem valores inventados.
+- Episódios de animes podem ser marcados mesmo enquanto os detalhes online carregam ou quando o catálogo está indisponível.
+- Início e Minha lista organizados por categoria na opção Todos; Meu diário separado em Finalizadas, Pausadas e Abandonadas, com categorias dentro de cada seção.
