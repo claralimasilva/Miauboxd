@@ -242,16 +242,18 @@ class RetrospectiveCard extends StatelessWidget {
   final LibraryStatistics stats;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
     padding: const EdgeInsets.all(20),
     decoration: BoxDecoration(
-      color: const Color(0xFFFFE8F1),
+      color: dark ? const Color(0xFF302630) : const Color(0xFFFFE8F1),
       borderRadius: BorderRadius.circular(24),
     ),
     child: DefaultTextStyle(
-      style: const TextStyle(
+      style: TextStyle(
         fontFamily: 'Nunito',
-        color: Color(0xFF482638),
+        color: dark ? const Color(0xFFFFE5F0) : const Color(0xFF482638),
         fontSize: 14,
       ),
       child: Column(
@@ -285,8 +287,8 @@ class RetrospectiveCard extends StatelessWidget {
                       value: stats.totalWorks == 0
                           ? 0
                           : stats.works[kind]! / stats.totalWorks,
-                      color: const Color(0xFFC0447B),
-                      backgroundColor: const Color(0xFFF4C6DA),
+                      color: dark ? const Color(0xFFF09AC2) : const Color(0xFFC0447B),
+                      backgroundColor: dark ? const Color(0xFF624557) : const Color(0xFFF4C6DA),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -315,9 +317,21 @@ class RetrospectiveCard extends StatelessWidget {
               style: const TextStyle(fontSize: 12),
             ),
           const SizedBox(height: 12),
-          Image.asset('assets/logo.png', height: 44, fit: BoxFit.contain),
+          Center(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: dark ? const Color(0xFFFFE8F1) : Colors.transparent,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                child: Image.asset('assets/logo.png', height: 44, fit: BoxFit.contain),
+              ),
+            ),
+          ),
         ],
       ),
     ),
   );
+  }
 }
