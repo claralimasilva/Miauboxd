@@ -666,34 +666,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
               'Histórico de atividades (${activity.length})',
               style: Theme.of(context).textTheme.titleLarge,
             ),
-            for (final event in activity)
-              Card(
-                child: ListTile(
-                  leading: Icon(
-                    event.item.kind == MediaKind.game
-                        ? Icons.sports_esports_outlined
-                        : Icons.check_circle_outline,
+            if (selectedKind == null)
+              for (final category in MediaKind.values)
+                if (activity.any((event) => event.item.kind == category)) ...[
+                  sectionHeading(
+                    kinds[category.index],
+                    activity.where((event) => event.item.kind == category).length,
                   ),
-                  title: Text(
-                    event.item.title,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  subtitle: Text(
-                    '${event.record.label} · ${MaterialLocalizations.of(context).formatShortDate(event.record.at.toLocal())}${event.record.minutes == null ? '' : ' · ${event.record.minutes} min'}',
-                  ),
-                  trailing: IconButton(
-                    tooltip: 'Compartilhar atividade',
-                    icon: const Icon(Icons.share_outlined),
-                    onPressed: () => openShareCard(
-                      context,
-                      event.item,
-                      record: event.record,
-                    ),
-                  ),
-                  onTap: () => edit(event.item),
-                  onLongPress: () => editActivity(event.item, event.record),
-                ),
-              ),
+                  for (final event in activity.where((event) => event.item.kind == category))
+                    activityCard(event.item, event.record),
+                ]
+            else
+              for (final event in activity)
+                activityCard(event.item, event.record),
             const SizedBox(height: 16),
           ],
           if (visible.isEmpty && (tab != 3 || activity.isEmpty))
@@ -711,6 +696,34 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ],
     );
   }
+
+  Widget activityCard(MediaEntry item, ActivityRecord record) => Card(
+                child: ListTile(
+                  leading: Icon(
+                    item.kind == MediaKind.game
+                        ? Icons.sports_esports_outlined
+                        : Icons.check_circle_outline,
+                  ),
+                  title: Text(
+                    item.title,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  subtitle: Text(
+                    '${record.label} · ${MaterialLocalizations.of(context).formatShortDate(record.at.toLocal())}${record.minutes == null ? '' : ' · ${record.minutes} min'}',
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Compartilhar atividade',
+                    icon: const Icon(Icons.share_outlined),
+                    onPressed: () => openShareCard(
+                      context,
+                      item,
+                      record: record,
+                    ),
+                  ),
+                  onTap: () => edit(item),
+                  onLongPress: () => editActivity(item, record),
+                ),
+              );
 
   Widget sectionHeading(String label, int count, {bool major = false}) =>
       Padding(
