@@ -191,10 +191,11 @@ Future<EpisodeInfo?> nextEpisode(
 }
 
 class EpisodePreview extends StatefulWidget {
-  const EpisodePreview({super.key, required this.entry, required this.prefs});
+  const EpisodePreview({super.key, required this.entry, required this.prefs, this.onRuntime});
 
   final MediaEntry entry;
   final SharedPreferences prefs;
+  final void Function(int number, int minutes)? onRuntime;
 
   @override
   State<EpisodePreview> createState() => _EpisodePreviewState();
@@ -210,7 +211,12 @@ class _EpisodePreviewState extends State<EpisodePreview> {
       final key = entry.kind == MediaKind.series
           ? await storage.read(key: 'tmdb') ?? ''
           : '';
-      return await nextEpisode(Catalog(client), entry, tmdb: key);
+      final result = await nextEpisode(Catalog(client), entry, tmdb: key);
+      final minutes = result?.minutes;
+      if (mounted && minutes != null && minutes > 0 && widget.entry.id == entry.id && widget.entry.nextUnwatched == entry.nextUnwatched) {
+        widget.onRuntime?.call(entry.nextUnwatched, minutes);
+      }
+      return result;
     } catch (_) {
       return null;
     }
