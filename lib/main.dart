@@ -404,95 +404,115 @@ class _EntryDialogState extends State<EntryDialog> {
     insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
     constraints: const BoxConstraints(maxWidth: 560),
     title: Text(widget.entry == null ? 'Nova obra' : 'Detalhes da obra'),
-    content: SingleChildScrollView(
-      child: Form(
-        key: form,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (widget.entry != null) ...[
-              MediaPoster(url: widget.entry!.poster, height: 120),
-              Text(widget.entry!.externalRating),
-              Text(widget.entry!.source),
-              SelectableText(widget.entry!.sourceUrl),
-            ],
-            TextFormField(
-              controller: title,
-              decoration: const InputDecoration(labelText: 'Título'),
-              validator: (value) => value == null || value.trim().isEmpty
-                  ? 'Informe um título'
-                  : null,
-            ),
-            TextField(
-              controller: synopsis,
-              maxLines: 3,
-              decoration: const InputDecoration(labelText: 'Sinopse'),
-            ),
-            DropdownButton<MediaStatus>(
-              isExpanded: true,
-              value: status,
-              items: MediaStatus.values.map((value) {
-                return DropdownMenuItem(
-                  value: value,
-                  child: Text(statuses[value.index]),
-                );
-              }).toList(),
-              onChanged: (value) => setState(() {
-                status = value!;
-                final count = int.tryParse(total.text) ?? 0;
-                if (status == MediaStatus.completed && count > 0) {
-                  progress.text = '$count';
-                }
-              }),
-            ),
-            if (widget.kind == MediaKind.series ||
-                widget.kind == MediaKind.anime) ...[
+    content: SizedBox(
+      width: 560,
+      child: SingleChildScrollView(
+        child: Form(
+          key: form,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.entry != null) ...[
+                MediaPoster(url: widget.entry!.poster, height: 120),
+                Text(widget.entry!.externalRating),
+                Text(widget.entry!.source),
+                SelectableText(widget.entry!.sourceUrl),
+              ],
               TextFormField(
-                controller: total,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Total de episódios (0 = desconhecido)',
-                ),
-                validator: (value) => (int.tryParse(value ?? '') ?? -1) < 0
-                    ? 'Total inválido'
+                controller: title,
+                decoration: const InputDecoration(labelText: 'Título'),
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Informe um título'
                     : null,
               ),
-              TextFormField(
-                controller: progress,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Episódios vistos',
+              const SizedBox(height: 12),
+              TextField(
+                controller: synopsis,
+                maxLines: 3,
+                decoration: const InputDecoration(labelText: 'Sinopse'),
+              ),
+              const SizedBox(height: 12),
+              DropdownButton<MediaStatus>(
+                isExpanded: true,
+                value: status,
+                items: MediaStatus.values.map((value) {
+                  return DropdownMenuItem(
+                    value: value,
+                    child: Text(statuses[value.index]),
+                  );
+                }).toList(),
+                onChanged: (value) => setState(() {
+                  status = value!;
+                  final count = int.tryParse(total.text) ?? 0;
+                  if (status == MediaStatus.completed && count > 0) {
+                    progress.text = '$count';
+                  }
+                }),
+              ),
+              if (widget.kind == MediaKind.series ||
+                  widget.kind == MediaKind.anime) ...[
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: total,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Total de episódios',
+                    helperText: '0 = desconhecido',
+                  ),
+                  validator: (value) => (int.tryParse(value ?? '') ?? -1) < 0
+                      ? 'Total inválido'
+                      : null,
                 ),
-                validator: (value) {
-                  final count = int.tryParse(value ?? '') ?? -1;
-                  final limit = int.tryParse(total.text) ?? 0;
-                  return count < 0 || (limit > 0 && count > limit)
-                      ? 'Progresso inválido'
-                      : null;
-                },
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: progress,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Episódios vistos',
+                  ),
+                  validator: (value) {
+                    final count = int.tryParse(value ?? '') ?? -1;
+                    final limit = int.tryParse(total.text) ?? 0;
+                    return count < 0 || (limit > 0 && count > limit)
+                        ? 'Progresso inválido'
+                        : null;
+                  },
+                ),
+              ],
+              const SizedBox(height: 12),
+              Text(
+                'Minha avaliação: ${rating == 0 ? 'Sem nota' : rating}',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Center(
+                child: RatingStars(
+                  rating: rating,
+                  onChanged: (value) => setState(() => rating = value),
+                ),
+              ),
+              SliderTheme(
+                data: SliderTheme.of(
+                  context,
+                ).copyWith(showValueIndicator: ShowValueIndicator.never),
+                child: Slider(
+                  value: rating,
+                  max: 5,
+                  divisions: 10,
+                  onChanged: (value) => setState(() => rating = value),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: review,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Resenha (opcional)',
+                ),
               ),
             ],
-            const SizedBox(height: 12),
-            Text('Minha avaliação: ${rating == 0 ? 'Sem nota' : rating}'),
-            RatingStars(
-              rating: rating,
-              onChanged: (value) => setState(() => rating = value),
-            ),
-            Slider(
-              value: rating,
-              max: 5,
-              divisions: 10,
-              onChanged: (value) => setState(() => rating = value),
-            ),
-            TextField(
-              controller: review,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Resenha (opcional)',
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     ),

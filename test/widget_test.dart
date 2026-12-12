@@ -3,9 +3,30 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:miauboxd/main.dart';
+import 'package:miauboxd/rating_stars.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('entry dialog uses available width and centers stars', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(MiauboxdApp(prefs: prefs));
+    await tester.tap(find.byTooltip('Nova obra'));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    expect(tester.getSize(dialog).width, greaterThanOrEqualTo(320));
+    final stars = find.byType(RatingStars);
+    await tester.ensureVisible(stars);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(stars).dx, closeTo(tester.getCenter(dialog).dx, 1));
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('opens library and changes tabs', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
