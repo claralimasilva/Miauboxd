@@ -41,6 +41,12 @@ class MiauboxdApp extends StatefulWidget {
       useMaterial3: true,
       fontFamily: 'Nunito',
       cardTheme: CardThemeData(
+        color: brightness == Brightness.light
+            ? Colors.white
+            : const Color(0xFF302630),
+        surfaceTintColor: Colors.transparent,
+        shadowColor: const Color(0xFF482638).withValues(alpha: .12),
+        elevation: 1,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
       dialogTheme: DialogThemeData(
