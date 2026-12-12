@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'library.dart';
+import 'catalog_screen.dart';
 import 'rating_stars.dart';
 
 Future<void> main() async {
@@ -154,15 +155,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
         children: [
           Text(heading, style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 12),
-          if (tab == 4)
+          if (tab == 4) ...[
+            const CatalogSettings(),
             const Card(
               child: ListTile(
                 leading: Icon(Icons.info_outline),
                 title: Text('Sobre o Miauboxd'),
                 subtitle: Text('Desenvolvido por: Clara Cavalcante'),
               ),
-            )
-          else ...[
+            ),
+          ] else ...[
             Wrap(
               spacing: 6,
               children: MediaKind.values.map((value) {
@@ -184,7 +186,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              const Text('Catálogo online será integrado nas próximas etapas.'),
+              FilledButton.icon(
+                icon: const Icon(Icons.public),
+                label: const Text('Pesquisar catálogo online'),
+                onPressed: () async {
+                  final result = await Navigator.of(context).push<MediaEntry>(
+                    MaterialPageRoute(
+                      builder: (_) => CatalogScreen(kind: kind, query: query),
+                    ),
+                  );
+                  if (result == null || !mounted) return;
+                  final existing = items.where((item) => item.id == result.id);
+                  await edit(existing.isEmpty ? result : existing.first);
+                },
+              ),
             ],
             Card(
               child: Padding(
@@ -215,7 +230,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 margin: const EdgeInsets.only(top: 10),
                 child: ListTile(
                   contentPadding: const EdgeInsets.all(12),
-                  leading: const Icon(Icons.movie_outlined, size: 36),
+                  leading: MediaPoster(url: item.poster),
                   title: Text(item.title),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -332,6 +347,12 @@ class _EntryDialogState extends State<EntryDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (widget.entry != null) ...[
+              MediaPoster(url: widget.entry!.poster, height: 120),
+              Text(widget.entry!.externalRating),
+              Text(widget.entry!.source),
+              SelectableText(widget.entry!.sourceUrl),
+            ],
             TextFormField(
               controller: title,
               decoration: const InputDecoration(labelText: 'Título'),
@@ -428,6 +449,10 @@ class _EntryDialogState extends State<EntryDialog> {
               progress: int.tryParse(progress.text) ?? 0,
               rating: rating,
               review: review.text,
+              poster: widget.entry?.poster ?? '',
+              externalRating: widget.entry?.externalRating ?? '',
+              source: widget.entry?.source ?? '',
+              sourceUrl: widget.entry?.sourceUrl ?? '',
             ),
           );
         },
