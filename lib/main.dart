@@ -303,7 +303,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
               subtitle: const AppVersion(),
             ),
           ),
-          Card(child: ListTile(title: const Text('Ícones por Flaticon'), subtitle: const Text('UIcons Regular Rounded'), onTap: () => launchUrl(Uri.https('www.flaticon.com', '/uicons'), mode: LaunchMode.externalApplication))),
+          Card(
+            child: ListTile(
+              title: const Text('Ícones por Flaticon'),
+              subtitle: const Text('UIcons Regular Rounded'),
+              onTap: () => launchUrl(
+                Uri.https('www.flaticon.com', '/uicons'),
+                mode: LaunchMode.externalApplication,
+              ),
+            ),
+          ),
         ] else ...[
           Wrap(
             spacing: 6,
@@ -483,7 +492,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
             icon: Icon(const UIconsRR().home),
             label: 'Início',
           ),
-          NavigationDestination(icon: Icon(const UIconsRR().search), label: 'Descobrir'),
+          NavigationDestination(
+            icon: Icon(const UIconsRR().search),
+            label: 'Descobrir',
+          ),
           NavigationDestination(
             icon: Icon(const UIconsRR().heart),
             label: 'Minha lista',
