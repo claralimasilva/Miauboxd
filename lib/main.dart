@@ -865,16 +865,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
     ),
   );
 
-  Widget sectionHeading(String label, int count, {bool major = false}) =>
-      Padding(
-        padding: const EdgeInsets.only(top: 18, bottom: 4),
-        child: Text(
-          '$label ($count)',
-          style: major
-              ? Theme.of(context).textTheme.titleLarge
-              : Theme.of(context).textTheme.titleMedium,
-        ),
-      );
+  Widget sectionHeading(String label, int count) => Padding(
+    padding: const EdgeInsets.only(top: 18, bottom: 4),
+    child: Text(
+      '$label ($count)',
+      style: Theme.of(context).textTheme.titleMedium,
+    ),
+  );
 
   List<Widget> categorySections(List<MediaEntry> entries) => [
     for (final category in MediaKind.values)
