@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'api_cache.dart';
 
 import 'catalog.dart';
 import 'library.dart';
@@ -171,7 +173,8 @@ class CatalogScreen extends StatefulWidget {
 
 class _CatalogScreenState extends State<CatalogScreen> {
   final client = http.Client();
-  late final catalog = Catalog(client);
+  late final Future<Catalog> catalogFuture = SharedPreferences.getInstance()
+      .then((prefs) => Catalog(ApiCacheClient(client, prefs)));
   late final query = TextEditingController(text: widget.query);
   List<MediaEntry> results = [];
   String message = '';
@@ -193,7 +196,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       if (requestedPage == 1) results = [];
     });
     try {
-      final found = await catalog.search(
+      final found = await (await catalogFuture).search(
         widget.kind,
         query.text,
         omdb: await storage.read(key: 'omdb') ?? '',
@@ -221,7 +224,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     if (busy) return;
     setState(() => busy = true);
     try {
-      final result = await catalog.details(
+      final result = await (await catalogFuture).details(
         entry,
         omdb: await storage.read(key: 'omdb') ?? '',
         rawg: await storage.read(key: 'rawg') ?? '',
@@ -303,7 +306,8 @@ class DiscoverPage extends StatefulWidget {
 
 class _DiscoverPageState extends State<DiscoverPage> {
   final client = http.Client();
-  late final catalog = Catalog(client);
+  late final Future<Catalog> catalogFuture = SharedPreferences.getInstance()
+      .then((prefs) => Catalog(ApiCacheClient(client, prefs)));
   final query = TextEditingController();
   final cache = <String, List<MediaEntry>>{};
   final errors = <String, String>{};
@@ -363,13 +367,13 @@ class _DiscoverPageState extends State<DiscoverPage> {
               search.isNotEmpty &&
                   tmdb.isEmpty &&
                   (kind == MediaKind.film || kind == MediaKind.series)
-              ? await catalog.search(
+              ? await (await catalogFuture).search(
                   kind,
                   search,
                   omdb: omdb,
                   page: currentPage,
                 )
-              : await catalog.popular(
+              : await (await catalogFuture).popular(
                   kind,
                   tmdb: tmdb,
                   rawg: rawg,
@@ -399,8 +403,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
   }
 
   void search() {
+    final value = query.text.trim();
+    if (value.isNotEmpty && value.length < 3) return;
     setState(() {
-      submitted = query.text.trim();
+      submitted = value;
       page = 1;
     });
     load(refresh: true);
@@ -411,7 +417,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
         entry.id.startsWith('imdb:') ||
         entry.id.startsWith('tvmaze:')) {
       try {
-        entry = await catalog.details(
+        entry = await (await catalogFuture).details(
           entry,
           omdb: await storage.read(key: 'omdb') ?? '',
           rawg: await storage.read(key: 'rawg') ?? '',
