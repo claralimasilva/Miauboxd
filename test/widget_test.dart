@@ -17,13 +17,26 @@ void main() {
     expect(find.text('Quero assistir'), findsOneWidget);
     await tester.drag(find.byType(PageView), const Offset(-700, 0));
     await tester.pumpAndSettle();
-    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 3);
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      3,
+    );
     await tester.drag(find.byType(PageView), const Offset(700, 0));
     await tester.pumpAndSettle();
-    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 2);
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      2,
+    );
   });
   testWidgets('shows installed version in settings', (tester) async {
-    PackageInfo.setMockInitialValues(appName: 'Miauboxd', packageName: 'com.clara.miauboxd', version: '1.2.3', buildNumber: '42', buildSignature: '', installerStore: '');
+    PackageInfo.setMockInitialValues(
+      appName: 'Miauboxd',
+      packageName: 'com.clara.miauboxd',
+      version: '1.2.3',
+      buildNumber: '42',
+      buildSignature: '',
+      installerStore: '',
+    );
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));

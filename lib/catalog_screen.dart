@@ -98,15 +98,38 @@ class CatalogSettings extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('OMDb: solicite uma chave, confirme o e-mail e copie a chave recebida. Volte aos Ajustes, toque em Chave OMDb, cole e salve.'),
-                    TextButton(onPressed: () => launchUrl(Uri.https('www.omdbapi.com', '/apikey.aspx'), mode: LaunchMode.externalApplication), child: const Text('Obter chave OMDb')),
-                    const Text('RAWG: crie uma conta, acesse a área da API, copie sua chave e salve em Chave RAWG nos Ajustes.'),
-                    TextButton(onPressed: () => launchUrl(Uri.https('rawg.io', '/apidocs'), mode: LaunchMode.externalApplication), child: const Text('Obter chave RAWG')),
-                    const Text('TVmaze, Jikan e AniList não precisam de chave.'),
+                    const Text(
+                      'OMDb: solicite uma chave, confirme o e-mail e copie a chave recebida. Volte aos Ajustes, toque em Chave OMDb, cole e salve.',
+                    ),
+                    TextButton(
+                      onPressed: () => launchUrl(
+                        Uri.https('www.omdbapi.com', '/apikey.aspx'),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                      child: const Text('Obter chave OMDb'),
+                    ),
+                    const Text(
+                      'RAWG: crie uma conta, acesse a área da API, copie sua chave e salve em Chave RAWG nos Ajustes.',
+                    ),
+                    TextButton(
+                      onPressed: () => launchUrl(
+                        Uri.https('rawg.io', '/apidocs'),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                      child: const Text('Obter chave RAWG'),
+                    ),
+                    const Text(
+                      'TVmaze, Jikan e AniList não precisam de chave.',
+                    ),
                   ],
                 ),
               ),
-              actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fechar'))],
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Fechar'),
+                ),
+              ],
             ),
           ),
         ),
