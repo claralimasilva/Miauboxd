@@ -671,14 +671,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 if (activity.any((event) => event.item.kind == category)) ...[
                   sectionHeading(
                     kinds[category.index],
-                    activity.where((event) => event.item.kind == category).length,
+                    activity
+                        .where((event) => event.item.kind == category)
+                        .length,
                   ),
-                  for (final event in activity.where((event) => event.item.kind == category))
+                  for (final event in activity.where(
+                    (event) => event.item.kind == category,
+                  ))
                     activityCard(event.item, event.record),
-                ]
-            else
-              for (final event in activity)
-                activityCard(event.item, event.record),
+                ] else
+                  for (final event in activity)
+                    activityCard(event.item, event.record),
             const SizedBox(height: 16),
           ],
           if (visible.isEmpty && (tab != 3 || activity.isEmpty))
@@ -698,32 +701,25 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Widget activityCard(MediaEntry item, ActivityRecord record) => Card(
-                child: ListTile(
-                  leading: Icon(
-                    item.kind == MediaKind.game
-                        ? Icons.sports_esports_outlined
-                        : Icons.check_circle_outline,
-                  ),
-                  title: Text(
-                    item.title,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  subtitle: Text(
-                    '${record.label} · ${MaterialLocalizations.of(context).formatShortDate(record.at.toLocal())}${record.minutes == null ? '' : ' · ${record.minutes} min'}',
-                  ),
-                  trailing: IconButton(
-                    tooltip: 'Compartilhar atividade',
-                    icon: const Icon(Icons.share_outlined),
-                    onPressed: () => openShareCard(
-                      context,
-                      item,
-                      record: record,
-                    ),
-                  ),
-                  onTap: () => edit(item),
-                  onLongPress: () => editActivity(item, record),
-                ),
-              );
+    child: ListTile(
+      leading: Icon(
+        item.kind == MediaKind.game
+            ? Icons.sports_esports_outlined
+            : Icons.check_circle_outline,
+      ),
+      title: Text(item.title, style: Theme.of(context).textTheme.titleMedium),
+      subtitle: Text(
+        '${record.label} · ${MaterialLocalizations.of(context).formatShortDate(record.at.toLocal())}${record.minutes == null ? '' : ' · ${record.minutes} min'}',
+      ),
+      trailing: IconButton(
+        tooltip: 'Compartilhar atividade',
+        icon: const Icon(Icons.share_outlined),
+        onPressed: () => openShareCard(context, item, record: record),
+      ),
+      onTap: () => edit(item),
+      onLongPress: () => editActivity(item, record),
+    ),
+  );
 
   Widget sectionHeading(String label, int count, {bool major = false}) =>
       Padding(

@@ -155,8 +155,9 @@ Future<List<EpisodeRow>> loadEpisodes(
           );
         }
         if ((data['pagination'] as JsonMap?)?['has_next_page'] != true ||
-            items.isEmpty)
+            items.isEmpty) {
           break;
+        }
       } catch (_) {
         break;
       }
