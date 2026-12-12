@@ -88,7 +88,7 @@ class CatalogSettings extends StatelessWidget {
         ListTile(
           leading: const Icon(Icons.help_outline_rounded),
           title: const Text('Como conseguir as chaves'),
-          subtitle: const Text('Instruções para OMDb e RAWG'),
+          subtitle: const Text('Instruções para OMDb, RAWG e TMDB'),
           onTap: () => showDialog<void>(
             context: context,
             builder: (context) => AlertDialog(
@@ -119,6 +119,16 @@ class CatalogSettings extends StatelessWidget {
                       child: const Text('Obter chave RAWG'),
                     ),
                     const Text(
+                      'TMDB: crie uma conta, solicite a chave API v3 e cole em Chave TMDB nos Ajustes.',
+                    ),
+                    TextButton(
+                      onPressed: () => launchUrl(
+                        Uri.https('www.themoviedb.org', '/settings/api'),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                      child: const Text('Obter chave TMDB'),
+                    ),
+                    const Text(
                       'TVmaze, Jikan e AniList não precisam de chave.',
                     ),
                   ],
@@ -138,18 +148,10 @@ class CatalogSettings extends StatelessWidget {
           subtitle: const Text('Filmes e séries populares'),
           onTap: () => configure(context, 'tmdb', 'TMDB — chave API v3'),
         ),
-        ListTile(
-          title: const Text('Obter chave TMDB'),
-          subtitle: const Text('Crie uma conta e solicite a chave API v3.'),
-          onTap: () => launchUrl(
-            Uri.https('www.themoviedb.org', '/settings/api'),
-            mode: LaunchMode.externalApplication,
-          ),
-        ),
         const ListTile(
           title: Text('Fontes do catálogo'),
           subtitle: Text(
-            'OMDb / IMDb, TVmaze, Jikan / MyAnimeList, AniList e RAWG',
+            'OMDb / IMDb, TMDB, TVmaze, Jikan / MyAnimeList, AniList e RAWG',
           ),
         ),
       ],
