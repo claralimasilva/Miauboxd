@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'library.dart';
+import 'rating_stars.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -229,12 +230,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           value: item.progress / item.total,
                         ),
                       if (item.rating > 0)
-                        Row(
-                          children: [
-                            Image.asset('assets/star.png', width: 18),
-                            Text(' ${item.rating}/5'),
-                          ],
-                        ),
+                        RatingStars(rating: item.rating, size: 18),
                     ],
                   ),
                   onTap: () => edit(item),
@@ -388,21 +384,9 @@ class _EntryDialogState extends State<EntryDialog> {
             ],
             const SizedBox(height: 12),
             Text('Minha avaliação: ${rating == 0 ? 'Sem nota' : rating}'),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(5, (index) {
-                final fraction = (rating - index).clamp(0.0, 1.0);
-                return Expanded(
-                  child: InkWell(
-                    onTap: () =>
-                        setState(() => rating = (index + 1).toDouble()),
-                    child: Opacity(
-                      opacity: fraction == 0 ? .25 : 1,
-                      child: Image.asset('assets/star.png', height: 28),
-                    ),
-                  ),
-                );
-              }),
+            RatingStars(
+              rating: rating,
+              onChanged: (value) => setState(() => rating = value),
             ),
             Slider(
               value: rating,
