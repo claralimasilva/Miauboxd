@@ -301,7 +301,10 @@ class DiscoverPage extends StatefulWidget {
   State<DiscoverPage> createState() => _DiscoverPageState();
 }
 
-class _DiscoverPageState extends State<DiscoverPage> {
+class _DiscoverPageState extends State<DiscoverPage>
+    with AutomaticKeepAliveClientMixin<DiscoverPage> {
+  @override
+  bool get wantKeepAlive => true;
   final client = http.Client();
   late final catalog = Catalog(client);
   final query = TextEditingController();
@@ -529,7 +532,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
   }
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
+  Widget build(BuildContext context) {
+    super.build(context);
+    return RefreshIndicator(
     onRefresh: () {
       page = 1;
       return load(refresh: true);
@@ -611,6 +616,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
       ],
     ),
   );
+  }
 }
 
 class DiscoverSkeleton extends StatelessWidget {
