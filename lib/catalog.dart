@@ -46,6 +46,7 @@ class Catalog {
     int page = 1,
     bool recent = false,
     String query = '',
+    String language = 'pt-BR',
   }) async {
     if (kind == MediaKind.film || kind == MediaKind.series) {
       if (tmdb.isEmpty) {
@@ -59,7 +60,7 @@ class Catalog {
           await get(
                 Uri.https('api.themoviedb.org', endpoint, {
                   'api_key': tmdb,
-                  'language': 'pt-BR',
+                  'language': language,
                   'page': '$page',
                   if (query.isNotEmpty) 'query': query,
                   'include_adult': 'false',
@@ -182,6 +183,14 @@ class Catalog {
       try {
         final localized = await popular(kind, tmdb: tmdb, query: q, page: page);
         if (localized.isNotEmpty) return localized;
+        final international = await popular(
+          kind,
+          tmdb: tmdb,
+          query: q,
+          page: page,
+          language: 'en-US',
+        );
+        if (international.isNotEmpty) return international;
       } catch (_) {
         // Preserve the existing providers when TMDB is unavailable.
       }
@@ -370,19 +379,38 @@ class Catalog {
     String tmdb = '',
   }) async {
     final id = entry.id.split(':').last;
+    var title = entry.title;
     var synopsis = entry.synopsis;
     var rating = entry.externalRating;
     var total = entry.total;
-    if (entry.id.startsWith('tmdb:tv:') && tmdb.isNotEmpty) {
+    if (entry.id.startsWith('tmdb:') && tmdb.isNotEmpty) {
+      final type = entry.kind == MediaKind.film ? 'movie' : 'tv';
       final row =
           await get(
-                Uri.https('api.themoviedb.org', '/3/tv/$id', {
+                Uri.https('api.themoviedb.org', '/3/$type/$id', {
                   'api_key': tmdb,
                   'language': 'pt-BR',
+                  'append_to_response': 'external_ids',
                 }),
               )
               as JsonMap;
+      title = preferredTitle(row['title'] ?? row['name'], title);
       total = row['number_of_episodes'] as int? ?? total;
+      final imdb = (row['external_ids'] as JsonMap?)?['imdb_id'] ?? row['imdb_id'];
+      if (omdb.isNotEmpty && imdb is String && imdb.startsWith('tt')) {
+        try {
+          final other = await get(Uri.https('www.omdbapi.com', '/', {
+            'apikey': omdb,
+            'i': imdb,
+            'plot': 'full',
+          })) as JsonMap;
+          final external = score(num.tryParse(cleanText(other['imdbRating'])), 'IMDb', 10);
+          if (external.isNotEmpty) rating = external;
+          if (synopsis.isEmpty) synopsis = cleanText(other['Plot']);
+        } catch (_) {
+          // TMDB remains usable independently.
+        }
+      }
       final localized = cleanText(row['overview']);
       if (localized.isNotEmpty) synopsis = localized;
     } else if (entry.id.startsWith('imdb:')) {
@@ -439,7 +467,7 @@ class Catalog {
     }
     return MediaEntry(
       id: entry.id,
-      title: entry.title,
+      title: title,
       kind: entry.kind,
       synopsis: synopsis,
       total: total,
