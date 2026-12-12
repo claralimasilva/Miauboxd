@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
 import 'catalog.dart';
 import 'library.dart';
@@ -83,6 +84,54 @@ class CatalogSettings extends StatelessWidget {
           title: const Text('Chave RAWG'),
           subtitle: const Text('rawg.io/apidocs'),
           onTap: () => configure(context, 'rawg', 'RAWG'),
+        ),
+        ListTile(
+          leading: const Icon(Icons.help_outline_rounded),
+          title: const Text('Como conseguir as chaves'),
+          subtitle: const Text('Instruções para OMDb e RAWG'),
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Configurar catálogos'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'OMDb: solicite uma chave, confirme o e-mail e copie a chave recebida. Volte aos Ajustes, toque em Chave OMDb, cole e salve.',
+                    ),
+                    TextButton(
+                      onPressed: () => launchUrl(
+                        Uri.https('www.omdbapi.com', '/apikey.aspx'),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                      child: const Text('Obter chave OMDb'),
+                    ),
+                    const Text(
+                      'RAWG: crie uma conta, acesse a área da API, copie sua chave e salve em Chave RAWG nos Ajustes.',
+                    ),
+                    TextButton(
+                      onPressed: () => launchUrl(
+                        Uri.https('rawg.io', '/apidocs'),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                      child: const Text('Obter chave RAWG'),
+                    ),
+                    const Text(
+                      'TVmaze, Jikan e AniList não precisam de chave.',
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Fechar'),
+                ),
+              ],
+            ),
+          ),
         ),
         const ListTile(
           title: Text('Fontes do catálogo'),

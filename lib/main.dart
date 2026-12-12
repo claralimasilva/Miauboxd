@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'library.dart';
@@ -26,6 +27,24 @@ class MiauboxdApp extends StatelessWidget {
         ? const Color(0xFFFFF3F7)
         : const Color(0xFF191419),
     useMaterial3: true,
+    cardTheme: CardThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    ),
+    dialogTheme: DialogThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(20)),
+    ),
+    chipTheme: ChipThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    ),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: MiauSlideTransitions(),
+        TargetPlatform.iOS: MiauSlideTransitions(),
+      },
+    ),
   );
 
   @override
@@ -59,6 +78,28 @@ class LibraryScreen extends StatefulWidget {
 class _LibraryScreenState extends State<LibraryScreen> {
   late final List<MediaEntry> items;
   int tab = 0;
+  final pages = PageController();
+  final searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    pages.dispose();
+    searchController.dispose();
+    super.dispose();
+  }
+
+  void selectTab(int value) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      pages.jumpToPage(value);
+    } else {
+      pages.animateToPage(
+        value,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
   MediaKind kind = MediaKind.series;
   bool allActive = true;
   String query = '';
@@ -118,11 +159,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
     await save();
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget buildPage(BuildContext context, int tab) {
     final game = kind == MediaKind.game;
     final heading = [
-      'Em andamento',
+      'Início',
       'Descobrir',
       game ? 'Quero jogar' : 'Quero assistir',
       'Meu diário',
@@ -141,6 +181,142 @@ class _LibraryScreenState extends State<LibraryScreen> {
         _ => false,
       };
     }).toList();
+    return ListView(
+      key: PageStorageKey<int>(tab),
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(heading, style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 12),
+        if (tab == 4) ...[
+          const CatalogSettings(),
+          Card(
+            child: ListTile(
+              leading: Image.asset('assets/icon.png', width: 48),
+              title: const Text('Sobre o Miauboxd'),
+              subtitle: const AppVersion(),
+            ),
+          ),
+        ] else ...[
+          Wrap(
+            spacing: 6,
+            children: [
+              if (tab == 0)
+                ChoiceChip(
+                  label: const Text('Todos'),
+                  selected: allActive,
+                  onSelected: (_) => setState(() => allActive = true),
+                ),
+              for (final value in MediaKind.values)
+                ChoiceChip(
+                  label: Text(kinds[value.index]),
+                  selected: kind == value && (tab != 0 || !allActive),
+                  onSelected: (_) => setState(() {
+                    kind = value;
+                    if (tab == 0) allActive = false;
+                  }),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (tab == 1) ...[
+            TextField(
+              controller: searchController,
+              onChanged: (value) => setState(() => query = value),
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                labelText: 'Buscar na coleção local',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              icon: const Icon(Icons.public),
+              label: const Text('Pesquisar catálogo online'),
+              onPressed: () async {
+                final result = await Navigator.of(context).push<MediaEntry>(
+                  MaterialPageRoute(
+                    builder: (_) => CatalogScreen(kind: kind, query: query),
+                  ),
+                );
+                if (result == null || !mounted) return;
+                final existing = items.where((item) => item.id == result.id);
+                await edit(existing.isEmpty ? result : existing.first);
+              },
+            ),
+          ],
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Image.asset('assets/icon.png', width: 52),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text('${visible.length} obras nesta lista')),
+                  IconButton(
+                    tooltip: 'Adicionar obra',
+                    onPressed: () => edit(),
+                    icon: const Icon(Icons.add_circle_outline),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (visible.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: Text('Sua lista está vazia.')),
+            ),
+          for (final item in visible)
+            Card(
+              margin: const EdgeInsets.only(top: 10),
+              child: ListTile(
+                contentPadding: const EdgeInsets.all(12),
+                leading: MediaPoster(url: item.poster),
+                title: Text(item.title),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(statuses[item.status.index]),
+                    if (item.episodic)
+                      Text(
+                        'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
+                      ),
+                    if (item.episodic && item.total > 0)
+                      LinearProgressIndicator(
+                        value: item.progress / item.total,
+                      ),
+                    if (item.rating > 0)
+                      RatingStars(rating: item.rating, size: 18),
+                  ],
+                ),
+                onTap: () => edit(item),
+                trailing: Wrap(
+                  children: [
+                    if (item.status != MediaStatus.completed)
+                      IconButton(
+                        tooltip: 'Marcar progresso',
+                        onPressed: () {
+                          item.advance();
+                          save();
+                        },
+                        icon: const Icon(Icons.check_circle_outline),
+                      ),
+                    IconButton(
+                      tooltip: 'Excluir obra',
+                      onPressed: () => remove(item),
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: const Color(0xFFC0447B),
@@ -152,137 +328,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
           semanticLabel: 'Miauboxd',
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(heading, style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 12),
-          if (tab == 4) ...[
-            const CatalogSettings(),
-            Card(
-              child: ListTile(
-                leading: Image.asset('assets/icon.png', width: 48),
-                title: const Text('Sobre o Miauboxd'),
-                subtitle: const Text('Desenvolvido por: Clara Cavalcante'),
-              ),
-            ),
-          ] else ...[
-            Wrap(
-              spacing: 6,
-              children: [
-                if (tab == 0)
-                  ChoiceChip(
-                    label: const Text('Todos'),
-                    selected: allActive,
-                    onSelected: (_) => setState(() => allActive = true),
-                  ),
-                for (final value in MediaKind.values)
-                  ChoiceChip(
-                    label: Text(kinds[value.index]),
-                    selected: kind == value && (tab != 0 || !allActive),
-                    onSelected: (_) => setState(() {
-                      kind = value;
-                      if (tab == 0) allActive = false;
-                    }),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (tab == 1) ...[
-              TextField(
-                onChanged: (value) => setState(() => query = value),
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  labelText: 'Buscar na coleção local',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                icon: const Icon(Icons.public),
-                label: const Text('Pesquisar catálogo online'),
-                onPressed: () async {
-                  final result = await Navigator.of(context).push<MediaEntry>(
-                    MaterialPageRoute(
-                      builder: (_) => CatalogScreen(kind: kind, query: query),
-                    ),
-                  );
-                  if (result == null || !mounted) return;
-                  final existing = items.where((item) => item.id == result.id);
-                  await edit(existing.isEmpty ? result : existing.first);
-                },
-              ),
-            ],
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    Image.asset('assets/icon.png', width: 52),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text('${visible.length} obras nesta lista'),
-                    ),
-                    IconButton(
-                      tooltip: 'Adicionar obra',
-                      onPressed: () => edit(),
-                      icon: const Icon(Icons.add_circle_outline),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (visible.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: Text('Sua lista está vazia.')),
-              ),
-            for (final item in visible)
-              Card(
-                margin: const EdgeInsets.only(top: 10),
-                child: ListTile(
-                  contentPadding: const EdgeInsets.all(12),
-                  leading: MediaPoster(url: item.poster),
-                  title: Text(item.title),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(statuses[item.status.index]),
-                      if (item.episodic)
-                        Text(
-                          'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
-                        ),
-                      if (item.episodic && item.total > 0)
-                        LinearProgressIndicator(
-                          value: item.progress / item.total,
-                        ),
-                      if (item.rating > 0)
-                        RatingStars(rating: item.rating, size: 18),
-                    ],
-                  ),
-                  onTap: () => edit(item),
-                  trailing: Wrap(
-                    children: [
-                      if (item.status != MediaStatus.completed)
-                        IconButton(
-                          tooltip: 'Marcar progresso',
-                          onPressed: () {
-                            item.advance();
-                            save();
-                          },
-                          icon: const Icon(Icons.check_circle_outline),
-                        ),
-                      IconButton(
-                        tooltip: 'Excluir obra',
-                        onPressed: () => remove(item),
-                        icon: const Icon(Icons.delete_outline),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        ],
+      body: PageView(
+        controller: pages,
+        onPageChanged: (value) => setState(() => tab = value),
+        children: List.generate(5, (index) => buildPage(context, index)),
       ),
       floatingActionButton: tab == 4
           ? null
@@ -293,11 +342,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
-        onDestinationSelected: (value) => setState(() => tab = value),
+        onDestinationSelected: selectTab,
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.play_circle_outline),
-            label: 'Em andamento',
+            icon: Icon(Icons.home_rounded),
+            label: 'Início',
           ),
           NavigationDestination(icon: Icon(Icons.search), label: 'Descobrir'),
           NavigationDestination(
@@ -485,4 +534,48 @@ class _EntryDialogState extends State<EntryDialog> {
       ),
     ],
   );
+}
+
+class AppVersion extends StatefulWidget {
+  const AppVersion({super.key});
+  @override
+  State<AppVersion> createState() => _AppVersionState();
+}
+
+class _AppVersionState extends State<AppVersion> {
+  late final info = PackageInfo.fromPlatform();
+  @override
+  Widget build(BuildContext context) => FutureBuilder<PackageInfo>(
+    future: info,
+    builder: (context, snapshot) => Text(
+      '${snapshot.hasData ? 'Versão ${snapshot.data!.version}' : 'Versão indisponível'}\nDesenvolvido por: Clara Cavalcante',
+    ),
+  );
+}
+
+class MiauSlideTransitions extends PageTransitionsBuilder {
+  const MiauSlideTransitions();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    final incoming = Tween<Offset>(
+      begin: const Offset(1, 0),
+      end: Offset.zero,
+    ).chain(CurveTween(curve: Curves.easeOutCubic));
+    final outgoing = Tween<Offset>(
+      begin: Offset.zero,
+      end: const Offset(-0.25, 0),
+    ).chain(CurveTween(curve: Curves.easeOutCubic));
+    return SlideTransition(
+      position: secondaryAnimation.drive(outgoing),
+      child: SlideTransition(position: animation.drive(incoming), child: child),
+    );
+  }
 }
