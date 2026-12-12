@@ -340,7 +340,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
             : await catalog.popular(kind, tmdb: tmdb, rawg: rawg, recent: recent, query: search, page: currentPage);
           if (!mounted || request != generation) return;
           setState(() {
-            final combined = [...if (append) ...?cache[key], ...entries];
+            final combined = [if (append) ...?cache[key], ...entries];
             cache[key] = {for (final entry in combined) entry.id: entry}.values.toList();
             errors.remove(key);
           });
