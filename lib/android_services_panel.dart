@@ -197,11 +197,11 @@ class _UpdateDialogState extends State<UpdateDialog> {
       if (mounted) {
         setState(() {
           downloading = false;
-      }
           error = cancelled
               ? 'Download cancelado.'
               : 'Falha na atualização. Confira a conexão e a permissão de instalação do Android.';
         });
+      }
     }
   }
 
