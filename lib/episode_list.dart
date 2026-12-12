@@ -7,6 +7,7 @@ import 'api_cache.dart';
 import 'catalog.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
+import 'rating_stars.dart';
 
 class EpisodeRow {
   const EpisodeRow(
@@ -234,6 +235,30 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
     );
   }
 
+  Future<void> rate(String key, String title) async {
+    final result = await showDialog<({double rating, String review})>(
+      context: context,
+      builder: (_) => EpisodeRatingDialog(
+        title: title,
+        rating: entry.subRatings[key] ?? 0,
+        review: entry.subReviews[key] ?? '',
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      if (result.rating == 0) {
+        entry.subRatings.remove(key);
+      } else {
+        entry.subRatings[key] = result.rating;
+      }
+      if (result.review.isEmpty) {
+        entry.subReviews.remove(key);
+      } else {
+        entry.subReviews[key] = result.review;
+      }
+    });
+  }
+
   Future<void> rewatch() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -316,6 +341,11 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                     '${rows.where((row) => row.season == season && entry.watchedEpisodes.contains(row.absolute)).length}/${rows.where((row) => row.season == season).length} assistidos',
                   ),
                   children: [
+                    TextButton.icon(
+                      onPressed: () => rate('season:$season', 'Avaliar temporada $season'),
+                      icon: const Icon(Icons.star_outline_rounded),
+                      label: Text(entry.subRatings.containsKey('season:$season') ? 'Temporada: ${entry.subRatings['season:$season']} ★' : 'Avaliar temporada'),
+                    ),
                     TextButton(
                       onPressed: () => mark(
                         rows.where((row) => row.season == season).toList(),
@@ -334,21 +364,28 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                               row.absolute,
                               checked == true,
                               at: DateTime.now(),
+                              minutes: row.minutes,
                             );
                           }),
                         ),
                         title: Text(
                           'E${row.number} · ${row.title.isEmpty ? 'Episódio ${row.number}' : row.title}',
                         ),
-                        subtitle: row.date.isEmpty ? null : Text(row.date),
+                        subtitle: Text([
+                          if (row.date.isNotEmpty) row.date,
+                          if (entry.subRatings.containsKey('episode:${row.absolute}')) '${entry.subRatings['episode:${row.absolute}']} ★',
+                        ].join(' · ')),
                         onTap: () => details(row),
                         trailing: PopupMenuButton<String>(
-                          onSelected: (_) => mark(
-                            rows
-                                .where((item) => item.absolute <= row.absolute)
-                                .toList(),
-                          ),
+                          onSelected: (value) {
+                            if (value == 'rate') {
+                              rate('episode:${row.absolute}', 'Avaliar episódio ${row.number}');
+                            } else {
+                              mark(rows.where((item) => item.absolute <= row.absolute).toList());
+                            }
+                          },
                           itemBuilder: (_) => [
+                            const PopupMenuItem(value: 'rate', child: Text('Avaliar episódio')),
                             const PopupMenuItem(
                               value: 'previous',
                               child: Text('Marcar até este episódio'),
@@ -363,5 +400,49 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         );
       },
     ),
+  );
+}
+
+class EpisodeRatingDialog extends StatefulWidget {
+  const EpisodeRatingDialog({super.key, required this.title, required this.rating, required this.review});
+  final String title;
+  final double rating;
+  final String review;
+
+  @override
+  State<EpisodeRatingDialog> createState() => _EpisodeRatingDialogState();
+}
+
+class _EpisodeRatingDialogState extends State<EpisodeRatingDialog> {
+  late double rating = widget.rating;
+  late final review = TextEditingController(text: widget.review);
+
+  @override
+  void dispose() {
+    review.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          RatingStars(rating: rating, onChanged: (value) => setState(() => rating = value)),
+          TextButton(onPressed: () => setState(() => rating = 0), child: const Text('Remover nota')),
+          TextField(
+            controller: review,
+            maxLines: 4,
+            decoration: const InputDecoration(labelText: 'Resenha pessoal', helperText: 'Não aparece nas prévias.'),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+      FilledButton(onPressed: () => Navigator.pop(context, (rating: rating, review: review.text.trim())), child: const Text('Salvar')),
+    ],
   );
 }
