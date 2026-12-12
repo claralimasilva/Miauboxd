@@ -454,6 +454,11 @@ class _EntryDialogState extends State<EntryDialog> {
       FilledButton(
         onPressed: () {
           if (!form.currentState!.validate()) return;
+          final count = int.tryParse(total.text) ?? 0;
+          var watched = int.tryParse(progress.text) ?? 0;
+          if (status == MediaStatus.completed && count > 0) {
+            watched = count;
+          }
           Navigator.pop(
             context,
             MediaEntry(
@@ -464,11 +469,8 @@ class _EntryDialogState extends State<EntryDialog> {
               kind: widget.kind,
               synopsis: synopsis.text,
               status: status,
-              total: int.tryParse(total.text) ?? 0,
-              progress: status == MediaStatus.completed &&
-                      (int.tryParse(total.text) ?? 0) > 0
-                  ? int.parse(total.text)
-                  : int.tryParse(progress.text) ?? 0,
+              total: count,
+              progress: watched,
               rating: rating,
               review: review.text,
               poster: widget.entry?.poster ?? '',
