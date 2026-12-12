@@ -66,26 +66,43 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
     await tester.pumpAndSettle();
-    expect(find.text('Início'), findsWidgets);
-    expect(find.text('Todos'), findsOneWidget);
-    await tester.tap(find.text('Minha lista'));
-    // The adjacent Discover page has an indeterminate progress indicator.
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Minha lista'), findsWidgets);
+    Finder destination(String label) => find.widgetWithText(NavigationDestination, label);
+    int selected() => tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+    Future<void> finishNavigation() async {
+      // Start the animation on a frame before advancing the virtual clock.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+    }
+    expect(selected(), 0);
     expect(find.widgetWithText(ChoiceChip, 'Todos'), findsOneWidget);
-    await tester.tap(find.text('Diário'));
-    await tester.pump(const Duration(seconds: 1));
-    expect(
-      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-      3,
-    );
-    await tester.tap(find.text('Minha lista'));
-    await tester.pump(const Duration(seconds: 1));
-    expect(
-      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-      2,
-    );
+    await tester.tap(destination('Minha lista'));
+    await finishNavigation();
+    expect(selected(), 2);
+    expect(find.widgetWithText(ChoiceChip, 'Todos'), findsOneWidget);
+    await tester.tap(destination('Diário'));
+    await finishNavigation();
+    expect(selected(), 3);
+    await tester.tap(destination('Minha lista'));
+    await finishNavigation();
+    expect(selected(), 2);
+    await tester.drag(find.byType(PageView), const Offset(-500, 0));
+    await finishNavigation();
+    expect(selected(), 3);
+    await tester.drag(find.byType(PageView), const Offset(500, 0));
+    await finishNavigation();
+    expect(selected(), 2);
   });
+
+  test('status labels distinguish games from audiovisual media', () {
+    expect(statusLabel(MediaKind.game, MediaStatus.planned), 'Quero jogar');
+    expect(statusLabel(MediaKind.game, MediaStatus.active), 'Jogando');
+    for (final kind in [MediaKind.film, MediaKind.series, MediaKind.anime]) {
+      expect(statusLabel(kind, MediaStatus.planned), 'Quero assistir');
+      expect(statusLabel(kind, MediaStatus.active), 'Assistindo');
+    }
+  });
+
   testWidgets('shows installed version in settings', (tester) async {
     PackageInfo.setMockInitialValues(
       appName: 'Miauboxd',
