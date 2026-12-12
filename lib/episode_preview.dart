@@ -9,7 +9,13 @@ import 'catalog_screen.dart';
 import 'library.dart';
 
 class EpisodeInfo {
-  const EpisodeInfo(this.label, this.title, this.synopsis, {this.minutes, this.image = ''});
+  const EpisodeInfo(
+    this.label,
+    this.title,
+    this.synopsis, {
+    this.minutes,
+    this.image = '',
+  });
 
   final String label;
   final String title;
@@ -56,7 +62,10 @@ Future<EpisodeInfo?> nextEpisode(
       cleanText(row['name']),
       cleanText(row['summary']),
       minutes: row['runtime'] as int?,
-      image: cleanText((row['image'] as JsonMap?)?['original'] ?? (row['image'] as JsonMap?)?['medium']),
+      image: cleanText(
+        (row['image'] as JsonMap?)?['original'] ??
+            (row['image'] as JsonMap?)?['medium'],
+      ),
     );
   }
 
@@ -106,7 +115,8 @@ Future<EpisodeInfo?> nextEpisode(
           minutes ??= english['runtime'] as int?;
           if (image.isEmpty) {
             still = cleanText(english['still_path']);
-            if (still.isNotEmpty) image = 'https://image.tmdb.org/t/p/w780$still';
+            if (still.isNotEmpty)
+              image = 'https://image.tmdb.org/t/p/w780$still';
           }
         } catch (_) {
           // Continue with independently matched metadata.
@@ -266,32 +276,68 @@ class _EpisodePreviewState extends State<EpisodePreview> {
   }
 
   void showEpisode() {
-    openEpisodeDetails(context, widget.entry, pending, onOpenDetails: widget.onOpenDetails);
+    openEpisodeDetails(
+      context,
+      widget.entry,
+      pending,
+      onOpenDetails: widget.onOpenDetails,
+    );
   }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<EpisodeInfo?>(
     future: pending,
     builder: (context, snapshot) {
-      final episode = snapshot.connectionState == ConnectionState.done ? snapshot.data : null;
+      final episode = snapshot.connectionState == ConnectionState.done
+          ? snapshot.data
+          : null;
       return InkWell(
         borderRadius: BorderRadius.circular(10),
         onTap: showEpisode,
         child: AnimatedSwitcher(
-          duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220),
-          transitionBuilder: (child, animation) => ClipRect(child: SlideTransition(
-            position: Tween<Offset>(begin: const Offset(.12, 0), end: Offset.zero).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
-            child: FadeTransition(opacity: animation, child: child),
-          )),
-          layoutBuilder: (current, previous) => Stack(alignment: Alignment.centerLeft, children: [...previous, if (current != null) current]),
+          duration: Duration(
+            milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220,
+          ),
+          transitionBuilder: (child, animation) => ClipRect(
+            child: SlideTransition(
+              position:
+                  Tween<Offset>(
+                    begin: const Offset(.12, 0),
+                    end: Offset.zero,
+                  ).animate(
+                    CurvedAnimation(
+                      parent: animation,
+                      curve: Curves.easeOutCubic,
+                    ),
+                  ),
+              child: FadeTransition(opacity: animation, child: child),
+            ),
+          ),
+          layoutBuilder: (current, previous) => Stack(
+            alignment: Alignment.centerLeft,
+            children: [...previous, if (current != null) current],
+          ),
           child: Column(
-            key: ValueKey('${widget.entry.nextUnwatched}:${episode?.label}:${episode?.title}'),
+            key: ValueKey(
+              '${widget.entry.nextUnwatched}:${episode?.label}:${episode?.title}',
+            ),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Próximo: ${episode?.label ?? 'Episódio ${widget.entry.nextUnwatched}'}',
-                maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.bold)),
-              Text(episode?.title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                'Próximo: ${episode?.label ?? 'Episódio ${widget.entry.nextUnwatched}'}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              Text(
+                episode?.title ?? '',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ],
           ),
         ),
@@ -300,10 +346,21 @@ class _EpisodePreviewState extends State<EpisodePreview> {
   );
 }
 
-Future<void> openEpisodeDetails(BuildContext context, MediaEntry entry, Future<EpisodeInfo?> future, {VoidCallback? onOpenDetails}) async {
+Future<void> openEpisodeDetails(
+  BuildContext context,
+  MediaEntry entry,
+  Future<EpisodeInfo?> future, {
+  VoidCallback? onOpenDetails,
+}) async {
   final details = await showDialog<bool>(
     context: context,
-    animationStyle: MediaQuery.disableAnimationsOf(context) ? AnimationStyle.noAnimation : const AnimationStyle(duration: Duration(milliseconds: 230), reverseDuration: Duration(milliseconds: 170), curve: Curves.easeOutCubic),
+    animationStyle: MediaQuery.disableAnimationsOf(context)
+        ? AnimationStyle.noAnimation
+        : const AnimationStyle(
+            duration: Duration(milliseconds: 230),
+            reverseDuration: Duration(milliseconds: 170),
+            curve: Curves.easeOutCubic,
+          ),
     builder: (context) => AlertDialog(
       title: Text(entry.title),
       content: SizedBox(
@@ -311,28 +368,57 @@ Future<void> openEpisodeDetails(BuildContext context, MediaEntry entry, Future<E
         child: FutureBuilder<EpisodeInfo?>(
           future: future,
           builder: (context, snapshot) {
-            final episode = snapshot.connectionState == ConnectionState.done ? snapshot.data : null;
+            final episode = snapshot.connectionState == ConnectionState.done
+                ? snapshot.data
+                : null;
             final loading = snapshot.connectionState != ConnectionState.done;
             return SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (episode != null && episode.image.startsWith('https://')) ...[
-                    ClipRRect(borderRadius: BorderRadius.circular(14), child: AspectRatio(
-                      aspectRatio: 16/9,
-                      child: Image.network(episode.image, fit: BoxFit.cover, errorBuilder: (_, _, _) => const Center(child: Icon(Icons.image_not_supported_outlined))),
-                    )),
+                  if (episode != null &&
+                      episode.image.startsWith('https://')) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: AspectRatio(
+                        aspectRatio: 16 / 9,
+                        child: Image.network(
+                          episode.image,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const Center(
+                            child: Icon(Icons.image_not_supported_outlined),
+                          ),
+                        ),
+                      ),
+                    ),
                     const SizedBox(height: 12),
                   ],
-                  Text(episode?.label ?? 'Episódio ${entry.nextUnwatched}', style: Theme.of(context).textTheme.titleLarge),
-                  if (episode != null && episode.title.isNotEmpty) Text(episode.title, style: Theme.of(context).textTheme.titleMedium),
-                  if (episode?.minutes != null) Text('Duração: ${episode!.minutes} min'),
+                  Text(
+                    episode?.label ?? 'Episódio ${entry.nextUnwatched}',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  if (episode != null && episode.title.isNotEmpty)
+                    Text(
+                      episode.title,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  if (episode?.minutes != null)
+                    Text('Duração: ${episode!.minutes} min'),
                   const SizedBox(height: 12),
-                  Text('Sinopse do episódio', style: Theme.of(context).textTheme.titleMedium),
+                  Text(
+                    'Sinopse do episódio',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                   const SizedBox(height: 6),
-                  if (loading) const LinearProgressIndicator()
-                  else Text(episode != null && episode.synopsis.isNotEmpty ? episode.synopsis : 'Sinopse deste episódio indisponível.'),
+                  if (loading)
+                    const LinearProgressIndicator()
+                  else
+                    Text(
+                      episode != null && episode.synopsis.isNotEmpty
+                          ? episode.synopsis
+                          : 'Sinopse deste episódio indisponível.',
+                    ),
                 ],
               ),
             );
@@ -340,8 +426,15 @@ Future<void> openEpisodeDetails(BuildContext context, MediaEntry entry, Future<E
         ),
       ),
       actions: [
-        if (onOpenDetails != null) TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Detalhes da obra')),
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Fechar')),
+        if (onOpenDetails != null)
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Detalhes da obra'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Fechar'),
+        ),
       ],
     ),
   );

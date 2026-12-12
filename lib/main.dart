@@ -1159,7 +1159,10 @@ class _LibraryScreenState extends State<LibraryScreen>
     ),
   );
 
-  List<Widget> categorySections(List<MediaEntry> entries, {bool home = false}) => [
+  List<Widget> categorySections(
+    List<MediaEntry> entries, {
+    bool home = false,
+  }) => [
     for (final category in MediaKind.values)
       if (entries.any((item) => item.kind == category)) ...[
         sectionHeading(
@@ -1384,15 +1387,19 @@ class _LibraryScreenState extends State<LibraryScreen>
             margin: const EdgeInsets.only(top: 8),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: savingProgress ? null : () {
-                if (revealedId == item.id) {
-                  setState(() => revealedId = null);
-                } else if (home && item.episodic && item.status == MediaStatus.active) {
-                  openHomeEpisode(item);
-                } else {
-                  edit(item);
-                }
-              },
+              onTap: savingProgress
+                  ? null
+                  : () {
+                      if (revealedId == item.id) {
+                        setState(() => revealedId = null);
+                      } else if (home &&
+                          item.episodic &&
+                          item.status == MediaStatus.active) {
+                        openHomeEpisode(item);
+                      } else {
+                        edit(item);
+                      }
+                    },
               onLongPress: savingProgress ? null : () => showWorkActions(item),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 136),
@@ -1408,52 +1415,142 @@ class _LibraryScreenState extends State<LibraryScreen>
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
-                            if (!home) Text(statusLabel(item.kind, item.status), maxLines: 1, overflow: TextOverflow.ellipsis),
-                            if (home && item.episodic && item.status == MediaStatus.active)
+                            Text(
+                              item.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            if (!home)
+                              Text(
+                                statusLabel(item.kind, item.status),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            if (home &&
+                                item.episodic &&
+                                item.status == MediaStatus.active)
                               EpisodePreview(
                                 key: ValueKey(item.id),
                                 entry: item,
                                 prefs: widget.prefs,
                                 onOpenDetails: () => edit(item),
                                 onRuntime: (number, minutes) {
-                                  if (minutes > 0) episodeRuntimes['${item.id}:$number'] = minutes;
+                                  if (minutes > 0)
+                                    episodeRuntimes['${item.id}:$number'] =
+                                        minutes;
                                 },
                               ),
                             if (item.episodic && item.total > 0) ...[
                               const SizedBox(height: 3),
-                              Row(children: [
-                                Expanded(child: TweenAnimationBuilder<double>(
-                                  tween: Tween(end: (item.progress / item.total).clamp(0.0, 1.0).toDouble()),
-                                  duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 230),
-                                  builder: (context, value, _) => LinearProgressIndicator(value: value, minHeight: 3, borderRadius: BorderRadius.circular(4)),
-                                )),
-                                const SizedBox(width: 6),
-                                Text('${item.progress}/${item.total}', style: Theme.of(context).textTheme.labelSmall),
-                              ]),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TweenAnimationBuilder<double>(
+                                      tween: Tween(
+                                        end: (item.progress / item.total)
+                                            .clamp(0.0, 1.0)
+                                            .toDouble(),
+                                      ),
+                                      duration: Duration(
+                                        milliseconds:
+                                            MediaQuery.disableAnimationsOf(
+                                              context,
+                                            )
+                                            ? 0
+                                            : 230,
+                                      ),
+                                      builder: (context, value, _) =>
+                                          LinearProgressIndicator(
+                                            value: value,
+                                            minHeight: 3,
+                                            borderRadius: BorderRadius.circular(
+                                              4,
+                                            ),
+                                          ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '${item.progress}/${item.total}',
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.labelSmall,
+                                  ),
+                                ],
+                              ),
                             ],
                             if (item.episodic)
                               TextButton(
-                                style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 34), tapTargetSize: MaterialTapTargetSize.shrinkWrap, alignment: Alignment.centerLeft),
-                                onPressed: savingProgress ? null : () => manageEpisodes(item),
-                                child: const Text('Temporadas e episódios', maxLines: 1, overflow: TextOverflow.ellipsis),
+                                style: TextButton.styleFrom(
+                                  padding: EdgeInsets.zero,
+                                  minimumSize: const Size(0, 34),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  alignment: Alignment.centerLeft,
+                                ),
+                                onPressed: savingProgress
+                                    ? null
+                                    : () => manageEpisodes(item),
+                                child: const Text(
+                                  'Temporadas e episódios',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                            if (home && item.kind == MediaKind.game && item.steamMinutes != null)
-                              Text('Steam: ${item.steamMinutes! ~/ 60}h ${item.steamMinutes! % 60}min', maxLines: 1, overflow: TextOverflow.ellipsis),
+                            if (home &&
+                                item.kind == MediaKind.game &&
+                                item.steamMinutes != null)
+                              Text(
+                                'Steam: ${item.steamMinutes! ~/ 60}h ${item.steamMinutes! % 60}min',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             if (!home && item.rating > 0)
                               RatingStars(rating: item.rating, size: 14),
-                            if (home && item.episodic && item.status == MediaStatus.active)
-                              for (final release in calendar.releases.where((release) => release.entryId == item.id && release.at.isAfter(DateTime.now())).take(1))
-                                Text('Estreia: ${releaseCountdown(release.at, DateTime.now())}', maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall),
+                            if (home &&
+                                item.episodic &&
+                                item.status == MediaStatus.active)
+                              for (final release
+                                  in calendar.releases
+                                      .where(
+                                        (release) =>
+                                            release.entryId == item.id &&
+                                            release.at.isAfter(DateTime.now()),
+                                      )
+                                      .take(1))
+                                Text(
+                                  'Estreia: ${releaseCountdown(release.at, DateTime.now())}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.labelSmall,
+                                ),
                           ],
                         ),
                       ),
                       if (item.status != MediaStatus.completed)
-                        Column(mainAxisSize: MainAxisSize.min, children: [
-                          IconButton(tooltip: 'Marcar progresso', onPressed: savingProgress ? null : () => advanceEntry(item), icon: const Icon(Icons.check_circle_outline)),
-                          if (item.kind == MediaKind.game && item.status == MediaStatus.active)
-                            IconButton(tooltip: 'Registrar sessão jogada', onPressed: savingProgress ? null : () => advanceEntry(item, gameSession: true), icon: const Icon(Icons.sports_esports_outlined)),
-                        ]),
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Marcar progresso',
+                              onPressed: savingProgress
+                                  ? null
+                                  : () => advanceEntry(item),
+                              icon: const Icon(Icons.check_circle_outline),
+                            ),
+                            if (item.kind == MediaKind.game &&
+                                item.status == MediaStatus.active)
+                              IconButton(
+                                tooltip: 'Registrar sessão jogada',
+                                onPressed: savingProgress
+                                    ? null
+                                    : () =>
+                                          advanceEntry(item, gameSession: true),
+                                icon: const Icon(Icons.sports_esports_outlined),
+                              ),
+                          ],
+                        ),
                     ],
                   ),
                 ),
@@ -1462,7 +1559,10 @@ class _LibraryScreenState extends State<LibraryScreen>
           ),
         ),
         if (confirmingEpisodeId == item.id)
-          const Positioned.fill(top: 8, child: AbsorbPointer(child: EpisodeConfirmation())),
+          const Positioned.fill(
+            top: 8,
+            child: AbsorbPointer(child: EpisodeConfirmation()),
+          ),
       ],
     ),
   );
@@ -1471,7 +1571,9 @@ class _LibraryScreenState extends State<LibraryScreen>
     final client = ApiCacheClient(http.Client(), widget.prefs);
     Future<EpisodeInfo?> load() async {
       try {
-        final key = item.kind == MediaKind.series ? await storage.read(key: 'tmdb') ?? '' : '';
+        final key = item.kind == MediaKind.series
+            ? await storage.read(key: 'tmdb') ?? ''
+            : '';
         final info = await nextEpisode(Catalog(client), item, tmdb: key);
         if (info?.minutes != null && info!.minutes! > 0) {
           episodeRuntimes['${item.id}:${item.nextUnwatched}'] = info.minutes!;
@@ -1481,8 +1583,14 @@ class _LibraryScreenState extends State<LibraryScreen>
         return null;
       }
     }
+
     try {
-      await openEpisodeDetails(context, item, load(), onOpenDetails: () => edit(item));
+      await openEpisodeDetails(
+        context,
+        item,
+        load(),
+        onOpenDetails: () => edit(item),
+      );
     } finally {
       client.close();
     }
@@ -1492,17 +1600,54 @@ class _LibraryScreenState extends State<LibraryScreen>
     final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
-      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context) ? AnimationStyle.noAnimation : const AnimationStyle(duration: Duration(milliseconds: 230), reverseDuration: Duration(milliseconds: 180)),
-      builder: (context) => SafeArea(child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis)),
-          ListTile(leading: Icon(item.favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded), title: Text(item.favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'), onTap: () => Navigator.pop(context, 'favorite')),
-          ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Editar obra'), onTap: () => Navigator.pop(context, 'edit')),
-          ListTile(leading: const Icon(Icons.share_outlined), title: const Text('Compartilhar card'), onTap: () => Navigator.pop(context, 'share')),
-          ListTile(leading: const Icon(Icons.delete_outline), title: const Text('Excluir obra'), onTap: () => Navigator.pop(context, 'delete')),
-        ],
-      )),
+      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : const AnimationStyle(
+              duration: Duration(milliseconds: 230),
+              reverseDuration: Duration(milliseconds: 180),
+            ),
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(
+                item.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            ListTile(
+              leading: Icon(
+                item.favorite
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+              ),
+              title: Text(
+                item.favorite
+                    ? 'Remover dos favoritos'
+                    : 'Adicionar aos favoritos',
+              ),
+              onTap: () => Navigator.pop(context, 'favorite'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Editar obra'),
+              onTap: () => Navigator.pop(context, 'edit'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.share_outlined),
+              title: const Text('Compartilhar card'),
+              onTap: () => Navigator.pop(context, 'share'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('Excluir obra'),
+              onTap: () => Navigator.pop(context, 'delete'),
+            ),
+          ],
+        ),
+      ),
     );
     if (!mounted || action == null) return;
     switch (action) {

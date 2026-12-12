@@ -27,7 +27,8 @@ String shareActivityLabel(MediaEntry entry, ActivityRecord? record) {
 
 String? gameSessionDuration(MediaEntry entry, ActivityRecord? record) {
   final minutes = record?.minutes;
-  if (entry.kind != MediaKind.game || minutes == null || minutes <= 0) return null;
+  if (entry.kind != MediaKind.game || minutes == null || minutes <= 0)
+    return null;
   return minutes < 60
       ? '$minutes min'
       : minutes % 60 == 0
@@ -163,29 +164,31 @@ class _ShareCardPageState extends State<ShareCardPage> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 360),
             child: AnimatedSize(
-              duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 230),
+              duration: Duration(
+                milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 230,
+              ),
               curve: Curves.easeOutCubic,
               child: RepaintBoundary(
-              key: boundary,
-              child: AspectRatio(
-                aspectRatio: story ? 9 / 16 : 1,
-                child: FittedBox(
-                  fit: BoxFit.contain,
-                  child: ShareCardArtwork(
-                    entry: widget.entry,
-                    record: widget.record,
-                    story: story,
-                    showRating: rating,
-                    showReview: review,
-                    showHours: hours,
-                    showSessionDuration: sessionDuration,
-                    showAchievements: achievements,
-                    poster: poster,
+                key: boundary,
+                child: AspectRatio(
+                  aspectRatio: story ? 9 / 16 : 1,
+                  child: FittedBox(
+                    fit: BoxFit.contain,
+                    child: ShareCardArtwork(
+                      entry: widget.entry,
+                      record: widget.record,
+                      story: story,
+                      showRating: rating,
+                      showReview: review,
+                      showHours: hours,
+                      showSessionDuration: sessionDuration,
+                      showAchievements: achievements,
+                      poster: poster,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
           ),
         ),
         if (widget.entry.rating > 0)
@@ -205,7 +208,9 @@ class _ShareCardPageState extends State<ShareCardPage> {
           SwitchListTile(
             title: const Text('Incluir tempo jogado na sessão'),
             value: sessionDuration,
-            onChanged: busy ? null : (value) => setState(() => sessionDuration = value),
+            onChanged: busy
+                ? null
+                : (value) => setState(() => sessionDuration = value),
           ),
         if (widget.entry.steamMinutes != null)
           SwitchListTile(
@@ -340,7 +345,11 @@ class ShareCardArtwork extends StatelessWidget {
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                         if (showSessionDuration && session != null)
-                          Text('Tempo jogado: $session', maxLines: 1, overflow: TextOverflow.ellipsis),
+                          Text(
+                            'Tempo jogado: $session',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         if (dateLabel.isNotEmpty) Text(dateLabel),
                         if (showHours && entry.steamMinutes != null)
                           Text(
