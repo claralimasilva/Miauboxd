@@ -1292,12 +1292,11 @@ class _LibraryScreenState extends State<LibraryScreen>
             child: ListTile(
               contentPadding: const EdgeInsets.all(12),
               leading: Stack(
-                clipBehavior: Clip.none,
                 children: [
                   MediaPoster(url: item.poster),
                   Positioned(
-                    top: -8,
-                    left: -8,
+                    top: 0,
+                    left: 0,
                     child: Material(
                       color: Theme.of(context).colorScheme.surface,
                       shape: const CircleBorder(),
@@ -1306,6 +1305,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                         tooltip: item.favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos',
                         onPressed: savingProgress ? null : () => toggleFavorite(item),
                         iconSize: 18,
+                        padding: EdgeInsets.zero,
                         visualDensity: VisualDensity.compact,
                         constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                         icon: Icon(item.favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: Theme.of(context).colorScheme.primary),
