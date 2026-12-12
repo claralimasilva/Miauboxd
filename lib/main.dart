@@ -10,6 +10,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'library.dart';
 import 'steam_page.dart';
 import 'steam.dart';
+import 'playstation.dart';
+import 'playstation_page.dart';
 import 'package:http/http.dart' as http;
 import 'app_updater.dart';
 import 'release_calendar.dart';
@@ -198,6 +200,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (state == AppLifecycleState.resumed) {
       refreshCalendar();
       syncSteamOnOpen();
+      syncPlayStationOnOpen();
       openReleaseNotification();
     }
   }
@@ -274,6 +277,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       calendar.schedule(items);
       refreshCalendar(force: true);
       syncSteamOnOpen();
+      syncPlayStationOnOpen();
       openReleaseNotification();
     });
     diaryOpen =
@@ -318,6 +322,37 @@ class _LibraryScreenState extends State<LibraryScreen>
     } finally {
       client.close();
       syncingSteam = false;
+    }
+  }
+
+  bool syncingPlayStation = false;
+
+  Future<void> syncPlayStationOnOpen() async {
+    if (!Platform.isAndroid || syncingPlayStation || !mounted || savingProgress) return;
+    final last = widget.prefs.getInt('psn_last_sync') ?? 0;
+    if (DateTime.now().millisecondsSinceEpoch - last < const Duration(hours: 12).inMilliseconds) return;
+    if (!items.any((entry) => entry.playStation.isNotEmpty)) return;
+    syncingPlayStation = true;
+    final client = http.Client();
+    try {
+      final token = await storage.read(key: 'psn_access_token');
+      if (token == null || token.isEmpty) return;
+      final api = PlayStationApi(client, token);
+      final games = await api.played();
+      try {
+        games.addAll(await api.trophies());
+      } catch (_) {
+        // Preserve previously synchronized trophies on partial failure.
+      }
+      if (await storage.read(key: 'psn_access_token') != token || !mounted || savingProgress) return;
+      if (await saveSteamLibrary(mergePlayStation(items, games, addNew: false))) {
+        await widget.prefs.setInt('psn_last_sync', DateTime.now().millisecondsSinceEpoch);
+      }
+    } catch (_) {
+      // Preserve local data; reconnect manually if authorization expired.
+    } finally {
+      client.close();
+      syncingPlayStation = false;
     }
   }
 
@@ -771,6 +806,17 @@ class _LibraryScreenState extends State<LibraryScreen>
           ),
           Card(
             child: ListTile(
+              leading: const Icon(Icons.sports_esports_outlined),
+              title: const Text('Integração PlayStation'),
+              subtitle: const Text('PS4, PS5, horas e troféus'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                builder: (_) => PlayStationPage(entries: items, prefs: widget.prefs, save: saveSteamLibrary),
+              )),
+            ),
+          ),
+          Card(
+            child: ListTile(
               leading: Image.asset('assets/icon.png', width: 48),
               title: const Text('Sobre o Miauboxd'),
               subtitle: const AppVersion(),
@@ -1086,6 +1132,8 @@ class _LibraryScreenState extends State<LibraryScreen>
                     RatingStars(rating: item.rating, size: 14),
                   if (!item.episodic && item.rating == 0)
                     Text(statusLabel(item.kind, item.status)),
+                  if (item.playStation.isNotEmpty)
+                    Text(playStationSummary(item.playStation.values), maxLines: 2, overflow: TextOverflow.ellipsis),
                   if (item.steamMinutes != null)
                     Text(
                       'Steam: ${item.steamMinutes! ~/ 60}h ${item.steamMinutes! % 60}min',
@@ -2068,6 +2116,7 @@ class _EntryDialogState extends State<EntryDialog> {
               steamUnlocked: widget.entry?.steamUnlocked,
               steamAchievements: widget.entry?.steamAchievements,
               steamLastPlayed: widget.entry?.steamLastPlayed,
+              playStation: widget.entry?.playStation,
               subRatings: widget.entry?.subRatings,
               subReviews: widget.entry?.subReviews,
               watchedEpisodes:
