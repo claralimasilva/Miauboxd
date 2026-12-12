@@ -173,11 +173,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
-  Future<void> edit([MediaEntry? entry]) async {
+  Future<void> edit([MediaEntry? entry, MediaKind? customKind]) async {
     final result = await showDialog<MediaEntry>(
       context: context,
       builder: (context) => EntryDialog(
-        kind: entry?.kind ?? (tab == 2 ? plannedKind ?? kind : kind),
+        kind: entry?.kind ?? customKind ?? (tab == 2 ? plannedKind ?? kind : kind),
         entry: entry,
       ),
     );
@@ -213,11 +213,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
         );
     if (category == null || !mounted) return;
+    var custom = false;
     final result = await Navigator.of(context).push<MediaEntry>(
       MaterialPageRoute(
-        builder: (_) => CatalogScreen(kind: category, query: ''),
+        builder: (context) => CatalogScreen(
+          kind: category,
+          query: '',
+          onCustom: () {
+            custom = true;
+            Navigator.pop(context);
+          },
+        ),
       ),
     );
+    if (custom && mounted) {
+      await edit(null, category);
+      return;
+    }
     if (result == null || !mounted) return;
     final existing = items.where((item) => item.id == result.id);
     await edit(existing.isEmpty ? result : existing.first);
