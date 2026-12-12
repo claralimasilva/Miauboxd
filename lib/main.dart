@@ -247,9 +247,9 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   MediaKind kind = MediaKind.series;
-  bool allActive = true;
-  MediaKind? plannedKind;
-  MediaKind? diaryKind;
+  final categoryFilters = <int, Set<MediaKind>>{};
+  Set<MediaKind> filtersFor(int page) => categoryFilters.putIfAbsent(page, () => <MediaKind>{});
+  MediaKind? singleCategory(int page) => filtersFor(page).length == 1 ? filtersFor(page).single : null;
   final favoriteTabs = <int>{};
   late final Set<String> diaryOpen;
   final diaryHistoryExpanded = <MediaKind>{};
@@ -415,7 +415,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         kind:
             entry?.kind ??
             customKind ??
-            (tab == 2 ? plannedKind ?? kind : kind),
+            (singleCategory(tab) ?? kind),
         entry: entry,
       ),
     );
@@ -589,12 +589,7 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   Future<void> addOnline() async {
     if (savingProgress) return;
-    final selected = switch (tab) {
-      0 => allActive ? null : kind,
-      2 => plannedKind,
-      3 => diaryKind,
-      _ => null,
-    };
+    final selected = singleCategory(tab);
     final category =
         selected ??
         await showDialog<MediaKind>(
@@ -671,16 +666,13 @@ class _LibraryScreenState extends State<LibraryScreen>
         },
       );
     }
-    final selectedKind = switch (tab) {
-      2 => plannedKind,
-      3 => diaryKind,
-      _ => allActive ? null : kind,
-    };
+    final selectedKinds = filtersFor(tab);
+    final selectedKind = singleCategory(tab);
     final game = selectedKind == MediaKind.game;
     final heading = [
       'Início',
       'Descobrir',
-      plannedKind == null
+      selectedKind == null
           ? 'Minha lista'
           : game
           ? 'Quero jogar'
@@ -690,12 +682,12 @@ class _LibraryScreenState extends State<LibraryScreen>
     ][tab];
     final activity = [
       for (final item in items)
-        if ((selectedKind == null || item.kind == selectedKind) &&
+        if ((selectedKinds.isEmpty || selectedKinds.contains(item.kind)) &&
             (!favoriteTabs.contains(tab) || item.favorite))
           for (final record in item.history) (item: item, record: record),
     ]..sort((a, b) => b.record.at.compareTo(a.record.at));
     final visible = items.where((item) {
-      if (selectedKind != null && item.kind != selectedKind) return false;
+      if (selectedKinds.isNotEmpty && !selectedKinds.contains(item.kind)) return false;
       if (favoriteTabs.contains(tab)) return item.favorite;
       return switch (tab) {
         0 => item.status == MediaStatus.active,
@@ -862,16 +854,8 @@ class _LibraryScreenState extends State<LibraryScreen>
               if (tab == 0 || tab == 2 || tab == 3)
                 ChoiceChip(
                   label: const Text('Todos'),
-                  selected: selectedKind == null,
-                  onSelected: (_) => setState(() {
-                    if (tab == 2) {
-                      plannedKind = null;
-                    } else if (tab == 3) {
-                      diaryKind = null;
-                    } else {
-                      allActive = true;
-                    }
-                  }),
+                  selected: selectedKinds.isEmpty,
+                  onSelected: (_) => setState(selectedKinds.clear),
                 ),
               FilterChip(
                 avatar: const Icon(Icons.favorite_rounded, size: 17),
@@ -886,17 +870,14 @@ class _LibraryScreenState extends State<LibraryScreen>
                 }),
               ),
               for (final value in MediaKind.values)
-                ChoiceChip(
+                FilterChip(
                   label: Text(kinds[value.index]),
-                  selected: selectedKind == value,
-                  onSelected: (_) => setState(() {
-                    if (tab == 2) {
-                      plannedKind = value;
-                    } else if (tab == 3) {
-                      diaryKind = value;
+                  selected: selectedKinds.contains(value),
+                  onSelected: (checked) => setState(() {
+                    if (checked) {
+                      selectedKinds.add(value);
                     } else {
-                      kind = value;
-                      if (tab == 0) allActive = false;
+                      selectedKinds.remove(value);
                     }
                   }),
                 ),
