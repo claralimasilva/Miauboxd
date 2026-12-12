@@ -45,6 +45,11 @@ class MediaEntry {
     List<ActivityRecord>? history,
     Set<int>? watchedEpisodes,
     this.favorite = false,
+    this.steamAppId,
+    this.steamMinutes,
+    this.steamUnlocked,
+    this.steamAchievements,
+    this.steamLastPlayed,
     Map<String, double>? subRatings,
     Map<String, String>? subReviews,
   }) : history = [...?history],
@@ -65,6 +70,11 @@ class MediaEntry {
   final List<ActivityRecord> history;
   final Set<int> watchedEpisodes;
   bool favorite;
+  int? steamAppId;
+  int? steamMinutes;
+  int? steamUnlocked;
+  int? steamAchievements;
+  DateTime? steamLastPlayed;
   final Map<String, double> subRatings;
   final Map<String, String> subReviews;
   MediaStatus status;
@@ -155,7 +165,7 @@ class MediaEntry {
     }
   }
 
-  Map<String, Object> toJson() => {
+  Map<String, Object?> toJson() => {
     'id': id,
     'title': title,
     'kind': kind.name,
@@ -172,6 +182,11 @@ class MediaEntry {
     'history': history.map((record) => record.toJson()).toList(),
     'watchedEpisodes': watchedEpisodes.toList()..sort(),
     'favorite': favorite,
+    'steamAppId': steamAppId,
+    'steamMinutes': steamMinutes,
+    'steamUnlocked': steamUnlocked,
+    'steamAchievements': steamAchievements,
+    'steamLastPlayed': steamLastPlayed?.toUtc().toIso8601String(),
     'subRatings': subRatings,
     'subReviews': subReviews,
   };
@@ -192,6 +207,11 @@ class MediaEntry {
     sourceUrl: json['sourceUrl'] as String? ?? '',
     watchedEpisodes: (json['watchedEpisodes'] as List?)?.cast<int>().toSet(),
     favorite: json['favorite'] as bool? ?? false,
+    steamAppId: json['steamAppId'] as int?,
+    steamMinutes: json['steamMinutes'] as int?,
+    steamUnlocked: json['steamUnlocked'] as int?,
+    steamAchievements: json['steamAchievements'] as int?,
+    steamLastPlayed: DateTime.tryParse(json['steamLastPlayed'] as String? ?? ''),
     subRatings: (json['subRatings'] as Map<String, dynamic>?)?.map(
       (key, value) => MapEntry(key, (value as num).toDouble()),
     ),
