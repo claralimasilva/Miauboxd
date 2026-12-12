@@ -155,6 +155,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   MediaKind? plannedKind;
   MediaKind? diaryKind;
   String? revealedId;
+  double cardDrag = 0;
+  bool savingProgress = false;
   String query = '';
 
   @override
@@ -475,10 +477,64 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
+  Future<void> advanceEntry(MediaEntry item) async {
+    if (savingProgress) return;
+    final previous = MediaEntry.fromJson(item.toJson());
+    final index = items.indexOf(item);
+    if (index < 0) return;
+    final next = MediaEntry.fromJson(item.toJson())..advance();
+    setState(() => savingProgress = true);
+    try {
+      final updated = [...items]..[index] = next;
+      if (!await widget.prefs.setString('library_v1', encodeLibrary(updated))) {
+        throw StateError('Falha ao salvar');
+      }
+      if (!mounted) return;
+      setState(() => items[index] = next);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(item.episodic ? 'Episódio assistido!' : 'Progresso salvo!'),
+          action: SnackBarAction(
+            label: 'Desfazer',
+            onPressed: () async {
+              if (!mounted || savingProgress || !items.contains(next)) return;
+              final position = items.indexOf(next);
+              final restored = [...items]..[position] = previous;
+              setState(() => savingProgress = true);
+              try {
+                if (await widget.prefs.setString('library_v1', encodeLibrary(restored)) && mounted) {
+                  setState(() => items[position] = previous);
+                }
+              } finally {
+                if (mounted) setState(() => savingProgress = false);
+              }
+            },
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível salvar o progresso.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => savingProgress = false);
+    }
+  }
+
   Widget entryCard(MediaEntry item) => GestureDetector(
+    onHorizontalDragStart: (_) => cardDrag = 0,
+    onHorizontalDragUpdate: (details) => cardDrag += details.delta.dx,
+    onHorizontalDragCancel: () => cardDrag = 0,
     onHorizontalDragEnd: (details) {
       final velocity = details.primaryVelocity ?? 0;
-      setState(() => revealedId = velocity < 0 ? item.id : null);
+      if (cardDrag < -32 || velocity < -300) {
+        setState(() => revealedId = item.id);
+      } else if (cardDrag > 32 || velocity > 300) {
+        setState(() => revealedId = null);
+      }
+      cardDrag = 0;
     },
     child: Stack(
       alignment: Alignment.centerRight,
@@ -505,8 +561,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 children: [
                   Text(statusLabel(item.kind, item.status)),
                   if (item.episodic)
-                    Text(
-                      'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
+                    AnimatedSwitcher(
+                      duration: Duration(
+                        milliseconds: MediaQuery.disableAnimationsOf(context)
+                            ? 0
+                            : 220,
+                      ),
+                      transitionBuilder: (child, animation) => SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(.25, 0),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                      child: Text(
+                        'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
+                        key: ValueKey(item.progress),
+                      ),
                     ),
                   if (item.episodic && item.total > 0)
                     LinearProgressIndicator(value: item.progress / item.total),
@@ -527,10 +598,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   if (item.status != MediaStatus.completed)
                     IconButton(
                       tooltip: 'Marcar progresso',
-                      onPressed: () {
-                        item.advance();
-                        save();
-                      },
+                      onPressed: savingProgress ? null : () => advanceEntry(item),
                       icon: const Icon(Icons.check_circle_outline),
                     ),
                 ],
