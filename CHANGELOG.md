@@ -1,6 +1,7 @@
 # Novidades
 
-- Pesquisa online de filmes, séries, animes e jogos.
-- Importação de capas, sinopses e notas externas quando disponíveis.
-- Configuração segura das chaves de API.
-- Avaliações com meia estrela e seleção por metade.
+- Tela principal renomeada para Início.
+- Deslize entre as abas e navegação animada.
+- Cards, filtros e diálogos mais arredondados.
+- Versão instalada exibida em Sobre o Miauboxd.
+- Instruções para conseguir as chaves dos catálogos.
