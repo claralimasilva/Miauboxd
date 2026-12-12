@@ -210,7 +210,9 @@ class MediaEntry {
   }
 
   void recordActivity(DateTime at, {bool gameSession = false}) {
-    if (gameSession && kind == MediaKind.game && status != MediaStatus.completed) {
+    if (gameSession &&
+        kind == MediaKind.game &&
+        status != MediaStatus.completed) {
       status = MediaStatus.active;
       history.add(ActivityRecord(at, null, 'Jogou'));
       return;

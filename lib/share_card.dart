@@ -378,7 +378,11 @@ class ShareCardArtwork extends StatelessWidget {
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                         if (entry.episodic && record?.episode != null)
-                          Text('Episódio ${record!.episode}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                          Text(
+                            'Episódio ${record!.episode}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         if (showSessionDuration && session != null)
                           Text(
                             'Tempo jogado: $session',

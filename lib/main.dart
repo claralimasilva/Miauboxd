@@ -1316,7 +1316,13 @@ class _LibraryScreenState extends State<LibraryScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis)),
+            ListTile(
+              title: Text(
+                item.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
             ListTile(
               leading: const Icon(Icons.sports_esports_outlined),
               title: const Text('Registrar sessão'),
@@ -1644,13 +1650,17 @@ class _LibraryScreenState extends State<LibraryScreen>
                             if (item.kind == MediaKind.game)
                               IconButton(
                                 tooltip: 'Registrar atividade de jogo',
-                                onPressed: savingProgress ? null : () => registerGameActivity(item),
+                                onPressed: savingProgress
+                                    ? null
+                                    : () => registerGameActivity(item),
                                 icon: const Icon(Icons.sports_esports_outlined),
                               )
                             else
                               IconButton(
                                 tooltip: 'Marcar progresso',
-                                onPressed: savingProgress ? null : () => advanceEntry(item),
+                                onPressed: savingProgress
+                                    ? null
+                                    : () => advanceEntry(item),
                                 icon: const Icon(Icons.check_circle_outline),
                               ),
                           ],
