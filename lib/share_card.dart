@@ -119,7 +119,9 @@ class _ShareCardPageState extends State<ShareCardPage> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Não foi possível compartilhar o card.')),
+          const SnackBar(
+            content: Text('Não foi possível compartilhar o card.'),
+          ),
         );
       }
     } finally {
@@ -154,12 +156,12 @@ class _ShareCardPageState extends State<ShareCardPage> {
                 child: FittedBox(
                   fit: BoxFit.contain,
                   child: ShareCardArtwork(
-                      entry: widget.entry,
-                      record: widget.record,
-                      story: story,
-                      showRating: rating,
-                      showReview: review,
-                      poster: poster,
+                    entry: widget.entry,
+                    record: widget.record,
+                    story: story,
+                    showRating: rating,
+                    showReview: review,
+                    poster: poster,
                   ),
                 ),
               ),
