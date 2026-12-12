@@ -1,0 +1,41 @@
+import 'dart:convert';
+import 'library.dart';
+
+class LibraryBackup {
+  static String encode(List<MediaEntry> entries) => jsonEncode({
+    'format': 'miauboxd-library',
+    'version': 1,
+    'exportedAt': DateTime.now().toUtc().toIso8601String(),
+    'entries': entries.map((entry) => entry.toJson()).toList(),
+  });
+
+  static List<MediaEntry> decode(String raw) {
+    if (raw.length > 10 * 1024 * 1024) {
+      throw const FormatException('Backup muito grande.');
+    }
+    final data = jsonDecode(raw);
+    if (data is! Map<String, dynamic> || data['format'] != 'miauboxd-library' || data['version'] != 1 || data['entries'] is! List) {
+      throw const FormatException('Formato de backup não reconhecido.');
+    }
+    final entries = <MediaEntry>[];
+    final ids = <String>{};
+    for (final row in data['entries'] as List) {
+      if (row is! Map<String, dynamic>) {
+        throw const FormatException('Registro inválido.');
+      }
+      final entry = MediaEntry.fromJson(row);
+      if (entry.id.isEmpty || entry.title.trim().isEmpty || !ids.add(entry.id) ||
+          entry.total < 0 || entry.progress < 0 || (entry.total > 0 && entry.progress > entry.total) ||
+          !entry.rating.isFinite || entry.rating < 0 || entry.rating > 5) {
+        throw const FormatException('Obra inválida ou duplicada.');
+      }
+      entries.add(entry);
+    }
+    return entries;
+  }
+
+  static List<MediaEntry> merge(List<MediaEntry> current, List<MediaEntry> imported) => {
+    for (final entry in imported) entry.id: entry,
+    for (final entry in current) entry.id: entry,
+  }.values.toList();
+}
