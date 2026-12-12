@@ -118,8 +118,16 @@ class CatalogSettings extends StatelessWidget {
                       ),
                       child: const Text('Obter chave RAWG'),
                     ),
-                    const Text('TMDB: crie uma conta, solicite a chave API v3 e cole em Chave TMDB nos Ajustes.'),
-                    TextButton(onPressed: () => launchUrl(Uri.https('www.themoviedb.org', '/settings/api'), mode: LaunchMode.externalApplication), child: const Text('Obter chave TMDB')),
+                    const Text(
+                      'TMDB: crie uma conta, solicite a chave API v3 e cole em Chave TMDB nos Ajustes.',
+                    ),
+                    TextButton(
+                      onPressed: () => launchUrl(
+                        Uri.https('www.themoviedb.org', '/settings/api'),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                      child: const Text('Obter chave TMDB'),
+                    ),
                     const Text(
                       'TVmaze, Jikan e AniList não precisam de chave.',
                     ),

@@ -12,7 +12,10 @@ void main() {
       }
       expect(request.url.host, 'graphql.anilist.co');
       expect(request.body, contains('POPULARITY_DESC'));
-      return http.Response('{"data":{"Page":{"media":[{"id":1,"idMal":2,"title":{"romaji":"Anime"}}]}}}', 200);
+      return http.Response(
+        '{"data":{"Page":{"media":[{"id":1,"idMal":2,"title":{"romaji":"Anime"}}]}}}',
+        200,
+      );
     });
     final result = await Catalog(client).popular(MediaKind.anime);
     expect(result.single.id, 'mal:2');
@@ -24,7 +27,10 @@ void main() {
         return http.Response('{"data":[]}', 200);
       }
       expect(request.body, contains('Anime'));
-      return http.Response('{"data":{"Page":{"media":[{"id":1,"title":{"romaji":"Anime"}}]}}}', 200);
+      return http.Response(
+        '{"data":{"Page":{"media":[{"id":1,"title":{"romaji":"Anime"}}]}}}',
+        200,
+      );
     });
     final result = await Catalog(client).search(MediaKind.anime, 'Anime');
     expect(result.single.id, 'anilist:1');

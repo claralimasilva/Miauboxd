@@ -9,8 +9,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('imported title and synopsis are fixed', (tester) async {
-    final entry = MediaEntry(id: 'tmdb:movie:808', title: 'Shrek', kind: MediaKind.film, synopsis: 'Sinopse original', source: 'TMDB');
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: EntryDialog(kind: MediaKind.film, entry: entry))));
+    final entry = MediaEntry(
+      id: 'tmdb:movie:808',
+      title: 'Shrek',
+      kind: MediaKind.film,
+      synopsis: 'Sinopse original',
+      source: 'TMDB',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EntryDialog(kind: MediaKind.film, entry: entry),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Shrek'), findsOneWidget);
     expect(find.text('Sinopse original'), findsOneWidget);

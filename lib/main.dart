@@ -124,8 +124,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Future<void> edit([MediaEntry? entry]) async {
     final result = await showDialog<MediaEntry>(
       context: context,
-      builder: (context) =>
-          EntryDialog(kind: entry?.kind ?? (tab == 2 ? plannedKind ?? kind : kind), entry: entry),
+      builder: (context) => EntryDialog(
+        kind: entry?.kind ?? (tab == 2 ? plannedKind ?? kind : kind),
+        entry: entry,
+      ),
     );
     if (result == null || !mounted) return;
     final index = items.indexWhere((item) => item.id == result.id);
@@ -175,7 +177,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final heading = [
       'Início',
       'Descobrir',
-      plannedKind == null ? 'Minha lista' : game ? 'Quero jogar' : 'Quero assistir',
+      plannedKind == null
+          ? 'Minha lista'
+          : game
+          ? 'Quero jogar'
+          : 'Quero assistir',
       'Meu diário',
       'Ajustes',
     ][tab];
@@ -220,15 +226,26 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   label: const Text('Todos'),
                   selected: tab == 2 ? plannedKind == null : allActive,
                   onSelected: (_) => setState(() {
-                    if (tab == 2) { plannedKind = null; } else { allActive = true; }
+                    if (tab == 2) {
+                      plannedKind = null;
+                    } else {
+                      allActive = true;
+                    }
                   }),
                 ),
               for (final value in MediaKind.values)
                 ChoiceChip(
                   label: Text(kinds[value.index]),
-                  selected: tab == 2 ? plannedKind == value : kind == value && (tab != 0 || !allActive),
+                  selected: tab == 2
+                      ? plannedKind == value
+                      : kind == value && (tab != 0 || !allActive),
                   onSelected: (_) => setState(() {
-                    if (tab == 2) { plannedKind = value; } else { kind = value; if (tab == 0) allActive = false; }
+                    if (tab == 2) {
+                      plannedKind = value;
+                    } else {
+                      kind = value;
+                      if (tab == 0) allActive = false;
+                    }
                   }),
                 ),
             ],
@@ -285,8 +302,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
           if (tab == 2 && plannedKind == null) ...[
             for (final category in MediaKind.values) ...[
               if (visible.any((item) => item.kind == category)) ...[
-                Padding(padding: const EdgeInsets.only(top: 18, bottom: 4), child: Text(kinds[category.index], style: Theme.of(context).textTheme.titleLarge)),
-                for (final item in visible.where((item) => item.kind == category)) entryCard(item),
+                Padding(
+                  padding: const EdgeInsets.only(top: 18, bottom: 4),
+                  child: Text(
+                    kinds[category.index],
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                for (final item in visible.where(
+                  (item) => item.kind == category,
+                ))
+                  entryCard(item),
               ],
             ],
           ] else
@@ -297,48 +323,45 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Widget entryCard(MediaEntry item) => Card(
-              margin: const EdgeInsets.only(top: 10),
-              child: ListTile(
-                contentPadding: const EdgeInsets.all(12),
-                leading: MediaPoster(url: item.poster),
-                title: Text(item.title),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(statuses[item.status.index]),
-                    if (item.episodic)
-                      Text(
-                        'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
-                      ),
-                    if (item.episodic && item.total > 0)
-                      LinearProgressIndicator(
-                        value: item.progress / item.total,
-                      ),
-                    if (item.rating > 0)
-                      RatingStars(rating: item.rating, size: 18),
-                  ],
-                ),
-                onTap: () => edit(item),
-                trailing: Wrap(
-                  children: [
-                    if (item.status != MediaStatus.completed)
-                      IconButton(
-                        tooltip: 'Marcar progresso',
-                        onPressed: () {
-                          item.advance();
-                          save();
-                        },
-                        icon: const Icon(Icons.check_circle_outline),
-                      ),
-                    IconButton(
-                      tooltip: 'Excluir obra',
-                      onPressed: () => remove(item),
-                      icon: const Icon(Icons.delete_outline),
-                    ),
-                  ],
-                ),
-              ),
-            );
+    margin: const EdgeInsets.only(top: 10),
+    child: ListTile(
+      contentPadding: const EdgeInsets.all(12),
+      leading: MediaPoster(url: item.poster),
+      title: Text(item.title),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(statuses[item.status.index]),
+          if (item.episodic)
+            Text(
+              'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
+            ),
+          if (item.episodic && item.total > 0)
+            LinearProgressIndicator(value: item.progress / item.total),
+          if (item.rating > 0) RatingStars(rating: item.rating, size: 18),
+        ],
+      ),
+      onTap: () => edit(item),
+      trailing: Wrap(
+        children: [
+          if (item.status != MediaStatus.completed)
+            IconButton(
+              tooltip: 'Marcar progresso',
+              onPressed: () {
+                item.advance();
+                save();
+              },
+              icon: const Icon(Icons.check_circle_outline),
+            ),
+          IconButton(
+            tooltip: 'Excluir obra',
+            onPressed: () => remove(item),
+            icon: const Icon(Icons.delete_outline),
+          ),
+        ],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -440,36 +463,53 @@ class _EntryDialogState extends State<EntryDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (widget.entry != null) ...[
-                Center(child: MediaPoster(url: widget.entry!.poster, height: 180)),
+                Center(
+                  child: MediaPoster(url: widget.entry!.poster, height: 180),
+                ),
                 Text(widget.entry!.externalRating),
                 Text(widget.entry!.source),
                 SelectableText(widget.entry!.sourceUrl),
               ],
               if (imported) ...[
                 const SizedBox(height: 12),
-                Text(widget.entry!.title, style: Theme.of(context).textTheme.headlineSmall),
+                Text(
+                  widget.entry!.title,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
                 const SizedBox(height: 8),
                 Text('Sinopse', style: Theme.of(context).textTheme.titleMedium),
-                Text(widget.entry!.synopsis.isEmpty ? 'Sinopse indisponível.' : widget.entry!.synopsis),
+                Text(
+                  widget.entry!.synopsis.isEmpty
+                      ? 'Sinopse indisponível.'
+                      : widget.entry!.synopsis,
+                ),
               ] else ...[
-              TextFormField(
-                controller: title,
-                decoration: const InputDecoration(labelText: 'Título'),
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Informe um título'
-                    : null,
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: synopsis,
-                maxLines: 3,
-                decoration: const InputDecoration(labelText: 'Sinopse'),
-              ),
+                TextFormField(
+                  controller: title,
+                  decoration: const InputDecoration(labelText: 'Título'),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Informe um título'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: synopsis,
+                  maxLines: 3,
+                  decoration: const InputDecoration(labelText: 'Sinopse'),
+                ),
               ],
               const SizedBox(height: 12),
               DropdownButtonFormField<MediaStatus>(
-                decoration: InputDecoration(labelText: 'Status da obra', filled: true, fillColor: Theme.of(context).colorScheme.primaryContainer, prefixIcon: const Icon(Icons.favorite_rounded)),
-                style: TextStyle(color: Theme.of(context).colorScheme.onPrimaryContainer, fontWeight: FontWeight.w600),
+                decoration: InputDecoration(
+                  labelText: 'Status da obra',
+                  filled: true,
+                  fillColor: Theme.of(context).colorScheme.primaryContainer,
+                  prefixIcon: const Icon(Icons.favorite_rounded),
+                ),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onPrimaryContainer,
+                  fontWeight: FontWeight.w600,
+                ),
                 dropdownColor: Theme.of(context).colorScheme.primaryContainer,
                 isExpanded: true,
                 initialValue: status,

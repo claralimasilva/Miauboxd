@@ -85,38 +85,39 @@ class Catalog {
     if (kind == MediaKind.anime) {
       if (query.isNotEmpty) return search(kind, query, page: page);
       try {
-      final data =
-          await get(
-                Uri.https(
-                  'api.jikan.moe',
-                  recent ? '/v4/seasons/now' : '/v4/top/anime',
-                  {
-                    'page': '$page',
-                    'limit': '15',
-                    'sfw': 'true',
-                    if (!recent) 'filter': 'bypopularity',
-                  },
+        final data =
+            await get(
+                  Uri.https(
+                    'api.jikan.moe',
+                    recent ? '/v4/seasons/now' : '/v4/top/anime',
+                    {
+                      'page': '$page',
+                      'limit': '15',
+                      'sfw': 'true',
+                      if (!recent) 'filter': 'bypopularity',
+                    },
+                  ),
+                )
+                as JsonMap;
+        final entries = (data['data'] as List)
+            .cast<JsonMap>()
+            .map(
+              (row) => MediaEntry(
+                id: "mal:${row['mal_id']}",
+                title: cleanText(row['title']),
+                kind: kind,
+                synopsis: cleanText(row['synopsis']),
+                total: row['episodes'] as int? ?? 0,
+                poster: cleanText(
+                  ((row['images'] as JsonMap?)?['jpg']
+                      as JsonMap?)?['image_url'],
                 ),
-              )
-              as JsonMap;
-      final entries = (data['data'] as List)
-          .cast<JsonMap>()
-          .map(
-            (row) => MediaEntry(
-              id: "mal:${row['mal_id']}",
-              title: cleanText(row['title']),
-              kind: kind,
-              synopsis: cleanText(row['synopsis']),
-              total: row['episodes'] as int? ?? 0,
-              poster: cleanText(
-                ((row['images'] as JsonMap?)?['jpg'] as JsonMap?)?['image_url'],
+                source: 'Jikan / MyAnimeList',
+                sourceUrl: cleanText(row['url']),
+                externalRating: score(row['score'], 'MAL', 10),
               ),
-              source: 'Jikan / MyAnimeList',
-              sourceUrl: cleanText(row['url']),
-              externalRating: score(row['score'], 'MAL', 10),
-            ),
-          )
-          .toList();
+            )
+            .toList();
         if (entries.isNotEmpty) return entries;
       } catch (_) {
         // Use the independent AniList provider if Jikan is unavailable.
@@ -284,12 +285,29 @@ class Catalog {
     }
   }
 
-  Future<List<MediaEntry>> animeFallback(String q, int page, {bool recent = false}) async {
+  Future<List<MediaEntry>> animeFallback(
+    String q,
+    int page, {
+    bool recent = false,
+  }) async {
     final now = DateTime.now();
     final season = ['WINTER', 'SPRING', 'SUMMER', 'FALL'][(now.month - 1) ~/ 3];
-    final variables = <String, dynamic>{'page': page, if (q.isNotEmpty) 'search': q, if (recent) 'season': season, if (recent) 'year': now.year};
-    final arguments = q.isNotEmpty ? r'search:$search,' : recent ? r'season:$season,seasonYear:$year,sort:POPULARITY_DESC,' : 'sort:POPULARITY_DESC,';
-    final declarations = q.isNotEmpty ? r',$search:String' : recent ? r',$season:MediaSeason,$year:Int' : '';
+    final variables = <String, dynamic>{
+      'page': page,
+      if (q.isNotEmpty) 'search': q,
+      if (recent) 'season': season,
+      if (recent) 'year': now.year,
+    };
+    final arguments = q.isNotEmpty
+        ? r'search:$search,'
+        : recent
+        ? r'season:$season,seasonYear:$year,sort:POPULARITY_DESC,'
+        : 'sort:POPULARITY_DESC,';
+    final declarations = q.isNotEmpty
+        ? r',$search:String'
+        : recent
+        ? r',$season:MediaSeason,$year:Int'
+        : '';
     final response = await client
         .post(
           Uri.https('graphql.anilist.co', '/'),
