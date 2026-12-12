@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'library.dart';
 import 'share_card.dart';
 import 'episode_preview.dart';
+import 'episode_list.dart';
 import 'episode_confirmation.dart';
 import 'catalog_screen.dart';
 import 'rating_stars.dart';
@@ -199,6 +200,26 @@ class _LibraryScreenState extends State<LibraryScreen> {
       items[index] = result;
     }
     await save();
+  }
+
+  Future<void> manageEpisodes(MediaEntry item) async {
+    if (savingProgress) return;
+    final next = await Navigator.of(context).push<MediaEntry>(
+      MaterialPageRoute(
+        builder: (_) => EpisodeListPage(entry: item, prefs: widget.prefs),
+      ),
+    );
+    if (next == null || !mounted) return;
+    final index = items.indexWhere((entry) => entry.id == next.id);
+    if (index < 0) return;
+    final updated = [...items]..[index] = next;
+    if (await widget.prefs.setString('library_v1', encodeLibrary(updated))) {
+      if (mounted) setState(() => items[index] = next);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível salvar os episódios.')),
+      );
+    }
   }
 
   Future<void> addOnline() async {
@@ -675,6 +696,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     ),
                   if (item.episodic && item.total > 0)
                     LinearProgressIndicator(value: item.progress / item.total),
+                  if (item.episodic)
+                    TextButton(
+                      onPressed: savingProgress ? null : () => manageEpisodes(item),
+                      child: const Text('Temporadas e episódios'),
+                    ),
                   if (item.rating > 0)
                     RatingStars(rating: item.rating, size: 18),
                 ],
@@ -1002,6 +1028,11 @@ class _EntryDialogState extends State<EntryDialog> {
               source: widget.entry?.source ?? '',
               sourceUrl: widget.entry?.sourceUrl ?? '',
               history: widget.entry?.history,
+              watchedEpisodes: widget.entry != null &&
+                      watched == widget.entry!.progress &&
+                      !(status == MediaStatus.completed && count > 0)
+                  ? widget.entry!.watchedEpisodes
+                  : null,
             ),
           );
         },
