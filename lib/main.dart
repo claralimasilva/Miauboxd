@@ -18,7 +18,8 @@ class MiauboxdApp extends StatelessWidget {
 
   final SharedPreferences prefs;
 
-  ThemeData theme(Brightness brightness) => ThemeData(
+  ThemeData theme(Brightness brightness) {
+    final base = ThemeData(
     colorScheme: ColorScheme.fromSeed(
       seedColor: const Color(0xFFC0447B),
       brightness: brightness,
@@ -27,6 +28,7 @@ class MiauboxdApp extends StatelessWidget {
         ? const Color(0xFFFFF3F7)
         : const Color(0xFF191419),
     useMaterial3: true,
+    fontFamily: 'Nunito',
     cardTheme: CardThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
     ),
@@ -45,7 +47,19 @@ class MiauboxdApp extends StatelessWidget {
         TargetPlatform.iOS: MiauSlideTransitions(),
       },
     ),
-  );
+    );
+    final text = base.textTheme;
+    return base.copyWith(textTheme: text.copyWith(
+      displayLarge: text.displayLarge?.copyWith(fontFamily: 'Fredoka'),
+      displayMedium: text.displayMedium?.copyWith(fontFamily: 'Fredoka'),
+      displaySmall: text.displaySmall?.copyWith(fontFamily: 'Fredoka'),
+      headlineLarge: text.headlineLarge?.copyWith(fontFamily: 'Fredoka'),
+      headlineMedium: text.headlineMedium?.copyWith(fontFamily: 'Fredoka'),
+      headlineSmall: text.headlineSmall?.copyWith(fontFamily: 'Fredoka'),
+      titleLarge: text.titleLarge?.copyWith(fontFamily: 'Fredoka'),
+      titleMedium: text.titleMedium?.copyWith(fontFamily: 'Fredoka'),
+    ));
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
