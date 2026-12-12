@@ -48,14 +48,16 @@ class Catalog {
         if (omdb.isEmpty) {
           throw const CatalogException('Configure a chave OMDb nos Ajustes.');
         }
-        final data = await get(
-          Uri.https('www.omdbapi.com', '/', {
-            'apikey': omdb,
-            's': q,
-            'type': 'movie',
-            'page': '$page',
-          }),
-        ) as JsonMap;
+        final data =
+            await get(
+                  Uri.https('www.omdbapi.com', '/', {
+                    'apikey': omdb,
+                    's': q,
+                    'type': 'movie',
+                    'page': '$page',
+                  }),
+                )
+                as JsonMap;
         if (data['Response'] == 'False') {
           if (data['Error'] == 'Movie not found!') return [];
           throw const CatalogException(
@@ -75,9 +77,9 @@ class Catalog {
         }).toList();
       case MediaKind.series:
         if (page > 1) return [];
-        final data = await get(
-          Uri.https('api.tvmaze.com', '/search/shows', {'q': q}),
-        ) as List;
+        final data =
+            await get(Uri.https('api.tvmaze.com', '/search/shows', {'q': q}))
+                as List;
         return data.cast<JsonMap>().map((row) {
           final show = row['show'] as JsonMap;
           final id = show['id'];
@@ -99,13 +101,15 @@ class Catalog {
       case MediaKind.anime:
         // AniList offers a keyless alternative if the Jikan endpoint is unavailable.
         try {
-          final data = await get(
-            Uri.https('api.jikan.moe', '/v4/anime', {
-              'q': q,
-              'page': '$page',
-              'limit': '15',
-            }),
-          ) as JsonMap;
+          final data =
+              await get(
+                    Uri.https('api.jikan.moe', '/v4/anime', {
+                      'q': q,
+                      'page': '$page',
+                      'limit': '15',
+                    }),
+                  )
+                  as JsonMap;
           return (data['data'] as List).cast<JsonMap>().map((row) {
             final id = row['mal_id'];
             return MediaEntry(
@@ -132,14 +136,16 @@ class Catalog {
         if (rawg.isEmpty) {
           throw const CatalogException('Configure a chave RAWG nos Ajustes.');
         }
-        final data = await get(
-          Uri.https('api.rawg.io', '/api/games', {
-            'key': rawg,
-            'search': q,
-            'page': '$page',
-            'page_size': '15',
-          }),
-        ) as JsonMap;
+        final data =
+            await get(
+                  Uri.https('api.rawg.io', '/api/games', {
+                    'key': rawg,
+                    'search': q,
+                    'page': '$page',
+                    'page_size': '15',
+                  }),
+                )
+                as JsonMap;
         return (data['results'] as List).cast<JsonMap>().map((row) {
           final id = row['id'];
           return MediaEntry(
@@ -161,7 +167,8 @@ class Catalog {
           Uri.https('graphql.anilist.co', '/'),
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode({
-            'query': r'query($search:String,$page:Int){Page(page:$page,perPage:15){media(search:$search,type:ANIME,isAdult:false){id idMal title{romaji english} description episodes averageScore siteUrl coverImage{large}}}}',
+            'query':
+                r'query($search:String,$page:Int){Page(page:$page,perPage:15){media(search:$search,type:ANIME,isAdult:false){id idMal title{romaji english} description episodes averageScore siteUrl coverImage{large}}}}',
             'variables': {'search': q, 'page': page},
           }),
         )
@@ -199,22 +206,24 @@ class Catalog {
     var rating = entry.externalRating;
     var total = entry.total;
     if (entry.id.startsWith('imdb:')) {
-      final row = await get(
-        Uri.https('www.omdbapi.com', '/', {
-          'apikey': omdb,
-          'i': id,
-          'plot': 'full',
-        }),
-      ) as JsonMap;
+      final row =
+          await get(
+                Uri.https('www.omdbapi.com', '/', {
+                  'apikey': omdb,
+                  'i': id,
+                  'plot': 'full',
+                }),
+              )
+              as JsonMap;
       if (row['Response'] == 'False') {
         throw const CatalogException('Detalhes não disponíveis na OMDb.');
       }
       synopsis = cleanText(row['Plot']);
       rating = score(num.tryParse(cleanText(row['imdbRating'])), 'IMDb', 10);
     } else if (entry.id.startsWith('rawg:')) {
-      final row = await get(
-        Uri.https('api.rawg.io', '/api/games/$id', {'key': rawg}),
-      ) as JsonMap;
+      final row =
+          await get(Uri.https('api.rawg.io', '/api/games/$id', {'key': rawg}))
+              as JsonMap;
       synopsis = cleanText(row['description_raw']);
       rating = score(row['metacritic'], 'Metacritic', 100);
     } else if (entry.id.startsWith('tvmaze:')) {
@@ -227,13 +236,15 @@ class Catalog {
               await get(Uri.https('api.tvmaze.com', '/shows/$id')) as JsonMap;
           final imdb = (show['externals'] as JsonMap?)?['imdb'];
           if (imdb is String && imdb.isNotEmpty) {
-            final row = await get(
-              Uri.https('www.omdbapi.com', '/', {
-                'apikey': omdb,
-                'i': imdb,
-                'plot': 'full',
-              }),
-            ) as JsonMap;
+            final row =
+                await get(
+                      Uri.https('www.omdbapi.com', '/', {
+                        'apikey': omdb,
+                        'i': imdb,
+                        'plot': 'full',
+                      }),
+                    )
+                    as JsonMap;
             final imdbRating = score(
               num.tryParse(cleanText(row['imdbRating'])),
               'IMDb',
