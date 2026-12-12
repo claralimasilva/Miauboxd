@@ -14,10 +14,13 @@ Future<void> main() async {
   runApp(MiauboxdApp(prefs: prefs));
 }
 
-class MiauboxdApp extends StatelessWidget {
+class MiauboxdApp extends StatefulWidget {
   const MiauboxdApp({super.key, required this.prefs});
 
   final SharedPreferences prefs;
+
+  @override
+  State<MiauboxdApp> createState() => _MiauboxdAppState();
 
   ThemeData theme(Brightness brightness) {
     final base = ThemeData(
@@ -63,14 +66,31 @@ class MiauboxdApp extends StatelessWidget {
       ),
     );
   }
+}
+
+class _MiauboxdAppState extends State<MiauboxdApp> {
+  late ThemeMode mode = ThemeMode.values.firstWhere(
+    (value) => value.name == widget.prefs.getString('theme_mode'),
+    orElse: () => ThemeMode.system,
+  );
+
+  Future<void> changeTheme(ThemeMode value) async {
+    setState(() => mode = value);
+    await widget.prefs.setString('theme_mode', value.name);
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Miauboxd',
     debugShowCheckedModeBanner: false,
-    theme: theme(Brightness.light),
-    darkTheme: theme(Brightness.dark),
-    home: LibraryScreen(prefs: prefs),
+    theme: widget.theme(Brightness.light),
+    darkTheme: widget.theme(Brightness.dark),
+    themeMode: mode,
+    home: LibraryScreen(
+      prefs: widget.prefs,
+      themeMode: mode,
+      onThemeChanged: changeTheme,
+    ),
   );
 }
 
@@ -87,9 +107,16 @@ String statusLabel(MediaKind kind, MediaStatus status) {
 }
 
 class LibraryScreen extends StatefulWidget {
-  const LibraryScreen({super.key, required this.prefs});
+  const LibraryScreen({
+    super.key,
+    required this.prefs,
+    this.themeMode = ThemeMode.system,
+    this.onThemeChanged,
+  });
 
   final SharedPreferences prefs;
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode>? onThemeChanged;
 
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
@@ -230,6 +257,44 @@ class _LibraryScreenState extends State<LibraryScreen> {
         const SizedBox(height: 12),
         if (tab == 4) ...[
           AndroidServicesPanel(prefs: widget.prefs, active: false),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Aparência',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text('Escolha o tema do aplicativo.'),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final mode in ThemeMode.values)
+                        ChoiceChip(
+                          label: Text(switch (mode) {
+                            ThemeMode.system => 'Automático',
+                            ThemeMode.light => 'Claro',
+                            ThemeMode.dark => 'Escuro',
+                          }),
+                          avatar: Icon(switch (mode) {
+                            ThemeMode.system => Icons.brightness_auto_rounded,
+                            ThemeMode.light => Icons.light_mode_rounded,
+                            ThemeMode.dark => Icons.dark_mode_rounded,
+                          }),
+                          selected: widget.themeMode == mode,
+                          onSelected: (_) => widget.onThemeChanged?.call(mode),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
           const CatalogSettings(),
           Card(
             child: ListTile(
