@@ -374,12 +374,14 @@ class Catalog {
     var rating = entry.externalRating;
     var total = entry.total;
     if (entry.id.startsWith('tmdb:tv:') && tmdb.isNotEmpty) {
-      final row = await get(
-        Uri.https('api.themoviedb.org', '/3/tv/$id', {
-          'api_key': tmdb,
-          'language': 'pt-BR',
-        }),
-      ) as JsonMap;
+      final row =
+          await get(
+                Uri.https('api.themoviedb.org', '/3/tv/$id', {
+                  'api_key': tmdb,
+                  'language': 'pt-BR',
+                }),
+              )
+              as JsonMap;
       total = row['number_of_episodes'] as int? ?? total;
       final localized = cleanText(row['overview']);
       if (localized.isNotEmpty) synopsis = localized;

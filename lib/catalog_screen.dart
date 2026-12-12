@@ -285,20 +285,20 @@ class _CatalogScreenState extends State<CatalogScreen> {
             ),
           ),
         Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              TextButton(
-                onPressed: busy || page <= 1 ? null : () => search(page - 1),
-                child: const Text('Anterior'),
-              ),
-              TextButton(
-                onPressed: busy || results.isEmpty
-                    ? null
-                    : () => search(page + 1),
-                child: const Text('Próxima'),
-              ),
-            ],
-          ),
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            TextButton(
+              onPressed: busy || page <= 1 ? null : () => search(page - 1),
+              child: const Text('Anterior'),
+            ),
+            TextButton(
+              onPressed: busy || results.isEmpty
+                  ? null
+                  : () => search(page + 1),
+              child: const Text('Próxima'),
+            ),
+          ],
+        ),
       ],
     ),
   );
