@@ -1,0 +1,208 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import 'catalog.dart';
+import 'library.dart';
+
+class EpisodeRelease {
+  const EpisodeRelease({
+    required this.entryId,
+    required this.title,
+    required this.episode,
+    required this.at,
+    required this.exactTime,
+  });
+
+  final String entryId;
+  final String title;
+  final String episode;
+  final DateTime at;
+  final bool exactTime;
+
+  String get key => '$entryId:$episode';
+
+  Map<String, Object> toJson() => {
+    'entryId': entryId,
+    'title': title,
+    'episode': episode,
+    'at': at.millisecondsSinceEpoch,
+    'exactTime': exactTime,
+  };
+
+  factory EpisodeRelease.fromJson(Map<String, dynamic> json) => EpisodeRelease(
+    entryId: json['entryId'] as String,
+    title: json['title'] as String,
+    episode: json['episode'] as String,
+    at: DateTime.fromMillisecondsSinceEpoch(json['at'] as int),
+    exactTime: json['exactTime'] as bool,
+  );
+}
+
+DateTime? releaseDate(String value, int hour) {
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(value);
+  if (match == null) return null;
+  final year = int.parse(match[1]!);
+  final month = int.parse(match[2]!);
+  final day = int.parse(match[3]!);
+  final date = DateTime(year, month, day, hour);
+  return date.year == year && date.month == month && date.day == day
+      ? date
+      : null;
+}
+
+String releaseCountdown(DateTime at, DateTime now) {
+  final local = at.toLocal();
+  final today = now.toLocal();
+  final days = DateTime.utc(
+    local.year,
+    local.month,
+    local.day,
+  ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
+  return switch (days) {
+    0 => 'Hoje',
+    1 => 'Amanhã',
+    > 1 => 'Em $days dias',
+    _ => 'Já lançado',
+  };
+}
+
+Future<EpisodeRelease?> upcomingRelease(
+  Catalog catalog,
+  MediaEntry entry, {
+  required DateTime now,
+  String tmdb = '',
+  int reminderHour = 18,
+}) async {
+  if (!entry.episodic || entry.status != MediaStatus.active) return null;
+  final id = entry.id.split(':').last;
+  EpisodeRelease? make(String episode, DateTime? at, bool exact) {
+    if (at == null || !at.isAfter(now)) return null;
+    return EpisodeRelease(
+      entryId: entry.id,
+      title: entry.title,
+      episode: episode,
+      at: at,
+      exactTime: exact,
+    );
+  }
+
+  if (entry.id.startsWith('tvmaze:')) {
+    final rows =
+        await catalog.get(Uri.https('api.tvmaze.com', '/shows/$id/episodes'))
+            as List;
+    final candidates = <EpisodeRelease>[];
+    for (final raw in rows) {
+      if (raw is! JsonMap) continue;
+      final season = raw['season'];
+      final number = raw['number'];
+      if (season is! int || number is! int || season < 1 || number < 1) {
+        continue;
+      }
+      final stamp = cleanText(raw['airstamp']);
+      final exact =
+          stamp.endsWith('Z') || RegExp(r'[+-]\d\d:\d\d$').hasMatch(stamp);
+      final at = exact
+          ? DateTime.tryParse(stamp)
+          : releaseDate(cleanText(raw['airdate']), reminderHour);
+      final release = make('T$season · E$number', at, exact);
+      if (release != null) candidates.add(release);
+    }
+    candidates.sort((a, b) => a.at.compareTo(b.at));
+    return candidates.isEmpty ? null : candidates.first;
+  }
+  if (entry.id.startsWith('tmdb:tv:')) {
+    if (tmdb.isEmpty) return null;
+    final data =
+        await catalog.get(
+              Uri.https('api.themoviedb.org', '/3/tv/$id', {
+                'api_key': tmdb,
+                'language': 'pt-BR',
+              }),
+            )
+            as JsonMap;
+    final row = data['next_episode_to_air'];
+    if (row is! JsonMap) return null;
+    final season = row['season_number'];
+    final number = row['episode_number'];
+    if (season is! int || number is! int || season < 1 || number < 1) {
+      return null;
+    }
+    return make(
+      'T$season · E$number',
+      releaseDate(cleanText(row['air_date']), reminderHour),
+      false,
+    );
+  }
+  if (entry.kind == MediaKind.anime &&
+      (entry.id.startsWith('mal:') || entry.id.startsWith('anilist:'))) {
+    final numeric = int.tryParse(id);
+    if (numeric == null) return null;
+    final response = await catalog.client
+        .post(
+          Uri.https('graphql.anilist.co', '/'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'query':
+                'query(\$id:Int){Media(${entry.id.startsWith('mal:') ? 'idMal' : 'id'}:\$id,type:ANIME){nextAiringEpisode{episode airingAt}}}',
+            'variables': {'id': numeric},
+          }),
+        )
+        .timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200) {
+      throw const CatalogException('Agenda indisponível.');
+    }
+    final data = jsonDecode(response.body) as JsonMap;
+    if (data['errors'] != null) {
+      throw const CatalogException('Agenda indisponível.');
+    }
+    final row = (data['data'] as JsonMap?)?['Media'];
+    final next = (row as JsonMap?)?['nextAiringEpisode'];
+    if (next is! JsonMap ||
+        next['episode'] is! int ||
+        next['airingAt'] is! int) {
+      return null;
+    }
+    return make(
+      'Episódio ${next['episode']}',
+      DateTime.fromMillisecondsSinceEpoch(
+        (next['airingAt'] as int) * 1000,
+        isUtc: true,
+      ),
+      true,
+    );
+  }
+  return null;
+}
+
+Future<List<EpisodeRelease>> fetchReleases(
+  http.Client client,
+  Iterable<MediaEntry> entries, {
+  required DateTime now,
+  required String tmdb,
+  required int reminderHour,
+  Iterable<EpisodeRelease> previous = const [],
+}) async {
+  final catalog = Catalog(client);
+  final old = {for (final release in previous) release.entryId: release};
+  final result = <EpisodeRelease>[];
+  for (final entry in entries.where(
+    (entry) => entry.episodic && entry.status == MediaStatus.active,
+  )) {
+    try {
+      final release = await upcomingRelease(
+        catalog,
+        entry,
+        now: now,
+        tmdb: tmdb,
+        reminderHour: reminderHour,
+      );
+      if (release != null) result.add(release);
+    } catch (_) {
+      final cached = old[entry.id];
+      if (cached != null && cached.at.isAfter(now)) result.add(cached);
+    }
+  }
+  result.sort((a, b) => a.at.compareTo(b.at));
+  return result;
+}

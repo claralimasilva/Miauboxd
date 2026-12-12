@@ -1,0 +1,315 @@
+import 'dart:convert';
+import 'dart:io';
+
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'app_updater.dart';
+import 'catalog_screen.dart';
+import 'library.dart';
+import 'releases.dart';
+
+class ReleaseCalendarController extends ChangeNotifier {
+  ReleaseCalendarController(this.prefs);
+  final SharedPreferences prefs;
+  bool busy = false;
+  bool disposed = false;
+  List<EpisodeRelease> releases = [];
+  bool get enabled => prefs.getBool('notifications_enabled') ?? true;
+  int get hour => prefs.getInt('release_reminder_hour') ?? 18;
+  Set<String> get muted => (prefs.getStringList('release_muted') ?? []).toSet();
+
+  void restore() {
+    try {
+      final data =
+          jsonDecode(prefs.getString('release_calendar') ?? '[]') as List;
+      releases = data
+          .map((row) => EpisodeRelease.fromJson(row as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      releases = [];
+    }
+  }
+
+  Future<void> schedule(List<MediaEntry> entries) async {
+    if (!Platform.isAndroid || disposed) return;
+    final active = entries
+        .where((entry) => entry.episodic && entry.status == MediaStatus.active)
+        .map((entry) => entry.id)
+        .toSet();
+    final disabled = muted;
+    final now = DateTime.now();
+    final rows = enabled
+        ? [
+            for (final release in releases)
+              if (active.contains(release.entryId) &&
+                  !disabled.contains(release.entryId) &&
+                  release.at.isAfter(now))
+                {...release.toJson(), 'key': release.key},
+          ]
+        : [];
+    try {
+      await androidServices.invokeMethod<bool>('scheduleReleases', {
+        'json': jsonEncode(rows),
+      });
+    } catch (_) {
+      // Android permissions and alarms remain subject to system settings.
+    }
+  }
+
+  Future<void> refresh(List<MediaEntry> entries) async {
+    if (busy || disposed) return;
+    busy = true;
+    notifyListeners();
+    final client = http.Client();
+    try {
+      String tmdb = '';
+      try {
+        tmdb = await storage.read(key: 'tmdb') ?? '';
+      } catch (_) {
+        // Other providers remain available.
+      }
+      final next = await fetchReleases(
+        client,
+        List.of(entries),
+        now: DateTime.now(),
+        tmdb: tmdb,
+        reminderHour: hour,
+        previous: releases,
+      );
+      if (disposed) return;
+      final ids = entries
+          .where(
+            (entry) => entry.episodic && entry.status == MediaStatus.active,
+          )
+          .map((entry) => entry.id)
+          .toSet();
+      releases = next
+          .where((release) => ids.contains(release.entryId))
+          .toList();
+      await prefs.setString(
+        'release_calendar',
+        jsonEncode(releases.map((release) => release.toJson()).toList()),
+      );
+      if (!disposed) await schedule(entries);
+    } finally {
+      client.close();
+      busy = false;
+      if (!disposed) notifyListeners();
+    }
+  }
+
+  Future<void> toggle(String id, List<MediaEntry> entries) async {
+    final next = muted;
+    if (!next.remove(id)) next.add(id);
+    await prefs.setStringList('release_muted', next.toList());
+    if (disposed) return;
+    notifyListeners();
+    await schedule(entries);
+  }
+
+  Future<void> changeHour(int value, List<MediaEntry> entries) async {
+    await prefs.setInt('release_reminder_hour', value);
+    if (disposed) return;
+    releases = [
+      for (final release in releases)
+        if (release.exactTime)
+          release
+        else
+          EpisodeRelease(
+            entryId: release.entryId,
+            title: release.title,
+            episode: release.episode,
+            at: DateTime(
+              release.at.toLocal().year,
+              release.at.toLocal().month,
+              release.at.toLocal().day,
+              value,
+            ),
+            exactTime: false,
+          ),
+    ];
+    notifyListeners();
+    await schedule(entries);
+    await refresh(entries);
+  }
+
+  @override
+  void dispose() {
+    disposed = true;
+    super.dispose();
+  }
+}
+
+class ReleaseCalendarPage extends StatelessWidget {
+  const ReleaseCalendarPage({
+    super.key,
+    required this.controller,
+    required this.entries,
+    required this.onOpen,
+  });
+  final ReleaseCalendarController controller;
+  final List<MediaEntry> entries;
+  final ValueChanged<MediaEntry> onOpen;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) {
+      final now = DateTime.now();
+      final active = entries
+          .where(
+            (entry) => entry.episodic && entry.status == MediaStatus.active,
+          )
+          .toList();
+      final byId = {for (final entry in active) entry.id: entry};
+      final releases =
+          controller.releases
+              .where(
+                (release) =>
+                    byId.containsKey(release.entryId) &&
+                    release.at.isAfter(now),
+              )
+              .toList()
+            ..sort((a, b) => a.at.compareTo(b.at));
+      final known = releases.map((release) => release.entryId).toSet();
+      final muted = controller.muted;
+      final localizations = MaterialLocalizations.of(context);
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Próximos lançamentos'),
+          actions: [
+            IconButton(
+              tooltip: 'Atualizar calendário',
+              onPressed: controller.busy
+                  ? null
+                  : () => controller.refresh(entries),
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          ],
+        ),
+        body: RefreshIndicator(
+          onRefresh: () => controller.refresh(entries),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (controller.busy) const LinearProgressIndicator(),
+              if (!controller.enabled)
+                const Text('Notificações desativadas nos Ajustes.'),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.schedule_rounded),
+                  title: const Text('Horário do lembrete sem hora oficial'),
+                  subtitle: const Text(
+                    'Usado apenas quando o catálogo informa a data.',
+                  ),
+                  trailing: DropdownButton<int>(
+                    value: controller.hour,
+                    items: [
+                      for (var hour = 0; hour < 24; hour++)
+                        DropdownMenuItem(
+                          value: hour,
+                          child: Text('${hour.toString().padLeft(2, '0')}:00'),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) controller.changeHour(value, entries);
+                    },
+                  ),
+                ),
+              ),
+              for (var i = 0; i < releases.length; i++) ...[
+                if (i == 0 ||
+                    !DateUtils.isSameDay(
+                      releases[i - 1].at.toLocal(),
+                      releases[i].at.toLocal(),
+                    ))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 16, bottom: 4),
+                    child: Text(
+                      releaseCountdown(releases[i].at, now),
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                Card(
+                  child: ListTile(
+                    leading: SizedBox(
+                      width: 44,
+                      child: MediaPoster(
+                        url: byId[releases[i].entryId]!.poster,
+                        height: 60,
+                      ),
+                    ),
+                    title: Text(releases[i].title),
+                    subtitle: Text(
+                      '${releases[i].episode} · ${localizations.formatShortDate(releases[i].at.toLocal())}\n${releases[i].exactTime ? localizations.formatTimeOfDay(TimeOfDay.fromDateTime(releases[i].at.toLocal())) : 'Hora oficial não informada'}',
+                    ),
+                    onTap: () => onOpen(byId[releases[i].entryId]!),
+                    trailing: IconButton(
+                      tooltip: muted.contains(releases[i].entryId)
+                          ? 'Ativar aviso'
+                          : 'Desativar aviso',
+                      onPressed: () =>
+                          controller.toggle(releases[i].entryId, entries),
+                      icon: Icon(
+                        muted.contains(releases[i].entryId)
+                            ? Icons.notifications_off_outlined
+                            : Icons.notifications_active_outlined,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              if (active.any((entry) => !known.contains(entry.id))) ...[
+                const SizedBox(height: 16),
+                Text(
+                  'Sem data confirmada',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                for (final entry in active.where(
+                  (entry) => !known.contains(entry.id),
+                ))
+                  Card(
+                    child: ListTile(
+                      title: Text(entry.title),
+                      subtitle: const Text(
+                        'Nenhum próximo lançamento informado.',
+                      ),
+                      onTap: () => onOpen(entry),
+                      trailing: IconButton(
+                        tooltip: muted.contains(entry.id)
+                            ? 'Ativar aviso'
+                            : 'Desativar aviso',
+                        icon: Icon(
+                          muted.contains(entry.id)
+                              ? Icons.notifications_off_outlined
+                              : Icons.notifications_outlined,
+                        ),
+                        onPressed: () => controller.toggle(entry.id, entries),
+                      ),
+                    ),
+                  ),
+              ],
+              if (active.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'Adicione séries ou animes em acompanhamento para ver seus lançamentos.',
+                  ),
+                ),
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text(
+                  'Datas previstas pelos catálogos, sujeitas a mudanças. O Android pode atrasar lembretes em economia de bateria. Atualize a agenda ao abrir o app.',
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}

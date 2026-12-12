@@ -118,14 +118,24 @@ cp android-res/raw/miau_alerta.wav android/app/src/main/res/raw/miau_alerta.wav
 printf '%s\n' '<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/miau_alerta" />' > android/app/src/main/res/raw/keep.xml
 
 # Install native services into generated Android project.
-cp android-res/kotlin/MainActivity.kt android/app/src/main/kotlin/com/clara/miauboxd/MainActivity.kt
+cp android-res/kotlin/*.kt android/app/src/main/kotlin/com/clara/miauboxd/
 python3 - <<'PY'
 from pathlib import Path
 path = Path('android/app/src/main/AndroidManifest.xml')
 text = path.read_text()
-for permission in ('POST_NOTIFICATIONS', 'VIBRATE', 'REQUEST_INSTALL_PACKAGES'):
+for permission in ('POST_NOTIFICATIONS', 'VIBRATE', 'REQUEST_INSTALL_PACKAGES', 'RECEIVE_BOOT_COMPLETED'):
     name = 'android.permission.' + permission
     if name not in text:
         text = text.replace('<application', '<uses-permission android:name="' + name + '" />\n    <application', 1)
+if 'android:name=".ReleaseReceiver"' not in text:
+    text = text.replace('</application>', '''<receiver android:name=".ReleaseReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+    </application>''', 1)
 path.write_text(text)
 PY
