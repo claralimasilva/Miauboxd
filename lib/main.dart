@@ -6,6 +6,7 @@ import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'statistics_page.dart';
 import 'share_card.dart';
 import 'episode_preview.dart';
 import 'episode_list.dart';
@@ -173,6 +174,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   bool allActive = true;
   MediaKind? plannedKind;
   MediaKind? diaryKind;
+  final favoriteTabs = <int>{};
   String? revealedId;
   double cardDrag = 0;
   bool savingProgress = false;
@@ -243,6 +245,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ),
       record.episode,
       record.label,
+      minutes: record.minutes,
     );
     final updated = [...items]..[index] = next;
     if (await widget.prefs.setString('library_v1', encodeLibrary(updated))) {
@@ -251,6 +254,86 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Não foi possível corrigir a data.')),
       );
+    }
+  }
+
+  Future<void> editActivity(MediaEntry item, ActivityRecord record) async {
+    if (savingProgress) return;
+    final option = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Editar atividade'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'date'),
+            child: const Text('Corrigir data'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'duration'),
+            child: const Text('Registrar duração'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'delete'),
+            child: Text('Excluir registro', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || option == null) return;
+    if (option == 'date') {
+      await correctActivity(item, record);
+      return;
+    }
+    final index = items.indexOf(item);
+    final position = item.history.indexOf(record);
+    if (index < 0 || position < 0) return;
+    final next = MediaEntry.fromJson(item.toJson());
+    if (option == 'delete') {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Excluir registro do diário?'),
+          content: const Text('A atividade será removida das estatísticas, mas o progresso da obra será mantido.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Excluir')),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      next.history.removeAt(position);
+    } else {
+      final minutes = await showDurationDialog(context, record.minutes);
+      if (!mounted || minutes == null) return;
+      next.history[position] = ActivityRecord(record.at, record.episode, record.label, minutes: minutes == 0 ? null : minutes);
+    }
+    final updated = [...items]..[index] = next;
+    if (await widget.prefs.setString('library_v1', encodeLibrary(updated))) {
+      if (mounted) setState(() => items[index] = next);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível salvar a atividade.')),
+      );
+    }
+  }
+
+  Future<void> toggleFavorite(MediaEntry item) async {
+    if (savingProgress) return;
+    final index = items.indexOf(item);
+    if (index < 0) return;
+    final next = MediaEntry.fromJson(item.toJson())..favorite = !item.favorite;
+    setState(() => savingProgress = true);
+    try {
+      final updated = [...items]..[index] = next;
+      if (await widget.prefs.setString('library_v1', encodeLibrary(updated))) {
+        if (mounted) setState(() => items[index] = next);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível salvar o favorito.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => savingProgress = false);
     }
   }
 
@@ -377,11 +460,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
     ][tab];
     final activity = [
       for (final item in items)
-        if (selectedKind == null || item.kind == selectedKind)
+        if ((selectedKind == null || item.kind == selectedKind) && (!favoriteTabs.contains(tab) || item.favorite))
           for (final record in item.history) (item: item, record: record),
     ]..sort((a, b) => b.record.at.compareTo(a.record.at));
     final visible = items.where((item) {
       if (selectedKind != null && item.kind != selectedKind) return false;
+      if (favoriteTabs.contains(tab)) return item.favorite;
       return switch (tab) {
         0 => item.status == MediaStatus.active,
         1 => item.title.toLowerCase().contains(query.toLowerCase()),
@@ -402,6 +486,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
           style: Theme.of(context).textTheme.headlineSmall,
         ),
         const SizedBox(height: 12),
+        if (tab == 3)
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => StatisticsPage(entries: items))),
+            icon: const Icon(Icons.bar_chart_rounded),
+            label: const Text('Minhas estatísticas'),
+          ),
         if (tab == 4) ...[
           AndroidServicesPanel(prefs: widget.prefs, active: false),
           Card(
@@ -495,6 +585,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     }
                   }),
                 ),
+              FilterChip(
+                avatar: const Icon(Icons.favorite_rounded, size: 17),
+                label: const Text('Favoritos'),
+                selected: favoriteTabs.contains(tab),
+                onSelected: (value) => setState(() {
+                  if (value) {
+                    favoriteTabs.add(tab);
+                  } else {
+                    favoriteTabs.remove(tab);
+                  }
+                }),
+              ),
               for (final value in MediaKind.values)
                 ChoiceChip(
                   label: Text(kinds[value.index]),
@@ -557,7 +659,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   subtitle: Text(
-                    '${event.record.label} · ${MaterialLocalizations.of(context).formatShortDate(event.record.at.toLocal())}',
+                    '${event.record.label} · ${MaterialLocalizations.of(context).formatShortDate(event.record.at.toLocal())}${event.record.minutes == null ? '' : ' · ${event.record.minutes} min'}',
                   ),
                   trailing: IconButton(
                     tooltip: 'Compartilhar atividade',
@@ -569,7 +671,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     ),
                   ),
                   onTap: () => edit(event.item),
-                  onLongPress: () => correctActivity(event.item, event.record),
+                  onLongPress: () => editActivity(event.item, event.record),
                 ),
               ),
             const SizedBox(height: 16),
@@ -609,11 +711,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Future<void> advanceEntry(MediaEntry item, {bool gameSession = false}) async {
     if (savingProgress) return;
     final animate = item.episodic && !MediaQuery.disableAnimationsOf(context);
+    int? minutes;
+    if (gameSession || item.kind == MediaKind.film) {
+      final result = await showDurationDialog(context, null);
+      if (!mounted || result == null) return;
+      minutes = result == 0 ? null : result;
+    }
+    if (!mounted || savingProgress) return;
     final previous = MediaEntry.fromJson(item.toJson());
     final index = items.indexOf(item);
     if (index < 0) return;
     final next = MediaEntry.fromJson(item.toJson())
       ..recordActivity(DateTime.now(), gameSession: gameSession);
+    if (minutes != null && next.history.length > previous.history.length) {
+      final record = next.history.last;
+      next.history[next.history.length - 1] = ActivityRecord(record.at, record.episode, record.label, minutes: minutes);
+    }
     setState(() => savingProgress = true);
     try {
       final updated = [...items]..[index] = next;
@@ -746,7 +859,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
               subtitle: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(statusLabel(item.kind, item.status)),
+                  Row(
+                    children: [
+                      Expanded(child: Text(statusLabel(item.kind, item.status))),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: savingProgress ? null : () => toggleFavorite(item),
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Icon(item.favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded, size: 20, semanticLabel: item.favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos', color: Theme.of(context).colorScheme.primary),
+                        ),
+                      ),
+                    ],
+                  ),
                   if (item.episodic)
                     Text(
                       'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
@@ -1020,6 +1145,7 @@ class _EntryDialogState extends State<EntryDialog> {
   late final review = TextEditingController(text: widget.entry?.review);
   late MediaStatus status = widget.entry?.status ?? MediaStatus.planned;
   late double rating = widget.entry?.rating ?? 0;
+  late bool favorite = widget.entry?.favorite ?? false;
   final form = GlobalKey<FormState>();
   bool get imported => widget.entry?.source.isNotEmpty ?? false;
 
@@ -1090,6 +1216,13 @@ class _EntryDialogState extends State<EntryDialog> {
                 ),
               ],
               const SizedBox(height: 12),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Favorito'),
+                secondary: Icon(favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded),
+                value: favorite,
+                onChanged: (value) => setState(() => favorite = value),
+              ),
               MiauStatusSelector(
                 kind: widget.kind,
                 value: status,
@@ -1199,6 +1332,9 @@ class _EntryDialogState extends State<EntryDialog> {
               source: widget.entry?.source ?? '',
               sourceUrl: widget.entry?.sourceUrl ?? '',
               history: widget.entry?.history,
+              favorite: favorite,
+              subRatings: widget.entry?.subRatings,
+              subReviews: widget.entry?.subReviews,
               watchedEpisodes:
                   widget.entry != null &&
                       watched == widget.entry!.progress &&
@@ -1214,6 +1350,61 @@ class _EntryDialogState extends State<EntryDialog> {
         },
         child: const Text('Salvar'),
       ),
+    ],
+  );
+}
+
+Future<int?> showDurationDialog(BuildContext context, int? initial) async {
+  return showDialog<int>(
+    context: context,
+    builder: (_) => ActivityDurationDialog(initial: initial),
+  );
+}
+
+class ActivityDurationDialog extends StatefulWidget {
+  const ActivityDurationDialog({super.key, this.initial});
+  final int? initial;
+
+  @override
+  State<ActivityDurationDialog> createState() => _ActivityDurationDialogState();
+}
+
+class _ActivityDurationDialogState extends State<ActivityDurationDialog> {
+  late final controller = TextEditingController(text: widget.initial?.toString() ?? '');
+  final form = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Tempo da atividade'),
+    content: Form(
+      key: form,
+      child: TextFormField(
+        controller: controller,
+        keyboardType: TextInputType.number,
+        decoration: const InputDecoration(labelText: 'Minutos (opcional)'),
+        validator: (value) {
+          if (value == null || value.trim().isEmpty) return null;
+          final number = int.tryParse(value.trim());
+          return number == null || number < 1 || number > 100000
+              ? 'Informe uma duração válida.'
+              : null;
+        },
+      ),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+      TextButton(onPressed: () => Navigator.pop(context, 0), child: const Text('Sem duração')),
+      FilledButton(onPressed: () {
+        if (form.currentState!.validate()) {
+          Navigator.pop(context, int.tryParse(controller.text.trim()) ?? 0);
+        }
+      }, child: const Text('Salvar')),
     ],
   );
 }
