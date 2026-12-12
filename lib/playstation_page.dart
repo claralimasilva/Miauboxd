@@ -49,7 +49,11 @@ class _PlayStationPageState extends State<PlayStationPage> {
   }
 
   Future<void> sync() async {
-    if (busy || token.text.trim().isEmpty) return;
+    if (busy) return;
+    if (token.text.trim().isEmpty) {
+      setState(() => message = 'Informe um token de acesso.');
+      return;
+    }
     setState(() { busy = true; message = ''; });
     final client = http.Client();
     try {
@@ -115,7 +119,9 @@ class _PlayStationPageState extends State<PlayStationPage> {
     if (widget.entries.any((entry) => entry.id != target.id && game.playStation.keys.any(entry.playStation.containsKey))) return;
     final copy = widget.entries.map((entry) => MediaEntry.fromJson(entry.toJson())).toList();
     final match = copy.firstWhere((entry) => entry.id == target.id);
-    match.playStation.addAll(game.playStation);
+    for (final pair in game.playStation.entries) {
+      match.playStation[pair.key] = match.playStation[pair.key]?.merge(pair.value) ?? pair.value;
+    }
     final ok = await widget.save(copy);
     if (mounted) setState(() {
       message = ok ? 'Dados associados.' : 'Não foi possível salvar.';
