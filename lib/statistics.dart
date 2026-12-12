@@ -7,8 +7,9 @@ class LibraryStatistics {
       var included = false;
       for (final record in entry.history) {
         final date = record.at.toLocal();
-        if (date.year != year || (month != null && date.month != month))
+        if (date.year != year || (month != null && date.month != month)) {
           continue;
+        }
         final key =
             '${entry.id}|${record.at.toUtc().toIso8601String()}|${record.episode}|${record.label}';
         if (!seen.add(key)) continue;

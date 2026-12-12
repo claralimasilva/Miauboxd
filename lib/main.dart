@@ -925,8 +925,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       entry: item,
                       prefs: widget.prefs,
                       onRuntime: (number, minutes) {
-                        if (minutes > 0)
+                        if (minutes > 0) {
                           episodeRuntimes['${item.id}:$number'] = minutes;
+                        }
                       },
                     ),
                   if (item.episodic && item.total > 0)
