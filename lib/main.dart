@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'library.dart';
 import 'share_card.dart';
 import 'episode_preview.dart';
+import 'episode_confirmation.dart';
 import 'catalog_screen.dart';
 import 'rating_stars.dart';
 import 'android_services_panel.dart';
@@ -159,6 +160,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   String? revealedId;
   double cardDrag = 0;
   bool savingProgress = false;
+  String? confirmingEpisodeId;
   String query = '';
 
   @override
@@ -525,6 +527,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   Future<void> advanceEntry(MediaEntry item, {bool gameSession = false}) async {
     if (savingProgress) return;
+    final animate = item.episodic && !MediaQuery.disableAnimationsOf(context);
     final previous = MediaEntry.fromJson(item.toJson());
     final index = items.indexOf(item);
     if (index < 0) return;
@@ -537,7 +540,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
         throw StateError('Falha ao salvar');
       }
       if (!mounted) return;
-      setState(() => items[index] = next);
+      if (animate && next.progress > previous.progress) {
+        setState(() {
+          confirmingEpisodeId = item.id;
+          revealedId = null;
+        });
+        await Future<void>.delayed(episodeConfirmationDuration);
+        if (!mounted) return;
+      }
+      setState(() {
+        items[index] = next;
+        confirmingEpisodeId = null;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Row(
@@ -592,7 +606,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => savingProgress = false);
+      if (mounted) {
+        setState(() {
+          savingProgress = false;
+          confirmingEpisodeId = null;
+        });
+      }
     }
   }
 
@@ -601,6 +620,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     onHorizontalDragUpdate: (details) => cardDrag += details.delta.dx,
     onHorizontalDragCancel: () => cardDrag = 0,
     onHorizontalDragEnd: (details) {
+      if (savingProgress) return;
       final velocity = details.primaryVelocity ?? 0;
       if (cardDrag < -32 || velocity < -300) {
         setState(() => revealedId = item.id);
@@ -615,7 +635,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         if (revealedId == item.id)
           IconButton(
             tooltip: 'Excluir obra',
-            onPressed: () => remove(item),
+            onPressed: savingProgress ? null : () => remove(item),
             style: IconButton.styleFrom(
               backgroundColor: Theme.of(context).colorScheme.error,
               foregroundColor: Theme.of(context).colorScheme.onError,
@@ -638,23 +658,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 children: [
                   Text(statusLabel(item.kind, item.status)),
                   if (item.episodic)
-                    AnimatedSwitcher(
-                      duration: Duration(
-                        milliseconds: MediaQuery.disableAnimationsOf(context)
-                            ? 0
-                            : 220,
-                      ),
-                      transitionBuilder: (child, animation) => SlideTransition(
-                        position: Tween<Offset>(
-                          begin: const Offset(.25, 0),
-                          end: Offset.zero,
-                        ).animate(animation),
-                        child: child,
-                      ),
-                      child: Text(
-                        'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
-                        key: ValueKey(item.progress),
-                      ),
+                    Text(
+                      'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
                     ),
                   if (item.episodic && item.status == MediaStatus.active)
                     EpisodePreview(
@@ -669,13 +674,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ],
               ),
               onTap: () {
+                if (savingProgress) return;
                 if (revealedId == item.id) {
                   setState(() => revealedId = null);
                 } else {
                   edit(item);
                 }
               },
-              onLongPress: () => remove(item),
+              onLongPress: savingProgress ? null : () => remove(item),
               trailing: Wrap(
                 children: [
                   if (item.kind == MediaKind.game &&
@@ -700,6 +706,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
           ),
         ),
+        if (confirmingEpisodeId == item.id)
+          const Positioned.fill(
+            top: 10,
+            child: AbsorbPointer(child: EpisodeConfirmation()),
+          ),
       ],
     ),
   );
