@@ -177,7 +177,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final result = await showDialog<MediaEntry>(
       context: context,
       builder: (context) => EntryDialog(
-        kind: entry?.kind ?? customKind ?? (tab == 2 ? plannedKind ?? kind : kind),
+        kind:
+            entry?.kind ??
+            customKind ??
+            (tab == 2 ? plannedKind ?? kind : kind),
         entry: entry,
       ),
     );
@@ -198,7 +201,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
       3 => diaryKind,
       _ => null,
     };
-    final category = selected ??
+    final category =
+        selected ??
         await showDialog<MediaKind>(
           context: context,
           builder: (context) => SimpleDialog(
@@ -487,49 +491,52 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
         AnimatedSlide(
           offset: revealedId == item.id ? const Offset(-.16, 0) : Offset.zero,
-          duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220),
+          duration: Duration(
+            milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220,
+          ),
           child: Card(
-    margin: const EdgeInsets.only(top: 10),
-    child: ListTile(
-      contentPadding: const EdgeInsets.all(12),
-      leading: MediaPoster(url: item.poster),
-      title: Text(item.title),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(statusLabel(item.kind, item.status)),
-          if (item.episodic)
-            Text(
-              'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
-            ),
-          if (item.episodic && item.total > 0)
-            LinearProgressIndicator(value: item.progress / item.total),
-          if (item.rating > 0) RatingStars(rating: item.rating, size: 18),
-        ],
-      ),
-      onTap: () {
-        if (revealedId == item.id) {
-          setState(() => revealedId = null);
-        } else {
-          edit(item);
-        }
-      },
-      onLongPress: () => remove(item),
-      trailing: Wrap(
-        children: [
-          if (item.status != MediaStatus.completed)
-            IconButton(
-              tooltip: 'Marcar progresso',
-              onPressed: () {
-                item.advance();
-                save();
+            margin: const EdgeInsets.only(top: 10),
+            child: ListTile(
+              contentPadding: const EdgeInsets.all(12),
+              leading: MediaPoster(url: item.poster),
+              title: Text(item.title),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(statusLabel(item.kind, item.status)),
+                  if (item.episodic)
+                    Text(
+                      'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
+                    ),
+                  if (item.episodic && item.total > 0)
+                    LinearProgressIndicator(value: item.progress / item.total),
+                  if (item.rating > 0)
+                    RatingStars(rating: item.rating, size: 18),
+                ],
+              ),
+              onTap: () {
+                if (revealedId == item.id) {
+                  setState(() => revealedId = null);
+                } else {
+                  edit(item);
+                }
               },
-              icon: const Icon(Icons.check_circle_outline),
+              onLongPress: () => remove(item),
+              trailing: Wrap(
+                children: [
+                  if (item.status != MediaStatus.completed)
+                    IconButton(
+                      tooltip: 'Marcar progresso',
+                      onPressed: () {
+                        item.advance();
+                        save();
+                      },
+                      icon: const Icon(Icons.check_circle_outline),
+                    ),
+                ],
+              ),
             ),
-        ],
-      ),
-    ),
-  ),
+          ),
         ),
       ],
     ),

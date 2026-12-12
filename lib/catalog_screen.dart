@@ -162,7 +162,12 @@ class CatalogSettings extends StatelessWidget {
 }
 
 class CatalogScreen extends StatefulWidget {
-  const CatalogScreen({super.key, required this.kind, required this.query, this.onCustom});
+  const CatalogScreen({
+    super.key,
+    required this.kind,
+    required this.query,
+    this.onCustom,
+  });
 
   final MediaKind kind;
   final String query;
