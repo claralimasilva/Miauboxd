@@ -13,9 +13,8 @@ void main() {
         200,
       );
     });
-    final result = await Catalog(client).search(
-      MediaKind.film, 'Film', omdb: 'test',
-    );
+    final result = await Catalog(client)
+        .search(MediaKind.film, 'Film', omdb: 'test');
     expect(result.single.id, 'imdb:tt123');
     expect(result.single.poster, '');
   });
@@ -29,7 +28,9 @@ void main() {
   });
 
   test('missing keys fail without requests', () async {
-    final client = MockClient((_) async => throw StateError('Unexpected network'));
+    final client = MockClient(
+      (_) async => throw StateError('Unexpected network'),
+    );
     await expectLater(
       Catalog(client).search(MediaKind.game, 'Game'),
       throwsA(isA<CatalogException>()),

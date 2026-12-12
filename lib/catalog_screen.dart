@@ -86,7 +86,9 @@ class CatalogSettings extends StatelessWidget {
         ),
         const ListTile(
           title: Text('Fontes do catálogo'),
-          subtitle: Text('OMDb / IMDb, TVmaze, Jikan / MyAnimeList, AniList e RAWG'),
+          subtitle: Text(
+            'OMDb / IMDb, TVmaze, Jikan / MyAnimeList, AniList e RAWG',
+          ),
         ),
       ],
     ),
@@ -143,7 +145,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
     } on CatalogException catch (error) {
       if (mounted) setState(() => message = error.message);
     } catch (_) {
-      if (mounted) setState(() => message = 'Não foi possível consultar o catálogo.');
+      if (mounted)
+        setState(() => message = 'Não foi possível consultar o catálogo.');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -191,9 +194,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
             child: ListTile(
               leading: MediaPoster(url: entry.poster),
               title: Text(entry.title),
-              subtitle: Text(entry.externalRating.isEmpty
-                  ? entry.source
-                  : entry.externalRating),
+              subtitle: Text(
+                entry.externalRating.isEmpty
+                    ? entry.source
+                    : entry.externalRating,
+              ),
               trailing: const Icon(Icons.add_circle_outline),
               onTap: busy ? null : () => select(entry),
             ),
@@ -207,7 +212,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 child: const Text('Anterior'),
               ),
               TextButton(
-                onPressed: busy || results.isEmpty ? null : () => search(page + 1),
+                onPressed: busy || results.isEmpty
+                    ? null
+                    : () => search(page + 1),
                 child: const Text('Próxima'),
               ),
             ],
