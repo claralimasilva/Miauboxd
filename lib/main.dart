@@ -6,6 +6,7 @@ import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'episode_preview.dart';
 import 'catalog_screen.dart';
 import 'rating_stars.dart';
 import 'android_services_panel.dart';
@@ -578,6 +579,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
                         key: ValueKey(item.progress),
                       ),
+                    ),
+                  if (item.episodic && item.status == MediaStatus.active)
+                    EpisodePreview(
+                      key: ValueKey(item.id),
+                      entry: item,
+                      prefs: widget.prefs,
                     ),
                   if (item.episodic && item.total > 0)
                     LinearProgressIndicator(value: item.progress / item.total),
