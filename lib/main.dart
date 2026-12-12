@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'library.dart';
 import 'catalog_screen.dart';
 import 'rating_stars.dart';
+import 'android_services_panel.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -228,6 +229,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         Text(heading, style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 12),
         if (tab == 4) ...[
+          AndroidServicesPanel(prefs: widget.prefs, active: false),
           const CatalogSettings(),
           Card(
             child: ListTile(
@@ -395,11 +397,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
           semanticLabel: 'Miauboxd',
         ),
       ),
-      body: PageView(
+      body: Stack(children: [PageView(
         controller: pages,
         onPageChanged: (value) => setState(() => tab = value),
         children: List.generate(5, (index) => buildPage(context, index)),
-      ),
+      ), Offstage(child: AndroidServicesPanel(prefs: widget.prefs, active: true))]),
       floatingActionButton: tab == 4
           ? null
           : FloatingActionButton(
