@@ -30,31 +30,71 @@ PY
 python3 -c 'import PIL' || python3 -m pip install --user Pillow
 python3 - <<'ASSETS'
 from pathlib import Path
-from PIL import Image, ImageOps, ImageDraw
+from PIL import Image, ImageOps, ImageDraw, ImageChops
 
 res = Path("android/app/src/main/res")
 icon = Image.open("assets/icon.png").convert("RGBA")
 icon = icon.crop(icon.getbbox())
+# Remove uniform opaque white/near-white edge padding from legacy art.
+# Retain internal white fur and details by cropping only the outer rectangle.
+white_bg = Image.new('RGBA', icon.size, (255, 255, 255, 255))
+visible = Image.alpha_composite(white_bg, icon).convert('RGB')
+diff = ImageChops.difference(visible, Image.new('RGB', icon.size, 'white')).convert('L')
+bounds = diff.point(lambda p: 255 if p > 18 else 0).getbbox()
+if bounds:
+    icon = icon.crop(bounds)
 for density, size in {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}.items():
     folder = res / ("mipmap-" + density)
     folder.mkdir(parents=True, exist_ok=True)
     canvas = Image.new("RGBA", (size, size), (255, 220, 234, 255))
-    art = ImageOps.contain(icon, (size, size), Image.Resampling.LANCZOS)
-    canvas.alpha_composite(art, ((size-art.width)//2,(size-art.height)//2))
+    art = ImageOps.fit(icon, (size, size), Image.Resampling.LANCZOS)
+    canvas.alpha_composite(art)
     canvas.save(folder / "ic_launcher.png")
+    canvas.save(folder / "ic_launcher_round.png")
     folder = res / ("drawable-" + density)
     folder.mkdir(parents=True, exist_ok=True)
     n = size // 2
-    # Render a simple cat face at high resolution, then antialias to 24dp.
-    mask = Image.new("RGBA", (96, 96))
+    # Approved happy cat: rounded head, closed eyes, smile and whiskers.
+    # Draw at 4x or higher and preserve a single transparent pixel of safety.
+    mask = Image.new("RGBA", (192, 192))
     draw = ImageDraw.Draw(mask)
     white = (255, 255, 255, 255)
-    draw.line([(17, 54), (17, 15), (36, 32), (60, 32), (79, 15), (79, 54)], fill=white, width=7, joint="curve")
-    draw.arc((17, 27, 79, 80), 0, 180, fill=white, width=7)
-    draw.ellipse((31, 46, 39, 54), fill=white)
-    draw.ellipse((57, 46, 65, 54), fill=white)
-    draw.line([(44, 59), (48, 63), (52, 59)], fill=white, width=5, joint="curve")
-    mask.resize((n, n), Image.Resampling.LANCZOS).save(folder / "ic_notification.png")
+    def curve(p0, p1, p2, p3):
+        return [tuple(round((1-t)**3*p0[j] + 3*(1-t)**2*t*p1[j] +
+                            3*(1-t)*t*t*p2[j] + t**3*p3[j]) for j in (0, 1))
+                for t in (i/32 for i in range(33))]
+    def stroke(points, width=11):
+        draw.line(points, fill=white, width=width, joint="curve")
+        for x, y in (points[0], points[-1]):
+            r = width / 2
+            draw.ellipse((x-r, y-r, x+r, y+r), fill=white)
+    outline = []
+    for segment in [
+        ((25,77),(20,54),(21,15),(36,16)),
+        ((36,16),(50,17),(65,32),(77,42)),
+        ((77,42),(91,38),(101,38),(115,42)),
+        ((115,42),(130,29),(147,13),(160,16)),
+        ((160,16),(174,18),(172,57),(168,77)),
+        ((168,77),(205,151),(155,178),(96,178)),
+        ((96,178),(37,178),(-13,151),(25,77)),
+    ]:
+        outline.extend(curve(*segment))
+    stroke(outline, 12)
+    stroke(curve((47,96),(53,76),(67,76),(74,96)), 10)
+    stroke(curve((118,96),(125,76),(139,76),(145,96)), 10)
+    stroke([(92,108),(100,108)], 8)
+    stroke(curve((82,116),(85,126),(96,116),(96,112)), 8)
+    stroke(curve((96,112),(96,116),(107,126),(110,116)), 8)
+    stroke(curve((88,123),(89,145),(103,145),(104,123)), 8)
+    for points in [[(36,111),(48,114)],[(36,128),(48,124)],
+                   [(144,114),(156,111)],[(144,124),(156,128)]]:
+        stroke(points, 8)
+    bounds = mask.getbbox()
+    mask = mask.crop(bounds)
+    art = ImageOps.contain(mask, (n-2, n-2), Image.Resampling.LANCZOS)
+    small = Image.new("RGBA", (n, n))
+    small.alpha_composite(art, ((n-art.width)//2, (n-art.height)//2))
+    small.save(folder / "ic_notification.png")
     large = Image.new("RGBA", (size, size))
     art = ImageOps.contain(icon, (size, size), Image.Resampling.LANCZOS)
     large.alpha_composite(art, ((size-art.width)//2, (size-art.height)//2))
@@ -65,6 +105,9 @@ python3 - <<'PY'
 from pathlib import Path
 path = Path('android/app/src/main/AndroidManifest.xml')
 text = path.read_text()
+# Use the same full-bleed launcher bitmap for OEM round-icon selection.
+if 'android:roundIcon=' not in text:
+    text = text.replace('android:icon="@mipmap/ic_launcher"', 'android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"')
 if 'android.permission.INTERNET' not in text:
     text = text.replace('<application', '<uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
     path.write_text(text)

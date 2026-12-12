@@ -1,10 +1,14 @@
 # Novidades
 
-- Compartilhe cards de filmes, séries, animes e jogos em PNG, nos formatos quadrado e Stories.
-- Personalize a prévia com sua avaliação e resenha, se desejar.
-- Compartilhe diretamente após registrar uma atividade, nos detalhes da obra ou no Meu diário.
-- Os cards incluem o logo oficial do Miauboxd e a capa quando disponível.
-- O compartilhamento utiliza o menu nativo do Android.
-- A busca de filmes e séries prioriza títulos em português do Brasil quando a chave TMDB está configurada, mantendo o título original quando necessário.
-- Quando a busca direta não encontra uma obra, o aplicativo tenta localizar títulos alternativos em português pelo Wikidata e cruzar o identificador IMDb com o TMDB.
-- Sinopses dos próximos episódios de séries agora podem recorrer ao inglês e a uma segunda fonte quando a descrição em português estiver indisponível.
+- Abra Temporadas e episódios nos cards de séries e animes para consultar a lista de episódios e seus detalhes disponíveis.
+- Marque ou desmarque episódios individualmente, uma temporada inteira ou todos os episódios até o selecionado.
+- O próximo episódio agora é o primeiro ainda não assistido, mesmo quando você assiste fora de ordem.
+- Reassista uma obra sem perder as datas do histórico anterior.
+- Corrija a data de uma atividade mantendo pressionado seu registro no Diário.
+- O progresso individual é preservado nos backups e os dados das versões anteriores são migrados sem inventar datas.
+- Novo gatinho de confirmação de episódio assistido, com animação de 800 ms e aviso inferior que desaparece automaticamente.
+- Seletor de status redesenhado com opções arredondadas, ícones e destaque da seleção.
+- Tipografia Fredoka e Nunito aplicada de forma mais consistente aos cards e à navegação.
+- Cadastro de obras centralizado na aba Descobrir.
+- Cards brancos no tema claro e cinza-ameixa no escuro, com contraste maior em relação ao fundo e sombras discretas.
+- Ícone monocromático das notificações redesenhado e ampliado, com ajuste de margens do ícone colorido.
