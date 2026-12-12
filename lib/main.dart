@@ -2,6 +2,8 @@
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
 import 'catalog_screen.dart';
@@ -301,6 +303,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               subtitle: const AppVersion(),
             ),
           ),
+          Card(child: ListTile(title: const Text('Ícones por Flaticon'), subtitle: const Text('UIcons Regular Rounded'), onTap: () => launchUrl(Uri.https('www.flaticon.com', '/uicons'), mode: LaunchMode.externalApplication))),
         ] else ...[
           Wrap(
             spacing: 6,
@@ -475,22 +478,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: selectTab,
-        destinations: const [
+        destinations: [
           NavigationDestination(
-            icon: Icon(Icons.home_rounded),
+            icon: Icon(const UIconsRR().home),
             label: 'Início',
           ),
-          NavigationDestination(icon: Icon(Icons.search), label: 'Descobrir'),
+          NavigationDestination(icon: Icon(const UIconsRR().search), label: 'Descobrir'),
           NavigationDestination(
-            icon: Icon(Icons.favorite_border),
+            icon: Icon(const UIconsRR().heart),
             label: 'Minha lista',
           ),
           NavigationDestination(
-            icon: Icon(Icons.book_outlined),
+            icon: Icon(const UIconsRR().book_open_reader),
             label: 'Diário',
           ),
           NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
+            icon: Icon(const UIconsRR().settings),
             label: 'Ajustes',
           ),
         ],
