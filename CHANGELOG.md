@@ -1,5 +1,13 @@
 # Novidades
 
+- Integração experimental PlayStation: consulte jogos PS4/PS5, horas e listas de troféus usando autorização da própria conta.
+- Importe jogos e associe listas de troféus ou jogos existentes por identificadores, preservando notas, resenhas e histórico.
+- Inclua horas, progresso de troféus e platinas nos cards compartilháveis.
+- Estatísticas de horas por console, separadas das sessões manuais e da Steam.
+- Autorização armazenada com segurança. A conexão pode expirar e exigir nova autorização.
+
+# Novidades
+
 - Integração Steam nos Ajustes: importe jogos selecionados, associe obras existentes e consulte horas e conquistas.
 - Sincronização de jogos associados ao abrir o aplicativo, com intervalo de 12 horas.
 - Inclua horas e conquistas Steam nos cards compartilháveis.
