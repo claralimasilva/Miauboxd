@@ -145,8 +145,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
     } on CatalogException catch (error) {
       if (mounted) setState(() => message = error.message);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => message = 'Não foi possível consultar o catálogo.');
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
