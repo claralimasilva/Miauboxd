@@ -162,10 +162,11 @@ class CatalogSettings extends StatelessWidget {
 }
 
 class CatalogScreen extends StatefulWidget {
-  const CatalogScreen({super.key, required this.kind, required this.query});
+  const CatalogScreen({super.key, required this.kind, required this.query, this.onCustom});
 
   final MediaKind kind;
   final String query;
+  final VoidCallback? onCustom;
 
   @override
   State<CatalogScreen> createState() => _CatalogScreenState();
@@ -255,6 +256,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
           onPressed: busy ? null : () => search(1),
           child: const Text('Pesquisar'),
         ),
+        if (widget.onCustom != null)
+          TextButton(
+            onPressed: busy ? null : widget.onCustom,
+            child: const Text('Adicionar personalizado'),
+          ),
         if (busy) const LinearProgressIndicator(),
         if (message.isNotEmpty) Text(message),
         for (final entry in results)
