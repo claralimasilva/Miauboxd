@@ -8,12 +8,17 @@ import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'steam_page.dart';
+import 'steam.dart';
+import 'package:http/http.dart' as http;
 import 'app_updater.dart';
 import 'release_calendar.dart';
 import 'releases.dart';
 import 'statistics_page.dart';
 import 'share_card.dart';
 import 'episode_preview.dart';
+import 'api_cache.dart';
+import 'catalog.dart';
 import 'episode_list.dart';
 import 'episode_confirmation.dart';
 import 'catalog_screen.dart';
@@ -192,6 +197,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       refreshCalendar();
+      syncSteamOnOpen();
       openReleaseNotification();
     }
   }
@@ -267,11 +273,72 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
       calendar.schedule(items);
       refreshCalendar(force: true);
+      syncSteamOnOpen();
       openReleaseNotification();
     });
     diaryOpen =
         (widget.prefs.getStringList('diary_open_sections') ?? ['history'])
             .toSet();
+  }
+
+  bool syncingSteam = false;
+
+  Future<void> syncSteamOnOpen() async {
+    if (!Platform.isAndroid || syncingSteam || !mounted || savingProgress) {
+      return;
+    }
+    final last = widget.prefs.getInt('steam_last_sync') ?? 0;
+    if (DateTime.now().millisecondsSinceEpoch - last <
+        const Duration(hours: 12).inMilliseconds) {
+      return;
+    }
+    if (!items.any((entry) => entry.steamAppId != null)) return;
+    syncingSteam = true;
+    final client = http.Client();
+    try {
+      final key = await storage.read(key: 'steam_api_key');
+      final id = await storage.read(key: 'steam_id');
+      if (key == null || id == null) return;
+      final games = await SteamApi(client, key, id).owned();
+      if (!mounted || savingProgress) return;
+      // Do not apply a response from an account that was disconnected or changed.
+      if (await storage.read(key: 'steam_api_key') != key ||
+          await storage.read(key: 'steam_id') != id) {
+        return;
+      }
+      if (!mounted || savingProgress) return;
+      if (await saveSteamLibrary(mergeSteam(items, games, addNew: false))) {
+        await widget.prefs.setInt(
+          'steam_last_sync',
+          DateTime.now().millisecondsSinceEpoch,
+        );
+      }
+    } catch (_) {
+      // Keep previously synchronized data and never expose credentials.
+    } finally {
+      client.close();
+      syncingSteam = false;
+    }
+  }
+
+  Future<bool> saveSteamLibrary(List<MediaEntry> next) async {
+    if (savingProgress || !mounted) return false;
+    setState(() => savingProgress = true);
+    try {
+      final ok = await widget.prefs.setString(
+        'library_v1',
+        encodeLibrary(next),
+      );
+      if (ok && mounted) {
+        setState(() {
+          items.clear();
+          items.addAll(next);
+        });
+      }
+      return ok;
+    } finally {
+      if (mounted) setState(() => savingProgress = false);
+    }
   }
 
   Future<void> save() async {
@@ -602,10 +669,10 @@ class _LibraryScreenState extends State<LibraryScreen>
               ),
             ),
             if (tab == 0)
-              IconButton(
-                tooltip: 'Próximos lançamentos',
+              OutlinedButton.icon(
                 onPressed: openCalendar,
-                icon: const Icon(Icons.calendar_month_rounded),
+                icon: const Icon(Icons.calendar_month_rounded, size: 18),
+                label: const Text('Lançamentos'),
               ),
           ],
         ),
@@ -685,6 +752,23 @@ class _LibraryScreenState extends State<LibraryScreen>
             },
           ),
           const CatalogSettings(),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.sports_esports_outlined),
+              title: const Text('Integração Steam'),
+              subtitle: const Text('Biblioteca, horas e conquistas'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => SteamPage(
+                    entries: items,
+                    prefs: widget.prefs,
+                    save: saveSteamLibrary,
+                  ),
+                ),
+              ),
+            ),
+          ),
           Card(
             child: ListTile(
               leading: Image.asset('assets/icon.png', width: 48),
@@ -828,9 +912,9 @@ class _LibraryScreenState extends State<LibraryScreen>
           if (tab == 3)
             ...diarySections(visible, selectedKind)
           else if (selectedKind == null)
-            ...categorySections(visible)
+            ...categorySections(visible, home: tab == 0)
           else
-            for (final item in visible) entryCard(item),
+            for (final item in visible) entryCard(item, home: tab == 0),
         ],
       ],
     );
@@ -1002,6 +1086,14 @@ class _LibraryScreenState extends State<LibraryScreen>
                     RatingStars(rating: item.rating, size: 14),
                   if (!item.episodic && item.rating == 0)
                     Text(statusLabel(item.kind, item.status)),
+                  if (item.steamMinutes != null)
+                    Text(
+                      'Steam: ${item.steamMinutes! ~/ 60}h ${item.steamMinutes! % 60}min',
+                    ),
+                  if (item.steamAchievements != null)
+                    Text(
+                      '${item.steamUnlocked ?? 0}/${item.steamAchievements} conquistas',
+                    ),
                 ],
               ),
               onTap: () {
@@ -1012,6 +1104,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                   edit(item);
                 }
               },
+              onLongPress: savingProgress ? null : () => showWorkActions(item),
               trailing: PopupMenuButton<String>(
                 tooltip: 'Ações da obra',
                 enabled: !savingProgress,
@@ -1066,7 +1159,10 @@ class _LibraryScreenState extends State<LibraryScreen>
     ),
   );
 
-  List<Widget> categorySections(List<MediaEntry> entries) => [
+  List<Widget> categorySections(
+    List<MediaEntry> entries, {
+    bool home = false,
+  }) => [
     for (final category in MediaKind.values)
       if (entries.any((item) => item.kind == category)) ...[
         sectionHeading(
@@ -1074,7 +1170,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           entries.where((item) => item.kind == category).length,
         ),
         for (final item in entries.where((item) => item.kind == category))
-          entryCard(item),
+          entryCard(item, home: home),
       ],
   ];
 
@@ -1254,7 +1350,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
-  Widget entryCard(MediaEntry item) => GestureDetector(
+  Widget entryCard(MediaEntry item, {bool home = false}) => GestureDetector(
     key: ValueKey(item.id),
     onHorizontalDragStart: (_) => cardDrag = 0,
     onHorizontalDragUpdate: (details) => cardDrag += details.delta.dx,
@@ -1288,134 +1384,284 @@ class _LibraryScreenState extends State<LibraryScreen>
             milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220,
           ),
           child: Card(
-            margin: const EdgeInsets.only(top: 10),
-            child: ListTile(
-              contentPadding: const EdgeInsets.all(12),
-              leading: Stack(
-                children: [
-                  MediaPoster(url: item.poster),
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    child: Material(
-                      color: Theme.of(context).colorScheme.surface,
-                      shape: const CircleBorder(),
-                      elevation: 1,
-                      child: IconButton(
-                        tooltip: item.favorite
-                            ? 'Remover dos favoritos'
-                            : 'Adicionar aos favoritos',
-                        onPressed: savingProgress
-                            ? null
-                            : () => toggleFavorite(item),
-                        iconSize: 18,
-                        padding: EdgeInsets.zero,
-                        visualDensity: VisualDensity.compact,
-                        constraints: const BoxConstraints(
-                          minWidth: 36,
-                          minHeight: 36,
-                        ),
-                        icon: Icon(
-                          item.favorite
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          color: Theme.of(context).colorScheme.primary,
+            margin: const EdgeInsets.only(top: 8),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: savingProgress
+                  ? null
+                  : () {
+                      if (revealedId == item.id) {
+                        setState(() => revealedId = null);
+                      } else if (home &&
+                          item.episodic &&
+                          item.status == MediaStatus.active) {
+                        openHomeEpisode(item);
+                      } else {
+                        edit(item);
+                      }
+                    },
+              onLongPress: savingProgress ? null : () => showWorkActions(item),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 136),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      MediaPoster(url: item.poster, height: 112),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            if (!home)
+                              Text(
+                                statusLabel(item.kind, item.status),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            if (home &&
+                                item.episodic &&
+                                item.status == MediaStatus.active)
+                              EpisodePreview(
+                                key: ValueKey(item.id),
+                                entry: item,
+                                prefs: widget.prefs,
+                                onOpenDetails: () => edit(item),
+                                onRuntime: (number, minutes) {
+                                  if (minutes > 0) {
+                                    episodeRuntimes['${item.id}:$number'] =
+                                        minutes;
+                                  }
+                                },
+                              ),
+                            if (item.episodic && item.total > 0) ...[
+                              const SizedBox(height: 3),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TweenAnimationBuilder<double>(
+                                      tween: Tween(
+                                        end: (item.progress / item.total)
+                                            .clamp(0.0, 1.0)
+                                            .toDouble(),
+                                      ),
+                                      duration: Duration(
+                                        milliseconds:
+                                            MediaQuery.disableAnimationsOf(
+                                              context,
+                                            )
+                                            ? 0
+                                            : 230,
+                                      ),
+                                      builder: (context, value, _) =>
+                                          LinearProgressIndicator(
+                                            value: value,
+                                            minHeight: 3,
+                                            borderRadius: BorderRadius.circular(
+                                              4,
+                                            ),
+                                          ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '${item.progress}/${item.total}',
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.labelSmall,
+                                  ),
+                                ],
+                              ),
+                            ],
+                            if (item.episodic)
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  padding: EdgeInsets.zero,
+                                  minimumSize: const Size(0, 34),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  alignment: Alignment.centerLeft,
+                                ),
+                                onPressed: savingProgress
+                                    ? null
+                                    : () => manageEpisodes(item),
+                                child: const Text(
+                                  'Temporadas e episódios',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            if (home &&
+                                item.kind == MediaKind.game &&
+                                item.steamMinutes != null)
+                              Text(
+                                'Steam: ${item.steamMinutes! ~/ 60}h ${item.steamMinutes! % 60}min',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            if (!home && item.rating > 0)
+                              RatingStars(rating: item.rating, size: 14),
+                            if (home &&
+                                item.episodic &&
+                                item.status == MediaStatus.active)
+                              for (final release
+                                  in calendar.releases
+                                      .where(
+                                        (release) =>
+                                            release.entryId == item.id &&
+                                            release.at.isAfter(DateTime.now()),
+                                      )
+                                      .take(1))
+                                Text(
+                                  'Estreia: ${releaseCountdown(release.at, DateTime.now())}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.labelSmall,
+                                ),
+                          ],
                         ),
                       ),
-                    ),
+                      if (item.status != MediaStatus.completed)
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Marcar progresso',
+                              onPressed: savingProgress
+                                  ? null
+                                  : () => advanceEntry(item),
+                              icon: const Icon(Icons.check_circle_outline),
+                            ),
+                            if (item.kind == MediaKind.game &&
+                                item.status == MediaStatus.active)
+                              IconButton(
+                                tooltip: 'Registrar sessão jogada',
+                                onPressed: savingProgress
+                                    ? null
+                                    : () =>
+                                          advanceEntry(item, gameSession: true),
+                                icon: const Icon(Icons.sports_esports_outlined),
+                              ),
+                          ],
+                        ),
+                    ],
                   ),
-                ],
-              ),
-              title: Text(
-                item.title,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(statusLabel(item.kind, item.status)),
-                  if (item.episodic)
-                    Text(
-                      'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
-                    ),
-                  if (item.episodic && item.status == MediaStatus.active)
-                    EpisodePreview(
-                      key: ValueKey(item.id),
-                      entry: item,
-                      prefs: widget.prefs,
-                      onRuntime: (number, minutes) {
-                        if (minutes > 0) {
-                          episodeRuntimes['${item.id}:$number'] = minutes;
-                        }
-                      },
-                    ),
-                  if (item.episodic && item.status == MediaStatus.active)
-                    for (final release in calendar.releases.where(
-                      (release) =>
-                          release.entryId == item.id &&
-                          release.at.isAfter(DateTime.now()),
-                    ))
-                      Text(
-                        'Lançamento: ${releaseCountdown(release.at, DateTime.now())} · ${release.episode}',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.primary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                  if (item.episodic && item.total > 0)
-                    LinearProgressIndicator(value: item.progress / item.total),
-                  if (item.episodic)
-                    TextButton(
-                      onPressed: savingProgress
-                          ? null
-                          : () => manageEpisodes(item),
-                      child: const Text('Temporadas e episódios'),
-                    ),
-                  if (item.rating > 0)
-                    RatingStars(rating: item.rating, size: 18),
-                ],
-              ),
-              onTap: () {
-                if (savingProgress) return;
-                if (revealedId == item.id) {
-                  setState(() => revealedId = null);
-                } else {
-                  edit(item);
-                }
-              },
-              onLongPress: savingProgress ? null : () => remove(item),
-              trailing: Wrap(
-                children: [
-                  if (item.kind == MediaKind.game &&
-                      item.status == MediaStatus.active)
-                    IconButton(
-                      tooltip: 'Registrar sessão jogada',
-                      onPressed: savingProgress
-                          ? null
-                          : () => advanceEntry(item, gameSession: true),
-                      icon: const Icon(Icons.sports_esports_outlined),
-                    ),
-                  if (item.status != MediaStatus.completed)
-                    IconButton(
-                      tooltip: 'Marcar progresso',
-                      onPressed: savingProgress
-                          ? null
-                          : () => advanceEntry(item),
-                      icon: const Icon(Icons.check_circle_outline),
-                    ),
-                ],
+                ),
               ),
             ),
           ),
         ),
         if (confirmingEpisodeId == item.id)
           const Positioned.fill(
-            top: 10,
+            top: 8,
             child: AbsorbPointer(child: EpisodeConfirmation()),
           ),
       ],
     ),
   );
+
+  Future<void> openHomeEpisode(MediaEntry item) async {
+    final client = ApiCacheClient(http.Client(), widget.prefs);
+    Future<EpisodeInfo?> load() async {
+      try {
+        final key = item.kind == MediaKind.series
+            ? await storage.read(key: 'tmdb') ?? ''
+            : '';
+        final info = await nextEpisode(Catalog(client), item, tmdb: key);
+        if (info?.minutes != null && info!.minutes! > 0) {
+          episodeRuntimes['${item.id}:${item.nextUnwatched}'] = info.minutes!;
+        }
+        return info;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    try {
+      await openEpisodeDetails(
+        context,
+        item,
+        load(),
+        onOpenDetails: () => edit(item),
+      );
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> showWorkActions(MediaEntry item) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : const AnimationStyle(
+              duration: Duration(milliseconds: 230),
+              reverseDuration: Duration(milliseconds: 180),
+            ),
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(
+                item.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            ListTile(
+              leading: Icon(
+                item.favorite
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+              ),
+              title: Text(
+                item.favorite
+                    ? 'Remover dos favoritos'
+                    : 'Adicionar aos favoritos',
+              ),
+              onTap: () => Navigator.pop(context, 'favorite'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Editar obra'),
+              onTap: () => Navigator.pop(context, 'edit'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.share_outlined),
+              title: const Text('Compartilhar card'),
+              onTap: () => Navigator.pop(context, 'share'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('Excluir obra'),
+              onTap: () => Navigator.pop(context, 'delete'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'favorite':
+        await toggleFavorite(item);
+      case 'edit':
+        await edit(item);
+      case 'share':
+        await openShareCard(context, item);
+      case 'delete':
+        await remove(item);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1817,6 +2063,11 @@ class _EntryDialogState extends State<EntryDialog> {
               sourceUrl: widget.entry?.sourceUrl ?? '',
               history: widget.entry?.history,
               favorite: favorite,
+              steamAppId: widget.entry?.steamAppId,
+              steamMinutes: widget.entry?.steamMinutes,
+              steamUnlocked: widget.entry?.steamUnlocked,
+              steamAchievements: widget.entry?.steamAchievements,
+              steamLastPlayed: widget.entry?.steamLastPlayed,
               subRatings: widget.entry?.subRatings,
               subReviews: widget.entry?.subReviews,
               watchedEpisodes:

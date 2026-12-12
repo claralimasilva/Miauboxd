@@ -49,6 +49,14 @@ class LibraryBackup {
                 record.minutes != null &&
                 (record.minutes! < 1 || record.minutes! > 100000),
           ) ||
+          (entry.steamAppId != null &&
+              (entry.kind != MediaKind.game || entry.steamAppId! <= 0)) ||
+          (entry.steamMinutes != null && entry.steamMinutes! < 0) ||
+          (entry.steamAchievements != null && entry.steamAchievements! < 0) ||
+          (entry.steamUnlocked != null &&
+              (entry.steamUnlocked! < 0 ||
+                  entry.steamAchievements == null ||
+                  entry.steamUnlocked! > entry.steamAchievements!)) ||
           !entry.rating.isFinite ||
           entry.rating < 0 ||
           entry.rating > 5) {

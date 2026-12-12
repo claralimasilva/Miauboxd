@@ -1,0 +1,118 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'library.dart';
+
+class SteamApi {
+  SteamApi(this.client, this.key, this.steamId);
+  final http.Client client;
+  final String key;
+  final String steamId;
+
+  Future<Map<String, dynamic>> request(
+    String path,
+    Map<String, String> query,
+  ) async {
+    final response = await client
+        .get(
+          Uri.https('api.steampowered.com', path, {
+            'key': key,
+            'steamid': steamId,
+            ...query,
+          }),
+        )
+        .timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200) {
+      throw StateError('Steam indisponível ou perfil privado.');
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<List<MediaEntry>> owned() async {
+    final json = await request('/IPlayerService/GetOwnedGames/v1/', {
+      'include_appinfo': '1',
+      'include_played_free_games': '1',
+    });
+    final response = json['response'] as Map<String, dynamic>?;
+    if (response == null || !response.containsKey('game_count')) {
+      throw StateError(
+        'Biblioteca indisponível. Confira a privacidade do perfil.',
+      );
+    }
+    return [
+      for (final row in (response['games'] as List? ?? []))
+        if (row is Map<String, dynamic> &&
+            row['appid'] is int &&
+            row['name'] is String)
+          MediaEntry(
+            id: 'steam:${row['appid']}',
+            title: row['name'] as String,
+            kind: MediaKind.game,
+            source: 'Steam',
+            sourceUrl: 'https://store.steampowered.com/app/${row['appid']}/',
+            poster:
+                'https://cdn.cloudflare.steamstatic.com/steam/apps/${row['appid']}/library_600x900.jpg',
+            steamAppId: row['appid'] as int,
+            steamMinutes: row['playtime_forever'] as int?,
+            steamLastPlayed:
+                row['rtime_last_played'] is int &&
+                    (row['rtime_last_played'] as int) > 0
+                ? DateTime.fromMillisecondsSinceEpoch(
+                    (row['rtime_last_played'] as int) * 1000,
+                    isUtc: true,
+                  )
+                : null,
+          ),
+    ];
+  }
+
+  Future<({int unlocked, int total})?> achievements(int appId) async {
+    final json = await request('/ISteamUserStats/GetPlayerAchievements/v1/', {
+      'appid': '$appId',
+      'l': 'brazilian',
+    });
+    final stats = json['playerstats'] as Map<String, dynamic>?;
+    if (stats?['success'] != true || stats?['achievements'] is! List) {
+      return null;
+    }
+    final rows = (stats!['achievements'] as List)
+        .whereType<Map<String, dynamic>>()
+        .toList();
+    return (
+      unlocked: rows.where((row) => row['achieved'] == 1).length,
+      total: rows.length,
+    );
+  }
+}
+
+List<MediaEntry> mergeSteam(
+  List<MediaEntry> current,
+  List<MediaEntry> imported, {
+  bool addNew = true,
+}) {
+  final result = current
+      .map((entry) => MediaEntry.fromJson(entry.toJson()))
+      .toList();
+  for (final game in imported) {
+    final id = game.steamAppId;
+    if (id == null || id <= 0) continue;
+    final matches = result
+        .where(
+          (entry) =>
+              entry.kind == MediaKind.game &&
+              (entry.steamAppId == id || entry.id == 'steam:$id'),
+        )
+        .toList();
+    if (matches.isEmpty) {
+      if (addNew) result.add(MediaEntry.fromJson(game.toJson()));
+    } else if (matches.length == 1) {
+      final entry = matches.single;
+      entry.steamAppId = id;
+      entry.steamMinutes = game.steamMinutes ?? entry.steamMinutes;
+      entry.steamLastPlayed = game.steamLastPlayed ?? entry.steamLastPlayed;
+      entry.steamUnlocked = game.steamUnlocked ?? entry.steamUnlocked;
+      entry.steamAchievements =
+          game.steamAchievements ?? entry.steamAchievements;
+    }
+  }
+  return result;
+}

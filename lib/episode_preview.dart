@@ -9,12 +9,19 @@ import 'catalog_screen.dart';
 import 'library.dart';
 
 class EpisodeInfo {
-  const EpisodeInfo(this.label, this.title, this.synopsis, {this.minutes});
+  const EpisodeInfo(
+    this.label,
+    this.title,
+    this.synopsis, {
+    this.minutes,
+    this.image = '',
+  });
 
   final String label;
   final String title;
   final String synopsis;
   final int? minutes;
+  final String image;
 }
 
 Future<EpisodeInfo?> nextEpisode(
@@ -55,6 +62,10 @@ Future<EpisodeInfo?> nextEpisode(
       cleanText(row['name']),
       cleanText(row['summary']),
       minutes: row['runtime'] as int?,
+      image: cleanText(
+        (row['image'] as JsonMap?)?['original'] ??
+            (row['image'] as JsonMap?)?['medium'],
+      ),
     );
   }
 
@@ -94,17 +105,25 @@ Future<EpisodeInfo?> nextEpisode(
       var title = cleanText(row['name']);
       var synopsis = cleanText(row['overview']);
       var minutes = row['runtime'] as int?;
+      var still = cleanText(row['still_path']);
+      var image = still.isEmpty ? '' : 'https://image.tmdb.org/t/p/w780$still';
       if (synopsis.isEmpty) {
         try {
           final english = await localized('en-US');
           if (title.isEmpty) title = cleanText(english['name']);
           synopsis = cleanText(english['overview']);
           minutes ??= english['runtime'] as int?;
+          if (image.isEmpty) {
+            still = cleanText(english['still_path']);
+            if (still.isNotEmpty) {
+              image = 'https://image.tmdb.org/t/p/w780$still';
+            }
+          }
         } catch (_) {
           // Continue with independently matched metadata.
         }
       }
-      if (synopsis.isEmpty) {
+      if (synopsis.isEmpty || image.isEmpty) {
         final fallback = await attempt(() async {
           final external =
               await catalog.get(
@@ -132,8 +151,9 @@ Future<EpisodeInfo?> nextEpisode(
         });
         if (fallback != null) {
           if (title.isEmpty) title = fallback.title;
-          synopsis = fallback.synopsis;
+          if (synopsis.isEmpty) synopsis = fallback.synopsis;
           minutes ??= fallback.minutes;
+          if (image.isEmpty) image = fallback.image;
         }
       }
       return EpisodeInfo(
@@ -141,6 +161,7 @@ Future<EpisodeInfo?> nextEpisode(
         title,
         synopsis,
         minutes: minutes,
+        image: image,
       );
     }
     return null;
@@ -203,11 +224,13 @@ class EpisodePreview extends StatefulWidget {
     required this.entry,
     required this.prefs,
     this.onRuntime,
+    this.onOpenDetails,
   });
 
   final MediaEntry entry;
   final SharedPreferences prefs;
   final void Function(int number, int minutes)? onRuntime;
+  final VoidCallback? onOpenDetails;
 
   @override
   State<EpisodePreview> createState() => _EpisodePreviewState();
@@ -254,65 +277,11 @@ class _EpisodePreviewState extends State<EpisodePreview> {
   }
 
   void showEpisode() {
-    final entry = widget.entry;
-    final episodeFuture = pending;
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(entry.title),
-        content: SizedBox(
-          width: 420,
-          child: FutureBuilder<EpisodeInfo?>(
-            future: episodeFuture,
-            builder: (context, snapshot) {
-              final episode = snapshot.connectionState == ConnectionState.done
-                  ? snapshot.data
-                  : null;
-              return SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      episode?.label ?? 'Episódio ${entry.nextUnwatched}',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    if (episode != null && episode.title.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        episode.title,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ],
-                    if (episode?.minutes != null)
-                      Text('Duração: ${episode!.minutes} min'),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Sinopse do episódio',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    if (snapshot.connectionState != ConnectionState.done)
-                      const LinearProgressIndicator()
-                    else
-                      Text(
-                        episode != null && episode.synopsis.isNotEmpty
-                            ? episode.synopsis
-                            : 'Sinopse deste episódio indisponível.',
-                      ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Fechar'),
-          ),
-        ],
-      ),
+    openEpisodeDetails(
+      context,
+      widget.entry,
+      pending,
+      onOpenDetails: widget.onOpenDetails,
     );
   }
 
@@ -324,44 +293,51 @@ class _EpisodePreviewState extends State<EpisodePreview> {
           ? snapshot.data
           : null;
       return InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         onTap: showEpisode,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
+        child: AnimatedSwitcher(
+          duration: Duration(
+            milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220,
+          ),
+          transitionBuilder: (child, animation) => ClipRect(
+            child: SlideTransition(
+              position:
+                  Tween<Offset>(
+                    begin: const Offset(.12, 0),
+                    end: Offset.zero,
+                  ).animate(
+                    CurvedAnimation(
+                      parent: animation,
+                      curve: Curves.easeOutCubic,
+                    ),
+                  ),
+              child: FadeTransition(opacity: animation, child: child),
+            ),
+          ),
+          layoutBuilder: (current, previous) => Stack(
+            alignment: Alignment.centerLeft,
+            children: [...previous, ?current],
+          ),
           child: Column(
+            key: ValueKey(
+              '${widget.entry.nextUnwatched}:${episode?.label}:${episode?.title}',
+            ),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 'Próximo: ${episode?.label ?? 'Episódio ${widget.entry.nextUnwatched}'}',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
                   color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
-              if (episode != null && episode.title.isNotEmpty)
-                Text(episode.title),
-              if (episode != null && episode.synopsis.isNotEmpty)
-                Text(
-                  episode.synopsis,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Ver sinopse do episódio',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                    ),
-                  ),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 16,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ],
+              Text(
+                episode?.title ?? '',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
           ),
@@ -369,4 +345,99 @@ class _EpisodePreviewState extends State<EpisodePreview> {
       );
     },
   );
+}
+
+Future<void> openEpisodeDetails(
+  BuildContext context,
+  MediaEntry entry,
+  Future<EpisodeInfo?> future, {
+  VoidCallback? onOpenDetails,
+}) async {
+  final details = await showDialog<bool>(
+    context: context,
+    animationStyle: MediaQuery.disableAnimationsOf(context)
+        ? AnimationStyle.noAnimation
+        : const AnimationStyle(
+            duration: Duration(milliseconds: 230),
+            reverseDuration: Duration(milliseconds: 170),
+            curve: Curves.easeOutCubic,
+          ),
+    builder: (context) => AlertDialog(
+      title: Text(entry.title),
+      content: SizedBox(
+        width: 420,
+        child: FutureBuilder<EpisodeInfo?>(
+          future: future,
+          builder: (context, snapshot) {
+            final episode = snapshot.connectionState == ConnectionState.done
+                ? snapshot.data
+                : null;
+            final loading = snapshot.connectionState != ConnectionState.done;
+            return SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (episode != null &&
+                      episode.image.startsWith('https://')) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: AspectRatio(
+                        aspectRatio: 16 / 9,
+                        child: Image.network(
+                          episode.image,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const Center(
+                            child: Icon(Icons.image_not_supported_outlined),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  Text(
+                    episode?.label ?? 'Episódio ${entry.nextUnwatched}',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  if (episode != null && episode.title.isNotEmpty)
+                    Text(
+                      episode.title,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  if (episode?.minutes != null)
+                    Text('Duração: ${episode!.minutes} min'),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Sinopse do episódio',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 6),
+                  if (loading)
+                    const LinearProgressIndicator()
+                  else
+                    Text(
+                      episode != null && episode.synopsis.isNotEmpty
+                          ? episode.synopsis
+                          : 'Sinopse deste episódio indisponível.',
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+      actions: [
+        if (onOpenDetails != null)
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Detalhes da obra'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Fechar'),
+        ),
+      ],
+    ),
+  );
+  if (details == true && context.mounted) onOpenDetails?.call();
 }
