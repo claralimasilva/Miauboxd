@@ -8,6 +8,33 @@ import 'package:miauboxd/rating_stars.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('theme preference is applied and persisted', (tester) async {
+    SharedPreferences.setMockInitialValues({'theme_mode': 'dark'});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(MiauboxdApp(prefs: prefs));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.dark,
+    );
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Ajustes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Claro'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.light,
+    );
+    expect(prefs.getString('theme_mode'), 'light');
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Automático'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.system,
+    );
+    expect(prefs.getString('theme_mode'), 'system');
+  });
+
   test('typography uses bundled families in both themes', () async {
     SharedPreferences.setMockInitialValues({});
     final app = MiauboxdApp(prefs: await SharedPreferences.getInstance());
