@@ -232,12 +232,7 @@ class _EpisodePreviewState extends State<EpisodePreview> {
       final episode = snapshot.connectionState == ConnectionState.done
           ? snapshot.data
           : null;
-      return AnimatedSwitcher(
-        duration: Duration(
-          milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220,
-        ),
-        child: Column(
-          key: ValueKey('${widget.entry.progress}:${episode?.label}'),
+      return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
@@ -255,7 +250,6 @@ class _EpisodePreviewState extends State<EpisodePreview> {
             else if (snapshot.connectionState == ConnectionState.done)
               const Text('Sinopse do episódio indisponível.'),
           ],
-        ),
       );
     },
   );
