@@ -90,11 +90,23 @@ class MediaEntry {
         : MediaStatus.active;
   }
 
-  void setEpisodeWatched(int number, bool watched, {DateTime? at, int? minutes}) {
+  void setEpisodeWatched(
+    int number,
+    bool watched, {
+    DateTime? at,
+    int? minutes,
+  }) {
     if (!episodic || number < 1 || (total > 0 && number > total)) return;
     if (watched) {
       if (watchedEpisodes.add(number) && at != null) {
-        history.add(ActivityRecord(at, number, 'Episódio $number assistido', minutes: minutes != null && minutes > 0 ? minutes : null));
+        history.add(
+          ActivityRecord(
+            at,
+            number,
+            'Episódio $number assistido',
+            minutes: minutes != null && minutes > 0 ? minutes : null,
+          ),
+        );
       }
     } else {
       watchedEpisodes.remove(number);
@@ -180,8 +192,11 @@ class MediaEntry {
     sourceUrl: json['sourceUrl'] as String? ?? '',
     watchedEpisodes: (json['watchedEpisodes'] as List?)?.cast<int>().toSet(),
     favorite: json['favorite'] as bool? ?? false,
-    subRatings: (json['subRatings'] as Map<String, dynamic>?)?.map((key, value) => MapEntry(key, (value as num).toDouble())),
-    subReviews: (json['subReviews'] as Map<String, dynamic>?)?.cast<String, String>(),
+    subRatings: (json['subRatings'] as Map<String, dynamic>?)?.map(
+      (key, value) => MapEntry(key, (value as num).toDouble()),
+    ),
+    subReviews: (json['subReviews'] as Map<String, dynamic>?)
+        ?.cast<String, String>(),
     history: (json['history'] as List? ?? [])
         .map(
           (record) => ActivityRecord.fromJson(record as Map<String, dynamic>),

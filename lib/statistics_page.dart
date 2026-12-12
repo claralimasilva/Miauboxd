@@ -39,8 +39,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
     try {
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
-      final render = boundary.currentContext?.findRenderObject()
-          as RenderRepaintBoundary?;
+      final render =
+          boundary.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       if (render == null || render.size.width <= 0) {
         throw StateError('Card indisponível');
       }
@@ -49,7 +49,9 @@ class _StatisticsPageState extends State<StatisticsPage> {
       image.dispose();
       if (bytes == null) throw StateError('Imagem indisponível');
       final directory = await getTemporaryDirectory();
-      final file = File('${directory.path}/miauboxd-retrospectiva-${DateTime.now().microsecondsSinceEpoch}.png');
+      final file = File(
+        '${directory.path}/miauboxd-retrospectiva-${DateTime.now().microsecondsSinceEpoch}.png',
+      );
       await file.writeAsBytes(bytes.buffer.asUint8List());
       if (!mounted) return;
       await SharePlus.instance.share(
@@ -80,13 +82,19 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final stats = LibraryStatistics(widget.entries, year, month: annual ? null : month);
+    final stats = LibraryStatistics(
+      widget.entries,
+      year,
+      month: annual ? null : month,
+    );
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final bucketCount = annual ? 12 : DateTime(year, month + 1, 0).day;
     final maxCount = stats.frequency.values.fold(1, (a, b) => a > b ? a : b);
     final now = DateTime.now();
-    final canMoveNext = annual ? year < now.year : DateTime(year, month).isBefore(DateTime(now.year, now.month));
+    final canMoveNext = annual
+        ? year < now.year
+        : DateTime(year, month).isBefore(DateTime(now.year, now.month));
     return Scaffold(
       appBar: AppBar(title: const Text('Minhas estatísticas')),
       body: ListView(
@@ -98,14 +106,24 @@ class _StatisticsPageState extends State<StatisticsPage> {
               ButtonSegment(value: true, label: Text('Anual')),
             ],
             selected: {annual},
-            onSelectionChanged: busy ? null : (value) => setState(() => annual = value.single),
+            onSelectionChanged: busy
+                ? null
+                : (value) => setState(() => annual = value.single),
           ),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              IconButton(onPressed: busy ? null : () => move(-1), icon: const Icon(Icons.chevron_left_rounded), tooltip: 'Período anterior'),
+              IconButton(
+                onPressed: busy ? null : () => move(-1),
+                icon: const Icon(Icons.chevron_left_rounded),
+                tooltip: 'Período anterior',
+              ),
               Text(stats.period, style: theme.textTheme.titleLarge),
-              IconButton(onPressed: busy || !canMoveNext ? null : () => move(1), icon: const Icon(Icons.chevron_right_rounded), tooltip: 'Próximo período'),
+              IconButton(
+                onPressed: busy || !canMoveNext ? null : () => move(1),
+                icon: const Icon(Icons.chevron_right_rounded),
+                tooltip: 'Próximo período',
+              ),
             ],
           ),
           RepaintBoundary(
@@ -133,13 +151,20 @@ class _StatisticsPageState extends State<StatisticsPage> {
                         for (var i = 1; i <= bucketCount; i++)
                           Expanded(
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 1),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 1,
+                              ),
                               child: Tooltip(
-                                message: '${annual ? 'Mês' : 'Dia'} $i: ${stats.frequency[i] ?? 0}',
+                                message:
+                                    '${annual ? 'Mês' : 'Dia'} $i: ${stats.frequency[i] ?? 0}',
                                 child: Container(
-                                  height: 3 + 90 * (stats.frequency[i] ?? 0) / maxCount,
+                                  height:
+                                      3 +
+                                      90 * (stats.frequency[i] ?? 0) / maxCount,
                                   decoration: BoxDecoration(
-                                    color: (stats.frequency[i] ?? 0) == 0 ? colors.surfaceContainerHighest : colors.primary,
+                                    color: (stats.frequency[i] ?? 0) == 0
+                                        ? colors.surfaceContainerHighest
+                                        : colors.primary,
                                     borderRadius: BorderRadius.circular(4),
                                   ),
                                 ),
@@ -183,17 +208,28 @@ class _StatisticsPageState extends State<StatisticsPage> {
                   SizedBox(width: 30, child: Text('$score ★')),
                   Expanded(
                     child: LinearProgressIndicator(
-                      value: stats.ranked.isEmpty ? 0 : stats.ranked.where((entry) => entry.rating.ceil() == score).length / stats.ranked.length,
+                      value: stats.ranked.isEmpty
+                          ? 0
+                          : stats.ranked
+                                    .where(
+                                      (entry) => entry.rating.ceil() == score,
+                                    )
+                                    .length /
+                                stats.ranked.length,
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text('${stats.ranked.where((entry) => entry.rating.ceil() == score).length}'),
+                  Text(
+                    '${stats.ranked.where((entry) => entry.rating.ceil() == score).length}',
+                  ),
                 ],
               ),
             ),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
-            child: Text('Estatísticas baseadas em registros datados. Marcações em lote sem data não entram no período. Durações desconhecidas não são estimadas. Notas representam a avaliação atual.'),
+            child: Text(
+              'Estatísticas baseadas em registros datados. Marcações em lote sem data não entram no período. Durações desconhecidas não são estimadas. Notas representam a avaliação atual.',
+            ),
           ),
         ],
       ),
@@ -213,15 +249,30 @@ class RetrospectiveCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(24),
     ),
     child: DefaultTextStyle(
-      style: const TextStyle(fontFamily: 'Nunito', color: Color(0xFF482638), fontSize: 14),
+      style: const TextStyle(
+        fontFamily: 'Nunito',
+        color: Color(0xFF482638),
+        fontSize: 14,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Minha retrospectiva', textAlign: TextAlign.center, style: const TextStyle(fontFamily: 'Fredoka', fontSize: 26)),
+          Text(
+            'Minha retrospectiva',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontFamily: 'Fredoka', fontSize: 26),
+          ),
           Text(stats.period, textAlign: TextAlign.center),
           const SizedBox(height: 16),
-          Text('${stats.totalWorks} obras · ${stats.activities} atividades', textAlign: TextAlign.center, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-          Text('${stats.episodes} episódios assistidos', textAlign: TextAlign.center),
+          Text(
+            '${stats.totalWorks} obras · ${stats.activities} atividades',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+          ),
+          Text(
+            '${stats.episodes} episódios assistidos',
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 12),
           for (final kind in MediaKind.values)
             Padding(
@@ -231,7 +282,9 @@ class RetrospectiveCard extends StatelessWidget {
                   SizedBox(width: 60, child: Text(statisticLabels[kind]!)),
                   Expanded(
                     child: LinearProgressIndicator(
-                      value: stats.totalWorks == 0 ? 0 : stats.works[kind]! / stats.totalWorks,
+                      value: stats.totalWorks == 0
+                          ? 0
+                          : stats.works[kind]! / stats.totalWorks,
                       color: const Color(0xFFC0447B),
                       backgroundColor: const Color(0xFFF4C6DA),
                     ),
@@ -242,11 +295,25 @@ class RetrospectiveCard extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 12),
-          Text('Tempo registrado', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold)),
-          Text('Assistindo: ${durationLabel(stats.watchedMinutes)}', textAlign: TextAlign.center),
-          Text('Jogando: ${durationLabel(stats.playedMinutes)}', textAlign: TextAlign.center),
+          Text(
+            'Tempo registrado',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          Text(
+            'Assistindo: ${durationLabel(stats.watchedMinutes)}',
+            textAlign: TextAlign.center,
+          ),
+          Text(
+            'Jogando: ${durationLabel(stats.playedMinutes)}',
+            textAlign: TextAlign.center,
+          ),
           if (stats.unknownDuration > 0)
-            Text('${stats.unknownDuration} atividades sem duração', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
+            Text(
+              '${stats.unknownDuration} atividades sem duração',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12),
+            ),
           const SizedBox(height: 12),
           Image.asset('assets/logo.png', height: 44, fit: BoxFit.contain),
         ],

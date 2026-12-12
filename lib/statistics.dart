@@ -7,8 +7,10 @@ class LibraryStatistics {
       var included = false;
       for (final record in entry.history) {
         final date = record.at.toLocal();
-        if (date.year != year || (month != null && date.month != month)) continue;
-        final key = '${entry.id}|${record.at.toUtc().toIso8601String()}|${record.episode}|${record.label}';
+        if (date.year != year || (month != null && date.month != month))
+          continue;
+        final key =
+            '${entry.id}|${record.at.toUtc().toIso8601String()}|${record.episode}|${record.label}';
         if (!seen.add(key)) continue;
         included = true;
         activities++;
@@ -51,9 +53,8 @@ class LibraryStatistics {
   int get totalWorks => works.values.fold(0, (a, b) => a + b);
   int get unknownDuration => activities - timedActivities;
 
-  String get period => month == null
-      ? '$year'
-      : '${month.toString().padLeft(2, '0')}/$year';
+  String get period =>
+      month == null ? '$year' : '${month.toString().padLeft(2, '0')}/$year';
 }
 
 String durationLabel(int minutes) => '${minutes ~/ 60}h ${minutes % 60}min';

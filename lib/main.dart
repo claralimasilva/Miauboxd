@@ -275,7 +275,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context, 'delete'),
-            child: Text('Excluir registro', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            child: Text(
+              'Excluir registro',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           ),
         ],
       ),
@@ -294,10 +297,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Excluir registro do diário?'),
-          content: const Text('A atividade será removida das estatísticas, mas o progresso da obra será mantido.'),
+          content: const Text(
+            'A atividade será removida das estatísticas, mas o progresso da obra será mantido.',
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Excluir')),
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Excluir'),
+            ),
           ],
         ),
       );
@@ -306,7 +317,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
     } else {
       final minutes = await showDurationDialog(context, record.minutes);
       if (!mounted || minutes == null) return;
-      next.history[position] = ActivityRecord(record.at, record.episode, record.label, minutes: minutes == 0 ? null : minutes);
+      next.history[position] = ActivityRecord(
+        record.at,
+        record.episode,
+        record.label,
+        minutes: minutes == 0 ? null : minutes,
+      );
     }
     final updated = [...items]..[index] = next;
     if (await widget.prefs.setString('library_v1', encodeLibrary(updated))) {
@@ -461,7 +477,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     ][tab];
     final activity = [
       for (final item in items)
-        if ((selectedKind == null || item.kind == selectedKind) && (!favoriteTabs.contains(tab) || item.favorite))
+        if ((selectedKind == null || item.kind == selectedKind) &&
+            (!favoriteTabs.contains(tab) || item.favorite))
           for (final record in item.history) (item: item, record: record),
     ]..sort((a, b) => b.record.at.compareTo(a.record.at));
     final visible = items.where((item) {
@@ -489,7 +506,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
         const SizedBox(height: 12),
         if (tab == 3)
           OutlinedButton.icon(
-            onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => StatisticsPage(entries: items))),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => StatisticsPage(entries: items)),
+            ),
             icon: const Icon(Icons.bar_chart_rounded),
             label: const Text('Minhas estatísticas'),
           ),
@@ -727,9 +746,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final next = MediaEntry.fromJson(item.toJson())
       ..recordActivity(DateTime.now(), gameSession: gameSession);
     if (!mounted || savingProgress || !items.contains(item)) return;
-    if (minutes != null && minutes > 0 && next.history.length > previous.history.length) {
+    if (minutes != null &&
+        minutes > 0 &&
+        next.history.length > previous.history.length) {
       final record = next.history.last;
-      next.history[next.history.length - 1] = ActivityRecord(record.at, record.episode, record.label, minutes: minutes);
+      next.history[next.history.length - 1] = ActivityRecord(
+        record.at,
+        record.episode,
+        record.label,
+        minutes: minutes,
+      );
     }
     setState(() => savingProgress = true);
     try {
@@ -865,13 +891,26 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 children: [
                   Row(
                     children: [
-                      Expanded(child: Text(statusLabel(item.kind, item.status))),
+                      Expanded(
+                        child: Text(statusLabel(item.kind, item.status)),
+                      ),
                       InkWell(
                         borderRadius: BorderRadius.circular(16),
-                        onTap: savingProgress ? null : () => toggleFavorite(item),
+                        onTap: savingProgress
+                            ? null
+                            : () => toggleFavorite(item),
                         child: Padding(
                           padding: const EdgeInsets.all(8),
-                          child: Icon(item.favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded, size: 20, semanticLabel: item.favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos', color: Theme.of(context).colorScheme.primary),
+                          child: Icon(
+                            item.favorite
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            size: 20,
+                            semanticLabel: item.favorite
+                                ? 'Remover dos favoritos'
+                                : 'Adicionar aos favoritos',
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
                         ),
                       ),
                     ],
@@ -886,7 +925,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       entry: item,
                       prefs: widget.prefs,
                       onRuntime: (number, minutes) {
-                        if (minutes > 0) episodeRuntimes['${item.id}:$number'] = minutes;
+                        if (minutes > 0)
+                          episodeRuntimes['${item.id}:$number'] = minutes;
                       },
                     ),
                   if (item.episodic && item.total > 0)
@@ -1226,7 +1266,11 @@ class _EntryDialogState extends State<EntryDialog> {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Favorito'),
-                secondary: Icon(favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded),
+                secondary: Icon(
+                  favorite
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
+                ),
                 value: favorite,
                 onChanged: (value) => setState(() => favorite = value),
               ),
@@ -1377,7 +1421,9 @@ class ActivityDurationDialog extends StatefulWidget {
 }
 
 class _ActivityDurationDialogState extends State<ActivityDurationDialog> {
-  late final controller = TextEditingController(text: widget.initial?.toString() ?? '');
+  late final controller = TextEditingController(
+    text: widget.initial?.toString() ?? '',
+  );
   final form = GlobalKey<FormState>();
 
   @override
@@ -1405,13 +1451,22 @@ class _ActivityDurationDialogState extends State<ActivityDurationDialog> {
       ),
     ),
     actions: [
-      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-      TextButton(onPressed: () => Navigator.pop(context, 0), child: const Text('Sem duração')),
-      FilledButton(onPressed: () {
-        if (form.currentState!.validate()) {
-          Navigator.pop(context, int.tryParse(controller.text.trim()) ?? 0);
-        }
-      }, child: const Text('Salvar')),
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancelar'),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop(context, 0),
+        child: const Text('Sem duração'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (form.currentState!.validate()) {
+            Navigator.pop(context, int.tryParse(controller.text.trim()) ?? 0);
+          }
+        },
+        child: const Text('Salvar'),
+      ),
     ],
   );
 }

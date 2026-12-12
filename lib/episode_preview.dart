@@ -136,7 +136,12 @@ Future<EpisodeInfo?> nextEpisode(
           minutes ??= fallback.minutes;
         }
       }
-      return EpisodeInfo('T$index · E$remaining', title, synopsis, minutes: minutes);
+      return EpisodeInfo(
+        'T$index · E$remaining',
+        title,
+        synopsis,
+        minutes: minutes,
+      );
     }
     return null;
   }
@@ -183,7 +188,9 @@ Future<EpisodeInfo?> nextEpisode(
         'Episódio $number',
         cleanText(row['title']),
         cleanText(row['synopsis']),
-        minutes: row['duration'] is int && (row['duration'] as int) > 0 ? ((row['duration'] as int) / 60).round() : null,
+        minutes: row['duration'] is int && (row['duration'] as int) > 0
+            ? ((row['duration'] as int) / 60).round()
+            : null,
       );
     });
   }
@@ -191,7 +198,12 @@ Future<EpisodeInfo?> nextEpisode(
 }
 
 class EpisodePreview extends StatefulWidget {
-  const EpisodePreview({super.key, required this.entry, required this.prefs, this.onRuntime});
+  const EpisodePreview({
+    super.key,
+    required this.entry,
+    required this.prefs,
+    this.onRuntime,
+  });
 
   final MediaEntry entry;
   final SharedPreferences prefs;
@@ -213,7 +225,11 @@ class _EpisodePreviewState extends State<EpisodePreview> {
           : '';
       final result = await nextEpisode(Catalog(client), entry, tmdb: key);
       final minutes = result?.minutes;
-      if (mounted && minutes != null && minutes > 0 && widget.entry.id == entry.id && widget.entry.nextUnwatched == entry.nextUnwatched) {
+      if (mounted &&
+          minutes != null &&
+          minutes > 0 &&
+          widget.entry.id == entry.id &&
+          widget.entry.nextUnwatched == entry.nextUnwatched) {
         widget.onRuntime?.call(entry.nextUnwatched, minutes);
       }
       return result;

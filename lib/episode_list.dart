@@ -342,9 +342,14 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                   ),
                   children: [
                     TextButton.icon(
-                      onPressed: () => rate('season:$season', 'Avaliar temporada $season'),
+                      onPressed: () =>
+                          rate('season:$season', 'Avaliar temporada $season'),
                       icon: const Icon(Icons.star_outline_rounded),
-                      label: Text(entry.subRatings.containsKey('season:$season') ? 'Temporada: ${entry.subRatings['season:$season']} ★' : 'Avaliar temporada'),
+                      label: Text(
+                        entry.subRatings.containsKey('season:$season')
+                            ? 'Temporada: ${entry.subRatings['season:$season']} ★'
+                            : 'Avaliar temporada',
+                      ),
                     ),
                     TextButton(
                       onPressed: () => mark(
@@ -371,21 +376,38 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                         title: Text(
                           'E${row.number} · ${row.title.isEmpty ? 'Episódio ${row.number}' : row.title}',
                         ),
-                        subtitle: Text([
-                          if (row.date.isNotEmpty) row.date,
-                          if (entry.subRatings.containsKey('episode:${row.absolute}')) '${entry.subRatings['episode:${row.absolute}']} ★',
-                        ].join(' · ')),
+                        subtitle: Text(
+                          [
+                            if (row.date.isNotEmpty) row.date,
+                            if (entry.subRatings.containsKey(
+                              'episode:${row.absolute}',
+                            ))
+                              '${entry.subRatings['episode:${row.absolute}']} ★',
+                          ].join(' · '),
+                        ),
                         onTap: () => details(row),
                         trailing: PopupMenuButton<String>(
                           onSelected: (value) {
                             if (value == 'rate') {
-                              rate('episode:${row.absolute}', 'Avaliar episódio ${row.number}');
+                              rate(
+                                'episode:${row.absolute}',
+                                'Avaliar episódio ${row.number}',
+                              );
                             } else {
-                              mark(rows.where((item) => item.absolute <= row.absolute).toList());
+                              mark(
+                                rows
+                                    .where(
+                                      (item) => item.absolute <= row.absolute,
+                                    )
+                                    .toList(),
+                              );
                             }
                           },
                           itemBuilder: (_) => [
-                            const PopupMenuItem(value: 'rate', child: Text('Avaliar episódio')),
+                            const PopupMenuItem(
+                              value: 'rate',
+                              child: Text('Avaliar episódio'),
+                            ),
                             const PopupMenuItem(
                               value: 'previous',
                               child: Text('Marcar até este episódio'),
@@ -404,7 +426,12 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
 }
 
 class EpisodeRatingDialog extends StatefulWidget {
-  const EpisodeRatingDialog({super.key, required this.title, required this.rating, required this.review});
+  const EpisodeRatingDialog({
+    super.key,
+    required this.title,
+    required this.rating,
+    required this.review,
+  });
   final String title;
   final double rating;
   final String review;
@@ -430,19 +457,37 @@ class _EpisodeRatingDialogState extends State<EpisodeRatingDialog> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          RatingStars(rating: rating, onChanged: (value) => setState(() => rating = value)),
-          TextButton(onPressed: () => setState(() => rating = 0), child: const Text('Remover nota')),
+          RatingStars(
+            rating: rating,
+            onChanged: (value) => setState(() => rating = value),
+          ),
+          TextButton(
+            onPressed: () => setState(() => rating = 0),
+            child: const Text('Remover nota'),
+          ),
           TextField(
             controller: review,
             maxLines: 4,
-            decoration: const InputDecoration(labelText: 'Resenha pessoal', helperText: 'Não aparece nas prévias.'),
+            decoration: const InputDecoration(
+              labelText: 'Resenha pessoal',
+              helperText: 'Não aparece nas prévias.',
+            ),
           ),
         ],
       ),
     ),
     actions: [
-      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-      FilledButton(onPressed: () => Navigator.pop(context, (rating: rating, review: review.text.trim())), child: const Text('Salvar')),
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancelar'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, (
+          rating: rating,
+          review: review.text.trim(),
+        )),
+        child: const Text('Salvar'),
+      ),
     ],
   );
 }

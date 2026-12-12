@@ -4,41 +4,49 @@ import 'package:miauboxd/library_backup.dart';
 import 'package:miauboxd/statistics.dart';
 
 void main() {
-  test('period statistics count unique works, rewatches and known durations', () {
-    final date = DateTime(2026, 12, 12, 12);
-    final series = MediaEntry(
-      id: 'series',
-      title: 'Series',
-      kind: MediaKind.series,
-      total: 5,
-      rating: 4.5,
-      history: [
-        ActivityRecord(date, 1, 'Episódio 1 assistido', minutes: 40),
-        ActivityRecord(date, 1, 'Episódio 1 assistido', minutes: 40),
-        ActivityRecord(date.add(const Duration(days: 1)), 1, 'Episódio 1 assistido', minutes: 40),
-        ActivityRecord(DateTime(2026, 11, 1), 2, 'Episódio 2 assistido'),
-      ],
-    );
-    final game = MediaEntry(
-      id: 'game',
-      title: 'Game',
-      kind: MediaKind.game,
-      rating: 5,
-      history: [
-        ActivityRecord(date, null, 'Jogou', minutes: 90),
-        ActivityRecord(date.add(const Duration(hours: 1)), null, 'Jogou'),
-      ],
-    );
-    final stats = LibraryStatistics([series, game], 2026, month: 12);
-    expect(stats.activities, 4);
-    expect(stats.totalWorks, 2);
-    expect(stats.episodes, 2);
-    expect(stats.watchedMinutes, 80);
-    expect(stats.playedMinutes, 90);
-    expect(stats.unknownDuration, 1);
-    expect(stats.ranked.first.id, 'game');
-    expect(LibraryStatistics([series, game], 2026).activities, 5);
-  });
+  test(
+    'period statistics count unique works, rewatches and known durations',
+    () {
+      final date = DateTime(2026, 12, 12, 12);
+      final series = MediaEntry(
+        id: 'series',
+        title: 'Series',
+        kind: MediaKind.series,
+        total: 5,
+        rating: 4.5,
+        history: [
+          ActivityRecord(date, 1, 'Episódio 1 assistido', minutes: 40),
+          ActivityRecord(date, 1, 'Episódio 1 assistido', minutes: 40),
+          ActivityRecord(
+            date.add(const Duration(days: 1)),
+            1,
+            'Episódio 1 assistido',
+            minutes: 40,
+          ),
+          ActivityRecord(DateTime(2026, 11, 1), 2, 'Episódio 2 assistido'),
+        ],
+      );
+      final game = MediaEntry(
+        id: 'game',
+        title: 'Game',
+        kind: MediaKind.game,
+        rating: 5,
+        history: [
+          ActivityRecord(date, null, 'Jogou', minutes: 90),
+          ActivityRecord(date.add(const Duration(hours: 1)), null, 'Jogou'),
+        ],
+      );
+      final stats = LibraryStatistics([series, game], 2026, month: 12);
+      expect(stats.activities, 4);
+      expect(stats.totalWorks, 2);
+      expect(stats.episodes, 2);
+      expect(stats.watchedMinutes, 80);
+      expect(stats.playedMinutes, 90);
+      expect(stats.unknownDuration, 1);
+      expect(stats.ranked.first.id, 'game');
+      expect(LibraryStatistics([series, game], 2026).activities, 5);
+    },
+  );
 
   test('new data survives backup while legacy data remains readable', () {
     final entry = MediaEntry(
@@ -64,10 +72,18 @@ void main() {
     expect(legacy.subRatings, isEmpty);
   });
 
-  test('undated bulk progress is excluded rather than assigned false dates', () {
-    final entry = MediaEntry(id: 'series', title: 'Series', kind: MediaKind.series, total: 3);
-    entry.markEpisodes([1, 2, 3]);
-    expect(entry.progress, 3);
-    expect(LibraryStatistics([entry], 2026).activities, 0);
-  });
+  test(
+    'undated bulk progress is excluded rather than assigned false dates',
+    () {
+      final entry = MediaEntry(
+        id: 'series',
+        title: 'Series',
+        kind: MediaKind.series,
+        total: 3,
+      );
+      entry.markEpisodes([1, 2, 3]);
+      expect(entry.progress, 3);
+      expect(LibraryStatistics([entry], 2026).activities, 0);
+    },
+  );
 }
