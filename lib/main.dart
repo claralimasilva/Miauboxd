@@ -619,54 +619,54 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
-        SnackBar(
-          duration: const Duration(seconds: 2),
-          persist: false,
-          content: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  gameSession
-                      ? 'Sessão de jogo registrada!'
-                      : item.episodic
-                      ? 'Episódio assistido!'
-                      : 'Progresso salvo!',
+          SnackBar(
+            duration: const Duration(seconds: 2),
+            persist: false,
+            content: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    gameSession
+                        ? 'Sessão de jogo registrada!'
+                        : item.episodic
+                        ? 'Episódio assistido!'
+                        : 'Progresso salvo!',
+                  ),
                 ),
-              ),
-              if (next.history.length > previous.history.length)
-                IconButton(
-                  tooltip: 'Compartilhar atividade',
-                  color: Theme.of(context).colorScheme.onInverseSurface,
-                  icon: const Icon(Icons.share_outlined),
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                    openShareCard(context, next, record: next.history.last);
-                  },
-                ),
-            ],
-          ),
-          action: SnackBarAction(
-            label: 'Desfazer',
-            onPressed: () async {
-              if (!mounted || savingProgress || !items.contains(next)) return;
-              final position = items.indexOf(next);
-              final restored = [...items]..[position] = previous;
-              setState(() => savingProgress = true);
-              try {
-                if (await widget.prefs.setString(
-                      'library_v1',
-                      encodeLibrary(restored),
-                    ) &&
-                    mounted) {
-                  setState(() => items[position] = previous);
+                if (next.history.length > previous.history.length)
+                  IconButton(
+                    tooltip: 'Compartilhar atividade',
+                    color: Theme.of(context).colorScheme.onInverseSurface,
+                    icon: const Icon(Icons.share_outlined),
+                    onPressed: () {
+                      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                      openShareCard(context, next, record: next.history.last);
+                    },
+                  ),
+              ],
+            ),
+            action: SnackBarAction(
+              label: 'Desfazer',
+              onPressed: () async {
+                if (!mounted || savingProgress || !items.contains(next)) return;
+                final position = items.indexOf(next);
+                final restored = [...items]..[position] = previous;
+                setState(() => savingProgress = true);
+                try {
+                  if (await widget.prefs.setString(
+                        'library_v1',
+                        encodeLibrary(restored),
+                      ) &&
+                      mounted) {
+                    setState(() => items[position] = previous);
+                  }
+                } finally {
+                  if (mounted) setState(() => savingProgress = false);
                 }
-              } finally {
-                if (mounted) setState(() => savingProgress = false);
-              }
-            },
+              },
+            ),
           ),
-        ),
-      );
+        );
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
