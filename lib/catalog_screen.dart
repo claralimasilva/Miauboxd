@@ -361,7 +361,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
     } catch (_) {
       /* Keyless providers remain available. */
     }
-    for (final kind in types) {
+    await Future.wait(types.map((kind) async {
       for (final recent in [
         false,
         if (selected != null && search.isEmpty) true,
@@ -405,7 +405,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
           });
         }
       }
-    }
+    }));
     if (mounted && request == generation) {
       setState(() { busy = false; loading.clear(); });
     }
@@ -456,7 +456,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text(errors[key]!),
           ),
-        if (entries.isEmpty && !loading.contains(key) && !busy && !errors.containsKey(key))
+        if (entries.isEmpty && cache.containsKey(key) && !loading.contains(key) && !errors.containsKey(key))
           const Text('Nenhuma obra encontrada.'),
         if (entries.isEmpty && !errors.containsKey(key) && (loading.contains(key) || (busy && loading.isEmpty && !cache.containsKey(key))))
           const DiscoverSkeleton(),
