@@ -274,7 +274,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
           Card(
             child: ListTile(
               leading: MediaPoster(url: entry.poster),
-              title: Text(entry.title, style: Theme.of(context).textTheme.titleMedium),
+              title: Text(
+                entry.title,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               subtitle: Text(
                 entry.externalRating.isEmpty
                     ? entry.source

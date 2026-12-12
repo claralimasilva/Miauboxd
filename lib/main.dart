@@ -63,7 +63,10 @@ class MiauboxdApp extends StatefulWidget {
     return base.copyWith(
       navigationBarTheme: NavigationBarThemeData(
         labelTextStyle: WidgetStatePropertyAll(
-          text.labelMedium?.copyWith(fontFamily: 'Nunito', fontWeight: FontWeight.w700),
+          text.labelMedium?.copyWith(
+            fontFamily: 'Nunito',
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
       textTheme: text.copyWith(
@@ -543,7 +546,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         ? Icons.sports_esports_outlined
                         : Icons.check_circle_outline,
                   ),
-                  title: Text(event.item.title, style: Theme.of(context).textTheme.titleMedium),
+                  title: Text(
+                    event.item.title,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                   subtitle: Text(
                     '${event.record.label} · ${MaterialLocalizations.of(context).formatShortDate(event.record.at.toLocal())}',
                   ),
@@ -727,7 +733,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
             child: ListTile(
               contentPadding: const EdgeInsets.all(12),
               leading: MediaPoster(url: item.poster),
-              title: Text(item.title, style: Theme.of(context).textTheme.titleMedium),
+              title: Text(
+                item.title,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               subtitle: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -913,7 +922,10 @@ class MiauStatusSelector extends StatelessWidget {
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(20),
                               ),
-                              leading: Icon(statusIcon(status), color: colors.primary),
+                              leading: Icon(
+                                statusIcon(status),
+                                color: colors.primary,
+                              ),
                               title: Text(
                                 statusLabel(kind, status),
                                 style: theme.textTheme.bodyLarge?.copyWith(
@@ -921,7 +933,10 @@ class MiauStatusSelector extends StatelessWidget {
                                 ),
                               ),
                               trailing: status == value
-                                  ? Icon(Icons.check_rounded, color: colors.primary)
+                                  ? Icon(
+                                      Icons.check_rounded,
+                                      color: colors.primary,
+                                    )
                                   : null,
                               onTap: () => Navigator.pop(context, status),
                             ),
@@ -955,10 +970,17 @@ class MiauStatusSelector extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Status da obra', style: theme.textTheme.labelMedium?.copyWith(color: colors.onPrimaryContainer)),
+                    Text(
+                      'Status da obra',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.onPrimaryContainer,
+                      ),
+                    ),
                     Text(
                       statusLabel(kind, value),
-                      style: theme.textTheme.titleMedium?.copyWith(color: colors.onPrimaryContainer),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: colors.onPrimaryContainer,
+                      ),
                     ),
                   ],
                 ),

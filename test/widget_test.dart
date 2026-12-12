@@ -167,7 +167,9 @@ void main() {
     expect(find.textContaining('Versão 1.2.3'), findsOneWidget);
   });
 
-  testWidgets('rounded status selector changes status without a dropdown', (tester) async {
+  testWidgets('rounded status selector changes status without a dropdown', (
+    tester,
+  ) async {
     var selected = MediaStatus.active;
     await tester.pumpWidget(
       MaterialApp(
