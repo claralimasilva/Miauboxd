@@ -616,8 +616,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
         items[index] = next;
         confirmingEpisodeId = null;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
         SnackBar(
+          duration: const Duration(seconds: 2),
+          persist: false,
           content: Row(
             children: [
               Expanded(
