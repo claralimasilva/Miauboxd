@@ -94,7 +94,7 @@ class MediaEntry {
     if (!episodic || number < 1 || (total > 0 && number > total)) return;
     if (watched) {
       if (watchedEpisodes.add(number) && at != null) {
-        history.add(ActivityRecord(at, number, 'Episódio $number assistido', minutes: minutes));
+        history.add(ActivityRecord(at, number, 'Episódio $number assistido', minutes: minutes != null && minutes > 0 ? minutes : null));
       }
     } else {
       watchedEpisodes.remove(number);
