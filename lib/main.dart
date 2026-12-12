@@ -60,6 +60,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   late final List<MediaEntry> items;
   int tab = 0;
   MediaKind kind = MediaKind.series;
+  bool allActive = true;
   String query = '';
 
   @override
@@ -81,7 +82,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Future<void> edit([MediaEntry? entry]) async {
     final result = await showDialog<MediaEntry>(
       context: context,
-      builder: (context) => EntryDialog(kind: kind, entry: entry),
+      builder: (context) =>
+          EntryDialog(kind: entry?.kind ?? kind, entry: entry),
     );
     if (result == null || !mounted) return;
     final index = items.indexWhere((item) => item.id == result.id);
@@ -120,14 +122,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Widget build(BuildContext context) {
     final game = kind == MediaKind.game;
     final heading = [
-      game ? 'Jogando' : 'Assistindo',
+      'Em andamento',
       'Descobrir',
       game ? 'Quero jogar' : 'Quero assistir',
       'Meu diário',
       'Ajustes',
     ][tab];
     final visible = items.where((item) {
-      if (item.kind != kind) return false;
+      if (!(tab == 0 && allActive) && item.kind != kind) return false;
       return switch (tab) {
         0 => item.status == MediaStatus.active,
         1 => item.title.toLowerCase().contains(query.toLowerCase()),
@@ -157,23 +159,33 @@ class _LibraryScreenState extends State<LibraryScreen> {
           const SizedBox(height: 12),
           if (tab == 4) ...[
             const CatalogSettings(),
-            const Card(
+            Card(
               child: ListTile(
-                leading: Icon(Icons.info_outline),
-                title: Text('Sobre o Miauboxd'),
-                subtitle: Text('Desenvolvido por: Clara Cavalcante'),
+                leading: Image.asset('assets/icon.png', width: 48),
+                title: const Text('Sobre o Miauboxd'),
+                subtitle: const Text('Desenvolvido por: Clara Cavalcante'),
               ),
             ),
           ] else ...[
             Wrap(
               spacing: 6,
-              children: MediaKind.values.map((value) {
-                return ChoiceChip(
-                  label: Text(kinds[value.index]),
-                  selected: kind == value,
-                  onSelected: (_) => setState(() => kind = value),
-                );
-              }).toList(),
+              children: [
+                if (tab == 0)
+                  ChoiceChip(
+                    label: const Text('Todos'),
+                    selected: allActive,
+                    onSelected: (_) => setState(() => allActive = true),
+                  ),
+                for (final value in MediaKind.values)
+                  ChoiceChip(
+                    label: Text(kinds[value.index]),
+                    selected: kind == value && (tab != 0 || !allActive),
+                    onSelected: (_) => setState(() {
+                      kind = value;
+                      if (tab == 0) allActive = false;
+                    }),
+                  ),
+              ],
             ),
             const SizedBox(height: 12),
             if (tab == 1) ...[
@@ -285,7 +297,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.play_circle_outline),
-            label: 'Watching',
+            label: 'Em andamento',
           ),
           NavigationDestination(icon: Icon(Icons.search), label: 'Descobrir'),
           NavigationDestination(
@@ -340,11 +352,14 @@ class _EntryDialogState extends State<EntryDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+    constraints: const BoxConstraints(maxWidth: 560),
     title: Text(widget.entry == null ? 'Nova obra' : 'Detalhes da obra'),
     content: SingleChildScrollView(
       child: Form(
         key: form,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
             if (widget.entry != null) ...[
@@ -374,7 +389,13 @@ class _EntryDialogState extends State<EntryDialog> {
                   child: Text(statuses[value.index]),
                 );
               }).toList(),
-              onChanged: (value) => setState(() => status = value!),
+              onChanged: (value) => setState(() {
+                status = value!;
+                final count = int.tryParse(total.text) ?? 0;
+                if (status == MediaStatus.completed && count > 0) {
+                  progress.text = '$count';
+                }
+              }),
             ),
             if (widget.kind == MediaKind.series ||
                 widget.kind == MediaKind.anime) ...[
@@ -413,7 +434,6 @@ class _EntryDialogState extends State<EntryDialog> {
               value: rating,
               max: 5,
               divisions: 10,
-              label: rating.toString(),
               onChanged: (value) => setState(() => rating = value),
             ),
             TextField(
@@ -435,6 +455,11 @@ class _EntryDialogState extends State<EntryDialog> {
       FilledButton(
         onPressed: () {
           if (!form.currentState!.validate()) return;
+          final count = int.tryParse(total.text) ?? 0;
+          var watched = int.tryParse(progress.text) ?? 0;
+          if (status == MediaStatus.completed && count > 0) {
+            watched = count;
+          }
           Navigator.pop(
             context,
             MediaEntry(
@@ -445,8 +470,8 @@ class _EntryDialogState extends State<EntryDialog> {
               kind: widget.kind,
               synopsis: synopsis.text,
               status: status,
-              total: int.tryParse(total.text) ?? 0,
-              progress: int.tryParse(progress.text) ?? 0,
+              total: count,
+              progress: watched,
               rating: rating,
               review: review.text,
               poster: widget.entry?.poster ?? '',

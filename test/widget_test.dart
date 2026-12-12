@@ -8,7 +8,8 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
     await tester.pumpAndSettle();
-    expect(find.text('Assistindo'), findsOneWidget);
+    expect(find.text('Em andamento'), findsWidgets);
+    expect(find.text('Todos'), findsOneWidget);
     await tester.tap(find.text('Minha lista'));
     await tester.pumpAndSettle();
     expect(find.text('Quero assistir'), findsOneWidget);
