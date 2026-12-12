@@ -2,11 +2,14 @@ import 'dart:convert';
 import 'library.dart';
 
 class LibraryBackup {
-  static String encode(List<MediaEntry> entries) => jsonEncode({
+  static const credentialKeys = <String>{'omdb', 'rawg', 'tmdb', 'steam_api_key', 'steam_id', 'psn_access_token'};
+
+  static String encode(List<MediaEntry> entries, {Map<String, String>? credentials}) => jsonEncode({
     'format': 'miauboxd-library',
     'version': 1,
     'exportedAt': DateTime.now().toUtc().toIso8601String(),
     'entries': entries.map((entry) => entry.toJson()).toList(),
+    if (credentials != null) 'credentials': {for (final pair in credentials.entries) if (credentialKeys.contains(pair.key)) pair.key: pair.value},
   });
 
   static List<MediaEntry> decode(String raw) {
@@ -81,6 +84,23 @@ class LibraryBackup {
       entries.add(entry);
     }
     return entries;
+  }
+
+  static Map<String, String> decodeCredentials(String raw) {
+    final data = jsonDecode(raw) as Map<String, dynamic>;
+    final values = data['credentials'];
+    if (values == null) return {};
+    if (values is! Map<String, dynamic>) throw const FormatException('Credenciais inválidas.');
+    final result = <String, String>{};
+    for (final pair in values.entries) {
+      if (!credentialKeys.contains(pair.key)) continue;
+      final value = pair.value;
+      if (value is! String || value.length > 16384) {
+        throw const FormatException('Credencial inválida.');
+      }
+      if (value.isNotEmpty) result[pair.key] = value;
+    }
+    return result;
   }
 
   static List<MediaEntry> merge(
