@@ -9,3 +9,4 @@
 - Favoritos, notas, resenhas e durações são preservados nos backups. Atividades sem data ou duração não recebem valores inventados.
 - Episódios de animes podem ser marcados mesmo enquanto os detalhes online carregam ou quando o catálogo está indisponível.
 - Início e Minha lista organizados por categoria na opção Todos; Meu diário separado em Finalizadas, Pausadas e Abandonadas, com categorias dentro de cada seção.
+- Histórico de atividades do Meu diário também separado por Séries, Filmes, Animes e Jogos na opção Todos, com contagens e ordem cronológica dentro de cada categoria.
