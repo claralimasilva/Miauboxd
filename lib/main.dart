@@ -328,9 +328,12 @@ class _LibraryScreenState extends State<LibraryScreen>
   bool syncingPlayStation = false;
 
   Future<void> syncPlayStationOnOpen() async {
-    if (!Platform.isAndroid || syncingPlayStation || !mounted || savingProgress) return;
+    if (!Platform.isAndroid || syncingPlayStation || !mounted || savingProgress)
+      return;
     final last = widget.prefs.getInt('psn_last_sync') ?? 0;
-    if (DateTime.now().millisecondsSinceEpoch - last < const Duration(hours: 12).inMilliseconds) return;
+    if (DateTime.now().millisecondsSinceEpoch - last <
+        const Duration(hours: 12).inMilliseconds)
+      return;
     if (!items.any((entry) => entry.playStation.isNotEmpty)) return;
     syncingPlayStation = true;
     final client = http.Client();
@@ -344,9 +347,17 @@ class _LibraryScreenState extends State<LibraryScreen>
       } catch (_) {
         // Preserve previously synchronized trophies on partial failure.
       }
-      if (await storage.read(key: 'psn_access_token') != token || !mounted || savingProgress) return;
-      if (await saveSteamLibrary(mergePlayStation(items, games, addNew: false))) {
-        await widget.prefs.setInt('psn_last_sync', DateTime.now().millisecondsSinceEpoch);
+      if (await storage.read(key: 'psn_access_token') != token ||
+          !mounted ||
+          savingProgress)
+        return;
+      if (await saveSteamLibrary(
+        mergePlayStation(items, games, addNew: false),
+      )) {
+        await widget.prefs.setInt(
+          'psn_last_sync',
+          DateTime.now().millisecondsSinceEpoch,
+        );
       }
     } catch (_) {
       // Preserve local data; reconnect manually if authorization expired.
@@ -810,9 +821,15 @@ class _LibraryScreenState extends State<LibraryScreen>
               title: const Text('Integração PlayStation'),
               subtitle: const Text('PS4, PS5, horas e troféus'),
               trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
-                builder: (_) => PlayStationPage(entries: items, prefs: widget.prefs, save: saveSteamLibrary),
-              )),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => PlayStationPage(
+                    entries: items,
+                    prefs: widget.prefs,
+                    save: saveSteamLibrary,
+                  ),
+                ),
+              ),
             ),
           ),
           Card(
@@ -1133,7 +1150,11 @@ class _LibraryScreenState extends State<LibraryScreen>
                   if (!item.episodic && item.rating == 0)
                     Text(statusLabel(item.kind, item.status)),
                   if (item.playStation.isNotEmpty)
-                    Text(playStationSummary(item.playStation.values), maxLines: 2, overflow: TextOverflow.ellipsis),
+                    Text(
+                      playStationSummary(item.playStation.values),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   if (item.steamMinutes != null)
                     Text(
                       'Steam: ${item.steamMinutes! ~/ 60}h ${item.steamMinutes! % 60}min',

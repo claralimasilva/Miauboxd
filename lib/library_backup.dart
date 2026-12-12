@@ -60,9 +60,18 @@ class LibraryBackup {
           (entry.playStation.isNotEmpty && entry.kind != MediaKind.game) ||
           entry.playStation.entries.any((pair) {
             final game = pair.value;
-            return pair.key != game.id || game.id.isEmpty || game.platform.isEmpty ||
-                (game.progress != null && (game.progress! < 0 || game.progress! > 100)) ||
-                [game.minutes, game.bronze, game.silver, game.gold, game.platinum].any((n) => n != null && n < 0);
+            return pair.key != game.id ||
+                game.id.isEmpty ||
+                game.platform.isEmpty ||
+                (game.progress != null &&
+                    (game.progress! < 0 || game.progress! > 100)) ||
+                [
+                  game.minutes,
+                  game.bronze,
+                  game.silver,
+                  game.gold,
+                  game.platinum,
+                ].any((n) => n != null && n < 0);
           }) ||
           !entry.rating.isFinite ||
           entry.rating < 0 ||

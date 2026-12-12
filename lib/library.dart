@@ -51,31 +51,40 @@ class PlayStationGame {
   final int? platinum;
 
   Map<String, Object?> toJson() => {
-    'id': id, 'platform': platform, 'minutes': minutes,
+    'id': id,
+    'platform': platform,
+    'minutes': minutes,
     'lastPlayed': lastPlayed?.toUtc().toIso8601String(),
-    'progress': progress, 'bronze': bronze, 'silver': silver,
-    'gold': gold, 'platinum': platinum,
+    'progress': progress,
+    'bronze': bronze,
+    'silver': silver,
+    'gold': gold,
+    'platinum': platinum,
   };
 
-  factory PlayStationGame.fromJson(Map<String, dynamic> json) => PlayStationGame(
-    id: json['id'] as String,
-    platform: json['platform'] as String,
-    minutes: json['minutes'] as int?,
-    lastPlayed: DateTime.tryParse(json['lastPlayed'] as String? ?? ''),
-    progress: json['progress'] as int?,
-    bronze: json['bronze'] as int?,
-    silver: json['silver'] as int?,
-    gold: json['gold'] as int?,
-    platinum: json['platinum'] as int?,
-  );
+  factory PlayStationGame.fromJson(Map<String, dynamic> json) =>
+      PlayStationGame(
+        id: json['id'] as String,
+        platform: json['platform'] as String,
+        minutes: json['minutes'] as int?,
+        lastPlayed: DateTime.tryParse(json['lastPlayed'] as String? ?? ''),
+        progress: json['progress'] as int?,
+        bronze: json['bronze'] as int?,
+        silver: json['silver'] as int?,
+        gold: json['gold'] as int?,
+        platinum: json['platinum'] as int?,
+      );
 
   PlayStationGame merge(PlayStationGame next) => PlayStationGame(
-    id: id, platform: next.platform,
+    id: id,
+    platform: next.platform,
     minutes: next.minutes ?? minutes,
     lastPlayed: next.lastPlayed ?? lastPlayed,
     progress: next.progress ?? progress,
-    bronze: next.bronze ?? bronze, silver: next.silver ?? silver,
-    gold: next.gold ?? gold, platinum: next.platinum ?? platinum,
+    bronze: next.bronze ?? bronze,
+    silver: next.silver ?? silver,
+    gold: next.gold ?? gold,
+    platinum: next.platinum ?? platinum,
   );
 }
 
@@ -263,7 +272,10 @@ class MediaEntry {
     sourceUrl: json['sourceUrl'] as String? ?? '',
     watchedEpisodes: (json['watchedEpisodes'] as List?)?.cast<int>().toSet(),
     favorite: json['favorite'] as bool? ?? false,
-    playStation: (json['playStation'] as Map<String, dynamic>?)?.map((id, value) => MapEntry(id, PlayStationGame.fromJson(value as Map<String, dynamic>))),
+    playStation: (json['playStation'] as Map<String, dynamic>?)?.map(
+      (id, value) =>
+          MapEntry(id, PlayStationGame.fromJson(value as Map<String, dynamic>)),
+    ),
     steamAppId: json['steamAppId'] as int?,
     steamMinutes: json['steamMinutes'] as int?,
     steamUnlocked: json['steamUnlocked'] as int?,
