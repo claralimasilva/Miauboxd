@@ -1304,13 +1304,46 @@ class _LibraryScreenState extends State<LibraryScreen>
         ),
   ];
 
+  Future<void> registerGameActivity(MediaEntry item) async {
+    if (savingProgress) return;
+    final choice = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : const AnimationStyle(duration: Duration(milliseconds: 220)),
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis)),
+            ListTile(
+              leading: const Icon(Icons.sports_esports_outlined),
+              title: const Text('Registrar sessão'),
+              subtitle: const Text('Continuar jogando'),
+              onTap: () => Navigator.pop(context, false),
+            ),
+            ListTile(
+              leading: const Icon(Icons.check_circle_outline),
+              title: const Text('Zerei o jogo'),
+              subtitle: const Text('Marcar como concluído'),
+              onTap: () => Navigator.pop(context, true),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    await advanceEntry(item, gameSession: !choice);
+  }
+
   Future<void> advanceEntry(MediaEntry item, {bool gameSession = false}) async {
     if (savingProgress) return;
     final animate = item.episodic && !MediaQuery.disableAnimationsOf(context);
     int? minutes = item.episodic
         ? episodeRuntimes['${item.id}:${item.nextUnwatched}']
         : null;
-    if (gameSession || item.kind == MediaKind.film) {
+    if (item.kind == MediaKind.game || item.kind == MediaKind.film) {
       final result = await showDurationDialog(context, null);
       if (!mounted || result == null) return;
       minutes = result == 0 ? null : result;
@@ -1608,22 +1641,17 @@ class _LibraryScreenState extends State<LibraryScreen>
                         Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            IconButton(
-                              tooltip: 'Marcar progresso',
-                              onPressed: savingProgress
-                                  ? null
-                                  : () => advanceEntry(item),
-                              icon: const Icon(Icons.check_circle_outline),
-                            ),
-                            if (item.kind == MediaKind.game &&
-                                item.status == MediaStatus.active)
+                            if (item.kind == MediaKind.game)
                               IconButton(
-                                tooltip: 'Registrar sessão jogada',
-                                onPressed: savingProgress
-                                    ? null
-                                    : () =>
-                                          advanceEntry(item, gameSession: true),
+                                tooltip: 'Registrar atividade de jogo',
+                                onPressed: savingProgress ? null : () => registerGameActivity(item),
                                 icon: const Icon(Icons.sports_esports_outlined),
+                              )
+                            else
+                              IconButton(
+                                tooltip: 'Marcar progresso',
+                                onPressed: savingProgress ? null : () => advanceEntry(item),
+                                icon: const Icon(Icons.check_circle_outline),
                               ),
                           ],
                         ),
