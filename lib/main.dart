@@ -150,7 +150,8 @@ class LibraryScreen extends StatefulWidget {
   State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
-class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserver {
+class _LibraryScreenState extends State<LibraryScreen>
+    with WidgetsBindingObserver {
   late final ReleaseCalendarController calendar;
   DateTime? lastRefresh;
 
@@ -161,7 +162,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
   void refreshCalendar({bool force = false}) {
     if (!Platform.isAndroid || !mounted) return;
     final now = DateTime.now();
-    if (force || lastRefresh == null || now.difference(lastRefresh!) > const Duration(minutes: 30)) {
+    if (force ||
+        lastRefresh == null ||
+        now.difference(lastRefresh!) > const Duration(minutes: 30)) {
       lastRefresh = now;
       calendar.refresh(items);
     }
@@ -170,7 +173,9 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
   Future<void> openReleaseNotification() async {
     if (!Platform.isAndroid || !mounted) return;
     try {
-      final id = await androidServices.invokeMethod<String>('consumeReleaseEntry');
+      final id = await androidServices.invokeMethod<String>(
+        'consumeReleaseEntry',
+      );
       if (!mounted || id == null) return;
       for (final item in items) {
         if (item.id == id) {
@@ -193,14 +198,17 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
 
   Future<void> openCalendar() async {
     refreshCalendar(force: true);
-    await Navigator.of(context).push<void>(MaterialPageRoute(
-      builder: (context) => ReleaseCalendarPage(
-        controller: calendar,
-        entries: items,
-        onOpen: (entry) => edit(entry),
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (context) => ReleaseCalendarPage(
+          controller: calendar,
+          entries: items,
+          onOpen: (entry) => edit(entry),
+        ),
       ),
-    ));
+    );
   }
+
   late final List<MediaEntry> items;
   int tab = 0;
   final pages = PageController();
@@ -587,9 +595,18 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
       children: [
         Row(
           children: [
-            Expanded(child: Text(tab == 4 ? heading : '$heading (${visible.length})', style: Theme.of(context).textTheme.headlineSmall)),
+            Expanded(
+              child: Text(
+                tab == 4 ? heading : '$heading (${visible.length})',
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+            ),
             if (tab == 0)
-              IconButton(tooltip: 'Próximos lançamentos', onPressed: openCalendar, icon: const Icon(Icons.calendar_month_rounded)),
+              IconButton(
+                tooltip: 'Próximos lançamentos',
+                onPressed: openCalendar,
+                icon: const Icon(Icons.calendar_month_rounded),
+              ),
           ],
         ),
         const SizedBox(height: 12),
@@ -602,10 +619,14 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
             label: const Text('Minhas estatísticas'),
           ),
         if (tab == 4) ...[
-          AndroidServicesPanel(prefs: widget.prefs, active: false, onNotificationsChanged: () async {
-            await calendar.schedule(items);
-            calendarChanged();
-          }),
+          AndroidServicesPanel(
+            prefs: widget.prefs,
+            active: false,
+            onNotificationsChanged: () async {
+              await calendar.schedule(items);
+              calendarChanged();
+            },
+          ),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -1320,8 +1341,18 @@ class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserv
                       },
                     ),
                   if (item.episodic && item.status == MediaStatus.active)
-                    for (final release in calendar.releases.where((release) => release.entryId == item.id && release.at.isAfter(DateTime.now())))
-                      Text('Lançamento: ${releaseCountdown(release.at, DateTime.now())} · ${release.episode}', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600)),
+                    for (final release in calendar.releases.where(
+                      (release) =>
+                          release.entryId == item.id &&
+                          release.at.isAfter(DateTime.now()),
+                    ))
+                      Text(
+                        'Lançamento: ${releaseCountdown(release.at, DateTime.now())} · ${release.episode}',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                   if (item.episodic && item.total > 0)
                     LinearProgressIndicator(value: item.progress / item.total),
                   if (item.episodic)
