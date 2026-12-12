@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'library.dart';
 import 'catalog_screen.dart';
 import 'rating_stars.dart';
+import 'backup_panel.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -293,6 +294,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ),
             ),
           ),
+          BackupPanel(entries: items, restore: (next) async {
+            final ok = await widget.prefs.setString('library_v1', encodeLibrary(next));
+            if (ok && mounted) {
+              setState(() { items.clear(); items.addAll(next); });
+            }
+            return ok;
+          }),
           const CatalogSettings(),
           Card(
             child: ListTile(
