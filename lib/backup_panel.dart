@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import 'library.dart';
+import 'catalog_screen.dart';
 import 'library_backup.dart';
 
 class BackupPanel extends StatefulWidget {
@@ -19,6 +20,7 @@ class BackupPanel extends StatefulWidget {
 
 class _BackupPanelState extends State<BackupPanel> {
   bool busy = false;
+  bool includeCredentials = false;
 
   Future<void> run(Future<void> Function() operation) async {
     if (busy) return;
@@ -41,13 +43,33 @@ class _BackupPanelState extends State<BackupPanel> {
   }
 
   Future<void> export() async {
+    Map<String, String>? credentials;
+    if (includeCredentials) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Exportar credenciais?'),
+          content: const Text('O JSON ficará sem criptografia e poderá conter chaves e tokens que dão acesso às suas contas. Guarde o arquivo em local privado e não compartilhe.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Exportar mesmo assim')),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      credentials = {};
+      for (final key in LibraryBackup.credentialKeys) {
+        final value = await storage.read(key: key);
+        if (value != null && value.isNotEmpty) credentials[key] = value;
+      }
+    }
     final file = await FilePicker.platform.saveFile(
       dialogTitle: 'Salvar backup do Miauboxd',
       fileName: 'miauboxd-backup.json',
       type: FileType.custom,
       allowedExtensions: ['json'],
       bytes: Uint8List.fromList(
-        utf8.encode(LibraryBackup.encode(widget.entries)),
+        utf8.encode(LibraryBackup.encode(widget.entries, credentials: credentials)),
       ),
     );
     if (file != null && mounted) {
@@ -68,7 +90,9 @@ class _BackupPanelState extends State<BackupPanel> {
     if (file.size > 10 * 1024 * 1024 || file.bytes == null) {
       throw const FormatException('Arquivo inválido.');
     }
-    final entries = LibraryBackup.decode(utf8.decode(file.bytes!));
+    final raw = utf8.decode(file.bytes!);
+    final entries = LibraryBackup.decode(raw);
+    final credentials = LibraryBackup.decodeCredentials(raw);
     final mode = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -121,6 +145,25 @@ class _BackupPanelState extends State<BackupPanel> {
     if (!await widget.restore(next)) {
       throw StateError('Falha ao salvar');
     }
+    if (!mounted) return;
+    if (credentials.isNotEmpty) {
+      final restoreCredentials = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Restaurar credenciais?'),
+          content: const Text('O backup contém chaves e autorizações. Restaurá-las substituirá somente os campos presentes no arquivo. Tokens expirados poderão precisar de nova autorização.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Só biblioteca')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Restaurar credenciais')),
+          ],
+        ),
+      );
+      if (restoreCredentials == true) {
+        for (final pair in credentials.entries) {
+          await storage.write(key: pair.key, value: pair.value);
+        }
+      }
+    }
     if (mounted) {
       ScaffoldMessenger.of(
         context,
@@ -144,9 +187,11 @@ class _BackupPanelState extends State<BackupPanel> {
           subtitle: const Text('Mesclar ou substituir biblioteca'),
           onTap: busy ? null : () => run(import),
         ),
-        const Padding(
-          padding: EdgeInsets.all(12),
-          child: Text('Chaves de API e credenciais não são exportadas.'),
+        SwitchListTile(
+          title: const Text('Incluir chaves e credenciais'),
+          subtitle: const Text('Opcional. O arquivo JSON não será criptografado.'),
+          value: includeCredentials,
+          onChanged: busy ? null : (value) => setState(() => includeCredentials = value),
         ),
       ],
     ),
