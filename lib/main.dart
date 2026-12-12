@@ -161,10 +161,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   Widget buildPage(BuildContext context, int tab) {
     if (tab == 1) {
-      return DiscoverPage(savedIds: items.map((item) => item.id).toSet(), onSelect: (entry) async {
-        final existing = items.where((item) => item.id == entry.id);
-        await edit(existing.isEmpty ? entry : existing.first);
-      });
+      return DiscoverPage(
+        savedIds: items.map((item) => item.id).toSet(),
+        onSelect: (entry) async {
+          final existing = items.where((item) => item.id == entry.id);
+          await edit(existing.isEmpty ? entry : existing.first);
+        },
+      );
     }
     final game = kind == MediaKind.game;
     final heading = [
