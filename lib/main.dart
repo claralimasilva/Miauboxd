@@ -672,7 +672,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       'Início',
       'Descobrir',
       selectedKind == null
-          ? 'Minha lista'
+          ? 'Lista'
           : game
           ? 'Quero jogar'
           : 'Quero assistir',
@@ -1252,7 +1252,7 @@ class _LibraryScreenState extends State<LibraryScreen>
             MediaStatus.paused => 'Pausadas',
             MediaStatus.dropped => 'Abandonadas',
             MediaStatus.active => 'Em andamento',
-            MediaStatus.planned => 'Minha lista',
+            MediaStatus.planned => 'Lista',
           },
           switch (status) {
             MediaStatus.completed => Icons.check_circle_outline_rounded,
@@ -1807,7 +1807,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           ),
           NavigationDestination(
             icon: Icon(const UIconsRR().heart),
-            label: 'Minha lista',
+            label: 'Lista',
           ),
           NavigationDestination(
             icon: Icon(const UIconsRR().book_open_reader),
