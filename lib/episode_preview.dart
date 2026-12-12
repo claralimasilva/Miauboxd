@@ -24,42 +24,43 @@ Future<EpisodeInfo?> nextEpisode(
   if (!entry.episodic || entry.status == MediaStatus.completed) return null;
   final id = entry.id.split(':').last;
   final number = entry.progress + 1;
-  if (entry.id.startsWith('tvmaze:')) {
-    final rows =
-        await catalog.get(Uri.https('api.tvmaze.com', '/shows/$id/episodes'))
-            as List;
-    if (number > rows.length) return null;
-    final row = rows[number - 1] as JsonMap;
+
+  Future<EpisodeInfo?> attempt(Future<EpisodeInfo?> Function() task) async {
+    try {
+      return await task();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<EpisodeInfo?> mazeEpisode(String show, {int? season, int? episode}) async {
+    final dynamic data = await catalog.get(
+      Uri.https(
+        'api.tvmaze.com',
+        season == null ? '/shows/$show/episodes' : '/shows/$show/episodebynumber',
+        season == null ? null : {'season': '$season', 'number': '$episode'},
+      ),
+    );
+    if (season == null && number > (data as List).length) return null;
+    final row = (season == null ? (data as List)[number - 1] : data) as JsonMap;
     return EpisodeInfo(
       'T${row['season']} · E${row['number']}',
       cleanText(row['name']),
       cleanText(row['summary']),
     );
   }
-  if (entry.id.startsWith('mal:')) {
-    final data =
-        await catalog.get(
-              Uri.https('api.jikan.moe', '/v4/anime/$id/episodes/$number'),
-            )
-            as JsonMap;
-    final row = data['data'] as JsonMap;
-    return EpisodeInfo(
-      'Episódio $number',
-      cleanText(row['title']),
-      cleanText(row['synopsis']),
-    );
-  }
-  if (entry.id.startsWith('tmdb:tv:') && tmdb.isNotEmpty) {
-    final data =
-        await catalog.get(
-              Uri.https('api.themoviedb.org', '/3/tv/$id', {
-                'api_key': tmdb,
-                'language': 'pt-BR',
-              }),
-            )
-            as JsonMap;
+
+  Future<EpisodeInfo?> tmdbEpisode(String show) async {
+    final data = await catalog.get(
+      Uri.https('api.themoviedb.org', '/3/tv/$show', {
+        'api_key': tmdb,
+        'language': 'pt-BR',
+      }),
+    ) as JsonMap;
     var remaining = number;
-    for (final season in (data['seasons'] as List).cast<JsonMap>()) {
+    final seasons = (data['seasons'] as List).cast<JsonMap>()
+      ..sort((a, b) => (a['season_number'] as int).compareTo(b['season_number'] as int));
+    for (final season in seasons) {
       final index = season['season_number'] as int;
       final count = season['episode_count'] as int;
       if (index == 0) continue;
@@ -67,21 +68,83 @@ Future<EpisodeInfo?> nextEpisode(
         remaining -= count;
         continue;
       }
-      final row =
-          await catalog.get(
-                Uri.https(
-                  'api.themoviedb.org',
-                  '/3/tv/$id/season/$index/episode/$remaining',
-                  {'api_key': tmdb, 'language': 'pt-BR'},
-                ),
-              )
-              as JsonMap;
-      return EpisodeInfo(
-        'T$index · E$remaining',
-        cleanText(row['name']),
-        cleanText(row['overview']),
-      );
+      final path = '/3/tv/$show/season/$index/episode/$remaining';
+      Future<JsonMap> localized(String language) async => await catalog.get(
+        Uri.https('api.themoviedb.org', path, {
+          'api_key': tmdb,
+          'language': language,
+        }),
+      ) as JsonMap;
+      final row = await localized('pt-BR');
+      var title = cleanText(row['name']);
+      var synopsis = cleanText(row['overview']);
+      if (synopsis.isEmpty) {
+        try {
+          final english = await localized('en-US');
+          if (title.isEmpty) title = cleanText(english['name']);
+          synopsis = cleanText(english['overview']);
+        } catch (_) {
+          // Continue with independently matched metadata.
+        }
+      }
+      if (synopsis.isEmpty) {
+        final fallback = await attempt(() async {
+          final external = await catalog.get(
+            Uri.https('api.themoviedb.org', '/3/tv/$show/external_ids', {'api_key': tmdb}),
+          ) as JsonMap;
+          final imdb = cleanText(external['imdb_id']);
+          if (imdb.isEmpty) return null;
+          final maze = await catalog.get(
+            Uri.https('api.tvmaze.com', '/lookup/shows', {'imdb': imdb}),
+          ) as JsonMap;
+          return mazeEpisode('${maze['id']}', season: index, episode: remaining);
+        });
+        if (fallback != null) {
+          if (title.isEmpty) title = fallback.title;
+          synopsis = fallback.synopsis;
+        }
+      }
+      return EpisodeInfo('T$index · E$remaining', title, synopsis);
     }
+    return null;
+  }
+
+  if (entry.id.startsWith('tmdb:tv:') && tmdb.isNotEmpty) {
+    return attempt(() => tmdbEpisode(id));
+  }
+  if (entry.id.startsWith('tvmaze:')) {
+    final primary = await attempt(() => mazeEpisode(id));
+    if ((primary?.synopsis.isNotEmpty ?? false) || tmdb.isEmpty) return primary;
+    final alternate = await attempt(() async {
+      final show = await catalog.get(Uri.https('api.tvmaze.com', '/shows/$id')) as JsonMap;
+      final imdb = cleanText((show['externals'] as JsonMap?)?['imdb']);
+      if (imdb.isEmpty) return null;
+      final matches = await catalog.get(Uri.https('api.themoviedb.org', '/3/find/$imdb', {
+        'api_key': tmdb,
+        'external_source': 'imdb_id',
+        'language': 'pt-BR',
+      })) as JsonMap;
+      final rows = matches['tv_results'] as List? ?? [];
+      if (rows.length != 1) return null;
+      final result = await tmdbEpisode('${(rows.single as JsonMap)['id']}');
+      if (primary != null && result?.label != primary.label) return null;
+      return result;
+    });
+    return alternate ?? primary;
+  }
+
+  if (entry.id.startsWith('mal:')) {
+    return attempt(() async {
+      final data = await catalog.get(
+        Uri.https('api.jikan.moe', '/v4/anime/$id/episodes/$number'),
+      ) as JsonMap;
+      final row = data['data'] as JsonMap;
+      return EpisodeInfo(
+        'Episódio $number',
+        cleanText(row['title']),
+        cleanText(row['synopsis']),
+      );
+    });
   }
   return null;
 }
@@ -103,7 +166,7 @@ class _EpisodePreviewState extends State<EpisodePreview> {
   Future<EpisodeInfo?> load() async {
     final entry = widget.entry;
     try {
-      final key = entry.id.startsWith('tmdb:tv:')
+      final key = entry.kind == MediaKind.series
           ? await storage.read(key: 'tmdb') ?? ''
           : '';
       return await nextEpisode(Catalog(client), entry, tmdb: key);
