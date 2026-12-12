@@ -43,8 +43,9 @@ class Catalog {
     String query = '',
   }) async {
     if (kind == MediaKind.film || kind == MediaKind.series) {
-      if (tmdb.isEmpty)
+      if (tmdb.isEmpty) {
         throw const CatalogException('Configure a chave TMDB nos Ajustes.');
+      }
       final type = kind == MediaKind.film ? 'movie' : 'tv';
       final endpoint = query.isNotEmpty
           ? '/3/search/$type'
@@ -116,8 +117,9 @@ class Catalog {
           )
           .toList();
     }
-    if (rawg.isEmpty)
+    if (rawg.isEmpty) {
       throw const CatalogException('Configure a chave RAWG nos Ajustes.');
+    }
     if (query.isNotEmpty) return search(kind, query, rawg: rawg, page: page);
     final now = DateTime.now();
     String date(DateTime d) => d.toIso8601String().split('T').first;
