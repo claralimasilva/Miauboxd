@@ -304,7 +304,10 @@ class DiscoverPage extends StatefulWidget {
   State<DiscoverPage> createState() => _DiscoverPageState();
 }
 
-class _DiscoverPageState extends State<DiscoverPage> {
+class _DiscoverPageState extends State<DiscoverPage>
+    with AutomaticKeepAliveClientMixin<DiscoverPage> {
+  @override
+  bool get wantKeepAlive => true;
   final client = http.Client();
   late final Future<Catalog> catalogFuture = SharedPreferences.getInstance()
       .then((prefs) => Catalog(ApiCacheClient(client, prefs)));
@@ -312,7 +315,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
   final cache = <String, List<MediaEntry>>{};
   final errors = <String, String>{};
   MediaKind? category;
-  bool busy = false;
+  bool busy = true;
+  final loading = <String>{};
   String submitted = '';
   int page = 1;
   int generation = 0;
@@ -341,9 +345,22 @@ class _DiscoverPageState extends State<DiscoverPage> {
     final types = selected == null ? MediaKind.values : [selected];
     setState(() {
       busy = true;
+      loading.clear();
       if (refresh) {
         cache.clear();
         errors.clear();
+      }
+      for (final kind in types) {
+        for (final recent in [
+          false,
+          if (selected != null && search.isEmpty) true,
+        ]) {
+          final key = '${kind.name}:$recent:$search';
+          if (refresh || append || !cache.containsKey(key)) {
+            loading.add(key);
+            errors.remove(key);
+          }
+        }
       }
     });
     String tmdb = '', rawg = '', omdb = '';
@@ -354,52 +371,61 @@ class _DiscoverPageState extends State<DiscoverPage> {
     } catch (_) {
       /* Keyless providers remain available. */
     }
-    for (final kind in types) {
-      for (final recent in [
-        false,
-        if (selected != null && search.isEmpty) true,
-      ]) {
-        if (!mounted || request != generation) return;
-        final key = '${kind.name}:$recent:$search';
-        if (!refresh && !append && cache.containsKey(key)) continue;
-        try {
-          final entries =
-              search.isNotEmpty &&
-                  tmdb.isEmpty &&
-                  (kind == MediaKind.film || kind == MediaKind.series)
-              ? await (await catalogFuture).search(
-                  kind,
-                  search,
-                  omdb: omdb,
-                  page: currentPage,
-                )
-              : await (await catalogFuture).popular(
-                  kind,
-                  tmdb: tmdb,
-                  rawg: rawg,
-                  recent: recent,
-                  query: search,
-                  page: currentPage,
-                );
+    await Future.wait(
+      types.map((kind) async {
+        for (final recent in [
+          false,
+          if (selected != null && search.isEmpty) true,
+        ]) {
           if (!mounted || request != generation) return;
-          setState(() {
-            final combined = [if (append) ...?cache[key], ...entries];
-            cache[key] = {
-              for (final entry in combined) entry.id: entry,
-            }.values.toList();
-            errors.remove(key);
-          });
-        } catch (error) {
-          if (!mounted || request != generation) return;
-          setState(
-            () => errors[key] = error is CatalogException
-                ? error.message
-                : 'Não foi possível carregar. Tente novamente.',
-          );
+          final key = '${kind.name}:$recent:$search';
+          if (!refresh && !append && cache.containsKey(key)) continue;
+          try {
+            final entries =
+                search.isNotEmpty &&
+                    tmdb.isEmpty &&
+                    (kind == MediaKind.film || kind == MediaKind.series)
+                ? await (await catalogFuture).search(
+                    kind,
+                    search,
+                    omdb: omdb,
+                    page: currentPage,
+                  )
+                : await (await catalogFuture).popular(
+                    kind,
+                    tmdb: tmdb,
+                    rawg: rawg,
+                    recent: recent,
+                    query: search,
+                    page: currentPage,
+                  );
+            if (!mounted || request != generation) return;
+            setState(() {
+              final combined = [if (append) ...?cache[key], ...entries];
+              cache[key] = {
+                for (final entry in combined) entry.id: entry,
+              }.values.toList();
+              errors.remove(key);
+              loading.remove(key);
+            });
+          } catch (error) {
+            if (!mounted || request != generation) return;
+            setState(() {
+              loading.remove(key);
+              errors[key] = error is CatalogException
+                  ? error.message
+                  : 'Não foi possível carregar. Tente novamente.';
+            });
+          }
         }
-      }
+      }),
+    );
+    if (mounted && request == generation) {
+      setState(() {
+        busy = false;
+        loading.clear();
+      });
     }
-    if (mounted && request == generation) setState(() => busy = false);
   }
 
   void search() {
@@ -449,8 +475,16 @@ class _DiscoverPageState extends State<DiscoverPage> {
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text(errors[key]!),
           ),
-        if (entries.isEmpty && !busy && !errors.containsKey(key))
+        if (entries.isEmpty &&
+            cache.containsKey(key) &&
+            !loading.contains(key) &&
+            !errors.containsKey(key))
           const Text('Nenhuma obra encontrada.'),
+        if (entries.isEmpty &&
+            !errors.containsKey(key) &&
+            (loading.contains(key) ||
+                (busy && loading.isEmpty && !cache.containsKey(key))))
+          const DiscoverSkeleton(),
         if (entries.isNotEmpty)
           SizedBox(
             height: 230,
@@ -504,86 +538,137 @@ class _DiscoverPageState extends State<DiscoverPage> {
   }
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
-    onRefresh: () {
-      page = 1;
-      return load(refresh: true);
-    },
-    child: ListView(
-      key: const PageStorageKey('discover'),
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text('Descobrir', style: Theme.of(context).textTheme.headlineSmall),
-        const SizedBox(height: 12),
-        TextField(
-          controller: query,
-          onSubmitted: (_) => search(),
-          decoration: InputDecoration(
-            labelText: 'Buscar obras online',
-            suffixIcon: IconButton(
-              onPressed: search,
-              icon: const Icon(Icons.search),
+  Widget build(BuildContext context) {
+    super.build(context);
+    return RefreshIndicator(
+      onRefresh: () {
+        page = 1;
+        return load(refresh: true);
+      },
+      child: ListView(
+        key: const PageStorageKey('discover'),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text('Descobrir', style: Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height: 12),
+          TextField(
+            controller: query,
+            onSubmitted: (_) => search(),
+            decoration: InputDecoration(
+              labelText: 'Buscar obras online',
+              suffixIcon: IconButton(
+                onPressed: search,
+                icon: const Icon(Icons.search),
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          children: [
-            ChoiceChip(
-              label: const Text('Todos'),
-              selected: category == null,
-              onSelected: (_) {
-                setState(() {
-                  category = null;
-                  page = 1;
-                });
-                load();
-              },
-            ),
-            for (final kind in MediaKind.values)
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            children: [
               ChoiceChip(
-                label: Text(labels[kind.index]),
-                selected: category == kind,
+                label: const Text('Todos'),
+                selected: category == null,
                 onSelected: (_) {
                   setState(() {
-                    category = kind;
+                    category = null;
                     page = 1;
                   });
                   load();
                 },
               ),
+              for (final kind in MediaKind.values)
+                ChoiceChip(
+                  label: Text(labels[kind.index]),
+                  selected: category == kind,
+                  onSelected: (_) {
+                    setState(() {
+                      category = kind;
+                      page = 1;
+                    });
+                    load();
+                  },
+                ),
+            ],
+          ),
+          if (busy) const LinearProgressIndicator(),
+          for (final kind
+              in category == null ? MediaKind.values : [category!]) ...[
+            section(kind, false),
+            if (category != null && submitted.isEmpty) section(kind, true),
           ],
-        ),
-        if (busy) const LinearProgressIndicator(),
-        for (final kind
-            in category == null ? MediaKind.values : [category!]) ...[
-          section(kind, false),
-          if (category != null && submitted.isEmpty) section(kind, true),
+          TextButton(
+            onPressed: busy
+                ? null
+                : () {
+                    page++;
+                    load(append: true);
+                  },
+            child: const Text('Carregar mais'),
+          ),
+          TextButton(
+            onPressed: busy
+                ? null
+                : () {
+                    page = 1;
+                    load(refresh: true);
+                  },
+            child: const Text('Atualizar catálogo'),
+          ),
+          const Text(
+            'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb e TVmaze. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
+          ),
         ],
-        TextButton(
-          onPressed: busy
-              ? null
-              : () {
-                  page++;
-                  load(append: true);
-                },
-          child: const Text('Carregar mais'),
+      ),
+    );
+  }
+}
+
+class DiscoverSkeleton extends StatelessWidget {
+  const DiscoverSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    Widget placeholder(double width, double height, double radius) => Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+    );
+    return Semantics(
+      label: 'Carregando obras',
+      child: SizedBox(
+        height: 230,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: 4,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (context, index) => SizedBox(
+            width: 120,
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  children: [
+                    placeholder(90, 128, 8),
+                    const SizedBox(height: 10),
+                    placeholder(84, 12, 6),
+                    const SizedBox(height: 6),
+                    placeholder(62, 10, 5),
+                    const SizedBox(height: 8),
+                    placeholder(38, 10, 5),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
-        TextButton(
-          onPressed: busy
-              ? null
-              : () {
-                  page = 1;
-                  load(refresh: true);
-                },
-          child: const Text('Atualizar catálogo'),
-        ),
-        const Text(
-          'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb e TVmaze. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
-        ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }

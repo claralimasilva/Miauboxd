@@ -74,13 +74,16 @@ class MiauboxdApp extends StatelessWidget {
 }
 
 const kinds = ['Séries', 'Filmes', 'Animes', 'Jogos'];
-const statuses = [
-  'Quero assistir/jogar',
-  'Em andamento',
-  'Concluído',
-  'Pausado',
-  'Abandonado',
-];
+String statusLabel(MediaKind kind, MediaStatus status) {
+  final game = kind == MediaKind.game;
+  return switch (status) {
+    MediaStatus.planned => game ? 'Quero jogar' : 'Quero assistir',
+    MediaStatus.active => game ? 'Jogando' : 'Assistindo',
+    MediaStatus.completed => game ? 'Concluído' : 'Assistido',
+    MediaStatus.paused => 'Pausado',
+    MediaStatus.dropped => 'Abandonado',
+  };
+}
 
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key, required this.prefs});
@@ -347,7 +350,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(statuses[item.status.index]),
+          Text(statusLabel(item.kind, item.status)),
           if (item.episodic)
             Text(
               'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
@@ -532,7 +535,7 @@ class _EntryDialogState extends State<EntryDialog> {
                 items: MediaStatus.values.map((value) {
                   return DropdownMenuItem(
                     value: value,
-                    child: Text(statuses[value.index]),
+                    child: Text(statusLabel(widget.kind, value)),
                   );
                 }).toList(),
                 onChanged: (value) => setState(() {
