@@ -233,23 +233,18 @@ class _EpisodePreviewState extends State<EpisodePreview> {
           ? snapshot.data
           : null;
       return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Próximo: ${episode?.label ?? 'Episódio ${widget.entry.progress + 1}'}',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            if (episode != null && episode.title.isNotEmpty)
-              Text(episode.title),
-            if (episode != null && episode.synopsis.isNotEmpty)
-              Text(
-                episode.synopsis,
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-              )
-            else if (snapshot.connectionState == ConnectionState.done)
-              const Text('Sinopse do episódio indisponível.'),
-          ],
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Próximo: ${episode?.label ?? 'Episódio ${widget.entry.progress + 1}'}',
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          if (episode != null && episode.title.isNotEmpty) Text(episode.title),
+          if (episode != null && episode.synopsis.isNotEmpty)
+            Text(episode.synopsis, maxLines: 4, overflow: TextOverflow.ellipsis)
+          else if (snapshot.connectionState == ConnectionState.done)
+            const Text('Sinopse do episódio indisponível.'),
+        ],
       );
     },
   );
