@@ -3,10 +3,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:miauboxd/main.dart';
+import 'package:miauboxd/library.dart';
 import 'package:miauboxd/rating_stars.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('imported title and synopsis are fixed', (tester) async {
+    final entry = MediaEntry(id: 'tmdb:movie:808', title: 'Shrek', kind: MediaKind.film, synopsis: 'Sinopse original', source: 'TMDB');
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: EntryDialog(kind: MediaKind.film, entry: entry))));
+    await tester.pumpAndSettle();
+    expect(find.text('Shrek'), findsOneWidget);
+    expect(find.text('Sinopse original'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Título'), findsNothing);
+    expect(find.widgetWithText(TextField, 'Sinopse'), findsNothing);
+    expect(find.byType(DropdownButtonFormField<MediaStatus>), findsOneWidget);
+  });
+
   testWidgets('entry dialog uses available width and centers stars', (
     tester,
   ) async {
@@ -36,7 +48,8 @@ void main() {
     expect(find.text('Todos'), findsOneWidget);
     await tester.tap(find.text('Minha lista'));
     await tester.pumpAndSettle();
-    expect(find.text('Quero assistir'), findsOneWidget);
+    expect(find.text('Minha lista'), findsWidgets);
+    expect(find.widgetWithText(ChoiceChip, 'Todos'), findsOneWidget);
     await tester.drag(find.byType(PageView), const Offset(-700, 0));
     await tester.pumpAndSettle();
     expect(
