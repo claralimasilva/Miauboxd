@@ -253,6 +253,57 @@ class _EpisodePreviewState extends State<EpisodePreview> {
     super.dispose();
   }
 
+  void showEpisode() {
+    final entry = widget.entry;
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(entry.title),
+        content: SizedBox(
+          width: 420,
+          child: FutureBuilder<EpisodeInfo?>(
+            future: pending,
+            builder: (context, snapshot) {
+              final episode = snapshot.connectionState == ConnectionState.done
+                  ? snapshot.data
+                  : null;
+              return SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      episode?.label ?? 'Episódio ${entry.nextUnwatched}',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    if (episode != null && episode.title.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(episode.title, style: Theme.of(context).textTheme.titleMedium),
+                    ],
+                    if (episode?.minutes != null)
+                      Text('Duração: ${episode!.minutes} min'),
+                    const SizedBox(height: 16),
+                    Text('Sinopse do episódio', style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(height: 8),
+                    if (snapshot.connectionState != ConnectionState.done)
+                      const LinearProgressIndicator()
+                    else
+                      Text(episode != null && episode.synopsis.isNotEmpty
+                          ? episode.synopsis
+                          : 'Sinopse deste episódio indisponível.'),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fechar')),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => FutureBuilder<EpisodeInfo?>(
     future: pending,
@@ -260,19 +311,30 @@ class _EpisodePreviewState extends State<EpisodePreview> {
       final episode = snapshot.connectionState == ConnectionState.done
           ? snapshot.data
           : null;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Próximo: ${episode?.label ?? 'Episódio ${widget.entry.nextUnwatched}'}',
-            style: const TextStyle(fontWeight: FontWeight.bold),
+      return InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: showEpisode,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Próximo: ${episode?.label ?? 'Episódio ${widget.entry.nextUnwatched}'}',
+                style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary),
+              ),
+              if (episode != null && episode.title.isNotEmpty) Text(episode.title),
+              if (episode != null && episode.synopsis.isNotEmpty)
+                Text(episode.synopsis, maxLines: 3, overflow: TextOverflow.ellipsis),
+              Row(
+                children: [
+                  Expanded(child: Text('Ver sinopse do episódio', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.primary))),
+                  Icon(Icons.chevron_right_rounded, size: 16, color: Theme.of(context).colorScheme.primary),
+                ],
+              ),
+            ],
           ),
-          if (episode != null && episode.title.isNotEmpty) Text(episode.title),
-          if (episode != null && episode.synopsis.isNotEmpty)
-            Text(episode.synopsis, maxLines: 4, overflow: TextOverflow.ellipsis)
-          else if (snapshot.connectionState == ConnectionState.done)
-            const Text('Sinopse do episódio indisponível.'),
-        ],
+        ),
       );
     },
   );
