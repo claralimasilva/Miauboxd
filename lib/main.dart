@@ -735,12 +735,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ],
   ];
 
-  List<Widget> diarySections(List<MediaEntry> entries, MediaKind? selectedKind) => [
+  List<Widget> diarySections(
+    List<MediaEntry> entries,
+    MediaKind? selectedKind,
+  ) => [
     for (final status in [
       MediaStatus.completed,
       MediaStatus.paused,
       MediaStatus.dropped,
-      if (favoriteTabs.contains(3)) ...[MediaStatus.active, MediaStatus.planned],
+      if (favoriteTabs.contains(3)) ...[
+        MediaStatus.active,
+        MediaStatus.planned,
+      ],
     ])
       if (entries.any((item) => item.status == status)) ...[
         sectionHeading(
@@ -755,7 +761,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
           major: true,
         ),
         if (selectedKind == null)
-          ...categorySections(entries.where((item) => item.status == status).toList())
+          ...categorySections(
+            entries.where((item) => item.status == status).toList(),
+          )
         else
           for (final item in entries.where((item) => item.status == status))
             entryCard(item),
