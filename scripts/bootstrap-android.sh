@@ -7,9 +7,38 @@ if [[ ! -f android/app/build.gradle.kts ]]; then
   cp -a "$tmp/miauboxd/android" .
   cp "$tmp/miauboxd/.metadata" .metadata
 fi
-for target in android/app/src/main/res/mipmap-*/ic_launcher.png; do
-  cp assets/icon.png "$target"
-done
-mkdir -p android/app/src/main/res/drawable
-cp assets/notification.png android/app/src/main/res/drawable/ic_notification.png
+python3 -c 'import PIL' || python3 -m pip install --user Pillow
+python3 - <<'ASSETS'
+from pathlib import Path
+from PIL import Image, ImageOps
+
+res = Path("android/app/src/main/res")
+icon = Image.open("assets/icon.png").convert("RGBA")
+notification = Image.open("assets/notification.png").convert("RGBA")
+for density, size in {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}.items():
+    folder = res / ("mipmap-" + density)
+    folder.mkdir(parents=True, exist_ok=True)
+    canvas = Image.new("RGBA", (size, size), (255, 220, 234, 255))
+    art = ImageOps.contain(icon, (round(size * .88), round(size * .88)), Image.Resampling.LANCZOS)
+    canvas.alpha_composite(art, ((size-art.width)//2,(size-art.height)//2))
+    canvas.save(folder / "ic_launcher.png")
+    folder = res / ("drawable-" + density)
+    folder.mkdir(parents=True, exist_ok=True)
+    n = size // 2
+    alpha = notification.getchannel("A")
+    mask = Image.new("RGBA", notification.size, "white")
+    mask.putalpha(alpha)
+    art = ImageOps.contain(mask, (n, n), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGBA", (n,n))
+    canvas.alpha_composite(art, ((n-art.width)//2,(n-art.height)//2))
+    canvas.save(folder / "ic_notification.png")
+ASSETS
 sed -i 's/android:label="miauboxd"/android:label="Miauboxd"/' android/app/src/main/AndroidManifest.xml
+python3 - <<'PY'
+from pathlib import Path
+path = Path('android/app/src/main/AndroidManifest.xml')
+text = path.read_text()
+if 'android.permission.INTERNET' not in text:
+    text = text.replace('<application', '<uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
+    path.write_text(text)
+PY

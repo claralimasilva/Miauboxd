@@ -1,5 +1,6 @@
 # Novidades
 
-- Identidade visual Miauboxd, ícone, logo e estrela de avaliação.
-- Navegação e filtros por categoria.
-- Cadastro manual, sinopse, listas, progresso, avaliações e resenhas salvas localmente.
+- Pesquisa online de filmes, séries, animes e jogos.
+- Importação de capas, sinopses e notas externas quando disponíveis.
+- Configuração segura das chaves de API.
+- Avaliações com meia estrela e seleção por metade.

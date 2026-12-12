@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'library.dart';
+import 'catalog_screen.dart';
+import 'rating_stars.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -153,15 +155,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
         children: [
           Text(heading, style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 12),
-          if (tab == 4)
+          if (tab == 4) ...[
+            const CatalogSettings(),
             const Card(
               child: ListTile(
                 leading: Icon(Icons.info_outline),
                 title: Text('Sobre o Miauboxd'),
                 subtitle: Text('Desenvolvido por: Clara Cavalcante'),
               ),
-            )
-          else ...[
+            ),
+          ] else ...[
             Wrap(
               spacing: 6,
               children: MediaKind.values.map((value) {
@@ -183,7 +186,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              const Text('Catálogo online será integrado nas próximas etapas.'),
+              FilledButton.icon(
+                icon: const Icon(Icons.public),
+                label: const Text('Pesquisar catálogo online'),
+                onPressed: () async {
+                  final result = await Navigator.of(context).push<MediaEntry>(
+                    MaterialPageRoute(
+                      builder: (_) => CatalogScreen(kind: kind, query: query),
+                    ),
+                  );
+                  if (result == null || !mounted) return;
+                  final existing = items.where((item) => item.id == result.id);
+                  await edit(existing.isEmpty ? result : existing.first);
+                },
+              ),
             ],
             Card(
               child: Padding(
@@ -214,7 +230,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 margin: const EdgeInsets.only(top: 10),
                 child: ListTile(
                   contentPadding: const EdgeInsets.all(12),
-                  leading: const Icon(Icons.movie_outlined, size: 36),
+                  leading: MediaPoster(url: item.poster),
                   title: Text(item.title),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -229,12 +245,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           value: item.progress / item.total,
                         ),
                       if (item.rating > 0)
-                        Row(
-                          children: [
-                            Image.asset('assets/star.png', width: 18),
-                            Text(' ${item.rating}/5'),
-                          ],
-                        ),
+                        RatingStars(rating: item.rating, size: 18),
                     ],
                   ),
                   onTap: () => edit(item),
@@ -336,6 +347,12 @@ class _EntryDialogState extends State<EntryDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (widget.entry != null) ...[
+              MediaPoster(url: widget.entry!.poster, height: 120),
+              Text(widget.entry!.externalRating),
+              Text(widget.entry!.source),
+              SelectableText(widget.entry!.sourceUrl),
+            ],
             TextFormField(
               controller: title,
               decoration: const InputDecoration(labelText: 'Título'),
@@ -388,21 +405,9 @@ class _EntryDialogState extends State<EntryDialog> {
             ],
             const SizedBox(height: 12),
             Text('Minha avaliação: ${rating == 0 ? 'Sem nota' : rating}'),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(5, (index) {
-                final fraction = (rating - index).clamp(0.0, 1.0);
-                return Expanded(
-                  child: InkWell(
-                    onTap: () =>
-                        setState(() => rating = (index + 1).toDouble()),
-                    child: Opacity(
-                      opacity: fraction == 0 ? .25 : 1,
-                      child: Image.asset('assets/star.png', height: 28),
-                    ),
-                  ),
-                );
-              }),
+            RatingStars(
+              rating: rating,
+              onChanged: (value) => setState(() => rating = value),
             ),
             Slider(
               value: rating,
@@ -444,6 +449,10 @@ class _EntryDialogState extends State<EntryDialog> {
               progress: int.tryParse(progress.text) ?? 0,
               rating: rating,
               review: review.text,
+              poster: widget.entry?.poster ?? '',
+              externalRating: widget.entry?.externalRating ?? '',
+              source: widget.entry?.source ?? '',
+              sourceUrl: widget.entry?.sourceUrl ?? '',
             ),
           );
         },
