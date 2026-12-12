@@ -64,7 +64,9 @@ class PlayStationApi {
             id: 'psn:played:${row['titleId']}',
             title: row['localizedName'] as String? ?? row['name'] as String,
             kind: MediaKind.game,
-            status: (parsePlayDuration(row['playDuration']) ?? 0) > 0 ? MediaStatus.active : MediaStatus.planned,
+            status: (parsePlayDuration(row['playDuration']) ?? 0) > 0
+                ? MediaStatus.active
+                : MediaStatus.planned,
             source: 'PlayStation',
             poster:
                 row['localizedImageUrl'] as String? ??

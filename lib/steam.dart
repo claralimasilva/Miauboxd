@@ -47,7 +47,9 @@ class SteamApi {
             id: 'steam:${row['appid']}',
             title: row['name'] as String,
             kind: MediaKind.game,
-            status: (row['playtime_forever'] as int? ?? 0) > 0 ? MediaStatus.active : MediaStatus.planned,
+            status: (row['playtime_forever'] as int? ?? 0) > 0
+                ? MediaStatus.active
+                : MediaStatus.planned,
             source: 'Steam',
             sourceUrl: 'https://store.steampowered.com/app/${row['appid']}/',
             poster:
