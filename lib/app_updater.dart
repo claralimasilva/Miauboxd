@@ -47,8 +47,9 @@ class ReleaseUpdate {
     if (data['draft'] == true ||
         data['prerelease'] == true ||
         !RegExp(r'^\d+\.\d+\.\d+$').hasMatch(tag) ||
-        compareVersions(tag, installed) <= 0)
+        compareVersions(tag, installed) <= 0) {
       return null;
+    }
     Uri? asset(String name) {
       for (final item in (data['assets'] as List? ?? [])) {
         if (item is Map && item['name'] == name) {
@@ -60,8 +61,9 @@ class ReleaseUpdate {
               uri.host == 'github.com' &&
               uri.path.startsWith(
                 '/claralimasilva/Miauboxd/releases/download/',
-              ))
+              )) {
             return uri;
+          }
         }
       }
       return null;
@@ -69,8 +71,9 @@ class ReleaseUpdate {
 
     final apk = asset('miauboxd.apk');
     final checksum = asset('miauboxd.apk.sha256');
-    if (apk == null || checksum == null)
+    if (apk == null || checksum == null) {
       throw const FormatException('Arquivos da atualização indisponíveis.');
+    }
     return ReleaseUpdate(
       tag,
       (data['body'] as String? ?? '').trim(),
@@ -91,8 +94,9 @@ class AppUpdater {
           headers: {'Accept': 'application/vnd.github+json'},
         )
         .timeout(const Duration(seconds: 15));
-    if (response.statusCode != 200)
+    if (response.statusCode != 200) {
       throw const HttpException('Não foi possível consultar a atualização.');
+    }
     return ReleaseUpdate.parse(
       jsonDecode(response.body) as Map<String, dynamic>,
       (await PackageInfo.fromPlatform()).version,
@@ -116,15 +120,17 @@ class AppUpdater {
           .first
           .toLowerCase();
       if (checksum.statusCode != 200 ||
-          !RegExp(r'^[0-9a-f]{64}$').hasMatch(expected))
+          !RegExp(r'^[0-9a-f]{64}$').hasMatch(expected)) {
         throw const FormatException('Checksum inválido.');
+      }
       final directory = await getTemporaryDirectory();
       file = File('${directory.path}/miauboxd-update.apk');
       final response = await client
           .send(http.Request('GET', update.apk))
           .timeout(const Duration(seconds: 30));
-      if (response.statusCode != 200)
+      if (response.statusCode != 200) {
         throw const HttpException('Falha no download.');
+      }
       final sink = file.openWrite();
       var received = 0;
       try {
@@ -133,8 +139,9 @@ class AppUpdater {
         )) {
           if (cancelled()) throw const HttpException('Download cancelado.');
           received += chunk.length;
-          if (received > 300 * 1024 * 1024)
+          if (received > 300 * 1024 * 1024) {
             throw const FormatException('APK excede o tamanho permitido.');
+          }
           sink.add(chunk);
           final total = response.contentLength;
           progress(
@@ -148,15 +155,17 @@ class AppUpdater {
       }
       if (cancelled()) throw const HttpException('Download cancelado.');
       final digest = await sha256.bind(file.openRead()).first;
-      if (digest.toString() != expected)
+      if (digest.toString() != expected) {
         throw const FormatException('Integridade do APK inválida.');
+      }
       if (await androidServices.invokeMethod<bool>('verifyApk', {
             'path': file.path,
           }) !=
-          true)
+          true) {
         throw const FormatException(
           'Assinatura, pacote ou versão incompatível.',
         );
+      }
       if (cancelled()) throw const HttpException('Download cancelado.');
       final result = await OpenFilex.open(
         file.path,
