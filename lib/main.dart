@@ -175,6 +175,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   MediaKind? plannedKind;
   MediaKind? diaryKind;
   final favoriteTabs = <int>{};
+  late final Set<String> diaryOpen;
+  final diaryHistoryExpanded = <MediaKind>{};
   final episodeRuntimes = <String, int>{};
   String? revealedId;
   double cardDrag = 0;
@@ -186,6 +188,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   void initState() {
     super.initState();
     items = decodeLibrary(widget.prefs.getString('library_v1') ?? '[]');
+    diaryOpen = (widget.prefs.getStringList('diary_open_sections') ?? ['history']).toSet();
   }
 
   Future<void> save() async {
@@ -661,29 +664,33 @@ class _LibraryScreenState extends State<LibraryScreen> {
               },
             ),
           ],
-          if (tab == 3 && activity.isNotEmpty) ...[
-            Text(
-              'Histórico de atividades (${activity.length})',
-              style: Theme.of(context).textTheme.titleLarge,
+          if (tab == 3 && activity.isNotEmpty)
+            diarySection(
+              'history',
+              'Histórico',
+              Icons.history_rounded,
+              activity.length,
+              () => [
+                for (final category in MediaKind.values)
+                  if (activity.any((event) => event.item.kind == category)) ...[
+                    if (selectedKind == null)
+                      diaryCategory(kinds[category.index], activity.where((event) => event.item.kind == category).length),
+                    for (final event in activity.where((event) => event.item.kind == category).take(
+                      diaryHistoryExpanded.contains(category) ? activity.length : 5,
+                    ))
+                      activityCard(event.item, event.record),
+                    if (activity.where((event) => event.item.kind == category).length > 5)
+                      TextButton(
+                        onPressed: () => setState(() {
+                          if (!diaryHistoryExpanded.remove(category)) {
+                            diaryHistoryExpanded.add(category);
+                          }
+                        }),
+                        child: Text(diaryHistoryExpanded.contains(category) ? 'Ver menos' : 'Ver mais'),
+                      ),
+                  ],
+              ],
             ),
-            if (selectedKind == null)
-              for (final category in MediaKind.values)
-                if (activity.any((event) => event.item.kind == category)) ...[
-                  sectionHeading(
-                    kinds[category.index],
-                    activity
-                        .where((event) => event.item.kind == category)
-                        .length,
-                  ),
-                  for (final event in activity.where(
-                    (event) => event.item.kind == category,
-                  ))
-                    activityCard(event.item, event.record),
-                ] else
-                  for (final event in activity)
-                    activityCard(event.item, event.record),
-            const SizedBox(height: 16),
-          ],
           if (visible.isEmpty && (tab != 3 || activity.isEmpty))
             const Padding(
               padding: EdgeInsets.all(24),
@@ -700,24 +707,161 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  Widget activityCard(MediaEntry item, ActivityRecord record) => Card(
-    child: ListTile(
-      leading: Icon(
-        item.kind == MediaKind.game
-            ? Icons.sports_esports_outlined
-            : Icons.check_circle_outline,
+  Widget diarySection(String id, String title, IconData icon, int count, List<Widget> Function() content) {
+    final colors = Theme.of(context).colorScheme;
+    final expanded = diaryOpen.contains(id);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          ListTile(
+            dense: true,
+            leading: Icon(icon, color: colors.primary),
+            title: Text(title, style: Theme.of(context).textTheme.titleMedium),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('$count'),
+                const SizedBox(width: 8),
+                Icon(expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded),
+              ],
+            ),
+            onTap: () {
+              setState(() {
+                if (!diaryOpen.remove(id)) diaryOpen.add(id);
+              });
+              widget.prefs.setStringList('diary_open_sections', diaryOpen.toList());
+            },
+          ),
+          if (expanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: Column(children: content()),
+            ),
+        ],
       ),
-      title: Text(item.title, style: Theme.of(context).textTheme.titleMedium),
-      subtitle: Text(
-        '${record.label} · ${MaterialLocalizations.of(context).formatShortDate(record.at.toLocal())}${record.minutes == null ? '' : ' · ${record.minutes} min'}',
-      ),
-      trailing: IconButton(
-        tooltip: 'Compartilhar atividade',
-        icon: const Icon(Icons.share_outlined),
-        onPressed: () => openShareCard(context, item, record: record),
-      ),
-      onTap: () => edit(item),
-      onLongPress: () => editActivity(item, record),
+    );
+  }
+
+  Widget diaryCategory(String name, int count) => Align(
+    alignment: Alignment.centerLeft,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 2),
+      child: Text('$name ($count)', style: Theme.of(context).textTheme.labelMedium?.copyWith(color: Theme.of(context).colorScheme.primary)),
+    ),
+  );
+
+  Widget smallPoster(MediaEntry item) => SizedBox(
+    width: 40,
+    height: 56,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: MediaPoster(url: item.poster, height: 56),
+    ),
+  );
+
+  Widget activityCard(MediaEntry item, ActivityRecord record) => ListTile(
+    dense: true,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    leading: smallPoster(item),
+    title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall),
+    subtitle: Text(
+      '${record.label} · ${MaterialLocalizations.of(context).formatShortDate(record.at.toLocal())}${record.minutes == null ? '' : ' · ${record.minutes} min'}',
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+    ),
+    trailing: PopupMenuButton<String>(
+      tooltip: 'Ações da atividade',
+      onSelected: (value) {
+        if (value == 'share') {
+          openShareCard(context, item, record: record);
+        } else {
+          editActivity(item, record);
+        }
+      },
+      itemBuilder: (_) => const [
+        PopupMenuItem(value: 'share', child: Text('Compartilhar atividade')),
+        PopupMenuItem(value: 'edit', child: Text('Editar atividade')),
+      ],
+    ),
+    onTap: () => edit(item),
+    onLongPress: () => editActivity(item, record),
+  );
+
+  Widget compactDiaryEntry(MediaEntry item) => GestureDetector(
+    key: ValueKey('diary-${item.id}'),
+    onHorizontalDragStart: (_) => cardDrag = 0,
+    onHorizontalDragUpdate: (details) => cardDrag += details.delta.dx,
+    onHorizontalDragCancel: () => cardDrag = 0,
+    onHorizontalDragEnd: (details) {
+      if (savingProgress) return;
+      final velocity = details.primaryVelocity ?? 0;
+      if (cardDrag < -32 || velocity < -300) {
+        setState(() => revealedId = item.id);
+      } else if (cardDrag > 32 || velocity > 300) {
+        setState(() => revealedId = null);
+      }
+      cardDrag = 0;
+    },
+    child: Stack(
+      alignment: Alignment.centerRight,
+      children: [
+        if (revealedId == item.id)
+          IconButton(
+            tooltip: 'Excluir obra',
+            onPressed: savingProgress ? null : () => remove(item),
+            style: IconButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error, foregroundColor: Theme.of(context).colorScheme.onError),
+            icon: const Icon(Icons.delete_outline),
+          ),
+        AnimatedSlide(
+          offset: revealedId == item.id ? const Offset(-.16, 0) : Offset.zero,
+          duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220),
+          child: Material(
+            color: Theme.of(context).cardTheme.color ?? Theme.of(context).colorScheme.surface,
+            child: ListTile(
+              dense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              leading: smallPoster(item),
+              title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (item.episodic) Text('${item.progress}/${item.total == 0 ? '?' : item.total} episódios'),
+                  if (item.rating > 0) RatingStars(rating: item.rating, size: 14),
+                  if (!item.episodic && item.rating == 0) Text(statusLabel(item.kind, item.status)),
+                ],
+              ),
+              onTap: () {
+                if (savingProgress) return;
+                if (revealedId == item.id) {
+                  setState(() => revealedId = null);
+                } else {
+                  edit(item);
+                }
+              },
+              trailing: PopupMenuButton<String>(
+                tooltip: 'Ações da obra',
+                enabled: !savingProgress,
+                onSelected: (value) {
+                  switch (value) {
+                    case 'edit': edit(item);
+                    case 'episodes': manageEpisodes(item);
+                    case 'favorite': toggleFavorite(item);
+                    case 'share': openShareCard(context, item);
+                  }
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'edit', child: Text('Detalhes da obra')),
+                  if (item.episodic) const PopupMenuItem(value: 'episodes', child: Text('Temporadas e episódios')),
+                  PopupMenuItem(value: 'favorite', child: Text(item.favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos')),
+                  const PopupMenuItem(value: 'share', child: Text('Compartilhar card')),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     ),
   );
 
@@ -744,21 +888,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ],
   ];
 
-  List<Widget> diarySections(
-    List<MediaEntry> entries,
-    MediaKind? selectedKind,
-  ) => [
+  List<Widget> diarySections(List<MediaEntry> entries, MediaKind? selectedKind) => [
     for (final status in [
       MediaStatus.completed,
       MediaStatus.paused,
       MediaStatus.dropped,
-      if (favoriteTabs.contains(3)) ...[
-        MediaStatus.active,
-        MediaStatus.planned,
-      ],
+      if (favoriteTabs.contains(3)) ...[MediaStatus.active, MediaStatus.planned],
     ])
-      if (entries.any((item) => item.status == status)) ...[
-        sectionHeading(
+      if (entries.any((item) => item.status == status))
+        diarySection(
+          status.name,
           switch (status) {
             MediaStatus.completed => 'Finalizadas',
             MediaStatus.paused => 'Pausadas',
@@ -766,17 +905,24 @@ class _LibraryScreenState extends State<LibraryScreen> {
             MediaStatus.active => 'Em andamento',
             MediaStatus.planned => 'Minha lista',
           },
+          switch (status) {
+            MediaStatus.completed => Icons.check_circle_outline_rounded,
+            MediaStatus.paused => Icons.pause_circle_outline_rounded,
+            MediaStatus.dropped => Icons.remove_circle_outline_rounded,
+            MediaStatus.active => Icons.play_circle_outline_rounded,
+            MediaStatus.planned => Icons.favorite_border_rounded,
+          },
           entries.where((item) => item.status == status).length,
-          major: true,
+          () => [
+            for (final category in MediaKind.values)
+              if (entries.any((item) => item.status == status && item.kind == category)) ...[
+                if (selectedKind == null)
+                  diaryCategory(kinds[category.index], entries.where((item) => item.status == status && item.kind == category).length),
+                for (final item in entries.where((item) => item.status == status && item.kind == category))
+                  compactDiaryEntry(item),
+              ],
+          ],
         ),
-        if (selectedKind == null)
-          ...categorySections(
-            entries.where((item) => item.status == status).toList(),
-          )
-        else
-          for (final item in entries.where((item) => item.status == status))
-            entryCard(item),
-      ],
   ];
 
   Future<void> advanceEntry(MediaEntry item, {bool gameSession = false}) async {
