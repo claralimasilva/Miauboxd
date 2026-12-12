@@ -279,19 +279,27 @@ class _EpisodePreviewState extends State<EpisodePreview> {
                     ),
                     if (episode != null && episode.title.isNotEmpty) ...[
                       const SizedBox(height: 4),
-                      Text(episode.title, style: Theme.of(context).textTheme.titleMedium),
+                      Text(
+                        episode.title,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                     ],
                     if (episode?.minutes != null)
                       Text('Duração: ${episode!.minutes} min'),
                     const SizedBox(height: 16),
-                    Text('Sinopse do episódio', style: Theme.of(context).textTheme.titleMedium),
+                    Text(
+                      'Sinopse do episódio',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                     const SizedBox(height: 8),
                     if (snapshot.connectionState != ConnectionState.done)
                       const LinearProgressIndicator()
                     else
-                      Text(episode != null && episode.synopsis.isNotEmpty
-                          ? episode.synopsis
-                          : 'Sinopse deste episódio indisponível.'),
+                      Text(
+                        episode != null && episode.synopsis.isNotEmpty
+                            ? episode.synopsis
+                            : 'Sinopse deste episódio indisponível.',
+                      ),
                   ],
                 ),
               );
@@ -299,7 +307,10 @@ class _EpisodePreviewState extends State<EpisodePreview> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fechar')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Fechar'),
+          ),
         ],
       ),
     );
@@ -322,15 +333,34 @@ class _EpisodePreviewState extends State<EpisodePreview> {
             children: [
               Text(
                 'Próximo: ${episode?.label ?? 'Episódio ${widget.entry.nextUnwatched}'}',
-                style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary),
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
               ),
-              if (episode != null && episode.title.isNotEmpty) Text(episode.title),
+              if (episode != null && episode.title.isNotEmpty)
+                Text(episode.title),
               if (episode != null && episode.synopsis.isNotEmpty)
-                Text(episode.synopsis, maxLines: 3, overflow: TextOverflow.ellipsis),
+                Text(
+                  episode.synopsis,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
               Row(
                 children: [
-                  Expanded(child: Text('Ver sinopse do episódio', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.primary))),
-                  Icon(Icons.chevron_right_rounded, size: 16, color: Theme.of(context).colorScheme.primary),
+                  Expanded(
+                    child: Text(
+                      'Ver sinopse do episódio',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                 ],
               ),
             ],

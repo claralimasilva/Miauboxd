@@ -1302,13 +1302,25 @@ class _LibraryScreenState extends State<LibraryScreen>
                       shape: const CircleBorder(),
                       elevation: 1,
                       child: IconButton(
-                        tooltip: item.favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos',
-                        onPressed: savingProgress ? null : () => toggleFavorite(item),
+                        tooltip: item.favorite
+                            ? 'Remover dos favoritos'
+                            : 'Adicionar aos favoritos',
+                        onPressed: savingProgress
+                            ? null
+                            : () => toggleFavorite(item),
                         iconSize: 18,
                         padding: EdgeInsets.zero,
                         visualDensity: VisualDensity.compact,
-                        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                        icon: Icon(item.favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: Theme.of(context).colorScheme.primary),
+                        constraints: const BoxConstraints(
+                          minWidth: 36,
+                          minHeight: 36,
+                        ),
+                        icon: Icon(
+                          item.favorite
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
                       ),
                     ),
                   ),

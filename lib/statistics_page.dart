@@ -245,93 +245,104 @@ class RetrospectiveCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      color: dark ? const Color(0xFF302630) : const Color(0xFFFFE8F1),
-      borderRadius: BorderRadius.circular(24),
-    ),
-    child: DefaultTextStyle(
-      style: TextStyle(
-        fontFamily: 'Nunito',
-        color: dark ? const Color(0xFFFFE5F0) : const Color(0xFF482638),
-        fontSize: 14,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xFF302630) : const Color(0xFFFFE8F1),
+        borderRadius: BorderRadius.circular(24),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Minha retrospectiva',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontFamily: 'Fredoka', fontSize: 26),
-          ),
-          Text(stats.period, textAlign: TextAlign.center),
-          const SizedBox(height: 16),
-          Text(
-            '${stats.totalWorks} obras · ${stats.activities} atividades',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-          ),
-          Text(
-            '${stats.episodes} episódios assistidos',
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 12),
-          for (final kind in MediaKind.values)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Row(
-                children: [
-                  SizedBox(width: 60, child: Text(statisticLabels[kind]!)),
-                  Expanded(
-                    child: LinearProgressIndicator(
-                      value: stats.totalWorks == 0
-                          ? 0
-                          : stats.works[kind]! / stats.totalWorks,
-                      color: dark ? const Color(0xFFF09AC2) : const Color(0xFFC0447B),
-                      backgroundColor: dark ? const Color(0xFF624557) : const Color(0xFFF4C6DA),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text('${stats.works[kind]}'),
-                ],
-              ),
-            ),
-          const SizedBox(height: 12),
-          Text(
-            'Tempo registrado',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-          Text(
-            'Assistindo: ${durationLabel(stats.watchedMinutes)}',
-            textAlign: TextAlign.center,
-          ),
-          Text(
-            'Jogando: ${durationLabel(stats.playedMinutes)}',
-            textAlign: TextAlign.center,
-          ),
-          if (stats.unknownDuration > 0)
+      child: DefaultTextStyle(
+        style: TextStyle(
+          fontFamily: 'Nunito',
+          color: dark ? const Color(0xFFFFE5F0) : const Color(0xFF482638),
+          fontSize: 14,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Text(
-              '${stats.unknownDuration} atividades sem duração',
+              'Minha retrospectiva',
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12),
+              style: const TextStyle(fontFamily: 'Fredoka', fontSize: 26),
             ),
-          const SizedBox(height: 12),
-          Center(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: dark ? const Color(0xFFFFE8F1) : Colors.transparent,
-                borderRadius: BorderRadius.circular(14),
+            Text(stats.period, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            Text(
+              '${stats.totalWorks} obras · ${stats.activities} atividades',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            ),
+            Text(
+              '${stats.episodes} episódios assistidos',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 12),
+            for (final kind in MediaKind.values)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  children: [
+                    SizedBox(width: 60, child: Text(statisticLabels[kind]!)),
+                    Expanded(
+                      child: LinearProgressIndicator(
+                        value: stats.totalWorks == 0
+                            ? 0
+                            : stats.works[kind]! / stats.totalWorks,
+                        color: dark
+                            ? const Color(0xFFF09AC2)
+                            : const Color(0xFFC0447B),
+                        backgroundColor: dark
+                            ? const Color(0xFF624557)
+                            : const Color(0xFFF4C6DA),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text('${stats.works[kind]}'),
+                  ],
+                ),
               ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                child: Image.asset('assets/logo.png', height: 44, fit: BoxFit.contain),
+            const SizedBox(height: 12),
+            Text(
+              'Tempo registrado',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            Text(
+              'Assistindo: ${durationLabel(stats.watchedMinutes)}',
+              textAlign: TextAlign.center,
+            ),
+            Text(
+              'Jogando: ${durationLabel(stats.playedMinutes)}',
+              textAlign: TextAlign.center,
+            ),
+            if (stats.unknownDuration > 0)
+              Text(
+                '${stats.unknownDuration} atividades sem duração',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 12),
+              ),
+            const SizedBox(height: 12),
+            Center(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: dark ? const Color(0xFFFFE8F1) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
+                  child: Image.asset(
+                    'assets/logo.png',
+                    height: 44,
+                    fit: BoxFit.contain,
+                  ),
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
   }
 }
