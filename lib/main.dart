@@ -1436,9 +1436,10 @@ class _LibraryScreenState extends State<LibraryScreen>
                                 prefs: widget.prefs,
                                 onOpenDetails: () => edit(item),
                                 onRuntime: (number, minutes) {
-                                  if (minutes > 0)
+                                  if (minutes > 0) {
                                     episodeRuntimes['${item.id}:$number'] =
                                         minutes;
+                                  }
                                 },
                               ),
                             if (item.episodic && item.total > 0) ...[

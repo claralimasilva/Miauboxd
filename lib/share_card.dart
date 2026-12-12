@@ -27,8 +27,9 @@ String shareActivityLabel(MediaEntry entry, ActivityRecord? record) {
 
 String? gameSessionDuration(MediaEntry entry, ActivityRecord? record) {
   final minutes = record?.minutes;
-  if (entry.kind != MediaKind.game || minutes == null || minutes <= 0)
+  if (entry.kind != MediaKind.game || minutes == null || minutes <= 0) {
     return null;
+  }
   return minutes < 60
       ? '$minutes min'
       : minutes % 60 == 0

@@ -115,8 +115,9 @@ Future<EpisodeInfo?> nextEpisode(
           minutes ??= english['runtime'] as int?;
           if (image.isEmpty) {
             still = cleanText(english['still_path']);
-            if (still.isNotEmpty)
+            if (still.isNotEmpty) {
               image = 'https://image.tmdb.org/t/p/w780$still';
+            }
           }
         } catch (_) {
           // Continue with independently matched metadata.
