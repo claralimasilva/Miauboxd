@@ -17,9 +17,10 @@ jobs:
           persist-credentials: false
       - uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.50.3'
           cache: true
       - run: flutter pub get
+      - run: dart fix --apply --code=curly_braces_in_flow_control_structures
       - run: dart format lib test
       - name: Commit formatting changes to PR branch
         env:
@@ -48,6 +49,12 @@ jobs:
           path: ${{ runner.temp }}/dart-format.patch
           if-no-files-found: ignore
   quality:
+    needs: format
+    if: always() && (needs.format.result == 'success' || needs.format.result == 'skipped')
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [analyze, test, apk]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -57,15 +64,24 @@ jobs:
           java-version: '21'
       - uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.50.3'
           cache: true
       - run: bash scripts/bootstrap-android.sh
       - run: flutter pub get
+      - name: Apply safe fixes to same-repository PR diagnostics
+        if: needs.format.result == 'success'
+        run: |
+          dart fix --apply --code=curly_braces_in_flow_control_structures
+          dart format lib test
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
+        if: matrix.check == 'analyze'
       - run: flutter test --coverage
+        if: matrix.check == 'test'
       - run: flutter build apk --debug
+        if: matrix.check == 'apk'
       - uses: actions/upload-artifact@v4
+        if: matrix.check == 'test'
         with:
           name: coverage
           path: coverage/lcov.info

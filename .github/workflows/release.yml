@@ -20,7 +20,7 @@ jobs:
           java-version: '21'
       - uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.50.3'
           cache: true
       - run: bash scripts/bootstrap-android.sh
       - run: flutter pub get
