@@ -66,14 +66,17 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
     await tester.pumpAndSettle();
-    Finder destination(String label) => find.widgetWithText(NavigationDestination, label);
-    int selected() => tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+    Finder destination(String label) =>
+        find.widgetWithText(NavigationDestination, label);
+    int selected() =>
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
     Future<void> finishNavigation() async {
       // Start the animation on a frame before advancing the virtual clock.
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump();
     }
+
     expect(selected(), 0);
     expect(find.widgetWithText(ChoiceChip, 'Todos'), findsOneWidget);
     await tester.tap(destination('Minha lista'));
