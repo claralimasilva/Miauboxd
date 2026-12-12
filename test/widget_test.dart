@@ -112,7 +112,7 @@ void main() {
     expect(selected(), 0);
     expect(find.byTooltip('Nova obra'), findsNothing);
     expect(find.widgetWithText(ChoiceChip, 'Todos'), findsOneWidget);
-    await tester.tap(destination('Minha lista'));
+    await tester.tap(destination('Lista'));
     await finishNavigation();
     expect(selected(), 2);
     expect(find.byTooltip('Nova obra'), findsNothing);
@@ -121,7 +121,7 @@ void main() {
     await finishNavigation();
     expect(selected(), 3);
     expect(find.byTooltip('Nova obra'), findsNothing);
-    await tester.tap(destination('Minha lista'));
+    await tester.tap(destination('Lista'));
     await finishNavigation();
     expect(selected(), 2);
     await tester.drag(find.byType(PageView), const Offset(-500, 0));
