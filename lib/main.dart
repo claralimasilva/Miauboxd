@@ -37,7 +37,13 @@ class MiauboxdApp extends StatelessWidget {
 }
 
 const kinds = ['Séries', 'Filmes', 'Animes', 'Jogos'];
-const statuses = ['Quero assistir/jogar', 'Em andamento', 'Concluído', 'Pausado', 'Abandonado'];
+const statuses = [
+  'Quero assistir/jogar',
+  'Em andamento',
+  'Concluído',
+  'Pausado',
+  'Abandonado',
+];
 
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key, required this.prefs});
@@ -124,9 +130,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
         0 => item.status == MediaStatus.active,
         1 => item.title.toLowerCase().contains(query.toLowerCase()),
         2 => item.status == MediaStatus.planned,
-        3 => item.status == MediaStatus.completed ||
-            item.status == MediaStatus.paused ||
-            item.status == MediaStatus.dropped,
+        3 =>
+          item.status == MediaStatus.completed ||
+              item.status == MediaStatus.paused ||
+              item.status == MediaStatus.dropped,
         _ => false,
       };
     }).toList();
@@ -135,7 +142,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
         backgroundColor: const Color(0xFFC0447B),
         centerTitle: true,
         toolbarHeight: 76,
-        title: Image.asset('assets/logo.png', width: 216, semanticLabel: 'Miauboxd'),
+        title: Image.asset(
+          'assets/logo.png',
+          width: 216,
+          semanticLabel: 'Miauboxd',
+        ),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -181,7 +192,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   children: [
                     Image.asset('assets/icon.png', width: 52),
                     const SizedBox(width: 12),
-                    Expanded(child: Text('${visible.length} obras nesta lista')),
+                    Expanded(
+                      child: Text('${visible.length} obras nesta lista'),
+                    ),
                     IconButton(
                       tooltip: 'Adicionar obra',
                       onPressed: () => edit(),
@@ -208,7 +221,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     children: [
                       Text(statuses[item.status.index]),
                       if (item.episodic)
-                        Text('Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}'),
+                        Text(
+                          'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
+                        ),
                       if (item.episodic && item.total > 0)
                         LinearProgressIndicator(
                           value: item.progress / item.total,
@@ -257,11 +272,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
         selectedIndex: tab,
         onDestinationSelected: (value) => setState(() => tab = value),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.play_circle_outline), label: 'Watching'),
+          NavigationDestination(
+            icon: Icon(Icons.play_circle_outline),
+            label: 'Watching',
+          ),
           NavigationDestination(icon: Icon(Icons.search), label: 'Descobrir'),
-          NavigationDestination(icon: Icon(Icons.favorite_border), label: 'Minha lista'),
-          NavigationDestination(icon: Icon(Icons.book_outlined), label: 'Diário'),
-          NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Ajustes'),
+          NavigationDestination(
+            icon: Icon(Icons.favorite_border),
+            label: 'Minha lista',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.book_outlined),
+            label: 'Diário',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.settings_outlined),
+            label: 'Ajustes',
+          ),
         ],
       ),
     );
@@ -282,7 +309,9 @@ class _EntryDialogState extends State<EntryDialog> {
   late final title = TextEditingController(text: widget.entry?.title);
   late final synopsis = TextEditingController(text: widget.entry?.synopsis);
   late final total = TextEditingController(text: '${widget.entry?.total ?? 0}');
-  late final progress = TextEditingController(text: '${widget.entry?.progress ?? 0}');
+  late final progress = TextEditingController(
+    text: '${widget.entry?.progress ?? 0}',
+  );
   late final review = TextEditingController(text: widget.entry?.review);
   late MediaStatus status = widget.entry?.status ?? MediaStatus.planned;
   late double rating = widget.entry?.rating ?? 0;
@@ -330,21 +359,30 @@ class _EntryDialogState extends State<EntryDialog> {
               }).toList(),
               onChanged: (value) => setState(() => status = value!),
             ),
-            if (widget.kind == MediaKind.series || widget.kind == MediaKind.anime) ...[
+            if (widget.kind == MediaKind.series ||
+                widget.kind == MediaKind.anime) ...[
               TextFormField(
                 controller: total,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Total de episódios (0 = desconhecido)'),
-                validator: (value) => (int.tryParse(value ?? '') ?? -1) < 0 ? 'Total inválido' : null,
+                decoration: const InputDecoration(
+                  labelText: 'Total de episódios (0 = desconhecido)',
+                ),
+                validator: (value) => (int.tryParse(value ?? '') ?? -1) < 0
+                    ? 'Total inválido'
+                    : null,
               ),
               TextFormField(
                 controller: progress,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Episódios vistos'),
+                decoration: const InputDecoration(
+                  labelText: 'Episódios vistos',
+                ),
                 validator: (value) {
                   final count = int.tryParse(value ?? '') ?? -1;
                   final limit = int.tryParse(total.text) ?? 0;
-                  return count < 0 || (limit > 0 && count > limit) ? 'Progresso inválido' : null;
+                  return count < 0 || (limit > 0 && count > limit)
+                      ? 'Progresso inválido'
+                      : null;
                 },
               ),
             ],
@@ -356,7 +394,8 @@ class _EntryDialogState extends State<EntryDialog> {
                 final fraction = (rating - index).clamp(0.0, 1.0);
                 return Expanded(
                   child: InkWell(
-                    onTap: () => setState(() => rating = (index + 1).toDouble()),
+                    onTap: () =>
+                        setState(() => rating = (index + 1).toDouble()),
                     child: Opacity(
                       opacity: fraction == 0 ? .25 : 1,
                       child: Image.asset('assets/star.png', height: 28),
@@ -375,7 +414,9 @@ class _EntryDialogState extends State<EntryDialog> {
             TextField(
               controller: review,
               maxLines: 3,
-              decoration: const InputDecoration(labelText: 'Resenha (opcional)'),
+              decoration: const InputDecoration(
+                labelText: 'Resenha (opcional)',
+              ),
             ),
           ],
         ),
@@ -392,7 +433,9 @@ class _EntryDialogState extends State<EntryDialog> {
           Navigator.pop(
             context,
             MediaEntry(
-              id: widget.entry?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
+              id:
+                  widget.entry?.id ??
+                  DateTime.now().microsecondsSinceEpoch.toString(),
               title: title.text.trim(),
               kind: widget.kind,
               synopsis: synopsis.text,
