@@ -10,3 +10,4 @@
 - Episódios de animes podem ser marcados mesmo enquanto os detalhes online carregam ou quando o catálogo está indisponível.
 - Início e Minha lista organizados por categoria na opção Todos; Meu diário separado em Finalizadas, Pausadas e Abandonadas, com categorias dentro de cada seção.
 - Histórico de atividades do Meu diário também separado por Séries, Filmes, Animes e Jogos na opção Todos, com contagens e ordem cronológica dentro de cada categoria.
+- Diário compacto com seções recolhíveis, capas menores, menus de ações e cinco registros recentes por categoria, com opção Ver mais. O app memoriza as seções abertas.
