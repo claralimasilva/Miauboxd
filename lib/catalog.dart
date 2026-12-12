@@ -195,6 +195,11 @@ class Catalog {
         // Preserve the existing providers when TMDB is unavailable.
       }
     }
+    if (page == 1 && tmdb.isNotEmpty &&
+        (kind == MediaKind.film || kind == MediaKind.series)) {
+      final aliases = await findByPortugueseAlias(kind, q, tmdb);
+      if (aliases.isNotEmpty) return aliases;
+    }
     switch (kind) {
       case MediaKind.film:
         if (omdb.isEmpty) {
@@ -309,6 +314,413 @@ class Catalog {
             externalRating: score(row['metacritic'], 'Metacritic', 100),
           );
         }).toList();
+    }
+  }
+
+  Future<List<MediaEntry>> findByPortugueseAlias(
+    MediaKind kind,
+    String query,
+    String tmdb,
+  ) async {
+    try {
+      final matches = await get(Uri.https('www.wikidata.org', '/w/api.php', {
+        'action': 'wbsearchentities',
+        'search': query,
+        'language': 'pt',
+        'uselang': 'pt',
+        'type': 'item',
+        'limit': '5',
+        'format': 'json',
+      })) as JsonMap;
+      final normalized = query.trim().toLowerCase();
+      final ids = <String>[];
+      for (final match in (matches['search'] as List).cast<JsonMap>()) {
+        final alias = match['match'] as JsonMap?;
+        final label = cleanText(alias?['text'] ?? match['label']);
+        final id = cleanText(match['id']);
+        if (label.toLowerCase() == normalized &&
+            RegExp(r'^Q[0-9]+
+    String q,
+    int page, {
+    bool recent = false,
+  }) async {
+    final now = DateTime.now();
+    final season = ['WINTER', 'SPRING', 'SUMMER', 'FALL'][(now.month - 1) ~/ 3];
+    final variables = <String, dynamic>{
+      'page': page,
+      if (q.isNotEmpty) 'search': q,
+      if (recent) 'season': season,
+      if (recent) 'year': now.year,
+    };
+    final arguments = q.isNotEmpty
+        ? r'search:$search,'
+        : recent
+        ? r'season:$season,seasonYear:$year,sort:POPULARITY_DESC,'
+        : 'sort:POPULARITY_DESC,';
+    final declarations = q.isNotEmpty
+        ? r',$search:String'
+        : recent
+        ? r',$season:MediaSeason,$year:Int'
+        : '';
+    final response = await client
+        .post(
+          Uri.https('graphql.anilist.co', '/'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'query':
+                'query(\$page:Int$declarations){Page(page:\$page,perPage:15){media(${arguments}type:ANIME,isAdult:false){id idMal title{romaji english} description episodes averageScore siteUrl coverImage{large}}}}',
+            'variables': variables,
+          }),
+        )
+        .timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200) {
+      throw const CatalogException('Catálogo de animes indisponível.');
+    }
+    final data = jsonDecode(response.body) as JsonMap;
+    if (data['data'] == null) {
+      throw const CatalogException('Catálogo de animes indisponível.');
+    }
+    final rows = data['data']['Page']['media'] as List;
+    return rows.cast<JsonMap>().map((row) {
+      final title = row['title'] as JsonMap;
+      return MediaEntry(
+        id: row['idMal'] != null
+            ? "mal:${row['idMal']}"
+            : "anilist:${row['id']}",
+        title: cleanText(title['english'] ?? title['romaji']),
+        kind: MediaKind.anime,
+        synopsis: cleanText(row['description']),
+        total: row['episodes'] as int? ?? 0,
+        poster: cleanText((row['coverImage'] as JsonMap?)?['large']),
+        source: 'AniList',
+        sourceUrl: cleanText(row['siteUrl']),
+        externalRating: score(row['averageScore'], 'AniList', 100),
+      );
+    }).toList();
+  }
+
+  Future<MediaEntry> details(
+    MediaEntry entry, {
+    String omdb = '',
+    String rawg = '',
+    String tmdb = '',
+  }) async {
+    final id = entry.id.split(':').last;
+    var title = entry.title;
+    var synopsis = entry.synopsis;
+    var rating = entry.externalRating;
+    var total = entry.total;
+    if (entry.id.startsWith('tmdb:') && tmdb.isNotEmpty) {
+      final type = entry.kind == MediaKind.film ? 'movie' : 'tv';
+      final row =
+          await get(
+                Uri.https('api.themoviedb.org', '/3/$type/$id', {
+                  'api_key': tmdb,
+                  'language': 'pt-BR',
+                  'append_to_response': 'external_ids',
+                }),
+              )
+              as JsonMap;
+      title = preferredTitle(row['title'] ?? row['name'], title);
+      total = row['number_of_episodes'] as int? ?? total;
+      final imdb = (row['external_ids'] as JsonMap?)?['imdb_id'] ?? row['imdb_id'];
+      if (omdb.isNotEmpty && imdb is String && imdb.startsWith('tt')) {
+        try {
+          final other = await get(Uri.https('www.omdbapi.com', '/', {
+            'apikey': omdb,
+            'i': imdb,
+            'plot': 'full',
+          })) as JsonMap;
+          final external = score(num.tryParse(cleanText(other['imdbRating'])), 'IMDb', 10);
+          if (external.isNotEmpty) rating = external;
+          if (synopsis.isEmpty) synopsis = cleanText(other['Plot']);
+        } catch (_) {
+          // TMDB remains usable independently.
+        }
+      }
+      final localized = cleanText(row['overview']);
+      if (localized.isNotEmpty) synopsis = localized;
+    } else if (entry.id.startsWith('imdb:')) {
+      final row =
+          await get(
+                Uri.https('www.omdbapi.com', '/', {
+                  'apikey': omdb,
+                  'i': id,
+                  'plot': 'full',
+                }),
+              )
+              as JsonMap;
+      if (row['Response'] == 'False') {
+        throw const CatalogException('Detalhes não disponíveis na OMDb.');
+      }
+      synopsis = cleanText(row['Plot']);
+      rating = score(num.tryParse(cleanText(row['imdbRating'])), 'IMDb', 10);
+    } else if (entry.id.startsWith('rawg:')) {
+      final row =
+          await get(Uri.https('api.rawg.io', '/api/games/$id', {'key': rawg}))
+              as JsonMap;
+      synopsis = cleanText(row['description_raw']);
+      rating = score(row['metacritic'], 'Metacritic', 100);
+    } else if (entry.id.startsWith('tvmaze:')) {
+      final episodes =
+          await get(Uri.https('api.tvmaze.com', '/shows/$id/episodes')) as List;
+      total = episodes.length;
+      if (omdb.isNotEmpty) {
+        try {
+          final show =
+              await get(Uri.https('api.tvmaze.com', '/shows/$id')) as JsonMap;
+          final imdb = (show['externals'] as JsonMap?)?['imdb'];
+          if (imdb is String && imdb.isNotEmpty) {
+            final row =
+                await get(
+                      Uri.https('www.omdbapi.com', '/', {
+                        'apikey': omdb,
+                        'i': imdb,
+                        'plot': 'full',
+                      }),
+                    )
+                    as JsonMap;
+            final imdbRating = score(
+              num.tryParse(cleanText(row['imdbRating'])),
+              'IMDb',
+              10,
+            );
+            if (imdbRating.isNotEmpty) rating = imdbRating;
+          }
+        } catch (_) {
+          // TVmaze metadata remains available if OMDb is unavailable.
+        }
+      }
+    }
+    return MediaEntry(
+      id: entry.id,
+      title: title,
+      kind: entry.kind,
+      synopsis: synopsis,
+      total: total,
+      poster: entry.poster,
+      externalRating: rating,
+      source: entry.source,
+      sourceUrl: entry.sourceUrl,
+    );
+  }
+}
+).hasMatch(id)) {
+          ids.add(id);
+        }
+      }
+      if (ids.isEmpty) return [];
+      final entities = await get(Uri.https('www.wikidata.org', '/w/api.php', {
+        'action': 'wbgetentities',
+        'ids': ids.join('|'),
+        'props': 'claims',
+        'format': 'json',
+      })) as JsonMap;
+      final entries = <String, MediaEntry>{};
+      final type = kind == MediaKind.film ? 'movie' : 'tv';
+      for (final entity in (entities['entities'] as JsonMap).values) {
+        final claims = (entity as JsonMap)['claims'] as JsonMap?;
+        for (final claim in (claims?['P345'] as List? ?? []).cast<JsonMap>()) {
+          final snak = claim['mainsnak'] as JsonMap?;
+          final value = cleanText((snak?['datavalue'] as JsonMap?)?['value']);
+          if (!RegExp(r'^tt[0-9]+
+    String q,
+    int page, {
+    bool recent = false,
+  }) async {
+    final now = DateTime.now();
+    final season = ['WINTER', 'SPRING', 'SUMMER', 'FALL'][(now.month - 1) ~/ 3];
+    final variables = <String, dynamic>{
+      'page': page,
+      if (q.isNotEmpty) 'search': q,
+      if (recent) 'season': season,
+      if (recent) 'year': now.year,
+    };
+    final arguments = q.isNotEmpty
+        ? r'search:$search,'
+        : recent
+        ? r'season:$season,seasonYear:$year,sort:POPULARITY_DESC,'
+        : 'sort:POPULARITY_DESC,';
+    final declarations = q.isNotEmpty
+        ? r',$search:String'
+        : recent
+        ? r',$season:MediaSeason,$year:Int'
+        : '';
+    final response = await client
+        .post(
+          Uri.https('graphql.anilist.co', '/'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'query':
+                'query(\$page:Int$declarations){Page(page:\$page,perPage:15){media(${arguments}type:ANIME,isAdult:false){id idMal title{romaji english} description episodes averageScore siteUrl coverImage{large}}}}',
+            'variables': variables,
+          }),
+        )
+        .timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200) {
+      throw const CatalogException('Catálogo de animes indisponível.');
+    }
+    final data = jsonDecode(response.body) as JsonMap;
+    if (data['data'] == null) {
+      throw const CatalogException('Catálogo de animes indisponível.');
+    }
+    final rows = data['data']['Page']['media'] as List;
+    return rows.cast<JsonMap>().map((row) {
+      final title = row['title'] as JsonMap;
+      return MediaEntry(
+        id: row['idMal'] != null
+            ? "mal:${row['idMal']}"
+            : "anilist:${row['id']}",
+        title: cleanText(title['english'] ?? title['romaji']),
+        kind: MediaKind.anime,
+        synopsis: cleanText(row['description']),
+        total: row['episodes'] as int? ?? 0,
+        poster: cleanText((row['coverImage'] as JsonMap?)?['large']),
+        source: 'AniList',
+        sourceUrl: cleanText(row['siteUrl']),
+        externalRating: score(row['averageScore'], 'AniList', 100),
+      );
+    }).toList();
+  }
+
+  Future<MediaEntry> details(
+    MediaEntry entry, {
+    String omdb = '',
+    String rawg = '',
+    String tmdb = '',
+  }) async {
+    final id = entry.id.split(':').last;
+    var title = entry.title;
+    var synopsis = entry.synopsis;
+    var rating = entry.externalRating;
+    var total = entry.total;
+    if (entry.id.startsWith('tmdb:') && tmdb.isNotEmpty) {
+      final type = entry.kind == MediaKind.film ? 'movie' : 'tv';
+      final row =
+          await get(
+                Uri.https('api.themoviedb.org', '/3/$type/$id', {
+                  'api_key': tmdb,
+                  'language': 'pt-BR',
+                  'append_to_response': 'external_ids',
+                }),
+              )
+              as JsonMap;
+      title = preferredTitle(row['title'] ?? row['name'], title);
+      total = row['number_of_episodes'] as int? ?? total;
+      final imdb = (row['external_ids'] as JsonMap?)?['imdb_id'] ?? row['imdb_id'];
+      if (omdb.isNotEmpty && imdb is String && imdb.startsWith('tt')) {
+        try {
+          final other = await get(Uri.https('www.omdbapi.com', '/', {
+            'apikey': omdb,
+            'i': imdb,
+            'plot': 'full',
+          })) as JsonMap;
+          final external = score(num.tryParse(cleanText(other['imdbRating'])), 'IMDb', 10);
+          if (external.isNotEmpty) rating = external;
+          if (synopsis.isEmpty) synopsis = cleanText(other['Plot']);
+        } catch (_) {
+          // TMDB remains usable independently.
+        }
+      }
+      final localized = cleanText(row['overview']);
+      if (localized.isNotEmpty) synopsis = localized;
+    } else if (entry.id.startsWith('imdb:')) {
+      final row =
+          await get(
+                Uri.https('www.omdbapi.com', '/', {
+                  'apikey': omdb,
+                  'i': id,
+                  'plot': 'full',
+                }),
+              )
+              as JsonMap;
+      if (row['Response'] == 'False') {
+        throw const CatalogException('Detalhes não disponíveis na OMDb.');
+      }
+      synopsis = cleanText(row['Plot']);
+      rating = score(num.tryParse(cleanText(row['imdbRating'])), 'IMDb', 10);
+    } else if (entry.id.startsWith('rawg:')) {
+      final row =
+          await get(Uri.https('api.rawg.io', '/api/games/$id', {'key': rawg}))
+              as JsonMap;
+      synopsis = cleanText(row['description_raw']);
+      rating = score(row['metacritic'], 'Metacritic', 100);
+    } else if (entry.id.startsWith('tvmaze:')) {
+      final episodes =
+          await get(Uri.https('api.tvmaze.com', '/shows/$id/episodes')) as List;
+      total = episodes.length;
+      if (omdb.isNotEmpty) {
+        try {
+          final show =
+              await get(Uri.https('api.tvmaze.com', '/shows/$id')) as JsonMap;
+          final imdb = (show['externals'] as JsonMap?)?['imdb'];
+          if (imdb is String && imdb.isNotEmpty) {
+            final row =
+                await get(
+                      Uri.https('www.omdbapi.com', '/', {
+                        'apikey': omdb,
+                        'i': imdb,
+                        'plot': 'full',
+                      }),
+                    )
+                    as JsonMap;
+            final imdbRating = score(
+              num.tryParse(cleanText(row['imdbRating'])),
+              'IMDb',
+              10,
+            );
+            if (imdbRating.isNotEmpty) rating = imdbRating;
+          }
+        } catch (_) {
+          // TVmaze metadata remains available if OMDb is unavailable.
+        }
+      }
+    }
+    return MediaEntry(
+      id: entry.id,
+      title: title,
+      kind: entry.kind,
+      synopsis: synopsis,
+      total: total,
+      poster: entry.poster,
+      externalRating: rating,
+      source: entry.source,
+      sourceUrl: entry.sourceUrl,
+    );
+  }
+}
+).hasMatch(value)) continue;
+          final data = await get(Uri.https('api.themoviedb.org', '/3/find/$value', {
+            'api_key': tmdb,
+            'external_source': 'imdb_id',
+            'language': 'pt-BR',
+          })) as JsonMap;
+          for (final row in (data['${type}_results'] as List? ?? []).cast<JsonMap>()) {
+            if (row['adult'] == true) continue;
+            final id = row['id'];
+            final title = preferredTitle(
+              row['title'] ?? row['name'],
+              row['original_title'] ?? row['original_name'],
+            );
+            if (id is! int || title.isEmpty) continue;
+            final poster = cleanText(row['poster_path']);
+            final entry = MediaEntry(
+              id: 'tmdb:$type:$id',
+              title: title,
+              kind: kind,
+              synopsis: cleanText(row['overview']),
+              poster: poster.isEmpty ? '' : 'https://image.tmdb.org/t/p/w342$poster',
+              source: 'TMDB',
+              sourceUrl: 'https://www.themoviedb.org/$type/$id',
+              externalRating: score(row['vote_average'], 'TMDB', 10),
+            );
+            entries[entry.id] = entry;
+          }
+        }
+      }
+      return entries.values.toList();
+    } catch (_) {
+      return [];
     }
   }
 
