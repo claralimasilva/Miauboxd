@@ -96,8 +96,9 @@ Future<EpisodeRelease?> upcomingRelease(
       if (raw is! JsonMap) continue;
       final season = raw['season'];
       final number = raw['number'];
-      if (season is! int || number is! int || season < 1 || number < 1)
+      if (season is! int || number is! int || season < 1 || number < 1) {
         continue;
+      }
       final stamp = cleanText(raw['airstamp']);
       final exact =
           stamp.endsWith('Z') || RegExp(r'[+-]\d\d:\d\d$').hasMatch(stamp);
@@ -124,8 +125,9 @@ Future<EpisodeRelease?> upcomingRelease(
     if (row is! JsonMap) return null;
     final season = row['season_number'];
     final number = row['episode_number'];
-    if (season is! int || number is! int || season < 1 || number < 1)
+    if (season is! int || number is! int || season < 1 || number < 1) {
       return null;
+    }
     return make(
       'T$season · E$number',
       releaseDate(cleanText(row['air_date']), reminderHour),
@@ -147,15 +149,20 @@ Future<EpisodeRelease?> upcomingRelease(
           }),
         )
         .timeout(const Duration(seconds: 15));
-    if (response.statusCode != 200)
+    if (response.statusCode != 200) {
       throw const CatalogException('Agenda indisponível.');
+    }
     final data = jsonDecode(response.body) as JsonMap;
-    if (data['errors'] != null)
+    if (data['errors'] != null) {
       throw const CatalogException('Agenda indisponível.');
+    }
     final row = (data['data'] as JsonMap?)?['Media'];
     final next = (row as JsonMap?)?['nextAiringEpisode'];
-    if (next is! JsonMap || next['episode'] is! int || next['airingAt'] is! int)
+    if (next is! JsonMap ||
+        next['episode'] is! int ||
+        next['airingAt'] is! int) {
       return null;
+    }
     return make(
       'Episódio ${next['episode']}',
       DateTime.fromMillisecondsSinceEpoch(
