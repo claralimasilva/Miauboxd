@@ -157,6 +157,17 @@ class _StatisticsPageState extends State<StatisticsPage> {
               ),
             ),
           const SizedBox(height: 16),
+          for (final platform in ['PS4', 'PS5'])
+            if (widget.entries.any((entry) => entry.playStation.values.any((game) => game.platform == platform && game.minutes != null)))
+              Card(child: ListTile(
+                title: Text('Horas $platform acumuladas'),
+                subtitle: const Text('Separadas das sessões manuais.'),
+                trailing: Text(durationLabel({
+                  for (final entry in widget.entries)
+                    for (final game in entry.playStation.values)
+                      if (game.platform == platform && game.minutes != null) game.id: game.minutes!,
+                }.values.fold<int>(0, (sum, minutes) => sum + minutes))),
+              )),
           Text('Frequência de atividades', style: theme.textTheme.titleLarge),
           Card(
             child: Padding(
