@@ -1189,7 +1189,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         ..clearSnackBars()
         ..showSnackBar(
           SnackBar(
-            duration: const Duration(seconds: 2),
+            duration: const Duration(seconds: 5),
             persist: false,
             content: Row(
               children: [
@@ -1291,7 +1291,29 @@ class _LibraryScreenState extends State<LibraryScreen>
             margin: const EdgeInsets.only(top: 10),
             child: ListTile(
               contentPadding: const EdgeInsets.all(12),
-              leading: MediaPoster(url: item.poster),
+              leading: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  MediaPoster(url: item.poster),
+                  Positioned(
+                    top: -8,
+                    left: -8,
+                    child: Material(
+                      color: Theme.of(context).colorScheme.surface,
+                      shape: const CircleBorder(),
+                      elevation: 1,
+                      child: IconButton(
+                        tooltip: item.favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos',
+                        onPressed: savingProgress ? null : () => toggleFavorite(item),
+                        iconSize: 18,
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                        icon: Icon(item.favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: Theme.of(context).colorScheme.primary),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
               title: Text(
                 item.title,
                 style: Theme.of(context).textTheme.titleMedium,
@@ -1299,32 +1321,7 @@ class _LibraryScreenState extends State<LibraryScreen>
               subtitle: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(statusLabel(item.kind, item.status)),
-                      ),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: savingProgress
-                            ? null
-                            : () => toggleFavorite(item),
-                        child: Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: Icon(
-                            item.favorite
-                                ? Icons.favorite_rounded
-                                : Icons.favorite_border_rounded,
-                            size: 20,
-                            semanticLabel: item.favorite
-                                ? 'Remover dos favoritos'
-                                : 'Adicionar aos favoritos',
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  Text(statusLabel(item.kind, item.status)),
                   if (item.episodic)
                     Text(
                       'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
