@@ -42,7 +42,9 @@ class MediaEntry {
     List<ActivityRecord>? history,
     Set<int>? watchedEpisodes,
   }) : history = [...?history],
-       watchedEpisodes = watchedEpisodes ?? {for (var i = 1; i <= progress; i++) i};
+       watchedEpisodes = Set<int>.of(
+         watchedEpisodes ?? {for (var i = 1; i <= progress; i++) i},
+       );
 
   final String id;
   final String title;
