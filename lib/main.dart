@@ -61,6 +61,11 @@ class MiauboxdApp extends StatefulWidget {
     );
     final text = base.textTheme;
     return base.copyWith(
+      navigationBarTheme: NavigationBarThemeData(
+        labelTextStyle: WidgetStatePropertyAll(
+          text.labelMedium?.copyWith(fontFamily: 'Nunito', fontWeight: FontWeight.w700),
+        ),
+      ),
       textTheme: text.copyWith(
         displayLarge: text.displayLarge?.copyWith(fontFamily: 'Fredoka'),
         displayMedium: text.displayMedium?.copyWith(fontFamily: 'Fredoka'),
@@ -70,6 +75,7 @@ class MiauboxdApp extends StatefulWidget {
         headlineSmall: text.headlineSmall?.copyWith(fontFamily: 'Fredoka'),
         titleLarge: text.titleLarge?.copyWith(fontFamily: 'Fredoka'),
         titleMedium: text.titleMedium?.copyWith(fontFamily: 'Fredoka'),
+        titleSmall: text.titleSmall?.copyWith(fontFamily: 'Fredoka'),
       ),
     );
   }
@@ -537,7 +543,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         ? Icons.sports_esports_outlined
                         : Icons.check_circle_outline,
                   ),
-                  title: Text(event.item.title),
+                  title: Text(event.item.title, style: Theme.of(context).textTheme.titleMedium),
                   subtitle: Text(
                     '${event.record.label} · ${MaterialLocalizations.of(context).formatShortDate(event.record.at.toLocal())}',
                   ),
@@ -721,7 +727,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             child: ListTile(
               contentPadding: const EdgeInsets.all(12),
               leading: MediaPoster(url: item.poster),
-              title: Text(item.title),
+              title: Text(item.title, style: Theme.of(context).textTheme.titleMedium),
               subtitle: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -819,7 +825,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
         ],
       ),
-      floatingActionButton: tab == 4
+      floatingActionButton: tab != 1
           ? null
           : FloatingActionButton(
               onPressed: addOnline,
@@ -851,6 +857,116 @@ class _LibraryScreenState extends State<LibraryScreen> {
             label: 'Ajustes',
           ),
         ],
+      ),
+    );
+  }
+}
+
+class MiauStatusSelector extends StatelessWidget {
+  const MiauStatusSelector({
+    super.key,
+    required this.kind,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final MediaKind kind;
+  final MediaStatus value;
+  final ValueChanged<MediaStatus> onChanged;
+
+  IconData statusIcon(MediaStatus status) => switch (status) {
+    MediaStatus.planned => Icons.favorite_border_rounded,
+    MediaStatus.active => Icons.play_circle_outline_rounded,
+    MediaStatus.completed => Icons.check_circle_outline_rounded,
+    MediaStatus.paused => Icons.pause_circle_outline_rounded,
+    MediaStatus.dropped => Icons.remove_circle_outline_rounded,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      button: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: () async {
+          final selected = await showDialog<MediaStatus>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Status da obra'),
+              content: SizedBox(
+                width: 360,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final status in MediaStatus.values)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Material(
+                            color: status == value
+                                ? colors.primaryContainer
+                                : colors.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(20),
+                            child: ListTile(
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              leading: Icon(statusIcon(status), color: colors.primary),
+                              title: Text(
+                                statusLabel(kind, status),
+                                style: theme.textTheme.bodyLarge?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              trailing: status == value
+                                  ? Icon(Icons.check_rounded, color: colors.primary)
+                                  : null,
+                              onTap: () => Navigator.pop(context, status),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancelar'),
+                ),
+              ],
+            ),
+          );
+          if (selected != null && context.mounted) onChanged(selected);
+        },
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: colors.primaryContainer,
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: Row(
+            children: [
+              Icon(statusIcon(value), color: colors.onPrimaryContainer),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Status da obra', style: theme.textTheme.labelMedium?.copyWith(color: colors.onPrimaryContainer)),
+                    Text(
+                      statusLabel(kind, value),
+                      style: theme.textTheme.titleMedium?.copyWith(color: colors.onPrimaryContainer),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.expand_more_rounded, color: colors.onPrimaryContainer),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -946,28 +1062,11 @@ class _EntryDialogState extends State<EntryDialog> {
                 ),
               ],
               const SizedBox(height: 12),
-              DropdownButtonFormField<MediaStatus>(
-                decoration: InputDecoration(
-                  labelText: 'Status da obra',
-                  filled: true,
-                  fillColor: Theme.of(context).colorScheme.primaryContainer,
-                  prefixIcon: const Icon(Icons.favorite_rounded),
-                ),
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onPrimaryContainer,
-                  fontWeight: FontWeight.w600,
-                ),
-                dropdownColor: Theme.of(context).colorScheme.primaryContainer,
-                isExpanded: true,
-                initialValue: status,
-                items: MediaStatus.values.map((value) {
-                  return DropdownMenuItem(
-                    value: value,
-                    child: Text(statusLabel(widget.kind, value)),
-                  );
-                }).toList(),
+              MiauStatusSelector(
+                kind: widget.kind,
+                value: status,
                 onChanged: (value) => setState(() {
-                  status = value!;
+                  status = value;
                   final count = int.tryParse(total.text) ?? 0;
                   if (status == MediaStatus.completed && count > 0) {
                     progress.text = '$count';
