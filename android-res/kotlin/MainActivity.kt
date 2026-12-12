@@ -1,0 +1,104 @@
+package com.clara.miauboxd
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.net.Uri
+import android.os.Build
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+
+class MainActivity : FlutterActivity() {
+    private var permissionResult: MethodChannel.Result? = null
+    private val notificationChannel = "miauboxd_reminders_v1"
+
+    override fun configureFlutterEngine(engine: FlutterEngine) {
+        super.configureFlutterEngine(engine)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/app")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "verifyApk" -> {
+                            val path = call.argument<String>("path")
+                            result.success(path != null && verifyApk(path))
+                        }
+                        "requestNotifications" -> {
+                            if (Build.VERSION.SDK_INT >= 33 &&
+                                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                if (permissionResult != null) {
+                                    result.success(false)
+                                } else {
+                                    permissionResult = result
+                                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7302)
+                                }
+                            } else result.success(notificationsAllowed())
+                        }
+                        "testNotification" -> result.success(testNotification())
+                        else -> result.notImplemented()
+                    }
+                } catch (e: Exception) {
+                    result.error("ANDROID_SERVICE", "Não foi possível concluir a operação.", null)
+                }
+            }
+    }
+
+    private fun notificationsAllowed(): Boolean {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        return Build.VERSION.SDK_INT < 24 || manager.areNotificationsEnabled()
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code == 7302) {
+            permissionResult?.success(results.firstOrNull() == PackageManager.PERMISSION_GRANTED && notificationsAllowed())
+            permissionResult = null
+        }
+    }
+
+    private fun testNotification(): Boolean {
+        if (!notificationsAllowed()) return false
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val sound = Uri.parse("android.resource://" + packageName + "/" + R.raw.miau_alerta)
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(notificationChannel, "Lembretes Miauboxd", NotificationManager.IMPORTANCE_DEFAULT)
+            channel.setSound(sound, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
+            channel.enableVibration(true)
+            manager.createNotificationChannel(channel)
+            if (manager.getNotificationChannel(notificationChannel).importance == NotificationManager.IMPORTANCE_NONE) return false
+            Notification.Builder(this, notificationChannel)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this).setSound(sound).setDefaults(Notification.DEFAULT_VIBRATE)
+        }
+        manager.notify(7303, builder.setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Miau!").setContentText("As notificações do Miauboxd estão funcionando.")
+            .setAutoCancel(true).build())
+        return true
+    }
+
+    @Suppress("DEPRECATION")
+    private fun verifyApk(path: String): Boolean {
+        val file = File(path)
+        if (!file.exists()) return false
+        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+        val archive = packageManager.getPackageArchiveInfo(file.absolutePath, flags) ?: return false
+        if (archive.packageName != packageName) return false
+        val installed = packageManager.getPackageInfo(packageName, flags)
+        fun signers(info: PackageInfo): Set<String> {
+            val signatures = if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners else info.signatures
+            return signatures.orEmpty().map { it.toCharsString() }.toSet()
+        }
+        fun version(info: PackageInfo): Long = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+        val current = signers(installed)
+        return current.isNotEmpty() && signers(archive) == current && version(archive) > version(installed)
+    }
+}

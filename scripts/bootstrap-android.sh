@@ -66,3 +66,16 @@ PY
 mkdir -p android/app/src/main/res/raw
 cp android-res/raw/miau_alerta.wav android/app/src/main/res/raw/miau_alerta.wav
 printf '%s\n' '<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/miau_alerta" />' > android/app/src/main/res/raw/keep.xml
+
+# Install native services into generated Android project.
+cp android-res/kotlin/MainActivity.kt android/app/src/main/kotlin/com/clara/miauboxd/MainActivity.kt
+python3 - <<'PY'
+from pathlib import Path
+path = Path('android/app/src/main/AndroidManifest.xml')
+text = path.read_text()
+for permission in ('POST_NOTIFICATIONS', 'VIBRATE', 'REQUEST_INSTALL_PACKAGES'):
+    name = 'android.permission.' + permission
+    if name not in text:
+        text = text.replace('<application', '<uses-permission android:name="' + name + '" />\n    <application', 1)
+path.write_text(text)
+PY

@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'library.dart';
 import 'catalog_screen.dart';
 import 'rating_stars.dart';
+import 'android_services_panel.dart';
 import 'backup_panel.dart';
 
 Future<void> main() async {
@@ -258,6 +259,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         Text(heading, style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 12),
         if (tab == 4) ...[
+          AndroidServicesPanel(prefs: widget.prefs, active: false),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -489,10 +491,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
           semanticLabel: 'Miauboxd',
         ),
       ),
-      body: PageView(
-        controller: pages,
-        onPageChanged: (value) => setState(() => tab = value),
-        children: List.generate(5, (index) => buildPage(context, index)),
+      body: Stack(
+        children: [
+          PageView(
+            controller: pages,
+            onPageChanged: (value) => setState(() => tab = value),
+            children: List.generate(5, (index) => buildPage(context, index)),
+          ),
+          Offstage(
+            child: AndroidServicesPanel(prefs: widget.prefs, active: true),
+          ),
+        ],
       ),
       floatingActionButton: tab == 4
           ? null
