@@ -12,6 +12,11 @@ import 'rating_stars.dart';
 
 String shareActivityLabel(MediaEntry entry, ActivityRecord? record) {
   if (record != null) return record.label;
+  if (entry.status == MediaStatus.paused) return 'Pausado';
+  if (entry.status == MediaStatus.dropped) return 'Abandonado';
+  if (entry.status == MediaStatus.planned) {
+    return entry.kind == MediaKind.game ? 'Quero jogar' : 'Quero assistir';
+  }
   if (entry.kind == MediaKind.game) {
     return entry.status == MediaStatus.completed ? 'Jogo concluído' : 'Jogando';
   }
@@ -55,7 +60,8 @@ class _ShareCardPageState extends State<ShareCardPage> {
   bool rating = true;
   bool review = false;
   bool busy = false;
-  bool posterReady = false;
+  bool posterStarted = false;
+  bool posterLoading = false;
   ImageProvider? poster;
 
   @override
@@ -70,21 +76,24 @@ class _ShareCardPageState extends State<ShareCardPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (posterReady) return;
-    posterReady = true;
+    if (posterStarted) return;
+    posterStarted = true;
     if (poster != null) {
+      posterLoading = true;
       precacheImage(
         poster!,
         context,
         onError: (_, _) {
           if (mounted) setState(() => poster = null);
         },
-      );
+      ).whenComplete(() {
+        if (mounted) setState(() => posterLoading = false);
+      });
     }
   }
 
   Future<void> share() async {
-    if (busy) return;
+    if (busy || posterLoading) return;
     setState(() => busy = true);
     try {
       await WidgetsBinding.instance.endOfFrame;
@@ -142,17 +151,15 @@ class _ShareCardPageState extends State<ShareCardPage> {
               key: boundary,
               child: AspectRatio(
                 aspectRatio: story ? 9 / 16 : 1,
-                child: LayoutBuilder(
-                  builder: (context, constraints) => FittedBox(
-                    fit: BoxFit.fill,
-                    child: ShareCardArtwork(
+                child: FittedBox(
+                  fit: BoxFit.contain,
+                  child: ShareCardArtwork(
                       entry: widget.entry,
                       record: widget.record,
                       story: story,
                       showRating: rating,
                       showReview: review,
                       poster: poster,
-                    ),
                   ),
                 ),
               ),
@@ -174,9 +181,11 @@ class _ShareCardPageState extends State<ShareCardPage> {
           ),
         const SizedBox(height: 12),
         FilledButton.icon(
-          onPressed: busy ? null : share,
+          onPressed: busy || posterLoading ? null : share,
           icon: const Icon(Icons.share_outlined),
-          label: Text(busy ? 'Preparando imagem…' : 'Compartilhar PNG'),
+          label: Text(
+            busy || posterLoading ? 'Preparando imagem…' : 'Compartilhar PNG',
+          ),
         ),
       ],
     ),
