@@ -9,13 +9,35 @@ void main() {
   test('imports owned games and reads achievements', () async {
     final client = MockClient((request) async {
       if (request.url.path.contains('GetOwnedGames')) {
-        return http.Response(jsonEncode({'response': {'game_count': 1, 'games': [
-          {'appid': 10, 'name': 'Game', 'playtime_forever': 125, 'rtime_last_played': 1700000000}
-        ]}}), 200);
+        return http.Response(
+          jsonEncode({
+            'response': {
+              'game_count': 1,
+              'games': [
+                {
+                  'appid': 10,
+                  'name': 'Game',
+                  'playtime_forever': 125,
+                  'rtime_last_played': 1700000000,
+                },
+              ],
+            },
+          }),
+          200,
+        );
       }
-      return http.Response(jsonEncode({'playerstats': {'success': true, 'achievements': [
-        {'achieved': 1}, {'achieved': 0}
-      ]}}), 200);
+      return http.Response(
+        jsonEncode({
+          'playerstats': {
+            'success': true,
+            'achievements': [
+              {'achieved': 1},
+              {'achieved': 0},
+            ],
+          },
+        }),
+        200,
+      );
     });
     final api = SteamApi(client, 'test', '76561198000000000');
     final game = (await api.owned()).single;
@@ -26,10 +48,24 @@ void main() {
   });
 
   test('merges repeated imports by AppID without modifying local records', () {
-    final existing = MediaEntry(id: 'rawg:1', title: 'Game', kind: MediaKind.game,
-      steamAppId: 10, favorite: true, rating: 4.5, review: 'Review',
-      status: MediaStatus.completed, history: [ActivityRecord(DateTime(2026), null, 'Jogou', minutes: 30)]);
-    final imported = MediaEntry(id: 'steam:10', title: 'Game', kind: MediaKind.game, steamAppId: 10, steamMinutes: 125);
+    final existing = MediaEntry(
+      id: 'rawg:1',
+      title: 'Game',
+      kind: MediaKind.game,
+      steamAppId: 10,
+      favorite: true,
+      rating: 4.5,
+      review: 'Review',
+      status: MediaStatus.completed,
+      history: [ActivityRecord(DateTime(2026), null, 'Jogou', minutes: 30)],
+    );
+    final imported = MediaEntry(
+      id: 'steam:10',
+      title: 'Game',
+      kind: MediaKind.game,
+      steamAppId: 10,
+      steamMinutes: 125,
+    );
     final result = mergeSteam(mergeSteam([existing], [imported]), [imported]);
     expect(result.length, 1);
     expect(result.single.id, existing.id);
@@ -44,7 +80,11 @@ void main() {
   });
 
   test('private response is not treated as an empty library', () async {
-    final api = SteamApi(MockClient((_) async => http.Response('{"response":{}}', 200)), 'test', '76561198000000000');
+    final api = SteamApi(
+      MockClient((_) async => http.Response('{"response":{}}', 200)),
+      'test',
+      '76561198000000000',
+    );
     await expectLater(api.owned(), throwsStateError);
   });
 }

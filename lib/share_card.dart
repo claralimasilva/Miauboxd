@@ -186,9 +186,19 @@ class _ShareCardPageState extends State<ShareCardPage> {
             onChanged: busy ? null : (value) => setState(() => review = value),
           ),
         if (widget.entry.steamMinutes != null)
-          SwitchListTile(title: const Text('Incluir horas Steam'), value: hours, onChanged: busy ? null : (value) => setState(() => hours = value)),
+          SwitchListTile(
+            title: const Text('Incluir horas Steam'),
+            value: hours,
+            onChanged: busy ? null : (value) => setState(() => hours = value),
+          ),
         if (widget.entry.steamAchievements != null)
-          SwitchListTile(title: const Text('Incluir conquistas Steam'), value: achievements, onChanged: busy ? null : (value) => setState(() => achievements = value)),
+          SwitchListTile(
+            title: const Text('Incluir conquistas Steam'),
+            value: achievements,
+            onChanged: busy
+                ? null
+                : (value) => setState(() => achievements = value),
+          ),
         const SizedBox(height: 12),
         FilledButton.icon(
           onPressed: busy || posterLoading ? null : share,
@@ -306,9 +316,17 @@ class ShareCardArtwork extends StatelessWidget {
                         ),
                         if (dateLabel.isNotEmpty) Text(dateLabel),
                         if (showHours && entry.steamMinutes != null)
-                          Text('Steam: ${entry.steamMinutes! ~/ 60}h ${entry.steamMinutes! % 60}min', maxLines: 1, overflow: TextOverflow.ellipsis),
+                          Text(
+                            'Steam: ${entry.steamMinutes! ~/ 60}h ${entry.steamMinutes! % 60}min',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         if (showAchievements && entry.steamAchievements != null)
-                          Text('${entry.steamUnlocked ?? 0}/${entry.steamAchievements} conquistas', maxLines: 1, overflow: TextOverflow.ellipsis),
+                          Text(
+                            '${entry.steamUnlocked ?? 0}/${entry.steamAchievements} conquistas',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         if (showRating && entry.rating > 0) ...[
                           const SizedBox(height: 6),
                           RatingStars(rating: entry.rating, size: 18),

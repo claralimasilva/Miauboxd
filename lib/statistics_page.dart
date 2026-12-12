@@ -137,16 +137,25 @@ class _StatisticsPageState extends State<StatisticsPage> {
             label: const Text('Compartilhar retrospectiva'),
           ),
           if (widget.entries.any((entry) => entry.steamMinutes != null))
-            Card(child: ListTile(
-              leading: const Icon(Icons.sports_esports_outlined),
-              title: const Text('Horas Steam acumuladas'),
-              subtitle: const Text('Total de todos os tempos, separado das sessões registradas no Diário.'),
-              trailing: Text(durationLabel({
-                for (final entry in widget.entries)
-                  if (entry.steamAppId != null && entry.steamMinutes != null)
-                    entry.steamAppId!: entry.steamMinutes!,
-              }.values.fold<int>(0, (sum, minutes) => sum + minutes))),
-            )),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.sports_esports_outlined),
+                title: const Text('Horas Steam acumuladas'),
+                subtitle: const Text(
+                  'Total de todos os tempos, separado das sessões registradas no Diário.',
+                ),
+                trailing: Text(
+                  durationLabel(
+                    {
+                      for (final entry in widget.entries)
+                        if (entry.steamAppId != null &&
+                            entry.steamMinutes != null)
+                          entry.steamAppId!: entry.steamMinutes!,
+                    }.values.fold<int>(0, (sum, minutes) => sum + minutes),
+                  ),
+                ),
+              ),
+            ),
           const SizedBox(height: 16),
           Text('Frequência de atividades', style: theme.textTheme.titleLarge),
           Card(

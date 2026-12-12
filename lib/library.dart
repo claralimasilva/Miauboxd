@@ -211,7 +211,9 @@ class MediaEntry {
     steamMinutes: json['steamMinutes'] as int?,
     steamUnlocked: json['steamUnlocked'] as int?,
     steamAchievements: json['steamAchievements'] as int?,
-    steamLastPlayed: DateTime.tryParse(json['steamLastPlayed'] as String? ?? ''),
+    steamLastPlayed: DateTime.tryParse(
+      json['steamLastPlayed'] as String? ?? '',
+    ),
     subRatings: (json['subRatings'] as Map<String, dynamic>?)?.map(
       (key, value) => MapEntry(key, (value as num).toDouble()),
     ),

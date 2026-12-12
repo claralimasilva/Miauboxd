@@ -282,9 +282,12 @@ class _LibraryScreenState extends State<LibraryScreen>
   bool syncingSteam = false;
 
   Future<void> syncSteamOnOpen() async {
-    if (!Platform.isAndroid || syncingSteam || !mounted || savingProgress) return;
+    if (!Platform.isAndroid || syncingSteam || !mounted || savingProgress)
+      return;
     final last = widget.prefs.getInt('steam_last_sync') ?? 0;
-    if (DateTime.now().millisecondsSinceEpoch - last < const Duration(hours: 12).inMilliseconds) return;
+    if (DateTime.now().millisecondsSinceEpoch - last <
+        const Duration(hours: 12).inMilliseconds)
+      return;
     if (!items.any((entry) => entry.steamAppId != null)) return;
     syncingSteam = true;
     final client = http.Client();
@@ -295,10 +298,15 @@ class _LibraryScreenState extends State<LibraryScreen>
       final games = await SteamApi(client, key, id).owned();
       if (!mounted || savingProgress) return;
       // Do not apply a response from an account that was disconnected or changed.
-      if (await storage.read(key: 'steam_api_key') != key || await storage.read(key: 'steam_id') != id) return;
+      if (await storage.read(key: 'steam_api_key') != key ||
+          await storage.read(key: 'steam_id') != id)
+        return;
       if (!mounted || savingProgress) return;
       if (await saveSteamLibrary(mergeSteam(items, games, addNew: false))) {
-        await widget.prefs.setInt('steam_last_sync', DateTime.now().millisecondsSinceEpoch);
+        await widget.prefs.setInt(
+          'steam_last_sync',
+          DateTime.now().millisecondsSinceEpoch,
+        );
       }
     } catch (_) {
       // Keep previously synchronized data and never expose credentials.
@@ -312,7 +320,10 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (savingProgress || !mounted) return false;
     setState(() => savingProgress = true);
     try {
-      final ok = await widget.prefs.setString('library_v1', encodeLibrary(next));
+      final ok = await widget.prefs.setString(
+        'library_v1',
+        encodeLibrary(next),
+      );
       if (ok && mounted) {
         setState(() {
           items.clear();
@@ -736,13 +747,23 @@ class _LibraryScreenState extends State<LibraryScreen>
             },
           ),
           const CatalogSettings(),
-          Card(child: ListTile(
-            leading: const Icon(Icons.sports_esports_outlined),
-            title: const Text('Integração Steam'),
-            subtitle: const Text('Biblioteca, horas e conquistas'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => SteamPage(entries: items, prefs: widget.prefs, save: saveSteamLibrary))),
-          )),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.sports_esports_outlined),
+              title: const Text('Integração Steam'),
+              subtitle: const Text('Biblioteca, horas e conquistas'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => SteamPage(
+                    entries: items,
+                    prefs: widget.prefs,
+                    save: saveSteamLibrary,
+                  ),
+                ),
+              ),
+            ),
+          ),
           Card(
             child: ListTile(
               leading: Image.asset('assets/icon.png', width: 48),
@@ -1060,8 +1081,14 @@ class _LibraryScreenState extends State<LibraryScreen>
                     RatingStars(rating: item.rating, size: 14),
                   if (!item.episodic && item.rating == 0)
                     Text(statusLabel(item.kind, item.status)),
-                  if (item.steamMinutes != null) Text('Steam: ${item.steamMinutes! ~/ 60}h ${item.steamMinutes! % 60}min'),
-                  if (item.steamAchievements != null) Text('${item.steamUnlocked ?? 0}/${item.steamAchievements} conquistas'),
+                  if (item.steamMinutes != null)
+                    Text(
+                      'Steam: ${item.steamMinutes! ~/ 60}h ${item.steamMinutes! % 60}min',
+                    ),
+                  if (item.steamAchievements != null)
+                    Text(
+                      '${item.steamUnlocked ?? 0}/${item.steamAchievements} conquistas',
+                    ),
                 ],
               ),
               onTap: () {
