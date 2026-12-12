@@ -3,7 +3,15 @@ import 'package:miauboxd/library.dart';
 import 'package:miauboxd/library_backup.dart';
 
 void main() {
-  final entry = MediaEntry(id: '1', title: 'Anime', kind: MediaKind.anime, total: 12, progress: 3, rating: 4.5, review: 'Review');
+  final entry = MediaEntry(
+    id: '1',
+    title: 'Anime',
+    kind: MediaKind.anime,
+    total: 12,
+    progress: 3,
+    rating: 4.5,
+    review: 'Review',
+  );
   test('backup roundtrip preserves progress and rating', () {
     final restored = LibraryBackup.decode(LibraryBackup.encode([entry])).single;
     expect(restored.toJson(), entry.toJson());
@@ -17,6 +25,9 @@ void main() {
   });
   test('invalid and duplicate backups are rejected', () {
     expect(() => LibraryBackup.decode('{}'), throwsFormatException);
-    expect(() => LibraryBackup.decode(LibraryBackup.encode([entry, entry])), throwsFormatException);
+    expect(
+      () => LibraryBackup.decode(LibraryBackup.encode([entry, entry])),
+      throwsFormatException,
+    );
   });
 }

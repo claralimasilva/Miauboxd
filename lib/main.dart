@@ -294,13 +294,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ),
             ),
           ),
-          BackupPanel(entries: items, restore: (next) async {
-            final ok = await widget.prefs.setString('library_v1', encodeLibrary(next));
-            if (ok && mounted) {
-              setState(() { items.clear(); items.addAll(next); });
-            }
-            return ok;
-          }),
+          BackupPanel(
+            entries: items,
+            restore: (next) async {
+              final ok = await widget.prefs.setString(
+                'library_v1',
+                encodeLibrary(next),
+              );
+              if (ok && mounted) {
+                setState(() {
+                  items.clear();
+                  items.addAll(next);
+                });
+              }
+              return ok;
+            },
+          ),
           const CatalogSettings(),
           Card(
             child: ListTile(

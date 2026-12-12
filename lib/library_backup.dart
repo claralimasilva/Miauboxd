@@ -14,7 +14,10 @@ class LibraryBackup {
       throw const FormatException('Backup muito grande.');
     }
     final data = jsonDecode(raw);
-    if (data is! Map<String, dynamic> || data['format'] != 'miauboxd-library' || data['version'] != 1 || data['entries'] is! List) {
+    if (data is! Map<String, dynamic> ||
+        data['format'] != 'miauboxd-library' ||
+        data['version'] != 1 ||
+        data['entries'] is! List) {
       throw const FormatException('Formato de backup não reconhecido.');
     }
     final entries = <MediaEntry>[];
@@ -24,9 +27,15 @@ class LibraryBackup {
         throw const FormatException('Registro inválido.');
       }
       final entry = MediaEntry.fromJson(row);
-      if (entry.id.isEmpty || entry.title.trim().isEmpty || !ids.add(entry.id) ||
-          entry.total < 0 || entry.progress < 0 || (entry.total > 0 && entry.progress > entry.total) ||
-          !entry.rating.isFinite || entry.rating < 0 || entry.rating > 5) {
+      if (entry.id.isEmpty ||
+          entry.title.trim().isEmpty ||
+          !ids.add(entry.id) ||
+          entry.total < 0 ||
+          entry.progress < 0 ||
+          (entry.total > 0 && entry.progress > entry.total) ||
+          !entry.rating.isFinite ||
+          entry.rating < 0 ||
+          entry.rating > 5) {
         throw const FormatException('Obra inválida ou duplicada.');
       }
       entries.add(entry);
@@ -34,7 +43,10 @@ class LibraryBackup {
     return entries;
   }
 
-  static List<MediaEntry> merge(List<MediaEntry> current, List<MediaEntry> imported) => {
+  static List<MediaEntry> merge(
+    List<MediaEntry> current,
+    List<MediaEntry> imported,
+  ) => {
     for (final entry in imported) entry.id: entry,
     for (final entry in current) entry.id: entry,
   }.values.toList();

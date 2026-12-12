@@ -27,7 +27,13 @@ class _BackupPanelState extends State<BackupPanel> {
       await operation();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Não foi possível concluir. Confira o arquivo e tente novamente.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Não foi possível concluir. Confira o arquivo e tente novamente.',
+            ),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -40,55 +46,109 @@ class _BackupPanelState extends State<BackupPanel> {
       fileName: 'miauboxd-backup.json',
       type: FileType.custom,
       allowedExtensions: ['json'],
-      bytes: Uint8List.fromList(utf8.encode(LibraryBackup.encode(widget.entries))),
+      bytes: Uint8List.fromList(
+        utf8.encode(LibraryBackup.encode(widget.entries)),
+      ),
     );
     if (file != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Backup exportado.')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Backup exportado.')));
     }
   }
 
   Future<void> import() async {
-    final picked = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['json'], withData: true);
+    final picked = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['json'],
+      withData: true,
+    );
     if (picked == null || !mounted) return;
     final file = picked.files.single;
     if (file.size > 10 * 1024 * 1024 || file.bytes == null) {
       throw const FormatException('Arquivo inválido.');
     }
     final entries = LibraryBackup.decode(utf8.decode(file.bytes!));
-    final mode = await showDialog<String>(context: context, builder: (context) => AlertDialog(
-      title: const Text('Restaurar biblioteca'),
-      content: Text('O backup contém ${entries.length} obras. Mesclar mantém os registros atuais em caso de conflito. Substituir apaga a biblioteca atual e restaura o backup.'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-        TextButton(onPressed: () => Navigator.pop(context, 'replace'), child: const Text('Substituir')),
-        FilledButton(onPressed: () => Navigator.pop(context, 'merge'), child: const Text('Mesclar')),
-      ],
-    ));
+    final mode = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Restaurar biblioteca'),
+        content: Text(
+          'O backup contém ${entries.length} obras. Mesclar mantém os registros atuais em caso de conflito. Substituir apaga a biblioteca atual e restaura o backup.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'replace'),
+            child: const Text('Substituir'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, 'merge'),
+            child: const Text('Mesclar'),
+          ),
+        ],
+      ),
+    );
     if (mode == null || !mounted) return;
     if (mode == 'replace') {
-      final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
-        title: const Text('Substituir toda a biblioteca?'),
-        content: const Text('As obras atuais serão substituídas. Exporte um backup antes, caso queira recuperá-las.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Confirmar')),
-        ],
-      ));
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Substituir toda a biblioteca?'),
+          content: const Text(
+            'As obras atuais serão substituídas. Exporte um backup antes, caso queira recuperá-las.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Confirmar'),
+            ),
+          ],
+        ),
+      );
       if (confirmed != true || !mounted) return;
     }
-    final next = mode == 'merge' ? LibraryBackup.merge(widget.entries, entries) : entries;
+    final next = mode == 'merge'
+        ? LibraryBackup.merge(widget.entries, entries)
+        : entries;
     if (!await widget.restore(next)) {
       throw StateError('Falha ao salvar');
     }
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Biblioteca restaurada.')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Biblioteca restaurada.')));
     }
   }
 
   @override
-  Widget build(BuildContext context) => Card(child: Column(children: [
-    ListTile(leading: const Icon(Icons.file_upload_rounded), title: const Text('Exportar backup'), subtitle: const Text('Obras, notas, resenhas e progresso'), onTap: busy ? null : () => run(export)),
-    ListTile(leading: const Icon(Icons.file_download_rounded), title: const Text('Importar backup'), subtitle: const Text('Mesclar ou substituir biblioteca'), onTap: busy ? null : () => run(import)),
-    const Padding(padding: EdgeInsets.all(12), child: Text('Chaves de API e credenciais não são exportadas.')),
-  ]));
+  Widget build(BuildContext context) => Card(
+    child: Column(
+      children: [
+        ListTile(
+          leading: const Icon(Icons.file_upload_rounded),
+          title: const Text('Exportar backup'),
+          subtitle: const Text('Obras, notas, resenhas e progresso'),
+          onTap: busy ? null : () => run(export),
+        ),
+        ListTile(
+          leading: const Icon(Icons.file_download_rounded),
+          title: const Text('Importar backup'),
+          subtitle: const Text('Mesclar ou substituir biblioteca'),
+          onTap: busy ? null : () => run(import),
+        ),
+        const Padding(
+          padding: EdgeInsets.all(12),
+          child: Text('Chaves de API e credenciais não são exportadas.'),
+        ),
+      ],
+    ),
+  );
 }
