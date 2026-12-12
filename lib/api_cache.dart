@@ -1,0 +1,200 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+class ApiCacheClient extends http.BaseClient {
+  ApiCacheClient(this.inner, this.prefs, {DateTime Function()? clock})
+    : clock = clock ?? DateTime.now;
+  final http.Client inner;
+  final SharedPreferences prefs;
+  final DateTime Function() clock;
+  static final _pending = <String, Future<http.Response>>{};
+  static final _lastRequest = <String, DateTime>{};
+  static const _prefix = 'api_cache_v1:';
+
+  String _key(http.Request request) {
+    final query = Map<String, String>.from(request.url.queryParameters)
+      ..remove('api_key')
+      ..remove('apikey')
+      ..remove('key');
+    final sorted = <String, String>{};
+    for (final name in query.keys.toList()..sort()) {
+      sorted[name] = query[name]!;
+    }
+    return '$_prefix${request.method}:${request.url.replace(queryParameters: sorted)}:${request.method == 'POST' ? request.body : ''}';
+  }
+
+  Duration _ttl(http.Request request) {
+    final path = request.url.path;
+    final query = request.url.queryParameters;
+    if (path.contains('search') ||
+        query.keys.any(['q', 's', 'search', 'query'].contains) ||
+        request.body.contains('"search"')) {
+      return const Duration(hours: 6);
+    }
+    if (path.contains('now_playing') ||
+        path.contains('on_the_air') ||
+        path.contains('seasons/now') ||
+        query.containsKey('dates') ||
+        request.body.contains('seasonYear')) {
+      return const Duration(hours: 12);
+    }
+    if (path.contains('/popular') ||
+        path.contains('/top/') ||
+        path == '/api/games' ||
+        request.method == 'POST') {
+      return const Duration(hours: 24);
+    }
+    return const Duration(days: 7);
+  }
+
+  Map<String, dynamic>? _read(String key) {
+    try {
+      final value = prefs.getString(key);
+      if (value == null) return null;
+      return jsonDecode(value) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  http.Response _cached(Map<String, dynamic> value) => http.Response(
+    value['body'] as String,
+    200,
+    headers: {'content-type': 'application/json; charset=utf-8'},
+  );
+
+  Future<void> _store(String key, http.Response response) async {
+    if (response.bodyBytes.length > 256 * 1024) return;
+    final keys = prefs.getKeys().where((k) => k.startsWith(_prefix)).toList();
+    keys.sort(
+      (a, b) => ((_read(a)?['time'] as int?) ?? 0).compareTo(
+        (_read(b)?['time'] as int?) ?? 0,
+      ),
+    );
+    if (!keys.contains(key)) {
+      while (keys.length >= 120) {
+        await prefs.remove(keys.removeAt(0));
+      }
+    }
+    await prefs.setString(
+      key,
+      jsonEncode({
+        'time': clock().millisecondsSinceEpoch,
+        'body': response.body,
+      }),
+    );
+  }
+
+  int _budget(String host) => switch (host) {
+    'www.omdbapi.com' => 800,
+    'api.rawg.io' => 500,
+    'api.themoviedb.org' => 800,
+    _ => 500,
+  };
+
+  Future<http.Response> _fetch(
+    http.Request request,
+    String key,
+    Map<String, dynamic>? stale,
+  ) async {
+    final host = request.url.host;
+    final now = clock();
+    final day = now.toUtc().toIso8601String().split('T').first;
+    final countKey = 'api_budget_v1:$host';
+    final dayKey = 'api_budget_day_v1:$host';
+    final cooldownKey = 'api_cooldown_v1:$host';
+    final count = prefs.getString(dayKey) == day
+        ? prefs.getInt(countKey) ?? 0
+        : 0;
+    final cooldown = prefs.getInt(cooldownKey) ?? 0;
+    if (count >= _budget(host) || cooldown > now.millisecondsSinceEpoch) {
+      return stale != null ? _cached(stale) : http.Response('', 429);
+    }
+    final dayWrite = prefs.setString(dayKey, day);
+    final countWrite = prefs.setInt(countKey, count + 1);
+    await dayWrite;
+    await countWrite;
+    final previous = _lastRequest[host];
+    final scheduled =
+        previous == null ||
+            now.isAfter(previous.add(const Duration(seconds: 1)))
+        ? now
+        : previous.add(const Duration(seconds: 1));
+    _lastRequest[host] = scheduled;
+    final delay = scheduled.difference(now);
+    if (delay > Duration.zero) {
+      await Future<void>.delayed(delay);
+    }
+    if ((prefs.getInt(cooldownKey) ?? 0) > clock().millisecondsSinceEpoch) {
+      return stale != null ? _cached(stale) : http.Response('', 429);
+    }
+    try {
+      final response = await http.Response.fromStream(
+        await inner.send(request).timeout(const Duration(seconds: 15)),
+      ).timeout(const Duration(seconds: 15));
+      if (response.statusCode == 429) {
+        final seconds =
+            int.tryParse(response.headers['retry-after'] ?? '') ?? 60;
+        await prefs.setInt(
+          cooldownKey,
+          clock()
+              .add(Duration(seconds: seconds.clamp(60, 86400).toInt()))
+              .millisecondsSinceEpoch,
+        );
+      }
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map &&
+            (decoded['Response'] == 'False' || decoded['errors'] != null)) {
+          return response;
+        }
+        await _store(key, response);
+      } else if (stale != null &&
+          (response.statusCode == 429 || response.statusCode >= 500)) {
+        return _cached(stale);
+      }
+      return response;
+    } catch (_) {
+      if (stale != null) return _cached(stale);
+      rethrow;
+    }
+  }
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (request is! http.Request ||
+        (request.method != 'GET' &&
+            !(request.method == 'POST' &&
+                request.url.host == 'graphql.anilist.co'))) {
+      return inner.send(request);
+    }
+    final key = _key(request);
+    final cached = _read(key);
+    http.Response response;
+    if (cached != null &&
+        clock().millisecondsSinceEpoch - (cached['time'] as int) <
+            _ttl(request).inMilliseconds) {
+      response = _cached(cached);
+    } else {
+      final pending = _pending.putIfAbsent(
+        key,
+        () => _fetch(request, key, cached),
+      );
+      try {
+        response = await pending;
+      } finally {
+        if (identical(_pending[key], pending)) _pending.remove(key);
+      }
+    }
+    return http.StreamedResponse(
+      Stream.value(response.bodyBytes),
+      response.statusCode,
+      headers: response.headers,
+      request: request,
+    );
+  }
+
+  @override
+  void close() => inner.close();
+}
