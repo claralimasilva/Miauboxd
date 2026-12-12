@@ -308,7 +308,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
   final cache = <String, List<MediaEntry>>{};
   final errors = <String, String>{};
   MediaKind? category;
-  bool busy = false;
+  bool busy = true;
+  final loading = <String>{};
   String submitted = '';
   int page = 1;
   int generation = 0;
@@ -337,9 +338,19 @@ class _DiscoverPageState extends State<DiscoverPage> {
     final types = selected == null ? MediaKind.values : [selected];
     setState(() {
       busy = true;
+      loading.clear();
       if (refresh) {
         cache.clear();
         errors.clear();
+      }
+      for (final kind in types) {
+        for (final recent in [false, if (selected != null && search.isEmpty) true]) {
+          final key = '${kind.name}:$recent:$search';
+          if (refresh || append || !cache.containsKey(key)) {
+            loading.add(key);
+            errors.remove(key);
+          }
+        }
       }
     });
     String tmdb = '', rawg = '', omdb = '';
@@ -384,18 +395,20 @@ class _DiscoverPageState extends State<DiscoverPage> {
               for (final entry in combined) entry.id: entry,
             }.values.toList();
             errors.remove(key);
+            loading.remove(key);
           });
         } catch (error) {
           if (!mounted || request != generation) return;
-          setState(
-            () => errors[key] = error is CatalogException
-                ? error.message
-                : 'Não foi possível carregar. Tente novamente.',
-          );
+          setState(() {
+            loading.remove(key);
+            errors[key] = error is CatalogException ? error.message : 'Não foi possível carregar. Tente novamente.';
+          });
         }
       }
     }
-    if (mounted && request == generation) setState(() => busy = false);
+    if (mounted && request == generation) {
+      setState(() { busy = false; loading.clear(); });
+    }
   }
 
   void search() {
@@ -443,8 +456,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text(errors[key]!),
           ),
-        if (entries.isEmpty && !busy && !errors.containsKey(key))
+        if (entries.isEmpty && !loading.contains(key) && !busy && !errors.containsKey(key))
           const Text('Nenhuma obra encontrada.'),
+        if (entries.isEmpty && !errors.containsKey(key) && (loading.contains(key) || (busy && loading.isEmpty && !cache.containsKey(key))))
+          const DiscoverSkeleton(),
         if (entries.isNotEmpty)
           SizedBox(
             height: 230,
@@ -580,4 +595,50 @@ class _DiscoverPageState extends State<DiscoverPage> {
       ],
     ),
   );
+}
+
+
+class DiscoverSkeleton extends StatelessWidget {
+  const DiscoverSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    Widget placeholder(double width, double height, double radius) => Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(radius)),
+    );
+    return Semantics(
+      label: 'Carregando obras',
+      child: SizedBox(
+        height: 230,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: 4,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (context, index) => SizedBox(
+            width: 120,
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  children: [
+                    placeholder(90, 128, 8),
+                    const SizedBox(height: 10),
+                    placeholder(84, 12, 6),
+                    const SizedBox(height: 6),
+                    placeholder(62, 10, 5),
+                    const SizedBox(height: 8),
+                    placeholder(38, 10, 5),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
