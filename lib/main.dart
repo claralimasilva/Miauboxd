@@ -404,7 +404,9 @@ class _EntryDialogState extends State<EntryDialog> {
     insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
     constraints: const BoxConstraints(maxWidth: 560),
     title: Text(widget.entry == null ? 'Nova obra' : 'Detalhes da obra'),
-    content: SingleChildScrollView(
+    content: SizedBox(
+      width: 560,
+      child: SingleChildScrollView(
       child: Form(
         key: form,
         child: Column(
@@ -424,11 +426,13 @@ class _EntryDialogState extends State<EntryDialog> {
                   ? 'Informe um título'
                   : null,
             ),
+            const SizedBox(height: 12),
             TextField(
               controller: synopsis,
               maxLines: 3,
               decoration: const InputDecoration(labelText: 'Sinopse'),
             ),
+            const SizedBox(height: 12),
             DropdownButton<MediaStatus>(
               isExpanded: true,
               value: status,
@@ -448,16 +452,19 @@ class _EntryDialogState extends State<EntryDialog> {
             ),
             if (widget.kind == MediaKind.series ||
                 widget.kind == MediaKind.anime) ...[
+              const SizedBox(height: 12),
               TextFormField(
                 controller: total,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
-                  labelText: 'Total de episódios (0 = desconhecido)',
+                  labelText: 'Total de episódios',
+                  helperText: '0 = desconhecido',
                 ),
                 validator: (value) => (int.tryParse(value ?? '') ?? -1) < 0
                     ? 'Total inválido'
                     : null,
               ),
+              const SizedBox(height: 12),
               TextFormField(
                 controller: progress,
                 keyboardType: TextInputType.number,
@@ -474,17 +481,19 @@ class _EntryDialogState extends State<EntryDialog> {
               ),
             ],
             const SizedBox(height: 12),
-            Text('Minha avaliação: ${rating == 0 ? 'Sem nota' : rating}'),
-            RatingStars(
+            Text('Minha avaliação: ${rating == 0 ? 'Sem nota' : rating}', textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            Center(child: RatingStars(
               rating: rating,
               onChanged: (value) => setState(() => rating = value),
-            ),
-            Slider(
+            )),
+            SliderTheme(data: SliderTheme.of(context).copyWith(showValueIndicator: ShowValueIndicator.never), child: Slider(
               value: rating,
               max: 5,
               divisions: 10,
               onChanged: (value) => setState(() => rating = value),
-            ),
+            )),
+            const SizedBox(height: 12),
             TextField(
               controller: review,
               maxLines: 3,
@@ -495,6 +504,7 @@ class _EntryDialogState extends State<EntryDialog> {
           ],
         ),
       ),
+    ),
     ),
     actions: [
       TextButton(
