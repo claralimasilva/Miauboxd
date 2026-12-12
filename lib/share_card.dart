@@ -25,6 +25,16 @@ String shareActivityLabel(MediaEntry entry, ActivityRecord? record) {
   return 'Assistindo';
 }
 
+String? gameSessionDuration(MediaEntry entry, ActivityRecord? record) {
+  final minutes = record?.minutes;
+  if (entry.kind != MediaKind.game || minutes == null || minutes <= 0) return null;
+  return minutes < 60
+      ? '$minutes min'
+      : minutes % 60 == 0
+      ? '${minutes ~/ 60}h'
+      : '${minutes ~/ 60}h ${minutes % 60}min';
+}
+
 String shareCategory(MediaKind kind) => switch (kind) {
   MediaKind.series => 'Série',
   MediaKind.film => 'Filme',
@@ -60,6 +70,7 @@ class _ShareCardPageState extends State<ShareCardPage> {
   bool rating = true;
   bool review = false;
   bool hours = true;
+  bool sessionDuration = true;
   bool achievements = true;
   bool busy = false;
   bool posterStarted = false;
@@ -167,6 +178,7 @@ class _ShareCardPageState extends State<ShareCardPage> {
                     showRating: rating,
                     showReview: review,
                     showHours: hours,
+                    showSessionDuration: sessionDuration,
                     showAchievements: achievements,
                     poster: poster,
                   ),
@@ -188,6 +200,12 @@ class _ShareCardPageState extends State<ShareCardPage> {
             subtitle: const Text('Pode conter spoilers'),
             value: review,
             onChanged: busy ? null : (value) => setState(() => review = value),
+          ),
+        if (gameSessionDuration(widget.entry, widget.record) != null)
+          SwitchListTile(
+            title: const Text('Incluir tempo jogado na sessão'),
+            value: sessionDuration,
+            onChanged: busy ? null : (value) => setState(() => sessionDuration = value),
           ),
         if (widget.entry.steamMinutes != null)
           SwitchListTile(
@@ -225,6 +243,7 @@ class ShareCardArtwork extends StatelessWidget {
     this.showRating = true,
     this.showReview = false,
     this.showHours = true,
+    this.showSessionDuration = true,
     this.showAchievements = true,
     this.poster,
   });
@@ -235,11 +254,13 @@ class ShareCardArtwork extends StatelessWidget {
   final bool showRating;
   final bool showReview;
   final bool showHours;
+  final bool showSessionDuration;
   final bool showAchievements;
   final ImageProvider? poster;
 
   @override
   Widget build(BuildContext context) {
+    final session = gameSessionDuration(entry, record);
     final date = record?.at.toLocal();
     final dateLabel = date == null
         ? ''
@@ -318,6 +339,8 @@ class ShareCardArtwork extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
+                        if (showSessionDuration && session != null)
+                          Text('Tempo jogado: $session', maxLines: 1, overflow: TextOverflow.ellipsis),
                         if (dateLabel.isNotEmpty) Text(dateLabel),
                         if (showHours && entry.steamMinutes != null)
                           Text(
