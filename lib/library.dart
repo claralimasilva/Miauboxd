@@ -81,10 +81,18 @@ class MediaEntry {
     advance();
     if (episodic) {
       if (progress > before) {
-        history.add(ActivityRecord(at, progress, 'Episódio $progress assistido'));
+        history.add(
+          ActivityRecord(at, progress, 'Episódio $progress assistido'),
+        );
       }
     } else {
-      history.add(ActivityRecord(at, null, kind == MediaKind.game ? 'Jogo concluído' : 'Filme assistido'));
+      history.add(
+        ActivityRecord(
+          at,
+          null,
+          kind == MediaKind.game ? 'Jogo concluído' : 'Filme assistido',
+        ),
+      );
     }
   }
 
@@ -120,7 +128,9 @@ class MediaEntry {
     source: json['source'] as String? ?? '',
     sourceUrl: json['sourceUrl'] as String? ?? '',
     history: (json['history'] as List? ?? [])
-        .map((record) => ActivityRecord.fromJson(record as Map<String, dynamic>))
+        .map(
+          (record) => ActivityRecord.fromJson(record as Map<String, dynamic>),
+        )
         .toList(),
   );
 }

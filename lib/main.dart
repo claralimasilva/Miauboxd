@@ -652,7 +652,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
               onLongPress: () => remove(item),
               trailing: Wrap(
                 children: [
-                  if (item.kind == MediaKind.game && item.status == MediaStatus.active)
+                  if (item.kind == MediaKind.game &&
+                      item.status == MediaStatus.active)
                     IconButton(
                       tooltip: 'Registrar sessão jogada',
                       onPressed: savingProgress
