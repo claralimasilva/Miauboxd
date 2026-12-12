@@ -34,6 +34,32 @@ class Catalog {
     return jsonDecode(response.body);
   }
 
+
+  Future<List<MediaEntry>> popular(MediaKind kind, {String tmdb = '', String rawg = '', int page = 1, bool recent = false, String query = ''}) async {
+    if (kind == MediaKind.film || kind == MediaKind.series) {
+      if (tmdb.isEmpty) throw const CatalogException('Configure a chave TMDB nos Ajustes.');
+      final type = kind == MediaKind.film ? 'movie' : 'tv';
+      final endpoint = query.isNotEmpty ? '/3/search/$type' : '/3/$type/${recent ? (kind == MediaKind.film ? 'now_playing' : 'on_the_air') : 'popular'}';
+      final data = await get(Uri.https('api.themoviedb.org', endpoint, {'api_key': tmdb, 'language': 'pt-BR', 'page': '$page', if (query.isNotEmpty) 'query': query, 'include_adult': 'false'})) as JsonMap;
+      return (data['results'] as List).cast<JsonMap>().where((row) => row['adult'] != true).map((row) {
+        final id = row['id'];
+        final poster = cleanText(row['poster_path']);
+        return MediaEntry(id: 'tmdb:$type:$id', title: cleanText(row['title'] ?? row['name']), kind: kind, synopsis: cleanText(row['overview']), poster: poster.isEmpty ? '' : 'https://image.tmdb.org/t/p/w342$poster', source: 'TMDB', sourceUrl: 'https://www.themoviedb.org/$type/$id', externalRating: score(row['vote_average'], 'TMDB', 10));
+      }).toList();
+    }
+    if (kind == MediaKind.anime) {
+      if (query.isNotEmpty) return search(kind, query, page: page);
+      final data = await get(Uri.https('api.jikan.moe', recent ? '/v4/seasons/now' : '/v4/top/anime', {'page': '$page', 'limit': '15', 'sfw': 'true', if (!recent) 'filter': 'bypopularity'})) as JsonMap;
+      return (data['data'] as List).cast<JsonMap>().map((row) => MediaEntry(id: "mal:${row['mal_id']}", title: cleanText(row['title']), kind: kind, synopsis: cleanText(row['synopsis']), total: row['episodes'] as int? ?? 0, poster: cleanText(((row['images'] as JsonMap?)?['jpg'] as JsonMap?)?['image_url']), source: 'Jikan / MyAnimeList', sourceUrl: cleanText(row['url']), externalRating: score(row['score'], 'MAL', 10))).toList();
+    }
+    if (rawg.isEmpty) throw const CatalogException('Configure a chave RAWG nos Ajustes.');
+    if (query.isNotEmpty) return search(kind, query, rawg: rawg, page: page);
+    final now = DateTime.now();
+    String date(DateTime d) => d.toIso8601String().split('T').first;
+    final data = await get(Uri.https('api.rawg.io', '/api/games', {'key': rawg, 'page': '$page', 'page_size': '15', 'ordering': recent ? '-released' : '-added', if (recent) 'dates': '${date(now.subtract(const Duration(days: 90)))},${date(now)}'})) as JsonMap;
+    return (data['results'] as List).cast<JsonMap>().map((row) => MediaEntry(id: "rawg:${row['id']}", title: cleanText(row['name']), kind: kind, poster: cleanText(row['background_image']), source: 'RAWG', sourceUrl: "https://rawg.io/games/${row['slug']}", externalRating: score(row['metacritic'], 'Metacritic', 100))).toList();
+  }
+
   Future<List<MediaEntry>> search(
     MediaKind kind,
     String query, {
