@@ -7,7 +7,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_updater.dart';
 
 class AndroidServicesPanel extends StatefulWidget {
-  const AndroidServicesPanel({super.key, required this.prefs, required this.active});
+  const AndroidServicesPanel({
+    super.key,
+    required this.prefs,
+    required this.active,
+  });
   final SharedPreferences prefs;
   final bool active;
 
@@ -38,7 +42,8 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
     started = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      if (enabled && !(widget.prefs.getBool('notification_prompted') ?? false)) {
+      if (enabled &&
+          !(widget.prefs.getBool('notification_prompted') ?? false)) {
         await widget.prefs.setBool('notification_prompted', true);
         if (!mounted) return;
         await requestPermission();
@@ -49,7 +54,8 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
 
   Future<bool> requestPermission() async {
     try {
-      return await androidServices.invokeMethod<bool>('requestNotifications') ?? false;
+      return await androidServices.invokeMethod<bool>('requestNotifications') ??
+          false;
     } catch (_) {
       return false;
     }
@@ -57,11 +63,19 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
 
   Future<void> message(String text) async {
     if (!mounted) return;
-    await showDialog<void>(context: context, builder: (context) => AlertDialog(
-      title: const Text('Miauboxd'),
-      content: Text(text),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-    ));
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Miauboxd'),
+        content: Text(text),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> check({bool silent = false}) async {
@@ -71,54 +85,81 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
       final release = await updater.check();
       if (!mounted) return;
       if (release != null) {
-        await showDialog<void>(context: context, barrierDismissible: false, builder: (_) => UpdateDialog(update: release, updater: updater));
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => UpdateDialog(update: release, updater: updater),
+        );
       } else if (!silent) {
         await message('Você já está usando a versão mais recente!');
       }
     } catch (_) {
-      if (!silent) await message('Não foi possível verificar atualizações. Tente novamente.');
+      if (!silent)
+        await message(
+          'Não foi possível verificar atualizações. Tente novamente.',
+        );
     } finally {
       if (mounted) setState(() => checking = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => Card(child: Column(children: [
-    ListTile(
-      leading: const Icon(Icons.system_update_rounded),
-      title: const Text('Verificar atualizações'),
-      subtitle: const Text('Baixe novas versões pelo aplicativo'),
-      onTap: checking ? null : () => check(),
-      trailing: checking ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.chevron_right_rounded),
+  Widget build(BuildContext context) => Card(
+    child: Column(
+      children: [
+        ListTile(
+          leading: const Icon(Icons.system_update_rounded),
+          title: const Text('Verificar atualizações'),
+          subtitle: const Text('Baixe novas versões pelo aplicativo'),
+          onTap: checking ? null : () => check(),
+          trailing: checking
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.chevron_right_rounded),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.notifications_rounded),
+          title: const Text('Notificações'),
+          value: enabled,
+          onChanged: (value) async {
+            await widget.prefs.setBool('notifications_enabled', value);
+            if (!mounted) return;
+            setState(() {});
+            if (value && !await requestPermission()) {
+              await message(
+                'Permita notificações nas configurações do Android.',
+              );
+            }
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.volume_up_rounded),
+          title: const Text('Testar notificação'),
+          enabled: enabled,
+          onTap: enabled
+              ? () async {
+                  try {
+                    if (!await requestPermission() ||
+                        await androidServices.invokeMethod<bool>(
+                              'testNotification',
+                            ) !=
+                            true) {
+                      await message(
+                        'Permita notificações nas configurações do Android.',
+                      );
+                    }
+                  } catch (_) {
+                    await message('Não foi possível enviar a notificação.');
+                  }
+                }
+              : null,
+        ),
+      ],
     ),
-    SwitchListTile(
-      secondary: const Icon(Icons.notifications_rounded),
-      title: const Text('Notificações'),
-      value: enabled,
-      onChanged: (value) async {
-        await widget.prefs.setBool('notifications_enabled', value);
-        if (!mounted) return;
-        setState(() {});
-        if (value && !await requestPermission()) {
-          await message('Permita notificações nas configurações do Android.');
-        }
-      },
-    ),
-    ListTile(
-      leading: const Icon(Icons.volume_up_rounded),
-      title: const Text('Testar notificação'),
-      enabled: enabled,
-      onTap: enabled ? () async {
-        try {
-          if (!await requestPermission() || await androidServices.invokeMethod<bool>('testNotification') != true) {
-            await message('Permita notificações nas configurações do Android.');
-          }
-        } catch (_) {
-          await message('Não foi possível enviar a notificação.');
-        }
-      } : null,
-    ),
-  ]));
+  );
 }
 
 class UpdateDialog extends StatefulWidget {
@@ -136,36 +177,97 @@ class _UpdateDialogState extends State<UpdateDialog> {
   String? error;
 
   Future<void> download() async {
-    setState(() { downloading = true; cancelled = false; error = null; progress = null; });
+    setState(() {
+      downloading = true;
+      cancelled = false;
+      error = null;
+      progress = null;
+    });
     try {
-      await widget.updater.install(widget.update, progress: (value) {
-        if (mounted) setState(() => progress = value);
-      }, cancelled: () => cancelled);
+      await widget.updater.install(
+        widget.update,
+        progress: (value) {
+          if (mounted) setState(() => progress = value);
+        },
+        cancelled: () => cancelled,
+      );
       if (mounted) Navigator.pop(context);
     } catch (_) {
-      if (mounted) setState(() { downloading = false; error = cancelled ? 'Download cancelado.' : 'Falha na atualização. Confira a conexão e a permissão de instalação do Android.'; });
+      if (mounted)
+        setState(() {
+          downloading = false;
+          error = cancelled
+              ? 'Download cancelado.'
+              : 'Falha na atualização. Confira a conexão e a permissão de instalação do Android.';
+        });
     }
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(canPop: !downloading, child: AlertDialog(
-    title: Text('Nova versão ${widget.update.version}'),
-    content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Text('O que mudou', style: TextStyle(fontWeight: FontWeight.bold)),
-        const SizedBox(height: 8),
-        Text(widget.update.notes.isEmpty ? 'Melhorias e correções.' : widget.update.notes.split('\n').where((line) => !line.toLowerCase().contains('full changelog')).map((line) => line.replaceFirst(RegExp(r'^#+\s*'), '')).join('\n')),
-        const SizedBox(height: 12),
-        const Text('O APK será baixado e validado antes de abrir o instalador Android.'),
-        if (downloading) ...[const SizedBox(height: 12), LinearProgressIndicator(value: progress), if (progress != null) Text('${(progress! * 100).round()}%')],
-        if (error != null) Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+  Widget build(BuildContext context) => PopScope(
+    canPop: !downloading,
+    child: AlertDialog(
+      title: Text('Nova versão ${widget.update.version}'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'O que mudou',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                widget.update.notes.isEmpty
+                    ? 'Melhorias e correções.'
+                    : widget.update.notes
+                          .split('\n')
+                          .where(
+                            (line) =>
+                                !line.toLowerCase().contains('full changelog'),
+                          )
+                          .map(
+                            (line) => line.replaceFirst(RegExp(r'^#+\s*'), ''),
+                          )
+                          .join('\n'),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'O APK será baixado e validado antes de abrir o instalador Android.',
+              ),
+              if (downloading) ...[
+                const SizedBox(height: 12),
+                LinearProgressIndicator(value: progress),
+                if (progress != null) Text('${(progress! * 100).round()}%'),
+              ],
+              if (error != null)
+                Text(
+                  error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            if (downloading) {
+              setState(() => cancelled = true);
+            } else {
+              Navigator.pop(context);
+            }
+          },
+          child: Text(downloading ? 'Cancelar download' : 'Depois'),
+        ),
+        FilledButton(
+          onPressed: downloading ? null : download,
+          child: const Text('Baixar e instalar'),
+        ),
       ],
-    ))),
-    actions: [
-      TextButton(onPressed: () { if (downloading) { setState(() => cancelled = true); } else { Navigator.pop(context); } }, child: Text(downloading ? 'Cancelar download' : 'Depois')),
-      FilledButton(onPressed: downloading ? null : download, child: const Text('Baixar e instalar')),
-    ],
-  ));
+    ),
+  );
 }

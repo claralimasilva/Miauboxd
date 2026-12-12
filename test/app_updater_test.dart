@@ -12,7 +12,11 @@ void main() {
     expect(ReleaseUpdate.parse(data, '1.0.20'), isNull);
     data['assets'] = [
       for (final name in ['miauboxd.apk', 'miauboxd.apk.sha256'])
-        {'name': name, 'browser_download_url': 'https://github.com/claralimasilva/Miauboxd/releases/download/v1.0.20/$name'},
+        {
+          'name': name,
+          'browser_download_url':
+              'https://github.com/claralimasilva/Miauboxd/releases/download/v1.0.20/$name',
+        },
     ];
     expect(ReleaseUpdate.parse(data, '1.0.19')?.version, '1.0.20');
   });

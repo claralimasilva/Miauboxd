@@ -397,11 +397,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
           semanticLabel: 'Miauboxd',
         ),
       ),
-      body: Stack(children: [PageView(
-        controller: pages,
-        onPageChanged: (value) => setState(() => tab = value),
-        children: List.generate(5, (index) => buildPage(context, index)),
-      ), Offstage(child: AndroidServicesPanel(prefs: widget.prefs, active: true))]),
+      body: Stack(
+        children: [
+          PageView(
+            controller: pages,
+            onPageChanged: (value) => setState(() => tab = value),
+            children: List.generate(5, (index) => buildPage(context, index)),
+          ),
+          Offstage(
+            child: AndroidServicesPanel(prefs: widget.prefs, active: true),
+          ),
+        ],
+      ),
       floatingActionButton: tab == 4
           ? null
           : FloatingActionButton(
