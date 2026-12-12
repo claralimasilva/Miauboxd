@@ -133,6 +133,16 @@ class CatalogSettings extends StatelessWidget {
             ),
           ),
         ),
+        ListTile(
+          title: const Text('Chave TMDB'),
+          subtitle: const Text('Filmes e séries populares'),
+          onTap: () => configure(context, 'tmdb', 'TMDB — chave API v3'),
+        ),
+        ListTile(
+          title: const Text('Obter chave TMDB'),
+          subtitle: const Text('Crie uma conta e solicite a chave API v3.'),
+          onTap: () => launchUrl(Uri.https('www.themoviedb.org', '/settings/api'), mode: LaunchMode.externalApplication),
+        ),
         const ListTile(
           title: Text('Fontes do catálogo'),
           subtitle: Text(
@@ -269,6 +279,149 @@ class _CatalogScreenState extends State<CatalogScreen> {
               ),
             ],
           ),
+      ],
+    ),
+  );
+}
+
+class DiscoverPage extends StatefulWidget {
+  const DiscoverPage({super.key, required this.onSelect, required this.savedIds});
+  final Future<void> Function(MediaEntry) onSelect;
+  final Set<String> savedIds;
+  @override
+  State<DiscoverPage> createState() => _DiscoverPageState();
+}
+
+class _DiscoverPageState extends State<DiscoverPage> {
+  final client = http.Client();
+  late final catalog = Catalog(client);
+  final query = TextEditingController();
+  final cache = <String, List<MediaEntry>>{};
+  final errors = <String, String>{};
+  MediaKind? category;
+  bool busy = false;
+  String submitted = '';
+  int page = 1;
+  int generation = 0;
+  static const labels = ['Séries', 'Filmes', 'Animes', 'Jogos'];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) load(); });
+  }
+  @override
+  void dispose() {
+    client.close();
+    query.dispose();
+    super.dispose();
+  }
+  Future<void> load({bool refresh = false, bool append = false}) async {
+    final request = ++generation;
+    final selected = category;
+    final search = submitted;
+    final currentPage = page;
+    final types = selected == null ? MediaKind.values : [selected];
+    setState(() { busy = true; if (refresh) { cache.clear(); errors.clear(); } });
+    String tmdb = '', rawg = '', omdb = '';
+    try {
+      tmdb = await storage.read(key: 'tmdb') ?? '';
+      rawg = await storage.read(key: 'rawg') ?? '';
+      omdb = await storage.read(key: 'omdb') ?? '';
+    } catch (_) { /* Keyless providers remain available. */ }
+    for (final kind in types) {
+      for (final recent in [false, if (selected != null && search.isEmpty) true]) {
+        if (!mounted || request != generation) return;
+        final key = '${kind.name}:$recent:$search';
+        if (!refresh && !append && cache.containsKey(key)) continue;
+        try {
+          final entries = search.isNotEmpty && tmdb.isEmpty && (kind == MediaKind.film || kind == MediaKind.series)
+            ? await catalog.search(kind, search, omdb: omdb, page: currentPage)
+            : await catalog.popular(kind, tmdb: tmdb, rawg: rawg, recent: recent, query: search, page: currentPage);
+          if (!mounted || request != generation) return;
+          setState(() {
+            final combined = [...if (append) ...?cache[key], ...entries];
+            cache[key] = {for (final entry in combined) entry.id: entry}.values.toList();
+            errors.remove(key);
+          });
+        } catch (error) {
+          if (!mounted || request != generation) return;
+          setState(() => errors[key] = error is CatalogException ? error.message : 'Não foi possível carregar. Tente novamente.');
+        }
+      }
+    }
+    if (mounted && request == generation) setState(() => busy = false);
+  }
+  void search() {
+    setState(() { submitted = query.text.trim(); page = 1; });
+    load(refresh: true);
+  }
+  Future<void> select(MediaEntry entry) async {
+    if (entry.id.startsWith('rawg:') || entry.id.startsWith('imdb:') || entry.id.startsWith('tvmaze:')) {
+      try {
+        entry = await catalog.details(entry, omdb: await storage.read(key: 'omdb') ?? '', rawg: await storage.read(key: 'rawg') ?? '');
+      } catch (_) { /* Keep available metadata. */ }
+    }
+    if (mounted) await widget.onSelect(entry);
+  }
+  Widget section(MediaKind kind, bool recent) {
+    final key = '${kind.name}:$recent:$submitted';
+    final entries = cache[key] ?? [];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 16),
+        Text('${labels[kind.index]} — ${submitted.isNotEmpty ? 'resultados' : recent ? 'recentes' : 'populares'}', style: Theme.of(context).textTheme.titleMedium),
+        if (errors.containsKey(key)) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(errors[key]!)),
+        if (entries.isEmpty && !busy && !errors.containsKey(key)) const Text('Nenhuma obra encontrada.'),
+        if (entries.isNotEmpty) SizedBox(
+          height: 230,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: entries.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, i) {
+              final entry = entries[i];
+              return SizedBox(width: 120, child: Card(child: InkWell(
+                onTap: () => select(entry),
+                child: Padding(padding: const EdgeInsets.all(8), child: Column(children: [
+                  MediaPoster(url: entry.poster, height: 128),
+                  const SizedBox(height: 6),
+                  Text(entry.title, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
+                  if (entry.externalRating.isNotEmpty) Text(entry.externalRating, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall),
+                  Icon(widget.savedIds.contains(entry.id) ? Icons.check_circle_rounded : Icons.add_circle_outline_rounded, size: 18),
+                ])),
+              )));
+            },
+          ),
+        ),
+      ],
+    );
+  }
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+    onRefresh: () { page = 1; return load(refresh: true); },
+    child: ListView(
+      key: const PageStorageKey('discover'),
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text('Descobrir', style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 12),
+        TextField(controller: query, onSubmitted: (_) => search(), decoration: InputDecoration(labelText: 'Buscar obras online', suffixIcon: IconButton(onPressed: search, icon: const Icon(Icons.search)))),
+        const SizedBox(height: 8),
+        Wrap(spacing: 6, children: [
+          ChoiceChip(label: const Text('Todos'), selected: category == null, onSelected: (_) { setState(() { category = null; page = 1; }); load(); }),
+          for (final kind in MediaKind.values) ChoiceChip(label: Text(labels[kind.index]), selected: category == kind, onSelected: (_) { setState(() { category = kind; page = 1; }); load(); }),
+        ]),
+        if (busy) const LinearProgressIndicator(),
+        for (final kind in category == null ? MediaKind.values : [category!]) ...[
+          section(kind, false),
+          if (category != null && submitted.isEmpty) section(kind, true),
+        ],
+        TextButton(onPressed: busy ? null : () { page++; load(append: true); }, child: const Text('Carregar mais')),
+        TextButton(onPressed: busy ? null : () { page = 1; load(refresh: true); }, child: const Text('Atualizar catálogo')),
+        const Text('Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb e TVmaze. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.'),
       ],
     ),
   );
