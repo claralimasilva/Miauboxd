@@ -12,6 +12,7 @@ dependencies:
   flutter_secure_storage: ^9.2.4
   package_info_plus: ^8.3.1
   url_launcher: ^6.3.2
+  uicons_regular_rounded: 1.0.0
   file_picker: ^10.3.10
 dev_dependencies:
   flutter_test:
