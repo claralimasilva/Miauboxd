@@ -84,6 +84,7 @@ class Catalog {
     }
     if (kind == MediaKind.anime) {
       if (query.isNotEmpty) return search(kind, query, page: page);
+      try {
       final data =
           await get(
                 Uri.https(
@@ -98,7 +99,7 @@ class Catalog {
                 ),
               )
               as JsonMap;
-      return (data['data'] as List)
+      final entries = (data['data'] as List)
           .cast<JsonMap>()
           .map(
             (row) => MediaEntry(
@@ -116,6 +117,11 @@ class Catalog {
             ),
           )
           .toList();
+        if (entries.isNotEmpty) return entries;
+      } catch (_) {
+        // Use the independent AniList provider if Jikan is unavailable.
+      }
+      return animeFallback('', page, recent: recent);
     }
     if (rawg.isEmpty) {
       throw const CatalogException('Configure a chave RAWG nos Ajustes.');
@@ -228,7 +234,7 @@ class Catalog {
                     }),
                   )
                   as JsonMap;
-          return (data['data'] as List).cast<JsonMap>().map((row) {
+          final entries = (data['data'] as List).cast<JsonMap>().map((row) {
             final id = row['mal_id'];
             return MediaEntry(
               id: 'mal:$id',
@@ -244,12 +250,11 @@ class Catalog {
               externalRating: score(row['score'], 'MAL', 10),
             );
           }).toList();
-        } on CatalogException catch (error) {
-          if (error.message.startsWith('Limite')) rethrow;
-          return animeFallback(q, page);
+          if (entries.isNotEmpty) return entries;
         } catch (_) {
-          return animeFallback(q, page);
+          // The alternative provider has its own rate limits.
         }
+        return animeFallback(q, page);
       case MediaKind.game:
         if (rawg.isEmpty) {
           throw const CatalogException('Configure a chave RAWG nos Ajustes.');
@@ -279,15 +284,20 @@ class Catalog {
     }
   }
 
-  Future<List<MediaEntry>> animeFallback(String q, int page) async {
+  Future<List<MediaEntry>> animeFallback(String q, int page, {bool recent = false}) async {
+    final now = DateTime.now();
+    final season = ['WINTER', 'SPRING', 'SUMMER', 'FALL'][(now.month - 1) ~/ 3];
+    final variables = <String, dynamic>{'page': page, if (q.isNotEmpty) 'search': q, if (recent) 'season': season, if (recent) 'year': now.year};
+    final arguments = q.isNotEmpty ? r'search:$search,' : recent ? r'season:$season,seasonYear:$year,sort:POPULARITY_DESC,' : 'sort:POPULARITY_DESC,';
+    final declarations = q.isNotEmpty ? r',$search:String' : recent ? r',$season:MediaSeason,$year:Int' : '';
     final response = await client
         .post(
           Uri.https('graphql.anilist.co', '/'),
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode({
             'query':
-                r'query($search:String,$page:Int){Page(page:$page,perPage:15){media(search:$search,type:ANIME,isAdult:false){id idMal title{romaji english} description episodes averageScore siteUrl coverImage{large}}}}',
-            'variables': {'search': q, 'page': page},
+                'query(\$page:Int$declarations){Page(page:\$page,perPage:15){media(${arguments}type:ANIME,isAdult:false){id idMal title{romaji english} description episodes averageScore siteUrl coverImage{large}}}}',
+            'variables': variables,
           }),
         )
         .timeout(const Duration(seconds: 15));
@@ -295,6 +305,9 @@ class Catalog {
       throw const CatalogException('Catálogo de animes indisponível.');
     }
     final data = jsonDecode(response.body) as JsonMap;
+    if (data['data'] == null) {
+      throw const CatalogException('Catálogo de animes indisponível.');
+    }
     final rows = data['data']['Page']['media'] as List;
     return rows.cast<JsonMap>().map((row) {
       final title = row['title'] as JsonMap;
