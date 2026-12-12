@@ -27,6 +27,58 @@ class ActivityRecord {
   );
 }
 
+class PlayStationGame {
+  const PlayStationGame({
+    required this.id,
+    required this.platform,
+    this.minutes,
+    this.lastPlayed,
+    this.progress,
+    this.bronze,
+    this.silver,
+    this.gold,
+    this.platinum,
+  });
+
+  final String id;
+  final String platform;
+  final int? minutes;
+  final DateTime? lastPlayed;
+  final int? progress;
+  final int? bronze;
+  final int? silver;
+  final int? gold;
+  final int? platinum;
+
+  Map<String, Object?> toJson() => {
+    'id': id, 'platform': platform, 'minutes': minutes,
+    'lastPlayed': lastPlayed?.toUtc().toIso8601String(),
+    'progress': progress, 'bronze': bronze, 'silver': silver,
+    'gold': gold, 'platinum': platinum,
+  };
+
+  factory PlayStationGame.fromJson(Map<String, dynamic> json) => PlayStationGame(
+    id: json['id'] as String,
+    platform: json['platform'] as String,
+    minutes: json['minutes'] as int?,
+    lastPlayed: DateTime.tryParse(json['lastPlayed'] as String? ?? ''),
+    progress: json['progress'] as int?,
+    bronze: json['bronze'] as int?,
+    silver: json['silver'] as int?,
+    gold: json['gold'] as int?,
+    platinum: json['platinum'] as int?,
+  );
+
+  PlayStationGame merge(PlayStationGame next) => PlayStationGame(
+    id: id, platform: next.platform,
+    minutes: next.minutes ?? minutes,
+    lastPlayed: next.lastPlayed ?? lastPlayed,
+    progress: next.progress ?? progress,
+    bronze: next.bronze ?? bronze, silver: next.silver ?? silver,
+    gold: next.gold ?? gold, platinum: next.platinum ?? platinum,
+  );
+}
+
 class MediaEntry {
   MediaEntry({
     required this.id,
@@ -50,9 +102,11 @@ class MediaEntry {
     this.steamUnlocked,
     this.steamAchievements,
     this.steamLastPlayed,
+    Map<String, PlayStationGame>? playStation,
     Map<String, double>? subRatings,
     Map<String, String>? subReviews,
-  }) : history = [...?history],
+  }) : playStation = {...?playStation},
+       history = [...?history],
        subRatings = {...?subRatings},
        subReviews = {...?subReviews},
        watchedEpisodes = Set<int>.of(
@@ -70,6 +124,7 @@ class MediaEntry {
   final List<ActivityRecord> history;
   final Set<int> watchedEpisodes;
   bool favorite;
+  final Map<String, PlayStationGame> playStation;
   int? steamAppId;
   int? steamMinutes;
   int? steamUnlocked;
@@ -182,6 +237,7 @@ class MediaEntry {
     'history': history.map((record) => record.toJson()).toList(),
     'watchedEpisodes': watchedEpisodes.toList()..sort(),
     'favorite': favorite,
+    'playStation': playStation.map((id, game) => MapEntry(id, game.toJson())),
     'steamAppId': steamAppId,
     'steamMinutes': steamMinutes,
     'steamUnlocked': steamUnlocked,
@@ -207,6 +263,7 @@ class MediaEntry {
     sourceUrl: json['sourceUrl'] as String? ?? '',
     watchedEpisodes: (json['watchedEpisodes'] as List?)?.cast<int>().toSet(),
     favorite: json['favorite'] as bool? ?? false,
+    playStation: (json['playStation'] as Map<String, dynamic>?)?.map((id, value) => MapEntry(id, PlayStationGame.fromJson(value as Map<String, dynamic>))),
     steamAppId: json['steamAppId'] as int?,
     steamMinutes: json['steamMinutes'] as int?,
     steamUnlocked: json['steamUnlocked'] as int?,
