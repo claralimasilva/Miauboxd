@@ -316,7 +316,7 @@ class _EpisodePreviewState extends State<EpisodePreview> {
           ),
           layoutBuilder: (current, previous) => Stack(
             alignment: Alignment.centerLeft,
-            children: [...previous, if (current != null) current],
+            children: [...previous, ?current],
           ),
           child: Column(
             key: ValueKey(
