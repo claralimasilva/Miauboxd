@@ -255,6 +255,7 @@ class _EpisodePreviewState extends State<EpisodePreview> {
 
   void showEpisode() {
     final entry = widget.entry;
+    final episodeFuture = pending;
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -262,7 +263,7 @@ class _EpisodePreviewState extends State<EpisodePreview> {
         content: SizedBox(
           width: 420,
           child: FutureBuilder<EpisodeInfo?>(
-            future: pending,
+            future: episodeFuture,
             builder: (context, snapshot) {
               final episode = snapshot.connectionState == ConnectionState.done
                   ? snapshot.data
