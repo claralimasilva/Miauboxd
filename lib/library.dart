@@ -40,7 +40,9 @@ class MediaEntry {
     this.source = '',
     this.sourceUrl = '',
     List<ActivityRecord>? history,
-  }) : history = [...?history];
+    Set<int>? watchedEpisodes,
+  }) : history = [...?history],
+       watchedEpisodes = watchedEpisodes ?? {for (var i = 1; i <= progress; i++) i};
 
   final String id;
   final String title;
@@ -51,6 +53,7 @@ class MediaEntry {
   final String source;
   final String sourceUrl;
   final List<ActivityRecord> history;
+  final Set<int> watchedEpisodes;
   MediaStatus status;
   int total;
   int progress;
@@ -59,13 +62,49 @@ class MediaEntry {
 
   bool get episodic => kind == MediaKind.series || kind == MediaKind.anime;
 
+  int get nextUnwatched {
+    var number = 1;
+    while (watchedEpisodes.contains(number)) {
+      number++;
+    }
+    return number;
+  }
+
+  void syncEpisodeProgress() {
+    progress = watchedEpisodes.length;
+    status = total > 0 && progress >= total
+        ? MediaStatus.completed
+        : MediaStatus.active;
+  }
+
+  void setEpisodeWatched(int number, bool watched, {DateTime? at}) {
+    if (!episodic || number < 1 || (total > 0 && number > total)) return;
+    if (watched) {
+      if (watchedEpisodes.add(number) && at != null) {
+        history.add(ActivityRecord(at, number, 'Episódio $number assistido'));
+      }
+    } else {
+      watchedEpisodes.remove(number);
+    }
+    syncEpisodeProgress();
+  }
+
+  void markEpisodes(Iterable<int> numbers) {
+    for (final number in numbers) {
+      setEpisodeWatched(number, true);
+    }
+  }
+
+  void startRewatch() {
+    if (!episodic) return;
+    watchedEpisodes.clear();
+    syncEpisodeProgress();
+  }
+
   void advance() {
     if (status == MediaStatus.completed) return;
     if (episodic) {
-      if (total == 0 || progress < total) progress++;
-      status = total > 0 && progress == total
-          ? MediaStatus.completed
-          : MediaStatus.active;
+      setEpisodeWatched(nextUnwatched, true);
     } else {
       status = MediaStatus.completed;
     }
@@ -77,15 +116,10 @@ class MediaEntry {
       return;
     }
     if (status == MediaStatus.completed) return;
-    final before = progress;
-    advance();
     if (episodic) {
-      if (progress > before) {
-        history.add(
-          ActivityRecord(at, progress, 'Episódio $progress assistido'),
-        );
-      }
+      setEpisodeWatched(nextUnwatched, true, at: at);
     } else {
+      advance();
       history.add(
         ActivityRecord(
           at,
@@ -111,6 +145,7 @@ class MediaEntry {
     'source': source,
     'sourceUrl': sourceUrl,
     'history': history.map((record) => record.toJson()).toList(),
+    'watchedEpisodes': watchedEpisodes.toList()..sort(),
   };
 
   factory MediaEntry.fromJson(Map<String, dynamic> json) => MediaEntry(
@@ -127,6 +162,7 @@ class MediaEntry {
     externalRating: json['externalRating'] as String? ?? '',
     source: json['source'] as String? ?? '',
     sourceUrl: json['sourceUrl'] as String? ?? '',
+    watchedEpisodes: (json['watchedEpisodes'] as List?)?.cast<int>().toSet(),
     history: (json['history'] as List? ?? [])
         .map(
           (record) => ActivityRecord.fromJson(record as Map<String, dynamic>),
