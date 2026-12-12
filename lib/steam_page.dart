@@ -243,6 +243,13 @@ class _SteamPageState extends State<SteamPage> {
               labelText: 'SteamID64 (17 dígitos)',
             ),
           ),
+          const SizedBox(height: 4),
+          const Text('O SteamID64 é diferente da chave API. Abra os detalhes da sua conta Steam e copie o número de 17 dígitos exibido abaixo do nome da conta.'),
+          TextButton.icon(
+            onPressed: () => launchUrl(Uri.https('store.steampowered.com', '/account/'), mode: LaunchMode.externalApplication),
+            icon: const Icon(Icons.open_in_new_rounded, size: 18),
+            label: const Text('Encontrar meu SteamID64'),
+          ),
           const SizedBox(height: 12),
           FilledButton.icon(
             onPressed: ready && !busy ? sync : null,
