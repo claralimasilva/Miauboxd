@@ -151,7 +151,10 @@ class _ShareCardPageState extends State<ShareCardPage> {
         Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 360),
-            child: RepaintBoundary(
+            child: AnimatedSize(
+              duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 230),
+              curve: Curves.easeOutCubic,
+              child: RepaintBoundary(
               key: boundary,
               child: AspectRatio(
                 aspectRatio: story ? 9 / 16 : 1,
@@ -170,6 +173,7 @@ class _ShareCardPageState extends State<ShareCardPage> {
                 ),
               ),
             ),
+          ),
           ),
         ),
         if (widget.entry.rating > 0)
@@ -246,7 +250,7 @@ class ShareCardArtwork extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFFFFE4EF), Color(0xFFFFF5F9)],
+          colors: [Color(0xFFFFC9E0), Color(0xFFFFE5F0)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
