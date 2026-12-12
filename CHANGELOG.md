@@ -5,3 +5,4 @@
 - Compartilhe diretamente após registrar uma atividade, nos detalhes da obra ou no Meu diário.
 - Os cards incluem o logo oficial do Miauboxd e a capa quando disponível.
 - O compartilhamento utiliza o menu nativo do Android.
+- A busca de filmes e séries prioriza títulos em português do Brasil quando a chave TMDB está configurada, mantendo o título original quando necessário.
