@@ -7,9 +7,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
 import 'statistics_page.dart';
-import 'package:http/http.dart' as http;
-import 'api_cache.dart';
-import 'catalog.dart';
 import 'share_card.dart';
 import 'episode_preview.dart';
 import 'episode_list.dart';
@@ -178,6 +175,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   MediaKind? plannedKind;
   MediaKind? diaryKind;
   final favoriteTabs = <int>{};
+  final episodeRuntimes = <String, int>{};
   String? revealedId;
   double cardDrag = 0;
   bool savingProgress = false;
@@ -714,7 +712,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Future<void> advanceEntry(MediaEntry item, {bool gameSession = false}) async {
     if (savingProgress) return;
     final animate = item.episodic && !MediaQuery.disableAnimationsOf(context);
-    int? minutes;
+    int? minutes = item.episodic
+        ? episodeRuntimes['${item.id}:${item.nextUnwatched}']
+        : null;
     if (gameSession || item.kind == MediaKind.film) {
       final result = await showDurationDialog(context, null);
       if (!mounted || result == null) return;
@@ -726,18 +726,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (index < 0) return;
     final next = MediaEntry.fromJson(item.toJson())
       ..recordActivity(DateTime.now(), gameSession: gameSession);
-    if (minutes == null && item.episodic) {
-      final client = ApiCacheClient(http.Client(), widget.prefs);
-      try {
-        final key = item.kind == MediaKind.series ? await storage.read(key: 'tmdb') ?? '' : '';
-        final episode = await nextEpisode(Catalog(client), item, tmdb: key).timeout(const Duration(seconds: 2));
-        minutes = episode?.minutes;
-      } catch (_) {
-        // Metadata is optional; saving progress must not depend on it.
-      } finally {
-        client.close();
-      }
-    }
     if (!mounted || savingProgress || !items.contains(item)) return;
     if (minutes != null && minutes > 0 && next.history.length > previous.history.length) {
       final record = next.history.last;
@@ -897,6 +885,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       key: ValueKey(item.id),
                       entry: item,
                       prefs: widget.prefs,
+                      onRuntime: (number, minutes) {
+                        if (minutes > 0) episodeRuntimes['${item.id}:$number'] = minutes;
+                      },
                     ),
                   if (item.episodic && item.total > 0)
                     LinearProgressIndicator(value: item.progress / item.total),
