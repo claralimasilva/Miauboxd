@@ -30,28 +30,35 @@ PY
 python3 -c 'import PIL' || python3 -m pip install --user Pillow
 python3 - <<'ASSETS'
 from pathlib import Path
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageDraw
 
 res = Path("android/app/src/main/res")
 icon = Image.open("assets/icon.png").convert("RGBA")
-notification = Image.open("assets/notification.png").convert("RGBA")
+icon = icon.crop(icon.getbbox())
 for density, size in {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}.items():
     folder = res / ("mipmap-" + density)
     folder.mkdir(parents=True, exist_ok=True)
     canvas = Image.new("RGBA", (size, size), (255, 220, 234, 255))
-    art = ImageOps.contain(icon, (round(size * .88), round(size * .88)), Image.Resampling.LANCZOS)
+    art = ImageOps.contain(icon, (size, size), Image.Resampling.LANCZOS)
     canvas.alpha_composite(art, ((size-art.width)//2,(size-art.height)//2))
     canvas.save(folder / "ic_launcher.png")
     folder = res / ("drawable-" + density)
     folder.mkdir(parents=True, exist_ok=True)
     n = size // 2
-    alpha = notification.getchannel("A")
-    mask = Image.new("RGBA", notification.size, "white")
-    mask.putalpha(alpha)
-    art = ImageOps.contain(mask, (n, n), Image.Resampling.LANCZOS)
-    canvas = Image.new("RGBA", (n,n))
-    canvas.alpha_composite(art, ((n-art.width)//2,(n-art.height)//2))
-    canvas.save(folder / "ic_notification.png")
+    # Render a simple cat face at high resolution, then antialias to 24dp.
+    mask = Image.new("RGBA", (96, 96))
+    draw = ImageDraw.Draw(mask)
+    white = (255, 255, 255, 255)
+    draw.line([(17, 54), (17, 15), (36, 32), (60, 32), (79, 15), (79, 54)], fill=white, width=7, joint="curve")
+    draw.arc((17, 27, 79, 80), 0, 180, fill=white, width=7)
+    draw.ellipse((31, 46, 39, 54), fill=white)
+    draw.ellipse((57, 46, 65, 54), fill=white)
+    draw.line([(44, 59), (48, 63), (52, 59)], fill=white, width=5, joint="curve")
+    mask.resize((n, n), Image.Resampling.LANCZOS).save(folder / "ic_notification.png")
+    large = Image.new("RGBA", (size, size))
+    art = ImageOps.contain(icon, (size, size), Image.Resampling.LANCZOS)
+    large.alpha_composite(art, ((size-art.width)//2, (size-art.height)//2))
+    large.save(folder / "ic_notification_large.png")
 ASSETS
 sed -i 's/android:label="miauboxd"/android:label="Miauboxd"/' android/app/src/main/AndroidManifest.xml
 python3 - <<'PY'

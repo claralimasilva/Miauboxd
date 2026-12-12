@@ -6,6 +6,7 @@ import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'episode_preview.dart';
 import 'catalog_screen.dart';
 import 'rating_stars.dart';
 import 'android_services_panel.dart';
@@ -153,6 +154,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
   MediaKind kind = MediaKind.series;
   bool allActive = true;
   MediaKind? plannedKind;
+  MediaKind? diaryKind;
+  String? revealedId;
+  double cardDrag = 0;
+  bool savingProgress = false;
   String query = '';
 
   @override
@@ -171,11 +176,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
-  Future<void> edit([MediaEntry? entry]) async {
+  Future<void> edit([MediaEntry? entry, MediaKind? customKind]) async {
     final result = await showDialog<MediaEntry>(
       context: context,
       builder: (context) => EntryDialog(
-        kind: entry?.kind ?? (tab == 2 ? plannedKind ?? kind : kind),
+        kind:
+            entry?.kind ??
+            customKind ??
+            (tab == 2 ? plannedKind ?? kind : kind),
         entry: entry,
       ),
     );
@@ -187,6 +195,51 @@ class _LibraryScreenState extends State<LibraryScreen> {
       items[index] = result;
     }
     await save();
+  }
+
+  Future<void> addOnline() async {
+    final selected = switch (tab) {
+      0 => allActive ? null : kind,
+      2 => plannedKind,
+      3 => diaryKind,
+      _ => null,
+    };
+    final category =
+        selected ??
+        await showDialog<MediaKind>(
+          context: context,
+          builder: (context) => SimpleDialog(
+            title: const Text('Categoria da obra'),
+            children: [
+              for (final value in MediaKind.values)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(context, value),
+                  child: Text(kinds[value.index]),
+                ),
+            ],
+          ),
+        );
+    if (category == null || !mounted) return;
+    var custom = false;
+    final result = await Navigator.of(context).push<MediaEntry>(
+      MaterialPageRoute(
+        builder: (context) => CatalogScreen(
+          kind: category,
+          query: '',
+          onCustom: () {
+            custom = true;
+            Navigator.pop(context);
+          },
+        ),
+      ),
+    );
+    if (custom && mounted) {
+      await edit(null, category);
+      return;
+    }
+    if (result == null || !mounted) return;
+    final existing = items.where((item) => item.id == result.id);
+    await edit(existing.isEmpty ? result : existing.first);
   }
 
   Future<void> remove(MediaEntry item) async {
@@ -222,7 +275,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
         },
       );
     }
-    final selectedKind = tab == 2 ? plannedKind : kind;
+    final selectedKind = switch (tab) {
+      2 => plannedKind,
+      3 => diaryKind,
+      _ => allActive ? null : kind,
+    };
     final game = selectedKind == MediaKind.game;
     final heading = [
       'Início',
@@ -236,11 +293,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       'Ajustes',
     ][tab];
     final visible = items.where((item) {
-      if (tab == 2) {
-        if (plannedKind != null && item.kind != plannedKind) return false;
-      } else if (!(tab == 0 && allActive) && item.kind != kind) {
-        return false;
-      }
+      if (selectedKind != null && item.kind != selectedKind) return false;
       return switch (tab) {
         0 => item.status == MediaStatus.active,
         1 => item.title.toLowerCase().contains(query.toLowerCase()),
@@ -256,7 +309,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
       key: PageStorageKey<int>(tab),
       padding: const EdgeInsets.all(16),
       children: [
-        Text(heading, style: Theme.of(context).textTheme.headlineSmall),
+        Text(
+          tab == 4 ? heading : '$heading (${visible.length})',
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
         const SizedBox(height: 12),
         if (tab == 4) ...[
           AndroidServicesPanel(prefs: widget.prefs, active: false),
@@ -336,13 +392,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
           Wrap(
             spacing: 6,
             children: [
-              if (tab == 0 || tab == 2)
+              if (tab == 0 || tab == 2 || tab == 3)
                 ChoiceChip(
                   label: const Text('Todos'),
-                  selected: tab == 2 ? plannedKind == null : allActive,
+                  selected: selectedKind == null,
                   onSelected: (_) => setState(() {
                     if (tab == 2) {
                       plannedKind = null;
+                    } else if (tab == 3) {
+                      diaryKind = null;
                     } else {
                       allActive = true;
                     }
@@ -351,12 +409,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
               for (final value in MediaKind.values)
                 ChoiceChip(
                   label: Text(kinds[value.index]),
-                  selected: tab == 2
-                      ? plannedKind == value
-                      : kind == value && (tab != 0 || !allActive),
+                  selected: selectedKind == value,
                   onSelected: (_) => setState(() {
                     if (tab == 2) {
                       plannedKind = value;
+                    } else if (tab == 3) {
+                      diaryKind = value;
                     } else {
                       kind = value;
                       if (tab == 0) allActive = false;
@@ -392,23 +450,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
               },
             ),
           ],
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Image.asset('assets/icon.png', width: 52),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text('${visible.length} obras nesta lista')),
-                  IconButton(
-                    tooltip: 'Adicionar obra',
-                    onPressed: () => edit(),
-                    icon: const Icon(Icons.add_circle_outline),
-                  ),
-                ],
-              ),
-            ),
-          ),
           if (visible.isEmpty)
             const Padding(
               padding: EdgeInsets.all(24),
@@ -420,7 +461,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 Padding(
                   padding: const EdgeInsets.only(top: 18, bottom: 4),
                   child: Text(
-                    kinds[category.index],
+                    '${kinds[category.index]} (${visible.where((item) => item.kind == category).length})',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
@@ -437,44 +478,150 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  Widget entryCard(MediaEntry item) => Card(
-    margin: const EdgeInsets.only(top: 10),
-    child: ListTile(
-      contentPadding: const EdgeInsets.all(12),
-      leading: MediaPoster(url: item.poster),
-      title: Text(item.title),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(statusLabel(item.kind, item.status)),
-          if (item.episodic)
-            Text(
-              'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
-            ),
-          if (item.episodic && item.total > 0)
-            LinearProgressIndicator(value: item.progress / item.total),
-          if (item.rating > 0) RatingStars(rating: item.rating, size: 18),
-        ],
-      ),
-      onTap: () => edit(item),
-      trailing: Wrap(
-        children: [
-          if (item.status != MediaStatus.completed)
-            IconButton(
-              tooltip: 'Marcar progresso',
-              onPressed: () {
-                item.advance();
-                save();
-              },
-              icon: const Icon(Icons.check_circle_outline),
-            ),
+  Future<void> advanceEntry(MediaEntry item) async {
+    if (savingProgress) return;
+    final previous = MediaEntry.fromJson(item.toJson());
+    final index = items.indexOf(item);
+    if (index < 0) return;
+    final next = MediaEntry.fromJson(item.toJson())..advance();
+    setState(() => savingProgress = true);
+    try {
+      final updated = [...items]..[index] = next;
+      if (!await widget.prefs.setString('library_v1', encodeLibrary(updated))) {
+        throw StateError('Falha ao salvar');
+      }
+      if (!mounted) return;
+      setState(() => items[index] = next);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            item.episodic ? 'Episódio assistido!' : 'Progresso salvo!',
+          ),
+          action: SnackBarAction(
+            label: 'Desfazer',
+            onPressed: () async {
+              if (!mounted || savingProgress || !items.contains(next)) return;
+              final position = items.indexOf(next);
+              final restored = [...items]..[position] = previous;
+              setState(() => savingProgress = true);
+              try {
+                if (await widget.prefs.setString(
+                      'library_v1',
+                      encodeLibrary(restored),
+                    ) &&
+                    mounted) {
+                  setState(() => items[position] = previous);
+                }
+              } finally {
+                if (mounted) setState(() => savingProgress = false);
+              }
+            },
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível salvar o progresso.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => savingProgress = false);
+    }
+  }
+
+  Widget entryCard(MediaEntry item) => GestureDetector(
+    onHorizontalDragStart: (_) => cardDrag = 0,
+    onHorizontalDragUpdate: (details) => cardDrag += details.delta.dx,
+    onHorizontalDragCancel: () => cardDrag = 0,
+    onHorizontalDragEnd: (details) {
+      final velocity = details.primaryVelocity ?? 0;
+      if (cardDrag < -32 || velocity < -300) {
+        setState(() => revealedId = item.id);
+      } else if (cardDrag > 32 || velocity > 300) {
+        setState(() => revealedId = null);
+      }
+      cardDrag = 0;
+    },
+    child: Stack(
+      alignment: Alignment.centerRight,
+      children: [
+        if (revealedId == item.id)
           IconButton(
             tooltip: 'Excluir obra',
             onPressed: () => remove(item),
             icon: const Icon(Icons.delete_outline),
           ),
-        ],
-      ),
+        AnimatedSlide(
+          offset: revealedId == item.id ? const Offset(-.16, 0) : Offset.zero,
+          duration: Duration(
+            milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220,
+          ),
+          child: Card(
+            margin: const EdgeInsets.only(top: 10),
+            child: ListTile(
+              contentPadding: const EdgeInsets.all(12),
+              leading: MediaPoster(url: item.poster),
+              title: Text(item.title),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(statusLabel(item.kind, item.status)),
+                  if (item.episodic)
+                    AnimatedSwitcher(
+                      duration: Duration(
+                        milliseconds: MediaQuery.disableAnimationsOf(context)
+                            ? 0
+                            : 220,
+                      ),
+                      transitionBuilder: (child, animation) => SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(.25, 0),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                      child: Text(
+                        'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
+                        key: ValueKey(item.progress),
+                      ),
+                    ),
+                  if (item.episodic && item.status == MediaStatus.active)
+                    EpisodePreview(
+                      key: ValueKey(item.id),
+                      entry: item,
+                      prefs: widget.prefs,
+                    ),
+                  if (item.episodic && item.total > 0)
+                    LinearProgressIndicator(value: item.progress / item.total),
+                  if (item.rating > 0)
+                    RatingStars(rating: item.rating, size: 18),
+                ],
+              ),
+              onTap: () {
+                if (revealedId == item.id) {
+                  setState(() => revealedId = null);
+                } else {
+                  edit(item);
+                }
+              },
+              onLongPress: () => remove(item),
+              trailing: Wrap(
+                children: [
+                  if (item.status != MediaStatus.completed)
+                    IconButton(
+                      tooltip: 'Marcar progresso',
+                      onPressed: savingProgress
+                          ? null
+                          : () => advanceEntry(item),
+                      icon: const Icon(Icons.check_circle_outline),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     ),
   );
 
@@ -495,7 +642,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
         children: [
           PageView(
             controller: pages,
-            onPageChanged: (value) => setState(() => tab = value),
+            onPageChanged: (value) => setState(() {
+              tab = value;
+              revealedId = null;
+            }),
             children: List.generate(5, (index) => buildPage(context, index)),
           ),
           Offstage(
@@ -506,7 +656,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       floatingActionButton: tab == 4
           ? null
           : FloatingActionButton(
-              onPressed: () => edit(),
+              onPressed: addOnline,
               tooltip: 'Nova obra',
               child: const Icon(Icons.add),
             ),

@@ -80,6 +80,11 @@ void main() {
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
     await tester.tap(find.byTooltip('Nova obra'));
     await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(SimpleDialogOption, 'Séries'));
+    await tester.pumpAndSettle();
+    expect(find.text('Catálogo online'), findsOneWidget);
+    await tester.tap(find.text('Adicionar personalizado'));
+    await tester.pumpAndSettle();
     final dialog = find.byType(AlertDialog);
     expect(tester.getSize(dialog).width, greaterThanOrEqualTo(320));
     final stars = find.byType(RatingStars);
