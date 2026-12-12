@@ -282,12 +282,14 @@ class _LibraryScreenState extends State<LibraryScreen>
   bool syncingSteam = false;
 
   Future<void> syncSteamOnOpen() async {
-    if (!Platform.isAndroid || syncingSteam || !mounted || savingProgress)
+    if (!Platform.isAndroid || syncingSteam || !mounted || savingProgress) {
       return;
+    }
     final last = widget.prefs.getInt('steam_last_sync') ?? 0;
     if (DateTime.now().millisecondsSinceEpoch - last <
-        const Duration(hours: 12).inMilliseconds)
+        const Duration(hours: 12).inMilliseconds) {
       return;
+    }
     if (!items.any((entry) => entry.steamAppId != null)) return;
     syncingSteam = true;
     final client = http.Client();
@@ -299,8 +301,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (!mounted || savingProgress) return;
       // Do not apply a response from an account that was disconnected or changed.
       if (await storage.read(key: 'steam_api_key') != key ||
-          await storage.read(key: 'steam_id') != id)
+          await storage.read(key: 'steam_id') != id) {
         return;
+      }
       if (!mounted || savingProgress) return;
       if (await saveSteamLibrary(mergeSteam(items, games, addNew: false))) {
         await widget.prefs.setInt(

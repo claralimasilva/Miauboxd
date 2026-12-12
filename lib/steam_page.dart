@@ -94,11 +94,12 @@ class _SteamPageState extends State<SteamPage> {
             '${loaded.length} jogos encontrados. Selecione os que deseja importar.';
       });
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => message =
               'Não foi possível sincronizar. Verifique a chave, SteamID e a privacidade dos detalhes de jogos.',
         );
+      }
     } finally {
       client.close();
       if (mounted) setState(() => busy = false);
@@ -150,18 +151,20 @@ class _SteamPageState extends State<SteamPage> {
       ),
     );
     if (!mounted || target == null) return;
-    if (widget.entries.any((entry) => entry.steamAppId == game.steamAppId))
+    if (widget.entries.any((entry) => entry.steamAppId == game.steamAppId)) {
       return;
+    }
     final copy = widget.entries
         .map((entry) => MediaEntry.fromJson(entry.toJson()))
         .toList();
     copy.firstWhere((entry) => entry.id == target.id).steamAppId =
         game.steamAppId;
     final ok = await widget.save(mergeSteam(copy, [game], addNew: false));
-    if (mounted)
+    if (mounted) {
       setState(
         () => message = ok ? 'Jogo associado.' : 'Não foi possível salvar.',
       );
+    }
   }
 
   Future<void> achievements(MediaEntry game) async {
@@ -184,18 +187,20 @@ class _SteamPageState extends State<SteamPage> {
       final ok = await widget.save(
         mergeSteam(widget.entries, [game], addNew: false),
       );
-      if (mounted)
+      if (mounted) {
         setState(
           () => message = ok
               ? 'Conquistas atualizadas.'
               : 'Não foi possível salvar.',
         );
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => message =
               'Não foi possível consultar conquistas. Confira a privacidade do perfil.',
         );
+      }
     } finally {
       client.close();
       if (mounted) setState(() => busy = false);

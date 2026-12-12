@@ -71,8 +71,9 @@ class SteamApi {
       'l': 'brazilian',
     });
     final stats = json['playerstats'] as Map<String, dynamic>?;
-    if (stats?['success'] != true || stats?['achievements'] is! List)
+    if (stats?['success'] != true || stats?['achievements'] is! List) {
       return null;
+    }
     final rows = (stats!['achievements'] as List)
         .whereType<Map<String, dynamic>>()
         .toList();
