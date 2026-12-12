@@ -188,7 +188,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
   void initState() {
     super.initState();
     items = decodeLibrary(widget.prefs.getString('library_v1') ?? '[]');
-    diaryOpen = (widget.prefs.getStringList('diary_open_sections') ?? ['history']).toSet();
+    diaryOpen =
+        (widget.prefs.getStringList('diary_open_sections') ?? ['history'])
+            .toSet();
   }
 
   Future<void> save() async {
@@ -674,19 +676,36 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 for (final category in MediaKind.values)
                   if (activity.any((event) => event.item.kind == category)) ...[
                     if (selectedKind == null)
-                      diaryCategory(kinds[category.index], activity.where((event) => event.item.kind == category).length),
-                    for (final event in activity.where((event) => event.item.kind == category).take(
-                      diaryHistoryExpanded.contains(category) ? activity.length : 5,
-                    ))
+                      diaryCategory(
+                        kinds[category.index],
+                        activity
+                            .where((event) => event.item.kind == category)
+                            .length,
+                      ),
+                    for (final event
+                        in activity
+                            .where((event) => event.item.kind == category)
+                            .take(
+                              diaryHistoryExpanded.contains(category)
+                                  ? activity.length
+                                  : 5,
+                            ))
                       activityCard(event.item, event.record),
-                    if (activity.where((event) => event.item.kind == category).length > 5)
+                    if (activity
+                            .where((event) => event.item.kind == category)
+                            .length >
+                        5)
                       TextButton(
                         onPressed: () => setState(() {
                           if (!diaryHistoryExpanded.remove(category)) {
                             diaryHistoryExpanded.add(category);
                           }
                         }),
-                        child: Text(diaryHistoryExpanded.contains(category) ? 'Ver menos' : 'Ver mais'),
+                        child: Text(
+                          diaryHistoryExpanded.contains(category)
+                              ? 'Ver menos'
+                              : 'Ver mais',
+                        ),
                       ),
                   ],
               ],
@@ -707,7 +726,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  Widget diarySection(String id, String title, IconData icon, int count, List<Widget> Function() content) {
+  Widget diarySection(
+    String id,
+    String title,
+    IconData icon,
+    int count,
+    List<Widget> Function() content,
+  ) {
     final colors = Theme.of(context).colorScheme;
     final expanded = diaryOpen.contains(id);
     return Card(
@@ -724,14 +749,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
               children: [
                 Text('$count'),
                 const SizedBox(width: 8),
-                Icon(expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded),
+                Icon(
+                  expanded
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                ),
               ],
             ),
             onTap: () {
               setState(() {
                 if (!diaryOpen.remove(id)) diaryOpen.add(id);
               });
-              widget.prefs.setStringList('diary_open_sections', diaryOpen.toList());
+              widget.prefs.setStringList(
+                'diary_open_sections',
+                diaryOpen.toList(),
+              );
             },
           ),
           if (expanded)
@@ -748,7 +780,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
     alignment: Alignment.centerLeft,
     child: Padding(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 2),
-      child: Text('$name ($count)', style: Theme.of(context).textTheme.labelMedium?.copyWith(color: Theme.of(context).colorScheme.primary)),
+      child: Text(
+        '$name ($count)',
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+          color: Theme.of(context).colorScheme.primary,
+        ),
+      ),
     ),
   );
 
@@ -765,7 +802,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
     dense: true,
     contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
     leading: smallPoster(item),
-    title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall),
+    title: Text(
+      item.title,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.titleSmall,
+    ),
     subtitle: Text(
       '${record.label} · ${MaterialLocalizations.of(context).formatShortDate(record.at.toLocal())}${record.minutes == null ? '' : ' · ${record.minutes} min'}',
       maxLines: 2,
@@ -811,25 +853,45 @@ class _LibraryScreenState extends State<LibraryScreen> {
           IconButton(
             tooltip: 'Excluir obra',
             onPressed: savingProgress ? null : () => remove(item),
-            style: IconButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error, foregroundColor: Theme.of(context).colorScheme.onError),
+            style: IconButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
             icon: const Icon(Icons.delete_outline),
           ),
         AnimatedSlide(
           offset: revealedId == item.id ? const Offset(-.16, 0) : Offset.zero,
-          duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220),
+          duration: Duration(
+            milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220,
+          ),
           child: Material(
-            color: Theme.of(context).cardTheme.color ?? Theme.of(context).colorScheme.surface,
+            color:
+                Theme.of(context).cardTheme.color ??
+                Theme.of(context).colorScheme.surface,
             child: ListTile(
               dense: true,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 8,
+                vertical: 2,
+              ),
               leading: smallPoster(item),
-              title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall),
+              title: Text(
+                item.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
               subtitle: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (item.episodic) Text('${item.progress}/${item.total == 0 ? '?' : item.total} episódios'),
-                  if (item.rating > 0) RatingStars(rating: item.rating, size: 14),
-                  if (!item.episodic && item.rating == 0) Text(statusLabel(item.kind, item.status)),
+                  if (item.episodic)
+                    Text(
+                      '${item.progress}/${item.total == 0 ? '?' : item.total} episódios',
+                    ),
+                  if (item.rating > 0)
+                    RatingStars(rating: item.rating, size: 14),
+                  if (!item.episodic && item.rating == 0)
+                    Text(statusLabel(item.kind, item.status)),
                 ],
               ),
               onTap: () {
@@ -845,17 +907,38 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 enabled: !savingProgress,
                 onSelected: (value) {
                   switch (value) {
-                    case 'edit': edit(item);
-                    case 'episodes': manageEpisodes(item);
-                    case 'favorite': toggleFavorite(item);
-                    case 'share': openShareCard(context, item);
+                    case 'edit':
+                      edit(item);
+                    case 'episodes':
+                      manageEpisodes(item);
+                    case 'favorite':
+                      toggleFavorite(item);
+                    case 'share':
+                      openShareCard(context, item);
                   }
                 },
                 itemBuilder: (_) => [
-                  const PopupMenuItem(value: 'edit', child: Text('Detalhes da obra')),
-                  if (item.episodic) const PopupMenuItem(value: 'episodes', child: Text('Temporadas e episódios')),
-                  PopupMenuItem(value: 'favorite', child: Text(item.favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos')),
-                  const PopupMenuItem(value: 'share', child: Text('Compartilhar card')),
+                  const PopupMenuItem(
+                    value: 'edit',
+                    child: Text('Detalhes da obra'),
+                  ),
+                  if (item.episodic)
+                    const PopupMenuItem(
+                      value: 'episodes',
+                      child: Text('Temporadas e episódios'),
+                    ),
+                  PopupMenuItem(
+                    value: 'favorite',
+                    child: Text(
+                      item.favorite
+                          ? 'Remover dos favoritos'
+                          : 'Adicionar aos favoritos',
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'share',
+                    child: Text('Compartilhar card'),
+                  ),
                 ],
               ),
             ),
@@ -885,12 +968,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ],
   ];
 
-  List<Widget> diarySections(List<MediaEntry> entries, MediaKind? selectedKind) => [
+  List<Widget> diarySections(
+    List<MediaEntry> entries,
+    MediaKind? selectedKind,
+  ) => [
     for (final status in [
       MediaStatus.completed,
       MediaStatus.paused,
       MediaStatus.dropped,
-      if (favoriteTabs.contains(3)) ...[MediaStatus.active, MediaStatus.planned],
+      if (favoriteTabs.contains(3)) ...[
+        MediaStatus.active,
+        MediaStatus.planned,
+      ],
     ])
       if (entries.any((item) => item.status == status))
         diarySection(
@@ -912,10 +1001,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
           entries.where((item) => item.status == status).length,
           () => [
             for (final category in MediaKind.values)
-              if (entries.any((item) => item.status == status && item.kind == category)) ...[
+              if (entries.any(
+                (item) => item.status == status && item.kind == category,
+              )) ...[
                 if (selectedKind == null)
-                  diaryCategory(kinds[category.index], entries.where((item) => item.status == status && item.kind == category).length),
-                for (final item in entries.where((item) => item.status == status && item.kind == category))
+                  diaryCategory(
+                    kinds[category.index],
+                    entries
+                        .where(
+                          (item) =>
+                              item.status == status && item.kind == category,
+                        )
+                        .length,
+                  ),
+                for (final item in entries.where(
+                  (item) => item.status == status && item.kind == category,
+                ))
                   compactDiaryEntry(item),
               ],
           ],
