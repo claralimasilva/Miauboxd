@@ -126,31 +126,39 @@ Future<List<EpisodeRow>> loadEpisodes(
       }
     }
   } else if (entry.id.startsWith('mal:')) {
-    var page = 1;
-    while (page <= 20) {
-      final data =
-          await catalog.get(
-                Uri.https('api.jikan.moe', '/v4/anime/$id/episodes', {
-                  'page': '$page',
-                }),
-              )
-              as JsonMap;
-      for (final row in (data['data'] as List).cast<JsonMap>()) {
-        final number = row['mal_id'] as int?;
-        if (number == null || number < 1) continue;
-        rows.add(
-          EpisodeRow(
-            number,
-            1,
-            number,
-            title: cleanText(row['title']),
-            date: cleanText(row['aired']).split('T').first,
-          ),
-        );
+    // Keep any successful pages if Jikan rate limits or fails later.
+    for (var page = 1; page <= 20; page++) {
+      try {
+        final data = await catalog.get(
+          Uri.https('api.jikan.moe', '/v4/anime/$id/episodes', {'page': '$page'}),
+        ).timeout(const Duration(seconds: 5)) as JsonMap;
+        final items = data['data'];
+        if (items is! List) break;
+        for (final value in items) {
+          if (value is! Map<String, dynamic>) continue;
+          final number = int.tryParse('${value['mal_id']}');
+          if (number == null || number < 1) continue;
+          rows.add(EpisodeRow(
+            number, 1, number,
+            title: cleanText(value['title']),
+            date: cleanText(value['aired']).split('T').first,
+          ));
+        }
+        if ((data['pagination'] as JsonMap?)?['has_next_page'] != true || items.isEmpty) break;
+      } catch (_) {
+        break;
       }
-      if ((data['pagination'] as JsonMap?)?['has_next_page'] != true) break;
-      page++;
     }
+  }
+  if (entry.kind == MediaKind.anime) {
+    // AniList-only and unavailable Jikan metadata still allow local tracking.
+    final indexed = {for (final row in rows) row.absolute: row};
+    final known = [entry.total, entry.progress, ...entry.watchedEpisodes, ...indexed.keys]
+        .fold(0, (a, b) => a > b ? a : b);
+    return [
+      for (var number = 1; number <= known; number++)
+        indexed[number] ?? EpisodeRow(number, 1, number),
+    ];
   }
   if (rows.isEmpty && entry.total > 0) {
     return [for (var i = 1; i <= entry.total; i++) EpisodeRow(i, 1, i)];
@@ -177,7 +185,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
     final key = entry.id.startsWith('tmdb:')
         ? await storage.read(key: 'tmdb') ?? ''
         : '';
-    return loadEpisodes(Catalog(client), entry, tmdb: key);
+    return loadEpisodes(Catalog(client), entry, tmdb: key).timeout(const Duration(seconds: 25));
   }
 
   @override
@@ -308,9 +316,11 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       future: pending,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
+          if (entry.kind != MediaKind.anime || entry.total <= 0) {
+            return const Center(child: CircularProgressIndicator());
+          }
         }
-        if (snapshot.hasError) {
+        if (snapshot.hasError && (entry.kind != MediaKind.anime || entry.total <= 0)) {
           return Center(
             child: FilledButton(
               onPressed: () => setState(() => pending = load()),
@@ -318,7 +328,10 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
             ),
           );
         }
-        final rows = snapshot.data ?? [];
+        final rows = snapshot.data ?? [
+          if (entry.kind == MediaKind.anime)
+            for (var n = 1; n <= entry.total; n++) EpisodeRow(n, 1, n),
+        ];
         final seasons = rows.map((row) => row.season).toSet().toList()..sort();
         return ListView(
           padding: const EdgeInsets.all(16),
@@ -330,13 +343,20 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
               icon: const Icon(Icons.replay),
               label: const Text('Reassistir'),
             ),
-            if (rows.isEmpty)
+            if (snapshot.connectionState != ConnectionState.done)
+              const LinearProgressIndicator(),
+            if (entry.kind == MediaKind.anime && rows.isNotEmpty && rows.every((row) => row.title.isEmpty))
+              const Text('Detalhes online indisponíveis por enquanto. Você pode marcar os episódios normalmente.'),
+            if (rows.isEmpty) ...[
               const Text('Não há episódios disponíveis no catálogo.'),
+              if (entry.kind == MediaKind.anime)
+                OutlinedButton(onPressed: () => setState(() => pending = load()), child: const Text('Tentar novamente')),
+            ],
             for (final season in seasons)
               Card(
                 child: ExpansionTile(
                   key: PageStorageKey('season-$season'),
-                  title: Text('Temporada $season'),
+                  title: Text(entry.kind == MediaKind.anime ? 'Episódios' : 'Temporada $season'),
                   subtitle: Text(
                     '${rows.where((row) => row.season == season && entry.watchedEpisodes.contains(row.absolute)).length}/${rows.where((row) => row.season == season).length} assistidos',
                   ),
