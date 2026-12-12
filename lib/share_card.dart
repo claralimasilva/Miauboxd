@@ -11,7 +11,13 @@ import 'library.dart';
 import 'rating_stars.dart';
 
 String shareActivityLabel(MediaEntry entry, ActivityRecord? record) {
-  if (record != null) return record.label;
+  if (record != null) {
+    if (entry.kind != MediaKind.game) {
+      if (record.episode != null) return 'Assisti';
+      if (entry.kind == MediaKind.film) return 'Assisti';
+    }
+    return record.label;
+  }
   if (entry.status == MediaStatus.paused) return 'Pausado';
   if (entry.status == MediaStatus.dropped) return 'Abandonado';
   if (entry.status == MediaStatus.planned) {
@@ -20,7 +26,7 @@ String shareActivityLabel(MediaEntry entry, ActivityRecord? record) {
   if (entry.kind == MediaKind.game) {
     return entry.status == MediaStatus.completed ? 'Jogo concluído' : 'Jogando';
   }
-  if (entry.status == MediaStatus.completed) return 'Assistido';
+  if (entry.status == MediaStatus.completed) return 'Assisti';
   if (entry.episodic) return '${entry.progress} episódios assistidos';
   return 'Assistindo';
 }
@@ -371,6 +377,8 @@ class ShareCardArtwork extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
+                        if (entry.episodic && record?.episode != null)
+                          Text('Episódio ${record!.episode}', maxLines: 1, overflow: TextOverflow.ellipsis),
                         if (showSessionDuration && session != null)
                           Text(
                             'Tempo jogado: $session',
