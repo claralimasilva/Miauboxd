@@ -274,7 +274,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
           Card(
             child: ListTile(
               leading: MediaPoster(url: entry.poster),
-              title: Text(entry.title),
+              title: Text(entry.title, style: Theme.of(context).textTheme.titleMedium),
               subtitle: Text(
                 entry.externalRating.isEmpty
                     ? entry.source
@@ -521,6 +521,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                             const SizedBox(height: 6),
                             Text(
                               entry.title,
+                              style: Theme.of(context).textTheme.titleSmall,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
