@@ -7,7 +7,9 @@ import 'package:miauboxd/rating_stars.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('entry dialog uses available width and centers stars', (tester) async {
+  testWidgets('entry dialog uses available width and centers stars', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
