@@ -25,9 +25,7 @@ Future<EpisodeInfo?> nextEpisode(
   final number = entry.progress + 1;
   if (entry.id.startsWith('tvmaze:')) {
     final rows =
-        await catalog.get(
-              Uri.https('api.tvmaze.com', '/shows/$id/episodes'),
-            )
+        await catalog.get(Uri.https('api.tvmaze.com', '/shows/$id/episodes'))
             as List;
     if (number > rows.length) return null;
     final row = rows[number - 1] as JsonMap;
@@ -88,11 +86,7 @@ Future<EpisodeInfo?> nextEpisode(
 }
 
 class EpisodePreview extends StatefulWidget {
-  const EpisodePreview({
-    super.key,
-    required this.entry,
-    required this.prefs,
-  });
+  const EpisodePreview({super.key, required this.entry, required this.prefs});
 
   final MediaEntry entry;
   final SharedPreferences prefs;
@@ -154,7 +148,11 @@ class _EpisodePreviewState extends State<EpisodePreview> {
             if (episode != null && episode.title.isNotEmpty)
               Text(episode.title),
             if (episode != null && episode.synopsis.isNotEmpty)
-              Text(episode.synopsis, maxLines: 4, overflow: TextOverflow.ellipsis)
+              Text(
+                episode.synopsis,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+              )
             else if (snapshot.connectionState == ConnectionState.done)
               const Text('Sinopse do episódio indisponível.'),
           ],

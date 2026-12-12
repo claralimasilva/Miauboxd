@@ -8,38 +8,41 @@ import 'package:miauboxd/episode_preview.dart';
 import 'package:miauboxd/library.dart';
 
 void main() {
-  test('next episode crosses season boundary without exposing later plots', () async {
-    final catalog = Catalog(
-      MockClient((request) async {
-        expect(request.url.path, '/shows/42/episodes');
-        return http.Response(
-          jsonEncode([
-            {'season': 1, 'number': 1, 'name': 'First'},
-            {
-              'season': 2,
-              'number': 1,
-              'name': 'Next',
-              'summary': '<p>Next plot</p>',
-            },
-            {'season': 2, 'number': 2, 'summary': 'Spoiler'},
-          ]),
-          200,
-        );
-      }),
-    );
-    final entry = MediaEntry(
-      id: 'tvmaze:42',
-      title: 'Series',
-      kind: MediaKind.series,
-      status: MediaStatus.active,
-      progress: 1,
-      total: 3,
-    );
-    final result = await nextEpisode(catalog, entry);
-    expect(result?.label, 'T2 · E1');
-    expect(result?.title, 'Next');
-    expect(result?.synopsis, 'Next plot');
-  });
+  test(
+    'next episode crosses season boundary without exposing later plots',
+    () async {
+      final catalog = Catalog(
+        MockClient((request) async {
+          expect(request.url.path, '/shows/42/episodes');
+          return http.Response(
+            jsonEncode([
+              {'season': 1, 'number': 1, 'name': 'First'},
+              {
+                'season': 2,
+                'number': 1,
+                'name': 'Next',
+                'summary': '<p>Next plot</p>',
+              },
+              {'season': 2, 'number': 2, 'summary': 'Spoiler'},
+            ]),
+            200,
+          );
+        }),
+      );
+      final entry = MediaEntry(
+        id: 'tvmaze:42',
+        title: 'Series',
+        kind: MediaKind.series,
+        status: MediaStatus.active,
+        progress: 1,
+        total: 3,
+      );
+      final result = await nextEpisode(catalog, entry);
+      expect(result?.label, 'T2 · E1');
+      expect(result?.title, 'Next');
+      expect(result?.synopsis, 'Next plot');
+    },
+  );
 
   test('anime requests only the next numbered episode', () async {
     final catalog = Catalog(

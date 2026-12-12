@@ -494,7 +494,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
       setState(() => items[index] = next);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(item.episodic ? 'Episódio assistido!' : 'Progresso salvo!'),
+          content: Text(
+            item.episodic ? 'Episódio assistido!' : 'Progresso salvo!',
+          ),
           action: SnackBarAction(
             label: 'Desfazer',
             onPressed: () async {
@@ -503,7 +505,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
               final restored = [...items]..[position] = previous;
               setState(() => savingProgress = true);
               try {
-                if (await widget.prefs.setString('library_v1', encodeLibrary(restored)) && mounted) {
+                if (await widget.prefs.setString(
+                      'library_v1',
+                      encodeLibrary(restored),
+                    ) &&
+                    mounted) {
                   setState(() => items[position] = previous);
                 }
               } finally {
@@ -605,7 +611,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   if (item.status != MediaStatus.completed)
                     IconButton(
                       tooltip: 'Marcar progresso',
-                      onPressed: savingProgress ? null : () => advanceEntry(item),
+                      onPressed: savingProgress
+                          ? null
+                          : () => advanceEntry(item),
                       icon: const Icon(Icons.check_circle_outline),
                     ),
                 ],
