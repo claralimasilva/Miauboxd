@@ -31,7 +31,9 @@ class EpisodeRow {
   final String image;
 }
 
-String episodeStill(Object? path) => path is String && path.startsWith('/') ? 'https://image.tmdb.org/t/p/w300$path' : '';
+String episodeStill(Object? path) => path is String && path.startsWith('/')
+    ? 'https://image.tmdb.org/t/p/w300$path'
+    : '';
 
 Future<List<EpisodeRow>> loadEpisodes(
   Catalog catalog,
@@ -57,7 +59,10 @@ Future<List<EpisodeRow>> loadEpisodes(
           synopsis: cleanText(row['summary']),
           date: cleanText(row['airdate']),
           minutes: row['runtime'] as int?,
-          image: cleanText((row['image'] as JsonMap?)?['medium'] ?? (row['image'] as JsonMap?)?['original']),
+          image: cleanText(
+            (row['image'] as JsonMap?)?['medium'] ??
+                (row['image'] as JsonMap?)?['original'],
+          ),
         ),
       );
     }
@@ -126,7 +131,9 @@ Future<List<EpisodeRow>> loadEpisodes(
             ),
             date: cleanText(row['air_date']),
             minutes: row['runtime'] as int?,
-            image: episodeStill(row['still_path'] ?? english[episode]?['still_path']),
+            image: episodeStill(
+              row['still_path'] ?? english[episode]?['still_path'],
+            ),
           ),
         );
       }
@@ -255,7 +262,18 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (row.image.startsWith('https://'))
-                ClipRRect(borderRadius: BorderRadius.circular(12), child: AspectRatio(aspectRatio: 16/9, child: Image.network(row.image, fit: BoxFit.cover, errorBuilder: (_, _, _) => const Icon(Icons.movie_outlined)))),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: AspectRatio(
+                    aspectRatio: 16 / 9,
+                    child: Image.network(
+                      row.image,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) =>
+                          const Icon(Icons.movie_outlined),
+                    ),
+                  ),
+                ),
               if (row.date.isNotEmpty) Text('Lançamento: ${row.date}'),
               if (minutes != null) Text('Duração: $minutes min'),
               Text(synopsis.isEmpty ? 'Sinopse indisponível.' : synopsis),
@@ -282,7 +300,11 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       child: SizedBox.square(
         dimension: 56,
         child: row.image.startsWith('https://')
-            ? Image.network(row.image, fit: BoxFit.cover, errorBuilder: (_, _, _) => fallback)
+            ? Image.network(
+                row.image,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => fallback,
+              )
             : fallback,
       ),
     );
@@ -292,15 +314,27 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
     final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
-      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context) ? AnimationStyle.noAnimation : const AnimationStyle(duration: Duration(milliseconds: 220)),
-      builder: (context) => SafeArea(child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(title: Text('Episódio ${row.number}')),
-          ListTile(leading: const Icon(Icons.star_outline_rounded), title: const Text('Avaliar episódio'), onTap: () => Navigator.pop(context, 'rate')),
-          ListTile(leading: const Icon(Icons.done_all_rounded), title: const Text('Marcar até este episódio'), onTap: () => Navigator.pop(context, 'previous')),
-        ],
-      )),
+      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : const AnimationStyle(duration: Duration(milliseconds: 220)),
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: Text('Episódio ${row.number}')),
+            ListTile(
+              leading: const Icon(Icons.star_outline_rounded),
+              title: const Text('Avaliar episódio'),
+              onTap: () => Navigator.pop(context, 'rate'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.done_all_rounded),
+              title: const Text('Marcar até este episódio'),
+              onTap: () => Navigator.pop(context, 'previous'),
+            ),
+          ],
+        ),
+      ),
     );
     if (!mounted || action == null) return;
     if (action == 'rate') {
@@ -476,12 +510,23 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                         onTap: () => details(row),
                         onLongPress: () => episodeActions(row, rows),
                         trailing: IconButton(
-                          tooltip: entry.watchedEpisodes.contains(row.absolute) ? 'Marcar como não assistido' : 'Marcar como assistido',
+                          tooltip: entry.watchedEpisodes.contains(row.absolute)
+                              ? 'Marcar como não assistido'
+                              : 'Marcar como assistido',
                           icon: AnimatedSwitcher(
-                            duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 180),
+                            duration: Duration(
+                              milliseconds:
+                                  MediaQuery.disableAnimationsOf(context)
+                                  ? 0
+                                  : 180,
+                            ),
                             child: Icon(
-                              entry.watchedEpisodes.contains(row.absolute) ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                              key: ValueKey(entry.watchedEpisodes.contains(row.absolute)),
+                              entry.watchedEpisodes.contains(row.absolute)
+                                  ? Icons.check_circle_rounded
+                                  : Icons.radio_button_unchecked_rounded,
+                              key: ValueKey(
+                                entry.watchedEpisodes.contains(row.absolute),
+                              ),
                               color: Theme.of(context).colorScheme.primary,
                             ),
                           ),
@@ -489,7 +534,12 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                             if (entry.total > 0 && row.absolute > entry.total) {
                               entry.total = row.absolute;
                             }
-                            entry.setEpisodeWatched(row.absolute, !entry.watchedEpisodes.contains(row.absolute), at: DateTime.now(), minutes: row.minutes);
+                            entry.setEpisodeWatched(
+                              row.absolute,
+                              !entry.watchedEpisodes.contains(row.absolute),
+                              at: DateTime.now(),
+                              minutes: row.minutes,
+                            );
                           }),
                         ),
                       ),
