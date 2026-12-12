@@ -1,3 +1,5 @@
+import 'dart:io';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -6,6 +8,9 @@ import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'app_updater.dart';
+import 'release_calendar.dart';
+import 'releases.dart';
 import 'statistics_page.dart';
 import 'share_card.dart';
 import 'episode_preview.dart';
@@ -145,7 +150,57 @@ class LibraryScreen extends StatefulWidget {
   State<LibraryScreen> createState() => _LibraryScreenState();
 }
 
-class _LibraryScreenState extends State<LibraryScreen> {
+class _LibraryScreenState extends State<LibraryScreen> with WidgetsBindingObserver {
+  late final ReleaseCalendarController calendar;
+  DateTime? lastRefresh;
+
+  void calendarChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void refreshCalendar({bool force = false}) {
+    if (!Platform.isAndroid || !mounted) return;
+    final now = DateTime.now();
+    if (force || lastRefresh == null || now.difference(lastRefresh!) > const Duration(minutes: 30)) {
+      lastRefresh = now;
+      calendar.refresh(items);
+    }
+  }
+
+  Future<void> openReleaseNotification() async {
+    if (!Platform.isAndroid || !mounted) return;
+    try {
+      final id = await androidServices.invokeMethod<String>('consumeReleaseEntry');
+      if (!mounted || id == null) return;
+      for (final item in items) {
+        if (item.id == id) {
+          await edit(item);
+          break;
+        }
+      }
+    } catch (_) {
+      // No native release link available.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      refreshCalendar();
+      openReleaseNotification();
+    }
+  }
+
+  Future<void> openCalendar() async {
+    refreshCalendar(force: true);
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (context) => ReleaseCalendarPage(
+        controller: calendar,
+        entries: items,
+        onOpen: (entry) => edit(entry),
+      ),
+    ));
+  }
   late final List<MediaEntry> items;
   int tab = 0;
   final pages = PageController();
@@ -153,6 +208,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (Platform.isAndroid) androidServices.setMethodCallHandler(null);
+    calendar.removeListener(calendarChanged);
+    calendar.dispose();
     pages.dispose();
     searchController.dispose();
     super.dispose();
@@ -188,6 +247,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
   void initState() {
     super.initState();
     items = decodeLibrary(widget.prefs.getString('library_v1') ?? '[]');
+    calendar = ReleaseCalendarController(widget.prefs)..restore();
+    calendar.addListener(calendarChanged);
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (Platform.isAndroid) {
+        androidServices.setMethodCallHandler((call) async {
+          if (call.method == 'releaseOpened') await openReleaseNotification();
+        });
+      }
+      calendar.schedule(items);
+      refreshCalendar(force: true);
+      openReleaseNotification();
+    });
     diaryOpen =
         (widget.prefs.getStringList('diary_open_sections') ?? ['history'])
             .toSet();
@@ -196,6 +269,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Future<void> save() async {
     setState(() {});
     final ok = await widget.prefs.setString('library_v1', encodeLibrary(items));
+    if (ok && mounted) {
+      await calendar.schedule(items);
+      refreshCalendar(force: true);
+    }
     if (!ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Não foi possível salvar os dados.')),
@@ -371,7 +448,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (index < 0) return;
     final updated = [...items]..[index] = next;
     if (await widget.prefs.setString('library_v1', encodeLibrary(updated))) {
-      if (mounted) setState(() => items[index] = next);
+      if (mounted) {
+        setState(() => items[index] = next);
+        await calendar.schedule(items);
+        refreshCalendar(force: true);
+      }
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Não foi possível salvar os episódios.')),
@@ -504,9 +585,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
       key: PageStorageKey<int>(tab),
       padding: const EdgeInsets.all(16),
       children: [
-        Text(
-          tab == 4 ? heading : '$heading (${visible.length})',
-          style: Theme.of(context).textTheme.headlineSmall,
+        Row(
+          children: [
+            Expanded(child: Text(tab == 4 ? heading : '$heading (${visible.length})', style: Theme.of(context).textTheme.headlineSmall)),
+            if (tab == 0)
+              IconButton(tooltip: 'Próximos lançamentos', onPressed: openCalendar, icon: const Icon(Icons.calendar_month_rounded)),
+          ],
         ),
         const SizedBox(height: 12),
         if (tab == 3)
@@ -518,7 +602,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
             label: const Text('Minhas estatísticas'),
           ),
         if (tab == 4) ...[
-          AndroidServicesPanel(prefs: widget.prefs, active: false),
+          AndroidServicesPanel(prefs: widget.prefs, active: false, onNotificationsChanged: () async {
+            await calendar.schedule(items);
+            calendarChanged();
+          }),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -570,6 +657,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   items.clear();
                   items.addAll(next);
                 });
+                await calendar.schedule(items);
+                refreshCalendar(force: true);
               }
               return ok;
             },
@@ -1072,6 +1161,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
         items[index] = next;
         confirmingEpisodeId = null;
       });
+      await calendar.schedule(items);
+      if (!mounted) return;
+      refreshCalendar(force: true);
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
@@ -1115,6 +1207,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       ) &&
                       mounted) {
                     setState(() => items[position] = previous);
+                    await calendar.schedule(items);
+                    refreshCalendar(force: true);
                   }
                 } finally {
                   if (mounted) setState(() => savingProgress = false);
@@ -1225,6 +1319,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         }
                       },
                     ),
+                  if (item.episodic && item.status == MediaStatus.active)
+                    for (final release in calendar.releases.where((release) => release.entryId == item.id && release.at.isAfter(DateTime.now())))
+                      Text('Lançamento: ${releaseCountdown(release.at, DateTime.now())} · ${release.episode}', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600)),
                   if (item.episodic && item.total > 0)
                     LinearProgressIndicator(value: item.progress / item.total),
                   if (item.episodic)
