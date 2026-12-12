@@ -5,7 +5,9 @@ import 'package:miauboxd/library.dart';
 import 'package:miauboxd/share_card.dart';
 
 void main() {
-  testWidgets('historical card displays Assisti and the recorded episode', (tester) async {
+  testWidgets('historical card displays Assisti and the recorded episode', (
+    tester,
+  ) async {
     final entry = MediaEntry(
       id: 'series',
       title: 'Series',
@@ -20,9 +22,15 @@ void main() {
     );
     expect(shareActivityLabel(entry, record), 'Assisti');
     expect(shareActivityLabel(entry, null), '12 episódios assistidos');
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: Center(child: ShareCardArtwork(entry: entry, record: record))),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: ShareCardArtwork(entry: entry, record: record),
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Assisti'), findsOneWidget);
     expect(find.text('Episódio 3'), findsOneWidget);
