@@ -10,3 +10,5 @@
 - Seletor de status redesenhado com opções arredondadas, ícones e destaque da seleção.
 - Tipografia Fredoka e Nunito aplicada de forma mais consistente aos cards e à navegação.
 - Cadastro de obras centralizado na aba Descobrir.
+- Cards brancos no tema claro e cinza-ameixa no escuro, com contraste maior em relação ao fundo e sombras discretas.
+- Ícone monocromático das notificações redesenhado e ampliado, com ajuste de margens do ícone colorido.
