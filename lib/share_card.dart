@@ -59,6 +59,8 @@ class _ShareCardPageState extends State<ShareCardPage> {
   bool story = false;
   bool rating = true;
   bool review = false;
+  bool hours = true;
+  bool achievements = true;
   bool busy = false;
   bool posterStarted = false;
   bool posterLoading = false;
@@ -161,6 +163,8 @@ class _ShareCardPageState extends State<ShareCardPage> {
                     story: story,
                     showRating: rating,
                     showReview: review,
+                    showHours: hours,
+                    showAchievements: achievements,
                     poster: poster,
                   ),
                 ),
@@ -181,6 +185,10 @@ class _ShareCardPageState extends State<ShareCardPage> {
             value: review,
             onChanged: busy ? null : (value) => setState(() => review = value),
           ),
+        if (widget.entry.steamMinutes != null)
+          SwitchListTile(title: const Text('Incluir horas Steam'), value: hours, onChanged: busy ? null : (value) => setState(() => hours = value)),
+        if (widget.entry.steamAchievements != null)
+          SwitchListTile(title: const Text('Incluir conquistas Steam'), value: achievements, onChanged: busy ? null : (value) => setState(() => achievements = value)),
         const SizedBox(height: 12),
         FilledButton.icon(
           onPressed: busy || posterLoading ? null : share,
@@ -202,6 +210,8 @@ class ShareCardArtwork extends StatelessWidget {
     this.story = false,
     this.showRating = true,
     this.showReview = false,
+    this.showHours = true,
+    this.showAchievements = true,
     this.poster,
   });
 
@@ -210,6 +220,8 @@ class ShareCardArtwork extends StatelessWidget {
   final bool story;
   final bool showRating;
   final bool showReview;
+  final bool showHours;
+  final bool showAchievements;
   final ImageProvider? poster;
 
   @override
@@ -293,6 +305,10 @@ class ShareCardArtwork extends StatelessWidget {
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                         if (dateLabel.isNotEmpty) Text(dateLabel),
+                        if (showHours && entry.steamMinutes != null)
+                          Text('Steam: ${entry.steamMinutes! ~/ 60}h ${entry.steamMinutes! % 60}min', maxLines: 1, overflow: TextOverflow.ellipsis),
+                        if (showAchievements && entry.steamAchievements != null)
+                          Text('${entry.steamUnlocked ?? 0}/${entry.steamAchievements} conquistas', maxLines: 1, overflow: TextOverflow.ellipsis),
                         if (showRating && entry.rating > 0) ...[
                           const SizedBox(height: 6),
                           RatingStars(rating: entry.rating, size: 18),
