@@ -16,6 +16,11 @@ String cleanText(Object? value) {
   return value.toString().replaceAll(RegExp(r'<[^>]*>'), '').trim();
 }
 
+String preferredTitle(Object? localized, Object? original) {
+  final title = cleanText(localized);
+  return title.isNotEmpty ? title : cleanText(original);
+}
+
 String score(Object? value, String source, int maximum) =>
     value is num && value > 0 ? '$source $value/$maximum' : '';
 
@@ -69,7 +74,10 @@ class Catalog {
             final poster = cleanText(row['poster_path']);
             return MediaEntry(
               id: 'tmdb:$type:$id',
-              title: cleanText(row['title'] ?? row['name']),
+              title: preferredTitle(
+                row['title'] ?? row['name'],
+                row['original_title'] ?? row['original_name'],
+              ),
               kind: kind,
               synopsis: cleanText(row['overview']),
               poster: poster.isEmpty
@@ -164,10 +172,20 @@ class Catalog {
     String query, {
     String omdb = '',
     String rawg = '',
+    String tmdb = '',
     int page = 1,
   }) async {
     final q = query.trim();
     if (q.isEmpty) return [];
+    if (tmdb.isNotEmpty &&
+        (kind == MediaKind.film || kind == MediaKind.series)) {
+      try {
+        final localized = await popular(kind, tmdb: tmdb, query: q, page: page);
+        if (localized.isNotEmpty) return localized;
+      } catch (_) {
+        // Preserve the existing providers when TMDB is unavailable.
+      }
+    }
     switch (kind) {
       case MediaKind.film:
         if (omdb.isEmpty) {
@@ -349,12 +367,23 @@ class Catalog {
     MediaEntry entry, {
     String omdb = '',
     String rawg = '',
+    String tmdb = '',
   }) async {
     final id = entry.id.split(':').last;
     var synopsis = entry.synopsis;
     var rating = entry.externalRating;
     var total = entry.total;
-    if (entry.id.startsWith('imdb:')) {
+    if (entry.id.startsWith('tmdb:tv:') && tmdb.isNotEmpty) {
+      final row = await get(
+        Uri.https('api.themoviedb.org', '/3/tv/$id', {
+          'api_key': tmdb,
+          'language': 'pt-BR',
+        }),
+      ) as JsonMap;
+      total = row['number_of_episodes'] as int? ?? total;
+      final localized = cleanText(row['overview']);
+      if (localized.isNotEmpty) synopsis = localized;
+    } else if (entry.id.startsWith('imdb:')) {
       final row =
           await get(
                 Uri.https('www.omdbapi.com', '/', {
