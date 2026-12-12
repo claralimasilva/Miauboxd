@@ -57,10 +57,10 @@ List<MediaEntry> mergeSteam(List<MediaEntry> current, List<MediaEntry> imported,
   final result = current.map((entry) => MediaEntry.fromJson(entry.toJson())).toList();
   for (final game in imported) {
     final id = game.steamAppId;
-    if (id == null) continue;
+    if (id == null || id <= 0) continue;
     final matches = result.where((entry) => entry.kind == MediaKind.game && (entry.steamAppId == id || entry.id == 'steam:$id')).toList();
     if (matches.isEmpty) {
-      if (addNew) result.add(game);
+      if (addNew) result.add(MediaEntry.fromJson(game.toJson()));
     } else if (matches.length == 1) {
       final entry = matches.single;
       entry.steamAppId = id;
