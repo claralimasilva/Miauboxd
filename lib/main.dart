@@ -686,8 +686,9 @@ class _LibraryScreenState extends State<LibraryScreen>
           for (final record in item.history) (item: item, record: record),
     ]..sort((a, b) => b.record.at.compareTo(a.record.at));
     final visible = items.where((item) {
-      if (selectedKinds.isNotEmpty && !selectedKinds.contains(item.kind))
+      if (selectedKinds.isNotEmpty && !selectedKinds.contains(item.kind)) {
         return false;
+      }
       if (favoriteTabs.contains(tab)) return item.favorite;
       return switch (tab) {
         0 => item.status == MediaStatus.active,

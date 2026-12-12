@@ -104,8 +104,9 @@ class LibraryBackup {
     final data = jsonDecode(raw) as Map<String, dynamic>;
     final values = data['credentials'];
     if (values == null) return {};
-    if (values is! Map<String, dynamic>)
+    if (values is! Map<String, dynamic>) {
       throw const FormatException('Credenciais inválidas.');
+    }
     final result = <String, String>{};
     for (final pair in values.entries) {
       if (!credentialKeys.contains(pair.key)) continue;
