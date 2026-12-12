@@ -575,9 +575,27 @@ class _DiscoverPageState extends State<DiscoverPage>
             onSubmitted: (_) => search(),
             decoration: InputDecoration(
               labelText: 'Buscar obras online',
-              suffixIcon: IconButton(
-                onPressed: search,
-                icon: const Icon(Icons.search),
+              suffixIcon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Limpar pesquisa',
+                    onPressed: () {
+                      query.clear();
+                      setState(() {
+                        submitted = '';
+                        page = 1;
+                      });
+                      load();
+                    },
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                  IconButton(
+                    tooltip: 'Pesquisar',
+                    onPressed: search,
+                    icon: const Icon(Icons.search),
+                  ),
+                ],
               ),
             ),
           ),
