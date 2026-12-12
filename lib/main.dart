@@ -180,6 +180,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Future<void> edit([MediaEntry? entry, MediaKind? customKind]) async {
+    if (savingProgress) return;
     final result = await showDialog<MediaEntry>(
       context: context,
       builder: (context) => EntryDialog(
@@ -201,6 +202,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Future<void> addOnline() async {
+    if (savingProgress) return;
     final selected = switch (tab) {
       0 => allActive ? null : kind,
       2 => plannedKind,
@@ -246,6 +248,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Future<void> remove(MediaEntry item) async {
+    if (savingProgress) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -369,6 +372,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           BackupPanel(
             entries: items,
             restore: (next) async {
+              if (savingProgress) return false;
               final ok = await widget.prefs.setString(
                 'library_v1',
                 encodeLibrary(next),
@@ -545,6 +549,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           confirmingEpisodeId = item.id;
           revealedId = null;
         });
+        await WidgetsBinding.instance.endOfFrame;
         await Future<void>.delayed(episodeConfirmationDuration);
         if (!mounted) return;
       }
@@ -616,6 +621,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Widget entryCard(MediaEntry item) => GestureDetector(
+    key: ValueKey(item.id),
     onHorizontalDragStart: (_) => cardDrag = 0,
     onHorizontalDragUpdate: (details) => cardDrag += details.delta.dx,
     onHorizontalDragCancel: () => cardDrag = 0,
