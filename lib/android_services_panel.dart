@@ -11,9 +11,11 @@ class AndroidServicesPanel extends StatefulWidget {
     super.key,
     required this.prefs,
     required this.active,
+    this.onNotificationsChanged,
   });
   final SharedPreferences prefs;
   final bool active;
+  final Future<void> Function()? onNotificationsChanged;
 
   @override
   State<AndroidServicesPanel> createState() => _AndroidServicesPanelState();
@@ -134,6 +136,7 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
                 'Permita notificações nas configurações do Android.',
               );
             }
+            await widget.onNotificationsChanged?.call();
           },
         ),
         ListTile(
