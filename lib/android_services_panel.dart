@@ -1,6 +1,6 @@
-// ignore: deprecated_member_use
 import 'dart:io';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -94,10 +94,11 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
         await message('Você já está usando a versão mais recente!');
       }
     } catch (_) {
-      if (!silent)
+      if (!silent) {
         await message(
           'Não foi possível verificar atualizações. Tente novamente.',
         );
+      }
     } finally {
       if (mounted) setState(() => checking = false);
     }
@@ -193,9 +194,10 @@ class _UpdateDialogState extends State<UpdateDialog> {
       );
       if (mounted) Navigator.pop(context);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           downloading = false;
+      }
           error = cancelled
               ? 'Download cancelado.'
               : 'Falha na atualização. Confira a conexão e a permissão de instalação do Android.';
