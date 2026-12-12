@@ -1060,6 +1060,7 @@ class _EntryDialogState extends State<EntryDialog> {
               history: widget.entry?.history,
               watchedEpisodes: widget.entry != null &&
                       watched == widget.entry!.progress &&
+                      (count == 0 || widget.entry!.watchedEpisodes.every((n) => n <= count)) &&
                       !(status == MediaStatus.completed && count > 0)
                   ? widget.entry!.watchedEpisodes
                   : null,
