@@ -5,7 +5,7 @@ import 'package:miauboxd/library.dart';
 import 'package:miauboxd/share_card.dart';
 
 void main() {
-  test('historical activity label uses the specific episode', () {
+  testWidgets('historical card displays Assisti and the recorded episode', (tester) async {
     final entry = MediaEntry(
       id: 'series',
       title: 'Series',
@@ -18,8 +18,16 @@ void main() {
       3,
       'Episódio 3 assistido',
     );
-    expect(shareActivityLabel(entry, record), 'Episódio 3 assistido');
+    expect(shareActivityLabel(entry, record), 'Assisti');
     expect(shareActivityLabel(entry, null), '12 episódios assistidos');
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: Center(child: ShareCardArtwork(entry: entry, record: record))),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Assisti'), findsOneWidget);
+    expect(find.text('Episódio 3'), findsOneWidget);
+    expect(find.text('Episódio 12'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   test('game cards distinguish playing and completed', () {
