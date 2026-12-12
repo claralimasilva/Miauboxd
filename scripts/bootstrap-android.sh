@@ -42,3 +42,7 @@ if 'android.permission.INTERNET' not in text:
     text = text.replace('<application', '<uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
     path.write_text(text)
 PY
+
+mkdir -p android/app/src/main/res/raw
+cp android-res/raw/miau_alerta.wav android/app/src/main/res/raw/miau_alerta.wav
+printf '%s\n' '<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/miau_alerta" />' > android/app/src/main/res/raw/keep.xml
