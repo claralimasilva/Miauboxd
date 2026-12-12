@@ -202,6 +202,35 @@ class _LibraryScreenState extends State<LibraryScreen> {
     await save();
   }
 
+  Future<void> correctActivity(MediaEntry item, ActivityRecord record) async {
+    if (savingProgress) return;
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: record.at.toLocal(),
+      firstDate: DateTime(1900),
+      lastDate: DateTime.now().isBefore(record.at) ? record.at.toLocal() : DateTime.now(),
+    );
+    if (selected == null || !mounted) return;
+    final index = items.indexOf(item);
+    final position = item.history.indexOf(record);
+    if (index < 0 || position < 0) return;
+    final next = MediaEntry.fromJson(item.toJson());
+    final local = record.at.toLocal();
+    next.history[position] = ActivityRecord(
+      DateTime(selected.year, selected.month, selected.day, local.hour, local.minute),
+      record.episode,
+      record.label,
+    );
+    final updated = [...items]..[index] = next;
+    if (await widget.prefs.setString('library_v1', encodeLibrary(updated))) {
+      if (mounted) setState(() => items[index] = next);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível corrigir a data.')),
+      );
+    }
+  }
+
   Future<void> manageEpisodes(MediaEntry item) async {
     if (savingProgress) return;
     final next = await Navigator.of(context).push<MediaEntry>(
@@ -514,6 +543,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     ),
                   ),
                   onTap: () => edit(event.item),
+                  onLongPress: () => correctActivity(event.item, event.record),
                 ),
               ),
             const SizedBox(height: 16),
