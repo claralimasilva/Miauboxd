@@ -1,29 +1,411 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-void main() => runApp(const MiauboxdApp());
+import 'library.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final prefs = await SharedPreferences.getInstance();
+  runApp(MiauboxdApp(prefs: prefs));
+}
 
 class MiauboxdApp extends StatelessWidget {
-  const MiauboxdApp({super.key});
+  const MiauboxdApp({super.key, required this.prefs});
+
+  final SharedPreferences prefs;
+
+  ThemeData theme(Brightness brightness) => ThemeData(
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: const Color(0xFFC0447B),
+      brightness: brightness,
+    ),
+    scaffoldBackgroundColor: brightness == Brightness.light
+        ? const Color(0xFFFFF3F7)
+        : const Color(0xFF191419),
+    useMaterial3: true,
+  );
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Miauboxd',
+    debugShowCheckedModeBanner: false,
+    theme: theme(Brightness.light),
+    darkTheme: theme(Brightness.dark),
+    home: LibraryScreen(prefs: prefs),
+  );
+}
+
+const kinds = ['Séries', 'Filmes', 'Animes', 'Jogos'];
+const statuses = ['Quero assistir/jogar', 'Em andamento', 'Concluído', 'Pausado', 'Abandonado'];
+
+class LibraryScreen extends StatefulWidget {
+  const LibraryScreen({super.key, required this.prefs});
+
+  final SharedPreferences prefs;
+
+  @override
+  State<LibraryScreen> createState() => _LibraryScreenState();
+}
+
+class _LibraryScreenState extends State<LibraryScreen> {
+  late final List<MediaEntry> items;
+  int tab = 0;
+  MediaKind kind = MediaKind.series;
+  String query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    items = decodeLibrary(widget.prefs.getString('library_v1') ?? '[]');
+  }
+
+  Future<void> save() async {
+    setState(() {});
+    final ok = await widget.prefs.setString('library_v1', encodeLibrary(items));
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível salvar os dados.')),
+      );
+    }
+  }
+
+  Future<void> edit([MediaEntry? entry]) async {
+    final result = await showDialog<MediaEntry>(
+      context: context,
+      builder: (context) => EntryDialog(kind: kind, entry: entry),
+    );
+    if (result == null || !mounted) return;
+    final index = items.indexWhere((item) => item.id == result.id);
+    if (index < 0) {
+      items.add(result);
+    } else {
+      items[index] = result;
+    }
+    await save();
+  }
+
+  Future<void> remove(MediaEntry item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Excluir obra?'),
+        content: Text(item.title),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    items.remove(item);
+    await save();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Miauboxd',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFC0447B)),
-        scaffoldBackgroundColor: const Color(0xFFFFF3F7),
+    final game = kind == MediaKind.game;
+    final heading = [
+      game ? 'Jogando' : 'Assistindo',
+      'Descobrir',
+      game ? 'Quero jogar' : 'Quero assistir',
+      'Meu diário',
+      'Ajustes',
+    ][tab];
+    final visible = items.where((item) {
+      if (item.kind != kind) return false;
+      return switch (tab) {
+        0 => item.status == MediaStatus.active,
+        1 => item.title.toLowerCase().contains(query.toLowerCase()),
+        2 => item.status == MediaStatus.planned,
+        3 => item.status == MediaStatus.completed ||
+            item.status == MediaStatus.paused ||
+            item.status == MediaStatus.dropped,
+        _ => false,
+      };
+    }).toList();
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: const Color(0xFFC0447B),
+        centerTitle: true,
+        toolbarHeight: 76,
+        title: Image.asset('assets/logo.png', width: 216, semanticLabel: 'Miauboxd'),
       ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFFC0447B),
-          brightness: Brightness.dark,
-        ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(heading, style: Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height: 12),
+          if (tab == 4)
+            const Card(
+              child: ListTile(
+                leading: Icon(Icons.info_outline),
+                title: Text('Sobre o Miauboxd'),
+                subtitle: Text('Desenvolvido por: Clara Cavalcante'),
+              ),
+            )
+          else ...[
+            Wrap(
+              spacing: 6,
+              children: MediaKind.values.map((value) {
+                return ChoiceChip(
+                  label: Text(kinds[value.index]),
+                  selected: kind == value,
+                  onSelected: (_) => setState(() => kind = value),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 12),
+            if (tab == 1) ...[
+              TextField(
+                onChanged: (value) => setState(() => query = value),
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  labelText: 'Buscar na coleção local',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text('Catálogo online será integrado nas próximas etapas.'),
+            ],
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Image.asset('assets/icon.png', width: 52),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text('${visible.length} obras nesta lista')),
+                    IconButton(
+                      tooltip: 'Adicionar obra',
+                      onPressed: () => edit(),
+                      icon: const Icon(Icons.add_circle_outline),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (visible.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: Text('Sua lista está vazia.')),
+              ),
+            for (final item in visible)
+              Card(
+                margin: const EdgeInsets.only(top: 10),
+                child: ListTile(
+                  contentPadding: const EdgeInsets.all(12),
+                  leading: const Icon(Icons.movie_outlined, size: 36),
+                  title: Text(item.title),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(statuses[item.status.index]),
+                      if (item.episodic)
+                        Text('Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}'),
+                      if (item.episodic && item.total > 0)
+                        LinearProgressIndicator(
+                          value: item.progress / item.total,
+                        ),
+                      if (item.rating > 0)
+                        Row(
+                          children: [
+                            Image.asset('assets/star.png', width: 18),
+                            Text(' ${item.rating}/5'),
+                          ],
+                        ),
+                    ],
+                  ),
+                  onTap: () => edit(item),
+                  trailing: Wrap(
+                    children: [
+                      if (item.status != MediaStatus.completed)
+                        IconButton(
+                          tooltip: 'Marcar progresso',
+                          onPressed: () {
+                            item.advance();
+                            save();
+                          },
+                          icon: const Icon(Icons.check_circle_outline),
+                        ),
+                      IconButton(
+                        tooltip: 'Excluir obra',
+                        onPressed: () => remove(item),
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ],
       ),
-      home: Scaffold(
-        appBar: AppBar(title: const Text('Miauboxd')),
-        body: const Center(child: Text('Meu diário de mídia')),
+      floatingActionButton: tab == 4
+          ? null
+          : FloatingActionButton(
+              onPressed: () => edit(),
+              tooltip: 'Nova obra',
+              child: const Icon(Icons.add),
+            ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab,
+        onDestinationSelected: (value) => setState(() => tab = value),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.play_circle_outline), label: 'Watching'),
+          NavigationDestination(icon: Icon(Icons.search), label: 'Descobrir'),
+          NavigationDestination(icon: Icon(Icons.favorite_border), label: 'Minha lista'),
+          NavigationDestination(icon: Icon(Icons.book_outlined), label: 'Diário'),
+          NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Ajustes'),
+        ],
       ),
     );
   }
+}
+
+class EntryDialog extends StatefulWidget {
+  const EntryDialog({super.key, required this.kind, this.entry});
+
+  final MediaKind kind;
+  final MediaEntry? entry;
+
+  @override
+  State<EntryDialog> createState() => _EntryDialogState();
+}
+
+class _EntryDialogState extends State<EntryDialog> {
+  late final title = TextEditingController(text: widget.entry?.title);
+  late final synopsis = TextEditingController(text: widget.entry?.synopsis);
+  late final total = TextEditingController(text: '${widget.entry?.total ?? 0}');
+  late final progress = TextEditingController(text: '${widget.entry?.progress ?? 0}');
+  late final review = TextEditingController(text: widget.entry?.review);
+  late MediaStatus status = widget.entry?.status ?? MediaStatus.planned;
+  late double rating = widget.entry?.rating ?? 0;
+  final form = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    title.dispose();
+    synopsis.dispose();
+    total.dispose();
+    progress.dispose();
+    review.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.entry == null ? 'Nova obra' : 'Detalhes da obra'),
+    content: SingleChildScrollView(
+      child: Form(
+        key: form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              controller: title,
+              decoration: const InputDecoration(labelText: 'Título'),
+              validator: (value) => value == null || value.trim().isEmpty
+                  ? 'Informe um título'
+                  : null,
+            ),
+            TextField(
+              controller: synopsis,
+              maxLines: 3,
+              decoration: const InputDecoration(labelText: 'Sinopse'),
+            ),
+            DropdownButton<MediaStatus>(
+              isExpanded: true,
+              value: status,
+              items: MediaStatus.values.map((value) {
+                return DropdownMenuItem(
+                  value: value,
+                  child: Text(statuses[value.index]),
+                );
+              }).toList(),
+              onChanged: (value) => setState(() => status = value!),
+            ),
+            if (widget.kind == MediaKind.series || widget.kind == MediaKind.anime) ...[
+              TextFormField(
+                controller: total,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Total de episódios (0 = desconhecido)'),
+                validator: (value) => (int.tryParse(value ?? '') ?? -1) < 0 ? 'Total inválido' : null,
+              ),
+              TextFormField(
+                controller: progress,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Episódios vistos'),
+                validator: (value) {
+                  final count = int.tryParse(value ?? '') ?? -1;
+                  final limit = int.tryParse(total.text) ?? 0;
+                  return count < 0 || (limit > 0 && count > limit) ? 'Progresso inválido' : null;
+                },
+              ),
+            ],
+            const SizedBox(height: 12),
+            Text('Minha avaliação: ${rating == 0 ? 'Sem nota' : rating}'),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(5, (index) {
+                final fraction = (rating - index).clamp(0.0, 1.0);
+                return Expanded(
+                  child: InkWell(
+                    onTap: () => setState(() => rating = (index + 1).toDouble()),
+                    child: Opacity(
+                      opacity: fraction == 0 ? .25 : 1,
+                      child: Image.asset('assets/star.png', height: 28),
+                    ),
+                  ),
+                );
+              }),
+            ),
+            Slider(
+              value: rating,
+              max: 5,
+              divisions: 10,
+              label: rating.toString(),
+              onChanged: (value) => setState(() => rating = value),
+            ),
+            TextField(
+              controller: review,
+              maxLines: 3,
+              decoration: const InputDecoration(labelText: 'Resenha (opcional)'),
+            ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancelar'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (!form.currentState!.validate()) return;
+          Navigator.pop(
+            context,
+            MediaEntry(
+              id: widget.entry?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
+              title: title.text.trim(),
+              kind: widget.kind,
+              synopsis: synopsis.text,
+              status: status,
+              total: int.tryParse(total.text) ?? 0,
+              progress: int.tryParse(progress.text) ?? 0,
+              rating: rating,
+              review: review.text,
+            ),
+          );
+        },
+        child: const Text('Salvar'),
+      ),
+    ],
+  );
 }
