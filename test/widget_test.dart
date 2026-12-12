@@ -8,6 +8,16 @@ import 'package:miauboxd/rating_stars.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('typography uses bundled families in both themes', () async {
+    SharedPreferences.setMockInitialValues({});
+    final app = MiauboxdApp(prefs: await SharedPreferences.getInstance());
+    for (final brightness in Brightness.values) {
+      final theme = app.theme(brightness);
+      expect(theme.textTheme.headlineSmall?.fontFamily, 'Fredoka');
+      expect(theme.textTheme.bodyMedium?.fontFamily, 'Nunito');
+    }
+  });
+
   testWidgets('imported title and synopsis are fixed', (tester) async {
     final entry = MediaEntry(
       id: 'tmdb:movie:808',
