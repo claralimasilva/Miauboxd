@@ -535,87 +535,87 @@ class _DiscoverPageState extends State<DiscoverPage>
   Widget build(BuildContext context) {
     super.build(context);
     return RefreshIndicator(
-    onRefresh: () {
-      page = 1;
-      return load(refresh: true);
-    },
-    child: ListView(
-      key: const PageStorageKey('discover'),
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text('Descobrir', style: Theme.of(context).textTheme.headlineSmall),
-        const SizedBox(height: 12),
-        TextField(
-          controller: query,
-          onSubmitted: (_) => search(),
-          decoration: InputDecoration(
-            labelText: 'Buscar obras online',
-            suffixIcon: IconButton(
-              onPressed: search,
-              icon: const Icon(Icons.search),
+      onRefresh: () {
+        page = 1;
+        return load(refresh: true);
+      },
+      child: ListView(
+        key: const PageStorageKey('discover'),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text('Descobrir', style: Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height: 12),
+          TextField(
+            controller: query,
+            onSubmitted: (_) => search(),
+            decoration: InputDecoration(
+              labelText: 'Buscar obras online',
+              suffixIcon: IconButton(
+                onPressed: search,
+                icon: const Icon(Icons.search),
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          children: [
-            ChoiceChip(
-              label: const Text('Todos'),
-              selected: category == null,
-              onSelected: (_) {
-                setState(() {
-                  category = null;
-                  page = 1;
-                });
-                load();
-              },
-            ),
-            for (final kind in MediaKind.values)
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            children: [
               ChoiceChip(
-                label: Text(labels[kind.index]),
-                selected: category == kind,
+                label: const Text('Todos'),
+                selected: category == null,
                 onSelected: (_) {
                   setState(() {
-                    category = kind;
+                    category = null;
                     page = 1;
                   });
                   load();
                 },
               ),
+              for (final kind in MediaKind.values)
+                ChoiceChip(
+                  label: Text(labels[kind.index]),
+                  selected: category == kind,
+                  onSelected: (_) {
+                    setState(() {
+                      category = kind;
+                      page = 1;
+                    });
+                    load();
+                  },
+                ),
+            ],
+          ),
+          if (busy) const LinearProgressIndicator(),
+          for (final kind
+              in category == null ? MediaKind.values : [category!]) ...[
+            section(kind, false),
+            if (category != null && submitted.isEmpty) section(kind, true),
           ],
-        ),
-        if (busy) const LinearProgressIndicator(),
-        for (final kind
-            in category == null ? MediaKind.values : [category!]) ...[
-          section(kind, false),
-          if (category != null && submitted.isEmpty) section(kind, true),
+          TextButton(
+            onPressed: busy
+                ? null
+                : () {
+                    page++;
+                    load(append: true);
+                  },
+            child: const Text('Carregar mais'),
+          ),
+          TextButton(
+            onPressed: busy
+                ? null
+                : () {
+                    page = 1;
+                    load(refresh: true);
+                  },
+            child: const Text('Atualizar catálogo'),
+          ),
+          const Text(
+            'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb e TVmaze. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
+          ),
         ],
-        TextButton(
-          onPressed: busy
-              ? null
-              : () {
-                  page++;
-                  load(append: true);
-                },
-          child: const Text('Carregar mais'),
-        ),
-        TextButton(
-          onPressed: busy
-              ? null
-              : () {
-                  page = 1;
-                  load(refresh: true);
-                },
-          child: const Text('Atualizar catálogo'),
-        ),
-        const Text(
-          'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb e TVmaze. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
-        ),
-      ],
-    ),
-  );
+      ),
+    );
   }
 }
 
