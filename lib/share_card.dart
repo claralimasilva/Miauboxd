@@ -1,0 +1,328 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+
+import 'library.dart';
+import 'rating_stars.dart';
+
+String shareActivityLabel(MediaEntry entry, ActivityRecord? record) {
+  if (record != null) return record.label;
+  if (entry.status == MediaStatus.paused) return 'Pausado';
+  if (entry.status == MediaStatus.dropped) return 'Abandonado';
+  if (entry.status == MediaStatus.planned) {
+    return entry.kind == MediaKind.game ? 'Quero jogar' : 'Quero assistir';
+  }
+  if (entry.kind == MediaKind.game) {
+    return entry.status == MediaStatus.completed ? 'Jogo concluído' : 'Jogando';
+  }
+  if (entry.status == MediaStatus.completed) return 'Assistido';
+  if (entry.episodic) return '${entry.progress} episódios assistidos';
+  return 'Assistindo';
+}
+
+String shareCategory(MediaKind kind) => switch (kind) {
+  MediaKind.series => 'Série',
+  MediaKind.film => 'Filme',
+  MediaKind.anime => 'Anime',
+  MediaKind.game => 'Jogo',
+};
+
+Future<void> openShareCard(
+  BuildContext context,
+  MediaEntry entry, {
+  ActivityRecord? record,
+}) async {
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => ShareCardPage(entry: entry, record: record),
+    ),
+  );
+}
+
+class ShareCardPage extends StatefulWidget {
+  const ShareCardPage({super.key, required this.entry, this.record});
+
+  final MediaEntry entry;
+  final ActivityRecord? record;
+
+  @override
+  State<ShareCardPage> createState() => _ShareCardPageState();
+}
+
+class _ShareCardPageState extends State<ShareCardPage> {
+  final boundary = GlobalKey();
+  bool story = false;
+  bool rating = true;
+  bool review = false;
+  bool busy = false;
+  bool posterStarted = false;
+  bool posterLoading = false;
+  ImageProvider? poster;
+
+  @override
+  void initState() {
+    super.initState();
+    final url = Uri.tryParse(widget.entry.poster);
+    if (url != null && url.scheme == 'https' && url.host.isNotEmpty) {
+      poster = NetworkImage(url.toString());
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (posterStarted) return;
+    posterStarted = true;
+    if (poster != null) {
+      posterLoading = true;
+      precacheImage(
+        poster!,
+        context,
+        onError: (_, _) {
+          if (mounted) setState(() => poster = null);
+        },
+      ).whenComplete(() {
+        if (mounted) setState(() => posterLoading = false);
+      });
+    }
+  }
+
+  Future<void> share() async {
+    if (busy || posterLoading) return;
+    setState(() => busy = true);
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      final render =
+          boundary.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (render == null || render.size.width <= 0) {
+        throw StateError('Prévia indisponível');
+      }
+      final image = await render.toImage(pixelRatio: 1080 / render.size.width);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      if (bytes == null) throw StateError('Imagem indisponível');
+      final directory = await getTemporaryDirectory();
+      final file = File(
+        '${directory.path}/miauboxd-${DateTime.now().microsecondsSinceEpoch}.png',
+      );
+      await file.writeAsBytes(bytes.buffer.asUint8List());
+      if (!mounted) return;
+      await SharePlus.instance.share(
+        ShareParams(files: [XFile(file.path, mimeType: 'image/png')]),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Não foi possível compartilhar o card.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Compartilhar card')),
+    body: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(value: false, label: Text('Quadrado')),
+            ButtonSegment(value: true, label: Text('Stories')),
+          ],
+          selected: {story},
+          onSelectionChanged: busy
+              ? null
+              : (value) => setState(() => story = value.single),
+        ),
+        const SizedBox(height: 16),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: RepaintBoundary(
+              key: boundary,
+              child: AspectRatio(
+                aspectRatio: story ? 9 / 16 : 1,
+                child: FittedBox(
+                  fit: BoxFit.contain,
+                  child: ShareCardArtwork(
+                    entry: widget.entry,
+                    record: widget.record,
+                    story: story,
+                    showRating: rating,
+                    showReview: review,
+                    poster: poster,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (widget.entry.rating > 0)
+          SwitchListTile(
+            title: const Text('Incluir avaliação'),
+            value: rating,
+            onChanged: busy ? null : (value) => setState(() => rating = value),
+          ),
+        if (widget.entry.review.trim().isNotEmpty)
+          SwitchListTile(
+            title: const Text('Incluir resenha'),
+            subtitle: const Text('Pode conter spoilers'),
+            value: review,
+            onChanged: busy ? null : (value) => setState(() => review = value),
+          ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: busy || posterLoading ? null : share,
+          icon: const Icon(Icons.share_outlined),
+          label: Text(
+            busy || posterLoading ? 'Preparando imagem…' : 'Compartilhar PNG',
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class ShareCardArtwork extends StatelessWidget {
+  const ShareCardArtwork({
+    super.key,
+    required this.entry,
+    this.record,
+    this.story = false,
+    this.showRating = true,
+    this.showReview = false,
+    this.poster,
+  });
+
+  final MediaEntry entry;
+  final ActivityRecord? record;
+  final bool story;
+  final bool showRating;
+  final bool showReview;
+  final ImageProvider? poster;
+
+  @override
+  Widget build(BuildContext context) {
+    final date = record?.at.toLocal();
+    final dateLabel = date == null
+        ? ''
+        : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+    return Container(
+      width: 360,
+      height: story ? 640 : 360,
+      padding: const EdgeInsets.all(20),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFFFFE4EF), Color(0xFFFFF5F9)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: DefaultTextStyle(
+        style: const TextStyle(
+          fontFamily: 'Nunito',
+          color: Color(0xFF68304E),
+          fontSize: 14,
+        ),
+        child: Column(
+          children: [
+            Text(
+              shareCategory(entry.kind).toUpperCase(),
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                letterSpacing: 2,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: SizedBox(
+                      width: story ? 136 : 112,
+                      height: story ? 220 : 164,
+                      child: poster == null
+                          ? const ColoredBox(
+                              color: Color(0xFFF5BFD7),
+                              child: Icon(Icons.movie_outlined, size: 40),
+                            )
+                          : Image(
+                              image: poster!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => const ColoredBox(
+                                color: Color(0xFFF5BFD7),
+                                child: Icon(Icons.movie_outlined, size: 40),
+                              ),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          entry.title,
+                          maxLines: story ? 5 : 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: 'Fredoka',
+                            fontSize: 23,
+                            fontWeight: FontWeight.w600,
+                            height: 1.1,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          shareActivityLabel(entry, record),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        if (dateLabel.isNotEmpty) Text(dateLabel),
+                        if (showRating && entry.rating > 0) ...[
+                          const SizedBox(height: 6),
+                          RatingStars(rating: entry.rating, size: 18),
+                        ],
+                        if (showReview && entry.review.trim().isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Flexible(
+                            child: Text(
+                              entry.review,
+                              maxLines: story ? 8 : 3,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Image.asset(
+              'assets/logo.png',
+              width: 145,
+              height: 44,
+              fit: BoxFit.contain,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

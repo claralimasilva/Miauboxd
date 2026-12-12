@@ -207,6 +207,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
         query.text,
         omdb: await storage.read(key: 'omdb') ?? '',
         rawg: await storage.read(key: 'rawg') ?? '',
+        tmdb: await storage.read(key: 'tmdb') ?? '',
         page: requestedPage,
       );
       if (!mounted) return;
@@ -234,6 +235,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
         entry,
         omdb: await storage.read(key: 'omdb') ?? '',
         rawg: await storage.read(key: 'rawg') ?? '',
+        tmdb: await storage.read(key: 'tmdb') ?? '',
       );
       if (mounted) Navigator.pop(context, result);
     } catch (_) {
@@ -282,22 +284,21 @@ class _CatalogScreenState extends State<CatalogScreen> {
               onTap: busy ? null : () => select(entry),
             ),
           ),
-        if (widget.kind != MediaKind.series)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              TextButton(
-                onPressed: busy || page <= 1 ? null : () => search(page - 1),
-                child: const Text('Anterior'),
-              ),
-              TextButton(
-                onPressed: busy || results.isEmpty
-                    ? null
-                    : () => search(page + 1),
-                child: const Text('Próxima'),
-              ),
-            ],
-          ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            TextButton(
+              onPressed: busy || page <= 1 ? null : () => search(page - 1),
+              child: const Text('Anterior'),
+            ),
+            TextButton(
+              onPressed: busy || results.isEmpty
+                  ? null
+                  : () => search(page + 1),
+              child: const Text('Próxima'),
+            ),
+          ],
+        ),
       ],
     ),
   );
@@ -394,12 +395,12 @@ class _DiscoverPageState extends State<DiscoverPage>
           try {
             final entries =
                 search.isNotEmpty &&
-                    tmdb.isEmpty &&
                     (kind == MediaKind.film || kind == MediaKind.series)
                 ? await (await catalogFuture).search(
                     kind,
                     search,
                     omdb: omdb,
+                    tmdb: tmdb,
                     page: currentPage,
                   )
                 : await (await catalogFuture).popular(
@@ -452,12 +453,14 @@ class _DiscoverPageState extends State<DiscoverPage>
   Future<void> select(MediaEntry entry) async {
     if (entry.id.startsWith('rawg:') ||
         entry.id.startsWith('imdb:') ||
-        entry.id.startsWith('tvmaze:')) {
+        entry.id.startsWith('tvmaze:') ||
+        entry.id.startsWith('tmdb:')) {
       try {
         entry = await (await catalogFuture).details(
           entry,
           omdb: await storage.read(key: 'omdb') ?? '',
           rawg: await storage.read(key: 'rawg') ?? '',
+          tmdb: await storage.read(key: 'tmdb') ?? '',
         );
       } catch (_) {
         /* Keep available metadata. */

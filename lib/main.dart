@@ -6,7 +6,9 @@ import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'share_card.dart';
 import 'episode_preview.dart';
+import 'episode_confirmation.dart';
 import 'catalog_screen.dart';
 import 'rating_stars.dart';
 import 'android_services_panel.dart';
@@ -158,6 +160,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   String? revealedId;
   double cardDrag = 0;
   bool savingProgress = false;
+  String? confirmingEpisodeId;
   String query = '';
 
   @override
@@ -177,6 +180,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Future<void> edit([MediaEntry? entry, MediaKind? customKind]) async {
+    if (savingProgress) return;
     final result = await showDialog<MediaEntry>(
       context: context,
       builder: (context) => EntryDialog(
@@ -198,6 +202,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Future<void> addOnline() async {
+    if (savingProgress) return;
     final selected = switch (tab) {
       0 => allActive ? null : kind,
       2 => plannedKind,
@@ -243,6 +248,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Future<void> remove(MediaEntry item) async {
+    if (savingProgress) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -366,6 +372,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           BackupPanel(
             entries: items,
             restore: (next) async {
+              if (savingProgress) return false;
               final ok = await widget.prefs.setString(
                 'library_v1',
                 encodeLibrary(next),
@@ -476,6 +483,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   subtitle: Text(
                     '${event.record.label} · ${MaterialLocalizations.of(context).formatShortDate(event.record.at.toLocal())}',
                   ),
+                  trailing: IconButton(
+                    tooltip: 'Compartilhar atividade',
+                    icon: const Icon(Icons.share_outlined),
+                    onPressed: () => openShareCard(
+                      context,
+                      event.item,
+                      record: event.record,
+                    ),
+                  ),
                   onTap: () => edit(event.item),
                 ),
               ),
@@ -515,6 +531,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   Future<void> advanceEntry(MediaEntry item, {bool gameSession = false}) async {
     if (savingProgress) return;
+    final animate = item.episodic && !MediaQuery.disableAnimationsOf(context);
     final previous = MediaEntry.fromJson(item.toJson());
     final index = items.indexOf(item);
     if (index < 0) return;
@@ -527,15 +544,43 @@ class _LibraryScreenState extends State<LibraryScreen> {
         throw StateError('Falha ao salvar');
       }
       if (!mounted) return;
-      setState(() => items[index] = next);
+      if (animate && next.progress > previous.progress) {
+        setState(() {
+          confirmingEpisodeId = item.id;
+          revealedId = null;
+        });
+        await WidgetsBinding.instance.endOfFrame;
+        await Future<void>.delayed(episodeConfirmationDuration);
+        if (!mounted) return;
+      }
+      setState(() {
+        items[index] = next;
+        confirmingEpisodeId = null;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            gameSession
-                ? 'Sessão de jogo registrada!'
-                : item.episodic
-                ? 'Episódio assistido!'
-                : 'Progresso salvo!',
+          content: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  gameSession
+                      ? 'Sessão de jogo registrada!'
+                      : item.episodic
+                      ? 'Episódio assistido!'
+                      : 'Progresso salvo!',
+                ),
+              ),
+              if (next.history.length > previous.history.length)
+                IconButton(
+                  tooltip: 'Compartilhar atividade',
+                  color: Theme.of(context).colorScheme.onInverseSurface,
+                  icon: const Icon(Icons.share_outlined),
+                  onPressed: () {
+                    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                    openShareCard(context, next, record: next.history.last);
+                  },
+                ),
+            ],
           ),
           action: SnackBarAction(
             label: 'Desfazer',
@@ -566,15 +611,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => savingProgress = false);
+      if (mounted) {
+        setState(() {
+          savingProgress = false;
+          confirmingEpisodeId = null;
+        });
+      }
     }
   }
 
   Widget entryCard(MediaEntry item) => GestureDetector(
+    key: ValueKey(item.id),
     onHorizontalDragStart: (_) => cardDrag = 0,
     onHorizontalDragUpdate: (details) => cardDrag += details.delta.dx,
     onHorizontalDragCancel: () => cardDrag = 0,
     onHorizontalDragEnd: (details) {
+      if (savingProgress) return;
       final velocity = details.primaryVelocity ?? 0;
       if (cardDrag < -32 || velocity < -300) {
         setState(() => revealedId = item.id);
@@ -589,7 +641,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         if (revealedId == item.id)
           IconButton(
             tooltip: 'Excluir obra',
-            onPressed: () => remove(item),
+            onPressed: savingProgress ? null : () => remove(item),
             style: IconButton.styleFrom(
               backgroundColor: Theme.of(context).colorScheme.error,
               foregroundColor: Theme.of(context).colorScheme.onError,
@@ -612,23 +664,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 children: [
                   Text(statusLabel(item.kind, item.status)),
                   if (item.episodic)
-                    AnimatedSwitcher(
-                      duration: Duration(
-                        milliseconds: MediaQuery.disableAnimationsOf(context)
-                            ? 0
-                            : 220,
-                      ),
-                      transitionBuilder: (child, animation) => SlideTransition(
-                        position: Tween<Offset>(
-                          begin: const Offset(.25, 0),
-                          end: Offset.zero,
-                        ).animate(animation),
-                        child: child,
-                      ),
-                      child: Text(
-                        'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
-                        key: ValueKey(item.progress),
-                      ),
+                    Text(
+                      'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
                     ),
                   if (item.episodic && item.status == MediaStatus.active)
                     EpisodePreview(
@@ -643,13 +680,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ],
               ),
               onTap: () {
+                if (savingProgress) return;
                 if (revealedId == item.id) {
                   setState(() => revealedId = null);
                 } else {
                   edit(item);
                 }
               },
-              onLongPress: () => remove(item),
+              onLongPress: savingProgress ? null : () => remove(item),
               trailing: Wrap(
                 children: [
                   if (item.kind == MediaKind.game &&
@@ -674,6 +712,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
           ),
         ),
+        if (confirmingEpisodeId == item.id)
+          const Positioned.fill(
+            top: 10,
+            child: AbsorbPointer(child: EpisodeConfirmation()),
+          ),
       ],
     ),
   );
@@ -797,6 +840,12 @@ class _EntryDialogState extends State<EntryDialog> {
                 Text(widget.entry!.externalRating),
                 Text(widget.entry!.source),
                 SelectableText(widget.entry!.sourceUrl),
+                if (widget.entry!.status != MediaStatus.planned)
+                  OutlinedButton.icon(
+                    onPressed: () => openShareCard(context, widget.entry!),
+                    icon: const Icon(Icons.share_outlined),
+                    label: const Text('Compartilhar card'),
+                  ),
               ],
               if (imported) ...[
                 const SizedBox(height: 12),
