@@ -9,6 +9,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
 import 'steam_page.dart';
+import 'steam.dart';
+import 'package:http/http.dart' as http;
 import 'app_updater.dart';
 import 'release_calendar.dart';
 import 'releases.dart';
@@ -193,6 +195,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       refreshCalendar();
+      syncSteamOnOpen();
       openReleaseNotification();
     }
   }
@@ -268,11 +271,41 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
       calendar.schedule(items);
       refreshCalendar(force: true);
+      syncSteamOnOpen();
       openReleaseNotification();
     });
     diaryOpen =
         (widget.prefs.getStringList('diary_open_sections') ?? ['history'])
             .toSet();
+  }
+
+  bool syncingSteam = false;
+
+  Future<void> syncSteamOnOpen() async {
+    if (!Platform.isAndroid || syncingSteam || !mounted || savingProgress) return;
+    final last = widget.prefs.getInt('steam_last_sync') ?? 0;
+    if (DateTime.now().millisecondsSinceEpoch - last < const Duration(hours: 12).inMilliseconds) return;
+    if (!items.any((entry) => entry.steamAppId != null)) return;
+    syncingSteam = true;
+    final client = http.Client();
+    try {
+      final key = await storage.read(key: 'steam_api_key');
+      final id = await storage.read(key: 'steam_id');
+      if (key == null || id == null) return;
+      final games = await SteamApi(client, key, id).owned();
+      if (!mounted || savingProgress) return;
+      // Do not apply a response from an account that was disconnected or changed.
+      if (await storage.read(key: 'steam_api_key') != key || await storage.read(key: 'steam_id') != id) return;
+      if (!mounted || savingProgress) return;
+      if (await saveSteamLibrary(mergeSteam(items, games, addNew: false))) {
+        await widget.prefs.setInt('steam_last_sync', DateTime.now().millisecondsSinceEpoch);
+      }
+    } catch (_) {
+      // Keep previously synchronized data and never expose credentials.
+    } finally {
+      client.close();
+      syncingSteam = false;
+    }
   }
 
   Future<bool> saveSteamLibrary(List<MediaEntry> next) async {
