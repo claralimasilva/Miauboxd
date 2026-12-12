@@ -7,6 +7,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
 import 'statistics_page.dart';
+import 'package:http/http.dart' as http;
+import 'api_cache.dart';
+import 'catalog.dart';
 import 'share_card.dart';
 import 'episode_preview.dart';
 import 'episode_list.dart';
@@ -723,7 +726,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (index < 0) return;
     final next = MediaEntry.fromJson(item.toJson())
       ..recordActivity(DateTime.now(), gameSession: gameSession);
-    if (minutes != null && next.history.length > previous.history.length) {
+    if (minutes == null && item.episodic) {
+      final client = ApiCacheClient(http.Client(), widget.prefs);
+      try {
+        final key = item.kind == MediaKind.series ? await storage.read(key: 'tmdb') ?? '' : '';
+        final episode = await nextEpisode(Catalog(client), item, tmdb: key).timeout(const Duration(seconds: 2));
+        minutes = episode?.minutes;
+      } catch (_) {
+        // Metadata is optional; saving progress must not depend on it.
+      } finally {
+        client.close();
+      }
+    }
+    if (!mounted || savingProgress || !items.contains(item)) return;
+    if (minutes != null && minutes > 0 && next.history.length > previous.history.length) {
       final record = next.history.last;
       next.history[next.history.length - 1] = ActivityRecord(record.at, record.episode, record.label, minutes: minutes);
     }
