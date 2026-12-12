@@ -37,6 +37,8 @@ class LibraryBackup {
           entry.watchedEpisodes.any(
             (n) => n < 1 || (entry.total > 0 && n > entry.total),
           ) ||
+          entry.subRatings.values.any((rating) => !rating.isFinite || rating < 0 || rating > 5 || rating * 2 != (rating * 2).roundToDouble()) ||
+          entry.history.any((record) => record.minutes != null && (record.minutes! < 1 || record.minutes! > 100000)) ||
           !entry.rating.isFinite ||
           entry.rating < 0 ||
           entry.rating > 5) {
