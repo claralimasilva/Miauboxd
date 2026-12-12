@@ -395,12 +395,12 @@ class _DiscoverPageState extends State<DiscoverPage>
           try {
             final entries =
                 search.isNotEmpty &&
-                    tmdb.isEmpty &&
                     (kind == MediaKind.film || kind == MediaKind.series)
                 ? await (await catalogFuture).search(
                     kind,
                     search,
                     omdb: omdb,
+                    tmdb: tmdb,
                     page: currentPage,
                   )
                 : await (await catalogFuture).popular(
@@ -454,7 +454,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     if (entry.id.startsWith('rawg:') ||
         entry.id.startsWith('imdb:') ||
         entry.id.startsWith('tvmaze:') ||
-        entry.id.startsWith('tmdb:tv:')) {
+        entry.id.startsWith('tmdb:')) {
       try {
         entry = await (await catalogFuture).details(
           entry,
