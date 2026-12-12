@@ -575,10 +575,7 @@ class MiauSlideTransitions extends PageTransitionsBuilder {
     ).chain(CurveTween(curve: Curves.easeOutCubic));
     return SlideTransition(
       position: secondaryAnimation.drive(outgoing),
-      child: SlideTransition(
-        position: animation.drive(incoming),
-        child: child,
-      ),
+      child: SlideTransition(position: animation.drive(incoming), child: child),
     );
   }
 }
