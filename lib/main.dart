@@ -328,12 +328,17 @@ class _LibraryScreenState extends State<LibraryScreen>
   bool syncingPlayStation = false;
 
   Future<void> syncPlayStationOnOpen() async {
-    if (!Platform.isAndroid || syncingPlayStation || !mounted || savingProgress)
+    if (!Platform.isAndroid ||
+        syncingPlayStation ||
+        !mounted ||
+        savingProgress) {
       return;
+    }
     final last = widget.prefs.getInt('psn_last_sync') ?? 0;
     if (DateTime.now().millisecondsSinceEpoch - last <
-        const Duration(hours: 12).inMilliseconds)
+        const Duration(hours: 12).inMilliseconds) {
       return;
+    }
     if (!items.any((entry) => entry.playStation.isNotEmpty)) return;
     syncingPlayStation = true;
     final client = http.Client();
@@ -349,8 +354,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
       if (await storage.read(key: 'psn_access_token') != token ||
           !mounted ||
-          savingProgress)
+          savingProgress) {
         return;
+      }
       if (await saveSteamLibrary(
         mergePlayStation(items, games, addNew: false),
       )) {

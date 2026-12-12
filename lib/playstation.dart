@@ -41,8 +41,9 @@ class PlayStationApi {
     var offset = 0;
     for (var page = 0; page < 100; page++) {
       final data = await request(path, offset);
-      if (data[key] is! List)
+      if (data[key] is! List) {
         throw StateError('Resposta inesperada da PlayStation.');
+      }
       rows.addAll((data[key] as List).whereType<Map<String, dynamic>>());
       final next = data['nextOffset'];
       if (next is! int || next <= offset) return rows;
@@ -95,8 +96,9 @@ class PlayStationApi {
       if (platform is! String || id is! String || title is! String) continue;
       if (!platform
           .split(',')
-          .any((p) => p.trim() == 'PS4' || p.trim() == 'PS5'))
+          .any((p) => p.trim() == 'PS4' || p.trim() == 'PS5')) {
         continue;
+      }
       final earned = row['earnedTrophies'] as Map<String, dynamic>?;
       result.add(
         MediaEntry(

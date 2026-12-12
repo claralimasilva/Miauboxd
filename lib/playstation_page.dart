@@ -95,11 +95,12 @@ class _PlayStationPageState extends State<PlayStationPage> {
             : 'Jogos e listas de troféus carregados. Associe as listas de troféus ao jogo correspondente para evitar duplicatas.';
       });
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => message =
               'Não foi possível conectar. A autorização pode ter expirado; confira também a privacidade da conta.',
         );
+      }
     } finally {
       client.close();
       if (mounted) setState(() => busy = false);
@@ -154,8 +155,9 @@ class _PlayStationPageState extends State<PlayStationPage> {
       (entry) =>
           entry.id != target.id &&
           game.playStation.keys.any(entry.playStation.containsKey),
-    ))
+    )) {
       return;
+    }
     final copy = widget.entries
         .map((entry) => MediaEntry.fromJson(entry.toJson()))
         .toList();
