@@ -64,6 +64,15 @@ void main() {
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
     await tester.tap(find.text('Ajustes'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Sobre o Miauboxd'),
+      150,
+      scrollable: find.descendant(
+        of: find.byKey(const PageStorageKey<int>(4)),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
     expect(find.textContaining('Versão 1.2.3'), findsOneWidget);
   });
 }
