@@ -87,4 +87,40 @@ void main() {
     expect(entry.progress, 1);
     expect(await nextEpisode(catalog, entry), isNull);
   });
+
+  test('missing Portuguese episode overview falls back to English', () async {
+    final catalog = Catalog(MockClient((request) async {
+      final uri = request.url;
+      Object data;
+      if (uri.path == '/3/tv/42') {
+        data = {
+          'seasons': [
+            {'season_number': 1, 'episode_count': 2},
+          ],
+        };
+      } else {
+        expect(uri.path, '/3/tv/42/season/1/episode/2');
+        final english = uri.queryParameters['language'] == 'en-US';
+        data = {
+          'name': english ? 'Second' : 'Segundo',
+          'overview': english ? 'Episode-specific plot' : '',
+        };
+      }
+      return http.Response(jsonEncode(data), 200);
+    }));
+    final result = await nextEpisode(
+      catalog,
+      MediaEntry(
+        id: 'tmdb:tv:42',
+        title: 'Series',
+        kind: MediaKind.series,
+        status: MediaStatus.active,
+        progress: 1,
+      ),
+      tmdb: 'test',
+    );
+    expect(result?.label, 'T1 · E2');
+    expect(result?.title, 'Segundo');
+    expect(result?.synopsis, 'Episode-specific plot');
+  });
 }
