@@ -30,31 +30,15 @@ class RatingStars extends StatelessWidget {
         child: SizedBox(
           width: size,
           height: size,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Opacity(opacity: .25, child: Image.asset('assets/star.png')),
-              if (fraction > 0)
-                ClipRect(
-                  clipper: _StarClipper(fraction),
-                  child: Image.asset('assets/star.png'),
-                ),
-            ],
+          child: Opacity(
+            opacity: fraction == 0 ? .25 : 1,
+            child: Image.asset(
+              fraction == .5 ? 'assets/star_half.png' : 'assets/star.png',
+              fit: BoxFit.contain,
+            ),
           ),
         ),
       );
     }),
   );
-}
-
-class _StarClipper extends CustomClipper<Rect> {
-  const _StarClipper(this.fraction);
-  final double fraction;
-
-  @override
-  Rect getClip(Size size) =>
-      Rect.fromLTWH(0, 0, size.width * fraction, size.height);
-
-  @override
-  bool shouldReclip(_StarClipper oldClipper) => oldClipper.fraction != fraction;
 }
