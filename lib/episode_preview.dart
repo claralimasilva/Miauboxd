@@ -9,11 +9,12 @@ import 'catalog_screen.dart';
 import 'library.dart';
 
 class EpisodeInfo {
-  const EpisodeInfo(this.label, this.title, this.synopsis);
+  const EpisodeInfo(this.label, this.title, this.synopsis, {this.minutes});
 
   final String label;
   final String title;
   final String synopsis;
+  final int? minutes;
 }
 
 Future<EpisodeInfo?> nextEpisode(
@@ -53,6 +54,7 @@ Future<EpisodeInfo?> nextEpisode(
       'T${row['season']} · E${row['number']}',
       cleanText(row['name']),
       cleanText(row['summary']),
+      minutes: row['runtime'] as int?,
     );
   }
 
@@ -91,11 +93,13 @@ Future<EpisodeInfo?> nextEpisode(
       final row = await localized('pt-BR');
       var title = cleanText(row['name']);
       var synopsis = cleanText(row['overview']);
+      var minutes = row['runtime'] as int?;
       if (synopsis.isEmpty) {
         try {
           final english = await localized('en-US');
           if (title.isEmpty) title = cleanText(english['name']);
           synopsis = cleanText(english['overview']);
+          minutes ??= english['runtime'] as int?;
         } catch (_) {
           // Continue with independently matched metadata.
         }
@@ -129,9 +133,15 @@ Future<EpisodeInfo?> nextEpisode(
         if (fallback != null) {
           if (title.isEmpty) title = fallback.title;
           synopsis = fallback.synopsis;
+          minutes ??= fallback.minutes;
         }
       }
-      return EpisodeInfo('T$index · E$remaining', title, synopsis);
+      return EpisodeInfo(
+        'T$index · E$remaining',
+        title,
+        synopsis,
+        minutes: minutes,
+      );
     }
     return null;
   }
@@ -178,6 +188,9 @@ Future<EpisodeInfo?> nextEpisode(
         'Episódio $number',
         cleanText(row['title']),
         cleanText(row['synopsis']),
+        minutes: row['duration'] is int && (row['duration'] as int) > 0
+            ? ((row['duration'] as int) / 60).round()
+            : null,
       );
     });
   }
@@ -185,10 +198,16 @@ Future<EpisodeInfo?> nextEpisode(
 }
 
 class EpisodePreview extends StatefulWidget {
-  const EpisodePreview({super.key, required this.entry, required this.prefs});
+  const EpisodePreview({
+    super.key,
+    required this.entry,
+    required this.prefs,
+    this.onRuntime,
+  });
 
   final MediaEntry entry;
   final SharedPreferences prefs;
+  final void Function(int number, int minutes)? onRuntime;
 
   @override
   State<EpisodePreview> createState() => _EpisodePreviewState();
@@ -204,7 +223,16 @@ class _EpisodePreviewState extends State<EpisodePreview> {
       final key = entry.kind == MediaKind.series
           ? await storage.read(key: 'tmdb') ?? ''
           : '';
-      return await nextEpisode(Catalog(client), entry, tmdb: key);
+      final result = await nextEpisode(Catalog(client), entry, tmdb: key);
+      final minutes = result?.minutes;
+      if (mounted &&
+          minutes != null &&
+          minutes > 0 &&
+          widget.entry.id == entry.id &&
+          widget.entry.nextUnwatched == entry.nextUnwatched) {
+        widget.onRuntime?.call(entry.nextUnwatched, minutes);
+      }
+      return result;
     } catch (_) {
       return null;
     }

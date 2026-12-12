@@ -1,14 +1,13 @@
 # Novidades
 
-- Abra Temporadas e episódios nos cards de séries e animes para consultar a lista de episódios e seus detalhes disponíveis.
-- Marque ou desmarque episódios individualmente, uma temporada inteira ou todos os episódios até o selecionado.
-- O próximo episódio agora é o primeiro ainda não assistido, mesmo quando você assiste fora de ordem.
-- Reassista uma obra sem perder as datas do histórico anterior.
-- Corrija a data de uma atividade mantendo pressionado seu registro no Diário.
-- O progresso individual é preservado nos backups e os dados das versões anteriores são migrados sem inventar datas.
-- Novo gatinho de confirmação de episódio assistido, com animação de 800 ms e aviso inferior que desaparece automaticamente.
-- Seletor de status redesenhado com opções arredondadas, ícones e destaque da seleção.
-- Tipografia Fredoka e Nunito aplicada de forma mais consistente aos cards e à navegação.
-- Cadastro de obras centralizado na aba Descobrir.
-- Cards brancos no tema claro e cinza-ameixa no escuro, com contraste maior em relação ao fundo e sombras discretas.
-- Ícone monocromático das notificações redesenhado e ampliado, com ajuste de margens do ícone colorido.
+- Consulte suas estatísticas mensais e anuais no Meu diário: obras, episódios, atividades, distribuição por categoria, frequência e ranking pessoal.
+- Compartilhe sua retrospectiva como imagem com o logo do Miauboxd.
+- Favorite obras com o coração e use o filtro Favoritos nas listas.
+- Avalie episódios e temporadas com meia estrela e escreva resenhas privadas.
+- Registre a duração de filmes e sessões de jogos; episódios usam a duração do catálogo quando disponível.
+- Mantenha pressionada uma atividade no Diário para corrigir data, registrar duração ou excluir o registro sem apagar o progresso.
+- Favoritos, notas, resenhas e durações são preservados nos backups. Atividades sem data ou duração não recebem valores inventados.
+- Episódios de animes podem ser marcados mesmo enquanto os detalhes online carregam ou quando o catálogo está indisponível.
+- Início e Minha lista organizados por categoria na opção Todos; Meu diário separado em Finalizadas, Pausadas e Abandonadas, com categorias dentro de cada seção.
+- Histórico de atividades do Meu diário também separado por Séries, Filmes, Animes e Jogos na opção Todos, com contagens e ordem cronológica dentro de cada categoria.
+- Diário compacto com seções recolhíveis, capas menores, menus de ações e cinco registros recentes por categoria, com opção Ver mais. O app memoriza as seções abertas.

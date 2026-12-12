@@ -1,0 +1,323 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+
+import 'library.dart';
+import 'rating_stars.dart';
+import 'statistics.dart';
+
+const statisticLabels = {
+  MediaKind.series: 'Séries',
+  MediaKind.film: 'Filmes',
+  MediaKind.anime: 'Animes',
+  MediaKind.game: 'Jogos',
+};
+
+class StatisticsPage extends StatefulWidget {
+  const StatisticsPage({super.key, required this.entries});
+  final List<MediaEntry> entries;
+
+  @override
+  State<StatisticsPage> createState() => _StatisticsPageState();
+}
+
+class _StatisticsPageState extends State<StatisticsPage> {
+  final boundary = GlobalKey();
+  int year = DateTime.now().year;
+  int month = DateTime.now().month;
+  bool annual = false;
+  bool busy = false;
+
+  Future<void> share() async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      final render =
+          boundary.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (render == null || render.size.width <= 0) {
+        throw StateError('Card indisponível');
+      }
+      final image = await render.toImage(pixelRatio: 1080 / render.size.width);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      if (bytes == null) throw StateError('Imagem indisponível');
+      final directory = await getTemporaryDirectory();
+      final file = File(
+        '${directory.path}/miauboxd-retrospectiva-${DateTime.now().microsecondsSinceEpoch}.png',
+      );
+      await file.writeAsBytes(bytes.buffer.asUint8List());
+      if (!mounted) return;
+      await SharePlus.instance.share(
+        ShareParams(files: [XFile(file.path, mimeType: 'image/png')]),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível compartilhar.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  void move(int delta) {
+    setState(() {
+      if (annual) {
+        year += delta;
+      } else {
+        final date = DateTime(year, month + delta);
+        year = date.year;
+        month = date.month;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final stats = LibraryStatistics(
+      widget.entries,
+      year,
+      month: annual ? null : month,
+    );
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final bucketCount = annual ? 12 : DateTime(year, month + 1, 0).day;
+    final maxCount = stats.frequency.values.fold(1, (a, b) => a > b ? a : b);
+    final now = DateTime.now();
+    final canMoveNext = annual
+        ? year < now.year
+        : DateTime(year, month).isBefore(DateTime(now.year, now.month));
+    return Scaffold(
+      appBar: AppBar(title: const Text('Minhas estatísticas')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('Mensal')),
+              ButtonSegment(value: true, label: Text('Anual')),
+            ],
+            selected: {annual},
+            onSelectionChanged: busy
+                ? null
+                : (value) => setState(() => annual = value.single),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              IconButton(
+                onPressed: busy ? null : () => move(-1),
+                icon: const Icon(Icons.chevron_left_rounded),
+                tooltip: 'Período anterior',
+              ),
+              Text(stats.period, style: theme.textTheme.titleLarge),
+              IconButton(
+                onPressed: busy || !canMoveNext ? null : () => move(1),
+                icon: const Icon(Icons.chevron_right_rounded),
+                tooltip: 'Próximo período',
+              ),
+            ],
+          ),
+          RepaintBoundary(
+            key: boundary,
+            child: RetrospectiveCard(stats: stats),
+          ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: busy ? null : share,
+            icon: const Icon(Icons.share_outlined),
+            label: const Text('Compartilhar retrospectiva'),
+          ),
+          const SizedBox(height: 16),
+          Text('Frequência de atividades', style: theme.textTheme.titleLarge),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                children: [
+                  SizedBox(
+                    height: 100,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        for (var i = 1; i <= bucketCount; i++)
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 1,
+                              ),
+                              child: Tooltip(
+                                message:
+                                    '${annual ? 'Mês' : 'Dia'} $i: ${stats.frequency[i] ?? 0}',
+                                child: Container(
+                                  height:
+                                      3 +
+                                      90 * (stats.frequency[i] ?? 0) / maxCount,
+                                  decoration: BoxDecoration(
+                                    color: (stats.frequency[i] ?? 0) == 0
+                                        ? colors.surfaceContainerHighest
+                                        : colors.primary,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [const Text('1'), Text('$bucketCount')],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text('Ranking pessoal', style: theme.textTheme.titleLarge),
+          if (stats.ranked.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text('Nenhuma obra avaliada com atividade neste período.'),
+            ),
+          for (final (index, entry) in stats.ranked.take(10).indexed)
+            Card(
+              child: ListTile(
+                leading: CircleAvatar(child: Text('${index + 1}')),
+                title: Text(entry.title),
+                subtitle: RatingStars(rating: entry.rating, size: 18),
+                trailing: Text(entry.rating.toStringAsFixed(1)),
+              ),
+            ),
+          const SizedBox(height: 12),
+          Text('Distribuição de notas', style: theme.textTheme.titleLarge),
+          for (var score = 5; score >= 1; score--)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  SizedBox(width: 30, child: Text('$score ★')),
+                  Expanded(
+                    child: LinearProgressIndicator(
+                      value: stats.ranked.isEmpty
+                          ? 0
+                          : stats.ranked
+                                    .where(
+                                      (entry) => entry.rating.ceil() == score,
+                                    )
+                                    .length /
+                                stats.ranked.length,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${stats.ranked.where((entry) => entry.rating.ceil() == score).length}',
+                  ),
+                ],
+              ),
+            ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              'Estatísticas baseadas em registros datados. Marcações em lote sem data não entram no período. Durações desconhecidas não são estimadas. Notas representam a avaliação atual.',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class RetrospectiveCard extends StatelessWidget {
+  const RetrospectiveCard({super.key, required this.stats});
+  final LibraryStatistics stats;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFE8F1),
+      borderRadius: BorderRadius.circular(24),
+    ),
+    child: DefaultTextStyle(
+      style: const TextStyle(
+        fontFamily: 'Nunito',
+        color: Color(0xFF482638),
+        fontSize: 14,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Minha retrospectiva',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontFamily: 'Fredoka', fontSize: 26),
+          ),
+          Text(stats.period, textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          Text(
+            '${stats.totalWorks} obras · ${stats.activities} atividades',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+          ),
+          Text(
+            '${stats.episodes} episódios assistidos',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 12),
+          for (final kind in MediaKind.values)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(
+                children: [
+                  SizedBox(width: 60, child: Text(statisticLabels[kind]!)),
+                  Expanded(
+                    child: LinearProgressIndicator(
+                      value: stats.totalWorks == 0
+                          ? 0
+                          : stats.works[kind]! / stats.totalWorks,
+                      color: const Color(0xFFC0447B),
+                      backgroundColor: const Color(0xFFF4C6DA),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text('${stats.works[kind]}'),
+                ],
+              ),
+            ),
+          const SizedBox(height: 12),
+          Text(
+            'Tempo registrado',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          Text(
+            'Assistindo: ${durationLabel(stats.watchedMinutes)}',
+            textAlign: TextAlign.center,
+          ),
+          Text(
+            'Jogando: ${durationLabel(stats.playedMinutes)}',
+            textAlign: TextAlign.center,
+          ),
+          if (stats.unknownDuration > 0)
+            Text(
+              '${stats.unknownDuration} atividades sem duração',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12),
+            ),
+          const SizedBox(height: 12),
+          Image.asset('assets/logo.png', height: 44, fit: BoxFit.contain),
+        ],
+      ),
+    ),
+  );
+}

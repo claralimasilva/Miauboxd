@@ -7,6 +7,7 @@ import 'api_cache.dart';
 import 'catalog.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
+import 'rating_stars.dart';
 
 class EpisodeRow {
   const EpisodeRow(
@@ -125,31 +126,56 @@ Future<List<EpisodeRow>> loadEpisodes(
       }
     }
   } else if (entry.id.startsWith('mal:')) {
-    var page = 1;
-    while (page <= 20) {
-      final data =
-          await catalog.get(
-                Uri.https('api.jikan.moe', '/v4/anime/$id/episodes', {
-                  'page': '$page',
-                }),
-              )
-              as JsonMap;
-      for (final row in (data['data'] as List).cast<JsonMap>()) {
-        final number = row['mal_id'] as int?;
-        if (number == null || number < 1) continue;
-        rows.add(
-          EpisodeRow(
-            number,
-            1,
-            number,
-            title: cleanText(row['title']),
-            date: cleanText(row['aired']).split('T').first,
-          ),
-        );
+    // Keep any successful pages if Jikan rate limits or fails later.
+    for (var page = 1; page <= 20; page++) {
+      try {
+        final data =
+            await catalog
+                    .get(
+                      Uri.https('api.jikan.moe', '/v4/anime/$id/episodes', {
+                        'page': '$page',
+                      }),
+                    )
+                    .timeout(const Duration(seconds: 5))
+                as JsonMap;
+        final items = data['data'];
+        if (items is! List) break;
+        for (final value in items) {
+          if (value is! Map<String, dynamic>) continue;
+          final number = int.tryParse('${value['mal_id']}');
+          if (number == null || number < 1) continue;
+          rows.add(
+            EpisodeRow(
+              number,
+              1,
+              number,
+              title: cleanText(value['title']),
+              date: cleanText(value['aired']).split('T').first,
+            ),
+          );
+        }
+        if ((data['pagination'] as JsonMap?)?['has_next_page'] != true ||
+            items.isEmpty) {
+          break;
+        }
+      } catch (_) {
+        break;
       }
-      if ((data['pagination'] as JsonMap?)?['has_next_page'] != true) break;
-      page++;
     }
+  }
+  if (entry.kind == MediaKind.anime) {
+    // AniList-only and unavailable Jikan metadata still allow local tracking.
+    final indexed = {for (final row in rows) row.absolute: row};
+    final known = [
+      entry.total,
+      entry.progress,
+      ...entry.watchedEpisodes,
+      ...indexed.keys,
+    ].fold(0, (a, b) => a > b ? a : b);
+    return [
+      for (var number = 1; number <= known; number++)
+        indexed[number] ?? EpisodeRow(number, 1, number),
+    ];
   }
   if (rows.isEmpty && entry.total > 0) {
     return [for (var i = 1; i <= entry.total; i++) EpisodeRow(i, 1, i)];
@@ -176,7 +202,11 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
     final key = entry.id.startsWith('tmdb:')
         ? await storage.read(key: 'tmdb') ?? ''
         : '';
-    return loadEpisodes(Catalog(client), entry, tmdb: key);
+    return loadEpisodes(
+      Catalog(client),
+      entry,
+      tmdb: key,
+    ).timeout(const Duration(seconds: 25));
   }
 
   @override
@@ -234,6 +264,30 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
     );
   }
 
+  Future<void> rate(String key, String title) async {
+    final result = await showDialog<({double rating, String review})>(
+      context: context,
+      builder: (_) => EpisodeRatingDialog(
+        title: title,
+        rating: entry.subRatings[key] ?? 0,
+        review: entry.subReviews[key] ?? '',
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      if (result.rating == 0) {
+        entry.subRatings.remove(key);
+      } else {
+        entry.subRatings[key] = result.rating;
+      }
+      if (result.review.isEmpty) {
+        entry.subReviews.remove(key);
+      } else {
+        entry.subReviews[key] = result.review;
+      }
+    });
+  }
+
   Future<void> rewatch() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -283,9 +337,12 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       future: pending,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
+          if (entry.kind != MediaKind.anime || entry.total <= 0) {
+            return const Center(child: CircularProgressIndicator());
+          }
         }
-        if (snapshot.hasError) {
+        if (snapshot.hasError &&
+            (entry.kind != MediaKind.anime || entry.total <= 0)) {
           return Center(
             child: FilledButton(
               onPressed: () => setState(() => pending = load()),
@@ -293,7 +350,12 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
             ),
           );
         }
-        final rows = snapshot.data ?? [];
+        final rows =
+            snapshot.data ??
+            [
+              if (entry.kind == MediaKind.anime)
+                for (var n = 1; n <= entry.total; n++) EpisodeRow(n, 1, n),
+            ];
         final seasons = rows.map((row) => row.season).toSet().toList()..sort();
         return ListView(
           padding: const EdgeInsets.all(16),
@@ -305,17 +367,45 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
               icon: const Icon(Icons.replay),
               label: const Text('Reassistir'),
             ),
-            if (rows.isEmpty)
+            if (snapshot.connectionState != ConnectionState.done)
+              const LinearProgressIndicator(),
+            if (entry.kind == MediaKind.anime &&
+                rows.isNotEmpty &&
+                rows.every((row) => row.title.isEmpty))
+              const Text(
+                'Detalhes online indisponíveis por enquanto. Você pode marcar os episódios normalmente.',
+              ),
+            if (rows.isEmpty) ...[
               const Text('Não há episódios disponíveis no catálogo.'),
+              if (entry.kind == MediaKind.anime)
+                OutlinedButton(
+                  onPressed: () => setState(() => pending = load()),
+                  child: const Text('Tentar novamente'),
+                ),
+            ],
             for (final season in seasons)
               Card(
                 child: ExpansionTile(
                   key: PageStorageKey('season-$season'),
-                  title: Text('Temporada $season'),
+                  title: Text(
+                    entry.kind == MediaKind.anime
+                        ? 'Episódios'
+                        : 'Temporada $season',
+                  ),
                   subtitle: Text(
                     '${rows.where((row) => row.season == season && entry.watchedEpisodes.contains(row.absolute)).length}/${rows.where((row) => row.season == season).length} assistidos',
                   ),
                   children: [
+                    TextButton.icon(
+                      onPressed: () =>
+                          rate('season:$season', 'Avaliar temporada $season'),
+                      icon: const Icon(Icons.star_outline_rounded),
+                      label: Text(
+                        entry.subRatings.containsKey('season:$season')
+                            ? 'Temporada: ${entry.subRatings['season:$season']} ★'
+                            : 'Avaliar temporada',
+                      ),
+                    ),
                     TextButton(
                       onPressed: () => mark(
                         rows.where((row) => row.season == season).toList(),
@@ -334,21 +424,45 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                               row.absolute,
                               checked == true,
                               at: DateTime.now(),
+                              minutes: row.minutes,
                             );
                           }),
                         ),
                         title: Text(
                           'E${row.number} · ${row.title.isEmpty ? 'Episódio ${row.number}' : row.title}',
                         ),
-                        subtitle: row.date.isEmpty ? null : Text(row.date),
+                        subtitle: Text(
+                          [
+                            if (row.date.isNotEmpty) row.date,
+                            if (entry.subRatings.containsKey(
+                              'episode:${row.absolute}',
+                            ))
+                              '${entry.subRatings['episode:${row.absolute}']} ★',
+                          ].join(' · '),
+                        ),
                         onTap: () => details(row),
                         trailing: PopupMenuButton<String>(
-                          onSelected: (_) => mark(
-                            rows
-                                .where((item) => item.absolute <= row.absolute)
-                                .toList(),
-                          ),
+                          onSelected: (value) {
+                            if (value == 'rate') {
+                              rate(
+                                'episode:${row.absolute}',
+                                'Avaliar episódio ${row.number}',
+                              );
+                            } else {
+                              mark(
+                                rows
+                                    .where(
+                                      (item) => item.absolute <= row.absolute,
+                                    )
+                                    .toList(),
+                              );
+                            }
+                          },
                           itemBuilder: (_) => [
+                            const PopupMenuItem(
+                              value: 'rate',
+                              child: Text('Avaliar episódio'),
+                            ),
                             const PopupMenuItem(
                               value: 'previous',
                               child: Text('Marcar até este episódio'),
@@ -363,5 +477,72 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         );
       },
     ),
+  );
+}
+
+class EpisodeRatingDialog extends StatefulWidget {
+  const EpisodeRatingDialog({
+    super.key,
+    required this.title,
+    required this.rating,
+    required this.review,
+  });
+  final String title;
+  final double rating;
+  final String review;
+
+  @override
+  State<EpisodeRatingDialog> createState() => _EpisodeRatingDialogState();
+}
+
+class _EpisodeRatingDialogState extends State<EpisodeRatingDialog> {
+  late double rating = widget.rating;
+  late final review = TextEditingController(text: widget.review);
+
+  @override
+  void dispose() {
+    review.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          RatingStars(
+            rating: rating,
+            onChanged: (value) => setState(() => rating = value),
+          ),
+          TextButton(
+            onPressed: () => setState(() => rating = 0),
+            child: const Text('Remover nota'),
+          ),
+          TextField(
+            controller: review,
+            maxLines: 4,
+            decoration: const InputDecoration(
+              labelText: 'Resenha pessoal',
+              helperText: 'Não aparece nas prévias.',
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancelar'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, (
+          rating: rating,
+          review: review.text.trim(),
+        )),
+        child: const Text('Salvar'),
+      ),
+    ],
   );
 }

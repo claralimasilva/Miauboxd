@@ -6,6 +6,7 @@ import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'statistics_page.dart';
 import 'share_card.dart';
 import 'episode_preview.dart';
 import 'episode_list.dart';
@@ -173,6 +174,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
   bool allActive = true;
   MediaKind? plannedKind;
   MediaKind? diaryKind;
+  final favoriteTabs = <int>{};
+  late final Set<String> diaryOpen;
+  final diaryHistoryExpanded = <MediaKind>{};
+  final episodeRuntimes = <String, int>{};
   String? revealedId;
   double cardDrag = 0;
   bool savingProgress = false;
@@ -183,6 +188,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
   void initState() {
     super.initState();
     items = decodeLibrary(widget.prefs.getString('library_v1') ?? '[]');
+    diaryOpen =
+        (widget.prefs.getStringList('diary_open_sections') ?? ['history'])
+            .toSet();
   }
 
   Future<void> save() async {
@@ -243,6 +251,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ),
       record.episode,
       record.label,
+      minutes: record.minutes,
     );
     final updated = [...items]..[index] = next;
     if (await widget.prefs.setString('library_v1', encodeLibrary(updated))) {
@@ -251,6 +260,102 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Não foi possível corrigir a data.')),
       );
+    }
+  }
+
+  Future<void> editActivity(MediaEntry item, ActivityRecord record) async {
+    if (savingProgress) return;
+    final option = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Editar atividade'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'date'),
+            child: const Text('Corrigir data'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'duration'),
+            child: const Text('Registrar duração'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'delete'),
+            child: Text(
+              'Excluir registro',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || option == null) return;
+    if (option == 'date') {
+      await correctActivity(item, record);
+      return;
+    }
+    final index = items.indexOf(item);
+    final position = item.history.indexOf(record);
+    if (index < 0 || position < 0) return;
+    final next = MediaEntry.fromJson(item.toJson());
+    if (option == 'delete') {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Excluir registro do diário?'),
+          content: const Text(
+            'A atividade será removida das estatísticas, mas o progresso da obra será mantido.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Excluir'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      next.history.removeAt(position);
+    } else {
+      final minutes = await showDurationDialog(context, record.minutes);
+      if (!mounted || minutes == null) return;
+      next.history[position] = ActivityRecord(
+        record.at,
+        record.episode,
+        record.label,
+        minutes: minutes == 0 ? null : minutes,
+      );
+    }
+    final updated = [...items]..[index] = next;
+    if (await widget.prefs.setString('library_v1', encodeLibrary(updated))) {
+      if (mounted) setState(() => items[index] = next);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível salvar a atividade.')),
+      );
+    }
+  }
+
+  Future<void> toggleFavorite(MediaEntry item) async {
+    if (savingProgress) return;
+    final index = items.indexOf(item);
+    if (index < 0) return;
+    final next = MediaEntry.fromJson(item.toJson())..favorite = !item.favorite;
+    setState(() => savingProgress = true);
+    try {
+      final updated = [...items]..[index] = next;
+      if (await widget.prefs.setString('library_v1', encodeLibrary(updated))) {
+        if (mounted) setState(() => items[index] = next);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível salvar o favorito.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => savingProgress = false);
     }
   }
 
@@ -377,11 +482,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
     ][tab];
     final activity = [
       for (final item in items)
-        if (selectedKind == null || item.kind == selectedKind)
+        if ((selectedKind == null || item.kind == selectedKind) &&
+            (!favoriteTabs.contains(tab) || item.favorite))
           for (final record in item.history) (item: item, record: record),
     ]..sort((a, b) => b.record.at.compareTo(a.record.at));
     final visible = items.where((item) {
       if (selectedKind != null && item.kind != selectedKind) return false;
+      if (favoriteTabs.contains(tab)) return item.favorite;
       return switch (tab) {
         0 => item.status == MediaStatus.active,
         1 => item.title.toLowerCase().contains(query.toLowerCase()),
@@ -402,6 +509,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
           style: Theme.of(context).textTheme.headlineSmall,
         ),
         const SizedBox(height: 12),
+        if (tab == 3)
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => StatisticsPage(entries: items)),
+            ),
+            icon: const Icon(Icons.bar_chart_rounded),
+            label: const Text('Minhas estatísticas'),
+          ),
         if (tab == 4) ...[
           AndroidServicesPanel(prefs: widget.prefs, active: false),
           Card(
@@ -495,6 +610,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     }
                   }),
                 ),
+              FilterChip(
+                avatar: const Icon(Icons.favorite_rounded, size: 17),
+                label: const Text('Favoritos'),
+                selected: favoriteTabs.contains(tab),
+                onSelected: (value) => setState(() {
+                  if (value) {
+                    favoriteTabs.add(tab);
+                  } else {
+                    favoriteTabs.remove(tab);
+                  }
+                }),
+              ),
               for (final value in MediaKind.values)
                 ChoiceChip(
                   label: Text(kinds[value.index]),
@@ -539,81 +666,392 @@ class _LibraryScreenState extends State<LibraryScreen> {
               },
             ),
           ],
-          if (tab == 3 && activity.isNotEmpty) ...[
-            Text(
-              'Histórico de atividades (${activity.length})',
-              style: Theme.of(context).textTheme.titleLarge,
+          if (tab == 3 && activity.isNotEmpty)
+            diarySection(
+              'history',
+              'Histórico',
+              Icons.history_rounded,
+              activity.length,
+              () => [
+                for (final category in MediaKind.values)
+                  if (activity.any((event) => event.item.kind == category)) ...[
+                    if (selectedKind == null)
+                      diaryCategory(
+                        kinds[category.index],
+                        activity
+                            .where((event) => event.item.kind == category)
+                            .length,
+                      ),
+                    for (final event
+                        in activity
+                            .where((event) => event.item.kind == category)
+                            .take(
+                              diaryHistoryExpanded.contains(category)
+                                  ? activity.length
+                                  : 5,
+                            ))
+                      activityCard(event.item, event.record),
+                    if (activity
+                            .where((event) => event.item.kind == category)
+                            .length >
+                        5)
+                      TextButton(
+                        onPressed: () => setState(() {
+                          if (!diaryHistoryExpanded.remove(category)) {
+                            diaryHistoryExpanded.add(category);
+                          }
+                        }),
+                        child: Text(
+                          diaryHistoryExpanded.contains(category)
+                              ? 'Ver menos'
+                              : 'Ver mais',
+                        ),
+                      ),
+                  ],
+              ],
             ),
-            for (final event in activity)
-              Card(
-                child: ListTile(
-                  leading: Icon(
-                    event.item.kind == MediaKind.game
-                        ? Icons.sports_esports_outlined
-                        : Icons.check_circle_outline,
-                  ),
-                  title: Text(
-                    event.item.title,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  subtitle: Text(
-                    '${event.record.label} · ${MaterialLocalizations.of(context).formatShortDate(event.record.at.toLocal())}',
-                  ),
-                  trailing: IconButton(
-                    tooltip: 'Compartilhar atividade',
-                    icon: const Icon(Icons.share_outlined),
-                    onPressed: () => openShareCard(
-                      context,
-                      event.item,
-                      record: event.record,
-                    ),
-                  ),
-                  onTap: () => edit(event.item),
-                  onLongPress: () => correctActivity(event.item, event.record),
-                ),
-              ),
-            const SizedBox(height: 16),
-            Text(
-              'Obras finalizadas, pausadas ou abandonadas',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ],
           if (visible.isEmpty && (tab != 3 || activity.isEmpty))
             const Padding(
               padding: EdgeInsets.all(24),
               child: Center(child: Text('Sua lista está vazia.')),
             ),
-          if (tab == 2 && plannedKind == null) ...[
-            for (final category in MediaKind.values) ...[
-              if (visible.any((item) => item.kind == category)) ...[
-                Padding(
-                  padding: const EdgeInsets.only(top: 18, bottom: 4),
-                  child: Text(
-                    '${kinds[category.index]} (${visible.where((item) => item.kind == category).length})',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                for (final item in visible.where(
-                  (item) => item.kind == category,
-                ))
-                  entryCard(item),
-              ],
-            ],
-          ] else
+          if (tab == 3)
+            ...diarySections(visible, selectedKind)
+          else if (selectedKind == null)
+            ...categorySections(visible)
+          else
             for (final item in visible) entryCard(item),
         ],
       ],
     );
   }
 
+  Widget diarySection(
+    String id,
+    String title,
+    IconData icon,
+    int count,
+    List<Widget> Function() content,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    final expanded = diaryOpen.contains(id);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          ListTile(
+            dense: true,
+            leading: Icon(icon, color: colors.primary),
+            title: Text(title, style: Theme.of(context).textTheme.titleMedium),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('$count'),
+                const SizedBox(width: 8),
+                Icon(
+                  expanded
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                ),
+              ],
+            ),
+            onTap: () {
+              setState(() {
+                if (!diaryOpen.remove(id)) diaryOpen.add(id);
+              });
+              widget.prefs.setStringList(
+                'diary_open_sections',
+                diaryOpen.toList(),
+              );
+            },
+          ),
+          if (expanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: Column(children: content()),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget diaryCategory(String name, int count) => Align(
+    alignment: Alignment.centerLeft,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 2),
+      child: Text(
+        '$name ($count)',
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+          color: Theme.of(context).colorScheme.primary,
+        ),
+      ),
+    ),
+  );
+
+  Widget smallPoster(MediaEntry item) => SizedBox(
+    width: 40,
+    height: 56,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: MediaPoster(url: item.poster, height: 56),
+    ),
+  );
+
+  Widget activityCard(MediaEntry item, ActivityRecord record) => ListTile(
+    dense: true,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    leading: smallPoster(item),
+    title: Text(
+      item.title,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.titleSmall,
+    ),
+    subtitle: Text(
+      '${record.label} · ${MaterialLocalizations.of(context).formatShortDate(record.at.toLocal())}${record.minutes == null ? '' : ' · ${record.minutes} min'}',
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+    ),
+    trailing: PopupMenuButton<String>(
+      tooltip: 'Ações da atividade',
+      onSelected: (value) {
+        if (value == 'share') {
+          openShareCard(context, item, record: record);
+        } else {
+          editActivity(item, record);
+        }
+      },
+      itemBuilder: (_) => const [
+        PopupMenuItem(value: 'share', child: Text('Compartilhar atividade')),
+        PopupMenuItem(value: 'edit', child: Text('Editar atividade')),
+      ],
+    ),
+    onTap: () => edit(item),
+    onLongPress: () => editActivity(item, record),
+  );
+
+  Widget compactDiaryEntry(MediaEntry item) => GestureDetector(
+    key: ValueKey('diary-${item.id}'),
+    onHorizontalDragStart: (_) => cardDrag = 0,
+    onHorizontalDragUpdate: (details) => cardDrag += details.delta.dx,
+    onHorizontalDragCancel: () => cardDrag = 0,
+    onHorizontalDragEnd: (details) {
+      if (savingProgress) return;
+      final velocity = details.primaryVelocity ?? 0;
+      if (cardDrag < -32 || velocity < -300) {
+        setState(() => revealedId = item.id);
+      } else if (cardDrag > 32 || velocity > 300) {
+        setState(() => revealedId = null);
+      }
+      cardDrag = 0;
+    },
+    child: Stack(
+      alignment: Alignment.centerRight,
+      children: [
+        if (revealedId == item.id)
+          IconButton(
+            tooltip: 'Excluir obra',
+            onPressed: savingProgress ? null : () => remove(item),
+            style: IconButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            icon: const Icon(Icons.delete_outline),
+          ),
+        AnimatedSlide(
+          offset: revealedId == item.id ? const Offset(-.16, 0) : Offset.zero,
+          duration: Duration(
+            milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220,
+          ),
+          child: Material(
+            color:
+                Theme.of(context).cardTheme.color ??
+                Theme.of(context).colorScheme.surface,
+            child: ListTile(
+              dense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 8,
+                vertical: 2,
+              ),
+              leading: smallPoster(item),
+              title: Text(
+                item.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (item.episodic)
+                    Text(
+                      '${item.progress}/${item.total == 0 ? '?' : item.total} episódios',
+                    ),
+                  if (item.rating > 0)
+                    RatingStars(rating: item.rating, size: 14),
+                  if (!item.episodic && item.rating == 0)
+                    Text(statusLabel(item.kind, item.status)),
+                ],
+              ),
+              onTap: () {
+                if (savingProgress) return;
+                if (revealedId == item.id) {
+                  setState(() => revealedId = null);
+                } else {
+                  edit(item);
+                }
+              },
+              trailing: PopupMenuButton<String>(
+                tooltip: 'Ações da obra',
+                enabled: !savingProgress,
+                onSelected: (value) {
+                  switch (value) {
+                    case 'edit':
+                      edit(item);
+                    case 'episodes':
+                      manageEpisodes(item);
+                    case 'favorite':
+                      toggleFavorite(item);
+                    case 'share':
+                      openShareCard(context, item);
+                  }
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'edit',
+                    child: Text('Detalhes da obra'),
+                  ),
+                  if (item.episodic)
+                    const PopupMenuItem(
+                      value: 'episodes',
+                      child: Text('Temporadas e episódios'),
+                    ),
+                  PopupMenuItem(
+                    value: 'favorite',
+                    child: Text(
+                      item.favorite
+                          ? 'Remover dos favoritos'
+                          : 'Adicionar aos favoritos',
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'share',
+                    child: Text('Compartilhar card'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget sectionHeading(String label, int count) => Padding(
+    padding: const EdgeInsets.only(top: 18, bottom: 4),
+    child: Text(
+      '$label ($count)',
+      style: Theme.of(context).textTheme.titleMedium,
+    ),
+  );
+
+  List<Widget> categorySections(List<MediaEntry> entries) => [
+    for (final category in MediaKind.values)
+      if (entries.any((item) => item.kind == category)) ...[
+        sectionHeading(
+          kinds[category.index],
+          entries.where((item) => item.kind == category).length,
+        ),
+        for (final item in entries.where((item) => item.kind == category))
+          entryCard(item),
+      ],
+  ];
+
+  List<Widget> diarySections(
+    List<MediaEntry> entries,
+    MediaKind? selectedKind,
+  ) => [
+    for (final status in [
+      MediaStatus.completed,
+      MediaStatus.paused,
+      MediaStatus.dropped,
+      if (favoriteTabs.contains(3)) ...[
+        MediaStatus.active,
+        MediaStatus.planned,
+      ],
+    ])
+      if (entries.any((item) => item.status == status))
+        diarySection(
+          status.name,
+          switch (status) {
+            MediaStatus.completed => 'Finalizadas',
+            MediaStatus.paused => 'Pausadas',
+            MediaStatus.dropped => 'Abandonadas',
+            MediaStatus.active => 'Em andamento',
+            MediaStatus.planned => 'Minha lista',
+          },
+          switch (status) {
+            MediaStatus.completed => Icons.check_circle_outline_rounded,
+            MediaStatus.paused => Icons.pause_circle_outline_rounded,
+            MediaStatus.dropped => Icons.remove_circle_outline_rounded,
+            MediaStatus.active => Icons.play_circle_outline_rounded,
+            MediaStatus.planned => Icons.favorite_border_rounded,
+          },
+          entries.where((item) => item.status == status).length,
+          () => [
+            for (final category in MediaKind.values)
+              if (entries.any(
+                (item) => item.status == status && item.kind == category,
+              )) ...[
+                if (selectedKind == null)
+                  diaryCategory(
+                    kinds[category.index],
+                    entries
+                        .where(
+                          (item) =>
+                              item.status == status && item.kind == category,
+                        )
+                        .length,
+                  ),
+                for (final item in entries.where(
+                  (item) => item.status == status && item.kind == category,
+                ))
+                  compactDiaryEntry(item),
+              ],
+          ],
+        ),
+  ];
+
   Future<void> advanceEntry(MediaEntry item, {bool gameSession = false}) async {
     if (savingProgress) return;
     final animate = item.episodic && !MediaQuery.disableAnimationsOf(context);
+    int? minutes = item.episodic
+        ? episodeRuntimes['${item.id}:${item.nextUnwatched}']
+        : null;
+    if (gameSession || item.kind == MediaKind.film) {
+      final result = await showDurationDialog(context, null);
+      if (!mounted || result == null) return;
+      minutes = result == 0 ? null : result;
+    }
+    if (!mounted || savingProgress) return;
     final previous = MediaEntry.fromJson(item.toJson());
     final index = items.indexOf(item);
     if (index < 0) return;
     final next = MediaEntry.fromJson(item.toJson())
       ..recordActivity(DateTime.now(), gameSession: gameSession);
+    if (!mounted || savingProgress || !items.contains(item)) return;
+    if (minutes != null &&
+        minutes > 0 &&
+        next.history.length > previous.history.length) {
+      final record = next.history.last;
+      next.history[next.history.length - 1] = ActivityRecord(
+        record.at,
+        record.episode,
+        record.label,
+        minutes: minutes,
+      );
+    }
     setState(() => savingProgress = true);
     try {
       final updated = [...items]..[index] = next;
@@ -746,7 +1184,32 @@ class _LibraryScreenState extends State<LibraryScreen> {
               subtitle: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(statusLabel(item.kind, item.status)),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(statusLabel(item.kind, item.status)),
+                      ),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: savingProgress
+                            ? null
+                            : () => toggleFavorite(item),
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Icon(
+                            item.favorite
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            size: 20,
+                            semanticLabel: item.favorite
+                                ? 'Remover dos favoritos'
+                                : 'Adicionar aos favoritos',
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                   if (item.episodic)
                     Text(
                       'Episódios: ${item.progress}/${item.total == 0 ? '?' : item.total}',
@@ -756,6 +1219,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       key: ValueKey(item.id),
                       entry: item,
                       prefs: widget.prefs,
+                      onRuntime: (number, minutes) {
+                        if (minutes > 0) {
+                          episodeRuntimes['${item.id}:$number'] = minutes;
+                        }
+                      },
                     ),
                   if (item.episodic && item.total > 0)
                     LinearProgressIndicator(value: item.progress / item.total),
@@ -1020,6 +1488,7 @@ class _EntryDialogState extends State<EntryDialog> {
   late final review = TextEditingController(text: widget.entry?.review);
   late MediaStatus status = widget.entry?.status ?? MediaStatus.planned;
   late double rating = widget.entry?.rating ?? 0;
+  late bool favorite = widget.entry?.favorite ?? false;
   final form = GlobalKey<FormState>();
   bool get imported => widget.entry?.source.isNotEmpty ?? false;
 
@@ -1090,6 +1559,17 @@ class _EntryDialogState extends State<EntryDialog> {
                 ),
               ],
               const SizedBox(height: 12),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Favorito'),
+                secondary: Icon(
+                  favorite
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
+                ),
+                value: favorite,
+                onChanged: (value) => setState(() => favorite = value),
+              ),
               MiauStatusSelector(
                 kind: widget.kind,
                 value: status,
@@ -1199,6 +1679,9 @@ class _EntryDialogState extends State<EntryDialog> {
               source: widget.entry?.source ?? '',
               sourceUrl: widget.entry?.sourceUrl ?? '',
               history: widget.entry?.history,
+              favorite: favorite,
+              subRatings: widget.entry?.subRatings,
+              subReviews: widget.entry?.subReviews,
               watchedEpisodes:
                   widget.entry != null &&
                       watched == widget.entry!.progress &&
@@ -1211,6 +1694,72 @@ class _EntryDialogState extends State<EntryDialog> {
                   : null,
             ),
           );
+        },
+        child: const Text('Salvar'),
+      ),
+    ],
+  );
+}
+
+Future<int?> showDurationDialog(BuildContext context, int? initial) async {
+  return showDialog<int>(
+    context: context,
+    builder: (_) => ActivityDurationDialog(initial: initial),
+  );
+}
+
+class ActivityDurationDialog extends StatefulWidget {
+  const ActivityDurationDialog({super.key, this.initial});
+  final int? initial;
+
+  @override
+  State<ActivityDurationDialog> createState() => _ActivityDurationDialogState();
+}
+
+class _ActivityDurationDialogState extends State<ActivityDurationDialog> {
+  late final controller = TextEditingController(
+    text: widget.initial?.toString() ?? '',
+  );
+  final form = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Tempo da atividade'),
+    content: Form(
+      key: form,
+      child: TextFormField(
+        controller: controller,
+        keyboardType: TextInputType.number,
+        decoration: const InputDecoration(labelText: 'Minutos (opcional)'),
+        validator: (value) {
+          if (value == null || value.trim().isEmpty) return null;
+          final number = int.tryParse(value.trim());
+          return number == null || number < 1 || number > 100000
+              ? 'Informe uma duração válida.'
+              : null;
+        },
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancelar'),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop(context, 0),
+        child: const Text('Sem duração'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (form.currentState!.validate()) {
+            Navigator.pop(context, int.tryParse(controller.text.trim()) ?? 0);
+          }
         },
         child: const Text('Salvar'),
       ),

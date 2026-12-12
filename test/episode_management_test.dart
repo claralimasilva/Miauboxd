@@ -92,4 +92,55 @@ void main() {
       expect(rows.first.minutes, 40);
     },
   );
+
+  test('anime keeps known episode numbers when provider fails', () async {
+    final entry = MediaEntry(
+      id: 'mal:42',
+      title: 'Anime',
+      kind: MediaKind.anime,
+      total: 12,
+      progress: 3,
+    );
+    final catalog = Catalog(
+      MockClient((request) async => http.Response('unavailable', 503)),
+    );
+    final rows = await loadEpisodes(catalog, entry);
+    expect(rows.length, 12);
+    expect(rows.first.absolute, 1);
+    expect(rows.last.absolute, 12);
+    expect(entry.progress, 3);
+  });
+
+  test(
+    'anime keeps successful pages and fills gaps after rate limit',
+    () async {
+      final entry = MediaEntry(
+        id: 'mal:42',
+        title: 'Anime',
+        kind: MediaKind.anime,
+        total: 4,
+      );
+      final catalog = Catalog(
+        MockClient((request) async {
+          if (request.url.queryParameters['page'] == '2') {
+            return http.Response('limited', 429);
+          }
+          return http.Response(
+            jsonEncode({
+              'data': [
+                {'mal_id': 1, 'title': 'First'},
+                {'mal_id': 3, 'title': 'Third'},
+              ],
+              'pagination': {'has_next_page': true},
+            }),
+            200,
+          );
+        }),
+      );
+      final rows = await loadEpisodes(catalog, entry);
+      expect(rows.map((row) => row.absolute), [1, 2, 3, 4]);
+      expect(rows.first.title, 'First');
+      expect(rows[2].title, 'Third');
+    },
+  );
 }

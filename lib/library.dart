@@ -5,22 +5,25 @@ enum MediaKind { series, film, anime, game }
 enum MediaStatus { planned, active, completed, paused, dropped }
 
 class ActivityRecord {
-  const ActivityRecord(this.at, this.episode, this.label);
+  const ActivityRecord(this.at, this.episode, this.label, {this.minutes});
 
   final DateTime at;
   final int? episode;
   final String label;
+  final int? minutes;
 
   Map<String, Object?> toJson() => {
     'at': at.toUtc().toIso8601String(),
     'episode': episode,
     'label': label,
+    'minutes': minutes,
   };
 
   factory ActivityRecord.fromJson(Map<String, dynamic> json) => ActivityRecord(
     DateTime.parse(json['at'] as String),
     json['episode'] as int?,
     json['label'] as String,
+    minutes: json['minutes'] as int?,
   );
 }
 
@@ -41,7 +44,12 @@ class MediaEntry {
     this.sourceUrl = '',
     List<ActivityRecord>? history,
     Set<int>? watchedEpisodes,
+    this.favorite = false,
+    Map<String, double>? subRatings,
+    Map<String, String>? subReviews,
   }) : history = [...?history],
+       subRatings = {...?subRatings},
+       subReviews = {...?subReviews},
        watchedEpisodes = Set<int>.of(
          watchedEpisodes ?? {for (var i = 1; i <= progress; i++) i},
        );
@@ -56,6 +64,9 @@ class MediaEntry {
   final String sourceUrl;
   final List<ActivityRecord> history;
   final Set<int> watchedEpisodes;
+  bool favorite;
+  final Map<String, double> subRatings;
+  final Map<String, String> subReviews;
   MediaStatus status;
   int total;
   int progress;
@@ -79,11 +90,23 @@ class MediaEntry {
         : MediaStatus.active;
   }
 
-  void setEpisodeWatched(int number, bool watched, {DateTime? at}) {
+  void setEpisodeWatched(
+    int number,
+    bool watched, {
+    DateTime? at,
+    int? minutes,
+  }) {
     if (!episodic || number < 1 || (total > 0 && number > total)) return;
     if (watched) {
       if (watchedEpisodes.add(number) && at != null) {
-        history.add(ActivityRecord(at, number, 'Episódio $number assistido'));
+        history.add(
+          ActivityRecord(
+            at,
+            number,
+            'Episódio $number assistido',
+            minutes: minutes != null && minutes > 0 ? minutes : null,
+          ),
+        );
       }
     } else {
       watchedEpisodes.remove(number);
@@ -148,6 +171,9 @@ class MediaEntry {
     'sourceUrl': sourceUrl,
     'history': history.map((record) => record.toJson()).toList(),
     'watchedEpisodes': watchedEpisodes.toList()..sort(),
+    'favorite': favorite,
+    'subRatings': subRatings,
+    'subReviews': subReviews,
   };
 
   factory MediaEntry.fromJson(Map<String, dynamic> json) => MediaEntry(
@@ -165,6 +191,12 @@ class MediaEntry {
     source: json['source'] as String? ?? '',
     sourceUrl: json['sourceUrl'] as String? ?? '',
     watchedEpisodes: (json['watchedEpisodes'] as List?)?.cast<int>().toSet(),
+    favorite: json['favorite'] as bool? ?? false,
+    subRatings: (json['subRatings'] as Map<String, dynamic>?)?.map(
+      (key, value) => MapEntry(key, (value as num).toDouble()),
+    ),
+    subReviews: (json['subReviews'] as Map<String, dynamic>?)
+        ?.cast<String, String>(),
     history: (json['history'] as List? ?? [])
         .map(
           (record) => ActivityRecord.fromJson(record as Map<String, dynamic>),
