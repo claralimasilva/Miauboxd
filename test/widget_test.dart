@@ -73,13 +73,13 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Minha lista'), findsWidgets);
     expect(find.widgetWithText(ChoiceChip, 'Todos'), findsOneWidget);
-    await tester.drag(find.byType(PageView), const Offset(-700, 0));
+    await tester.tap(find.text('Diário'));
     await tester.pump(const Duration(seconds: 1));
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       3,
     );
-    await tester.drag(find.byType(PageView), const Offset(700, 0));
+    await tester.tap(find.text('Minha lista'));
     await tester.pump(const Duration(seconds: 1));
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
