@@ -7,6 +7,26 @@ if [[ ! -f android/app/build.gradle.kts ]]; then
   cp -a "$tmp/miauboxd/android" .
   cp "$tmp/miauboxd/.metadata" .metadata
 fi
+python3 - <<'PY'
+from pathlib import Path
+import re
+
+settings = Path("android/settings.gradle.kts")
+text = settings.read_text()
+mirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+if mirror not in text:
+    text, count = re.subn(
+        r"(?m)^(\s*)mavenCentral\(\)\s*$",
+        lambda match: (
+            f'{match.group(1)}maven {{ url = uri("{mirror}") }}\n'
+            f"{match.group(1)}mavenCentral()"
+        ),
+        text,
+    )
+    if count == 0:
+        raise SystemExit(f"No mavenCentral() repositories found in {settings}")
+    settings.write_text(text)
+PY
 python3 -c 'import PIL' || python3 -m pip install --user Pillow
 python3 - <<'ASSETS'
 from pathlib import Path
