@@ -1,0 +1,113 @@
+package com.clara.miauboxd
+
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.media.AudioAttributes
+import android.net.Uri
+import android.os.Build
+import org.json.JSONArray
+import org.json.JSONObject
+
+object ReleaseAlarms {
+    private const val CHANNEL = "miauboxd_reminders_v1"
+    private const val ACTION = "com.clara.miauboxd.RELEASE"
+    private fun prefs(context: Context) = context.getSharedPreferences("release_alarms", Context.MODE_PRIVATE)
+    private fun alarm(context: Context) = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    private fun uri(key: String) = Uri.Builder().scheme("miauboxd").authority("release").appendPath(key).build()
+
+    private fun pending(context: Context, key: String): PendingIntent =
+        PendingIntent.getBroadcast(context, 0, Intent(context, ReleaseReceiver::class.java)
+            .setAction(ACTION).setData(uri(key)), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    private fun rows(context: Context): JSONArray = JSONArray(prefs(context).getString("scheduled", "[]") ?: "[]")
+
+    @Synchronized
+    fun replace(context: Context, raw: String) {
+        val next = JSONArray(raw)
+        val old = rows(context)
+        for (i in 0 until old.length()) {
+            val row = old.getJSONObject(i)
+            alarm(context).cancel(pending(context, row.getString("key")))
+        }
+        prefs(context).edit().putString("scheduled", next.toString()).commit()
+        restore(context)
+    }
+
+    @Synchronized
+    fun restore(context: Context) {
+        val rows = rows(context)
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            val key = row.getString("key")
+            val at = row.getLong("at")
+            if (at <= System.currentTimeMillis() || prefs(context).contains("sent:" + key)) continue
+            val intent = pending(context, key)
+            if (Build.VERSION.SDK_INT >= 23) {
+                alarm(context).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
+            } else {
+                alarm(context).set(AlarmManager.RTC_WAKEUP, at, intent)
+            }
+        }
+    }
+
+    @Synchronized
+    fun deliver(context: Context, key: String) {
+        val rows = rows(context)
+        var found: JSONObject? = null
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            if (row.getString("key") == key) { found = row; break }
+        }
+        val row = found ?: return
+        if (prefs(context).contains("sent:" + key)) return
+        val now = System.currentTimeMillis()
+        if (row.getLong("at") > now || now - row.getLong("at") > 86400000L) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 24 && !manager.areNotificationsEnabled()) return
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val sound = Uri.parse("android.resource://" + context.packageName + "/" + R.raw.miau_alerta)
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(CHANNEL, "Lembretes Miauboxd", NotificationManager.IMPORTANCE_DEFAULT)
+            channel.setSound(sound, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
+            channel.enableVibration(true)
+            manager.createNotificationChannel(channel)
+            if (manager.getNotificationChannel(CHANNEL).importance == NotificationManager.IMPORTANCE_NONE) return
+            Notification.Builder(context, CHANNEL)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(context).setSound(sound).setDefaults(Notification.DEFAULT_VIBRATE)
+        }
+        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
+            .setAction("com.clara.miauboxd.OPEN_RELEASE").setData(uri(key))
+            .putExtra("releaseEntryId", row.getString("entryId"))
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val title = row.getString("title")
+        val episode = row.getString("episode")
+        val message = if (row.optBoolean("exactTime")) "$episode de $title tem estreia prevista agora."
+            else "$episode de $title tem estreia prevista para hoje."
+        manager.notify(key, 7304, builder.setSmallIcon(R.drawable.ic_notification)
+            .setLargeIcon(BitmapFactory.decodeResource(context.resources, R.drawable.ic_notification_large))
+            .setContentTitle("Miau! Novo episódio").setContentText(message)
+            .setStyle(Notification.BigTextStyle().bigText(message))
+            .setContentIntent(open).setAutoCancel(true).build())
+        prefs(context).edit().putLong("sent:" + key, now).apply()
+    }
+}
+
+class ReleaseReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> ReleaseAlarms.restore(context)
+            "com.clara.miauboxd.RELEASE" -> intent.data?.lastPathSegment?.let { ReleaseAlarms.deliver(context, it) }
+        }
+    }
+}
