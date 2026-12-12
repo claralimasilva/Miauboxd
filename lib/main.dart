@@ -255,6 +255,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
             child: const Text('Excluir'),
           ),
         ],
@@ -292,6 +296,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
       'Meu diário',
       'Ajustes',
     ][tab];
+    final activity = [
+      for (final item in items)
+        if (selectedKind == null || item.kind == selectedKind)
+          for (final record in item.history) (item: item, record: record),
+    ]..sort((a, b) => b.record.at.compareTo(a.record.at));
     final visible = items.where((item) {
       if (selectedKind != null && item.kind != selectedKind) return false;
       return switch (tab) {
@@ -450,7 +459,33 @@ class _LibraryScreenState extends State<LibraryScreen> {
               },
             ),
           ],
-          if (visible.isEmpty)
+          if (tab == 3 && activity.isNotEmpty) ...[
+            Text(
+              'Histórico de atividades (${activity.length})',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            for (final event in activity)
+              Card(
+                child: ListTile(
+                  leading: Icon(
+                    event.item.kind == MediaKind.game
+                        ? Icons.sports_esports_outlined
+                        : Icons.check_circle_outline,
+                  ),
+                  title: Text(event.item.title),
+                  subtitle: Text(
+                    '${event.record.label} · ${MaterialLocalizations.of(context).formatShortDate(event.record.at.toLocal())}',
+                  ),
+                  onTap: () => edit(event.item),
+                ),
+              ),
+            const SizedBox(height: 16),
+            Text(
+              'Obras finalizadas, pausadas ou abandonadas',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ],
+          if (visible.isEmpty && (tab != 3 || activity.isEmpty))
             const Padding(
               padding: EdgeInsets.all(24),
               child: Center(child: Text('Sua lista está vazia.')),
@@ -478,12 +513,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  Future<void> advanceEntry(MediaEntry item) async {
+  Future<void> advanceEntry(MediaEntry item, {bool gameSession = false}) async {
     if (savingProgress) return;
     final previous = MediaEntry.fromJson(item.toJson());
     final index = items.indexOf(item);
     if (index < 0) return;
-    final next = MediaEntry.fromJson(item.toJson())..advance();
+    final next = MediaEntry.fromJson(item.toJson())
+      ..recordActivity(DateTime.now(), gameSession: gameSession);
     setState(() => savingProgress = true);
     try {
       final updated = [...items]..[index] = next;
@@ -495,7 +531,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            item.episodic ? 'Episódio assistido!' : 'Progresso salvo!',
+            gameSession
+                ? 'Sessão de jogo registrada!'
+                : item.episodic
+                ? 'Episódio assistido!'
+                : 'Progresso salvo!',
           ),
           action: SnackBarAction(
             label: 'Desfazer',
@@ -550,6 +590,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
           IconButton(
             tooltip: 'Excluir obra',
             onPressed: () => remove(item),
+            style: IconButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
             icon: const Icon(Icons.delete_outline),
           ),
         AnimatedSlide(
@@ -608,6 +652,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
               onLongPress: () => remove(item),
               trailing: Wrap(
                 children: [
+                  if (item.kind == MediaKind.game &&
+                      item.status == MediaStatus.active)
+                    IconButton(
+                      tooltip: 'Registrar sessão jogada',
+                      onPressed: savingProgress
+                          ? null
+                          : () => advanceEntry(item, gameSession: true),
+                      icon: const Icon(Icons.sports_esports_outlined),
+                    ),
                   if (item.status != MediaStatus.completed)
                     IconButton(
                       tooltip: 'Marcar progresso',
@@ -899,6 +952,7 @@ class _EntryDialogState extends State<EntryDialog> {
               externalRating: widget.entry?.externalRating ?? '',
               source: widget.entry?.source ?? '',
               sourceUrl: widget.entry?.sourceUrl ?? '',
+              history: widget.entry?.history,
             ),
           );
         },

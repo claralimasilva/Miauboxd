@@ -4,6 +4,26 @@ enum MediaKind { series, film, anime, game }
 
 enum MediaStatus { planned, active, completed, paused, dropped }
 
+class ActivityRecord {
+  const ActivityRecord(this.at, this.episode, this.label);
+
+  final DateTime at;
+  final int? episode;
+  final String label;
+
+  Map<String, Object?> toJson() => {
+    'at': at.toUtc().toIso8601String(),
+    'episode': episode,
+    'label': label,
+  };
+
+  factory ActivityRecord.fromJson(Map<String, dynamic> json) => ActivityRecord(
+    DateTime.parse(json['at'] as String),
+    json['episode'] as int?,
+    json['label'] as String,
+  );
+}
+
 class MediaEntry {
   MediaEntry({
     required this.id,
@@ -19,7 +39,8 @@ class MediaEntry {
     this.externalRating = '',
     this.source = '',
     this.sourceUrl = '',
-  });
+    List<ActivityRecord>? history,
+  }) : history = [...?history];
 
   final String id;
   final String title;
@@ -29,6 +50,7 @@ class MediaEntry {
   final String externalRating;
   final String source;
   final String sourceUrl;
+  final List<ActivityRecord> history;
   MediaStatus status;
   int total;
   int progress;
@@ -49,6 +71,31 @@ class MediaEntry {
     }
   }
 
+  void recordActivity(DateTime at, {bool gameSession = false}) {
+    if (gameSession && kind == MediaKind.game && status == MediaStatus.active) {
+      history.add(ActivityRecord(at, null, 'Jogou'));
+      return;
+    }
+    if (status == MediaStatus.completed) return;
+    final before = progress;
+    advance();
+    if (episodic) {
+      if (progress > before) {
+        history.add(
+          ActivityRecord(at, progress, 'Episódio $progress assistido'),
+        );
+      }
+    } else {
+      history.add(
+        ActivityRecord(
+          at,
+          null,
+          kind == MediaKind.game ? 'Jogo concluído' : 'Filme assistido',
+        ),
+      );
+    }
+  }
+
   Map<String, Object> toJson() => {
     'id': id,
     'title': title,
@@ -63,6 +110,7 @@ class MediaEntry {
     'externalRating': externalRating,
     'source': source,
     'sourceUrl': sourceUrl,
+    'history': history.map((record) => record.toJson()).toList(),
   };
 
   factory MediaEntry.fromJson(Map<String, dynamic> json) => MediaEntry(
@@ -79,6 +127,11 @@ class MediaEntry {
     externalRating: json['externalRating'] as String? ?? '',
     source: json['source'] as String? ?? '',
     sourceUrl: json['sourceUrl'] as String? ?? '',
+    history: (json['history'] as List? ?? [])
+        .map(
+          (record) => ActivityRecord.fromJson(record as Map<String, dynamic>),
+        )
+        .toList(),
   );
 }
 
