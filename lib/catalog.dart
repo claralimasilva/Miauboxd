@@ -195,7 +195,8 @@ class Catalog {
         // Preserve the existing providers when TMDB is unavailable.
       }
     }
-    if (page == 1 && tmdb.isNotEmpty &&
+    if (page == 1 &&
+        tmdb.isNotEmpty &&
         (kind == MediaKind.film || kind == MediaKind.series)) {
       final aliases = await findByPortugueseAlias(kind, q, tmdb);
       if (aliases.isNotEmpty) return aliases;
@@ -323,15 +324,19 @@ class Catalog {
     String tmdb,
   ) async {
     try {
-      final matches = await get(Uri.https('www.wikidata.org', '/w/api.php', {
-        'action': 'wbsearchentities',
-        'search': query,
-        'language': 'pt',
-        'uselang': 'pt',
-        'type': 'item',
-        'limit': '5',
-        'format': 'json',
-      })) as JsonMap;
+      final matches =
+          await get(
+                Uri.https('www.wikidata.org', '/w/api.php', {
+                  'action': 'wbsearchentities',
+                  'search': query,
+                  'language': 'pt',
+                  'uselang': 'pt',
+                  'type': 'item',
+                  'limit': '5',
+                  'format': 'json',
+                }),
+              )
+              as JsonMap;
       final normalized = query.trim().toLowerCase();
       final ids = <String>[];
       for (final match in (matches['search'] as List).cast<JsonMap>()) {
@@ -344,12 +349,16 @@ class Catalog {
         }
       }
       if (ids.isEmpty) return [];
-      final entities = await get(Uri.https('www.wikidata.org', '/w/api.php', {
-        'action': 'wbgetentities',
-        'ids': ids.join('|'),
-        'props': 'claims',
-        'format': 'json',
-      })) as JsonMap;
+      final entities =
+          await get(
+                Uri.https('www.wikidata.org', '/w/api.php', {
+                  'action': 'wbgetentities',
+                  'ids': ids.join('|'),
+                  'props': 'claims',
+                  'format': 'json',
+                }),
+              )
+              as JsonMap;
       final entries = <String, MediaEntry>{};
       final type = kind == MediaKind.film ? 'movie' : 'tv';
       for (final entity in (entities['entities'] as JsonMap).values) {
@@ -358,12 +367,17 @@ class Catalog {
           final snak = claim['mainsnak'] as JsonMap?;
           final value = cleanText((snak?['datavalue'] as JsonMap?)?['value']);
           if (!RegExp(r'^tt[0-9]+$').hasMatch(value)) continue;
-          final data = await get(Uri.https('api.themoviedb.org', '/3/find/$value', {
-            'api_key': tmdb,
-            'external_source': 'imdb_id',
-            'language': 'pt-BR',
-          })) as JsonMap;
-          for (final row in (data['${type}_results'] as List? ?? []).cast<JsonMap>()) {
+          final data =
+              await get(
+                    Uri.https('api.themoviedb.org', '/3/find/$value', {
+                      'api_key': tmdb,
+                      'external_source': 'imdb_id',
+                      'language': 'pt-BR',
+                    }),
+                  )
+                  as JsonMap;
+          for (final row
+              in (data['${type}_results'] as List? ?? []).cast<JsonMap>()) {
             if (row['adult'] == true) continue;
             final id = row['id'];
             final title = preferredTitle(
@@ -377,7 +391,9 @@ class Catalog {
               title: title,
               kind: kind,
               synopsis: cleanText(row['overview']),
-              poster: poster.isEmpty ? '' : 'https://image.tmdb.org/t/p/w342$poster',
+              poster: poster.isEmpty
+                  ? ''
+                  : 'https://image.tmdb.org/t/p/w342$poster',
               source: 'TMDB',
               sourceUrl: 'https://www.themoviedb.org/$type/$id',
               externalRating: score(row['vote_average'], 'TMDB', 10),
@@ -476,15 +492,24 @@ class Catalog {
               as JsonMap;
       title = preferredTitle(row['title'] ?? row['name'], title);
       total = row['number_of_episodes'] as int? ?? total;
-      final imdb = (row['external_ids'] as JsonMap?)?['imdb_id'] ?? row['imdb_id'];
+      final imdb =
+          (row['external_ids'] as JsonMap?)?['imdb_id'] ?? row['imdb_id'];
       if (omdb.isNotEmpty && imdb is String && imdb.startsWith('tt')) {
         try {
-          final other = await get(Uri.https('www.omdbapi.com', '/', {
-            'apikey': omdb,
-            'i': imdb,
-            'plot': 'full',
-          })) as JsonMap;
-          final external = score(num.tryParse(cleanText(other['imdbRating'])), 'IMDb', 10);
+          final other =
+              await get(
+                    Uri.https('www.omdbapi.com', '/', {
+                      'apikey': omdb,
+                      'i': imdb,
+                      'plot': 'full',
+                    }),
+                  )
+                  as JsonMap;
+          final external = score(
+            num.tryParse(cleanText(other['imdbRating'])),
+            'IMDb',
+            10,
+          );
           if (external.isNotEmpty) rating = external;
           if (synopsis.isEmpty) synopsis = cleanText(other['Plot']);
         } catch (_) {
