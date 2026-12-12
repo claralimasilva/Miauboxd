@@ -695,38 +695,72 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ),
               ),
             const SizedBox(height: 16),
-            Text(
-              'Obras finalizadas, pausadas ou abandonadas',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
           ],
           if (visible.isEmpty && (tab != 3 || activity.isEmpty))
             const Padding(
               padding: EdgeInsets.all(24),
               child: Center(child: Text('Sua lista está vazia.')),
             ),
-          if (tab == 2 && plannedKind == null) ...[
-            for (final category in MediaKind.values) ...[
-              if (visible.any((item) => item.kind == category)) ...[
-                Padding(
-                  padding: const EdgeInsets.only(top: 18, bottom: 4),
-                  child: Text(
-                    '${kinds[category.index]} (${visible.where((item) => item.kind == category).length})',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                for (final item in visible.where(
-                  (item) => item.kind == category,
-                ))
-                  entryCard(item),
-              ],
-            ],
-          ] else
+          if (tab == 3)
+            ...diarySections(visible, selectedKind)
+          else if (selectedKind == null)
+            ...categorySections(visible)
+          else
             for (final item in visible) entryCard(item),
         ],
       ],
     );
   }
+
+  Widget sectionHeading(String label, int count, {bool major = false}) =>
+      Padding(
+        padding: const EdgeInsets.only(top: 18, bottom: 4),
+        child: Text(
+          '$label ($count)',
+          style: major
+              ? Theme.of(context).textTheme.titleLarge
+              : Theme.of(context).textTheme.titleMedium,
+        ),
+      );
+
+  List<Widget> categorySections(List<MediaEntry> entries) => [
+    for (final category in MediaKind.values)
+      if (entries.any((item) => item.kind == category)) ...[
+        sectionHeading(
+          kinds[category.index],
+          entries.where((item) => item.kind == category).length,
+        ),
+        for (final item in entries.where((item) => item.kind == category))
+          entryCard(item),
+      ],
+  ];
+
+  List<Widget> diarySections(List<MediaEntry> entries, MediaKind? selectedKind) => [
+    for (final status in [
+      MediaStatus.completed,
+      MediaStatus.paused,
+      MediaStatus.dropped,
+      if (favoriteTabs.contains(3)) ...[MediaStatus.active, MediaStatus.planned],
+    ])
+      if (entries.any((item) => item.status == status)) ...[
+        sectionHeading(
+          switch (status) {
+            MediaStatus.completed => 'Finalizadas',
+            MediaStatus.paused => 'Pausadas',
+            MediaStatus.dropped => 'Abandonadas',
+            MediaStatus.active => 'Em andamento',
+            MediaStatus.planned => 'Minha lista',
+          },
+          entries.where((item) => item.status == status).length,
+          major: true,
+        ),
+        if (selectedKind == null)
+          ...categorySections(entries.where((item) => item.status == status).toList())
+        else
+          for (final item in entries.where((item) => item.status == status))
+            entryCard(item),
+      ],
+  ];
 
   Future<void> advanceEntry(MediaEntry item, {bool gameSession = false}) async {
     if (savingProgress) return;
