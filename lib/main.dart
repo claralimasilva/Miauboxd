@@ -208,7 +208,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
       context: context,
       initialDate: record.at.toLocal(),
       firstDate: DateTime(1900),
-      lastDate: DateTime.now().isBefore(record.at) ? record.at.toLocal() : DateTime.now(),
+      lastDate: DateTime.now().isBefore(record.at)
+          ? record.at.toLocal()
+          : DateTime.now(),
     );
     if (selected == null || !mounted) return;
     final index = items.indexOf(item);
@@ -217,7 +219,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final next = MediaEntry.fromJson(item.toJson());
     final local = record.at.toLocal();
     next.history[position] = ActivityRecord(
-      DateTime(selected.year, selected.month, selected.day, local.hour, local.minute),
+      DateTime(
+        selected.year,
+        selected.month,
+        selected.day,
+        local.hour,
+        local.minute,
+      ),
       record.episode,
       record.label,
     );
@@ -728,7 +736,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     LinearProgressIndicator(value: item.progress / item.total),
                   if (item.episodic)
                     TextButton(
-                      onPressed: savingProgress ? null : () => manageEpisodes(item),
+                      onPressed: savingProgress
+                          ? null
+                          : () => manageEpisodes(item),
                       child: const Text('Temporadas e episódios'),
                     ),
                   if (item.rating > 0)
@@ -1058,9 +1068,13 @@ class _EntryDialogState extends State<EntryDialog> {
               source: widget.entry?.source ?? '',
               sourceUrl: widget.entry?.sourceUrl ?? '',
               history: widget.entry?.history,
-              watchedEpisodes: widget.entry != null &&
+              watchedEpisodes:
+                  widget.entry != null &&
                       watched == widget.entry!.progress &&
-                      (count == 0 || widget.entry!.watchedEpisodes.every((n) => n <= count)) &&
+                      (count == 0 ||
+                          widget.entry!.watchedEpisodes.every(
+                            (n) => n <= count,
+                          )) &&
                       !(status == MediaStatus.completed && count > 0)
                   ? widget.entry!.watchedEpisodes
                   : null,

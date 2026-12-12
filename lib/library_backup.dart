@@ -34,7 +34,9 @@ class LibraryBackup {
           entry.progress < 0 ||
           (entry.total > 0 && entry.progress > entry.total) ||
           (entry.episodic && entry.watchedEpisodes.length != entry.progress) ||
-          entry.watchedEpisodes.any((n) => n < 1 || (entry.total > 0 && n > entry.total)) ||
+          entry.watchedEpisodes.any(
+            (n) => n < 1 || (entry.total > 0 && n > entry.total),
+          ) ||
           !entry.rating.isFinite ||
           entry.rating < 0 ||
           entry.rating > 5) {

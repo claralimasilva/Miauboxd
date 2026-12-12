@@ -36,53 +36,68 @@ Future<List<EpisodeRow>> loadEpisodes(
   final id = entry.id.split(':').last;
   final rows = <EpisodeRow>[];
   if (entry.id.startsWith('tvmaze:')) {
-    final data = await catalog.get(
-      Uri.https('api.tvmaze.com', '/shows/$id/episodes'),
-    ) as List;
+    final data =
+        await catalog.get(Uri.https('api.tvmaze.com', '/shows/$id/episodes'))
+            as List;
     for (final row in data.cast<JsonMap>()) {
       final season = row['season'] as int? ?? 1;
       final number = row['number'] as int?;
       if (season <= 0 || number == null || number <= 0) continue;
-      rows.add(EpisodeRow(
-        rows.length + 1,
-        season,
-        number,
-        title: cleanText(row['name']),
-        synopsis: cleanText(row['summary']),
-        date: cleanText(row['airdate']),
-        minutes: row['runtime'] as int?,
-      ));
+      rows.add(
+        EpisodeRow(
+          rows.length + 1,
+          season,
+          number,
+          title: cleanText(row['name']),
+          synopsis: cleanText(row['summary']),
+          date: cleanText(row['airdate']),
+          minutes: row['runtime'] as int?,
+        ),
+      );
     }
   } else if (entry.id.startsWith('tmdb:tv:') && tmdb.isNotEmpty) {
-    final show = await catalog.get(
-      Uri.https('api.themoviedb.org', '/3/tv/$id', {
-        'api_key': tmdb,
-        'language': 'pt-BR',
-      }),
-    ) as JsonMap;
+    final show =
+        await catalog.get(
+              Uri.https('api.themoviedb.org', '/3/tv/$id', {
+                'api_key': tmdb,
+                'language': 'pt-BR',
+              }),
+            )
+            as JsonMap;
     final seasons = (show['seasons'] as List).cast<JsonMap>()
-      ..sort((a, b) => (a['season_number'] as int).compareTo(b['season_number'] as int));
+      ..sort(
+        (a, b) =>
+            (a['season_number'] as int).compareTo(b['season_number'] as int),
+      );
     for (final season in seasons) {
       final number = season['season_number'] as int;
       if (number <= 0) continue;
       final path = '/3/tv/$id/season/$number';
-      final data = await catalog.get(
-        Uri.https('api.themoviedb.org', path, {
-          'api_key': tmdb,
-          'language': 'pt-BR',
-        }),
-      ) as JsonMap;
+      final data =
+          await catalog.get(
+                Uri.https('api.themoviedb.org', path, {
+                  'api_key': tmdb,
+                  'language': 'pt-BR',
+                }),
+              )
+              as JsonMap;
       final episodes = (data['episodes'] as List).cast<JsonMap>()
-        ..sort((a, b) => (a['episode_number'] as int).compareTo(b['episode_number'] as int));
+        ..sort(
+          (a, b) => (a['episode_number'] as int).compareTo(
+            b['episode_number'] as int,
+          ),
+        );
       Map<int, JsonMap> english = {};
       if (episodes.any((row) => cleanText(row['overview']).isEmpty)) {
         try {
-          final fallback = await catalog.get(
-            Uri.https('api.themoviedb.org', path, {
-              'api_key': tmdb,
-              'language': 'en-US',
-            }),
-          ) as JsonMap;
+          final fallback =
+              await catalog.get(
+                    Uri.https('api.themoviedb.org', path, {
+                      'api_key': tmdb,
+                      'language': 'en-US',
+                    }),
+                  )
+                  as JsonMap;
           english = {
             for (final row in (fallback['episodes'] as List).cast<JsonMap>())
               row['episode_number'] as int: row,
@@ -93,42 +108,51 @@ Future<List<EpisodeRow>> loadEpisodes(
       }
       for (final row in episodes) {
         final episode = row['episode_number'] as int;
-        rows.add(EpisodeRow(
-          rows.length + 1,
-          number,
-          episode,
-          title: preferredTitle(row['name'], english[episode]?['name']),
-          synopsis: preferredTitle(row['overview'], english[episode]?['overview']),
-          date: cleanText(row['air_date']),
-          minutes: row['runtime'] as int?,
-        ));
+        rows.add(
+          EpisodeRow(
+            rows.length + 1,
+            number,
+            episode,
+            title: preferredTitle(row['name'], english[episode]?['name']),
+            synopsis: preferredTitle(
+              row['overview'],
+              english[episode]?['overview'],
+            ),
+            date: cleanText(row['air_date']),
+            minutes: row['runtime'] as int?,
+          ),
+        );
       }
     }
   } else if (entry.id.startsWith('mal:')) {
     var page = 1;
     while (page <= 20) {
-      final data = await catalog.get(
-        Uri.https('api.jikan.moe', '/v4/anime/$id/episodes', {'page': '$page'}),
-      ) as JsonMap;
+      final data =
+          await catalog.get(
+                Uri.https('api.jikan.moe', '/v4/anime/$id/episodes', {
+                  'page': '$page',
+                }),
+              )
+              as JsonMap;
       for (final row in (data['data'] as List).cast<JsonMap>()) {
         final number = row['mal_id'] as int?;
         if (number == null || number < 1) continue;
-        rows.add(EpisodeRow(
-          number,
-          1,
-          number,
-          title: cleanText(row['title']),
-          date: cleanText(row['aired']).split('T').first,
-        ));
+        rows.add(
+          EpisodeRow(
+            number,
+            1,
+            number,
+            title: cleanText(row['title']),
+            date: cleanText(row['aired']).split('T').first,
+          ),
+        );
       }
       if ((data['pagination'] as JsonMap?)?['has_next_page'] != true) break;
       page++;
     }
   }
   if (rows.isEmpty && entry.total > 0) {
-    return [
-      for (var i = 1; i <= entry.total; i++) EpisodeRow(i, 1, i),
-    ];
+    return [for (var i = 1; i <= entry.total; i++) EpisodeRow(i, 1, i)];
   }
   return rows;
 }
@@ -167,9 +191,14 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
     if (entry.id.startsWith('mal:') && synopsis.isEmpty) {
       try {
         final id = entry.id.split(':').last;
-        final data = await Catalog(client).get(
-          Uri.https('api.jikan.moe', '/v4/anime/$id/episodes/${row.number}'),
-        ) as JsonMap;
+        final data =
+            await Catalog(client).get(
+                  Uri.https(
+                    'api.jikan.moe',
+                    '/v4/anime/$id/episodes/${row.number}',
+                  ),
+                )
+                as JsonMap;
         final episode = data['data'] as JsonMap;
         synopsis = cleanText(episode['synopsis']);
         minutes = episode['duration'] is int
@@ -196,7 +225,10 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fechar')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Fechar'),
+          ),
         ],
       ),
     );
@@ -207,10 +239,18 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Começar a reassistir?'),
-        content: const Text('O progresso atual será reiniciado, mas o histórico e as datas serão preservados.'),
+        content: const Text(
+          'O progresso atual será reiniciado, mas o histórico e as datas serão preservados.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Reassistir')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Reassistir'),
+          ),
         ],
       ),
     );
@@ -219,7 +259,9 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
 
   void mark(List<EpisodeRow> rows) {
     setState(() {
-      if (rows.isNotEmpty && rows.last.absolute > entry.total && entry.total > 0) {
+      if (rows.isNotEmpty &&
+          rows.last.absolute > entry.total &&
+          entry.total > 0) {
         entry.total = rows.last.absolute;
       }
       entry.markEpisodes(rows.map((row) => row.absolute));
@@ -275,7 +317,9 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                   ),
                   children: [
                     TextButton(
-                      onPressed: () => mark(rows.where((row) => row.season == season).toList()),
+                      onPressed: () => mark(
+                        rows.where((row) => row.season == season).toList(),
+                      ),
                       child: const Text('Marcar temporada inteira'),
                     ),
                     for (final row in rows.where((row) => row.season == season))
@@ -286,16 +330,29 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                             if (entry.total > 0 && row.absolute > entry.total) {
                               entry.total = row.absolute;
                             }
-                            entry.setEpisodeWatched(row.absolute, checked == true, at: DateTime.now());
+                            entry.setEpisodeWatched(
+                              row.absolute,
+                              checked == true,
+                              at: DateTime.now(),
+                            );
                           }),
                         ),
-                        title: Text('E${row.number} · ${row.title.isEmpty ? 'Episódio ${row.number}' : row.title}'),
+                        title: Text(
+                          'E${row.number} · ${row.title.isEmpty ? 'Episódio ${row.number}' : row.title}',
+                        ),
                         subtitle: row.date.isEmpty ? null : Text(row.date),
                         onTap: () => details(row),
                         trailing: PopupMenuButton<String>(
-                          onSelected: (_) => mark(rows.where((item) => item.absolute <= row.absolute).toList()),
+                          onSelected: (_) => mark(
+                            rows
+                                .where((item) => item.absolute <= row.absolute)
+                                .toList(),
+                          ),
                           itemBuilder: (_) => [
-                            const PopupMenuItem(value: 'previous', child: Text('Marcar até este episódio')),
+                            const PopupMenuItem(
+                              value: 'previous',
+                              child: Text('Marcar até este episódio'),
+                            ),
                           ],
                         ),
                       ),
