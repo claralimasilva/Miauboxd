@@ -65,7 +65,6 @@ class MiauboxdApp extends StatefulWidget {
       ),
     );
   }
-
 }
 
 class _MiauboxdAppState extends State<MiauboxdApp> {
@@ -86,7 +85,11 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
     theme: widget.theme(Brightness.light),
     darkTheme: widget.theme(Brightness.dark),
     themeMode: mode,
-    home: LibraryScreen(prefs: widget.prefs, themeMode: mode, onThemeChanged: changeTheme),
+    home: LibraryScreen(
+      prefs: widget.prefs,
+      themeMode: mode,
+      onThemeChanged: changeTheme,
+    ),
   );
 }
 
@@ -103,7 +106,12 @@ String statusLabel(MediaKind kind, MediaStatus status) {
 }
 
 class LibraryScreen extends StatefulWidget {
-  const LibraryScreen({super.key, required this.prefs, this.themeMode = ThemeMode.system, this.onThemeChanged});
+  const LibraryScreen({
+    super.key,
+    required this.prefs,
+    this.themeMode = ThemeMode.system,
+    this.onThemeChanged,
+  });
 
   final SharedPreferences prefs;
   final ThemeMode themeMode;
@@ -247,20 +255,44 @@ class _LibraryScreenState extends State<LibraryScreen> {
         Text(heading, style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 12),
         if (tab == 4) ...[
-          Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Aparência', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            const Text('Escolha o tema do aplicativo.'),
-            const SizedBox(height: 12),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final mode in ThemeMode.values) ChoiceChip(
-                label: Text(switch (mode) { ThemeMode.system => 'Automático', ThemeMode.light => 'Claro', ThemeMode.dark => 'Escuro' }),
-                avatar: Icon(switch (mode) { ThemeMode.system => Icons.brightness_auto_rounded, ThemeMode.light => Icons.light_mode_rounded, ThemeMode.dark => Icons.dark_mode_rounded }),
-                selected: widget.themeMode == mode,
-                onSelected: (_) => widget.onThemeChanged?.call(mode),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Aparência',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text('Escolha o tema do aplicativo.'),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final mode in ThemeMode.values)
+                        ChoiceChip(
+                          label: Text(switch (mode) {
+                            ThemeMode.system => 'Automático',
+                            ThemeMode.light => 'Claro',
+                            ThemeMode.dark => 'Escuro',
+                          }),
+                          avatar: Icon(switch (mode) {
+                            ThemeMode.system => Icons.brightness_auto_rounded,
+                            ThemeMode.light => Icons.light_mode_rounded,
+                            ThemeMode.dark => Icons.dark_mode_rounded,
+                          }),
+                          selected: widget.themeMode == mode,
+                          onSelected: (_) => widget.onThemeChanged?.call(mode),
+                        ),
+                    ],
+                  ),
+                ],
               ),
-            ]),
-          ]))),
+            ),
+          ),
           const CatalogSettings(),
           Card(
             child: ListTile(
