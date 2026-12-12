@@ -1,4 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:miauboxd/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -8,10 +10,25 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
     await tester.pumpAndSettle();
-    expect(find.text('Em andamento'), findsWidgets);
+    expect(find.text('Início'), findsWidgets);
     expect(find.text('Todos'), findsOneWidget);
     await tester.tap(find.text('Minha lista'));
     await tester.pumpAndSettle();
     expect(find.text('Quero assistir'), findsOneWidget);
+    await tester.drag(find.byType(PageView), const Offset(-700, 0));
+    await tester.pumpAndSettle();
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 3);
+    await tester.drag(find.byType(PageView), const Offset(700, 0));
+    await tester.pumpAndSettle();
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 2);
+  });
+  testWidgets('shows installed version in settings', (tester) async {
+    PackageInfo.setMockInitialValues(appName: 'Miauboxd', packageName: 'com.clara.miauboxd', version: '1.2.3', buildNumber: '42', buildSignature: '', installerStore: '');
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(MiauboxdApp(prefs: prefs));
+    await tester.tap(find.text('Ajustes'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Versão 1.2.3'), findsOneWidget);
   });
 }
