@@ -82,7 +82,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Future<void> edit([MediaEntry? entry]) async {
     final result = await showDialog<MediaEntry>(
       context: context,
-      builder: (context) => EntryDialog(kind: entry?.kind ?? kind, entry: entry),
+      builder: (context) =>
+          EntryDialog(kind: entry?.kind ?? kind, entry: entry),
     );
     if (result == null || !mounted) return;
     final index = items.indexWhere((item) => item.id == result.id);
