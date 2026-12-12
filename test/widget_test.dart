@@ -42,6 +42,7 @@ void main() {
       final theme = app.theme(brightness);
       expect(theme.textTheme.headlineSmall?.fontFamily, 'Fredoka');
       expect(theme.textTheme.bodyMedium?.fontFamily, 'Nunito');
+      expect(theme.textTheme.titleSmall?.fontFamily, 'Fredoka');
     }
   });
 
@@ -65,7 +66,7 @@ void main() {
     expect(find.text('Sinopse original'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'Título'), findsNothing);
     expect(find.widgetWithText(TextField, 'Sinopse'), findsNothing);
-    expect(find.byType(DropdownButtonFormField<MediaStatus>), findsOneWidget);
+    expect(find.byType(MiauStatusSelector), findsOneWidget);
   });
 
   testWidgets('entry dialog uses available width and centers stars', (
@@ -77,13 +78,12 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    await tester.pumpWidget(MiauboxdApp(prefs: prefs));
-    await tester.tap(find.byTooltip('Nova obra'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(SimpleDialogOption, 'Séries'));
-    await tester.pumpAndSettle();
-    expect(find.text('Catálogo online'), findsOneWidget);
-    await tester.tap(find.text('Adicionar personalizado'));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MiauboxdApp(prefs: prefs).theme(Brightness.light),
+        home: const Scaffold(body: EntryDialog(kind: MediaKind.series)),
+      ),
+    );
     await tester.pumpAndSettle();
     final dialog = find.byType(AlertDialog);
     expect(tester.getSize(dialog).width, greaterThanOrEqualTo(320));
@@ -110,14 +110,17 @@ void main() {
     }
 
     expect(selected(), 0);
+    expect(find.byTooltip('Nova obra'), findsNothing);
     expect(find.widgetWithText(ChoiceChip, 'Todos'), findsOneWidget);
     await tester.tap(destination('Minha lista'));
     await finishNavigation();
     expect(selected(), 2);
+    expect(find.byTooltip('Nova obra'), findsNothing);
     expect(find.widgetWithText(ChoiceChip, 'Todos'), findsOneWidget);
     await tester.tap(destination('Diário'));
     await finishNavigation();
     expect(selected(), 3);
+    expect(find.byTooltip('Nova obra'), findsNothing);
     await tester.tap(destination('Minha lista'));
     await finishNavigation();
     expect(selected(), 2);
@@ -162,5 +165,31 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Versão 1.2.3'), findsOneWidget);
+  });
+
+  testWidgets('rounded status selector changes status without a dropdown', (tester) async {
+    var selected = MediaStatus.active;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => MiauStatusSelector(
+              kind: MediaKind.game,
+              value: selected,
+              onChanged: (value) => setState(() => selected = value),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Jogando'));
+    await tester.pumpAndSettle();
+    expect(find.text('Quero jogar'), findsOneWidget);
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    await tester.tap(find.text('Concluído'));
+    await tester.pumpAndSettle();
+    expect(selected, MediaStatus.completed);
+    expect(find.text('Concluído'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
