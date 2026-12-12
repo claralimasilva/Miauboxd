@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
@@ -80,6 +81,7 @@ class MainActivity : FlutterActivity() {
             Notification.Builder(this).setSound(sound).setDefaults(Notification.DEFAULT_VIBRATE)
         }
         manager.notify(7303, builder.setSmallIcon(R.drawable.ic_notification)
+            .setLargeIcon(BitmapFactory.decodeResource(resources, R.drawable.ic_notification_large))
             .setContentTitle("Miau!").setContentText("As notificações do Miauboxd estão funcionando.")
             .setAutoCancel(true).build())
         return true
