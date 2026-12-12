@@ -248,8 +248,10 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   MediaKind kind = MediaKind.series;
   final categoryFilters = <int, Set<MediaKind>>{};
-  Set<MediaKind> filtersFor(int page) => categoryFilters.putIfAbsent(page, () => <MediaKind>{});
-  MediaKind? singleCategory(int page) => filtersFor(page).length == 1 ? filtersFor(page).single : null;
+  Set<MediaKind> filtersFor(int page) =>
+      categoryFilters.putIfAbsent(page, () => <MediaKind>{});
+  MediaKind? singleCategory(int page) =>
+      filtersFor(page).length == 1 ? filtersFor(page).single : null;
   final favoriteTabs = <int>{};
   late final Set<String> diaryOpen;
   final diaryHistoryExpanded = <MediaKind>{};
@@ -412,10 +414,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     final result = await showDialog<MediaEntry>(
       context: context,
       builder: (context) => EntryDialog(
-        kind:
-            entry?.kind ??
-            customKind ??
-            (singleCategory(tab) ?? kind),
+        kind: entry?.kind ?? customKind ?? (singleCategory(tab) ?? kind),
         entry: entry,
       ),
     );
@@ -687,7 +686,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           for (final record in item.history) (item: item, record: record),
     ]..sort((a, b) => b.record.at.compareTo(a.record.at));
     final visible = items.where((item) {
-      if (selectedKinds.isNotEmpty && !selectedKinds.contains(item.kind)) return false;
+      if (selectedKinds.isNotEmpty && !selectedKinds.contains(item.kind))
+        return false;
       if (favoriteTabs.contains(tab)) return item.favorite;
       return switch (tab) {
         0 => item.status == MediaStatus.active,

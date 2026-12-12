@@ -49,10 +49,18 @@ class _BackupPanelState extends State<BackupPanel> {
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Exportar credenciais?'),
-          content: const Text('O JSON ficará sem criptografia e poderá conter chaves e tokens que dão acesso às suas contas. Guarde o arquivo em local privado e não compartilhe.'),
+          content: const Text(
+            'O JSON ficará sem criptografia e poderá conter chaves e tokens que dão acesso às suas contas. Guarde o arquivo em local privado e não compartilhe.',
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Exportar mesmo assim')),
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Exportar mesmo assim'),
+            ),
           ],
         ),
       );
@@ -69,7 +77,9 @@ class _BackupPanelState extends State<BackupPanel> {
       type: FileType.custom,
       allowedExtensions: ['json'],
       bytes: Uint8List.fromList(
-        utf8.encode(LibraryBackup.encode(widget.entries, credentials: credentials)),
+        utf8.encode(
+          LibraryBackup.encode(widget.entries, credentials: credentials),
+        ),
       ),
     );
     if (file != null && mounted) {
@@ -151,10 +161,18 @@ class _BackupPanelState extends State<BackupPanel> {
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Restaurar credenciais?'),
-          content: const Text('O backup contém chaves e autorizações. Restaurá-las substituirá somente os campos presentes no arquivo. Tokens expirados poderão precisar de nova autorização.'),
+          content: const Text(
+            'O backup contém chaves e autorizações. Restaurá-las substituirá somente os campos presentes no arquivo. Tokens expirados poderão precisar de nova autorização.',
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Só biblioteca')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Restaurar credenciais')),
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Só biblioteca'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Restaurar credenciais'),
+            ),
           ],
         ),
       );
@@ -189,9 +207,13 @@ class _BackupPanelState extends State<BackupPanel> {
         ),
         SwitchListTile(
           title: const Text('Incluir chaves e credenciais'),
-          subtitle: const Text('Opcional. O arquivo JSON não será criptografado.'),
+          subtitle: const Text(
+            'Opcional. O arquivo JSON não será criptografado.',
+          ),
           value: includeCredentials,
-          onChanged: busy ? null : (value) => setState(() => includeCredentials = value),
+          onChanged: busy
+              ? null
+              : (value) => setState(() => includeCredentials = value),
         ),
       ],
     ),

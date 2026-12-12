@@ -393,21 +393,34 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
 
   Future<void> toggleEpisode(EpisodeRow row) async {
     final watched = entry.watchedEpisodes.contains(row.absolute);
-    final missing = watched ? <int>[] : [
-      for (var number = 1; number < row.absolute; number++)
-        if (!entry.watchedEpisodes.contains(number)) number,
-    ];
+    final missing = watched
+        ? <int>[]
+        : [
+            for (var number = 1; number < row.absolute; number++)
+              if (!entry.watchedEpisodes.contains(number)) number,
+          ];
     var includePrevious = false;
     if (missing.isNotEmpty) {
       final choice = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Marcar episódios anteriores?'),
-          content: Text('Você tem ${missing.length} episódio(s) anterior(es) não marcado(s). Quer marcar todos até o episódio ${row.absolute} como assistidos?'),
+          content: Text(
+            'Você tem ${missing.length} episódio(s) anterior(es) não marcado(s). Quer marcar todos até o episódio ${row.absolute} como assistidos?',
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Só este')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Marcar todos')),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Só este'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Marcar todos'),
+            ),
           ],
         ),
       );
@@ -422,7 +435,12 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       if (includePrevious) {
         entry.markEpisodes(missing);
       }
-      entry.setEpisodeWatched(row.absolute, !watched, at: DateTime.now(), minutes: row.minutes);
+      entry.setEpisodeWatched(
+        row.absolute,
+        !watched,
+        at: DateTime.now(),
+        minutes: row.minutes,
+      );
     });
   }
 
