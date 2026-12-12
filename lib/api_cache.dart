@@ -14,7 +14,9 @@ class ApiCacheClient extends http.BaseClient {
 
   String _key(http.Request request) {
     final query = Map<String, String>.from(request.url.queryParameters)
-      ..remove('api_key')..remove('apikey')..remove('key');
+      ..remove('api_key')
+      ..remove('apikey')
+      ..remove('key');
     final sorted = <String, String>{};
     for (final name in query.keys.toList()..sort()) {
       sorted[name] = query[name]!;
@@ -25,13 +27,22 @@ class ApiCacheClient extends http.BaseClient {
   Duration _ttl(http.Request request) {
     final path = request.url.path;
     final query = request.url.queryParameters;
-    if (path.contains('search') || query.keys.any(['q','s','search','query'].contains) || request.body.contains('"search"')) {
+    if (path.contains('search') ||
+        query.keys.any(['q', 's', 'search', 'query'].contains) ||
+        request.body.contains('"search"')) {
       return const Duration(hours: 6);
     }
-    if (path.contains('now_playing') || path.contains('on_the_air') || path.contains('seasons/now') || query.containsKey('dates') || request.body.contains('seasonYear')) {
+    if (path.contains('now_playing') ||
+        path.contains('on_the_air') ||
+        path.contains('seasons/now') ||
+        query.containsKey('dates') ||
+        request.body.contains('seasonYear')) {
       return const Duration(hours: 12);
     }
-    if (path.contains('/popular') || path.contains('/top/') || path == '/api/games' || request.method == 'POST') {
+    if (path.contains('/popular') ||
+        path.contains('/top/') ||
+        path == '/api/games' ||
+        request.method == 'POST') {
       return const Duration(hours: 24);
     }
     return const Duration(days: 7);
@@ -48,20 +59,31 @@ class ApiCacheClient extends http.BaseClient {
   }
 
   http.Response _cached(Map<String, dynamic> value) => http.Response(
-    value['body'] as String, 200,
+    value['body'] as String,
+    200,
     headers: {'content-type': 'application/json; charset=utf-8'},
   );
 
   Future<void> _store(String key, http.Response response) async {
     if (response.bodyBytes.length > 256 * 1024) return;
     final keys = prefs.getKeys().where((k) => k.startsWith(_prefix)).toList();
-    keys.sort((a, b) => ((_read(a)?['time'] as int?) ?? 0).compareTo((_read(b)?['time'] as int?) ?? 0));
+    keys.sort(
+      (a, b) => ((_read(a)?['time'] as int?) ?? 0).compareTo(
+        (_read(b)?['time'] as int?) ?? 0,
+      ),
+    );
     if (!keys.contains(key)) {
       while (keys.length >= 120) {
         await prefs.remove(keys.removeAt(0));
       }
     }
-    await prefs.setString(key, jsonEncode({'time': clock().millisecondsSinceEpoch, 'body': response.body}));
+    await prefs.setString(
+      key,
+      jsonEncode({
+        'time': clock().millisecondsSinceEpoch,
+        'body': response.body,
+      }),
+    );
   }
 
   int _budget(String host) => switch (host) {
@@ -71,14 +93,20 @@ class ApiCacheClient extends http.BaseClient {
     _ => 500,
   };
 
-  Future<http.Response> _fetch(http.Request request, String key, Map<String, dynamic>? stale) async {
+  Future<http.Response> _fetch(
+    http.Request request,
+    String key,
+    Map<String, dynamic>? stale,
+  ) async {
     final host = request.url.host;
     final now = clock();
     final day = now.toUtc().toIso8601String().split('T').first;
     final countKey = 'api_budget_v1:$host';
     final dayKey = 'api_budget_day_v1:$host';
     final cooldownKey = 'api_cooldown_v1:$host';
-    final count = prefs.getString(dayKey) == day ? prefs.getInt(countKey) ?? 0 : 0;
+    final count = prefs.getString(dayKey) == day
+        ? prefs.getInt(countKey) ?? 0
+        : 0;
     final cooldown = prefs.getInt(cooldownKey) ?? 0;
     if (count >= _budget(host) || cooldown > now.millisecondsSinceEpoch) {
       return stale != null ? _cached(stale) : http.Response('', 429);
@@ -88,7 +116,11 @@ class ApiCacheClient extends http.BaseClient {
     await dayWrite;
     await countWrite;
     final previous = _lastRequest[host];
-    final scheduled = previous == null || now.isAfter(previous.add(const Duration(seconds: 1))) ? now : previous.add(const Duration(seconds: 1));
+    final scheduled =
+        previous == null ||
+            now.isAfter(previous.add(const Duration(seconds: 1)))
+        ? now
+        : previous.add(const Duration(seconds: 1));
     _lastRequest[host] = scheduled;
     final delay = scheduled.difference(now);
     if (delay > Duration.zero) {
@@ -98,18 +130,28 @@ class ApiCacheClient extends http.BaseClient {
       return stale != null ? _cached(stale) : http.Response('', 429);
     }
     try {
-      final response = await http.Response.fromStream(await inner.send(request).timeout(const Duration(seconds: 15))).timeout(const Duration(seconds: 15));
+      final response = await http.Response.fromStream(
+        await inner.send(request).timeout(const Duration(seconds: 15)),
+      ).timeout(const Duration(seconds: 15));
       if (response.statusCode == 429) {
-        final seconds = int.tryParse(response.headers['retry-after'] ?? '') ?? 60;
-        await prefs.setInt(cooldownKey, clock().add(Duration(seconds: seconds.clamp(60, 86400).toInt())).millisecondsSinceEpoch);
+        final seconds =
+            int.tryParse(response.headers['retry-after'] ?? '') ?? 60;
+        await prefs.setInt(
+          cooldownKey,
+          clock()
+              .add(Duration(seconds: seconds.clamp(60, 86400).toInt()))
+              .millisecondsSinceEpoch,
+        );
       }
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
-        if (decoded is Map && (decoded['Response'] == 'False' || decoded['errors'] != null)) {
+        if (decoded is Map &&
+            (decoded['Response'] == 'False' || decoded['errors'] != null)) {
           return response;
         }
         await _store(key, response);
-      } else if (stale != null && (response.statusCode == 429 || response.statusCode >= 500)) {
+      } else if (stale != null &&
+          (response.statusCode == 429 || response.statusCode >= 500)) {
         return _cached(stale);
       }
       return response;
@@ -121,23 +163,36 @@ class ApiCacheClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    if (request is! http.Request || (request.method != 'GET' && !(request.method == 'POST' && request.url.host == 'graphql.anilist.co'))) {
+    if (request is! http.Request ||
+        (request.method != 'GET' &&
+            !(request.method == 'POST' &&
+                request.url.host == 'graphql.anilist.co'))) {
       return inner.send(request);
     }
     final key = _key(request);
     final cached = _read(key);
     http.Response response;
-    if (cached != null && clock().millisecondsSinceEpoch - (cached['time'] as int) < _ttl(request).inMilliseconds) {
+    if (cached != null &&
+        clock().millisecondsSinceEpoch - (cached['time'] as int) <
+            _ttl(request).inMilliseconds) {
       response = _cached(cached);
     } else {
-      final pending = _pending.putIfAbsent(key, () => _fetch(request, key, cached));
+      final pending = _pending.putIfAbsent(
+        key,
+        () => _fetch(request, key, cached),
+      );
       try {
         response = await pending;
       } finally {
         if (identical(_pending[key], pending)) _pending.remove(key);
       }
     }
-    return http.StreamedResponse(Stream.value(response.bodyBytes), response.statusCode, headers: response.headers, request: request);
+    return http.StreamedResponse(
+      Stream.value(response.bodyBytes),
+      response.statusCode,
+      headers: response.headers,
+      request: request,
+    );
   }
 
   @override

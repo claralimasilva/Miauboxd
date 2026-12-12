@@ -28,11 +28,15 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     var now = DateTime.utc(2030, 1, 1);
     var calls = 0;
-    final client = ApiCacheClient(MockClient((_) async {
-      calls++;
-      if (calls > 1) return http.Response('', 503);
-      return http.Response('{"results":[]}', 200);
-    }), prefs, clock: () => now);
+    final client = ApiCacheClient(
+      MockClient((_) async {
+        calls++;
+        if (calls > 1) return http.Response('', 503);
+        return http.Response('{"results":[]}', 200);
+      }),
+      prefs,
+      clock: () => now,
+    );
     final uri = Uri.parse('https://api.themoviedb.org/3/movie/popular');
     await client.get(uri);
     now = now.add(const Duration(hours: 25));
@@ -46,20 +50,33 @@ void main() {
       'api_budget_v1:www.omdbapi.com': 800,
     });
     final prefs = await SharedPreferences.getInstance();
-    final client = ApiCacheClient(MockClient((_) async {
-      throw StateError('Network should not be used');
-    }), prefs, clock: () => DateTime.utc(2031, 1, 1));
-    expect((await client.get(Uri.parse('https://www.omdbapi.com/?i=tt456'))).statusCode, 429);
+    final client = ApiCacheClient(
+      MockClient((_) async {
+        throw StateError('Network should not be used');
+      }),
+      prefs,
+      clock: () => DateTime.utc(2031, 1, 1),
+    );
+    expect(
+      (await client.get(
+        Uri.parse('https://www.omdbapi.com/?i=tt456'),
+      )).statusCode,
+      429,
+    );
   });
 
   test('concurrent identical requests share one response', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     var calls = 0;
-    final client = ApiCacheClient(MockClient((_) async {
-      calls++;
-      return http.Response('{"data":[]}', 200);
-    }), prefs, clock: () => DateTime.utc(2032, 1, 1));
+    final client = ApiCacheClient(
+      MockClient((_) async {
+        calls++;
+        return http.Response('{"data":[]}', 200);
+      }),
+      prefs,
+      clock: () => DateTime.utc(2032, 1, 1),
+    );
     final uri = Uri.parse('https://api.jikan.moe/v4/top/anime');
     await Future.wait([client.get(uri), client.get(uri)]);
     expect(calls, 1);

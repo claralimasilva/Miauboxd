@@ -171,7 +171,8 @@ class CatalogScreen extends StatefulWidget {
 
 class _CatalogScreenState extends State<CatalogScreen> {
   final client = http.Client();
-  late final Future<Catalog> catalogFuture = SharedPreferences.getInstance().then((prefs) => Catalog(ApiCacheClient(client, prefs)));
+  late final Future<Catalog> catalogFuture = SharedPreferences.getInstance()
+      .then((prefs) => Catalog(ApiCacheClient(client, prefs)));
   late final query = TextEditingController(text: widget.query);
   List<MediaEntry> results = [];
   String message = '';
@@ -303,7 +304,8 @@ class DiscoverPage extends StatefulWidget {
 
 class _DiscoverPageState extends State<DiscoverPage> {
   final client = http.Client();
-  late final Future<Catalog> catalogFuture = SharedPreferences.getInstance().then((prefs) => Catalog(ApiCacheClient(client, prefs)));
+  late final Future<Catalog> catalogFuture = SharedPreferences.getInstance()
+      .then((prefs) => Catalog(ApiCacheClient(client, prefs)));
   final query = TextEditingController();
   final cache = <String, List<MediaEntry>>{};
   final errors = <String, String>{};
