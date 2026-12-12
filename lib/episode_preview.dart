@@ -23,7 +23,7 @@ Future<EpisodeInfo?> nextEpisode(
 }) async {
   if (!entry.episodic || entry.status == MediaStatus.completed) return null;
   final id = entry.id.split(':').last;
-  final number = entry.progress + 1;
+  final number = entry.nextUnwatched;
 
   Future<EpisodeInfo?> attempt(Future<EpisodeInfo?> Function() task) async {
     try {
@@ -214,7 +214,7 @@ class _EpisodePreviewState extends State<EpisodePreview> {
   void didUpdateWidget(covariant EpisodePreview oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.entry.id != widget.entry.id ||
-        oldWidget.entry.progress != widget.entry.progress) {
+        oldWidget.entry.nextUnwatched != widget.entry.nextUnwatched) {
       pending = load();
     }
   }
@@ -236,7 +236,7 @@ class _EpisodePreviewState extends State<EpisodePreview> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Próximo: ${episode?.label ?? 'Episódio ${widget.entry.progress + 1}'}',
+            'Próximo: ${episode?.label ?? 'Episódio ${widget.entry.nextUnwatched}'}',
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
           if (episode != null && episode.title.isNotEmpty) Text(episode.title),
