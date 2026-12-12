@@ -41,8 +41,8 @@ class MiauboxdApp extends StatelessWidget {
     ),
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {
-        TargetPlatform.android: CupertinoPageTransitionsBuilder(),
-        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.android: MiauSlideTransitions(),
+        TargetPlatform.iOS: MiauSlideTransitions(),
       },
     ),
   );
@@ -159,7 +159,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     await save();
   }
 
-  @override
   Widget buildPage(BuildContext context, int tab) {
     final game = kind == MediaKind.game;
     final heading = [
@@ -552,4 +551,34 @@ class _AppVersionState extends State<AppVersion> {
       '${snapshot.hasData ? 'Versão ${snapshot.data!.version}' : 'Versão indisponível'}\nDesenvolvido por: Clara Cavalcante',
     ),
   );
+}
+
+class MiauSlideTransitions extends PageTransitionsBuilder {
+  const MiauSlideTransitions();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    final incoming = Tween<Offset>(
+      begin: const Offset(1, 0),
+      end: Offset.zero,
+    ).chain(CurveTween(curve: Curves.easeOutCubic));
+    final outgoing = Tween<Offset>(
+      begin: Offset.zero,
+      end: const Offset(-0.25, 0),
+    ).chain(CurveTween(curve: Curves.easeOutCubic));
+    return SlideTransition(
+      position: secondaryAnimation.drive(outgoing),
+      child: SlideTransition(
+        position: animation.drive(incoming),
+        child: child,
+      ),
+    );
+  }
 }
