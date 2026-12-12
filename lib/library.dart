@@ -15,12 +15,20 @@ class MediaEntry {
     this.progress = 0,
     this.rating = 0,
     this.review = '',
+    this.poster = '',
+    this.externalRating = '',
+    this.source = '',
+    this.sourceUrl = '',
   });
 
   final String id;
   final String title;
   final MediaKind kind;
   final String synopsis;
+  final String poster;
+  final String externalRating;
+  final String source;
+  final String sourceUrl;
   MediaStatus status;
   int total;
   int progress;
@@ -51,6 +59,10 @@ class MediaEntry {
     'progress': progress,
     'rating': rating,
     'review': review,
+    'poster': poster,
+    'externalRating': externalRating,
+    'source': source,
+    'sourceUrl': sourceUrl,
   };
 
   factory MediaEntry.fromJson(Map<String, dynamic> json) => MediaEntry(
@@ -63,6 +75,10 @@ class MediaEntry {
     progress: json['progress'] as int,
     rating: (json['rating'] as num).toDouble(),
     review: json['review'] as String,
+    poster: json['poster'] as String? ?? '',
+    externalRating: json['externalRating'] as String? ?? '',
+    source: json['source'] as String? ?? '',
+    sourceUrl: json['sourceUrl'] as String? ?? '',
   );
 }
 
