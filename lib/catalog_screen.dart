@@ -344,7 +344,10 @@ class _DiscoverPageState extends State<DiscoverPage> {
         errors.clear();
       }
       for (final kind in types) {
-        for (final recent in [false, if (selected != null && search.isEmpty) true]) {
+        for (final recent in [
+          false,
+          if (selected != null && search.isEmpty) true,
+        ]) {
           final key = '${kind.name}:$recent:$search';
           if (refresh || append || !cache.containsKey(key)) {
             loading.add(key);
@@ -361,53 +364,60 @@ class _DiscoverPageState extends State<DiscoverPage> {
     } catch (_) {
       /* Keyless providers remain available. */
     }
-    await Future.wait(types.map((kind) async {
-      for (final recent in [
-        false,
-        if (selected != null && search.isEmpty) true,
-      ]) {
-        if (!mounted || request != generation) return;
-        final key = '${kind.name}:$recent:$search';
-        if (!refresh && !append && cache.containsKey(key)) continue;
-        try {
-          final entries =
-              search.isNotEmpty &&
-                  tmdb.isEmpty &&
-                  (kind == MediaKind.film || kind == MediaKind.series)
-              ? await catalog.search(
-                  kind,
-                  search,
-                  omdb: omdb,
-                  page: currentPage,
-                )
-              : await catalog.popular(
-                  kind,
-                  tmdb: tmdb,
-                  rawg: rawg,
-                  recent: recent,
-                  query: search,
-                  page: currentPage,
-                );
+    await Future.wait(
+      types.map((kind) async {
+        for (final recent in [
+          false,
+          if (selected != null && search.isEmpty) true,
+        ]) {
           if (!mounted || request != generation) return;
-          setState(() {
-            final combined = [if (append) ...?cache[key], ...entries];
-            cache[key] = {
-              for (final entry in combined) entry.id: entry,
-            }.values.toList();
-            errors.remove(key);
-            loading.remove(key);
-          });
-        } catch (error) {
-          if (!mounted || request != generation) return;
-          setState(() {
-            loading.remove(key);
-            errors[key] = error is CatalogException ? error.message : 'Não foi possível carregar. Tente novamente.';
-          });
+          final key = '${kind.name}:$recent:$search';
+          if (!refresh && !append && cache.containsKey(key)) continue;
+          try {
+            final entries =
+                search.isNotEmpty &&
+                    tmdb.isEmpty &&
+                    (kind == MediaKind.film || kind == MediaKind.series)
+                ? await catalog.search(
+                    kind,
+                    search,
+                    omdb: omdb,
+                    page: currentPage,
+                  )
+                : await catalog.popular(
+                    kind,
+                    tmdb: tmdb,
+                    rawg: rawg,
+                    recent: recent,
+                    query: search,
+                    page: currentPage,
+                  );
+            if (!mounted || request != generation) return;
+            setState(() {
+              final combined = [if (append) ...?cache[key], ...entries];
+              cache[key] = {
+                for (final entry in combined) entry.id: entry,
+              }.values.toList();
+              errors.remove(key);
+              loading.remove(key);
+            });
+          } catch (error) {
+            if (!mounted || request != generation) return;
+            setState(() {
+              loading.remove(key);
+              errors[key] = error is CatalogException
+                  ? error.message
+                  : 'Não foi possível carregar. Tente novamente.';
+            });
+          }
         }
-      }
-    }));
+      }),
+    );
     if (mounted && request == generation) {
-      setState(() { busy = false; loading.clear(); });
+      setState(() {
+        busy = false;
+        loading.clear();
+      });
     }
   }
 
@@ -456,9 +466,15 @@ class _DiscoverPageState extends State<DiscoverPage> {
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text(errors[key]!),
           ),
-        if (entries.isEmpty && cache.containsKey(key) && !loading.contains(key) && !errors.containsKey(key))
+        if (entries.isEmpty &&
+            cache.containsKey(key) &&
+            !loading.contains(key) &&
+            !errors.containsKey(key))
           const Text('Nenhuma obra encontrada.'),
-        if (entries.isEmpty && !errors.containsKey(key) && (loading.contains(key) || (busy && loading.isEmpty && !cache.containsKey(key))))
+        if (entries.isEmpty &&
+            !errors.containsKey(key) &&
+            (loading.contains(key) ||
+                (busy && loading.isEmpty && !cache.containsKey(key))))
           const DiscoverSkeleton(),
         if (entries.isNotEmpty)
           SizedBox(
@@ -597,7 +613,6 @@ class _DiscoverPageState extends State<DiscoverPage> {
   );
 }
 
-
 class DiscoverSkeleton extends StatelessWidget {
   const DiscoverSkeleton({super.key});
 
@@ -607,7 +622,10 @@ class DiscoverSkeleton extends StatelessWidget {
     Widget placeholder(double width, double height, double radius) => Container(
       width: width,
       height: height,
-      decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(radius)),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(radius),
+      ),
     );
     return Semantics(
       label: 'Carregando obras',
