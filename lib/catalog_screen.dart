@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
@@ -59,40 +60,87 @@ class MediaPoster extends StatelessWidget {
   }
 }
 
-class CatalogSettings extends StatelessWidget {
+Future<bool> testCatalogKey(http.Client client, String provider, String key) async {
+  if (key.trim().isEmpty) return false;
+  final uri = switch (provider) {
+    'omdb' => Uri.https('www.omdbapi.com', '/', {'apikey': key, 'i': 'tt0111161'}),
+    'rawg' => Uri.https('api.rawg.io', '/api/games', {'key': key, 'page_size': '1'}),
+    'tmdb' => Uri.https('api.themoviedb.org', '/3/configuration', {'api_key': key}),
+    _ => throw ArgumentError('Unknown provider'),
+  };
+  final response = await client.get(uri).timeout(const Duration(seconds: 15));
+  if (response.statusCode != 200) return false;
+  final data = jsonDecode(response.body);
+  if (data is! Map<String, dynamic>) return false;
+  return switch (provider) {
+    'omdb' => data['Response'] == 'True',
+    'rawg' => data['results'] is List,
+    'tmdb' => data['images'] is Map,
+    _ => false,
+  };
+}
+
+class CatalogSettings extends StatefulWidget {
   const CatalogSettings({super.key});
+  @override
+  State<CatalogSettings> createState() => _CatalogSettingsState();
+}
+
+class _CatalogSettingsState extends State<CatalogSettings> {
+  String? testing;
+  Future<String> status(String key) async {
+    try {
+      return (await storage.read(key: key) ?? '').isEmpty ? 'Não configurada' : 'Chave salva';
+    } catch (_) { return 'Estado indisponível'; }
+  }
+
+  Widget keyStatus(String key) => FutureBuilder<String>(
+    future: status(key),
+    builder: (_, snapshot) => Text(snapshot.data ?? 'Verificando configuração…'),
+  );
 
   Future<void> configure(BuildContext context, String key, String title) async {
-    final controller = TextEditingController(
-      text: await storage.read(key: key) ?? '',
-    );
-    if (!context.mounted) {
-      controller.dispose();
-      return;
-    }
-    final value = await showDialog<String>(
+    if (testing != null) return;
+    final controller = TextEditingController(text: await storage.read(key: key) ?? '');
+    if (!context.mounted) { controller.dispose(); return; }
+    final action = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
-        content: TextField(
-          controller: controller,
-          obscureText: true,
-          decoration: const InputDecoration(labelText: 'Chave da API'),
-        ),
+        content: TextField(controller: controller, obscureText: true,
+          decoration: const InputDecoration(labelText: 'Chave da API')),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Salvar'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+          TextButton(onPressed: () => Navigator.pop(context, 'remove'), child: const Text('Remover')),
+          FilledButton(onPressed: () => Navigator.pop(context, 'test'), child: const Text('Testar e salvar')),
         ],
       ),
     );
+    final value = controller.text.trim();
     controller.dispose();
-    if (value != null) await storage.write(key: key, value: value);
+    if (!mounted || action == null) return;
+    if (action == 'remove') {
+      await storage.delete(key: key);
+      if (mounted) setState(() {});
+      return;
+    }
+    setState(() => testing = key);
+    final client = http.Client();
+    String message;
+    try {
+      if (await testCatalogKey(client, key, value)) {
+        await storage.write(key: key, value: value);
+        message = 'Conexão confirmada. Chave salva.';
+      } else {
+        message = 'Chave inválida ou serviço indisponível. A chave anterior foi preservada.';
+      }
+    } catch (_) {
+      message = 'Não foi possível testar a conexão. Tente novamente.';
+    } finally { client.close(); }
+    if (mounted) {
+      setState(() => testing = null);
+      ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   Future<void> configureBudget(BuildContext context) async {
@@ -162,14 +210,15 @@ class CatalogSettings extends StatelessWidget {
   Widget build(BuildContext context) => Card(
     child: Column(
       children: [
+        if (testing != null) const LinearProgressIndicator(),
         ListTile(
           title: const Text('Chave OMDb'),
-          subtitle: const Text('omdbapi.com/apikey.aspx'),
+          subtitle: keyStatus('omdb'),
           onTap: () => configure(context, 'omdb', 'OMDb'),
         ),
         ListTile(
           title: const Text('Chave RAWG'),
-          subtitle: const Text('rawg.io/apidocs'),
+          subtitle: keyStatus('rawg'),
           onTap: () => configure(context, 'rawg', 'RAWG'),
         ),
         ListTile(
@@ -232,7 +281,7 @@ class CatalogSettings extends StatelessWidget {
         ),
         ListTile(
           title: const Text('Chave TMDB'),
-          subtitle: const Text('Filmes e séries populares'),
+          subtitle: keyStatus('tmdb'),
           onTap: () => configure(context, 'tmdb', 'TMDB — chave API v3'),
         ),
         const IgdbSettings(),
