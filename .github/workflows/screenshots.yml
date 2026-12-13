@@ -51,3 +51,10 @@ jobs:
           name: miauboxd-screenshots
           path: docs/screenshots/*.png
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: screenshot-diagnostics
+          path: screenshot-diagnostics/
+          if-no-files-found: ignore
