@@ -369,9 +369,11 @@ class DiscoverPage extends StatefulWidget {
     super.key,
     required this.onSelect,
     required this.savedIds,
+    this.catalogOverride,
   });
   final Future<void> Function(MediaEntry) onSelect;
   final Set<String> savedIds;
+  final Catalog? catalogOverride;
   @override
   State<DiscoverPage> createState() => _DiscoverPageState();
 }
@@ -381,8 +383,9 @@ class _DiscoverPageState extends State<DiscoverPage>
   @override
   bool get wantKeepAlive => true;
   final client = http.Client();
-  late final Future<Catalog> catalogFuture = SharedPreferences.getInstance()
-      .then((prefs) => Catalog(ApiCacheClient(client, prefs)));
+  late final Future<Catalog> catalogFuture = widget.catalogOverride == null
+      ? SharedPreferences.getInstance().then((prefs) => Catalog(ApiCacheClient(client, prefs)))
+      : Future.value(widget.catalogOverride!);
   final query = TextEditingController();
   final cache = <String, List<MediaEntry>>{};
   final errors = <String, String>{};
