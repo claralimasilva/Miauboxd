@@ -101,4 +101,29 @@ void main() {
     );
     expect(calls, 0);
   });
+  test('malformed cache entry is replaced by a valid response', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    var now = DateTime.utc(2040, 1, 1);
+    var calls = 0;
+    final client = ApiCacheClient(
+      MockClient((_) async {
+        calls++;
+        return http.Response('{"Title":"Example"}', 200);
+      }),
+      prefs,
+      clock: () => now,
+    );
+    final uri = Uri.parse('https://www.omdbapi.com/?i=tt987654');
+    await client.get(uri);
+    final key = prefs.getKeys().singleWhere(
+      (key) => key.startsWith('api_cache_v1:'),
+    );
+    await prefs.setString(key, '{"time":"invalid","body":null}');
+    now = now.add(const Duration(seconds: 2));
+    expect((await client.get(uri)).statusCode, 200);
+    expect(calls, 2);
+    expect((await client.get(uri)).statusCode, 200);
+    expect(calls, 2);
+  });
 }

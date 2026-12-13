@@ -73,4 +73,29 @@ void main() {
     expect(score(null, 'Metacritic', 100), '');
     expect(score(90, 'Metacritic', 100), 'Metacritic 90/100');
   });
+  test(
+    'anime details preserve existing metadata and add available genres',
+    () async {
+      final catalog = Catalog(
+        MockClient((request) async {
+          expect(request.url.path, '/v4/anime/42');
+          return http.Response(
+            '{"data":{"episodes":12,"year":2024,"genres":[{"name":"Drama"}]}}',
+            200,
+          );
+        }),
+      );
+      final entry = MediaEntry(
+        id: 'mal:42',
+        title: 'Anime',
+        kind: MediaKind.anime,
+        synopsis: 'Existing description',
+      );
+      final details = await catalog.details(entry);
+      expect(details.total, 12);
+      expect(details.releaseYear, '2024');
+      expect(details.genres, ['Drama']);
+      expect(details.synopsis, entry.synopsis);
+    },
+  );
 }

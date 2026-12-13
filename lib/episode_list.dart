@@ -572,6 +572,37 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
     });
   }
 
+  Future<void> unmarkSeason(int season, List<EpisodeRow> rows) async {
+    final numbers = rows
+        .where((row) => row.season == season)
+        .map((row) => row.absolute)
+        .where(entry.watchedEpisodes.contains)
+        .toSet();
+    if (numbers.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Desmarcar temporada inteira?'),
+        content: Text(
+          '${numbers.length} episódio(s) serão desmarcados. O histórico, as avaliações e as outras temporadas serão preservados.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Desmarcar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      setState(() => entry.unmarkEpisodes(numbers));
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -656,12 +687,28 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                             : 'Avaliar temporada',
                       ),
                     ),
-                    TextButton(
-                      onPressed: () => mark(
-                        rows.where((row) => row.season == season).toList(),
+                    if (rows.any(
+                      (row) =>
+                          row.season == season &&
+                          !entry.watchedEpisodes.contains(row.absolute),
+                    ))
+                      TextButton(
+                        onPressed: () => mark(
+                          rows.where((row) => row.season == season).toList(),
+                        ),
+                        child: const Text('Marcar temporada inteira'),
                       ),
-                      child: const Text('Marcar temporada inteira'),
-                    ),
+                    if (snapshot.connectionState == ConnectionState.done &&
+                        rows.any(
+                          (row) =>
+                              row.season == season &&
+                              entry.watchedEpisodes.contains(row.absolute),
+                        ))
+                      TextButton.icon(
+                        onPressed: () => unmarkSeason(season, rows),
+                        icon: const Icon(Icons.remove_done_rounded),
+                        label: const Text('Desmarcar temporada inteira'),
+                      ),
                     for (final row in rows.where((row) => row.season == season))
                       ListTile(
                         leading: episodeThumbnail(row),

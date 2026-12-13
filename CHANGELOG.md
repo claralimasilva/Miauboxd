@@ -1,5 +1,11 @@
 # Novidades
 
+- Melhor recuperação de cache inválido e importação de backups incompletos.
+- Atualização de gêneros, ano e dados disponíveis de animes pelo Jikan.
+- Capturas reais dos dois temas no README.
+
+- Desmarque uma temporada inteira de séries e animes, inclusive parcialmente assistida, sem perder avaliações, emoções ou histórico.
+
 - Cards de emoções com dimensões uniformes e alinhamento central.
 - Botão Lançamentos alinhado à margem direita do Início.
 - Documentação de instalação, integrações e testes atualizada.

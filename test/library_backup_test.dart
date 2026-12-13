@@ -30,4 +30,21 @@ void main() {
       throwsFormatException,
     );
   });
+  test('incomplete records fail with a format exception', () {
+    expect(
+      () => LibraryBackup.decode(
+        '{"format":"miauboxd-library","version":1,"entries":[{"id":"x"}]}',
+      ),
+      throwsFormatException,
+    );
+  });
+  test('credentials are excluded unless explicitly requested', () {
+    final raw = LibraryBackup.encode([entry]);
+    expect(LibraryBackup.decodeCredentials(raw), isEmpty);
+    final included = LibraryBackup.encode(
+      [entry],
+      credentials: {'tmdb': 'example', 'unknown': 'ignored'},
+    );
+    expect(LibraryBackup.decodeCredentials(included), {'tmdb': 'example'});
+  });
 }

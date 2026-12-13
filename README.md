@@ -42,19 +42,10 @@ TVmaze, Jikan e AniList complementam o catálogo sem exigir uma chave pessoal. A
 
 O app usa cache local para reduzir consultas. Utilize os controles de teste, edição e remoção de chaves nos Ajustes. As integrações dependem de acesso à internet.
 
-## Capturas de tela
-
-O workflow [Android screenshots](https://github.com/claralimasilva/Miauboxd/actions/workflows/screenshots.yml) gera capturas reais em um emulador Android com dados fictícios. Baixe o artefato `miauboxd-screenshots` da execução bem-sucedida. Os PNGs devem ser revisados e versionados antes de aparecerem diretamente neste README.
-
-Para captura local: Com o APK instalado e o dispositivo ou emulador conectado via ADB, abra Início com uma biblioteca de demonstração sem dados pessoais, selecione o tema correspondente nos Ajustes e execute:
-
-```sh
-bash scripts/capture-screenshots.sh light inicio
-# Alterne para o tema escuro e retorne ao Início antes da segunda captura.
-bash scripts/capture-screenshots.sh dark inicio
-```
-
-O script salva os PNGs em `docs/screenshots/`. Revise as imagens antes de versionar e inserir no README. Não utilizamos mockups como se fossem screenshots do aplicativo.
+<p align="center">
+  <img src="docs/screenshots/inicio-light.png" width="280" alt="Miauboxd no modo claro">
+  <img src="docs/screenshots/inicio-dark.png" width="280" alt="Miauboxd no modo escuro">
+</p>
 
 ## Desenvolvimento e testes
 
