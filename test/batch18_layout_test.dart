@@ -30,17 +30,23 @@ void main() {
         for (var i = 1; i < 6; i++) {
           expect(tester.getSize(chips.at(i)), first.size);
         }
-        expect(tester.getTopLeft(chips.at(0)).dy,
-            tester.getTopLeft(chips.at(2)).dy);
-        expect(tester.getTopLeft(chips.at(3)).dy,
-            tester.getTopLeft(chips.at(5)).dy);
+        expect(
+          tester.getTopLeft(chips.at(0)).dy,
+          tester.getTopLeft(chips.at(2)).dy,
+        );
+        expect(
+          tester.getTopLeft(chips.at(3)).dy,
+          tester.getTopLeft(chips.at(5)).dy,
+        );
         expect(tester.getTopLeft(chips.at(3)).dx, first.left);
         expect(tester.takeException(), isNull);
       }
     }
   });
 
-  testWidgets('release calendar aligns with right list margin', (tester) async {
+  testWidgets('release calendar aligns with right list margin', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
@@ -50,10 +56,7 @@ void main() {
       matching: find.byType(OutlinedButton),
     );
     expect(button, findsOneWidget);
-    final list = find.ancestor(
-      of: button,
-      matching: find.byType(ListView),
-    );
+    final list = find.ancestor(of: button, matching: find.byType(ListView));
     expect(list, findsOneWidget);
     expect(
       tester.getRect(list).right - tester.getRect(button).right,
