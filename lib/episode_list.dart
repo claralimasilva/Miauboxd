@@ -286,7 +286,11 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
     var title = row.title;
     var image = row.image;
     if (entry.kind == MediaKind.anime && synopsis.isEmpty) {
-      final details = await nextEpisode(Catalog(client), entry, episodeNumber: row.absolute);
+      final details = await nextEpisode(
+        Catalog(client),
+        entry,
+        episodeNumber: row.absolute,
+      );
       if (details != null) {
         synopsis = details.synopsis;
         minutes = details.minutes ?? minutes;

@@ -220,17 +220,21 @@ Future<EpisodeInfo?> nextEpisode(
     }
     if (malId == null && aniId != null) {
       try {
-        final response = await catalog.client.post(
-          Uri.https('graphql.anilist.co', '/'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({
-            'query': r'query($id:Int){Media(id:$id,type:ANIME){idMal}}',
-            'variables': {'id': aniId},
-          }),
-        ).timeout(const Duration(seconds: 8));
+        final response = await catalog.client
+            .post(
+              Uri.https('graphql.anilist.co', '/'),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({
+                'query': r'query($id:Int){Media(id:$id,type:ANIME){idMal}}',
+                'variables': {'id': aniId},
+              }),
+            )
+            .timeout(const Duration(seconds: 8));
         if (response.statusCode == 200) {
           final payload = jsonDecode(response.body) as JsonMap;
-          malId = ((payload['data'] as JsonMap?)?['Media'] as JsonMap?)?['idMal'] as int?;
+          malId =
+              ((payload['data'] as JsonMap?)?['Media'] as JsonMap?)?['idMal']
+                  as int?;
         }
       } catch (_) {
         // Keep the local entry if the mapping is unavailable.
@@ -238,35 +242,51 @@ Future<EpisodeInfo?> nextEpisode(
     }
     if ((malId == null || malId <= 0) && aniId == null) return null;
     final resolvedId = malId;
-    final primary = resolvedId == null || resolvedId <= 0 ? null : await attempt(() async {
-      final data = await catalog.get(
-        Uri.https('api.jikan.moe', '/v4/anime/$resolvedId/episodes/$number'),
-      ) as JsonMap;
-      final row = data['data'] as JsonMap;
-      return EpisodeInfo(
-        'Episódio $number',
-        cleanText(row['title']),
-        cleanText(row['synopsis']),
-        minutes: row['duration'] is int && (row['duration'] as int) > 0
-            ? ((row['duration'] as int) / 60).round()
-            : null,
-      );
-    });
+    final primary = resolvedId == null || resolvedId <= 0
+        ? null
+        : await attempt(() async {
+            final data =
+                await catalog.get(
+                      Uri.https(
+                        'api.jikan.moe',
+                        '/v4/anime/$resolvedId/episodes/$number',
+                      ),
+                    )
+                    as JsonMap;
+            final row = data['data'] as JsonMap;
+            return EpisodeInfo(
+              'Episódio $number',
+              cleanText(row['title']),
+              cleanText(row['synopsis']),
+              minutes: row['duration'] is int && (row['duration'] as int) > 0
+                  ? ((row['duration'] as int) / 60).round()
+                  : null,
+            );
+          });
     if (primary?.synopsis.isNotEmpty ?? false) return primary;
 
     // Kitsu exposes episode descriptions. Resolve the exact MAL mapping
     // instead of matching titles or assuming equivalent season numbering.
     final fallback = await attempt(() async {
-      final mapped = await catalog.get(
-        Uri.https('kitsu.io', '/api/edge/mappings', {
-          'filter[externalSite]': resolvedId != null && resolvedId > 0 ? 'myanimelist/anime' : 'anilist/anime',
-          'filter[externalId]': '${resolvedId != null && resolvedId > 0 ? resolvedId : aniId}',
-          'include': 'item',
-        }),
-      ) as JsonMap;
+      final mapped =
+          await catalog.get(
+                Uri.https('kitsu.io', '/api/edge/mappings', {
+                  'filter[externalSite]': resolvedId != null && resolvedId > 0
+                      ? 'myanimelist/anime'
+                      : 'anilist/anime',
+                  'filter[externalId]':
+                      '${resolvedId != null && resolvedId > 0 ? resolvedId : aniId}',
+                  'include': 'item',
+                }),
+              )
+              as JsonMap;
       final matches = (mapped['data'] as List? ?? [])
           .whereType<JsonMap>()
-          .map((row) => ((row['relationships'] as JsonMap?)?['item'] as JsonMap?)?['data'])
+          .map(
+            (row) =>
+                ((row['relationships'] as JsonMap?)?['item']
+                    as JsonMap?)?['data'],
+          )
           .whereType<JsonMap>()
           .where((row) => row['type'] == 'anime')
           .map((row) => cleanText(row['id']))
@@ -274,14 +294,16 @@ Future<EpisodeInfo?> nextEpisode(
           .toSet();
       if (matches.length != 1) return null;
       final kitsuId = matches.single;
-      final payload = await catalog.get(
-        Uri.https('kitsu.io', '/api/edge/episodes', {
-          'filter[mediaId]': kitsuId,
-          'filter[mediaType]': 'Anime',
-          'filter[number]': '$number',
-          'page[limit]': '20',
-        }),
-      ) as JsonMap;
+      final payload =
+          await catalog.get(
+                Uri.https('kitsu.io', '/api/edge/episodes', {
+                  'filter[mediaId]': kitsuId,
+                  'filter[mediaType]': 'Anime',
+                  'filter[number]': '$number',
+                  'page[limit]': '20',
+                }),
+              )
+              as JsonMap;
       final rows = (payload['data'] as List? ?? [])
           .whereType<JsonMap>()
           .where((row) => (row['attributes'] as JsonMap?)?['number'] == number)
