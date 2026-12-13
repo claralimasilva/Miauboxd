@@ -1,5 +1,9 @@
 # Novidades
 
+- Cards de emoções com dimensões uniformes e alinhamento central.
+- Botão Lançamentos alinhado à margem direita do Início.
+- Documentação de instalação, integrações e testes atualizada.
+
 - Emoções centralizadas e botão Salvar avaliação alinhado à direita.
 - Ícones de ação dos cards com contraste branco no modo escuro.
 - Filtre jogos por Steam, PlayStation ou sem vínculo no Início, Lista e Diário.
