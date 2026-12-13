@@ -410,6 +410,42 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
+  Future<void> refreshMetadata(MediaEntry item) async {
+    if (savingProgress) return;
+    final client = ApiCacheClient(http.Client(), widget.prefs);
+    try {
+      final details = await Catalog(client).details(
+        item,
+        omdb: await storage.read(key: 'omdb') ?? '',
+        rawg: await storage.read(key: 'rawg') ?? '',
+        tmdb: await storage.read(key: 'tmdb') ?? '',
+      );
+      if (!mounted || !items.contains(item)) return;
+      final data = item.toJson();
+      final updated = details.toJson();
+      for (final key in [
+        'synopsis', 'externalRating', 'releaseYear', 'runtimeMinutes',
+        'genres', 'platforms',
+      ]) {
+        final value = updated[key];
+        if (value != null && value != '' && (value is! List || value.isNotEmpty)) {
+          data[key] = value;
+        }
+      }
+      if (details.total > item.total) data['total'] = details.total;
+      items[items.indexOf(item)] = MediaEntry.fromJson(data);
+      await save();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível atualizar os metadados.')),
+        );
+      }
+    } finally {
+      client.close();
+    }
+  }
+
   Future<void> edit([MediaEntry? entry, MediaKind? customKind]) async {
     if (savingProgress) return;
     final result = await showDialog<MediaEntry>(
@@ -1170,6 +1206,8 @@ class _LibraryScreenState extends State<LibraryScreen>
                   switch (value) {
                     case 'edit':
                       edit(item);
+                    case 'metadata':
+                      refreshMetadata(item);
                     case 'episodes':
                       manageEpisodes(item);
                     case 'favorite':
@@ -1183,6 +1221,11 @@ class _LibraryScreenState extends State<LibraryScreen>
                     value: 'edit',
                     child: Text('Detalhes da obra'),
                   ),
+                  if (item.source.isNotEmpty)
+                    const PopupMenuItem(
+                      value: 'metadata',
+                      child: Text('Atualizar metadados'),
+                    ),
                   if (item.episodic)
                     const PopupMenuItem(
                       value: 'episodes',
