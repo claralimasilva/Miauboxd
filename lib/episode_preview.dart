@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -205,13 +207,41 @@ Future<EpisodeInfo?> nextEpisode(
     return alternate ?? primary;
   }
 
-  if (entry.id.startsWith('mal:')) {
-    return attempt(() async {
-      final data =
-          await catalog.get(
-                Uri.https('api.jikan.moe', '/v4/anime/$id/episodes/$number'),
-              )
-              as JsonMap;
+  if (entry.kind == MediaKind.anime) {
+    int? malId;
+    int? aniId;
+    for (final alias in [entry.id, ...entry.externalIds]) {
+      if (alias.startsWith('mal:')) {
+        malId ??= int.tryParse(alias.split(':').last);
+      }
+      if (alias.startsWith('anilist:')) {
+        aniId ??= int.tryParse(alias.split(':').last);
+      }
+    }
+    if (malId == null && aniId != null) {
+      try {
+        final response = await catalog.client.post(
+          Uri.https('graphql.anilist.co', '/'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'query': r'query($id:Int){Media(id:$id,type:ANIME){idMal}}',
+            'variables': {'id': aniId},
+          }),
+        ).timeout(const Duration(seconds: 8));
+        if (response.statusCode == 200) {
+          final payload = jsonDecode(response.body) as JsonMap;
+          malId = ((payload['data'] as JsonMap?)?['Media'] as JsonMap?)?['idMal'] as int?;
+        }
+      } catch (_) {
+        // Keep the local entry if the mapping is unavailable.
+      }
+    }
+    if (malId == null || malId <= 0) return null;
+    final resolvedId = malId;
+    final primary = await attempt(() async {
+      final data = await catalog.get(
+        Uri.https('api.jikan.moe', '/v4/anime/$resolvedId/episodes/$number'),
+      ) as JsonMap;
       final row = data['data'] as JsonMap;
       return EpisodeInfo(
         'Episódio $number',
@@ -222,6 +252,56 @@ Future<EpisodeInfo?> nextEpisode(
             : null,
       );
     });
+    if (primary?.synopsis.isNotEmpty ?? false) return primary;
+
+    // Kitsu exposes episode descriptions. Resolve the exact MAL mapping
+    // instead of matching titles or assuming equivalent season numbering.
+    final fallback = await attempt(() async {
+      final mapped = await catalog.get(
+        Uri.https('kitsu.io', '/api/edge/mappings', {
+          'filter[externalSite]': 'myanimelist/anime',
+          'filter[externalId]': '$resolvedId',
+          'include': 'item',
+        }),
+      ) as JsonMap;
+      final matches = (mapped['included'] as List? ?? [])
+          .whereType<JsonMap>()
+          .where((row) => row['type'] == 'anime')
+          .map((row) => cleanText(row['id']))
+          .where((id) => id.isNotEmpty)
+          .toSet();
+      if (matches.length != 1) return null;
+      final kitsuId = matches.single;
+      final payload = await catalog.get(
+        Uri.https('kitsu.io', '/api/edge/episodes', {
+          'filter[mediaId]': kitsuId,
+          'filter[mediaType]': 'Anime',
+          'filter[number]': '$number',
+          'page[limit]': '20',
+        }),
+      ) as JsonMap;
+      final rows = (payload['data'] as List? ?? [])
+          .whereType<JsonMap>()
+          .where((row) => (row['attributes'] as JsonMap?)?['number'] == number)
+          .toList();
+      if (rows.length != 1) return null;
+      final attrs = rows.single['attributes'] as JsonMap;
+      return EpisodeInfo(
+        'Episódio $number',
+        cleanText(attrs['canonicalTitle']),
+        preferredTitle(attrs['synopsis'], attrs['description']),
+        minutes: attrs['length'] as int?,
+        image: cleanText((attrs['thumbnail'] as JsonMap?)?['original']),
+      );
+    });
+    if (fallback == null) return primary;
+    return EpisodeInfo(
+      'Episódio $number',
+      preferredTitle(primary?.title, fallback.title),
+      fallback.synopsis,
+      minutes: primary?.minutes ?? fallback.minutes,
+      image: fallback.image,
+    );
   }
   return null;
 }
