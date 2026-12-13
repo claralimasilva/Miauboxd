@@ -1787,13 +1787,15 @@ class _LibraryScreenState extends State<LibraryScreen>
                   FutureBuilder<List<({String name, bool unlocked})>?>(
                     future: pending,
                     builder: (context, snapshot) {
-                      if (snapshot.connectionState != ConnectionState.done)
+                      if (snapshot.connectionState != ConnectionState.done) {
                         return const LinearProgressIndicator();
+                      }
                       final rows = snapshot.data;
-                      if (rows == null)
+                      if (rows == null) {
                         return Text(
                           'Steam: ${item.steamUnlocked ?? 0}/${item.steamAchievements ?? 0} · detalhes indisponíveis.',
                         );
+                      }
                       return Column(
                         children: [
                           Text(
