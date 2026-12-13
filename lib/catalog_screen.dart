@@ -8,6 +8,7 @@ import 'api_cache.dart';
 
 import 'catalog.dart';
 import 'library.dart';
+import 'igdb_panel.dart';
 
 const storage = FlutterSecureStorage();
 
@@ -229,6 +230,7 @@ class CatalogSettings extends StatelessWidget {
           subtitle: const Text('Filmes e séries populares'),
           onTap: () => configure(context, 'tmdb', 'TMDB — chave API v3'),
         ),
+        const IgdbSettings(),
         ListTile(
           title: const Text('Limites de consultas'),
           subtitle: const Text('Orçamento diário por provedor'),
