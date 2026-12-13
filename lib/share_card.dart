@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'library.dart';
+import 'emotions.dart';
 import 'rating_stars.dart';
 
 String shareActivityLabel(MediaEntry entry, ActivityRecord? record) {
@@ -77,6 +78,7 @@ class _ShareCardPageState extends State<ShareCardPage> {
   bool story = false;
   bool rating = true;
   bool review = false;
+  bool emotion = true;
   bool hours = true;
   bool sessionDuration = true;
   bool achievements = true;
@@ -189,6 +191,7 @@ class _ShareCardPageState extends State<ShareCardPage> {
                       story: story,
                       showRating: rating,
                       showReview: review,
+                      showEmotion: emotion,
                       showHours: hours,
                       showSessionDuration: sessionDuration,
                       showAchievements: achievements,
@@ -202,6 +205,8 @@ class _ShareCardPageState extends State<ShareCardPage> {
             ),
           ),
         ),
+        if (emotionLabels.containsKey(widget.entry.subEmotions['episode:${widget.record?.episode}']))
+          SwitchListTile(title: const Text('Incluir emoção'), value: emotion, onChanged: busy ? null : (value) => setState(() => emotion = value)),
         if (widget.entry.rating > 0)
           SwitchListTile(
             title: const Text('Incluir avaliação'),
@@ -276,6 +281,7 @@ class ShareCardArtwork extends StatelessWidget {
     this.story = false,
     this.showRating = true,
     this.showReview = false,
+    this.showEmotion = true,
     this.showHours = true,
     this.showSessionDuration = true,
     this.showAchievements = true,
@@ -289,6 +295,7 @@ class ShareCardArtwork extends StatelessWidget {
   final bool story;
   final bool showRating;
   final bool showReview;
+  final bool showEmotion;
   final bool showHours;
   final bool showSessionDuration;
   final bool showAchievements;
@@ -299,6 +306,7 @@ class ShareCardArtwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final session = gameSessionDuration(entry, record);
+    final emotion = entry.subEmotions['episode:${record?.episode}'];
     final date = record?.at.toLocal();
     final dateLabel = date == null
         ? ''
@@ -383,6 +391,8 @@ class ShareCardArtwork extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
+                        if (showEmotion && emotion != null && emotionLabels.containsKey(emotion))
+                          Row(children: [EmotionCat(emotion: emotion, size: 34), Flexible(child: Text(emotionLabels[emotion]!))]),
                         if (showSessionDuration && session != null)
                           Text(
                             'Tempo jogado: $session',

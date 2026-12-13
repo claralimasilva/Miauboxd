@@ -1530,7 +1530,8 @@ class _LibraryScreenState extends State<LibraryScreen>
                                 key: ValueKey(item.id),
                                 entry: item,
                                 prefs: widget.prefs,
-                                onOpenDetails: () => edit(item),
+                                onOpenDetails: () => manageEpisodes(item),
+                                onWatched: () => advanceEntry(item),
                                 onRuntime: (number, minutes) {
                                   if (minutes > 0) {
                                     episodeRuntimes['${item.id}:$number'] =
@@ -1685,7 +1686,8 @@ class _LibraryScreenState extends State<LibraryScreen>
         context,
         item,
         load(),
-        onOpenDetails: () => edit(item),
+        onOpenDetails: () => manageEpisodes(item),
+                                onWatched: () => advanceEntry(item),
       );
     } finally {
       client.close();
@@ -2166,6 +2168,7 @@ class _EntryDialogState extends State<EntryDialog> {
               playStation: widget.entry?.playStation,
               subRatings: widget.entry?.subRatings,
               subReviews: widget.entry?.subReviews,
+              subEmotions: widget.entry?.subEmotions,
               watchedEpisodes:
                   widget.entry != null &&
                       watched == widget.entry!.progress &&

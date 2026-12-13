@@ -114,10 +114,12 @@ class MediaEntry {
     Map<String, PlayStationGame>? playStation,
     Map<String, double>? subRatings,
     Map<String, String>? subReviews,
+    Map<String, String>? subEmotions,
   }) : playStation = {...?playStation},
        history = [...?history],
        subRatings = {...?subRatings},
        subReviews = {...?subReviews},
+       subEmotions = {...?subEmotions},
        watchedEpisodes = Set<int>.of(
          watchedEpisodes ?? {for (var i = 1; i <= progress; i++) i},
        );
@@ -141,6 +143,7 @@ class MediaEntry {
   DateTime? steamLastPlayed;
   final Map<String, double> subRatings;
   final Map<String, String> subReviews;
+  final Map<String, String> subEmotions;
   MediaStatus status;
   int total;
   int progress;
@@ -257,6 +260,7 @@ class MediaEntry {
     'steamLastPlayed': steamLastPlayed?.toUtc().toIso8601String(),
     'subRatings': subRatings,
     'subReviews': subReviews,
+    'subEmotions': subEmotions,
   };
 
   factory MediaEntry.fromJson(Map<String, dynamic> json) => MediaEntry(
@@ -291,6 +295,7 @@ class MediaEntry {
     ),
     subReviews: (json['subReviews'] as Map<String, dynamic>?)
         ?.cast<String, String>(),
+    subEmotions: (json['subEmotions'] as Map<String, dynamic>?)?.cast<String, String>(),
     history: (json['history'] as List? ?? [])
         .map(
           (record) => ActivityRecord.fromJson(record as Map<String, dynamic>),
