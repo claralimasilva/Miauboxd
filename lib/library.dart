@@ -110,6 +110,7 @@ class MediaEntry {
     this.platforms = const [],
     List<ActivityRecord>? history,
     Set<int>? watchedEpisodes,
+    Set<int>? favoriteEpisodes,
     this.favorite = false,
     this.steamAppId,
     this.steamMinutes,
@@ -122,6 +123,7 @@ class MediaEntry {
     Map<String, String>? subEmotions,
   }) : playStation = {...?playStation},
        history = [...?history],
+       favoriteEpisodes = {...?favoriteEpisodes},
        subRatings = {...?subRatings},
        subReviews = {...?subReviews},
        subEmotions = {...?subEmotions},
@@ -144,6 +146,7 @@ class MediaEntry {
   final List<String> platforms;
   final List<ActivityRecord> history;
   final Set<int> watchedEpisodes;
+  final Set<int> favoriteEpisodes;
   bool favorite;
   final Map<String, PlayStationGame> playStation;
   int? steamAppId;
@@ -168,6 +171,16 @@ class MediaEntry {
       number++;
     }
     return number;
+  }
+
+  void setEpisodeFavorite(int number, bool value) {
+    if (!episodic || number < 1) return;
+    if (value) {
+      if (total > 0 && number > total) return;
+      favoriteEpisodes.add(number);
+    } else {
+      favoriteEpisodes.remove(number);
+    }
   }
 
   void syncEpisodeProgress() {
@@ -276,6 +289,7 @@ class MediaEntry {
     'history': history.map((record) => record.toJson()).toList(),
     'watchedEpisodes': watchedEpisodes.toList()..sort(),
     'favorite': favorite,
+    'favoriteEpisodes': favoriteEpisodes.toList()..sort(),
     'playStation': playStation.map((id, game) => MapEntry(id, game.toJson())),
     'steamAppId': steamAppId,
     'steamMinutes': steamMinutes,
@@ -310,6 +324,10 @@ class MediaEntry {
     platforms: (json['platforms'] as List? ?? []).whereType<String>().toList(),
     watchedEpisodes: (json['watchedEpisodes'] as List?)?.cast<int>().toSet(),
     favorite: json['favorite'] as bool? ?? false,
+    favoriteEpisodes: (json['favoriteEpisodes'] as List? ?? [])
+        .whereType<int>()
+        .where((number) => number > 0)
+        .toSet(),
     playStation: (json['playStation'] as Map<String, dynamic>?)?.map(
       (id, value) =>
           MapEntry(id, PlayStationGame.fromJson(value as Map<String, dynamic>)),
