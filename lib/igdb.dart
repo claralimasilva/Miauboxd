@@ -51,8 +51,9 @@ int? matchIgdbGame(MediaEntry entry, List<dynamic> candidates) {
   final title = normalizeGameTitle(entry.title);
   final year = int.tryParse(entry.releaseYear);
   final matches = candidates.whereType<Map<String, dynamic>>().where((game) {
-    if (normalizeGameTitle(game['name']?.toString() ?? '') != title)
+    if (normalizeGameTitle(game['name']?.toString() ?? '') != title) {
       return false;
+    }
     final released = game['first_release_date'];
     if (year != null &&
         released is int &&
@@ -93,8 +94,9 @@ class IgdbClient {
       final expiry =
           int.tryParse(await storage.read(key: expiryKey) ?? '') ?? 0;
       if (token != null &&
-          expiry > DateTime.now().millisecondsSinceEpoch + 60000)
+          expiry > DateTime.now().millisecondsSinceEpoch + 60000) {
         return token;
+      }
     }
     final existing = _pendingToken;
     if (existing != null) return existing;
@@ -110,8 +112,9 @@ class IgdbClient {
   Future<String> _authenticate() async {
     final id = await storage.read(key: clientIdKey) ?? '';
     final secret = await storage.read(key: secretKey) ?? '';
-    if (id.isEmpty || secret.isEmpty)
+    if (id.isEmpty || secret.isEmpty) {
       throw StateError('Configure a IGDB nos Ajustes.');
+    }
     final response = await client
         .post(
           Uri.https('id.twitch.tv', '/oauth2/token'),
@@ -122,8 +125,9 @@ class IgdbClient {
           },
         )
         .timeout(const Duration(seconds: 15));
-    if (response.statusCode != 200)
+    if (response.statusCode != 200) {
       throw StateError('Credenciais IGDB inválidas ou serviço indisponível.');
+    }
     final json = jsonDecode(response.body) as Map<String, dynamic>;
     final token = json['access_token'] as String;
     final expires = json['expires_in'] as int;
@@ -158,8 +162,9 @@ class IgdbClient {
       await _token(renew: true);
       return query(endpoint, body, retry: false);
     }
-    if (response.statusCode != 200)
+    if (response.statusCode != 200) {
       throw StateError('IGDB temporariamente indisponível.');
+    }
     return jsonDecode(response.body) as List<dynamic>;
   }
 
@@ -183,8 +188,9 @@ class IgdbClient {
             ? GameEstimate.fromJson(data)
             : null;
         if (DateTime.now().millisecondsSinceEpoch - (cache['at'] as int) <
-            Duration(days: stale == null ? 1 : 30).inMilliseconds)
+            Duration(days: stale == null ? 1 : 30).inMilliseconds) {
           return stale;
+        }
       } catch (_) {
         /* Ignore corrupt cache. */
       }
@@ -209,8 +215,9 @@ class IgdbClient {
             'game_time_to_beats',
             'fields game_id,hastily,normally,completely,count; where game_id = $id; limit 1;',
           );
-          if (times.isNotEmpty)
+          if (times.isNotEmpty) {
             result = GameEstimate.fromJson(times.first as Map<String, dynamic>);
+          }
         }
         await prefs.setString(
           key,

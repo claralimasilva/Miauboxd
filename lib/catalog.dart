@@ -542,8 +542,9 @@ class Catalog {
           );
           if ((runtime == null || runtime <= 0) &&
               fallbackRuntime != null &&
-              fallbackRuntime > 0)
+              fallbackRuntime > 0) {
             runtime = fallbackRuntime;
+          }
         } catch (_) {
           // TMDB remains usable independently.
         }

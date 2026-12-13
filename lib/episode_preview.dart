@@ -457,8 +457,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
         });
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => error = 'Não foi possível registrar o episódio.');
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -486,8 +487,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
       }
       return ok;
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => error = 'Não foi possível salvar a avaliação.');
+      }
       return false;
     } finally {
       if (mounted) setState(() => busy = false);
@@ -588,11 +590,12 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                       EmotionPicker(
                         selected: emotion,
                         onChanged: (value) {
-                          if (!busy)
+                          if (!busy) {
                             setState(() {
                               emotion = value;
                               dirty = true;
                             });
+                          }
                         },
                       ),
                       const SizedBox(height: 12),
@@ -600,11 +603,12 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                         child: RatingStars(
                           rating: rating,
                           onChanged: (value) {
-                            if (!busy)
+                            if (!busy) {
                               setState(() {
                                 rating = value;
                                 dirty = true;
                               });
+                            }
                           },
                         ),
                       ),
@@ -651,8 +655,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
               onPressed: busy
                   ? null
                   : () async {
-                      if (await saveReaction() && context.mounted)
+                      if (await saveReaction() && context.mounted) {
                         Navigator.pop(context, 'details');
+                      }
                     },
               child: const Text('Detalhes da obra'),
             ),
@@ -660,8 +665,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
             onPressed: busy
                 ? null
                 : () async {
-                    if (await saveReaction() && context.mounted)
+                    if (await saveReaction() && context.mounted) {
                       Navigator.pop(context);
+                    }
                   },
             child: const Text('Fechar'),
           ),

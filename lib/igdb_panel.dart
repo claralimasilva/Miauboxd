@@ -162,8 +162,9 @@ class _GameEstimatePanelState extends State<GameEstimatePanel> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.entry.id != widget.entry.id ||
         oldWidget.entry.title != widget.entry.title ||
-        oldWidget.entry.releaseYear != widget.entry.releaseYear)
+        oldWidget.entry.releaseYear != widget.entry.releaseYear) {
       pending = load();
+    }
   }
 
   @override
@@ -184,12 +185,13 @@ class _GameEstimatePanelState extends State<GameEstimatePanel> {
                 'Tempo estimado indisponível. Configure a IGDB nos Ajustes.',
               );
       }
-      if (widget.compact)
+      if (widget.compact) {
         return Text(
           'História: ${formatGameSeconds(value.main)} · IGDB',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         );
+      }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

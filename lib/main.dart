@@ -1873,8 +1873,9 @@ class _LibraryScreenState extends State<LibraryScreen>
   ) async {
     if (savingProgress) return false;
     final index = items.indexWhere((item) => item.id == id);
-    if (index < 0 || !items[index].watchedEpisodes.contains(number))
+    if (index < 0 || !items[index].watchedEpisodes.contains(number)) {
       return false;
+    }
     final next = MediaEntry.fromJson(items[index].toJson());
     final key = 'episode:$number';
     if (rating == 0) {
@@ -1900,8 +1901,9 @@ class _LibraryScreenState extends State<LibraryScreen>
     setState(() => savingProgress = true);
     try {
       final updated = [...items]..[index] = next;
-      if (!await widget.prefs.setString('library_v1', encodeLibrary(updated)))
+      if (!await widget.prefs.setString('library_v1', encodeLibrary(updated))) {
         return false;
+      }
       if (!mounted) return true;
       setState(() => items[index] = next);
       try {
