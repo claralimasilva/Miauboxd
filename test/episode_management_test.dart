@@ -143,4 +143,24 @@ void main() {
       expect(rows[2].title, 'Third');
     },
   );
+  test('AniList without MAL uses known count without Jikan', () async {
+    final entry = MediaEntry(
+      id: 'anilist:42',
+      title: 'Anime',
+      kind: MediaKind.anime,
+    );
+    final catalog = Catalog(
+      MockClient((request) async {
+        expect(request.url.host, 'graphql.anilist.co');
+        return http.Response(jsonEncode({
+          'data': {
+            'Media': {'idMal': null, 'episodes': 12},
+          },
+        }), 200);
+      }),
+    );
+    final rows = await loadEpisodes(catalog, entry);
+    expect(rows.length, 12);
+    expect(rows.last.absolute, 12);
+  });
 }
