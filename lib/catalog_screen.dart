@@ -60,12 +60,24 @@ class MediaPoster extends StatelessWidget {
   }
 }
 
-Future<bool> testCatalogKey(http.Client client, String provider, String key) async {
+Future<bool> testCatalogKey(
+  http.Client client,
+  String provider,
+  String key,
+) async {
   if (key.trim().isEmpty) return false;
   final uri = switch (provider) {
-    'omdb' => Uri.https('www.omdbapi.com', '/', {'apikey': key, 'i': 'tt0111161'}),
-    'rawg' => Uri.https('api.rawg.io', '/api/games', {'key': key, 'page_size': '1'}),
-    'tmdb' => Uri.https('api.themoviedb.org', '/3/configuration', {'api_key': key}),
+    'omdb' => Uri.https('www.omdbapi.com', '/', {
+      'apikey': key,
+      'i': 'tt0111161',
+    }),
+    'rawg' => Uri.https('api.rawg.io', '/api/games', {
+      'key': key,
+      'page_size': '1',
+    }),
+    'tmdb' => Uri.https('api.themoviedb.org', '/3/configuration', {
+      'api_key': key,
+    }),
     _ => throw ArgumentError('Unknown provider'),
   };
   final response = await client.get(uri).timeout(const Duration(seconds: 15));
@@ -90,29 +102,51 @@ class _CatalogSettingsState extends State<CatalogSettings> {
   String? testing;
   Future<String> status(String key) async {
     try {
-      return (await storage.read(key: key) ?? '').isEmpty ? 'Não configurada' : 'Chave salva';
-    } catch (_) { return 'Estado indisponível'; }
+      return (await storage.read(key: key) ?? '').isEmpty
+          ? 'Não configurada'
+          : 'Chave salva';
+    } catch (_) {
+      return 'Estado indisponível';
+    }
   }
 
   Widget keyStatus(String key) => FutureBuilder<String>(
     future: status(key),
-    builder: (_, snapshot) => Text(snapshot.data ?? 'Verificando configuração…'),
+    builder: (_, snapshot) =>
+        Text(snapshot.data ?? 'Verificando configuração…'),
   );
 
   Future<void> configure(BuildContext context, String key, String title) async {
     if (testing != null) return;
-    final controller = TextEditingController(text: await storage.read(key: key) ?? '');
-    if (!context.mounted) { controller.dispose(); return; }
+    final controller = TextEditingController(
+      text: await storage.read(key: key) ?? '',
+    );
+    if (!context.mounted) {
+      controller.dispose();
+      return;
+    }
     final action = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
-        content: TextField(controller: controller, obscureText: true,
-          decoration: const InputDecoration(labelText: 'Chave da API')),
+        content: TextField(
+          controller: controller,
+          obscureText: true,
+          decoration: const InputDecoration(labelText: 'Chave da API'),
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-          TextButton(onPressed: () => Navigator.pop(context, 'remove'), child: const Text('Remover')),
-          FilledButton(onPressed: () => Navigator.pop(context, 'test'), child: const Text('Testar e salvar')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'remove'),
+            child: const Text('Remover'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, 'test'),
+            child: const Text('Testar e salvar'),
+          ),
         ],
       ),
     );
@@ -132,14 +166,19 @@ class _CatalogSettingsState extends State<CatalogSettings> {
         await storage.write(key: key, value: value);
         message = 'Conexão confirmada. Chave salva.';
       } else {
-        message = 'Chave inválida ou serviço indisponível. A chave anterior foi preservada.';
+        message =
+            'Chave inválida ou serviço indisponível. A chave anterior foi preservada.';
       }
     } catch (_) {
       message = 'Não foi possível testar a conexão. Tente novamente.';
-    } finally { client.close(); }
+    } finally {
+      client.close();
+    }
     if (mounted) {
       setState(() => testing = null);
-      ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(
+        this.context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     }
   }
 

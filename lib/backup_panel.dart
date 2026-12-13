@@ -178,7 +178,8 @@ class _BackupPanelState extends State<BackupPanel> {
         ),
       );
       if (restoreCredentials == true) {
-        if (credentials.containsKey('igdb_client_id') || credentials.containsKey('igdb_client_secret')) {
+        if (credentials.containsKey('igdb_client_id') ||
+            credentials.containsKey('igdb_client_secret')) {
           await storage.delete(key: 'igdb_access_token');
           await storage.delete(key: 'igdb_token_expiry');
         }

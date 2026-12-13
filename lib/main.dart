@@ -320,8 +320,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       return;
     }
     final last = widget.prefs.getInt('steam_last_sync') ?? 0;
-    if (!force && DateTime.now().millisecondsSinceEpoch - last <
-        const Duration(hours: 12).inMilliseconds) {
+    if (!force &&
+        DateTime.now().millisecondsSinceEpoch - last <
+            const Duration(hours: 12).inMilliseconds) {
       return;
     }
     if (!items.any((entry) => entry.steamAppId != null)) return;
@@ -363,8 +364,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       return;
     }
     final last = widget.prefs.getInt('psn_last_sync') ?? 0;
-    if (!force && DateTime.now().millisecondsSinceEpoch - last <
-        const Duration(hours: 12).inMilliseconds) {
+    if (!force &&
+        DateTime.now().millisecondsSinceEpoch - last <
+            const Duration(hours: 12).inMilliseconds) {
       return;
     }
     if (!items.any((entry) => entry.playStation.isNotEmpty)) return;
@@ -873,18 +875,36 @@ class _LibraryScreenState extends State<LibraryScreen>
             },
           ),
           const CatalogSettings(),
-          Card(child: Column(children: [
-            for (final provider in ['Steam', 'PlayStation'])
-              ListTile(
-                leading: const Icon(Icons.sync_rounded),
-                title: Text('Sincronizar $provider agora'),
-                subtitle: Text(lastSyncLabel(widget.prefs.getInt(provider == 'Steam' ? 'steam_last_sync' : 'psn_last_sync'))),
-                onTap: syncingSteam || syncingPlayStation ? null : () async {
-                  if (provider == 'Steam') { await syncSteamOnOpen(force: true); } else { await syncPlayStationOnOpen(force: true); }
-                  if (mounted) setState(() {});
-                },
-              ),
-          ])),
+          Card(
+            child: Column(
+              children: [
+                for (final provider in ['Steam', 'PlayStation'])
+                  ListTile(
+                    leading: const Icon(Icons.sync_rounded),
+                    title: Text('Sincronizar $provider agora'),
+                    subtitle: Text(
+                      lastSyncLabel(
+                        widget.prefs.getInt(
+                          provider == 'Steam'
+                              ? 'steam_last_sync'
+                              : 'psn_last_sync',
+                        ),
+                      ),
+                    ),
+                    onTap: syncingSteam || syncingPlayStation
+                        ? null
+                        : () async {
+                            if (provider == 'Steam') {
+                              await syncSteamOnOpen(force: true);
+                            } else {
+                              await syncPlayStationOnOpen(force: true);
+                            }
+                            if (mounted) setState(() {});
+                          },
+                  ),
+              ],
+            ),
+          ),
           Card(
             child: ListTile(
               leading: const Icon(Icons.sports_esports_outlined),

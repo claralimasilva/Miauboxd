@@ -145,7 +145,9 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
           subtitle: const Text('Abrir configurações do Android'),
           onTap: () async {
             try {
-              await androidServices.invokeMethod<bool>('openNotificationSettings');
+              await androidServices.invokeMethod<bool>(
+                'openNotificationSettings',
+              );
             } catch (_) {
               await message('Não foi possível abrir as configurações.');
             }
@@ -200,12 +202,16 @@ class _UpdateDialogState extends State<UpdateDialog> {
       progress = null;
     });
     try {
-      if (Platform.isAndroid && await androidServices.invokeMethod<bool>('canInstallApk') != true) {
+      if (Platform.isAndroid &&
+          await androidServices.invokeMethod<bool>('canInstallApk') != true) {
         await androidServices.invokeMethod<bool>('openInstallSettings');
-        if (mounted) setState(() {
-          downloading = false;
-          error = 'Permita instalar apps desta fonte, volte e toque em Baixar e instalar.';
-        });
+        if (mounted) {
+          setState(() {
+            downloading = false;
+            error =
+                'Permita instalar apps desta fonte, volte e toque em Baixar e instalar.';
+          });
+        }
         return;
       }
       await widget.updater.install(

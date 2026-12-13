@@ -35,7 +35,16 @@ class ReleaseCalendarController extends ChangeNotifier {
 
   Future<void> schedule(List<MediaEntry> entries) async {
     if (!Platform.isAndroid || disposed) return;
-    final rows = [for (final release in eligibleReleases(releases, entries, now: DateTime.now(), enabled: enabled, muted: muted)) {...release.toJson(), 'key': release.key}];
+    final rows = [
+      for (final release in eligibleReleases(
+        releases,
+        entries,
+        now: DateTime.now(),
+        enabled: enabled,
+        muted: muted,
+      ))
+        {...release.toJson(), 'key': release.key},
+    ];
     try {
       await androidServices.invokeMethod<bool>('scheduleReleases', {
         'json': jsonEncode(rows),
@@ -118,7 +127,10 @@ class ReleaseCalendarController extends ChangeNotifier {
           ),
     ];
     notifyListeners();
-    await prefs.setString('release_calendar', jsonEncode(releases.map((release) => release.toJson()).toList()));
+    await prefs.setString(
+      'release_calendar',
+      jsonEncode(releases.map((release) => release.toJson()).toList()),
+    );
     await schedule(entries);
     await refresh(entries);
   }
