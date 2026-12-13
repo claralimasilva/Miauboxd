@@ -1,5 +1,12 @@
 # Novidades
 
+- Atualize os metadados de obras salvas sem perder avaliações, histórico ou emoções.
+- Descobrir informa quando utiliza dados de cache vencidos.
+- Limites locais de requisições podem ser reduzidos por provedor.
+- Novos testes de regressão de animes AniList e backup das emoções.
+
+# Novidades
+
 - Conexão PlayStation por NPSSO com renovação automática da autorização quando disponível.
 - Metadados de ano, duração, gênero e plataformas nos cards quando disponíveis.
 - Acesso direto às conquistas Steam e resumo de troféus PlayStation por jogo.
