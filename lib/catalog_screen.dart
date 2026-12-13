@@ -73,6 +73,58 @@ class CatalogSettings extends StatelessWidget {
     if (value != null) await storage.write(key: key, value: value);
   }
 
+  Future<void> configureBudget(BuildContext context) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!context.mounted) return;
+    const providers = {
+      'www.omdbapi.com': ('OMDb', 800),
+      'api.rawg.io': ('RAWG', 500),
+      'api.themoviedb.org': ('TMDB', 800),
+      'api.jikan.moe': ('Jikan', 500),
+      'graphql.anilist.co': ('AniList', 500),
+      'api.tvmaze.com': ('TVmaze', 500),
+    };
+    final limits = {
+      for (final item in providers.entries)
+        item.key: (prefs.getInt('api_budget_limit:${item.key}') ?? item.value.$2)
+            .clamp(0, item.value.$2).toInt(),
+    };
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('Limites diários de consultas'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Limites locais por instalação; não representam a quota oficial nem compartilhada da conta. Zero usa apenas o cache.'),
+                for (final item in providers.entries) ...[
+                  Text('${item.value.$1}: ${limits[item.key]}'),
+                  Slider(
+                    min: 0,
+                    max: item.value.$2.toDouble(),
+                    divisions: item.value.$2 ~/ 10,
+                    value: limits[item.key]!.toDouble(),
+                    onChanged: (value) => update(() => limits[item.key] = value.round()),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Salvar')),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true) return;
+    for (final item in limits.entries) {
+      await prefs.setInt('api_budget_limit:${item.key}', item.value);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Card(
     child: Column(
@@ -149,6 +201,11 @@ class CatalogSettings extends StatelessWidget {
           title: const Text('Chave TMDB'),
           subtitle: const Text('Filmes e séries populares'),
           onTap: () => configure(context, 'tmdb', 'TMDB — chave API v3'),
+        ),
+        ListTile(
+          title: const Text('Limites de consultas'),
+          subtitle: const Text('Orçamento diário por provedor'),
+          onTap: () => configureBudget(context),
         ),
         const ListTile(
           title: Text('Fontes do catálogo'),
