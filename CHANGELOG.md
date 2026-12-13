@@ -1,5 +1,12 @@
 # Novidades
 
+- Teste, edite ou remova as chaves dos catálogos nos Ajustes.
+- Sincronize Steam e PlayStation manualmente e veja a última sincronização.
+- Confira obras, atividades, avaliações, comentários e reações antes de restaurar backups.
+- Backup compatível com a separação de plataformas e credenciais opcionais IGDB.
+- Melhorias nas permissões de notificações e instalação de atualizações.
+- Notificações de episódios sem duplicatas e validação do áudio original no APK.
+
 - Veja a descrição das conquistas Steam e troféus PlayStation quando disponível, sem revelar troféus ocultos bloqueados.
 - Jogos vinculados à Steam e PlayStation ficam em registros independentes, preservando o histórico pessoal original.
 
