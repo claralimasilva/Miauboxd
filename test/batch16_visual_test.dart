@@ -131,4 +131,53 @@ void main() {
     expect(find.byIcon(Icons.auto_awesome_rounded), findsOneWidget);
     expect(find.byIcon(Icons.movie_outlined), findsOneWidget);
   });
+
+  test('game source labels reflect imported accounts, not catalog platforms', () {
+    final steam = MediaEntry(
+      id: 'steam:1',
+      title: 'Steam game',
+      kind: MediaKind.game,
+      steamAppId: 1,
+      platforms: ['PC', 'PlayStation 5'],
+    );
+    expect(gameSourceLabels(steam), ['Steam']);
+    expect(hasGameAchievements(steam), isTrue);
+    final ps = MediaEntry(
+      id: 'ps:1',
+      title: 'Console game',
+      kind: MediaKind.game,
+      playStation: {
+        'one': const PlayStationGame(id: 'one', platform: 'PS5'),
+        'two': const PlayStationGame(id: 'two', platform: 'PS5'),
+      },
+    );
+    expect(gameSourceLabels(ps), ['PS5']);
+    expect(hasGameAchievements(ps), isTrue);
+    final catalog = MediaEntry(
+      id: 'rawg:1',
+      title: 'Catalog game',
+      kind: MediaKind.game,
+      platforms: ['Steam', 'PS5'],
+    );
+    expect(gameSourceLabels(catalog), isEmpty);
+    expect(hasGameAchievements(catalog), isFalse);
+  });
+
+  testWidgets('shows both linked platforms on a game', (tester) async {
+    final entry = MediaEntry(
+      id: 'game:both',
+      title: 'Both platforms',
+      kind: MediaKind.game,
+      steamAppId: 1,
+      playStation: {
+        'one': const PlayStationGame(id: 'one', platform: 'PS5'),
+      },
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: GameSourceLabels(entry: entry))),
+    );
+    expect(find.text('Steam'), findsOneWidget);
+    expect(find.text('PS5'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
