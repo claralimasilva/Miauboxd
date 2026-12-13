@@ -120,9 +120,7 @@ List<MediaEntry> mergeSteam(
   List<MediaEntry> imported, {
   bool addNew = true,
 }) {
-  final result = current
-      .map((entry) => MediaEntry.fromJson(entry.toJson()))
-      .toList();
+  final result = separateGameAccounts(current);
   for (final game in imported) {
     final id = game.steamAppId;
     if (id == null || id <= 0) continue;
