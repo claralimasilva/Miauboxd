@@ -63,6 +63,17 @@ class MiauboxdApp extends StatefulWidget {
         elevation: 1,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
+      iconTheme: const IconThemeData(size: 22),
+      bottomSheetTheme: const BottomSheetThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+        showDragHandle: true,
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+      ),
       dialogTheme: DialogThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
       ),
@@ -236,6 +247,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   void selectTab(int value) {
+    if (revealedId != null) setState(() => revealedId = null);
     if (MediaQuery.disableAnimationsOf(context)) {
       pages.jumpToPage(value);
     } else {
@@ -697,7 +709,9 @@ class _LibraryScreenState extends State<LibraryScreen>
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (!mounted) return;
+    setState(() => revealedId = null);
+    if (confirmed != true) return;
     items.remove(item);
     await save();
   }
@@ -1141,6 +1155,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       cardDrag = 0;
     },
     child: Stack(
+      clipBehavior: Clip.hardEdge,
       alignment: Alignment.centerRight,
       children: [
         if (revealedId == item.id)
@@ -1154,7 +1169,8 @@ class _LibraryScreenState extends State<LibraryScreen>
             icon: const Icon(Icons.delete_outline),
           ),
         AnimatedSlide(
-          offset: revealedId == item.id ? const Offset(-.16, 0) : Offset.zero,
+          curve: Curves.easeOutCubic,
+          offset: revealedId == item.id ? const Offset(-.20, 0) : Offset.zero,
           duration: Duration(
             milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220,
           ),
@@ -1224,6 +1240,8 @@ class _LibraryScreenState extends State<LibraryScreen>
                       manageEpisodes(item);
                     case 'favorite':
                       toggleFavorite(item);
+                    case 'delete':
+                      remove(item);
                     case 'share':
                       openShareCard(context, item);
                   }
@@ -1255,6 +1273,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                     value: 'share',
                     child: Text('Compartilhar card'),
                   ),
+                  const PopupMenuItem(value: 'delete', child: Text('Excluir obra')),
                 ],
               ),
             ),
@@ -1351,7 +1370,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           ? AnimationStyle.noAnimation
           : const AnimationStyle(duration: Duration(milliseconds: 220)),
       builder: (context) => SafeArea(
-        child: Column(
+        child: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
@@ -1518,6 +1538,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       cardDrag = 0;
     },
     child: Stack(
+      clipBehavior: Clip.hardEdge,
       alignment: Alignment.centerRight,
       children: [
         if (revealedId == item.id)
@@ -1531,7 +1552,8 @@ class _LibraryScreenState extends State<LibraryScreen>
             icon: const Icon(Icons.delete_outline),
           ),
         AnimatedSlide(
-          offset: revealedId == item.id ? const Offset(-.16, 0) : Offset.zero,
+          curve: Curves.easeOutCubic,
+          offset: revealedId == item.id ? const Offset(-.20, 0) : Offset.zero,
           duration: Duration(
             milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220,
           ),
@@ -1560,7 +1582,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      MediaPoster(url: item.poster, height: 112),
+                      MediaPoster(url: item.poster, height: 100, kind: item.kind),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
@@ -1569,7 +1591,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                           children: [
                             Text(
                               item.title,
-                              maxLines: 2,
+                              maxLines: 3,
                               overflow: TextOverflow.ellipsis,
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
@@ -1939,7 +1961,8 @@ class _LibraryScreenState extends State<LibraryScreen>
               reverseDuration: Duration(milliseconds: 180),
             ),
       builder: (context) => SafeArea(
-        child: Column(
+        child: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
@@ -1980,10 +2003,11 @@ class _LibraryScreenState extends State<LibraryScreen>
             ),
             ListTile(
               leading: const Icon(Icons.delete_outline),
-              title: const Text('Excluir obra'),
+              title: Text('Excluir obra', style: TextStyle(color: Theme.of(context).colorScheme.error)),
               onTap: () => Navigator.pop(context, 'delete'),
             ),
           ],
+        ),
         ),
       ),
     );
@@ -2522,6 +2546,12 @@ class MiauSlideTransitions extends PageTransitionsBuilder {
   const MiauSlideTransitions();
 
   @override
+  Duration get transitionDuration => const Duration(milliseconds: 250);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 220);
+
+  @override
   Widget buildTransitions<T>(
     PageRoute<T> route,
     BuildContext context,
@@ -2536,7 +2566,7 @@ class MiauSlideTransitions extends PageTransitionsBuilder {
     ).chain(CurveTween(curve: Curves.easeOutCubic));
     final outgoing = Tween<Offset>(
       begin: Offset.zero,
-      end: const Offset(-0.25, 0),
+      end: const Offset(-1, 0),
     ).chain(CurveTween(curve: Curves.easeOutCubic));
     return SlideTransition(
       position: secondaryAnimation.drive(outgoing),
@@ -2565,9 +2595,12 @@ class _AchievementRowsState extends State<AchievementRows> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('$count/${widget.rows.length} desbloqueados'),
+        Text('$count/${widget.rows.length} desbloqueados', style: Theme.of(context).textTheme.titleMedium),
         if (widget.rows.isNotEmpty)
-          LinearProgressIndicator(value: count / widget.rows.length),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: LinearProgressIndicator(value: count / widget.rows.length, borderRadius: BorderRadius.circular(8), semanticsLabel: 'Progresso de conquistas'),
+          ),
         Wrap(
           spacing: 4,
           children: [
@@ -2586,13 +2619,13 @@ class _AchievementRowsState extends State<AchievementRows> {
           ],
         ),
         for (final row in visible)
-          ListTile(
-            dense: true,
-            leading: Icon(
-              row.unlocked ? Icons.check_circle : Icons.lock_outline,
+          Card(
+            elevation: 0,
+            child: ListTile(
+              leading: Icon(row.unlocked ? Icons.check_circle_rounded : Icons.lock_outline_rounded, color: row.unlocked ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurfaceVariant),
+              title: Text(row.name),
+              subtitle: Text([if (row.detail.isNotEmpty) row.detail, row.unlocked ? 'Obtido' : 'Bloqueado'].join(' · ')),
             ),
-            title: Text(row.name),
-            subtitle: row.detail.isEmpty ? null : Text(row.detail),
           ),
         if (visible.isEmpty) const Text('Nenhuma conquista neste filtro.'),
       ],
