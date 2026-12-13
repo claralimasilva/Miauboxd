@@ -1812,6 +1812,23 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
     }
 
+    Future<List<({String name, String type, bool unlocked})>> loadTrophies(
+      PlayStationGame game,
+    ) async {
+      final client = http.Client();
+      try {
+        final token = await PsnSession.access(client);
+        if (token == null) throw StateError('Conecte a conta PlayStation.');
+        return await PlayStationApi(client, token).trophyDetails(game);
+      } finally {
+        client.close();
+      }
+    }
+
+    final trophies = {
+      for (final game in item.playStation.values)
+        if (game.id.startsWith('trophy:')) game.id: loadTrophies(game),
+    };
     final pending = item.steamAppId == null ? null : load();
     await showDialog<void>(
       context: context,
@@ -1835,6 +1852,32 @@ class _LibraryScreenState extends State<LibraryScreen>
                   if (game.silver != null) Text('Prata: ${game.silver}'),
                   if (game.gold != null) Text('Ouro: ${game.gold}'),
                   if (game.platinum != null) Text('Platina: ${game.platinum}'),
+                  if (trophies.containsKey(game.id))
+                    FutureBuilder<List<({String name, String type, bool unlocked})>>(
+                      future: trophies[game.id],
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState != ConnectionState.done) {
+                          return const LinearProgressIndicator();
+                        }
+                        final rows = snapshot.data;
+                        if (rows == null) {
+                          return const Text('Detalhes dos troféus indisponíveis.');
+                        }
+                        return AchievementRows(
+                          rows: [
+                            for (final row in rows)
+                              (name: row.name, unlocked: row.unlocked,
+                               detail: switch (row.type) {
+                                 'bronze' => 'Bronze',
+                                 'silver' => 'Prata',
+                                 'gold' => 'Ouro',
+                                 'platinum' => 'Platina',
+                                 _ => '',
+                               }),
+                          ],
+                        );
+                      },
+                    ),
                 ],
                 if (pending != null)
                   FutureBuilder<List<({String name, bool unlocked})>?>(
@@ -1849,21 +1892,10 @@ class _LibraryScreenState extends State<LibraryScreen>
                           'Steam: ${item.steamUnlocked ?? 0}/${item.steamAchievements ?? 0} · detalhes indisponíveis.',
                         );
                       }
-                      return Column(
-                        children: [
-                          Text(
-                            'Steam: ${rows.where((row) => row.unlocked).length}/${rows.length}',
-                          ),
+                      return AchievementRows(
+                        rows: [
                           for (final row in rows)
-                            ListTile(
-                              dense: true,
-                              leading: Icon(
-                                row.unlocked
-                                    ? Icons.check_circle
-                                    : Icons.lock_outline,
-                              ),
-                              title: Text(row.name),
-                            ),
+                            (name: row.name, unlocked: row.unlocked, detail: ''),
                         ],
                       );
                     },
@@ -2486,6 +2518,52 @@ class MiauSlideTransitions extends PageTransitionsBuilder {
     return SlideTransition(
       position: secondaryAnimation.drive(outgoing),
       child: SlideTransition(position: animation.drive(incoming), child: child),
+    );
+  }
+}
+
+
+class AchievementRows extends StatefulWidget {
+  const AchievementRows({super.key, required this.rows});
+  final List<({String name, bool unlocked, String detail})> rows;
+
+  @override
+  State<AchievementRows> createState() => _AchievementRowsState();
+}
+
+class _AchievementRowsState extends State<AchievementRows> {
+  bool? unlocked;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = widget.rows.where((row) => row.unlocked).length;
+    final visible = widget.rows.where((row) => unlocked == null || row.unlocked == unlocked);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('$count/${widget.rows.length} desbloqueados'),
+        if (widget.rows.isNotEmpty)
+          LinearProgressIndicator(value: count / widget.rows.length),
+        Wrap(
+          spacing: 4,
+          children: [
+            for (final option in [null, true, false])
+              ChoiceChip(
+                label: Text(option == null ? 'Todos' : option ? 'Obtidos' : 'Bloqueados'),
+                selected: unlocked == option,
+                onSelected: (_) => setState(() => unlocked = option),
+              ),
+          ],
+        ),
+        for (final row in visible)
+          ListTile(
+            dense: true,
+            leading: Icon(row.unlocked ? Icons.check_circle : Icons.lock_outline),
+            title: Text(row.name),
+            subtitle: row.detail.isEmpty ? null : Text(row.detail),
+          ),
+        if (visible.isEmpty) const Text('Nenhuma conquista neste filtro.'),
+      ],
     );
   }
 }
