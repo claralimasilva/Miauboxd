@@ -417,9 +417,7 @@ class _DiscoverPageState extends State<DiscoverPage>
             if (!mounted || request != generation) return;
             setState(() {
               final combined = [if (append) ...?cache[key], ...entries];
-              cache[key] = {
-                for (final entry in combined) entry.id: entry,
-              }.values.toList();
+              cache[key] = uniqueCatalogWorks(combined);
               errors.remove(key);
               loading.remove(key);
             });
