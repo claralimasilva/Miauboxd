@@ -1,5 +1,8 @@
 # Novidades
 
+- Deslize no popup de episódio do Início para navegar entre episódios anteriores e seguintes, assistidos ou não.
+- Compartilhe episódios assistidos pelo botão sobre a imagem, inclusive quando não houver data registrada.
+
 - Melhor recuperação de cache inválido e importação de backups incompletos.
 - Atualização de gêneros, ano e dados disponíveis de animes pelo Jikan.
 - Capturas reais dos dois temas no README.
