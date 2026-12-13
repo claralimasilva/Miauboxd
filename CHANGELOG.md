@@ -1,5 +1,8 @@
 # Novidades
 
+- Identifique jogos importados da Steam e PlayStation no Início, Lista e Diário, inclusive quando vinculados às duas plataformas.
+- Abra conquistas e troféus diretamente pelo menu de ações dos jogos no Diário.
+
 - Consulte estimativas de duração de jogos pela IGDB: história, extras e 100%, em horas e minutos. Configure suas credenciais Twitch nos Ajustes.
 - Marque episódios dentro dos detalhes sem fechar o card; avalie com os gatinhos, estrelas e comentário opcional.
 - Duração de filmes em horas e minutos, com alternativa OMDb quando o TMDB não informa a duração.
