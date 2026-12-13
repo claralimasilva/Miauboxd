@@ -788,6 +788,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       padding: const EdgeInsets.all(16),
       children: [
         Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Expanded(
               child: Text(
