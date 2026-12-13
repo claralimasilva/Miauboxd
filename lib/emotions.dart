@@ -38,7 +38,9 @@ class EmotionPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final width = ((constraints.maxWidth - 12) / 3).clamp(0.0, 88.0);
+      final width = ((constraints.maxWidth - 12) / 3)
+          .clamp(0.0, 88.0)
+          .floorToDouble();
       return Center(
         child: SizedBox(
           width: width * 3 + 12,
@@ -49,7 +51,7 @@ class EmotionPicker extends StatelessWidget {
             children: [
               for (final emotion in emotionLabels.entries)
                 SizedBox(
-                  width: width.toDouble(),
+                  width: width,
                   child: ChoiceChip(
                     padding: EdgeInsets.zero,
                     labelPadding: EdgeInsets.zero,
