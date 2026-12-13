@@ -30,13 +30,27 @@ PY
 for theme in light dark; do
   adb shell am force-stop com.clara.miauboxd
   adb shell run-as com.clara.miauboxd mkdir -p shared_prefs
-  adb shell -T run-as com.clara.miauboxd sh -c "'cat > shared_prefs/FlutterSharedPreferences.xml'" < "/tmp/miauboxd-$theme.xml"
+  adb shell -T 'run-as com.clara.miauboxd sh -c "cat > shared_prefs/FlutterSharedPreferences.xml"' < "/tmp/miauboxd-$theme.xml"
+  adb shell run-as com.clara.miauboxd cat shared_prefs/FlutterSharedPreferences.xml | grep -Fq 'demo-series'
   adb shell am start -W -n com.clara.miauboxd/.MainActivity
-  sleep 12
-  adb shell uiautomator dump /sdcard/miauboxd-window.xml
-  adb pull /sdcard/miauboxd-window.xml "/tmp/miauboxd-$theme-window.xml"
-  grep -qi 'Lançamentos' "/tmp/miauboxd-$theme-window.xml"
-  grep -qi 'Série de demonstração' "/tmp/miauboxd-$theme-window.xml"
+  mkdir -p screenshot-diagnostics
+  ready=0
+  for attempt in $(seq 1 12); do
+    sleep 5
+    adb shell uiautomator dump /sdcard/miauboxd-window.xml || continue
+    adb pull /sdcard/miauboxd-window.xml "screenshot-diagnostics/$theme.xml" || continue
+    if grep -qi 'Lançamentos' "screenshot-diagnostics/$theme.xml" &&
+       grep -qi 'Série de demonstração' "screenshot-diagnostics/$theme.xml"; then
+      ready=1
+      break
+    fi
+  done
+  if [[ "$ready" != 1 ]]; then
+    adb exec-out screencap -p > "screenshot-diagnostics/$theme.png"
+    adb logcat -d -t 1500 > "screenshot-diagnostics/$theme.log"
+    echo "::error::Expected app content not found for $theme; inspect screenshot-diagnostics"
+    exit 1
+  fi
   bash scripts/capture-screenshots.sh "$theme" inicio
 done
 python3 - <<'PY'
