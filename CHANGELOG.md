@@ -1,5 +1,8 @@
 # Novidades
 
+- Veja a descrição das conquistas Steam e troféus PlayStation quando disponível, sem revelar troféus ocultos bloqueados.
+- Jogos vinculados à Steam e PlayStation ficam em registros independentes, preservando o histórico pessoal original.
+
 - Identifique jogos importados da Steam e PlayStation no Início, Lista e Diário, inclusive quando vinculados às duas plataformas.
 - Abra conquistas e troféus diretamente pelo menu de ações dos jogos no Diário.
 
