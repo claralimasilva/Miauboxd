@@ -136,6 +136,7 @@ List<MediaEntry> mergeSteam(
   List<MediaEntry> current,
   List<MediaEntry> imported, {
   bool addNew = true,
+  DateTime? syncedAt,
 }) {
   final result = separateGameAccounts(current);
   for (final game in imported) {
@@ -149,7 +150,9 @@ List<MediaEntry> mergeSteam(
         )
         .toList();
     if (matches.isEmpty) {
-      if (addNew) result.add(MediaEntry.fromJson(game.toJson()));
+      if (addNew) {
+        result.add(MediaEntry.fromJson(game.toJson())..capturePlaytime(syncedAt ?? DateTime.now()));
+      }
     } else if (matches.length == 1) {
       final entry = matches.single;
       entry.steamAppId = id;
@@ -158,6 +161,7 @@ List<MediaEntry> mergeSteam(
       entry.steamUnlocked = game.steamUnlocked ?? entry.steamUnlocked;
       entry.steamAchievements =
           game.steamAchievements ?? entry.steamAchievements;
+      if (game.steamMinutes != null) entry.capturePlaytime(syncedAt ?? DateTime.now());
     }
   }
   return result;
