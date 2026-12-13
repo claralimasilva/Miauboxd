@@ -464,6 +464,7 @@ class Catalog {
         source: 'AniList',
         sourceUrl: cleanText(row['siteUrl']),
         externalRating: score(row['averageScore'], 'AniList', 100),
+        externalIds: ['anilist:${row['id']}'],
       );
     }).toList();
   }
@@ -483,6 +484,7 @@ class Catalog {
     var runtime = entry.runtimeMinutes;
     var genres = entry.genres;
     var platforms = entry.platforms;
+    final externalIds = {...entry.externalIds};
     List<String> names(Object? rows) => rows is List
         ? rows
               .whereType<JsonMap>()
@@ -513,6 +515,7 @@ class Catalog {
       genres = names(row['genres']);
       final imdb =
           (row['external_ids'] as JsonMap?)?['imdb_id'] ?? row['imdb_id'];
+      if (imdb is String && imdb.startsWith('tt')) externalIds.add('imdb:$imdb');
       if (omdb.isNotEmpty && imdb is String && imdb.startsWith('tt')) {
         try {
           final other =
@@ -616,6 +619,7 @@ class Catalog {
       source: entry.source,
       sourceUrl: entry.sourceUrl,
       releaseYear: year,
+      externalIds: externalIds.toList(),
       runtimeMinutes: runtime,
       genres: genres,
       platforms: platforms,
