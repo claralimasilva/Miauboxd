@@ -68,7 +68,7 @@ class SteamApi {
     ];
   }
 
-  Future<({int unlocked, int total})?> achievements(int appId) async {
+  Future<List<({String name, bool unlocked})>?> achievementDetails(int appId) async {
     final json = await request('/ISteamUserStats/GetPlayerAchievements/v1/', {
       'appid': '$appId',
       'l': 'brazilian',
@@ -80,10 +80,13 @@ class SteamApi {
     final rows = (stats!['achievements'] as List)
         .whereType<Map<String, dynamic>>()
         .toList();
-    return (
-      unlocked: rows.where((row) => row['achieved'] == 1).length,
-      total: rows.length,
-    );
+    return [for (final row in rows) (name: (row['name'] ?? row['apiname'] ?? 'Conquista').toString(), unlocked: row['achieved'] == 1)];
+  }
+
+  Future<({int unlocked, int total})?> achievements(int appId) async {
+    final rows = await achievementDetails(appId);
+    if (rows == null) return null;
+    return (unlocked: rows.where((row) => row.unlocked).length, total: rows.length);
   }
 }
 

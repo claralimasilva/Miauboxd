@@ -103,6 +103,10 @@ class MediaEntry {
     this.externalRating = '',
     this.source = '',
     this.sourceUrl = '',
+    this.releaseYear = '',
+    this.runtimeMinutes,
+    this.genres = const [],
+    this.platforms = const [],
     List<ActivityRecord>? history,
     Set<int>? watchedEpisodes,
     this.favorite = false,
@@ -132,6 +136,10 @@ class MediaEntry {
   final String externalRating;
   final String source;
   final String sourceUrl;
+  final String releaseYear;
+  final int? runtimeMinutes;
+  final List<String> genres;
+  final List<String> platforms;
   final List<ActivityRecord> history;
   final Set<int> watchedEpisodes;
   bool favorite;
@@ -249,6 +257,10 @@ class MediaEntry {
     'externalRating': externalRating,
     'source': source,
     'sourceUrl': sourceUrl,
+    'releaseYear': releaseYear,
+    'runtimeMinutes': runtimeMinutes,
+    'genres': genres,
+    'platforms': platforms,
     'history': history.map((record) => record.toJson()).toList(),
     'watchedEpisodes': watchedEpisodes.toList()..sort(),
     'favorite': favorite,
@@ -277,6 +289,10 @@ class MediaEntry {
     externalRating: json['externalRating'] as String? ?? '',
     source: json['source'] as String? ?? '',
     sourceUrl: json['sourceUrl'] as String? ?? '',
+    releaseYear: json['releaseYear'] as String? ?? '',
+    runtimeMinutes: json['runtimeMinutes'] as int?,
+    genres: (json['genres'] as List? ?? []).whereType<String>().toList(),
+    platforms: (json['platforms'] as List? ?? []).whereType<String>().toList(),
     watchedEpisodes: (json['watchedEpisodes'] as List?)?.cast<int>().toSet(),
     favorite: json['favorite'] as bool? ?? false,
     playStation: (json['playStation'] as Map<String, dynamic>?)?.map(

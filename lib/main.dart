@@ -1604,6 +1604,20 @@ class _LibraryScreenState extends State<LibraryScreen>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
+                            if (!item.episodic) ...[
+                              if (item.releaseYear.isNotEmpty || item.runtimeMinutes != null)
+                                Text([if (item.releaseYear.isNotEmpty) item.releaseYear, if (item.runtimeMinutes != null) '${item.runtimeMinutes} min'].join(' · ')),
+                              if (item.genres.isNotEmpty)
+                                Text(item.genres.take(3).join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
+                              if (item.platforms.isNotEmpty)
+                                Text(item.platforms.take(3).join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
+                              if (item.externalRating.isNotEmpty)
+                                Text(item.externalRating, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              if (item.kind == MediaKind.game && item.playStation.isNotEmpty)
+                                Text(playStationSummary(item.playStation.values), maxLines: 2, overflow: TextOverflow.ellipsis),
+                              if (item.kind == MediaKind.game && (item.steamAppId != null || item.playStation.isNotEmpty))
+                                TextButton.icon(onPressed: () => showGameAchievements(item), icon: const Icon(Icons.emoji_events_outlined, size: 16), label: const Text('Conquistas')),
+                            ],
                             if (!home && item.rating > 0)
                               RatingStars(rating: item.rating, size: 14),
                             if (home &&
@@ -1692,6 +1706,57 @@ class _LibraryScreenState extends State<LibraryScreen>
     } finally {
       client.close();
     }
+  }
+
+  Future<void> showGameAchievements(MediaEntry item) async {
+    Future<List<({String name, bool unlocked})>?> load() async {
+      final client = http.Client();
+      try {
+        final key = await storage.read(key: 'steam_api_key') ?? '';
+        final id = await storage.read(key: 'steam_id') ?? '';
+        if (key.isEmpty || id.isEmpty || item.steamAppId == null) return null;
+        return await SteamApi(client, key, id).achievementDetails(item.steamAppId!);
+      } finally {
+        client.close();
+      }
+    }
+    final pending = item.steamAppId == null ? null : load();
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Conquistas · ${item.title}'),
+        content: SizedBox(
+          width: 400,
+          child: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final game in item.playStation.values) ...[
+                Text(game.platform, style: Theme.of(context).textTheme.titleMedium),
+                if (game.progress != null) Text('Progresso: ${game.progress}%'),
+                if (game.bronze != null) Text('Bronze: ${game.bronze}'),
+                if (game.silver != null) Text('Prata: ${game.silver}'),
+                if (game.gold != null) Text('Ouro: ${game.gold}'),
+                if (game.platinum != null) Text('Platina: ${game.platinum}'),
+              ],
+              if (pending != null) FutureBuilder<List<({String name, bool unlocked})>?>(
+                future: pending,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) return const LinearProgressIndicator();
+                  final rows = snapshot.data;
+                  if (rows == null) return Text('Steam: ${item.steamUnlocked ?? 0}/${item.steamAchievements ?? 0} · detalhes indisponíveis.');
+                  return Column(children: [
+                    Text('Steam: ${rows.where((row) => row.unlocked).length}/${rows.length}'),
+                    for (final row in rows) ListTile(dense: true, leading: Icon(row.unlocked ? Icons.check_circle : Icons.lock_outline), title: Text(row.name)),
+                  ]);
+                },
+              ),
+            ],
+          )),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fechar'))],
+      ),
+    );
   }
 
   Future<void> showWorkActions(MediaEntry item) async {
@@ -2169,6 +2234,10 @@ class _EntryDialogState extends State<EntryDialog> {
               subRatings: widget.entry?.subRatings,
               subReviews: widget.entry?.subReviews,
               subEmotions: widget.entry?.subEmotions,
+              releaseYear: widget.entry?.releaseYear ?? '',
+              runtimeMinutes: widget.entry?.runtimeMinutes,
+              genres: widget.entry?.genres ?? const [],
+              platforms: widget.entry?.platforms ?? const [],
               watchedEpisodes:
                   widget.entry != null &&
                       watched == widget.entry!.progress &&

@@ -479,6 +479,11 @@ class Catalog {
     var synopsis = entry.synopsis;
     var rating = entry.externalRating;
     var total = entry.total;
+    var year = entry.releaseYear;
+    var runtime = entry.runtimeMinutes;
+    var genres = entry.genres;
+    var platforms = entry.platforms;
+    List<String> names(Object? rows) => rows is List ? rows.whereType<JsonMap>().map((row) => cleanText(row['name'])).where((name) => name.isNotEmpty).toList() : [];
     if (entry.id.startsWith('tmdb:') && tmdb.isNotEmpty) {
       final type = entry.kind == MediaKind.film ? 'movie' : 'tv';
       final row =
@@ -492,6 +497,9 @@ class Catalog {
               as JsonMap;
       title = preferredTitle(row['title'] ?? row['name'], title);
       total = row['number_of_episodes'] as int? ?? total;
+      year = preferredTitle(cleanText(row['release_date'] ?? row['first_air_date']).split('-').first, year);
+      runtime = row['runtime'] as int? ?? runtime;
+      genres = names(row['genres']);
       final imdb =
           (row['external_ids'] as JsonMap?)?['imdb_id'] ?? row['imdb_id'];
       if (omdb.isNotEmpty && imdb is String && imdb.startsWith('tt')) {
@@ -532,12 +540,18 @@ class Catalog {
         throw const CatalogException('Detalhes não disponíveis na OMDb.');
       }
       synopsis = cleanText(row['Plot']);
+      year = preferredTitle(row['Year'], year);
+      runtime = int.tryParse(cleanText(row['Runtime']).split(' ').first) ?? runtime;
+      genres = cleanText(row['Genre']).split(',').map((value) => value.trim()).where((value) => value.isNotEmpty).toList();
       rating = score(num.tryParse(cleanText(row['imdbRating'])), 'IMDb', 10);
     } else if (entry.id.startsWith('rawg:')) {
       final row =
           await get(Uri.https('api.rawg.io', '/api/games/$id', {'key': rawg}))
               as JsonMap;
       synopsis = cleanText(row['description_raw']);
+      year = preferredTitle(cleanText(row['released']).split('-').first, year);
+      genres = names(row['genres']);
+      platforms = names((row['platforms'] as List? ?? []).whereType<JsonMap>().map((value) => value['platform']).toList());
       rating = score(row['metacritic'], 'Metacritic', 100);
     } else if (entry.id.startsWith('tvmaze:')) {
       final episodes =
@@ -580,6 +594,10 @@ class Catalog {
       externalRating: rating,
       source: entry.source,
       sourceUrl: entry.sourceUrl,
+      releaseYear: year,
+      runtimeMinutes: runtime,
+      genres: genres,
+      platforms: platforms,
     );
   }
 }

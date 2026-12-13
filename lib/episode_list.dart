@@ -1,4 +1,5 @@
 // ignore: deprecated_member_use
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -42,8 +43,39 @@ Future<List<EpisodeRow>> loadEpisodes(
   MediaEntry entry, {
   String tmdb = '',
 }) async {
-  final id = entry.id.split(':').last;
+  var id = entry.id.split(':').last;
   var knownTotal = entry.total;
+  var mal = entry.id.startsWith('mal:');
+  if (entry.id.startsWith('anilist:')) {
+    try {
+      final response = await catalog.client.post(
+        Uri.https('graphql.anilist.co', '/'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'query': r'query($id:Int){Media(id:$id,type:ANIME){idMal episodes nextAiringEpisode{episode}}}',
+          'variables': {'id': int.parse(id)},
+        }),
+      ).timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as JsonMap;
+        final media = (data['data'] as JsonMap?)?['Media'] as JsonMap?;
+        final total = media?['episodes'] as int?;
+        final next = (media?['nextAiringEpisode'] as JsonMap?)?['episode'] as int?;
+        if (total != null && total > knownTotal) {
+          knownTotal = total;
+        } else if (next != null && next - 1 > knownTotal) {
+          knownTotal = next - 1;
+        }
+        final malId = media?['idMal'];
+        if (malId is int && malId > 0) {
+          id = '$malId';
+          mal = true;
+        }
+      }
+    } catch (_) {
+      // Keep known local episode counts.
+    }
+  }
   final rows = <EpisodeRow>[];
   if (entry.id.startsWith('tvmaze:')) {
     final data =
@@ -141,7 +173,7 @@ Future<List<EpisodeRow>> loadEpisodes(
         );
       }
     }
-  } else if (entry.id.startsWith('mal:')) {
+  } else if (mal) {
     if (knownTotal == 0) {
       try {
         final info =

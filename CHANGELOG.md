@@ -1,5 +1,8 @@
 # Novidades
 
+- Metadados de ano, duração, gênero e plataformas nos cards quando disponíveis.
+- Acesso direto às conquistas Steam e resumo de troféus PlayStation por jogo.
+- Consulta de episódios pelo AniList e associação MAL quando disponível.
 - Reações por episódio com os seis gatinhos originais, comentários e avaliação.
 - Botão de assistido na sinopse e emoção opcional nos cards compartilháveis.
 - Correção assistida de status dos jogos Steam importados.
