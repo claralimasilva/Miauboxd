@@ -788,6 +788,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       padding: const EdgeInsets.all(16),
       children: [
         Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Expanded(
               child: Text(
@@ -797,10 +798,13 @@ class _LibraryScreenState extends State<LibraryScreen>
             ),
             if (tab == 0)
               Flexible(
-                child: OutlinedButton.icon(
-                  onPressed: openCalendar,
-                  icon: const Icon(Icons.calendar_month_rounded, size: 18),
-                  label: const Text('Lançamentos'),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: OutlinedButton.icon(
+                    onPressed: openCalendar,
+                    icon: const Icon(Icons.calendar_month_rounded, size: 18),
+                    label: const Text('Lançamentos'),
+                  ),
                 ),
               ),
           ],
