@@ -10,6 +10,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'library.dart';
 import 'steam_page.dart';
 import 'steam.dart';
+import 'playstation.dart';
+import 'playstation_page.dart';
 import 'package:http/http.dart' as http;
 import 'app_updater.dart';
 import 'release_calendar.dart';
@@ -198,6 +200,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (state == AppLifecycleState.resumed) {
       refreshCalendar();
       syncSteamOnOpen();
+      syncPlayStationOnOpen();
       openReleaseNotification();
     }
   }
@@ -244,9 +247,11 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   MediaKind kind = MediaKind.series;
-  bool allActive = true;
-  MediaKind? plannedKind;
-  MediaKind? diaryKind;
+  final categoryFilters = <int, Set<MediaKind>>{};
+  Set<MediaKind> filtersFor(int page) =>
+      categoryFilters.putIfAbsent(page, () => <MediaKind>{});
+  MediaKind? singleCategory(int page) =>
+      filtersFor(page).length == 1 ? filtersFor(page).single : null;
   final favoriteTabs = <int>{};
   late final Set<String> diaryOpen;
   final diaryHistoryExpanded = <MediaKind>{};
@@ -274,6 +279,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       calendar.schedule(items);
       refreshCalendar(force: true);
       syncSteamOnOpen();
+      syncPlayStationOnOpen();
       openReleaseNotification();
     });
     diaryOpen =
@@ -321,6 +327,54 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
+  bool syncingPlayStation = false;
+
+  Future<void> syncPlayStationOnOpen() async {
+    if (!Platform.isAndroid ||
+        syncingPlayStation ||
+        !mounted ||
+        savingProgress) {
+      return;
+    }
+    final last = widget.prefs.getInt('psn_last_sync') ?? 0;
+    if (DateTime.now().millisecondsSinceEpoch - last <
+        const Duration(hours: 12).inMilliseconds) {
+      return;
+    }
+    if (!items.any((entry) => entry.playStation.isNotEmpty)) return;
+    syncingPlayStation = true;
+    final client = http.Client();
+    try {
+      final token = await storage.read(key: 'psn_access_token');
+      if (token == null || token.isEmpty) return;
+      final api = PlayStationApi(client, token);
+      final games = await api.played();
+      try {
+        games.addAll(await api.trophies());
+      } catch (_) {
+        // Preserve previously synchronized trophies on partial failure.
+      }
+      if (await storage.read(key: 'psn_access_token') != token ||
+          !mounted ||
+          savingProgress) {
+        return;
+      }
+      if (await saveSteamLibrary(
+        mergePlayStation(items, games, addNew: false),
+      )) {
+        await widget.prefs.setInt(
+          'psn_last_sync',
+          DateTime.now().millisecondsSinceEpoch,
+        );
+      }
+    } catch (_) {
+      // Preserve local data; reconnect manually if authorization expired.
+    } finally {
+      client.close();
+      syncingPlayStation = false;
+    }
+  }
+
   Future<bool> saveSteamLibrary(List<MediaEntry> next) async {
     if (savingProgress || !mounted) return false;
     setState(() => savingProgress = true);
@@ -360,10 +414,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     final result = await showDialog<MediaEntry>(
       context: context,
       builder: (context) => EntryDialog(
-        kind:
-            entry?.kind ??
-            customKind ??
-            (tab == 2 ? plannedKind ?? kind : kind),
+        kind: entry?.kind ?? customKind ?? (singleCategory(tab) ?? kind),
         entry: entry,
       ),
     );
@@ -537,12 +588,7 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   Future<void> addOnline() async {
     if (savingProgress) return;
-    final selected = switch (tab) {
-      0 => allActive ? null : kind,
-      2 => plannedKind,
-      3 => diaryKind,
-      _ => null,
-    };
+    final selected = singleCategory(tab);
     final category =
         selected ??
         await showDialog<MediaKind>(
@@ -619,17 +665,14 @@ class _LibraryScreenState extends State<LibraryScreen>
         },
       );
     }
-    final selectedKind = switch (tab) {
-      2 => plannedKind,
-      3 => diaryKind,
-      _ => allActive ? null : kind,
-    };
+    final selectedKinds = filtersFor(tab);
+    final selectedKind = singleCategory(tab);
     final game = selectedKind == MediaKind.game;
     final heading = [
       'Início',
       'Descobrir',
-      plannedKind == null
-          ? 'Minha lista'
+      selectedKind == null
+          ? 'Lista'
           : game
           ? 'Quero jogar'
           : 'Quero assistir',
@@ -638,12 +681,14 @@ class _LibraryScreenState extends State<LibraryScreen>
     ][tab];
     final activity = [
       for (final item in items)
-        if ((selectedKind == null || item.kind == selectedKind) &&
+        if ((selectedKinds.isEmpty || selectedKinds.contains(item.kind)) &&
             (!favoriteTabs.contains(tab) || item.favorite))
           for (final record in item.history) (item: item, record: record),
     ]..sort((a, b) => b.record.at.compareTo(a.record.at));
     final visible = items.where((item) {
-      if (selectedKind != null && item.kind != selectedKind) return false;
+      if (selectedKinds.isNotEmpty && !selectedKinds.contains(item.kind)) {
+        return false;
+      }
       if (favoriteTabs.contains(tab)) return item.favorite;
       return switch (tab) {
         0 => item.status == MediaStatus.active,
@@ -771,6 +816,23 @@ class _LibraryScreenState extends State<LibraryScreen>
           ),
           Card(
             child: ListTile(
+              leading: const Icon(Icons.sports_esports_outlined),
+              title: const Text('Integração PlayStation'),
+              subtitle: const Text('PS4, PS5, horas e troféus'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => PlayStationPage(
+                    entries: items,
+                    prefs: widget.prefs,
+                    save: saveSteamLibrary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Card(
+            child: ListTile(
               leading: Image.asset('assets/icon.png', width: 48),
               title: const Text('Sobre o Miauboxd'),
               subtitle: const AppVersion(),
@@ -793,16 +855,8 @@ class _LibraryScreenState extends State<LibraryScreen>
               if (tab == 0 || tab == 2 || tab == 3)
                 ChoiceChip(
                   label: const Text('Todos'),
-                  selected: selectedKind == null,
-                  onSelected: (_) => setState(() {
-                    if (tab == 2) {
-                      plannedKind = null;
-                    } else if (tab == 3) {
-                      diaryKind = null;
-                    } else {
-                      allActive = true;
-                    }
-                  }),
+                  selected: selectedKinds.isEmpty,
+                  onSelected: (_) => setState(selectedKinds.clear),
                 ),
               FilterChip(
                 avatar: const Icon(Icons.favorite_rounded, size: 17),
@@ -817,17 +871,14 @@ class _LibraryScreenState extends State<LibraryScreen>
                 }),
               ),
               for (final value in MediaKind.values)
-                ChoiceChip(
+                FilterChip(
                   label: Text(kinds[value.index]),
-                  selected: selectedKind == value,
-                  onSelected: (_) => setState(() {
-                    if (tab == 2) {
-                      plannedKind = value;
-                    } else if (tab == 3) {
-                      diaryKind = value;
+                  selected: selectedKinds.contains(value),
+                  onSelected: (checked) => setState(() {
+                    if (checked) {
+                      selectedKinds.add(value);
                     } else {
-                      kind = value;
-                      if (tab == 0) allActive = false;
+                      selectedKinds.remove(value);
                     }
                   }),
                 ),
@@ -1086,6 +1137,12 @@ class _LibraryScreenState extends State<LibraryScreen>
                     RatingStars(rating: item.rating, size: 14),
                   if (!item.episodic && item.rating == 0)
                     Text(statusLabel(item.kind, item.status)),
+                  if (item.playStation.isNotEmpty)
+                    Text(
+                      playStationSummary(item.playStation.values),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   if (item.steamMinutes != null)
                     Text(
                       'Steam: ${item.steamMinutes! ~/ 60}h ${item.steamMinutes! % 60}min',
@@ -1195,7 +1252,7 @@ class _LibraryScreenState extends State<LibraryScreen>
             MediaStatus.paused => 'Pausadas',
             MediaStatus.dropped => 'Abandonadas',
             MediaStatus.active => 'Em andamento',
-            MediaStatus.planned => 'Minha lista',
+            MediaStatus.planned => 'Lista',
           },
           switch (status) {
             MediaStatus.completed => Icons.check_circle_outline_rounded,
@@ -1229,13 +1286,52 @@ class _LibraryScreenState extends State<LibraryScreen>
         ),
   ];
 
+  Future<void> registerGameActivity(MediaEntry item) async {
+    if (savingProgress) return;
+    final choice = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : const AnimationStyle(duration: Duration(milliseconds: 220)),
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(
+                item.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.sports_esports_outlined),
+              title: const Text('Registrar sessão'),
+              subtitle: const Text('Continuar jogando'),
+              onTap: () => Navigator.pop(context, false),
+            ),
+            ListTile(
+              leading: const Icon(Icons.check_circle_outline),
+              title: const Text('Zerei o jogo'),
+              subtitle: const Text('Marcar como concluído'),
+              onTap: () => Navigator.pop(context, true),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    await advanceEntry(item, gameSession: !choice);
+  }
+
   Future<void> advanceEntry(MediaEntry item, {bool gameSession = false}) async {
     if (savingProgress) return;
     final animate = item.episodic && !MediaQuery.disableAnimationsOf(context);
     int? minutes = item.episodic
         ? episodeRuntimes['${item.id}:${item.nextUnwatched}']
         : null;
-    if (gameSession || item.kind == MediaKind.film) {
+    if (item.kind == MediaKind.game || item.kind == MediaKind.film) {
       final result = await showDurationDialog(context, null);
       if (!mounted || result == null) return;
       minutes = result == 0 ? null : result;
@@ -1533,22 +1629,21 @@ class _LibraryScreenState extends State<LibraryScreen>
                         Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            IconButton(
-                              tooltip: 'Marcar progresso',
-                              onPressed: savingProgress
-                                  ? null
-                                  : () => advanceEntry(item),
-                              icon: const Icon(Icons.check_circle_outline),
-                            ),
-                            if (item.kind == MediaKind.game &&
-                                item.status == MediaStatus.active)
+                            if (item.kind == MediaKind.game)
                               IconButton(
-                                tooltip: 'Registrar sessão jogada',
+                                tooltip: 'Registrar atividade de jogo',
                                 onPressed: savingProgress
                                     ? null
-                                    : () =>
-                                          advanceEntry(item, gameSession: true),
+                                    : () => registerGameActivity(item),
                                 icon: const Icon(Icons.sports_esports_outlined),
+                              )
+                            else
+                              IconButton(
+                                tooltip: 'Marcar progresso',
+                                onPressed: savingProgress
+                                    ? null
+                                    : () => advanceEntry(item),
+                                icon: const Icon(Icons.check_circle_outline),
                               ),
                           ],
                         ),
@@ -1712,7 +1807,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           ),
           NavigationDestination(
             icon: Icon(const UIconsRR().heart),
-            label: 'Minha lista',
+            label: 'Lista',
           ),
           NavigationDestination(
             icon: Icon(const UIconsRR().book_open_reader),
@@ -2068,6 +2163,7 @@ class _EntryDialogState extends State<EntryDialog> {
               steamUnlocked: widget.entry?.steamUnlocked,
               steamAchievements: widget.entry?.steamAchievements,
               steamLastPlayed: widget.entry?.steamLastPlayed,
+              playStation: widget.entry?.playStation,
               subRatings: widget.entry?.subRatings,
               subReviews: widget.entry?.subReviews,
               watchedEpisodes:

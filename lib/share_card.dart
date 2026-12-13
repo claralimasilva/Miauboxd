@@ -11,7 +11,13 @@ import 'library.dart';
 import 'rating_stars.dart';
 
 String shareActivityLabel(MediaEntry entry, ActivityRecord? record) {
-  if (record != null) return record.label;
+  if (record != null) {
+    if (entry.kind != MediaKind.game) {
+      if (record.episode != null) return 'Assisti';
+      if (entry.kind == MediaKind.film) return 'Assisti';
+    }
+    return record.label;
+  }
   if (entry.status == MediaStatus.paused) return 'Pausado';
   if (entry.status == MediaStatus.dropped) return 'Abandonado';
   if (entry.status == MediaStatus.planned) {
@@ -20,7 +26,7 @@ String shareActivityLabel(MediaEntry entry, ActivityRecord? record) {
   if (entry.kind == MediaKind.game) {
     return entry.status == MediaStatus.completed ? 'Jogo concluído' : 'Jogando';
   }
-  if (entry.status == MediaStatus.completed) return 'Assistido';
+  if (entry.status == MediaStatus.completed) return 'Assisti';
   if (entry.episodic) return '${entry.progress} episódios assistidos';
   return 'Assistindo';
 }
@@ -74,6 +80,8 @@ class _ShareCardPageState extends State<ShareCardPage> {
   bool hours = true;
   bool sessionDuration = true;
   bool achievements = true;
+  bool psnHours = true;
+  bool psnTrophies = true;
   bool busy = false;
   bool posterStarted = false;
   bool posterLoading = false;
@@ -184,6 +192,8 @@ class _ShareCardPageState extends State<ShareCardPage> {
                       showHours: hours,
                       showSessionDuration: sessionDuration,
                       showAchievements: achievements,
+                      showPsnHours: psnHours,
+                      showPsnTrophies: psnTrophies,
                       poster: poster,
                     ),
                   ),
@@ -212,6 +222,24 @@ class _ShareCardPageState extends State<ShareCardPage> {
             onChanged: busy
                 ? null
                 : (value) => setState(() => sessionDuration = value),
+          ),
+        if (widget.entry.playStation.values.any((game) => game.minutes != null))
+          SwitchListTile(
+            title: const Text('Incluir horas PlayStation'),
+            value: psnHours,
+            onChanged: busy
+                ? null
+                : (value) => setState(() => psnHours = value),
+          ),
+        if (widget.entry.playStation.values.any(
+          (game) => game.progress != null || game.platinum != null,
+        ))
+          SwitchListTile(
+            title: const Text('Incluir troféus PlayStation'),
+            value: psnTrophies,
+            onChanged: busy
+                ? null
+                : (value) => setState(() => psnTrophies = value),
           ),
         if (widget.entry.steamMinutes != null)
           SwitchListTile(
@@ -251,6 +279,8 @@ class ShareCardArtwork extends StatelessWidget {
     this.showHours = true,
     this.showSessionDuration = true,
     this.showAchievements = true,
+    this.showPsnHours = true,
+    this.showPsnTrophies = true,
     this.poster,
   });
 
@@ -262,6 +292,8 @@ class ShareCardArtwork extends StatelessWidget {
   final bool showHours;
   final bool showSessionDuration;
   final bool showAchievements;
+  final bool showPsnHours;
+  final bool showPsnTrophies;
   final ImageProvider? poster;
 
   @override
@@ -345,6 +377,12 @@ class ShareCardArtwork extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
+                        if (entry.episodic && record?.episode != null)
+                          Text(
+                            'Episódio ${record!.episode}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         if (showSessionDuration && session != null)
                           Text(
                             'Tempo jogado: $session',
@@ -361,6 +399,34 @@ class ShareCardArtwork extends StatelessWidget {
                         if (showAchievements && entry.steamAchievements != null)
                           Text(
                             '${entry.steamUnlocked ?? 0}/${entry.steamAchievements} conquistas',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        if (showPsnHours &&
+                            entry.playStation.values.any(
+                              (game) => game.minutes != null,
+                            ))
+                          Text(
+                            'PS: ${entry.playStation.values.where((game) => game.minutes != null).fold<int>(0, (sum, game) => sum + game.minutes!) ~/ 60}h jogadas',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        if (showPsnTrophies &&
+                            entry.playStation.values.any(
+                              (game) => game.platinum != null,
+                            ))
+                          Text(
+                            'PS: ${entry.playStation.values.fold<int>(0, (sum, game) => sum + (game.platinum ?? 0))} platina(s)',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        if (showPsnTrophies &&
+                            entry.playStation.values
+                                    .where((game) => game.progress != null)
+                                    .length ==
+                                1)
+                          Text(
+                            '${entry.playStation.values.firstWhere((game) => game.progress != null).progress}% dos troféus',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),

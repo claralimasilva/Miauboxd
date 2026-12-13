@@ -18,6 +18,7 @@ class EpisodeRow {
     this.synopsis = '',
     this.date = '',
     this.minutes,
+    this.image = '',
   });
 
   final int absolute;
@@ -27,7 +28,12 @@ class EpisodeRow {
   final String synopsis;
   final String date;
   final int? minutes;
+  final String image;
 }
+
+String episodeStill(Object? path) => path is String && path.startsWith('/')
+    ? 'https://image.tmdb.org/t/p/w300$path'
+    : '';
 
 Future<List<EpisodeRow>> loadEpisodes(
   Catalog catalog,
@@ -53,6 +59,10 @@ Future<List<EpisodeRow>> loadEpisodes(
           synopsis: cleanText(row['summary']),
           date: cleanText(row['airdate']),
           minutes: row['runtime'] as int?,
+          image: cleanText(
+            (row['image'] as JsonMap?)?['medium'] ??
+                (row['image'] as JsonMap?)?['original'],
+          ),
         ),
       );
     }
@@ -121,6 +131,9 @@ Future<List<EpisodeRow>> loadEpisodes(
             ),
             date: cleanText(row['air_date']),
             minutes: row['runtime'] as int?,
+            image: episodeStill(
+              row['still_path'] ?? english[episode]?['still_path'],
+            ),
           ),
         );
       }
@@ -248,6 +261,19 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (row.image.startsWith('https://'))
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: AspectRatio(
+                    aspectRatio: 16 / 9,
+                    child: Image.network(
+                      row.image,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) =>
+                          const Icon(Icons.movie_outlined),
+                    ),
+                  ),
+                ),
               if (row.date.isNotEmpty) Text('Lançamento: ${row.date}'),
               if (minutes != null) Text('Duração: $minutes min'),
               Text(synopsis.isEmpty ? 'Sinopse indisponível.' : synopsis),
@@ -262,6 +288,60 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         ],
       ),
     );
+  }
+
+  Widget episodeThumbnail(EpisodeRow row) {
+    final fallback = ColoredBox(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      child: const Center(child: Icon(Icons.movie_outlined)),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: SizedBox.square(
+        dimension: 56,
+        child: row.image.startsWith('https://')
+            ? Image.network(
+                row.image,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => fallback,
+              )
+            : fallback,
+      ),
+    );
+  }
+
+  Future<void> episodeActions(EpisodeRow row, List<EpisodeRow> rows) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : const AnimationStyle(duration: Duration(milliseconds: 220)),
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: Text('Episódio ${row.number}')),
+            ListTile(
+              leading: const Icon(Icons.star_outline_rounded),
+              title: const Text('Avaliar episódio'),
+              onTap: () => Navigator.pop(context, 'rate'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.done_all_rounded),
+              title: const Text('Marcar até este episódio'),
+              onTap: () => Navigator.pop(context, 'previous'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'rate') {
+      await rate('episode:${row.absolute}', 'Avaliar episódio ${row.number}');
+    } else {
+      mark(rows.where((item) => item.absolute <= row.absolute).toList());
+    }
   }
 
   Future<void> rate(String key, String title) async {
@@ -309,6 +389,59 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       ),
     );
     if (confirmed == true && mounted) setState(entry.startRewatch);
+  }
+
+  Future<void> toggleEpisode(EpisodeRow row) async {
+    final watched = entry.watchedEpisodes.contains(row.absolute);
+    final missing = watched
+        ? <int>[]
+        : [
+            for (var number = 1; number < row.absolute; number++)
+              if (!entry.watchedEpisodes.contains(number)) number,
+          ];
+    var includePrevious = false;
+    if (missing.isNotEmpty) {
+      final choice = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Marcar episódios anteriores?'),
+          content: Text(
+            'Você tem ${missing.length} episódio(s) anterior(es) não marcado(s). Quer marcar todos até o episódio ${row.absolute} como assistidos?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Só este'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Marcar todos'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || choice == null) return;
+      includePrevious = choice;
+    }
+    if (!mounted) return;
+    setState(() {
+      if (entry.total > 0 && row.absolute > entry.total) {
+        entry.total = row.absolute;
+      }
+      if (includePrevious) {
+        entry.markEpisodes(missing);
+      }
+      entry.setEpisodeWatched(
+        row.absolute,
+        !watched,
+        at: DateTime.now(),
+        minutes: row.minutes,
+      );
+    });
   }
 
   void mark(List<EpisodeRow> rows) {
@@ -414,20 +547,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                     ),
                     for (final row in rows.where((row) => row.season == season))
                       ListTile(
-                        leading: Checkbox(
-                          value: entry.watchedEpisodes.contains(row.absolute),
-                          onChanged: (checked) => setState(() {
-                            if (entry.total > 0 && row.absolute > entry.total) {
-                              entry.total = row.absolute;
-                            }
-                            entry.setEpisodeWatched(
-                              row.absolute,
-                              checked == true,
-                              at: DateTime.now(),
-                              minutes: row.minutes,
-                            );
-                          }),
-                        ),
+                        leading: episodeThumbnail(row),
                         title: Text(
                           'E${row.number} · ${row.title.isEmpty ? 'Episódio ${row.number}' : row.title}',
                         ),
@@ -441,33 +561,29 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                           ].join(' · '),
                         ),
                         onTap: () => details(row),
-                        trailing: PopupMenuButton<String>(
-                          onSelected: (value) {
-                            if (value == 'rate') {
-                              rate(
-                                'episode:${row.absolute}',
-                                'Avaliar episódio ${row.number}',
-                              );
-                            } else {
-                              mark(
-                                rows
-                                    .where(
-                                      (item) => item.absolute <= row.absolute,
-                                    )
-                                    .toList(),
-                              );
-                            }
-                          },
-                          itemBuilder: (_) => [
-                            const PopupMenuItem(
-                              value: 'rate',
-                              child: Text('Avaliar episódio'),
+                        onLongPress: () => episodeActions(row, rows),
+                        trailing: IconButton(
+                          tooltip: entry.watchedEpisodes.contains(row.absolute)
+                              ? 'Marcar como não assistido'
+                              : 'Marcar como assistido',
+                          icon: AnimatedSwitcher(
+                            duration: Duration(
+                              milliseconds:
+                                  MediaQuery.disableAnimationsOf(context)
+                                  ? 0
+                                  : 180,
                             ),
-                            const PopupMenuItem(
-                              value: 'previous',
-                              child: Text('Marcar até este episódio'),
+                            child: Icon(
+                              entry.watchedEpisodes.contains(row.absolute)
+                                  ? Icons.check_circle_rounded
+                                  : Icons.radio_button_unchecked_rounded,
+                              key: ValueKey(
+                                entry.watchedEpisodes.contains(row.absolute),
+                              ),
+                              color: Theme.of(context).colorScheme.primary,
                             ),
-                          ],
+                          ),
+                          onPressed: () => toggleEpisode(row),
                         ),
                       ),
                   ],
