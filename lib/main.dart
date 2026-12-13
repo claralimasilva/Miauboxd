@@ -1401,6 +1401,7 @@ class _LibraryScreenState extends State<LibraryScreen>
               onTap: () => Navigator.pop(context, true),
             ),
           ],
+          ),
         ),
       ),
     );
