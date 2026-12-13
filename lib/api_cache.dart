@@ -8,6 +8,7 @@ class ApiCacheClient extends http.BaseClient {
   final http.Client inner;
   final SharedPreferences prefs;
   final DateTime Function() clock;
+  bool usedStaleData = false;
   static final _pending = <String, Future<http.Response>>{};
   static final _lastRequest = <String, DateTime>{};
   static const _prefix = 'api_cache_v1:';
@@ -58,10 +59,14 @@ class ApiCacheClient extends http.BaseClient {
     }
   }
 
-  http.Response _cached(Map<String, dynamic> value) => http.Response(
+  http.Response _cached(Map<String, dynamic> value, {bool stale = false}) => http.Response(
     value['body'] as String,
     200,
-    headers: {'content-type': 'application/json; charset=utf-8'},
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      if (stale) 'x-miau-stale': 'true',
+      'x-miau-cache-time': '${value['time']}',
+    },
   );
 
   Future<void> _store(String key, http.Response response) async {
@@ -86,12 +91,16 @@ class ApiCacheClient extends http.BaseClient {
     );
   }
 
-  int _budget(String host) => switch (host) {
+  int _budget(String host) {
+    final limit = switch (host) {
     'www.omdbapi.com' => 800,
     'api.rawg.io' => 500,
     'api.themoviedb.org' => 800,
-    _ => 500,
-  };
+      _ => 500,
+    };
+    final configured = prefs.getInt('api_budget_limit:$host');
+    return configured == null ? limit : configured.clamp(0, limit).toInt();
+  }
 
   Future<http.Response> _fetch(
     http.Request request,
@@ -109,7 +118,7 @@ class ApiCacheClient extends http.BaseClient {
         : 0;
     final cooldown = prefs.getInt(cooldownKey) ?? 0;
     if (count >= _budget(host) || cooldown > now.millisecondsSinceEpoch) {
-      return stale != null ? _cached(stale) : http.Response('', 429);
+      return stale != null ? _cached(stale, stale: true) : http.Response('', 429);
     }
     final dayWrite = prefs.setString(dayKey, day);
     final countWrite = prefs.setInt(countKey, count + 1);
@@ -127,7 +136,7 @@ class ApiCacheClient extends http.BaseClient {
       await Future<void>.delayed(delay);
     }
     if ((prefs.getInt(cooldownKey) ?? 0) > clock().millisecondsSinceEpoch) {
-      return stale != null ? _cached(stale) : http.Response('', 429);
+      return stale != null ? _cached(stale, stale: true) : http.Response('', 429);
     }
     try {
       final response = await http.Response.fromStream(
@@ -152,11 +161,11 @@ class ApiCacheClient extends http.BaseClient {
         await _store(key, response);
       } else if (stale != null &&
           (response.statusCode == 429 || response.statusCode >= 500)) {
-        return _cached(stale);
+        return _cached(stale, stale: true);
       }
       return response;
     } catch (_) {
-      if (stale != null) return _cached(stale);
+      if (stale != null) return _cached(stale, stale: true);
       rethrow;
     }
   }
@@ -187,6 +196,7 @@ class ApiCacheClient extends http.BaseClient {
         if (identical(_pending[key], pending)) _pending.remove(key);
       }
     }
+    if (response.headers['x-miau-stale'] == 'true') usedStaleData = true;
     return http.StreamedResponse(
       Stream.value(response.bodyBytes),
       response.statusCode,
