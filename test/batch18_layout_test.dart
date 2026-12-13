@@ -44,9 +44,7 @@ void main() {
     }
   });
 
-  testWidgets('release calendar aligns with right list margin', (
-    tester,
-  ) async {
+  testWidgets('release calendar aligns with right list margin', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
