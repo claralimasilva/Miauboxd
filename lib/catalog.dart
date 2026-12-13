@@ -588,6 +588,21 @@ class Catalog {
             .toList(),
       );
       rating = score(row['metacritic'], 'Metacritic', 100);
+    } else if (entry.id.startsWith('mal:')) {
+      try {
+        final payload =
+            await get(Uri.https('api.jikan.moe', '/v4/anime/$id')) as JsonMap;
+        final row = payload['data'] as JsonMap;
+        synopsis = preferredTitle(row['synopsis'], synopsis);
+        total = row['episodes'] as int? ?? total;
+        year = preferredTitle(row['year']?.toString(), year);
+        final updatedGenres = names(row['genres']);
+        if (updatedGenres.isNotEmpty) genres = updatedGenres;
+        final updatedRating = score(row['score'], 'MAL', 10);
+        if (updatedRating.isNotEmpty) rating = updatedRating;
+      } catch (_) {
+        // Existing anime metadata remains available when Jikan fails.
+      }
     } else if (entry.id.startsWith('tvmaze:')) {
       final episodes =
           await get(Uri.https('api.tvmaze.com', '/shows/$id/episodes')) as List;
