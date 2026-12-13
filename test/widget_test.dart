@@ -19,6 +19,8 @@ void main() {
     );
     await tester.tap(find.widgetWithText(NavigationDestination, 'Ajustes'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Claro'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'Claro'));
     await tester.pumpAndSettle();
     expect(
@@ -26,6 +28,8 @@ void main() {
       ThemeMode.light,
     );
     expect(prefs.getString('theme_mode'), 'light');
+    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Automático'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'Automático'));
     await tester.pumpAndSettle();
     expect(
