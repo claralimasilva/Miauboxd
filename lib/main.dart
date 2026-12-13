@@ -920,7 +920,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                   onSelected: (_) => setState(selectedKinds.clear),
                 ),
               FilterChip(
-                avatar: const Icon(Icons.favorite_rounded, size: 17),
+                avatar: Icon(const UIconsRR().heart, size: 17),
                 label: const Text('Favoritos'),
                 selected: favoriteTabs.contains(tab),
                 onSelected: (value) => setState(() {
@@ -933,6 +933,7 @@ class _LibraryScreenState extends State<LibraryScreen>
               ),
               for (final value in MediaKind.values)
                 FilterChip(
+                  avatar: Icon(mediaKindIcon(value), size: 17),
                   label: Text(kinds[value.index]),
                   selected: selectedKinds.contains(value),
                   onSelected: (checked) => setState(() {
@@ -1102,7 +1103,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     height: 56,
     child: ClipRRect(
       borderRadius: BorderRadius.circular(8),
-      child: MediaPoster(url: item.poster, height: 56),
+      child: MediaPoster(url: item.poster, height: 56, kind: item.kind),
     ),
   );
 
@@ -1139,7 +1140,11 @@ class _LibraryScreenState extends State<LibraryScreen>
     onLongPress: () => editActivity(item, record),
   );
 
-  Widget compactDiaryEntry(MediaEntry item) => GestureDetector(
+  Widget compactDiaryEntry(MediaEntry item) => TapRegion(
+    onTapOutside: (_) {
+      if (revealedId == item.id) setState(() => revealedId = null);
+    },
+    child: GestureDetector(
     key: ValueKey('diary-${item.id}'),
     onHorizontalDragStart: (_) => cardDrag = 0,
     onHorizontalDragUpdate: (details) => cardDrag += details.delta.dx,
@@ -1166,7 +1171,7 @@ class _LibraryScreenState extends State<LibraryScreen>
               backgroundColor: Theme.of(context).colorScheme.error,
               foregroundColor: Theme.of(context).colorScheme.onError,
             ),
-            icon: const Icon(Icons.delete_outline),
+            icon: Icon(const UIconsRR().trash),
           ),
         AnimatedSlide(
           curve: Curves.easeOutCubic,
@@ -1280,6 +1285,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           ),
         ),
       ],
+    ),
     ),
   );
 
@@ -1522,7 +1528,11 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
-  Widget entryCard(MediaEntry item, {bool home = false}) => GestureDetector(
+  Widget entryCard(MediaEntry item, {bool home = false}) => TapRegion(
+    onTapOutside: (_) {
+      if (revealedId == item.id) setState(() => revealedId = null);
+    },
+    child: GestureDetector(
     key: ValueKey(item.id),
     onHorizontalDragStart: (_) => cardDrag = 0,
     onHorizontalDragUpdate: (details) => cardDrag += details.delta.dx,
@@ -1549,7 +1559,7 @@ class _LibraryScreenState extends State<LibraryScreen>
               backgroundColor: Theme.of(context).colorScheme.error,
               foregroundColor: Theme.of(context).colorScheme.onError,
             ),
-            icon: const Icon(Icons.delete_outline),
+            icon: Icon(const UIconsRR().trash),
           ),
         AnimatedSlide(
           curve: Curves.easeOutCubic,
@@ -1788,6 +1798,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           ),
       ],
     ),
+    ),
   );
 
   Future<void> openHomeEpisode(MediaEntry item) async {
@@ -1986,7 +1997,7 @@ class _LibraryScreenState extends State<LibraryScreen>
               onTap: () => Navigator.pop(context, 'favorite'),
             ),
             ListTile(
-              leading: const Icon(Icons.edit_outlined),
+              leading: Icon(const UIconsRR().edit),
               title: const Text('Editar obra'),
               onTap: () => Navigator.pop(context, 'edit'),
             ),
@@ -1997,12 +2008,12 @@ class _LibraryScreenState extends State<LibraryScreen>
                 onTap: () => Navigator.pop(context, 'metadata'),
               ),
             ListTile(
-              leading: const Icon(Icons.share_outlined),
+              leading: Icon(const UIconsRR().share),
               title: const Text('Compartilhar card'),
               onTap: () => Navigator.pop(context, 'share'),
             ),
             ListTile(
-              leading: const Icon(Icons.delete_outline),
+              leading: Icon(const UIconsRR().trash, color: Theme.of(context).colorScheme.error),
               title: Text('Excluir obra', style: TextStyle(color: Theme.of(context).colorScheme.error)),
               onTap: () => Navigator.pop(context, 'delete'),
             ),
@@ -2059,7 +2070,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           : FloatingActionButton(
               onPressed: addOnline,
               tooltip: 'Nova obra',
-              child: const Icon(Icons.add),
+              child: Icon(const UIconsRR().plus),
             ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
@@ -2632,3 +2643,10 @@ class _AchievementRowsState extends State<AchievementRows> {
     );
   }
 }
+
+IconData mediaKindIcon(MediaKind kind) => switch (kind) {
+  MediaKind.series => Icons.tv_rounded,
+  MediaKind.film => Icons.movie_outlined,
+  MediaKind.anime => Icons.auto_awesome_rounded,
+  MediaKind.game => Icons.sports_esports_outlined,
+};
