@@ -748,13 +748,19 @@ class _LibraryScreenState extends State<LibraryScreen>
     final selectedKinds = favorites
         ? <MediaKind>{
             if (favoriteCategory == 'Filmes') MediaKind.film,
-            if (favoriteCategory == 'Séries') ...[MediaKind.series, MediaKind.anime],
+            if (favoriteCategory == 'Séries') ...[
+              MediaKind.series,
+              MediaKind.anime,
+            ],
             if (favoriteCategory == 'Jogos') MediaKind.game,
           }
         : filtersFor(tab);
-    final selectedKind = selectedKinds.length == 1 ? selectedKinds.single : null;
+    final selectedKind = selectedKinds.length == 1
+        ? selectedKinds.single
+        : null;
     final favoriteEpisodes = <({MediaEntry item, int number})>[
-      if (favorites && (favoriteCategory == 'Todos' || favoriteCategory == 'Episódios'))
+      if (favorites &&
+          (favoriteCategory == 'Todos' || favoriteCategory == 'Episódios'))
         for (final item in items)
           if (item.episodic)
             for (final number in item.favoriteEpisodes.toList()..sort())
@@ -808,7 +814,9 @@ class _LibraryScreenState extends State<LibraryScreen>
           children: [
             Expanded(
               child: Text(
-                tab == 4 ? heading : '$heading (${visible.length + favoriteEpisodes.length})',
+                tab == 4
+                    ? heading
+                    : '$heading (${visible.length + favoriteEpisodes.length})',
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
             ),
@@ -1005,19 +1013,19 @@ class _LibraryScreenState extends State<LibraryScreen>
                 }),
               ),
               if (!favorites)
-              for (final value in MediaKind.values)
-                FilterChip(
-                  avatar: Icon(mediaKindIcon(value), size: 17),
-                  label: Text(kinds[value.index]),
-                  selected: selectedKinds.contains(value),
-                  onSelected: (checked) => setState(() {
-                    if (checked) {
-                      selectedKinds.add(value);
-                    } else {
-                      selectedKinds.remove(value);
-                    }
-                  }),
-                ),
+                for (final value in MediaKind.values)
+                  FilterChip(
+                    avatar: Icon(mediaKindIcon(value), size: 17),
+                    label: Text(kinds[value.index]),
+                    selected: selectedKinds.contains(value),
+                    onSelected: (checked) => setState(() {
+                      if (checked) {
+                        selectedKinds.add(value);
+                      } else {
+                        selectedKinds.remove(value);
+                      }
+                    }),
+                  ),
             ],
           ),
           if (favorites) ...[
@@ -1026,11 +1034,18 @@ class _LibraryScreenState extends State<LibraryScreen>
               spacing: 6,
               runSpacing: 4,
               children: [
-                for (final category in ['Todos', 'Episódios', 'Filmes', 'Séries', 'Jogos'])
+                for (final category in [
+                  'Todos',
+                  'Episódios',
+                  'Filmes',
+                  'Séries',
+                  'Jogos',
+                ])
                   ChoiceChip(
                     label: Text(category),
                     selected: favoriteCategory == category,
-                    onSelected: (_) => setState(() => favoriteCategories[tab] = category),
+                    onSelected: (_) =>
+                        setState(() => favoriteCategories[tab] = category),
                   ),
               ],
             ),
@@ -1124,16 +1139,27 @@ class _LibraryScreenState extends State<LibraryScreen>
                   leading: smallPoster(episode.item),
                   title: Text(episode.item.title),
                   subtitle: Text('Episódio ${episode.number}'),
-                  onTap: () => openHomeEpisode(episode.item, initialEpisode: episode.number),
+                  onTap: () => openHomeEpisode(
+                    episode.item,
+                    initialEpisode: episode.number,
+                  ),
                   trailing: IconButton(
                     tooltip: 'Remover episódio dos favoritos',
                     icon: const Icon(Icons.favorite_rounded),
-                    onPressed: savingProgress ? null : () => saveEpisodeFavorite(episode.item.id, episode.number, false),
+                    onPressed: savingProgress
+                        ? null
+                        : () => saveEpisodeFavorite(
+                            episode.item.id,
+                            episode.number,
+                            false,
+                          ),
                   ),
                 ),
               ),
           ],
-          if (visible.isEmpty && favoriteEpisodes.isEmpty && (tab != 3 || activity.isEmpty))
+          if (visible.isEmpty &&
+              favoriteEpisodes.isEmpty &&
+              (tab != 3 || activity.isEmpty))
             const Padding(
               padding: EdgeInsets.all(24),
               child: Center(child: Text('Sua lista está vazia.')),
@@ -1778,7 +1804,11 @@ class _LibraryScreenState extends State<LibraryScreen>
                                         minutes,
                                       ),
                                   onFavorite: (number, value) =>
-                                      saveEpisodeFavorite(item.id, number, value),
+                                      saveEpisodeFavorite(
+                                        item.id,
+                                        number,
+                                        value,
+                                      ),
                                   onReaction:
                                       (number, rating, review, emotion) =>
                                           saveEpisodeReaction(
@@ -2076,9 +2106,15 @@ class _LibraryScreenState extends State<LibraryScreen>
         final key = item.kind == MediaKind.series
             ? await storage.read(key: 'tmdb') ?? ''
             : '';
-        final info = await nextEpisode(Catalog(client), item, tmdb: key, episodeNumber: initialEpisode);
+        final info = await nextEpisode(
+          Catalog(client),
+          item,
+          tmdb: key,
+          episodeNumber: initialEpisode,
+        );
         if (info?.minutes != null && info!.minutes! > 0) {
-          episodeRuntimes['${item.id}:${initialEpisode ?? item.nextUnwatched}'] = info.minutes!;
+          episodeRuntimes['${item.id}:${initialEpisode ?? item.nextUnwatched}'] =
+              info.minutes!;
         }
         return info;
       } catch (_) {

@@ -654,7 +654,8 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (watched || widget.onFavorite != null ||
+                      if (watched ||
+                          widget.onFavorite != null ||
                           (episode?.image.startsWith('https://') ?? false)) ...[
                         ClipRRect(
                           borderRadius: BorderRadius.circular(14),
@@ -682,10 +683,15 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                     top: 8,
                                     left: 8,
                                     child: IconButton.filledTonal(
-                                      tooltip: entry.favoriteEpisodes.contains(number)
+                                      tooltip:
+                                          entry.favoriteEpisodes.contains(
+                                            number,
+                                          )
                                           ? 'Remover episódio dos favoritos'
                                           : 'Favoritar episódio',
-                                      onPressed: busy ? null : toggleEpisodeFavorite,
+                                      onPressed: busy
+                                          ? null
+                                          : toggleEpisodeFavorite,
                                       icon: Icon(
                                         entry.favoriteEpisodes.contains(number)
                                             ? Icons.favorite_rounded
