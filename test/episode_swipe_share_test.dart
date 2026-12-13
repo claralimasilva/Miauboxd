@@ -75,4 +75,23 @@ void main() {
     expect(entry.history, isEmpty);
     expect(tester.takeException(), isNull);
   });
+  test('episode favorites survive serialization independently of work', () {
+    final entry = MediaEntry(
+      id: 'manual:series',
+      title: 'Series',
+      kind: MediaKind.series,
+      total: 3,
+    );
+    entry.setEpisodeFavorite(2, true);
+    expect(entry.favorite, isFalse);
+    expect(entry.watchedEpisodes, isEmpty);
+    final restored = MediaEntry.fromJson(entry.toJson());
+    expect(restored.favoriteEpisodes, {2});
+    restored.startRewatch();
+    expect(restored.favoriteEpisodes, {2});
+    restored.setEpisodeFavorite(2, false);
+    expect(restored.favoriteEpisodes, isEmpty);
+    final legacy = entry.toJson()..remove('favoriteEpisodes');
+    expect(MediaEntry.fromJson(legacy).favoriteEpisodes, isEmpty);
+  });
 }
