@@ -458,17 +458,19 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
   );
   double drag = 0;
   bool get canPrevious => widget.loadEpisode != null && number > 1;
-  bool get canNext =>
-      widget.loadEpisode != null && entry.total > 0 && number < entry.total;
+  bool get canNext => widget.loadEpisode != null &&
+      (entry.total > 0 ? number < entry.total : number < widget.number ||
+          entry.watchedEpisodes.any((episode) => episode > number));
 
   Future<void> navigate(int direction) async {
     if (busy || (direction < 0 ? !canPrevious : !canNext)) return;
     if (!await saveReaction() || !mounted) return;
     setState(() {
       number += direction;
-      pending = loaded.putIfAbsent(number, () async {
+      final target = number;
+      pending = loaded.putIfAbsent(target, () async {
         try {
-          return await widget.loadEpisode!(number);
+          return await widget.loadEpisode!(target);
         } catch (_) {
           return null;
         }
