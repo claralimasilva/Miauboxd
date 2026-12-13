@@ -515,8 +515,9 @@ class Catalog {
       genres = names(row['genres']);
       final imdb =
           (row['external_ids'] as JsonMap?)?['imdb_id'] ?? row['imdb_id'];
-      if (imdb is String && imdb.startsWith('tt'))
+      if (imdb is String && imdb.startsWith('tt')) {
         externalIds.add('imdb:$imdb');
+      }
       if (omdb.isNotEmpty && imdb is String && imdb.startsWith('tt')) {
         try {
           final other =
@@ -593,8 +594,9 @@ class Catalog {
         runtime =
             (show['averageRuntime'] ?? show['runtime']) as int? ?? runtime;
         genres = (show['genres'] as List? ?? []).whereType<String>().toList();
-        if (imdb is String && imdb.startsWith('tt'))
+        if (imdb is String && imdb.startsWith('tt')) {
           externalIds.add('imdb:$imdb');
+        }
         if (omdb.isNotEmpty && imdb is String && imdb.isNotEmpty) {
           final row =
               await get(
