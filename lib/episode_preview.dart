@@ -9,6 +9,7 @@ import 'catalog_screen.dart';
 import 'library.dart';
 import 'emotions.dart';
 import 'rating_stars.dart';
+import 'share_card.dart';
 
 class EpisodeInfo {
   const EpisodeInfo(
@@ -30,10 +31,15 @@ Future<EpisodeInfo?> nextEpisode(
   Catalog catalog,
   MediaEntry entry, {
   String tmdb = '',
+  int? episodeNumber,
 }) async {
-  if (!entry.episodic || entry.status == MediaStatus.completed) return null;
+  if (!entry.episodic ||
+      (episodeNumber == null && entry.status == MediaStatus.completed)) {
+    return null;
+  }
   final id = entry.id.split(':').last;
-  final number = entry.nextUnwatched;
+  final number = episodeNumber ?? entry.nextUnwatched;
+  if (number < 1 || (entry.total > 0 && number > entry.total)) return null;
 
   Future<EpisodeInfo?> attempt(Future<EpisodeInfo?> Function() task) async {
     try {
@@ -293,6 +299,17 @@ class _EpisodePreviewState extends State<EpisodePreview> {
       context,
       widget.entry,
       pending,
+      loadEpisode: (number) async {
+        final key = widget.entry.kind == MediaKind.series
+            ? await storage.read(key: 'tmdb') ?? ''
+            : '';
+        return nextEpisode(
+          Catalog(client),
+          widget.entry,
+          tmdb: key,
+          episodeNumber: number,
+        );
+      },
       onOpenDetails: widget.onOpenDetails,
       onWatched: widget.onWatched,
       onReaction: widget.onReaction,
@@ -365,6 +382,7 @@ Future<void> openEpisodeDetails(
   BuildContext context,
   MediaEntry entry,
   Future<EpisodeInfo?> future, {
+  Future<EpisodeInfo?> Function(int)? loadEpisode,
   VoidCallback? onOpenDetails,
   Future<bool> Function(int episode, int? minutes)? onWatched,
   Future<bool> Function(
@@ -389,6 +407,7 @@ Future<void> openEpisodeDetails(
       entry: entry,
       number: number,
       future: future,
+      loadEpisode: loadEpisode,
       canOpenDetails: onOpenDetails != null,
       onWatched: onWatched,
       onReaction: onReaction,
@@ -403,6 +422,7 @@ class EpisodeDetailsCard extends StatefulWidget {
     required this.entry,
     required this.number,
     required this.future,
+    this.loadEpisode,
     this.canOpenDetails = false,
     this.onWatched,
     this.onReaction,
@@ -410,6 +430,7 @@ class EpisodeDetailsCard extends StatefulWidget {
   final MediaEntry entry;
   final int number;
   final Future<EpisodeInfo?> future;
+  final Future<EpisodeInfo?> Function(int)? loadEpisode;
   final bool canOpenDetails;
   final Future<bool> Function(int episode, int? minutes)? onWatched;
   final Future<bool> Function(
@@ -425,13 +446,46 @@ class EpisodeDetailsCard extends StatefulWidget {
 }
 
 class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
-  late bool watched = widget.entry.watchedEpisodes.contains(widget.number);
-  late String emotion =
-      widget.entry.subEmotions['episode:${widget.number}'] ?? '';
-  late double rating = widget.entry.subRatings['episode:${widget.number}'] ?? 0;
+  late final entry = MediaEntry.fromJson(widget.entry.toJson());
+  late int number = widget.number;
+  late Future<EpisodeInfo?> pending = widget.future;
+  late bool watched = entry.watchedEpisodes.contains(number);
+  late String emotion = entry.subEmotions['episode:$number'] ?? '';
+  late double rating = entry.subRatings['episode:$number'] ?? 0;
   late final review = TextEditingController(
-    text: widget.entry.subReviews['episode:${widget.number}'] ?? '',
+    text: entry.subReviews['episode:$number'] ?? '',
   );
+  double drag = 0;
+  bool get canPrevious => widget.loadEpisode != null && number > 1;
+  bool get canNext =>
+      widget.loadEpisode != null && entry.total > 0 && number < entry.total;
+
+  Future<void> navigate(int direction) async {
+    if (busy || (direction < 0 ? !canPrevious : !canNext)) return;
+    if (!await saveReaction() || !mounted) return;
+    setState(() {
+      number += direction;
+      pending = widget.loadEpisode!(number);
+      watched = entry.watchedEpisodes.contains(number);
+      emotion = entry.subEmotions['episode:$number'] ?? '';
+      rating = entry.subRatings['episode:$number'] ?? 0;
+      review.text = entry.subReviews['episode:$number'] ?? '';
+      dirty = false;
+      error = '';
+    });
+  }
+
+  Future<void> shareEpisode() async {
+    if (busy || !watched || !await saveReaction() || !mounted) return;
+    final records = entry.history.where((record) => record.episode == number);
+    await openShareCard(
+      context,
+      entry,
+      record: records.isEmpty ? null : records.last,
+      episodeNumber: number,
+    );
+  }
+
   bool busy = false;
   bool dirty = false;
   String error = '';
@@ -449,10 +503,13 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
       error = '';
     });
     try {
-      final ok = await widget.onWatched!(widget.number, minutes);
+      final ok = await widget.onWatched!(number, minutes);
       if (mounted) {
         setState(() {
           watched = ok;
+          if (ok) {
+            entry.setEpisodeWatched(number, true, at: DateTime.now(), minutes: minutes);
+          }
           if (!ok) error = 'Não foi possível registrar o episódio.';
         });
       }
@@ -474,7 +531,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
     });
     try {
       final ok = await widget.onReaction!(
-        widget.number,
+        number,
         rating,
         review.text.trim(),
         emotion,
@@ -482,6 +539,12 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
       if (mounted) {
         setState(() {
           dirty = !ok;
+          if (ok) {
+            final key = 'episode:$number';
+            entry.subRatings[key] = rating;
+            entry.subReviews[key] = review.text.trim();
+            entry.subEmotions[key] = emotion;
+          }
           if (!ok) error = 'Não foi possível salvar a avaliação.';
         });
       }
@@ -515,25 +578,52 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
         content: SizedBox(
           width: 420,
           child: FutureBuilder<EpisodeInfo?>(
-            future: widget.future,
+            future: pending,
             builder: (context, snapshot) {
               final episode = snapshot.data;
-              return SingleChildScrollView(
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragStart: (_) => drag = 0,
+                onHorizontalDragUpdate: (details) => drag += details.delta.dx,
+                onHorizontalDragEnd: (_) {
+                  if (drag.abs() >= 45) navigate(drag < 0 ? 1 : -1);
+                },
+                child: SingleChildScrollView(
+                key: ValueKey(number),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (episode != null &&
-                        episode.image.startsWith('https://')) ...[
+                    if (watched || (episode?.image.startsWith('https://') ?? false)) ...[
                       ClipRRect(
                         borderRadius: BorderRadius.circular(14),
                         child: AspectRatio(
                           aspectRatio: 16 / 9,
-                          child: Image.network(
-                            episode.image,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) =>
-                                const Icon(Icons.image_not_supported_outlined),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              if (episode?.image.startsWith('https://') ?? false)
+                                Image.network(
+                                  episode!.image,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => const Icon(Icons.image_not_supported_outlined),
+                                )
+                              else
+                                ColoredBox(
+                                  color: colors.surfaceContainerHighest,
+                                  child: const Icon(Icons.movie_outlined),
+                                ),
+                              if (watched)
+                                Positioned(
+                                  top: 8,
+                                  right: 8,
+                                  child: IconButton.filled(
+                                    tooltip: 'Compartilhar episódio assistido',
+                                    onPressed: busy ? null : shareEpisode,
+                                    icon: const Icon(Icons.share_rounded),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                       ),
@@ -541,12 +631,24 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                     ],
                     Row(
                       children: [
+                        if (widget.loadEpisode != null)
+                          IconButton(
+                            tooltip: 'Episódio anterior',
+                            onPressed: busy || !canPrevious ? null : () => navigate(-1),
+                            icon: const Icon(Icons.chevron_left_rounded),
+                          ),
                         Expanded(
                           child: Text(
-                            episode?.label ?? 'Episódio ${widget.number}',
+                            episode?.label ?? 'Episódio $number',
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
                         ),
+                        if (widget.loadEpisode != null)
+                          IconButton(
+                            tooltip: 'Próximo episódio',
+                            onPressed: busy || !canNext ? null : () => navigate(1),
+                            icon: const Icon(Icons.chevron_right_rounded),
+                          ),
                         if (widget.onWatched != null)
                           IconButton(
                             tooltip: watched ? 'Assistido' : 'Marcar assistido',
@@ -647,6 +749,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                     if (error.isNotEmpty)
                       Text(error, style: TextStyle(color: colors.error)),
                   ],
+                ),
                 ),
               );
             },
