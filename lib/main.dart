@@ -201,7 +201,11 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (!mounted || id == null) return;
       for (final item in items) {
         if (item.id == id) {
-          await edit(item);
+          if (item.episodic && item.status == MediaStatus.active) {
+            await openHomeEpisode(item);
+          } else {
+            await edit(item);
+          }
           break;
         }
       }
@@ -311,12 +315,12 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   bool syncingSteam = false;
 
-  Future<void> syncSteamOnOpen() async {
+  Future<void> syncSteamOnOpen({bool force = false}) async {
     if (!Platform.isAndroid || syncingSteam || !mounted || savingProgress) {
       return;
     }
     final last = widget.prefs.getInt('steam_last_sync') ?? 0;
-    if (DateTime.now().millisecondsSinceEpoch - last <
+    if (!force && DateTime.now().millisecondsSinceEpoch - last <
         const Duration(hours: 12).inMilliseconds) {
       return;
     }
@@ -351,7 +355,7 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   bool syncingPlayStation = false;
 
-  Future<void> syncPlayStationOnOpen() async {
+  Future<void> syncPlayStationOnOpen({bool force = false}) async {
     if (!Platform.isAndroid ||
         syncingPlayStation ||
         !mounted ||
@@ -359,7 +363,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       return;
     }
     final last = widget.prefs.getInt('psn_last_sync') ?? 0;
-    if (DateTime.now().millisecondsSinceEpoch - last <
+    if (!force && DateTime.now().millisecondsSinceEpoch - last <
         const Duration(hours: 12).inMilliseconds) {
       return;
     }
@@ -869,6 +873,18 @@ class _LibraryScreenState extends State<LibraryScreen>
             },
           ),
           const CatalogSettings(),
+          Card(child: Column(children: [
+            for (final provider in ['Steam', 'PlayStation'])
+              ListTile(
+                leading: const Icon(Icons.sync_rounded),
+                title: Text('Sincronizar $provider agora'),
+                subtitle: Text(lastSyncLabel(widget.prefs.getInt(provider == 'Steam' ? 'steam_last_sync' : 'psn_last_sync'))),
+                onTap: syncingSteam || syncingPlayStation ? null : () async {
+                  if (provider == 'Steam') { await syncSteamOnOpen(force: true); } else { await syncPlayStationOnOpen(force: true); }
+                  if (mounted) setState(() {});
+                },
+              ),
+          ])),
           Card(
             child: ListTile(
               leading: const Icon(Icons.sports_esports_outlined),
@@ -2915,4 +2931,11 @@ class GameSourceLabels extends StatelessWidget {
       ],
     );
   }
+}
+
+String lastSyncLabel(int? timestamp) {
+  if (timestamp == null || timestamp <= 0) return 'Ainda não sincronizado';
+  final date = DateTime.fromMillisecondsSinceEpoch(timestamp).toLocal();
+  String pad(int value) => value.toString().padLeft(2, '0');
+  return 'Última sincronização: ${pad(date.day)}/${pad(date.month)}/${date.year} ${pad(date.hour)}:${pad(date.minute)}';
 }
