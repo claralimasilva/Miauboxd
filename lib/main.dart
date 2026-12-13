@@ -1728,6 +1728,8 @@ class _LibraryScreenState extends State<LibraryScreen>
                                         number,
                                         minutes,
                                       ),
+                                  onFavorite: (number, value) =>
+                                      saveEpisodeFavorite(item.id, number, value),
                                   onReaction:
                                       (number, rating, review, emotion) =>
                                           saveEpisodeReaction(
@@ -1954,6 +1956,16 @@ class _LibraryScreenState extends State<LibraryScreen>
     return persistOpenedEntry(index, next);
   }
 
+  Future<bool> saveEpisodeFavorite(String id, int number, bool value) async {
+    if (savingProgress) return false;
+    final index = items.indexWhere((item) => item.id == id);
+    if (index < 0) return false;
+    final next = MediaEntry.fromJson(items[index].toJson());
+    next.setEpisodeFavorite(number, value);
+    if (next.favoriteEpisodes.contains(number) != value) return false;
+    return persistOpenedEntry(index, next);
+  }
+
   Future<bool> saveEpisodeReaction(
     String id,
     int number,
@@ -2048,6 +2060,8 @@ class _LibraryScreenState extends State<LibraryScreen>
         onOpenDetails: () => manageEpisodes(item),
         onWatched: (number, minutes) =>
             markOpenedEpisode(item.id, number, minutes),
+        onFavorite: (number, value) =>
+            saveEpisodeFavorite(item.id, number, value),
         onReaction: (number, rating, review, emotion) =>
             saveEpisodeReaction(item.id, number, rating, review, emotion),
       );
@@ -2701,6 +2715,7 @@ class _EntryDialogState extends State<EntryDialog> {
               externalIds: widget.entry?.externalIds ?? const [],
               history: widget.entry?.history,
               favorite: favorite,
+              favoriteEpisodes: widget.entry?.favoriteEpisodes,
               steamAppId: widget.entry?.steamAppId,
               steamMinutes: widget.entry?.steamMinutes,
               steamUnlocked: widget.entry?.steamUnlocked,
