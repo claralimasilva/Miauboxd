@@ -3,7 +3,12 @@
 - Atualize os metadados de obras salvas sem perder avaliações, histórico ou emoções.
 - Descobrir informa quando utiliza dados de cache vencidos.
 - Limites locais de requisições podem ser reduzidos por provedor.
-- Novos testes de regressão de animes AniList e backup das emoções.
+- Evite adicionar a mesma obra de fontes diferentes quando os identificadores oficiais correspondem, sem confundir remakes.
+- Consulte troféus individuais PlayStation, incluindo platinas, com proteção de troféus ocultos.
+- Filtre conquistas Steam e PlayStation entre obtidas e bloqueadas.
+- Ajuste os limites de consultas de cada catálogo nos Ajustes.
+- Melhoria na desconexão da PlayStation durante a renovação da autorização.
+- Testes de regressão de episódios AniList, cache, navegação, histórico, conquistas e emoções.
 
 # Novidades
 
