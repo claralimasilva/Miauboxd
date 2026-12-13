@@ -8,6 +8,7 @@ import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'igdb_panel.dart';
 import 'steam_page.dart';
 import 'steam.dart';
 import 'playstation.dart';
@@ -1693,6 +1694,8 @@ class _LibraryScreenState extends State<LibraryScreen>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
+                            if (item.kind == MediaKind.game && item.status == MediaStatus.planned)
+                              GameEstimatePanel(key: ValueKey('igdb-${item.id}'), entry: item, compact: true),
                             if (!item.episodic) ...[
                               if (item.releaseYear.isNotEmpty ||
                                   item.runtimeMinutes != null)
@@ -2338,6 +2341,8 @@ class _EntryDialogState extends State<EntryDialog> {
                 Text(widget.entry!.externalRating),
                 if (widget.entry!.runtimeMinutes != null && widget.entry!.runtimeMinutes! > 0)
                   Text('Duração: ${formatRuntime(widget.entry!.runtimeMinutes!)}'),
+                if (widget.kind == MediaKind.game)
+                  GameEstimatePanel(entry: widget.entry!),
                 Text(widget.entry!.source),
                 SelectableText(widget.entry!.sourceUrl),
                 if (widget.entry!.status != MediaStatus.planned)
