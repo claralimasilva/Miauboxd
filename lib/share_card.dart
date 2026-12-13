@@ -199,7 +199,7 @@ class _ShareCardPageState extends State<ShareCardPage> {
                     child: ShareCardArtwork(
                       entry: widget.entry,
                       record: widget.record,
-                    episodeNumber: widget.episodeNumber,
+                      episodeNumber: widget.episodeNumber,
                       story: story,
                       showRating: rating,
                       showReview: review,
@@ -218,7 +218,9 @@ class _ShareCardPageState extends State<ShareCardPage> {
           ),
         ),
         if (emotionLabels.containsKey(
-          widget.entry.subEmotions['episode:${(widget.episodeNumber ?? widget.record?.episode)}'],
+          widget
+              .entry
+              .subEmotions['episode:${(widget.episodeNumber ?? widget.record?.episode)}'],
         ))
           SwitchListTile(
             title: const Text('Incluir emoção'),
@@ -421,7 +423,9 @@ class ShareCardArtwork extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          episode != null ? 'Assisti' : shareActivityLabel(entry, record),
+                          episode != null
+                              ? 'Assisti'
+                              : shareActivityLabel(entry, record),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700),

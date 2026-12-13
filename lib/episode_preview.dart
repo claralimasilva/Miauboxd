@@ -458,9 +458,12 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
   );
   double drag = 0;
   bool get canPrevious => widget.loadEpisode != null && number > 1;
-  bool get canNext => widget.loadEpisode != null &&
-      (entry.total > 0 ? number < entry.total : number < widget.number ||
-          entry.watchedEpisodes.any((episode) => episode > number));
+  bool get canNext =>
+      widget.loadEpisode != null &&
+      (entry.total > 0
+          ? number < entry.total
+          : number < widget.number ||
+                entry.watchedEpisodes.any((episode) => episode > number));
 
   Future<void> navigate(int direction) async {
     if (busy || (direction < 0 ? !canPrevious : !canNext)) return;
@@ -523,7 +526,12 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
         setState(() {
           watched = ok;
           if (ok) {
-            entry.setEpisodeWatched(number, true, at: DateTime.now(), minutes: minutes);
+            entry.setEpisodeWatched(
+              number,
+              true,
+              at: DateTime.now(),
+              minutes: minutes,
+            );
           }
           if (!ok) error = 'Não foi possível registrar o episódio.';
         });
@@ -606,167 +614,178 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                   if (drag.abs() >= 45) navigate(drag < 0 ? 1 : -1);
                 },
                 child: SingleChildScrollView(
-                key: ValueKey(number),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (watched || (episode?.image.startsWith('https://') ?? false)) ...[
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: AspectRatio(
-                          aspectRatio: 16 / 9,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              if (episode?.image.startsWith('https://') ?? false)
-                                Image.network(
-                                  episode!.image,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) => const Icon(Icons.image_not_supported_outlined),
-                                )
-                              else
-                                ColoredBox(
-                                  color: colors.surfaceContainerHighest,
-                                  child: const Icon(Icons.movie_outlined),
-                                ),
-                              if (watched)
-                                Positioned(
-                                  top: 8,
-                                  right: 8,
-                                  child: IconButton.filled(
-                                    tooltip: 'Compartilhar episódio assistido',
-                                    onPressed: busy ? null : shareEpisode,
-                                    icon: const Icon(Icons.share_rounded),
+                  key: ValueKey(number),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (watched ||
+                          (episode?.image.startsWith('https://') ?? false)) ...[
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: AspectRatio(
+                            aspectRatio: 16 / 9,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                if (episode?.image.startsWith('https://') ??
+                                    false)
+                                  Image.network(
+                                    episode!.image,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => const Icon(
+                                      Icons.image_not_supported_outlined,
+                                    ),
+                                  )
+                                else
+                                  ColoredBox(
+                                    color: colors.surfaceContainerHighest,
+                                    child: const Icon(Icons.movie_outlined),
                                   ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    Row(
-                      children: [
-                        if (widget.loadEpisode != null)
-                          IconButton(
-                            tooltip: 'Episódio anterior',
-                            onPressed: busy || !canPrevious ? null : () => navigate(-1),
-                            icon: const Icon(Icons.chevron_left_rounded),
-                          ),
-                        Expanded(
-                          child: Text(
-                            episode?.label ?? 'Episódio $number',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                        ),
-                        if (widget.loadEpisode != null)
-                          IconButton(
-                            tooltip: 'Próximo episódio',
-                            onPressed: busy || !canNext ? null : () => navigate(1),
-                            icon: const Icon(Icons.chevron_right_rounded),
-                          ),
-                        if (widget.onWatched != null)
-                          IconButton(
-                            tooltip: watched ? 'Assistido' : 'Marcar assistido',
-                            onPressed: busy || watched
-                                ? null
-                                : () => mark(episode?.minutes),
-                            disabledColor: checkColor,
-                            color: checkColor,
-                            icon: Icon(
-                              watched
-                                  ? Icons.check_circle_rounded
-                                  : Icons.check_circle_outline_rounded,
-                              size: 32,
+                                if (watched)
+                                  Positioned(
+                                    top: 8,
+                                    right: 8,
+                                    child: IconButton.filled(
+                                      tooltip:
+                                          'Compartilhar episódio assistido',
+                                      onPressed: busy ? null : shareEpisode,
+                                      icon: const Icon(Icons.share_rounded),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
+                        ),
+                        const SizedBox(height: 12),
                       ],
-                    ),
-                    if (episode != null && episode.title.isNotEmpty)
+                      Row(
+                        children: [
+                          if (widget.loadEpisode != null)
+                            IconButton(
+                              tooltip: 'Episódio anterior',
+                              onPressed: busy || !canPrevious
+                                  ? null
+                                  : () => navigate(-1),
+                              icon: const Icon(Icons.chevron_left_rounded),
+                            ),
+                          Expanded(
+                            child: Text(
+                              episode?.label ?? 'Episódio $number',
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                          ),
+                          if (widget.loadEpisode != null)
+                            IconButton(
+                              tooltip: 'Próximo episódio',
+                              onPressed: busy || !canNext
+                                  ? null
+                                  : () => navigate(1),
+                              icon: const Icon(Icons.chevron_right_rounded),
+                            ),
+                          if (widget.onWatched != null)
+                            IconButton(
+                              tooltip: watched
+                                  ? 'Assistido'
+                                  : 'Marcar assistido',
+                              onPressed: busy || watched
+                                  ? null
+                                  : () => mark(episode?.minutes),
+                              disabledColor: checkColor,
+                              color: checkColor,
+                              icon: Icon(
+                                watched
+                                    ? Icons.check_circle_rounded
+                                    : Icons.check_circle_outline_rounded,
+                                size: 32,
+                              ),
+                            ),
+                        ],
+                      ),
+                      if (episode != null && episode.title.isNotEmpty)
+                        Text(
+                          episode.title,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      if (episode?.minutes != null)
+                        Text('Duração: ${episode!.minutes} min'),
+                      const SizedBox(height: 12),
                       Text(
-                        episode.title,
+                        'Sinopse do episódio',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
-                    if (episode?.minutes != null)
-                      Text('Duração: ${episode!.minutes} min'),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Sinopse do episódio',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    if (snapshot.connectionState != ConnectionState.done)
-                      const LinearProgressIndicator()
-                    else
-                      Text(
-                        episode != null && episode.synopsis.isNotEmpty
-                            ? episode.synopsis
-                            : 'Sinopse deste episódio indisponível.',
-                      ),
-                    if (watched && widget.onReaction != null) ...[
-                      const Divider(height: 24),
-                      const Text('Como você se sentiu?'),
-                      EmotionPicker(
-                        selected: emotion,
-                        onChanged: (value) {
-                          if (!busy) {
-                            setState(() {
-                              emotion = value;
-                              dirty = true;
-                            });
-                          }
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      Center(
-                        child: RatingStars(
-                          rating: rating,
+                      if (snapshot.connectionState != ConnectionState.done)
+                        const LinearProgressIndicator()
+                      else
+                        Text(
+                          episode != null && episode.synopsis.isNotEmpty
+                              ? episode.synopsis
+                              : 'Sinopse deste episódio indisponível.',
+                        ),
+                      if (watched && widget.onReaction != null) ...[
+                        const Divider(height: 24),
+                        const Text('Como você se sentiu?'),
+                        EmotionPicker(
+                          selected: emotion,
                           onChanged: (value) {
                             if (!busy) {
                               setState(() {
-                                rating = value;
+                                emotion = value;
                                 dirty = true;
                               });
                             }
                           },
                         ),
-                      ),
-                      TextButton(
-                        onPressed: busy
-                            ? null
-                            : () => setState(() {
-                                rating = 0;
-                                dirty = true;
-                              }),
-                        child: const Text('Remover nota'),
-                      ),
-                      TextField(
-                        controller: review,
-                        enabled: !busy,
-                        maxLines: 3,
-                        onChanged: (_) => setState(() => dirty = true),
-                        decoration: const InputDecoration(
-                          labelText: 'Comentário (opcional)',
+                        const SizedBox(height: 12),
+                        Center(
+                          child: RatingStars(
+                            rating: rating,
+                            onChanged: (value) {
+                              if (!busy) {
+                                setState(() {
+                                  rating = value;
+                                  dirty = true;
+                                });
+                              }
+                            },
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: FilledButton(
-                          onPressed: busy || !dirty
+                        TextButton(
+                          onPressed: busy
                               ? null
-                              : () async {
-                                  await saveReaction();
-                                },
-                          child: const Text('Salvar avaliação'),
+                              : () => setState(() {
+                                  rating = 0;
+                                  dirty = true;
+                                }),
+                          child: const Text('Remover nota'),
                         ),
-                      ),
+                        TextField(
+                          controller: review,
+                          enabled: !busy,
+                          maxLines: 3,
+                          onChanged: (_) => setState(() => dirty = true),
+                          decoration: const InputDecoration(
+                            labelText: 'Comentário (opcional)',
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: FilledButton(
+                            onPressed: busy || !dirty
+                                ? null
+                                : () async {
+                                    await saveReaction();
+                                  },
+                            child: const Text('Salvar avaliação'),
+                          ),
+                        ),
+                      ],
+                      if (busy) const LinearProgressIndicator(),
+                      if (error.isNotEmpty)
+                        Text(error, style: TextStyle(color: colors.error)),
                     ],
-                    if (busy) const LinearProgressIndicator(),
-                    if (error.isNotEmpty)
-                      Text(error, style: TextStyle(color: colors.error)),
-                  ],
-                ),
+                  ),
                 ),
               );
             },

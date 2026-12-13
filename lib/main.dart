@@ -2036,7 +2036,10 @@ class _LibraryScreenState extends State<LibraryScreen>
                 ? await storage.read(key: 'tmdb') ?? ''
                 : '';
             return nextEpisode(
-              Catalog(client), item, tmdb: key, episodeNumber: number,
+              Catalog(client),
+              item,
+              tmdb: key,
+              episodeNumber: number,
             );
           } catch (_) {
             return null;

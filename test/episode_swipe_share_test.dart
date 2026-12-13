@@ -67,9 +67,7 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: ShareCardArtwork(entry: entry, episodeNumber: 1),
-        ),
+        home: Scaffold(body: ShareCardArtwork(entry: entry, episodeNumber: 1)),
       ),
     );
     expect(find.text('Assisti'), findsOneWidget);
