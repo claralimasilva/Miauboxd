@@ -89,12 +89,22 @@ void main() {
   });
 
   test('uses player descriptions and schema fallback', () async {
-    final api = SteamApi(MockClient((request) async {
-      if (request.url.path.contains('GetSchemaForGame')) {
-        return http.Response('{"game":{"availableGameStats":{"achievements":[{"name":"SECOND","displayName":"Second","description":"Find a treasure"}]}}}', 200);
-      }
-      return http.Response('{"playerstats":{"success":true,"achievements":[{"apiname":"FIRST","name":"First","description":"Win a match","achieved":1},{"apiname":"SECOND","achieved":0}]}}', 200);
-    }), 'test', 'user');
+    final api = SteamApi(
+      MockClient((request) async {
+        if (request.url.path.contains('GetSchemaForGame')) {
+          return http.Response(
+            '{"game":{"availableGameStats":{"achievements":[{"name":"SECOND","displayName":"Second","description":"Find a treasure"}]}}}',
+            200,
+          );
+        }
+        return http.Response(
+          '{"playerstats":{"success":true,"achievements":[{"apiname":"FIRST","name":"First","description":"Win a match","achieved":1},{"apiname":"SECOND","achieved":0}]}}',
+          200,
+        );
+      }),
+      'test',
+      'user',
+    );
     final rows = (await api.achievementDetails(10))!;
     expect(rows.first.description, 'Win a match');
     expect(rows.last.description, 'Find a treasure');

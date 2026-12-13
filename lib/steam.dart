@@ -68,9 +68,8 @@ class SteamApi {
     ];
   }
 
-  Future<List<({String name, bool unlocked, String description})>?> achievementDetails(
-    int appId,
-  ) async {
+  Future<List<({String name, bool unlocked, String description})>?>
+  achievementDetails(int appId) async {
     final json = await request('/ISteamUserStats/GetPlayerAchievements/v1/', {
       'appid': '$appId',
       'l': 'brazilian',
@@ -83,12 +82,21 @@ class SteamApi {
         .whereType<Map<String, dynamic>>()
         .toList();
     final definitions = <String, Map<String, dynamic>>{};
-    if (rows.any((row) => row['apiname'] is String && (row['description']?.toString().trim() ?? '').isEmpty)) {
+    if (rows.any(
+      (row) =>
+          row['apiname'] is String &&
+          (row['description']?.toString().trim() ?? '').isEmpty,
+    )) {
       try {
-        final schema = await request('/ISteamUserStats/GetSchemaForGame/v2/', {'appid': '$appId', 'l': 'brazilian'});
+        final schema = await request('/ISteamUserStats/GetSchemaForGame/v2/', {
+          'appid': '$appId',
+          'l': 'brazilian',
+        });
         final game = schema['game'] as Map<String, dynamic>?;
         final stats = game?['availableGameStats'] as Map<String, dynamic>?;
-        for (final row in (stats?['achievements'] as List? ?? []).whereType<Map<String, dynamic>>()) {
+        for (final row
+            in (stats?['achievements'] as List? ?? [])
+                .whereType<Map<String, dynamic>>()) {
           if (row['name'] is String) definitions[row['name'] as String] = row;
         }
       } catch (_) {
@@ -98,8 +106,17 @@ class SteamApi {
     return [
       for (final row in rows)
         (
-          name: (row['name'] ?? definitions[row['apiname']]?['displayName'] ?? row['apiname'] ?? 'Conquista').toString(),
-          description: ((row['description']?.toString().trim() ?? '').isNotEmpty ? row['description'] : definitions[row['apiname']]?['description'] ?? '').toString(),
+          name:
+              (row['name'] ??
+                      definitions[row['apiname']]?['displayName'] ??
+                      row['apiname'] ??
+                      'Conquista')
+                  .toString(),
+          description:
+              ((row['description']?.toString().trim() ?? '').isNotEmpty
+                      ? row['description']
+                      : definitions[row['apiname']]?['description'] ?? '')
+                  .toString(),
           unlocked: row['achieved'] == 1,
         ),
     ];

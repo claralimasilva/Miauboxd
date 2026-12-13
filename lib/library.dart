@@ -336,7 +336,10 @@ List<MediaEntry> decodeLibrary(String raw) => (jsonDecode(raw) as List<dynamic>)
 
 bool sameCatalogWork(MediaEntry a, MediaEntry b) {
   if (a.kind != b.kind) return false;
-  if (a.kind == MediaKind.game && ((a.steamAppId != null && b.playStation.isNotEmpty) || (b.steamAppId != null && a.playStation.isNotEmpty))) return false;
+  if (a.kind == MediaKind.game &&
+      ((a.steamAppId != null && b.playStation.isNotEmpty) ||
+          (b.steamAppId != null && a.playStation.isNotEmpty)))
+    return false;
   final ids = {a.id, ...a.externalIds};
   return ids.contains(b.id) || b.externalIds.any(ids.contains);
 }
@@ -351,13 +354,14 @@ List<MediaEntry> uniqueCatalogWorks(Iterable<MediaEntry> entries) {
   return result;
 }
 
- 
 /// Preserve unclassified personal history on the original record only.
 List<MediaEntry> separateGameAccounts(List<MediaEntry> entries) {
   final result = <MediaEntry>[];
   final occupied = entries.map((entry) => entry.id).toSet();
   for (final entry in entries) {
-    if (entry.kind != MediaKind.game || entry.steamAppId == null || entry.playStation.isEmpty) {
+    if (entry.kind != MediaKind.game ||
+        entry.steamAppId == null ||
+        entry.playStation.isEmpty) {
       result.add(MediaEntry.fromJson(entry.toJson()));
       continue;
     }
@@ -394,7 +398,14 @@ List<MediaEntry> separateGameAccounts(List<MediaEntry> entries) {
       ..['subReviews'] = <String, dynamic>{}
       ..['subEmotions'] = <String, dynamic>{}
       ..['favorite'] = false
-      ..['status'] = (keepPs ? (entry.steamMinutes ?? 0) > 0 : entry.playStation.values.any((game) => (game.minutes ?? 0) > 0 || (game.progress ?? 0) > 0)) ? 'active' : 'planned';
+      ..['status'] =
+          (keepPs
+              ? (entry.steamMinutes ?? 0) > 0
+              : entry.playStation.values.any(
+                  (game) => (game.minutes ?? 0) > 0 || (game.progress ?? 0) > 0,
+                ))
+          ? 'active'
+          : 'planned';
     result.add(MediaEntry.fromJson(original));
     result.add(MediaEntry.fromJson(separated));
   }

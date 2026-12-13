@@ -281,7 +281,9 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void initState() {
     super.initState();
-    final original = decodeLibrary(widget.prefs.getString('library_v1') ?? '[]');
+    final original = decodeLibrary(
+      widget.prefs.getString('library_v1') ?? '[]',
+    );
     items = separateGameAccounts(original);
     calendar = ReleaseCalendarController(widget.prefs)..restore();
     calendar.addListener(calendarChanged);
@@ -1980,7 +1982,8 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   Future<void> showGameAchievements(MediaEntry item) async {
-    Future<List<({String name, bool unlocked, String description})>?> load() async {
+    Future<List<({String name, bool unlocked, String description})>?>
+    load() async {
       final client = http.Client();
       try {
         final key = await storage.read(key: 'steam_api_key') ?? '';
@@ -1996,9 +1999,10 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
     }
 
-    Future<List<({String name, String type, bool unlocked, String description})>> loadTrophies(
-      PlayStationGame game,
-    ) async {
+    Future<
+      List<({String name, String type, bool unlocked, String description})>
+    >
+    loadTrophies(PlayStationGame game) async {
       final client = http.Client();
       try {
         final token = await PsnSession.access(client);
@@ -2038,7 +2042,14 @@ class _LibraryScreenState extends State<LibraryScreen>
                   if (game.platinum != null) Text('Platina: ${game.platinum}'),
                   if (trophies.containsKey(game.id))
                     FutureBuilder<
-                      List<({String name, String type, bool unlocked, String description})>
+                      List<
+                        ({
+                          String name,
+                          String type,
+                          bool unlocked,
+                          String description,
+                        })
+                      >
                     >(
                       future: trophies[game.id],
                       builder: (context, snapshot) {
@@ -2057,13 +2068,19 @@ class _LibraryScreenState extends State<LibraryScreen>
                               (
                                 name: row.name,
                                 unlocked: row.unlocked,
-                                detail: [switch (row.type) {
-                                  'bronze' => 'Bronze',
-                                  'silver' => 'Prata',
-                                  'gold' => 'Ouro',
-                                  'platinum' => 'Platina',
-                                  _ => '',
-                                }, row.description].where((value) => value.isNotEmpty).join(' · '),
+                                detail:
+                                    [
+                                          switch (row.type) {
+                                            'bronze' => 'Bronze',
+                                            'silver' => 'Prata',
+                                            'gold' => 'Ouro',
+                                            'platinum' => 'Platina',
+                                            _ => '',
+                                          },
+                                          row.description,
+                                        ]
+                                        .where((value) => value.isNotEmpty)
+                                        .join(' · '),
                               ),
                           ],
                         );
@@ -2071,7 +2088,9 @@ class _LibraryScreenState extends State<LibraryScreen>
                     ),
                 ],
                 if (pending != null)
-                  FutureBuilder<List<({String name, bool unlocked, String description})>?>(
+                  FutureBuilder<
+                    List<({String name, bool unlocked, String description})>?
+                  >(
                     future: pending,
                     builder: (context, snapshot) {
                       if (snapshot.connectionState != ConnectionState.done) {

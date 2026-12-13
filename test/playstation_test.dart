@@ -55,49 +55,46 @@ void main() {
     expect((await api.played()).single.playStation.values.single.minutes, 1470);
     expect((await api.trophies()).single.playStation.values.single.platinum, 1);
   });
-  test(
-    'splits mixed account data without duplicating local review',
-    () {
-      final existing = MediaEntry(
-        id: 'rawg:1',
-        title: 'Game',
-        kind: MediaKind.game,
-        rating: 4.5,
-        review: 'Review',
-        steamAppId: 42,
-        playStation: {
-          'played:abc': const PlayStationGame(
-            id: 'played:abc',
-            platform: 'PS5',
-            minutes: 60,
-          ),
-        },
-      );
-      final incoming = MediaEntry(
-        id: 'psn:played:abc',
-        title: 'Game',
-        kind: MediaKind.game,
-        playStation: {
-          'played:abc': const PlayStationGame(
-            id: 'played:abc',
-            platform: 'PS5',
-            minutes: 90,
-          ),
-        },
-      );
-      final result = mergePlayStation([existing], [incoming, incoming]);
-      expect(result.length, 2);
-      final steam = result.singleWhere((entry) => entry.steamAppId == 42);
-      final ps = result.singleWhere((entry) => entry.playStation.isNotEmpty);
-      expect(steam.review, 'Review');
-      expect(steam.playStation, isEmpty);
-      expect(ps.steamAppId, isNull);
-      expect(ps.review, isEmpty);
-      expect(ps.playStation.values.single.minutes, 90);
-      expect(mergePlayStation(result, [incoming]).length, 2);
-      expect(decodeLibrary(encodeLibrary(result)).length, 2);
-    },
-  );
+  test('splits mixed account data without duplicating local review', () {
+    final existing = MediaEntry(
+      id: 'rawg:1',
+      title: 'Game',
+      kind: MediaKind.game,
+      rating: 4.5,
+      review: 'Review',
+      steamAppId: 42,
+      playStation: {
+        'played:abc': const PlayStationGame(
+          id: 'played:abc',
+          platform: 'PS5',
+          minutes: 60,
+        ),
+      },
+    );
+    final incoming = MediaEntry(
+      id: 'psn:played:abc',
+      title: 'Game',
+      kind: MediaKind.game,
+      playStation: {
+        'played:abc': const PlayStationGame(
+          id: 'played:abc',
+          platform: 'PS5',
+          minutes: 90,
+        ),
+      },
+    );
+    final result = mergePlayStation([existing], [incoming, incoming]);
+    expect(result.length, 2);
+    final steam = result.singleWhere((entry) => entry.steamAppId == 42);
+    final ps = result.singleWhere((entry) => entry.playStation.isNotEmpty);
+    expect(steam.review, 'Review');
+    expect(steam.playStation, isEmpty);
+    expect(ps.steamAppId, isNull);
+    expect(ps.review, isEmpty);
+    expect(ps.playStation.values.single.minutes, 90);
+    expect(mergePlayStation(result, [incoming]).length, 2);
+    expect(decodeLibrary(encodeLibrary(result)).length, 2);
+  });
   test('expired token returns error', () async {
     final api = PlayStationApi(
       MockClient((_) async => http.Response('{}', 401)),
