@@ -44,7 +44,15 @@ O app usa cache local para reduzir consultas. Utilize os controles de teste, edi
 
 ## Capturas de tela
 
-Capturas reais da versão atual nos modos claro e escuro ainda precisam ser adicionadas. Não utilizamos mockups como se fossem screenshots do aplicativo.
+Capturas reais da versão atual nos modos claro e escuro ainda precisam ser adicionadas. Com o APK instalado e o dispositivo ou emulador conectado via ADB, abra Início com uma biblioteca de demonstração sem dados pessoais, selecione o tema correspondente nos Ajustes e execute:
+
+```sh
+bash scripts/capture-screenshots.sh light inicio
+# Alterne para o tema escuro e retorne ao Início antes da segunda captura.
+bash scripts/capture-screenshots.sh dark inicio
+```
+
+O script salva os PNGs em `docs/screenshots/`. Revise as imagens antes de versionar e inserir no README. Não utilizamos mockups como se fossem screenshots do aplicativo.
 
 ## Desenvolvimento e testes
 
