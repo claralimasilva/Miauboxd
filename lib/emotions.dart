@@ -36,26 +36,46 @@ class EmotionPicker extends StatelessWidget {
   final ValueChanged<String> onChanged;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      alignment: WrapAlignment.center,
-      children: [
-        for (final emotion in emotionLabels.entries)
-          ChoiceChip(
-            label: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                EmotionCat(emotion: emotion.key),
-                Text(emotion.value),
-              ],
-            ),
-            showCheckmark: false,
-            selected: selected == emotion.key,
-            onSelected: (value) => onChanged(value ? emotion.key : ''),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = ((constraints.maxWidth - 12) / 3).clamp(0.0, 88.0);
+      return Center(
+        child: SizedBox(
+          width: width * 3 + 12,
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            alignment: WrapAlignment.center,
+            children: [
+              for (final emotion in emotionLabels.entries)
+                SizedBox(
+                  width: width.toDouble(),
+                  child: ChoiceChip(
+                    padding: EdgeInsets.zero,
+                    labelPadding: EdgeInsets.zero,
+                    label: SizedBox(
+                      width: double.infinity,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          EmotionCat(emotion: emotion.key),
+                          Text(
+                            emotion.value,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    showCheckmark: false,
+                    selected: selected == emotion.key,
+                    onSelected: (value) => onChanged(value ? emotion.key : ''),
+                  ),
+                ),
+            ],
           ),
-      ],
-    ),
+        ),
+      );
+    },
   );
 }
