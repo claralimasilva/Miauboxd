@@ -235,6 +235,7 @@ class EpisodePreview extends StatefulWidget {
     this.onOpenDetails,
     this.onWatched,
     this.onReaction,
+    this.onFavorite,
   });
 
   final MediaEntry entry;
@@ -242,6 +243,7 @@ class EpisodePreview extends StatefulWidget {
   final void Function(int number, int minutes)? onRuntime;
   final VoidCallback? onOpenDetails;
   final Future<bool> Function(int episode, int? minutes)? onWatched;
+  final Future<bool> Function(int episode, bool value)? onFavorite;
   final Future<bool> Function(
     int episode,
     double rating,
@@ -313,6 +315,7 @@ class _EpisodePreviewState extends State<EpisodePreview> {
       onOpenDetails: widget.onOpenDetails,
       onWatched: widget.onWatched,
       onReaction: widget.onReaction,
+      onFavorite: widget.onFavorite,
     );
   }
 
@@ -385,6 +388,7 @@ Future<void> openEpisodeDetails(
   Future<EpisodeInfo?> Function(int)? loadEpisode,
   VoidCallback? onOpenDetails,
   Future<bool> Function(int episode, int? minutes)? onWatched,
+  Future<bool> Function(int episode, bool value)? onFavorite,
   Future<bool> Function(
     int episode,
     double rating,
@@ -411,6 +415,7 @@ Future<void> openEpisodeDetails(
       canOpenDetails: onOpenDetails != null,
       onWatched: onWatched,
       onReaction: onReaction,
+      onFavorite: onFavorite,
     ),
   );
   if (context.mounted && details == 'details') onOpenDetails?.call();
@@ -426,6 +431,7 @@ class EpisodeDetailsCard extends StatefulWidget {
     this.canOpenDetails = false,
     this.onWatched,
     this.onReaction,
+    this.onFavorite,
   });
   final MediaEntry entry;
   final int number;
@@ -433,6 +439,7 @@ class EpisodeDetailsCard extends StatefulWidget {
   final Future<EpisodeInfo?> Function(int)? loadEpisode;
   final bool canOpenDetails;
   final Future<bool> Function(int episode, int? minutes)? onWatched;
+  final Future<bool> Function(int episode, bool value)? onFavorite;
   final Future<bool> Function(
     int episode,
     double rating,
@@ -485,6 +492,33 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
       dirty = false;
       error = '';
     });
+  }
+
+  Future<void> toggleEpisodeFavorite() async {
+    if (busy || widget.onFavorite == null) return;
+    final value = !entry.favoriteEpisodes.contains(number);
+    setState(() {
+      busy = true;
+      error = '';
+    });
+    try {
+      final ok = await widget.onFavorite!(number, value);
+      if (mounted) {
+        setState(() {
+          if (ok) {
+            entry.setEpisodeFavorite(number, value);
+          } else {
+            error = 'Não foi possível salvar o favorito.';
+          }
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => error = 'Não foi possível salvar o favorito.');
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
 
   Future<void> shareEpisode() async {
@@ -619,7 +653,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (watched ||
+                      if (watched || widget.onFavorite != null ||
                           (episode?.image.startsWith('https://') ?? false)) ...[
                         ClipRRect(
                           borderRadius: BorderRadius.circular(14),
@@ -641,6 +675,22 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                   ColoredBox(
                                     color: colors.surfaceContainerHighest,
                                     child: const Icon(Icons.movie_outlined),
+                                  ),
+                                if (widget.onFavorite != null)
+                                  Positioned(
+                                    top: 8,
+                                    left: 8,
+                                    child: IconButton.filledTonal(
+                                      tooltip: entry.favoriteEpisodes.contains(number)
+                                          ? 'Remover episódio dos favoritos'
+                                          : 'Favoritar episódio',
+                                      onPressed: busy ? null : toggleEpisodeFavorite,
+                                      icon: Icon(
+                                        entry.favoriteEpisodes.contains(number)
+                                            ? Icons.favorite_rounded
+                                            : Icons.favorite_border_rounded,
+                                      ),
+                                    ),
                                   ),
                                 if (watched)
                                   Positioned(
