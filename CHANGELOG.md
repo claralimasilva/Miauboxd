@@ -1,5 +1,24 @@
 # Novidades
 
+- Veja a descrição das conquistas Steam e troféus PlayStation quando disponível, sem revelar troféus ocultos bloqueados.
+- Jogos vinculados à Steam e PlayStation ficam em registros independentes, preservando o histórico pessoal original.
+
+- Identifique jogos importados da Steam e PlayStation no Início, Lista e Diário, inclusive quando vinculados às duas plataformas.
+- Abra conquistas e troféus diretamente pelo menu de ações dos jogos no Diário.
+
+- Consulte estimativas de duração de jogos pela IGDB: história, extras e 100%, em horas e minutos. Configure suas credenciais Twitch nos Ajustes.
+- Marque episódios dentro dos detalhes sem fechar o card; avalie com os gatinhos, estrelas e comentário opcional.
+- Duração de filmes em horas e minutos, com alternativa OMDb quando o TMDB não informa a duração.
+
+- Cards e filtros com ícones mais claros e capas substitutas por categoria.
+- Botões com áreas de toque maiores, títulos longos mais legíveis e menus com rolagem.
+- Conquistas e troféus com progresso destacado e indicação textual de bloqueio.
+- Deslize a obra para revelar a lixeira; toque fora, deslize de volta ou troque de aba para fechar. A exclusão exige confirmação.
+- Transições curtas com suporte à preferência de redução de movimento.
+- Testes de regressão de gestos, acessibilidade e telas estreitas.
+
+# Novidades
+
 - Atualize os metadados de obras salvas sem perder avaliações, histórico ou emoções.
 - Descobrir informa quando utiliza dados de cache vencidos.
 - Limites locais de requisições podem ser reduzidos por provedor.

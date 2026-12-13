@@ -149,7 +149,9 @@ class _PlayStationPageState extends State<PlayStationPage> {
 
   Future<void> link(MediaEntry game) async {
     final candidates = widget.entries
-        .where((entry) => entry.kind == MediaKind.game)
+        .where(
+          (entry) => entry.kind == MediaKind.game && entry.steamAppId == null,
+        )
         .toList();
     final target = await showDialog<MediaEntry>(
       context: context,

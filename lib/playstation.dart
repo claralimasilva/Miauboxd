@@ -95,9 +95,8 @@ class PlayStationApi {
     ];
   }
 
-  Future<List<({String name, String type, bool unlocked})>> trophyDetails(
-    PlayStationGame game,
-  ) async {
+  Future<List<({String name, String type, bool unlocked, String description})>>
+  trophyDetails(PlayStationGame game) async {
     if (!game.id.startsWith('trophy:')) return [];
     final id = game.id.substring(7);
     if (!RegExp(r'^NPWR[0-9]+_[0-9]+$').hasMatch(id)) {
@@ -127,6 +126,10 @@ class PlayStationApi {
             name: row['trophyHidden'] == true && states[row['trophyId']] != true
                 ? 'Troféu oculto'
                 : row['trophyName'] as String? ?? 'Troféu',
+            description:
+                row['trophyHidden'] == true && states[row['trophyId']] != true
+                ? ''
+                : row['trophyDetail'] as String? ?? '',
             type: row['trophyType'] as String? ?? '',
             unlocked: states[row['trophyId']] == true,
           ),
@@ -190,9 +193,7 @@ List<MediaEntry> mergePlayStation(
   List<MediaEntry> incoming, {
   bool addNew = true,
 }) {
-  final result = current
-      .map((entry) => MediaEntry.fromJson(entry.toJson()))
-      .toList();
+  final result = separateGameAccounts(current);
   for (final game in incoming) {
     if (game.playStation.isEmpty) continue;
     final matches = result
