@@ -252,11 +252,12 @@ class _SteamPageState extends State<SteamPage> {
         return copy;
       }).toList();
       final ok = await widget.save(updated);
-      if (mounted)
+      if (mounted) {
         setState(
           () =>
               message = ok ? 'Status corrigidos.' : 'Não foi possível salvar.',
         );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
