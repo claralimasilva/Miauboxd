@@ -1,0 +1,80 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:miauboxd/episode_preview.dart';
+import 'package:miauboxd/library.dart';
+import 'package:miauboxd/share_card.dart';
+
+void main() {
+  testWidgets('episode popup swipes across watched and unwatched episodes', (
+    tester,
+  ) async {
+    final entry = MediaEntry(
+      id: 'manual:series',
+      title: 'Series',
+      kind: MediaKind.series,
+      total: 3,
+      progress: 1,
+    );
+    Future<EpisodeInfo?> load(int number) async =>
+        EpisodeInfo('Episódio $number', 'Título $number', 'Sinopse $number');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EpisodeDetailsCard(
+            entry: entry,
+            number: 2,
+            future: load(2),
+            loadEpisode: load,
+            onWatched: (_, _) async => true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final share = find.byTooltip('Compartilhar episódio assistido');
+    expect(share, findsNothing);
+    await tester.drag(find.text('Sinopse 2'), const Offset(180, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Título 1'), findsOneWidget);
+    expect(share, findsOneWidget);
+    await tester.drag(find.text('Sinopse 1'), const Offset(-180, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Título 2'), findsOneWidget);
+    expect(share, findsNothing);
+    await tester.tap(find.byTooltip('Próximo episódio'));
+    await tester.pumpAndSettle();
+    expect(find.text('Título 3'), findsOneWidget);
+    expect(
+      tester.widget<IconButton>(find.byTooltip('Próximo episódio')).onPressed,
+      isNull,
+    );
+    await tester.tap(find.byTooltip('Marcar assistido'));
+    await tester.pumpAndSettle();
+    expect(share, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('undated watched episode has a share card without fake date', (
+    tester,
+  ) async {
+    final entry = MediaEntry(
+      id: 'manual:series',
+      title: 'Series',
+      kind: MediaKind.series,
+      total: 3,
+      progress: 1,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ShareCardArtwork(entry: entry, episodeNumber: 1),
+        ),
+      ),
+    );
+    expect(find.text('Assisti'), findsOneWidget);
+    expect(find.text('Episódio 1'), findsOneWidget);
+    expect(entry.history, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+}
