@@ -28,6 +28,39 @@ class LibraryStatistics {
           }
         }
       }
+      if (entry.kind == MediaKind.game) {
+        final grouped = <String, List<PlaytimeSnapshot>>{};
+        for (final row in entry.playtimeSnapshots) {
+          grouped.putIfAbsent(row.source, () => []).add(row);
+        }
+        var gameMinutes = 0;
+        for (final group in grouped.entries) {
+          final rows = group.value..sort((a, b) => a.at.compareTo(b.at));
+          for (var i = 1; i < rows.length; i++) {
+            final before = rows[i - 1];
+            final after = rows[i];
+            final delta = after.minutes - before.minutes;
+            if (delta <= 0) continue;
+            final date = after.at.toLocal();
+            final start = before.at.toLocal();
+            if (date.year != year || (month != null && date.month != month)) continue;
+            if (start.year != date.year || (month != null && start.month != date.month)) {
+              unallocatedMinutes += delta;
+              continue;
+            }
+            final key = '${group.key}|${before.at.toUtc().toIso8601String()}|${after.at.toUtc().toIso8601String()}';
+            if (!seen.add(key)) continue;
+            final platform = group.key.split(':').first;
+            syncedByPlatform[platform] = (syncedByPlatform[platform] ?? 0) + delta;
+            gameMinutes += delta;
+          }
+        }
+        if (gameMinutes > 0) {
+          included = true;
+          syncedPlayedMinutes += gameMinutes;
+          syncedGames[entry.title] = (syncedGames[entry.title] ?? 0) + gameMinutes;
+        }
+      }
       if (included) {
         works[entry.kind] = works[entry.kind]! + 1;
         if (entry.rating > 0) ranked.add(entry);
@@ -45,6 +78,10 @@ class LibraryStatistics {
   int episodes = 0;
   int watchedMinutes = 0;
   int playedMinutes = 0;
+  int syncedPlayedMinutes = 0;
+  int unallocatedMinutes = 0;
+  final syncedByPlatform = <String, int>{};
+  final syncedGames = <String, int>{};
   int timedActivities = 0;
   final byKind = {for (final kind in MediaKind.values) kind: 0};
   final works = {for (final kind in MediaKind.values) kind: 0};
