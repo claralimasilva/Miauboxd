@@ -81,8 +81,9 @@ class _PlayStationPageState extends State<PlayStationPage> {
         });
       }
       final access = await PsnSession.access(client);
-      if (access == null || access.isEmpty)
+      if (access == null || access.isEmpty) {
         throw StateError('Autorização indisponível');
+      }
       final api = PlayStationApi(client, access);
       final played = await api.played();
       List<MediaEntry> trophies = [];
