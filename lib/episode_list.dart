@@ -11,6 +11,7 @@ import 'library.dart';
 import 'emotions.dart';
 import 'share_card.dart';
 import 'rating_stars.dart';
+import 'episode_preview.dart';
 
 class EpisodeRow {
   const EpisodeRow(
@@ -282,43 +283,34 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
   Future<void> details(EpisodeRow row) async {
     var synopsis = row.synopsis;
     var minutes = row.minutes;
-    if (entry.id.startsWith('mal:') && synopsis.isEmpty) {
-      try {
-        final id = entry.id.split(':').last;
-        final data =
-            await Catalog(client).get(
-                  Uri.https(
-                    'api.jikan.moe',
-                    '/v4/anime/$id/episodes/${row.number}',
-                  ),
-                )
-                as JsonMap;
-        final episode = data['data'] as JsonMap;
-        synopsis = cleanText(episode['synopsis']);
-        minutes = episode['duration'] is int
-            ? ((episode['duration'] as int) / 60).round()
-            : minutes;
-      } catch (_) {
-        // No description is invented.
+    var title = row.title;
+    var image = row.image;
+    if (entry.kind == MediaKind.anime && synopsis.isEmpty) {
+      final details = await nextEpisode(Catalog(client), entry, episodeNumber: row.absolute);
+      if (details != null) {
+        synopsis = details.synopsis;
+        minutes = details.minutes ?? minutes;
+        title = preferredTitle(title, details.title);
+        image = preferredTitle(image, details.image);
       }
     }
     if (!mounted) return;
     final action = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(row.title.isEmpty ? 'Episódio ${row.number}' : row.title),
+        title: Text(title.isEmpty ? 'Episódio ${row.number}' : title),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (row.image.startsWith('https://'))
+              if (image.startsWith('https://'))
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: AspectRatio(
                     aspectRatio: 16 / 9,
                     child: Image.network(
-                      row.image,
+                      image,
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) =>
                           const Icon(Icons.movie_outlined),
