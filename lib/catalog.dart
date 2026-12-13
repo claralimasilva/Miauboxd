@@ -511,7 +511,8 @@ class Catalog {
         ).split('-').first,
         year,
       );
-      runtime = row['runtime'] as int? ?? runtime;
+      final tmdbRuntime = row['runtime'];
+      if (tmdbRuntime is int && tmdbRuntime > 0) runtime = tmdbRuntime;
       genres = names(row['genres']);
       final imdb =
           (row['external_ids'] as JsonMap?)?['imdb_id'] ?? row['imdb_id'];
@@ -536,6 +537,8 @@ class Catalog {
           );
           if (external.isNotEmpty) rating = external;
           if (synopsis.isEmpty) synopsis = cleanText(other['Plot']);
+          final fallbackRuntime = int.tryParse(cleanText(other['Runtime']).split(' ').first);
+          if ((runtime == null || runtime <= 0) && fallbackRuntime != null && fallbackRuntime > 0) runtime = fallbackRuntime;
         } catch (_) {
           // TMDB remains usable independently.
         }
