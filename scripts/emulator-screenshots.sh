@@ -39,6 +39,26 @@ for theme in light dark; do
     sleep 5
     adb shell uiautomator dump /sdcard/miauboxd-window.xml || continue
     adb pull /sdcard/miauboxd-window.xml "screenshot-diagnostics/$theme.xml" || continue
+    # The debug APK has an older version than the published release.
+    # Dismiss the real update dialog without downloading anything.
+    if grep -Fq 'Nova versão' "screenshot-diagnostics/$theme.xml"; then
+      coords="$(python3 - "screenshot-diagnostics/$theme.xml" <<'PY'
+import re
+import sys
+import xml.etree.ElementTree as ET
+for node in ET.parse(sys.argv[1]).iter('node'):
+    if 'Depois' in (node.get('text'), node.get('content-desc')):
+        x1, y1, x2, y2 = map(int, re.findall(r'\d+', node.get('bounds')))
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+        break
+PY
+)"
+      if [[ -n "$coords" ]]; then
+        read -r x y <<< "$coords"
+        adb shell input tap "$x" "$y"
+      fi
+      continue
+    fi
     if grep -qi 'Lançamentos' "screenshot-diagnostics/$theme.xml" &&
        grep -qi 'Série de demonstração' "screenshot-diagnostics/$theme.xml"; then
       ready=1
