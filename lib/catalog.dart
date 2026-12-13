@@ -537,8 +537,13 @@ class Catalog {
           );
           if (external.isNotEmpty) rating = external;
           if (synopsis.isEmpty) synopsis = cleanText(other['Plot']);
-          final fallbackRuntime = int.tryParse(cleanText(other['Runtime']).split(' ').first);
-          if ((runtime == null || runtime <= 0) && fallbackRuntime != null && fallbackRuntime > 0) runtime = fallbackRuntime;
+          final fallbackRuntime = int.tryParse(
+            cleanText(other['Runtime']).split(' ').first,
+          );
+          if ((runtime == null || runtime <= 0) &&
+              fallbackRuntime != null &&
+              fallbackRuntime > 0)
+            runtime = fallbackRuntime;
         } catch (_) {
           // TMDB remains usable independently.
         }

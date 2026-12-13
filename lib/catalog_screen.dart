@@ -13,7 +13,12 @@ import 'igdb_panel.dart';
 const storage = FlutterSecureStorage();
 
 class MediaPoster extends StatelessWidget {
-  const MediaPoster({super.key, required this.url, this.height = 72, this.kind});
+  const MediaPoster({
+    super.key,
+    required this.url,
+    this.height = 72,
+    this.kind,
+  });
   final String url;
   final double height;
   final MediaKind? kind;
@@ -609,7 +614,11 @@ class _DiscoverPageState extends State<DiscoverPage>
                         padding: const EdgeInsets.all(8),
                         child: Column(
                           children: [
-                            MediaPoster(url: entry.poster, height: 112, kind: entry.kind),
+                            MediaPoster(
+                              url: entry.poster,
+                              height: 112,
+                              kind: entry.kind,
+                            ),
                             const SizedBox(height: 6),
                             Flexible(
                               child: Text(

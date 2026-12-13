@@ -236,7 +236,13 @@ class EpisodePreview extends StatefulWidget {
   final void Function(int number, int minutes)? onRuntime;
   final VoidCallback? onOpenDetails;
   final Future<bool> Function(int episode, int? minutes)? onWatched;
-  final Future<bool> Function(int episode, double rating, String review, String emotion)? onReaction;
+  final Future<bool> Function(
+    int episode,
+    double rating,
+    String review,
+    String emotion,
+  )?
+  onReaction;
 
   @override
   State<EpisodePreview> createState() => _EpisodePreviewState();
@@ -361,7 +367,13 @@ Future<void> openEpisodeDetails(
   Future<EpisodeInfo?> future, {
   VoidCallback? onOpenDetails,
   Future<bool> Function(int episode, int? minutes)? onWatched,
-  Future<bool> Function(int episode, double rating, String review, String emotion)? onReaction,
+  Future<bool> Function(
+    int episode,
+    double rating,
+    String review,
+    String emotion,
+  )?
+  onReaction,
 }) async {
   final number = entry.nextUnwatched;
   final details = await showDialog<String>(
@@ -374,7 +386,9 @@ Future<void> openEpisodeDetails(
             curve: Curves.easeOutCubic,
           ),
     builder: (_) => EpisodeDetailsCard(
-      entry: entry, number: number, future: future,
+      entry: entry,
+      number: number,
+      future: future,
       canOpenDetails: onOpenDetails != null,
       onWatched: onWatched,
       onReaction: onReaction,
@@ -385,15 +399,26 @@ Future<void> openEpisodeDetails(
 
 class EpisodeDetailsCard extends StatefulWidget {
   const EpisodeDetailsCard({
-    super.key, required this.entry, required this.number, required this.future,
-    this.canOpenDetails = false, this.onWatched, this.onReaction,
+    super.key,
+    required this.entry,
+    required this.number,
+    required this.future,
+    this.canOpenDetails = false,
+    this.onWatched,
+    this.onReaction,
   });
   final MediaEntry entry;
   final int number;
   final Future<EpisodeInfo?> future;
   final bool canOpenDetails;
   final Future<bool> Function(int episode, int? minutes)? onWatched;
-  final Future<bool> Function(int episode, double rating, String review, String emotion)? onReaction;
+  final Future<bool> Function(
+    int episode,
+    double rating,
+    String review,
+    String emotion,
+  )?
+  onReaction;
 
   @override
   State<EpisodeDetailsCard> createState() => _EpisodeDetailsCardState();
@@ -401,9 +426,12 @@ class EpisodeDetailsCard extends StatefulWidget {
 
 class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
   late bool watched = widget.entry.watchedEpisodes.contains(widget.number);
-  late String emotion = widget.entry.subEmotions['episode:${widget.number}'] ?? '';
+  late String emotion =
+      widget.entry.subEmotions['episode:${widget.number}'] ?? '';
   late double rating = widget.entry.subRatings['episode:${widget.number}'] ?? 0;
-  late final review = TextEditingController(text: widget.entry.subReviews['episode:${widget.number}'] ?? '');
+  late final review = TextEditingController(
+    text: widget.entry.subReviews['episode:${widget.number}'] ?? '',
+  );
   bool busy = false;
   bool dirty = false;
   String error = '';
@@ -416,15 +444,21 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
 
   Future<void> mark(int? minutes) async {
     if (busy || watched || widget.onWatched == null) return;
-    setState(() { busy = true; error = ''; });
+    setState(() {
+      busy = true;
+      error = '';
+    });
     try {
       final ok = await widget.onWatched!(widget.number, minutes);
-      if (mounted) setState(() {
-        watched = ok;
-        if (!ok) error = 'Não foi possível registrar o episódio.';
-      });
+      if (mounted) {
+        setState(() {
+          watched = ok;
+          if (!ok) error = 'Não foi possível registrar o episódio.';
+        });
+      }
     } catch (_) {
-      if (mounted) setState(() => error = 'Não foi possível registrar o episódio.');
+      if (mounted)
+        setState(() => error = 'Não foi possível registrar o episódio.');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -433,16 +467,27 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
   Future<bool> saveReaction() async {
     if (!dirty || !watched || widget.onReaction == null) return true;
     if (busy) return false;
-    setState(() { busy = true; error = ''; });
+    setState(() {
+      busy = true;
+      error = '';
+    });
     try {
-      final ok = await widget.onReaction!(widget.number, rating, review.text.trim(), emotion);
-      if (mounted) setState(() {
-        dirty = !ok;
-        if (!ok) error = 'Não foi possível salvar a avaliação.';
-      });
+      final ok = await widget.onReaction!(
+        widget.number,
+        rating,
+        review.text.trim(),
+        emotion,
+      );
+      if (mounted) {
+        setState(() {
+          dirty = !ok;
+          if (!ok) error = 'Não foi possível salvar a avaliação.';
+        });
+      }
       return ok;
     } catch (_) {
-      if (mounted) setState(() => error = 'Não foi possível salvar a avaliação.');
+      if (mounted)
+        setState(() => error = 'Não foi possível salvar a avaliação.');
       return false;
     } finally {
       if (mounted) setState(() => busy = false);
@@ -452,9 +497,14 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final reacted = emotion.isNotEmpty || rating > 0 || review.text.trim().isNotEmpty;
-    final checkColor = !watched ? colors.onSurfaceVariant : reacted && !dirty
-        ? (Theme.of(context).brightness == Brightness.dark ? Colors.greenAccent.shade200 : Colors.green.shade800)
+    final reacted =
+        emotion.isNotEmpty || rating > 0 || review.text.trim().isNotEmpty;
+    final checkColor = !watched
+        ? colors.onSurfaceVariant
+        : reacted && !dirty
+        ? (Theme.of(context).brightness == Brightness.dark
+              ? Colors.greenAccent.shade200
+              : Colors.green.shade800)
         : colors.primary;
     return PopScope(
       canPop: !busy && !dirty,
@@ -471,59 +521,124 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (episode != null && episode.image.startsWith('https://')) ...[
+                    if (episode != null &&
+                        episode.image.startsWith('https://')) ...[
                       ClipRRect(
                         borderRadius: BorderRadius.circular(14),
                         child: AspectRatio(
                           aspectRatio: 16 / 9,
-                          child: Image.network(episode.image, fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => const Icon(Icons.image_not_supported_outlined)),
+                          child: Image.network(
+                            episode.image,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) =>
+                                const Icon(Icons.image_not_supported_outlined),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 12),
                     ],
-                    Row(children: [
-                      Expanded(child: Text(episode?.label ?? 'Episódio ${widget.number}',
-                        style: Theme.of(context).textTheme.titleLarge)),
-                      if (widget.onWatched != null)
-                        IconButton(
-                          tooltip: watched ? 'Assistido' : 'Marcar assistido',
-                          onPressed: busy || watched ? null : () => mark(episode?.minutes),
-                          disabledColor: checkColor,
-                          color: checkColor,
-                          icon: Icon(watched ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded, size: 32),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            episode?.label ?? 'Episódio ${widget.number}',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
                         ),
-                    ]),
+                        if (widget.onWatched != null)
+                          IconButton(
+                            tooltip: watched ? 'Assistido' : 'Marcar assistido',
+                            onPressed: busy || watched
+                                ? null
+                                : () => mark(episode?.minutes),
+                            disabledColor: checkColor,
+                            color: checkColor,
+                            icon: Icon(
+                              watched
+                                  ? Icons.check_circle_rounded
+                                  : Icons.check_circle_outline_rounded,
+                              size: 32,
+                            ),
+                          ),
+                      ],
+                    ),
                     if (episode != null && episode.title.isNotEmpty)
-                      Text(episode.title, style: Theme.of(context).textTheme.titleMedium),
-                    if (episode?.minutes != null) Text('Duração: ${episode!.minutes} min'),
+                      Text(
+                        episode.title,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    if (episode?.minutes != null)
+                      Text('Duração: ${episode!.minutes} min'),
                     const SizedBox(height: 12),
-                    Text('Sinopse do episódio', style: Theme.of(context).textTheme.titleMedium),
+                    Text(
+                      'Sinopse do episódio',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                     if (snapshot.connectionState != ConnectionState.done)
                       const LinearProgressIndicator()
                     else
-                      Text(episode != null && episode.synopsis.isNotEmpty ? episode.synopsis : 'Sinopse deste episódio indisponível.'),
+                      Text(
+                        episode != null && episode.synopsis.isNotEmpty
+                            ? episode.synopsis
+                            : 'Sinopse deste episódio indisponível.',
+                      ),
                     if (watched && widget.onReaction != null) ...[
                       const Divider(height: 24),
                       const Text('Como você se sentiu?'),
-                      EmotionPicker(selected: emotion, onChanged: (value) {
-                        if (!busy) setState(() { emotion = value; dirty = true; });
-                      }),
+                      EmotionPicker(
+                        selected: emotion,
+                        onChanged: (value) {
+                          if (!busy)
+                            setState(() {
+                              emotion = value;
+                              dirty = true;
+                            });
+                        },
+                      ),
                       const SizedBox(height: 12),
-                      Center(child: RatingStars(rating: rating, onChanged: (value) {
-                        if (!busy) setState(() { rating = value; dirty = true; });
-                      })),
-                      TextButton(onPressed: busy ? null : () => setState(() { rating = 0; dirty = true; }),
-                        child: const Text('Remover nota')),
-                      TextField(controller: review, enabled: !busy, maxLines: 3,
+                      Center(
+                        child: RatingStars(
+                          rating: rating,
+                          onChanged: (value) {
+                            if (!busy)
+                              setState(() {
+                                rating = value;
+                                dirty = true;
+                              });
+                          },
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: busy
+                            ? null
+                            : () => setState(() {
+                                rating = 0;
+                                dirty = true;
+                              }),
+                        child: const Text('Remover nota'),
+                      ),
+                      TextField(
+                        controller: review,
+                        enabled: !busy,
+                        maxLines: 3,
                         onChanged: (_) => setState(() => dirty = true),
-                        decoration: const InputDecoration(labelText: 'Comentário (opcional)')),
+                        decoration: const InputDecoration(
+                          labelText: 'Comentário (opcional)',
+                        ),
+                      ),
                       const SizedBox(height: 8),
-                      FilledButton(onPressed: busy || !dirty ? null : () async { await saveReaction(); },
-                        child: const Text('Salvar avaliação')),
+                      FilledButton(
+                        onPressed: busy || !dirty
+                            ? null
+                            : () async {
+                                await saveReaction();
+                              },
+                        child: const Text('Salvar avaliação'),
+                      ),
                     ],
                     if (busy) const LinearProgressIndicator(),
-                    if (error.isNotEmpty) Text(error, style: TextStyle(color: colors.error)),
+                    if (error.isNotEmpty)
+                      Text(error, style: TextStyle(color: colors.error)),
                   ],
                 ),
               );
@@ -532,12 +647,24 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
         ),
         actions: [
           if (widget.canOpenDetails)
-            TextButton(onPressed: busy ? null : () async {
-              if (await saveReaction() && context.mounted) Navigator.pop(context, 'details');
-            }, child: const Text('Detalhes da obra')),
-          TextButton(onPressed: busy ? null : () async {
-            if (await saveReaction() && context.mounted) Navigator.pop(context);
-          }, child: const Text('Fechar')),
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      if (await saveReaction() && context.mounted)
+                        Navigator.pop(context, 'details');
+                    },
+              child: const Text('Detalhes da obra'),
+            ),
+          TextButton(
+            onPressed: busy
+                ? null
+                : () async {
+                    if (await saveReaction() && context.mounted)
+                      Navigator.pop(context);
+                  },
+            child: const Text('Fechar'),
+          ),
         ],
       ),
     );

@@ -66,7 +66,9 @@ class MiauboxdApp extends StatefulWidget {
       ),
       iconTheme: const IconThemeData(size: 22),
       bottomSheetTheme: const BottomSheetThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
         showDragHandle: true,
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -776,11 +778,13 @@ class _LibraryScreenState extends State<LibraryScreen>
               ),
             ),
             if (tab == 0)
-              Flexible(child: OutlinedButton.icon(
-                onPressed: openCalendar,
-                icon: const Icon(Icons.calendar_month_rounded, size: 18),
-                label: const Text('Lançamentos'),
-              )),
+              Flexible(
+                child: OutlinedButton.icon(
+                  onPressed: openCalendar,
+                  icon: const Icon(Icons.calendar_month_rounded, size: 18),
+                  label: const Text('Lançamentos'),
+                ),
+              ),
           ],
         ),
         const SizedBox(height: 12),
@@ -1146,147 +1150,152 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (revealedId == item.id) setState(() => revealedId = null);
     },
     child: GestureDetector(
-    key: ValueKey('diary-${item.id}'),
-    onHorizontalDragStart: (_) => cardDrag = 0,
-    onHorizontalDragUpdate: (details) => cardDrag += details.delta.dx,
-    onHorizontalDragCancel: () => cardDrag = 0,
-    onHorizontalDragEnd: (details) {
-      if (savingProgress) return;
-      final velocity = details.primaryVelocity ?? 0;
-      if (cardDrag < -48 || (cardDrag < -12 && velocity < -300)) {
-        setState(() => revealedId = item.id);
-      } else if (cardDrag > 32 || (cardDrag > 12 && velocity > 300)) {
-        setState(() => revealedId = null);
-      }
-      cardDrag = 0;
-    },
-    child: Stack(
-      clipBehavior: Clip.hardEdge,
-      alignment: Alignment.centerRight,
-      children: [
-        if (revealedId == item.id)
-          IconButton(
-            tooltip: 'Excluir obra',
-            onPressed: savingProgress ? null : () => remove(item),
-            style: IconButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
+      key: ValueKey('diary-${item.id}'),
+      onHorizontalDragStart: (_) => cardDrag = 0,
+      onHorizontalDragUpdate: (details) => cardDrag += details.delta.dx,
+      onHorizontalDragCancel: () => cardDrag = 0,
+      onHorizontalDragEnd: (details) {
+        if (savingProgress) return;
+        final velocity = details.primaryVelocity ?? 0;
+        if (cardDrag < -48 || (cardDrag < -12 && velocity < -300)) {
+          setState(() => revealedId = item.id);
+        } else if (cardDrag > 32 || (cardDrag > 12 && velocity > 300)) {
+          setState(() => revealedId = null);
+        }
+        cardDrag = 0;
+      },
+      child: Stack(
+        clipBehavior: Clip.hardEdge,
+        alignment: Alignment.centerRight,
+        children: [
+          if (revealedId == item.id)
+            IconButton(
+              tooltip: 'Excluir obra',
+              onPressed: savingProgress ? null : () => remove(item),
+              style: IconButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error,
+                foregroundColor: Theme.of(context).colorScheme.onError,
+              ),
+              icon: Icon(const UIconsRR().trash),
             ),
-            icon: Icon(const UIconsRR().trash),
-          ),
-        AnimatedSlide(
-          curve: Curves.easeOutCubic,
-          offset: revealedId == item.id ? const Offset(-.20, 0) : Offset.zero,
-          duration: Duration(
-            milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220,
-          ),
-          child: Material(
-            color:
-                Theme.of(context).cardTheme.color ??
-                Theme.of(context).colorScheme.surface,
-            child: ListTile(
-              dense: true,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 8,
-                vertical: 2,
-              ),
-              leading: smallPoster(item),
-              title: Text(
-                item.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (item.episodic)
-                    Text(
-                      '${item.progress}/${item.total == 0 ? '?' : item.total} episódios',
-                    ),
-                  if (item.rating > 0)
-                    RatingStars(rating: item.rating, size: 14),
-                  if (!item.episodic && item.rating == 0)
-                    Text(statusLabel(item.kind, item.status)),
-                  if (item.playStation.isNotEmpty)
-                    Text(
-                      playStationSummary(item.playStation.values),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  if (item.steamMinutes != null)
-                    Text(
-                      'Steam: ${item.steamMinutes! ~/ 60}h ${item.steamMinutes! % 60}min',
-                    ),
-                  if (item.steamAchievements != null)
-                    Text(
-                      '${item.steamUnlocked ?? 0}/${item.steamAchievements} conquistas',
-                    ),
-                ],
-              ),
-              onTap: () {
-                if (savingProgress) return;
-                if (revealedId == item.id) {
-                  setState(() => revealedId = null);
-                } else {
-                  edit(item);
-                }
-              },
-              onLongPress: savingProgress ? null : () => showWorkActions(item),
-              trailing: PopupMenuButton<String>(
-                tooltip: 'Ações da obra',
-                enabled: !savingProgress,
-                onSelected: (value) {
-                  switch (value) {
-                    case 'edit':
-                      edit(item);
-                    case 'metadata':
-                      refreshMetadata(item);
-                    case 'episodes':
-                      manageEpisodes(item);
-                    case 'favorite':
-                      toggleFavorite(item);
-                    case 'delete':
-                      remove(item);
-                    case 'share':
-                      openShareCard(context, item);
+          AnimatedSlide(
+            curve: Curves.easeOutCubic,
+            offset: revealedId == item.id ? const Offset(-.20, 0) : Offset.zero,
+            duration: Duration(
+              milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220,
+            ),
+            child: Material(
+              color:
+                  Theme.of(context).cardTheme.color ??
+                  Theme.of(context).colorScheme.surface,
+              child: ListTile(
+                dense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 2,
+                ),
+                leading: smallPoster(item),
+                title: Text(
+                  item.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (item.episodic)
+                      Text(
+                        '${item.progress}/${item.total == 0 ? '?' : item.total} episódios',
+                      ),
+                    if (item.rating > 0)
+                      RatingStars(rating: item.rating, size: 14),
+                    if (!item.episodic && item.rating == 0)
+                      Text(statusLabel(item.kind, item.status)),
+                    if (item.playStation.isNotEmpty)
+                      Text(
+                        playStationSummary(item.playStation.values),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    if (item.steamMinutes != null)
+                      Text(
+                        'Steam: ${item.steamMinutes! ~/ 60}h ${item.steamMinutes! % 60}min',
+                      ),
+                    if (item.steamAchievements != null)
+                      Text(
+                        '${item.steamUnlocked ?? 0}/${item.steamAchievements} conquistas',
+                      ),
+                  ],
+                ),
+                onTap: () {
+                  if (savingProgress) return;
+                  if (revealedId == item.id) {
+                    setState(() => revealedId = null);
+                  } else {
+                    edit(item);
                   }
                 },
-                itemBuilder: (_) => [
-                  const PopupMenuItem(
-                    value: 'edit',
-                    child: Text('Detalhes da obra'),
-                  ),
-                  if (item.source.isNotEmpty)
+                onLongPress: savingProgress
+                    ? null
+                    : () => showWorkActions(item),
+                trailing: PopupMenuButton<String>(
+                  tooltip: 'Ações da obra',
+                  enabled: !savingProgress,
+                  onSelected: (value) {
+                    switch (value) {
+                      case 'edit':
+                        edit(item);
+                      case 'metadata':
+                        refreshMetadata(item);
+                      case 'episodes':
+                        manageEpisodes(item);
+                      case 'favorite':
+                        toggleFavorite(item);
+                      case 'delete':
+                        remove(item);
+                      case 'share':
+                        openShareCard(context, item);
+                    }
+                  },
+                  itemBuilder: (_) => [
                     const PopupMenuItem(
-                      value: 'metadata',
-                      child: Text('Atualizar metadados'),
+                      value: 'edit',
+                      child: Text('Detalhes da obra'),
                     ),
-                  if (item.episodic)
+                    if (item.source.isNotEmpty)
+                      const PopupMenuItem(
+                        value: 'metadata',
+                        child: Text('Atualizar metadados'),
+                      ),
+                    if (item.episodic)
+                      const PopupMenuItem(
+                        value: 'episodes',
+                        child: Text('Temporadas e episódios'),
+                      ),
+                    PopupMenuItem(
+                      value: 'favorite',
+                      child: Text(
+                        item.favorite
+                            ? 'Remover dos favoritos'
+                            : 'Adicionar aos favoritos',
+                      ),
+                    ),
                     const PopupMenuItem(
-                      value: 'episodes',
-                      child: Text('Temporadas e episódios'),
+                      value: 'share',
+                      child: Text('Compartilhar card'),
                     ),
-                  PopupMenuItem(
-                    value: 'favorite',
-                    child: Text(
-                      item.favorite
-                          ? 'Remover dos favoritos'
-                          : 'Adicionar aos favoritos',
+                    const PopupMenuItem(
+                      value: 'delete',
+                      child: Text('Excluir obra'),
                     ),
-                  ),
-                  const PopupMenuItem(
-                    value: 'share',
-                    child: Text('Compartilhar card'),
-                  ),
-                  const PopupMenuItem(value: 'delete', child: Text('Excluir obra')),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-      ],
-    ),
+        ],
+      ),
     ),
   );
 
@@ -1379,28 +1388,28 @@ class _LibraryScreenState extends State<LibraryScreen>
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
           child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text(
-                item.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: Text(
+                  item.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.sports_esports_outlined),
-              title: const Text('Registrar sessão'),
-              subtitle: const Text('Continuar jogando'),
-              onTap: () => Navigator.pop(context, false),
-            ),
-            ListTile(
-              leading: const Icon(Icons.check_circle_outline),
-              title: const Text('Zerei o jogo'),
-              subtitle: const Text('Marcar como concluído'),
-              onTap: () => Navigator.pop(context, true),
-            ),
-          ],
+              ListTile(
+                leading: const Icon(Icons.sports_esports_outlined),
+                title: const Text('Registrar sessão'),
+                subtitle: const Text('Continuar jogando'),
+                onTap: () => Navigator.pop(context, false),
+              ),
+              ListTile(
+                leading: const Icon(Icons.check_circle_outline),
+                title: const Text('Zerei o jogo'),
+                subtitle: const Text('Marcar como concluído'),
+                onTap: () => Navigator.pop(context, true),
+              ),
+            ],
           ),
         ),
       ),
@@ -1416,7 +1425,10 @@ class _LibraryScreenState extends State<LibraryScreen>
         ? episodeRuntimes['${item.id}:${item.nextUnwatched}']
         : null;
     if (item.kind == MediaKind.game || item.kind == MediaKind.film) {
-      final result = await showDurationDialog(context, item.kind == MediaKind.film ? item.runtimeMinutes : null);
+      final result = await showDurationDialog(
+        context,
+        item.kind == MediaKind.film ? item.runtimeMinutes : null,
+      );
       if (!mounted || result == null) return;
       minutes = result == 0 ? null : result;
     }
@@ -1535,274 +1547,303 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (revealedId == item.id) setState(() => revealedId = null);
     },
     child: GestureDetector(
-    key: ValueKey(item.id),
-    onHorizontalDragStart: (_) => cardDrag = 0,
-    onHorizontalDragUpdate: (details) => cardDrag += details.delta.dx,
-    onHorizontalDragCancel: () => cardDrag = 0,
-    onHorizontalDragEnd: (details) {
-      if (savingProgress) return;
-      final velocity = details.primaryVelocity ?? 0;
-      if (cardDrag < -48 || (cardDrag < -12 && velocity < -300)) {
-        setState(() => revealedId = item.id);
-      } else if (cardDrag > 32 || (cardDrag > 12 && velocity > 300)) {
-        setState(() => revealedId = null);
-      }
-      cardDrag = 0;
-    },
-    child: Stack(
-      clipBehavior: Clip.hardEdge,
-      alignment: Alignment.centerRight,
-      children: [
-        if (revealedId == item.id)
-          IconButton(
-            tooltip: 'Excluir obra',
-            onPressed: savingProgress ? null : () => remove(item),
-            style: IconButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
+      key: ValueKey(item.id),
+      onHorizontalDragStart: (_) => cardDrag = 0,
+      onHorizontalDragUpdate: (details) => cardDrag += details.delta.dx,
+      onHorizontalDragCancel: () => cardDrag = 0,
+      onHorizontalDragEnd: (details) {
+        if (savingProgress) return;
+        final velocity = details.primaryVelocity ?? 0;
+        if (cardDrag < -48 || (cardDrag < -12 && velocity < -300)) {
+          setState(() => revealedId = item.id);
+        } else if (cardDrag > 32 || (cardDrag > 12 && velocity > 300)) {
+          setState(() => revealedId = null);
+        }
+        cardDrag = 0;
+      },
+      child: Stack(
+        clipBehavior: Clip.hardEdge,
+        alignment: Alignment.centerRight,
+        children: [
+          if (revealedId == item.id)
+            IconButton(
+              tooltip: 'Excluir obra',
+              onPressed: savingProgress ? null : () => remove(item),
+              style: IconButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error,
+                foregroundColor: Theme.of(context).colorScheme.onError,
+              ),
+              icon: Icon(const UIconsRR().trash),
             ),
-            icon: Icon(const UIconsRR().trash),
-          ),
-        AnimatedSlide(
-          curve: Curves.easeOutCubic,
-          offset: revealedId == item.id ? const Offset(-.20, 0) : Offset.zero,
-          duration: Duration(
-            milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220,
-          ),
-          child: Card(
-            margin: const EdgeInsets.only(top: 8),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: savingProgress
-                  ? null
-                  : () {
-                      if (revealedId == item.id) {
-                        setState(() => revealedId = null);
-                      } else if (home &&
-                          item.episodic &&
-                          item.status == MediaStatus.active) {
-                        openHomeEpisode(item);
-                      } else {
-                        edit(item);
-                      }
-                    },
-              onLongPress: savingProgress ? null : () => showWorkActions(item),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 136),
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      MediaPoster(url: item.poster, height: 100, kind: item.kind),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.title,
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            if (!home)
+          AnimatedSlide(
+            curve: Curves.easeOutCubic,
+            offset: revealedId == item.id ? const Offset(-.20, 0) : Offset.zero,
+            duration: Duration(
+              milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220,
+            ),
+            child: Card(
+              margin: const EdgeInsets.only(top: 8),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: savingProgress
+                    ? null
+                    : () {
+                        if (revealedId == item.id) {
+                          setState(() => revealedId = null);
+                        } else if (home &&
+                            item.episodic &&
+                            item.status == MediaStatus.active) {
+                          openHomeEpisode(item);
+                        } else {
+                          edit(item);
+                        }
+                      },
+                onLongPress: savingProgress
+                    ? null
+                    : () => showWorkActions(item),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 136),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        MediaPoster(
+                          url: item.poster,
+                          height: 100,
+                          kind: item.kind,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                               Text(
-                                statusLabel(item.kind, item.status),
-                                maxLines: 1,
+                                item.title,
+                                maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleMedium,
                               ),
-                            if (home &&
-                                item.episodic &&
-                                item.status == MediaStatus.active)
-                              EpisodePreview(
-                                key: ValueKey(item.id),
-                                entry: item,
-                                prefs: widget.prefs,
-                                onOpenDetails: () => manageEpisodes(item),
-                                onWatched: (number, minutes) => markOpenedEpisode(item.id, number, minutes),
-                                onReaction: (number, rating, review, emotion) => saveEpisodeReaction(item.id, number, rating, review, emotion),
-                                onRuntime: (number, minutes) {
-                                  if (minutes > 0) {
-                                    episodeRuntimes['${item.id}:$number'] =
-                                        minutes;
-                                  }
-                                },
-                              ),
-                            if (item.episodic && item.total > 0) ...[
-                              const SizedBox(height: 3),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: TweenAnimationBuilder<double>(
-                                      tween: Tween(
-                                        end: (item.progress / item.total)
-                                            .clamp(0.0, 1.0)
-                                            .toDouble(),
+                              if (!home)
+                                Text(
+                                  statusLabel(item.kind, item.status),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              if (home &&
+                                  item.episodic &&
+                                  item.status == MediaStatus.active)
+                                EpisodePreview(
+                                  key: ValueKey(item.id),
+                                  entry: item,
+                                  prefs: widget.prefs,
+                                  onOpenDetails: () => manageEpisodes(item),
+                                  onWatched: (number, minutes) =>
+                                      markOpenedEpisode(
+                                        item.id,
+                                        number,
+                                        minutes,
                                       ),
-                                      duration: Duration(
-                                        milliseconds:
-                                            MediaQuery.disableAnimationsOf(
-                                              context,
-                                            )
-                                            ? 0
-                                            : 230,
-                                      ),
-                                      builder: (context, value, _) =>
-                                          LinearProgressIndicator(
-                                            value: value,
-                                            minHeight: 3,
-                                            borderRadius: BorderRadius.circular(
-                                              4,
-                                            ),
+                                  onReaction:
+                                      (number, rating, review, emotion) =>
+                                          saveEpisodeReaction(
+                                            item.id,
+                                            number,
+                                            rating,
+                                            review,
+                                            emotion,
                                           ),
+                                  onRuntime: (number, minutes) {
+                                    if (minutes > 0) {
+                                      episodeRuntimes['${item.id}:$number'] =
+                                          minutes;
+                                    }
+                                  },
+                                ),
+                              if (item.episodic && item.total > 0) ...[
+                                const SizedBox(height: 3),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: TweenAnimationBuilder<double>(
+                                        tween: Tween(
+                                          end: (item.progress / item.total)
+                                              .clamp(0.0, 1.0)
+                                              .toDouble(),
+                                        ),
+                                        duration: Duration(
+                                          milliseconds:
+                                              MediaQuery.disableAnimationsOf(
+                                                context,
+                                              )
+                                              ? 0
+                                              : 230,
+                                        ),
+                                        builder: (context, value, _) =>
+                                            LinearProgressIndicator(
+                                              value: value,
+                                              minHeight: 3,
+                                              borderRadius:
+                                                  BorderRadius.circular(4),
+                                            ),
+                                      ),
                                     ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      '${item.progress}/${item.total}',
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.labelSmall,
+                                    ),
+                                  ],
+                                ),
+                              ],
+                              if (item.episodic)
+                                TextButton(
+                                  style: TextButton.styleFrom(
+                                    padding: EdgeInsets.zero,
+                                    minimumSize: const Size(0, 34),
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    alignment: Alignment.centerLeft,
                                   ),
-                                  const SizedBox(width: 6),
+                                  onPressed: savingProgress
+                                      ? null
+                                      : () => manageEpisodes(item),
+                                  child: const Text(
+                                    'Temporadas e episódios',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              if (home &&
+                                  item.kind == MediaKind.game &&
+                                  item.steamMinutes != null)
+                                Text(
+                                  'Steam: ${item.steamMinutes! ~/ 60}h ${item.steamMinutes! % 60}min',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              if (item.kind == MediaKind.game &&
+                                  item.status == MediaStatus.planned)
+                                GameEstimatePanel(
+                                  key: ValueKey('igdb-${item.id}'),
+                                  entry: item,
+                                  compact: true,
+                                ),
+                              if (!item.episodic) ...[
+                                if (item.releaseYear.isNotEmpty ||
+                                    item.runtimeMinutes != null)
                                   Text(
-                                    '${item.progress}/${item.total}',
+                                    [
+                                      if (item.releaseYear.isNotEmpty)
+                                        item.releaseYear,
+                                      if (item.runtimeMinutes != null)
+                                        formatRuntime(item.runtimeMinutes!),
+                                    ].join(' · '),
+                                  ),
+                                if (item.genres.isNotEmpty)
+                                  Text(
+                                    item.genres.take(3).join(' · '),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                if (item.platforms.isNotEmpty)
+                                  Text(
+                                    item.platforms.take(3).join(' · '),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                if (item.externalRating.isNotEmpty)
+                                  Text(
+                                    item.externalRating,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                if (item.kind == MediaKind.game &&
+                                    item.playStation.isNotEmpty)
+                                  Text(
+                                    playStationSummary(item.playStation.values),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                if (item.kind == MediaKind.game &&
+                                    (item.steamAppId != null ||
+                                        item.playStation.isNotEmpty))
+                                  TextButton.icon(
+                                    onPressed: () => showGameAchievements(item),
+                                    icon: const Icon(
+                                      Icons.emoji_events_outlined,
+                                      size: 16,
+                                    ),
+                                    label: const Text('Conquistas'),
+                                  ),
+                              ],
+                              if (!home && item.rating > 0)
+                                RatingStars(rating: item.rating, size: 14),
+                              if (home &&
+                                  item.episodic &&
+                                  item.status == MediaStatus.active)
+                                for (final release
+                                    in calendar.releases
+                                        .where(
+                                          (release) =>
+                                              release.entryId == item.id &&
+                                              release.at.isAfter(
+                                                DateTime.now(),
+                                              ),
+                                        )
+                                        .take(1))
+                                  Text(
+                                    'Estreia: ${releaseCountdown(release.at, DateTime.now())}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: Theme.of(
                                       context,
                                     ).textTheme.labelSmall,
                                   ),
-                                ],
-                              ),
                             ],
-                            if (item.episodic)
-                              TextButton(
-                                style: TextButton.styleFrom(
-                                  padding: EdgeInsets.zero,
-                                  minimumSize: const Size(0, 34),
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                  alignment: Alignment.centerLeft,
-                                ),
-                                onPressed: savingProgress
-                                    ? null
-                                    : () => manageEpisodes(item),
-                                child: const Text(
-                                  'Temporadas e episódios',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            if (home &&
-                                item.kind == MediaKind.game &&
-                                item.steamMinutes != null)
-                              Text(
-                                'Steam: ${item.steamMinutes! ~/ 60}h ${item.steamMinutes! % 60}min',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            if (item.kind == MediaKind.game && item.status == MediaStatus.planned)
-                              GameEstimatePanel(key: ValueKey('igdb-${item.id}'), entry: item, compact: true),
-                            if (!item.episodic) ...[
-                              if (item.releaseYear.isNotEmpty ||
-                                  item.runtimeMinutes != null)
-                                Text(
-                                  [
-                                    if (item.releaseYear.isNotEmpty)
-                                      item.releaseYear,
-                                    if (item.runtimeMinutes != null)
-                                      formatRuntime(item.runtimeMinutes!),
-                                  ].join(' · '),
-                                ),
-                              if (item.genres.isNotEmpty)
-                                Text(
-                                  item.genres.take(3).join(' · '),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              if (item.platforms.isNotEmpty)
-                                Text(
-                                  item.platforms.take(3).join(' · '),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              if (item.externalRating.isNotEmpty)
-                                Text(
-                                  item.externalRating,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              if (item.kind == MediaKind.game &&
-                                  item.playStation.isNotEmpty)
-                                Text(
-                                  playStationSummary(item.playStation.values),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              if (item.kind == MediaKind.game &&
-                                  (item.steamAppId != null ||
-                                      item.playStation.isNotEmpty))
-                                TextButton.icon(
-                                  onPressed: () => showGameAchievements(item),
+                          ),
+                        ),
+                        if (item.status != MediaStatus.completed)
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (item.kind == MediaKind.game)
+                                IconButton(
+                                  tooltip: 'Registrar atividade de jogo',
+                                  onPressed: savingProgress
+                                      ? null
+                                      : () => registerGameActivity(item),
                                   icon: const Icon(
-                                    Icons.emoji_events_outlined,
-                                    size: 16,
+                                    Icons.sports_esports_outlined,
                                   ),
-                                  label: const Text('Conquistas'),
+                                )
+                              else
+                                IconButton(
+                                  tooltip: 'Marcar progresso',
+                                  onPressed: savingProgress
+                                      ? null
+                                      : () => advanceEntry(item),
+                                  icon: const Icon(Icons.check_circle_outline),
                                 ),
                             ],
-                            if (!home && item.rating > 0)
-                              RatingStars(rating: item.rating, size: 14),
-                            if (home &&
-                                item.episodic &&
-                                item.status == MediaStatus.active)
-                              for (final release
-                                  in calendar.releases
-                                      .where(
-                                        (release) =>
-                                            release.entryId == item.id &&
-                                            release.at.isAfter(DateTime.now()),
-                                      )
-                                      .take(1))
-                                Text(
-                                  'Estreia: ${releaseCountdown(release.at, DateTime.now())}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.labelSmall,
-                                ),
-                          ],
-                        ),
-                      ),
-                      if (item.status != MediaStatus.completed)
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (item.kind == MediaKind.game)
-                              IconButton(
-                                tooltip: 'Registrar atividade de jogo',
-                                onPressed: savingProgress
-                                    ? null
-                                    : () => registerGameActivity(item),
-                                icon: const Icon(Icons.sports_esports_outlined),
-                              )
-                            else
-                              IconButton(
-                                tooltip: 'Marcar progresso',
-                                onPressed: savingProgress
-                                    ? null
-                                    : () => advanceEntry(item),
-                                icon: const Icon(Icons.check_circle_outline),
-                              ),
-                          ],
-                        ),
-                    ],
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-        if (confirmingEpisodeId == item.id)
-          const Positioned.fill(
-            top: 8,
-            child: AbsorbPointer(child: EpisodeConfirmation()),
-          ),
-      ],
-    ),
+          if (confirmingEpisodeId == item.id)
+            const Positioned.fill(
+              top: 8,
+              child: AbsorbPointer(child: EpisodeConfirmation()),
+            ),
+        ],
+      ),
     ),
   );
 
@@ -1813,15 +1854,27 @@ class _LibraryScreenState extends State<LibraryScreen>
     final current = items[index];
     if (current.watchedEpisodes.contains(number)) return true;
     final next = MediaEntry.fromJson(current.toJson());
-    next.setEpisodeWatched(number, true, at: DateTime.now(), minutes: minutes ?? episodeRuntimes['$id:$number']);
+    next.setEpisodeWatched(
+      number,
+      true,
+      at: DateTime.now(),
+      minutes: minutes ?? episodeRuntimes['$id:$number'],
+    );
     if (!next.watchedEpisodes.contains(number)) return false;
     return persistOpenedEntry(index, next);
   }
 
-  Future<bool> saveEpisodeReaction(String id, int number, double rating, String review, String emotion) async {
+  Future<bool> saveEpisodeReaction(
+    String id,
+    int number,
+    double rating,
+    String review,
+    String emotion,
+  ) async {
     if (savingProgress) return false;
     final index = items.indexWhere((item) => item.id == id);
-    if (index < 0 || !items[index].watchedEpisodes.contains(number)) return false;
+    if (index < 0 || !items[index].watchedEpisodes.contains(number))
+      return false;
     final next = MediaEntry.fromJson(items[index].toJson());
     final key = 'episode:$number';
     if (rating == 0) {
@@ -1847,7 +1900,8 @@ class _LibraryScreenState extends State<LibraryScreen>
     setState(() => savingProgress = true);
     try {
       final updated = [...items]..[index] = next;
-      if (!await widget.prefs.setString('library_v1', encodeLibrary(updated))) return false;
+      if (!await widget.prefs.setString('library_v1', encodeLibrary(updated)))
+        return false;
       if (!mounted) return true;
       setState(() => items[index] = next);
       try {
@@ -1885,8 +1939,10 @@ class _LibraryScreenState extends State<LibraryScreen>
         item,
         load(),
         onOpenDetails: () => manageEpisodes(item),
-        onWatched: (number, minutes) => markOpenedEpisode(item.id, number, minutes),
-                                onReaction: (number, rating, review, emotion) => saveEpisodeReaction(item.id, number, rating, review, emotion),
+        onWatched: (number, minutes) =>
+            markOpenedEpisode(item.id, number, minutes),
+        onReaction: (number, rating, review, emotion) =>
+            saveEpisodeReaction(item.id, number, rating, review, emotion),
       );
     } finally {
       client.close();
@@ -2036,51 +2092,57 @@ class _LibraryScreenState extends State<LibraryScreen>
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
           child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text(
-                item.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            ListTile(
-              leading: Icon(
-                item.favorite
-                    ? Icons.favorite_rounded
-                    : Icons.favorite_border_rounded,
-              ),
-              title: Text(
-                item.favorite
-                    ? 'Remover dos favoritos'
-                    : 'Adicionar aos favoritos',
-              ),
-              onTap: () => Navigator.pop(context, 'favorite'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.edit_rounded),
-              title: const Text('Editar obra'),
-              onTap: () => Navigator.pop(context, 'edit'),
-            ),
-            if (item.source.isNotEmpty)
+            mainAxisSize: MainAxisSize.min,
+            children: [
               ListTile(
-                leading: const Icon(Icons.refresh),
-                title: const Text('Atualizar metadados'),
-                onTap: () => Navigator.pop(context, 'metadata'),
+                title: Text(
+                  item.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-            ListTile(
-              leading: const Icon(Icons.share_rounded),
-              title: const Text('Compartilhar card'),
-              onTap: () => Navigator.pop(context, 'share'),
-            ),
-            ListTile(
-              leading: Icon(const UIconsRR().trash, color: Theme.of(context).colorScheme.error),
-              title: Text('Excluir obra', style: TextStyle(color: Theme.of(context).colorScheme.error)),
-              onTap: () => Navigator.pop(context, 'delete'),
-            ),
-          ],
-        ),
+              ListTile(
+                leading: Icon(
+                  item.favorite
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
+                ),
+                title: Text(
+                  item.favorite
+                      ? 'Remover dos favoritos'
+                      : 'Adicionar aos favoritos',
+                ),
+                onTap: () => Navigator.pop(context, 'favorite'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.edit_rounded),
+                title: const Text('Editar obra'),
+                onTap: () => Navigator.pop(context, 'edit'),
+              ),
+              if (item.source.isNotEmpty)
+                ListTile(
+                  leading: const Icon(Icons.refresh),
+                  title: const Text('Atualizar metadados'),
+                  onTap: () => Navigator.pop(context, 'metadata'),
+                ),
+              ListTile(
+                leading: const Icon(Icons.share_rounded),
+                title: const Text('Compartilhar card'),
+                onTap: () => Navigator.pop(context, 'share'),
+              ),
+              ListTile(
+                leading: Icon(
+                  const UIconsRR().trash,
+                  color: Theme.of(context).colorScheme.error,
+                ),
+                title: Text(
+                  'Excluir obra',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+                onTap: () => Navigator.pop(context, 'delete'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2340,8 +2402,11 @@ class _EntryDialogState extends State<EntryDialog> {
                   child: MediaPoster(url: widget.entry!.poster, height: 180),
                 ),
                 Text(widget.entry!.externalRating),
-                if (widget.entry!.runtimeMinutes != null && widget.entry!.runtimeMinutes! > 0)
-                  Text('Duração: ${formatRuntime(widget.entry!.runtimeMinutes!)}'),
+                if (widget.entry!.runtimeMinutes != null &&
+                    widget.entry!.runtimeMinutes! > 0)
+                  Text(
+                    'Duração: ${formatRuntime(widget.entry!.runtimeMinutes!)}',
+                  ),
                 if (widget.kind == MediaKind.game)
                   GameEstimatePanel(entry: widget.entry!),
                 Text(widget.entry!.source),
@@ -2672,11 +2737,18 @@ class _AchievementRowsState extends State<AchievementRows> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('$count/${widget.rows.length} desbloqueados', style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          '$count/${widget.rows.length} desbloqueados',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         if (widget.rows.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            child: LinearProgressIndicator(value: count / widget.rows.length, borderRadius: BorderRadius.circular(8), semanticsLabel: 'Progresso de conquistas'),
+            child: LinearProgressIndicator(
+              value: count / widget.rows.length,
+              borderRadius: BorderRadius.circular(8),
+              semanticsLabel: 'Progresso de conquistas',
+            ),
           ),
         Wrap(
           spacing: 4,
@@ -2699,9 +2771,21 @@ class _AchievementRowsState extends State<AchievementRows> {
           Card(
             elevation: 0,
             child: ListTile(
-              leading: Icon(row.unlocked ? Icons.check_circle_rounded : Icons.lock_outline_rounded, color: row.unlocked ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurfaceVariant),
+              leading: Icon(
+                row.unlocked
+                    ? Icons.check_circle_rounded
+                    : Icons.lock_outline_rounded,
+                color: row.unlocked
+                    ? Theme.of(context).colorScheme.primary
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
               title: Text(row.name),
-              subtitle: Text([if (row.detail.isNotEmpty) row.detail, row.unlocked ? 'Obtido' : 'Bloqueado'].join(' · ')),
+              subtitle: Text(
+                [
+                  if (row.detail.isNotEmpty) row.detail,
+                  row.unlocked ? 'Obtido' : 'Bloqueado',
+                ].join(' · '),
+              ),
             ),
           ),
         if (visible.isEmpty) const Text('Nenhuma conquista neste filtro.'),
@@ -2717,4 +2801,8 @@ IconData mediaKindIcon(MediaKind kind) => switch (kind) {
   MediaKind.game => Icons.sports_esports_outlined,
 };
 
-String formatRuntime(int minutes) => minutes < 60 ? '$minutes min' : minutes % 60 == 0 ? '${minutes ~/ 60}h' : '${minutes ~/ 60}h ${minutes % 60}min';
+String formatRuntime(int minutes) => minutes < 60
+    ? '$minutes min'
+    : minutes % 60 == 0
+    ? '${minutes ~/ 60}h'
+    : '${minutes ~/ 60}h ${minutes % 60}min';
