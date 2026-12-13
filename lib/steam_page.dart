@@ -207,6 +207,62 @@ class _SteamPageState extends State<SteamPage> {
     }
   }
 
+  Future<void> repairImportedStatus() async {
+    final candidates = widget.entries
+        .where(
+          (entry) =>
+              entry.id.startsWith('steam:') &&
+              entry.status == MediaStatus.planned &&
+              (entry.steamMinutes ?? 0) > 0 &&
+              entry.history.isEmpty,
+        )
+        .toList();
+    if (candidates.isEmpty) {
+      setState(() => message = 'Nenhum jogo importado precisa de correção.');
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Corrigir jogos importados?'),
+        content: Text(
+          '${candidates.length} jogos com horas registradas serão movidos de Quero jogar para Jogando.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Corrigir'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    final ids = candidates.map((entry) => entry.id).toSet();
+    setState(() => busy = true);
+    try {
+      final updated = widget.entries.map((entry) {
+        final copy = MediaEntry.fromJson(entry.toJson());
+        if (ids.contains(copy.id)) {
+          copy.status = MediaStatus.active;
+        }
+        return copy;
+      }).toList();
+      final ok = await widget.save(updated);
+      if (mounted) {
+        setState(
+          () =>
+              message = ok ? 'Status corrigidos.' : 'Não foi possível salvar.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final linked = widget.entries
@@ -279,6 +335,10 @@ class _SteamPageState extends State<SteamPage> {
                     });
                   },
             child: const Text('Desconectar Steam'),
+          ),
+          OutlinedButton(
+            onPressed: busy ? null : repairImportedStatus,
+            child: const Text('Corrigir status de jogos importados'),
           ),
           if (busy) const LinearProgressIndicator(),
           if (message.isNotEmpty)

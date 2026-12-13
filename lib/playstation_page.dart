@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
 import 'playstation.dart';
+import 'psn_auth.dart';
+import 'psn_session.dart';
 
 class PlayStationPage extends StatefulWidget {
   const PlayStationPage({
@@ -25,6 +27,7 @@ class PlayStationPage extends StatefulWidget {
 
 class _PlayStationPageState extends State<PlayStationPage> {
   final token = TextEditingController();
+  bool connected = false;
   final selected = <String>{};
   List<MediaEntry> games = [];
   bool ready = false;
@@ -39,8 +42,9 @@ class _PlayStationPageState extends State<PlayStationPage> {
 
   Future<void> load() async {
     try {
-      final saved = await storage.read(key: 'psn_access_token');
-      if (mounted) token.text = saved ?? '';
+      final saved = await storage.read(key: PsnSession.key);
+      final legacy = await storage.read(key: PsnSession.legacyKey);
+      if (mounted) connected = saved != null || (legacy?.isNotEmpty ?? false);
     } catch (_) {
       if (mounted) message = 'Não foi possível ler a autorização.';
     }
@@ -55,8 +59,8 @@ class _PlayStationPageState extends State<PlayStationPage> {
 
   Future<void> sync() async {
     if (busy) return;
-    if (token.text.trim().isEmpty) {
-      setState(() => message = 'Informe um token de acesso.');
+    if (token.text.trim().isEmpty && !connected) {
+      setState(() => message = 'Informe o NPSSO da sua conta.');
       return;
     }
     setState(() {
@@ -65,7 +69,22 @@ class _PlayStationPageState extends State<PlayStationPage> {
     });
     final client = http.Client();
     try {
-      final api = PlayStationApi(client, token.text.trim());
+      final input = token.text.trim();
+      if (input.isNotEmpty) {
+        final auth = await PsnAuth(client).exchangeNpsso(input);
+        if (!mounted) return;
+        await PsnSession.connect(auth);
+        if (!mounted) return;
+        setState(() {
+          connected = true;
+          token.clear();
+        });
+      }
+      final access = await PsnSession.access(client);
+      if (access == null || access.isEmpty) {
+        throw StateError('Autorização indisponível');
+      }
+      final api = PlayStationApi(client, access);
       final played = await api.played();
       List<MediaEntry> trophies = [];
       bool partial = false;
@@ -76,7 +95,7 @@ class _PlayStationPageState extends State<PlayStationPage> {
       }
       if (!mounted) return;
       final loaded = [...played, ...trophies];
-      await storage.write(key: 'psn_access_token', value: token.text.trim());
+      if (await PsnSession.access(client) != access) return;
       if (!mounted) return;
       final ok = await widget.save(
         mergePlayStation(widget.entries, loaded, addNew: false),
@@ -186,7 +205,7 @@ class _PlayStationPageState extends State<PlayStationPage> {
         padding: const EdgeInsets.all(16),
         children: [
           const Text(
-            'Integração experimental e não oficial. Use uma autorização da sua própria conta, obtida localmente. Não informe sua senha. O token é armazenado de forma segura e enviado somente à PlayStation.',
+            'Entre na sua conta PlayStation pelo navegador, obtenha o NPSSO e cole abaixo. A autorização será renovada automaticamente enquanto o refresh token for válido. Nunca informe sua senha ao Miauboxd. Integração experimental e não oficial.',
           ),
           TextButton(
             onPressed: () => launchUrl(
@@ -195,13 +214,27 @@ class _PlayStationPageState extends State<PlayStationPage> {
             ),
             child: const Text('Documentação da psn-api'),
           ),
+          TextButton.icon(
+            onPressed: () => launchUrl(
+              Uri.https('ca.account.sony.com', '/api/v1/ssocookie'),
+              mode: LaunchMode.externalApplication,
+            ),
+            icon: const Icon(Icons.open_in_new),
+            label: const Text('Obter NPSSO na Sony'),
+          ),
+          if (connected)
+            const Text(
+              'Conta autorizada. Cole um novo NPSSO somente para reconectar.',
+            ),
           TextField(
             controller: token,
             obscureText: true,
             autocorrect: false,
             enableSuggestions: false,
             enabled: ready && !busy,
-            decoration: const InputDecoration(labelText: 'Token de acesso PSN'),
+            decoration: const InputDecoration(
+              labelText: 'NPSSO (64 caracteres)',
+            ),
           ),
           const SizedBox(height: 12),
           FilledButton.icon(
@@ -212,11 +245,12 @@ class _PlayStationPageState extends State<PlayStationPage> {
           TextButton(
             onPressed: ready && !busy
                 ? () async {
-                    await storage.delete(key: 'psn_access_token');
+                    await PsnSession.disconnect();
                     await widget.prefs.remove('psn_last_sync');
                     if (!mounted) return;
                     setState(() {
                       token.clear();
+                      connected = false;
                       games.clear();
                       selected.clear();
                       message = 'Desconectado. Dados locais preservados.';

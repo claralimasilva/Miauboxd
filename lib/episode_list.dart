@@ -1,3 +1,4 @@
+import 'dart:convert';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -7,6 +8,8 @@ import 'api_cache.dart';
 import 'catalog.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
+import 'emotions.dart';
+import 'share_card.dart';
 import 'rating_stars.dart';
 
 class EpisodeRow {
@@ -40,7 +43,43 @@ Future<List<EpisodeRow>> loadEpisodes(
   MediaEntry entry, {
   String tmdb = '',
 }) async {
-  final id = entry.id.split(':').last;
+  var id = entry.id.split(':').last;
+  var knownTotal = entry.total;
+  var mal = entry.id.startsWith('mal:');
+  if (entry.id.startsWith('anilist:')) {
+    try {
+      final response = await catalog.client
+          .post(
+            Uri.https('graphql.anilist.co', '/'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'query':
+                  r'query($id:Int){Media(id:$id,type:ANIME){idMal episodes nextAiringEpisode{episode}}}',
+              'variables': {'id': int.parse(id)},
+            }),
+          )
+          .timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as JsonMap;
+        final media = (data['data'] as JsonMap?)?['Media'] as JsonMap?;
+        final total = media?['episodes'] as int?;
+        final next =
+            (media?['nextAiringEpisode'] as JsonMap?)?['episode'] as int?;
+        if (total != null && total > knownTotal) {
+          knownTotal = total;
+        } else if (next != null && next - 1 > knownTotal) {
+          knownTotal = next - 1;
+        }
+        final malId = media?['idMal'];
+        if (malId is int && malId > 0) {
+          id = '$malId';
+          mal = true;
+        }
+      }
+    } catch (_) {
+      // Keep known local episode counts.
+    }
+  }
   final rows = <EpisodeRow>[];
   if (entry.id.startsWith('tvmaze:')) {
     final data =
@@ -138,7 +177,19 @@ Future<List<EpisodeRow>> loadEpisodes(
         );
       }
     }
-  } else if (entry.id.startsWith('mal:')) {
+  } else if (mal) {
+    if (knownTotal == 0) {
+      try {
+        final info =
+            await catalog
+                    .get(Uri.https('api.jikan.moe', '/v4/anime/$id'))
+                    .timeout(const Duration(seconds: 5))
+                as JsonMap;
+        knownTotal = (info['data'] as JsonMap?)?['episodes'] as int? ?? 0;
+      } catch (_) {
+        // Keep the available episode list.
+      }
+    }
     // Keep any successful pages if Jikan rate limits or fails later.
     for (var page = 1; page <= 20; page++) {
       try {
@@ -180,7 +231,7 @@ Future<List<EpisodeRow>> loadEpisodes(
     // AniList-only and unavailable Jikan metadata still allow local tracking.
     final indexed = {for (final row in rows) row.absolute: row};
     final known = [
-      entry.total,
+      knownTotal,
       entry.progress,
       ...entry.watchedEpisodes,
       ...indexed.keys,
@@ -252,7 +303,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       }
     }
     if (!mounted) return;
-    await showDialog<void>(
+    final action = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(row.title.isEmpty ? 'Episódio ${row.number}' : row.title),
@@ -274,9 +325,46 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                     ),
                   ),
                 ),
+              Row(
+                children: [
+                  Expanded(child: Text('Episódio ${row.number}')),
+                  IconButton.filledTonal(
+                    tooltip: entry.watchedEpisodes.contains(row.absolute)
+                        ? 'Desmarcar assistido'
+                        : 'Marcar assistido',
+                    onPressed: () => Navigator.pop(context, 'watched'),
+                    icon: Icon(
+                      entry.watchedEpisodes.contains(row.absolute)
+                          ? Icons.check_circle
+                          : Icons.circle_outlined,
+                    ),
+                  ),
+                ],
+              ),
               if (row.date.isNotEmpty) Text('Lançamento: ${row.date}'),
               if (minutes != null) Text('Duração: $minutes min'),
               Text(synopsis.isEmpty ? 'Sinopse indisponível.' : synopsis),
+              const SizedBox(height: 12),
+              if (emotionLabels.containsKey(
+                entry.subEmotions['episode:${row.absolute}'],
+              ))
+                EmotionCat(
+                  emotion: entry.subEmotions['episode:${row.absolute}']!,
+                ),
+              if ((entry.subReviews['episode:${row.absolute}'] ?? '')
+                  .isNotEmpty)
+                Text(entry.subReviews['episode:${row.absolute}']!),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.pop(context, 'rate'),
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Avaliar e comentar'),
+              ),
+              if (entry.watchedEpisodes.contains(row.absolute))
+                TextButton.icon(
+                  onPressed: () => Navigator.pop(context, 'share'),
+                  icon: const Icon(Icons.share_outlined),
+                  label: const Text('Compartilhar episódio'),
+                ),
             ],
           ),
         ),
@@ -288,6 +376,27 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         ],
       ),
     );
+    if (!mounted) return;
+    if (action == 'watched') {
+      await toggleEpisode(row);
+      if (mounted) await details(row);
+    } else if (action == 'rate') {
+      await rate('episode:${row.absolute}', 'Avaliar episódio ${row.number}');
+      if (mounted) await details(row);
+    } else if (action == 'share') {
+      final records = entry.history
+          .where((record) => record.episode == row.absolute)
+          .toList();
+      if (records.isNotEmpty) {
+        await openShareCard(context, entry, record: records.last);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Este episódio não possui registro com data.'),
+          ),
+        );
+      }
+    }
   }
 
   Widget episodeThumbnail(EpisodeRow row) {
@@ -345,16 +454,24 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
   }
 
   Future<void> rate(String key, String title) async {
-    final result = await showDialog<({double rating, String review})>(
-      context: context,
-      builder: (_) => EpisodeRatingDialog(
-        title: title,
-        rating: entry.subRatings[key] ?? 0,
-        review: entry.subReviews[key] ?? '',
-      ),
-    );
+    final result =
+        await showDialog<({double rating, String review, String emotion})>(
+          context: context,
+          builder: (_) => EpisodeRatingDialog(
+            title: title,
+            rating: entry.subRatings[key] ?? 0,
+            review: entry.subReviews[key] ?? '',
+            emotion: entry.subEmotions[key] ?? '',
+            allowEmotion: key.startsWith('episode:'),
+          ),
+        );
     if (!mounted || result == null) return;
     setState(() {
+      if (result.emotion.isEmpty) {
+        entry.subEmotions.remove(key);
+      } else {
+        entry.subEmotions[key] = result.emotion;
+      }
       if (result.rating == 0) {
         entry.subRatings.remove(key);
       } else {
@@ -602,10 +719,14 @@ class EpisodeRatingDialog extends StatefulWidget {
     required this.title,
     required this.rating,
     required this.review,
+    this.emotion = '',
+    this.allowEmotion = false,
   });
   final String title;
   final double rating;
   final String review;
+  final String emotion;
+  final bool allowEmotion;
 
   @override
   State<EpisodeRatingDialog> createState() => _EpisodeRatingDialogState();
@@ -613,6 +734,7 @@ class EpisodeRatingDialog extends StatefulWidget {
 
 class _EpisodeRatingDialogState extends State<EpisodeRatingDialog> {
   late double rating = widget.rating;
+  late String emotion = widget.emotion;
   late final review = TextEditingController(text: widget.review);
 
   @override
@@ -636,6 +758,14 @@ class _EpisodeRatingDialogState extends State<EpisodeRatingDialog> {
             onPressed: () => setState(() => rating = 0),
             child: const Text('Remover nota'),
           ),
+          if (widget.allowEmotion) ...[
+            const Text('Como você se sentiu?'),
+            EmotionPicker(
+              selected: emotion,
+              onChanged: (value) => setState(() => emotion = value),
+            ),
+            const SizedBox(height: 12),
+          ],
           TextField(
             controller: review,
             maxLines: 4,
@@ -656,6 +786,7 @@ class _EpisodeRatingDialogState extends State<EpisodeRatingDialog> {
         onPressed: () => Navigator.pop(context, (
           rating: rating,
           review: review.text.trim(),
+          emotion: emotion,
         )),
         child: const Text('Salvar'),
       ),

@@ -225,12 +225,14 @@ class EpisodePreview extends StatefulWidget {
     required this.prefs,
     this.onRuntime,
     this.onOpenDetails,
+    this.onWatched,
   });
 
   final MediaEntry entry;
   final SharedPreferences prefs;
   final void Function(int number, int minutes)? onRuntime;
   final VoidCallback? onOpenDetails;
+  final VoidCallback? onWatched;
 
   @override
   State<EpisodePreview> createState() => _EpisodePreviewState();
@@ -282,6 +284,7 @@ class _EpisodePreviewState extends State<EpisodePreview> {
       widget.entry,
       pending,
       onOpenDetails: widget.onOpenDetails,
+      onWatched: widget.onWatched,
     );
   }
 
@@ -352,8 +355,9 @@ Future<void> openEpisodeDetails(
   MediaEntry entry,
   Future<EpisodeInfo?> future, {
   VoidCallback? onOpenDetails,
+  VoidCallback? onWatched,
 }) async {
-  final details = await showDialog<bool>(
+  final details = await showDialog<String>(
     context: context,
     animationStyle: MediaQuery.disableAnimationsOf(context)
         ? AnimationStyle.noAnimation
@@ -395,9 +399,21 @@ Future<void> openEpisodeDetails(
                     ),
                     const SizedBox(height: 12),
                   ],
-                  Text(
-                    episode?.label ?? 'Episódio ${entry.nextUnwatched}',
-                    style: Theme.of(context).textTheme.titleLarge,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          episode?.label ?? 'Episódio ${entry.nextUnwatched}',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                      ),
+                      if (onWatched != null)
+                        IconButton.filledTonal(
+                          tooltip: 'Marcar assistido',
+                          onPressed: () => Navigator.pop(context, 'watched'),
+                          icon: const Icon(Icons.circle_outlined),
+                        ),
+                    ],
                   ),
                   if (episode != null && episode.title.isNotEmpty)
                     Text(
@@ -429,15 +445,17 @@ Future<void> openEpisodeDetails(
       actions: [
         if (onOpenDetails != null)
           TextButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => Navigator.pop(context, 'details'),
             child: const Text('Detalhes da obra'),
           ),
         TextButton(
-          onPressed: () => Navigator.pop(context, false),
+          onPressed: () => Navigator.pop(context),
           child: const Text('Fechar'),
         ),
       ],
     ),
   );
-  if (details == true && context.mounted) onOpenDetails?.call();
+  if (!context.mounted) return;
+  if (details == 'details') onOpenDetails?.call();
+  if (details == 'watched') onWatched?.call();
 }
