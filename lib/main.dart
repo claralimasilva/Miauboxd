@@ -2743,7 +2743,7 @@ class MiauStatusSelector extends StatelessWidget {
           );
           if (selected != null && context.mounted) onChanged(selected);
         },
-        child: Ink(
+        child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
             color: colors.primaryContainer,
@@ -2820,10 +2820,16 @@ class _EntryDialogState extends State<EntryDialog> {
     insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
     constraints: const BoxConstraints(maxWidth: 560),
     title: Text(widget.entry == null ? 'Nova obra' : 'Detalhes da obra'),
+    clipBehavior: Clip.antiAlias,
+    contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+    actionsPadding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
     content: SizedBox(
       width: 560,
-      child: SingleChildScrollView(
-        child: Form(
+      child: ClipRect(
+        child: SingleChildScrollView(
+          clipBehavior: Clip.hardEdge,
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Form(
           key: form,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2965,6 +2971,7 @@ class _EntryDialogState extends State<EntryDialog> {
             ],
           ),
         ),
+      ),
       ),
     ),
     actions: [
