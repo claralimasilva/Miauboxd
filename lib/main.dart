@@ -281,7 +281,8 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void initState() {
     super.initState();
-    items = decodeLibrary(widget.prefs.getString('library_v1') ?? '[]');
+    final original = decodeLibrary(widget.prefs.getString('library_v1') ?? '[]');
+    items = separateGameAccounts(original);
     calendar = ReleaseCalendarController(widget.prefs)..restore();
     calendar.addListener(calendarChanged);
     WidgetsBinding.instance.addObserver(this);
@@ -291,6 +292,9 @@ class _LibraryScreenState extends State<LibraryScreen>
         androidServices.setMethodCallHandler((call) async {
           if (call.method == 'releaseOpened') await openReleaseNotification();
         });
+      }
+      if (items.length != original.length) {
+        widget.prefs.setString('library_v1', encodeLibrary(items));
       }
       calendar.schedule(items);
       refreshCalendar(force: true);
