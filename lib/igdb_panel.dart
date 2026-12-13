@@ -160,7 +160,8 @@ class _GameEstimatePanelState extends State<GameEstimatePanel> {
       const storage = FlutterSecureStorage();
       final id = await storage.read(key: IgdbClient.clientIdKey);
       final secret = await storage.read(key: IgdbClient.secretKey);
-      configured = (id?.trim().isNotEmpty ?? false) &&
+      configured =
+          (id?.trim().isNotEmpty ?? false) &&
           (secret?.trim().isNotEmpty ?? false);
       if (!configured) return (configured: false, estimate: null);
       final estimate = await IgdbClient(
@@ -172,6 +173,7 @@ class _GameEstimatePanelState extends State<GameEstimatePanel> {
       return (configured: configured, estimate: null);
     }
   }
+
   @override
   void didUpdateWidget(covariant GameEstimatePanel oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -189,7 +191,9 @@ class _GameEstimatePanelState extends State<GameEstimatePanel> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<({bool? configured, GameEstimate? estimate})>(
+  Widget build(
+    BuildContext context,
+  ) => FutureBuilder<({bool? configured, GameEstimate? estimate})>(
     future: pending,
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) {
