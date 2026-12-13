@@ -449,6 +449,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
   late final entry = MediaEntry.fromJson(widget.entry.toJson());
   late int number = widget.number;
   late Future<EpisodeInfo?> pending = widget.future;
+  final loaded = <int, Future<EpisodeInfo?>>{};
   late bool watched = entry.watchedEpisodes.contains(number);
   late String emotion = entry.subEmotions['episode:$number'] ?? '';
   late double rating = entry.subRatings['episode:$number'] ?? 0;
@@ -465,7 +466,13 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
     if (!await saveReaction() || !mounted) return;
     setState(() {
       number += direction;
-      pending = widget.loadEpisode!(number);
+      pending = loaded.putIfAbsent(number, () async {
+        try {
+          return await widget.loadEpisode!(number);
+        } catch (_) {
+          return null;
+        }
+      });
       watched = entry.watchedEpisodes.contains(number);
       emotion = entry.subEmotions['episode:$number'] ?? '';
       rating = entry.subRatings['episode:$number'] ?? 0;
@@ -489,6 +496,12 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
   bool busy = false;
   bool dirty = false;
   String error = '';
+
+  @override
+  void initState() {
+    super.initState();
+    loaded[number] = pending;
+  }
 
   @override
   void dispose() {
@@ -580,7 +593,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
           child: FutureBuilder<EpisodeInfo?>(
             future: pending,
             builder: (context, snapshot) {
-              final episode = snapshot.data;
+              final episode = snapshot.connectionState == ConnectionState.done
+                  ? snapshot.data
+                  : null;
               return GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onHorizontalDragStart: (_) => drag = 0,
