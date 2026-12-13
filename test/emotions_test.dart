@@ -17,7 +17,11 @@ void main() {
     expect(MediaEntry.fromJson(legacy).subEmotions, isEmpty);
   });
   test('backup preserves edited and removed episode emotions', () {
-    final entry = MediaEntry(id: 'mal:8', title: 'Anime', kind: MediaKind.anime);
+    final entry = MediaEntry(
+      id: 'mal:8',
+      title: 'Anime',
+      kind: MediaKind.anime,
+    );
     entry.subEmotions['episode:1'] = 'happy';
     entry.subEmotions['episode:2'] = 'sad';
     entry.subEmotions.remove('episode:1');

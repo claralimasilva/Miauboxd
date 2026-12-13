@@ -59,15 +59,16 @@ class ApiCacheClient extends http.BaseClient {
     }
   }
 
-  http.Response _cached(Map<String, dynamic> value, {bool stale = false}) => http.Response(
-    value['body'] as String,
-    200,
-    headers: {
-      'content-type': 'application/json; charset=utf-8',
-      if (stale) 'x-miau-stale': 'true',
-      'x-miau-cache-time': '${value['time']}',
-    },
-  );
+  http.Response _cached(Map<String, dynamic> value, {bool stale = false}) =>
+      http.Response(
+        value['body'] as String,
+        200,
+        headers: {
+          'content-type': 'application/json; charset=utf-8',
+          if (stale) 'x-miau-stale': 'true',
+          'x-miau-cache-time': '${value['time']}',
+        },
+      );
 
   Future<void> _store(String key, http.Response response) async {
     if (response.bodyBytes.length > 256 * 1024) return;
@@ -93,9 +94,9 @@ class ApiCacheClient extends http.BaseClient {
 
   int _budget(String host) {
     final limit = switch (host) {
-    'www.omdbapi.com' => 800,
-    'api.rawg.io' => 500,
-    'api.themoviedb.org' => 800,
+      'www.omdbapi.com' => 800,
+      'api.rawg.io' => 500,
+      'api.themoviedb.org' => 800,
       _ => 500,
     };
     final configured = prefs.getInt('api_budget_limit:$host');
@@ -118,7 +119,9 @@ class ApiCacheClient extends http.BaseClient {
         : 0;
     final cooldown = prefs.getInt(cooldownKey) ?? 0;
     if (count >= _budget(host) || cooldown > now.millisecondsSinceEpoch) {
-      return stale != null ? _cached(stale, stale: true) : http.Response('', 429);
+      return stale != null
+          ? _cached(stale, stale: true)
+          : http.Response('', 429);
     }
     final dayWrite = prefs.setString(dayKey, day);
     final countWrite = prefs.setInt(countKey, count + 1);
@@ -136,7 +139,9 @@ class ApiCacheClient extends http.BaseClient {
       await Future<void>.delayed(delay);
     }
     if ((prefs.getInt(cooldownKey) ?? 0) > clock().millisecondsSinceEpoch) {
-      return stale != null ? _cached(stale, stale: true) : http.Response('', 429);
+      return stale != null
+          ? _cached(stale, stale: true)
+          : http.Response('', 429);
     }
     try {
       final response = await http.Response.fromStream(

@@ -424,11 +424,17 @@ class _LibraryScreenState extends State<LibraryScreen>
       final data = item.toJson();
       final updated = details.toJson();
       for (final key in [
-        'synopsis', 'externalRating', 'releaseYear', 'runtimeMinutes',
-        'genres', 'platforms',
+        'synopsis',
+        'externalRating',
+        'releaseYear',
+        'runtimeMinutes',
+        'genres',
+        'platforms',
       ]) {
         final value = updated[key];
-        if (value != null && value != '' && (value is! List || value.isNotEmpty)) {
+        if (value != null &&
+            value != '' &&
+            (value is! List || value.isNotEmpty)) {
           data[key] = value;
         }
       }
@@ -438,7 +444,9 @@ class _LibraryScreenState extends State<LibraryScreen>
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Não foi possível atualizar os metadados.')),
+          const SnackBar(
+            content: Text('Não foi possível atualizar os metadados.'),
+          ),
         );
       }
     } finally {

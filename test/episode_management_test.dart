@@ -152,11 +152,14 @@ void main() {
     final catalog = Catalog(
       MockClient((request) async {
         expect(request.url.host, 'graphql.anilist.co');
-        return http.Response(jsonEncode({
-          'data': {
-            'Media': {'idMal': null, 'episodes': 12},
-          },
-        }), 200);
+        return http.Response(
+          jsonEncode({
+            'data': {
+              'Media': {'idMal': null, 'episodes': 12},
+            },
+          }),
+          200,
+        );
       }),
     );
     final rows = await loadEpisodes(catalog, entry);
