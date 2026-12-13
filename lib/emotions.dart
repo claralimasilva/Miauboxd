@@ -64,7 +64,9 @@ class EmotionPicker extends StatelessWidget {
                           SizedBox(
                             height: MediaQuery.textScalerOf(context).scale(24),
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: Text(emotion.value, maxLines: 1),
