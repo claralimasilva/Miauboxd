@@ -53,6 +53,15 @@ class MainActivity : FlutterActivity() {
                                 }
                             } else result.success(notificationsAllowed())
                         }
+                        "openNotificationSettings" -> {
+                            startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
+                            result.success(true)
+                        }
+                        "canInstallApk" -> result.success(Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls())
+                        "openInstallSettings" -> {
+                            if (Build.VERSION.SDK_INT >= 26) startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + packageName)))
+                            result.success(true)
+                        }
                         "testNotification" -> result.success(testNotification())
                         "scheduleReleases" -> {
                             ReleaseAlarms.replace(this, call.argument<String>("json") ?: "[]")

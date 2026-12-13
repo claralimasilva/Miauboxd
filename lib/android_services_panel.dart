@@ -140,6 +140,20 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
           },
         ),
         ListTile(
+          leading: const Icon(Icons.settings_outlined),
+          title: const Text('Permissões de notificações'),
+          subtitle: const Text('Abrir configurações do Android'),
+          onTap: () async {
+            try {
+              await androidServices.invokeMethod<bool>(
+                'openNotificationSettings',
+              );
+            } catch (_) {
+              await message('Não foi possível abrir as configurações.');
+            }
+          },
+        ),
+        ListTile(
           leading: const Icon(Icons.volume_up_rounded),
           title: const Text('Testar notificação'),
           enabled: enabled,
@@ -188,6 +202,18 @@ class _UpdateDialogState extends State<UpdateDialog> {
       progress = null;
     });
     try {
+      if (Platform.isAndroid &&
+          await androidServices.invokeMethod<bool>('canInstallApk') != true) {
+        await androidServices.invokeMethod<bool>('openInstallSettings');
+        if (mounted) {
+          setState(() {
+            downloading = false;
+            error =
+                'Permita instalar apps desta fonte, volte e toque em Baixar e instalar.';
+          });
+        }
+        return;
+      }
       await widget.updater.install(
         widget.update,
         progress: (value) {

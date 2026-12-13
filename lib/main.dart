@@ -201,7 +201,11 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (!mounted || id == null) return;
       for (final item in items) {
         if (item.id == id) {
-          await edit(item);
+          if (item.episodic && item.status == MediaStatus.active) {
+            await openHomeEpisode(item);
+          } else {
+            await edit(item);
+          }
           break;
         }
       }
@@ -264,6 +268,7 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   MediaKind kind = MediaKind.series;
   final categoryFilters = <int, Set<MediaKind>>{};
+  final gamePlatformFilters = <int, GamePlatformFilter>{};
   Set<MediaKind> filtersFor(int page) =>
       categoryFilters.putIfAbsent(page, () => <MediaKind>{});
   MediaKind? singleCategory(int page) =>
@@ -311,13 +316,14 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   bool syncingSteam = false;
 
-  Future<void> syncSteamOnOpen() async {
+  Future<void> syncSteamOnOpen({bool force = false}) async {
     if (!Platform.isAndroid || syncingSteam || !mounted || savingProgress) {
       return;
     }
     final last = widget.prefs.getInt('steam_last_sync') ?? 0;
-    if (DateTime.now().millisecondsSinceEpoch - last <
-        const Duration(hours: 12).inMilliseconds) {
+    if (!force &&
+        DateTime.now().millisecondsSinceEpoch - last <
+            const Duration(hours: 12).inMilliseconds) {
       return;
     }
     if (!items.any((entry) => entry.steamAppId != null)) return;
@@ -351,7 +357,7 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   bool syncingPlayStation = false;
 
-  Future<void> syncPlayStationOnOpen() async {
+  Future<void> syncPlayStationOnOpen({bool force = false}) async {
     if (!Platform.isAndroid ||
         syncingPlayStation ||
         !mounted ||
@@ -359,8 +365,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       return;
     }
     final last = widget.prefs.getInt('psn_last_sync') ?? 0;
-    if (DateTime.now().millisecondsSinceEpoch - last <
-        const Duration(hours: 12).inMilliseconds) {
+    if (!force &&
+        DateTime.now().millisecondsSinceEpoch - last <
+            const Duration(hours: 12).inMilliseconds) {
       return;
     }
     if (!items.any((entry) => entry.playStation.isNotEmpty)) return;
@@ -738,6 +745,9 @@ class _LibraryScreenState extends State<LibraryScreen>
     final selectedKinds = filtersFor(tab);
     final selectedKind = singleCategory(tab);
     final game = selectedKind == MediaKind.game;
+    final platform = game
+        ? gamePlatformFilters[tab] ?? GamePlatformFilter.all
+        : GamePlatformFilter.all;
     final heading = [
       'Início',
       'Descobrir',
@@ -752,13 +762,15 @@ class _LibraryScreenState extends State<LibraryScreen>
     final activity = [
       for (final item in items)
         if ((selectedKinds.isEmpty || selectedKinds.contains(item.kind)) &&
-            (!favoriteTabs.contains(tab) || item.favorite))
+            (!favoriteTabs.contains(tab) || item.favorite) &&
+            matchesGamePlatform(item, platform))
           for (final record in item.history) (item: item, record: record),
     ]..sort((a, b) => b.record.at.compareTo(a.record.at));
     final visible = items.where((item) {
       if (selectedKinds.isNotEmpty && !selectedKinds.contains(item.kind)) {
         return false;
       }
+      if (!matchesGamePlatform(item, platform)) return false;
       if (favoriteTabs.contains(tab)) return item.favorite;
       return switch (tab) {
         0 => item.status == MediaStatus.active,
@@ -870,6 +882,36 @@ class _LibraryScreenState extends State<LibraryScreen>
           ),
           const CatalogSettings(),
           Card(
+            child: Column(
+              children: [
+                for (final provider in ['Steam', 'PlayStation'])
+                  ListTile(
+                    leading: const Icon(Icons.sync_rounded),
+                    title: Text('Sincronizar $provider agora'),
+                    subtitle: Text(
+                      lastSyncLabel(
+                        widget.prefs.getInt(
+                          provider == 'Steam'
+                              ? 'steam_last_sync'
+                              : 'psn_last_sync',
+                        ),
+                      ),
+                    ),
+                    onTap: syncingSteam || syncingPlayStation
+                        ? null
+                        : () async {
+                            if (provider == 'Steam') {
+                              await syncSteamOnOpen(force: true);
+                            } else {
+                              await syncPlayStationOnOpen(force: true);
+                            }
+                            if (mounted) setState(() {});
+                          },
+                  ),
+              ],
+            ),
+          ),
+          Card(
             child: ListTile(
               leading: const Icon(Icons.sports_esports_outlined),
               title: const Text('Integração Steam'),
@@ -957,6 +999,14 @@ class _LibraryScreenState extends State<LibraryScreen>
                 ),
             ],
           ),
+          if (game && (tab == 0 || tab == 2 || tab == 3)) ...[
+            const SizedBox(height: 8),
+            GamePlatformChips(
+              selected: platform,
+              onChanged: (value) =>
+                  setState(() => gamePlatformFilters[tab] = value),
+            ),
+          ],
           const SizedBox(height: 12),
           if (tab == 1) ...[
             TextField(
@@ -1843,6 +1893,9 @@ class _LibraryScreenState extends State<LibraryScreen>
                               if (item.kind == MediaKind.game)
                                 IconButton(
                                   tooltip: 'Registrar atividade de jogo',
+                                  color: cardActionColor(
+                                    Theme.of(context).brightness,
+                                  ),
                                   onPressed: savingProgress
                                       ? null
                                       : () => registerGameActivity(item),
@@ -1853,6 +1906,9 @@ class _LibraryScreenState extends State<LibraryScreen>
                               else
                                 IconButton(
                                   tooltip: 'Marcar progresso',
+                                  color: cardActionColor(
+                                    Theme.of(context).brightness,
+                                  ),
                                   onPressed: savingProgress
                                       ? null
                                       : () => advanceEntry(item),
@@ -2915,4 +2971,63 @@ class GameSourceLabels extends StatelessWidget {
       ],
     );
   }
+}
+
+String lastSyncLabel(int? timestamp) {
+  if (timestamp == null || timestamp <= 0) return 'Ainda não sincronizado';
+  final date = DateTime.fromMillisecondsSinceEpoch(timestamp).toLocal();
+  String pad(int value) => value.toString().padLeft(2, '0');
+  return 'Última sincronização: ${pad(date.day)}/${pad(date.month)}/${date.year} ${pad(date.hour)}:${pad(date.minute)}';
+}
+
+enum GamePlatformFilter { all, steam, playstation, unlinked }
+
+bool matchesGamePlatform(MediaEntry entry, GamePlatformFilter filter) {
+  if (filter == GamePlatformFilter.all) return true;
+  if (entry.kind != MediaKind.game) return false;
+  final steam =
+      entry.steamAppId != null ||
+      entry.steamMinutes != null ||
+      entry.source.toLowerCase() == 'steam';
+  final ps =
+      entry.playStation.isNotEmpty ||
+      entry.source.toLowerCase().contains('playstation');
+  return switch (filter) {
+    GamePlatformFilter.all => true,
+    GamePlatformFilter.steam => steam,
+    GamePlatformFilter.playstation => ps,
+    GamePlatformFilter.unlinked => !steam && !ps,
+  };
+}
+
+Color cardActionColor(Brightness brightness) =>
+    brightness == Brightness.dark ? Colors.white : Colors.black87;
+
+class GamePlatformChips extends StatelessWidget {
+  const GamePlatformChips({
+    super.key,
+    required this.selected,
+    required this.onChanged,
+  });
+  final GamePlatformFilter selected;
+  final ValueChanged<GamePlatformFilter> onChanged;
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 6,
+    runSpacing: 4,
+    children: [
+      for (final value in GamePlatformFilter.values)
+        ChoiceChip(
+          visualDensity: VisualDensity.compact,
+          label: Text(switch (value) {
+            GamePlatformFilter.all => 'Todas as plataformas',
+            GamePlatformFilter.steam => 'Steam',
+            GamePlatformFilter.playstation => 'PlayStation',
+            GamePlatformFilter.unlinked => 'Sem vínculo',
+          }),
+          selected: selected == value,
+          onSelected: (_) => onChanged(value),
+        ),
+    ],
+  );
 }

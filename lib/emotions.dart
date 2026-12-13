@@ -36,24 +36,26 @@ class EmotionPicker extends StatelessWidget {
   final ValueChanged<String> onChanged;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 6,
-    runSpacing: 6,
-    alignment: WrapAlignment.center,
-    children: [
-      for (final emotion in emotionLabels.entries)
-        ChoiceChip(
-          label: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              EmotionCat(emotion: emotion.key),
-              Text(emotion.value),
-            ],
+  Widget build(BuildContext context) => Center(
+    child: Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      alignment: WrapAlignment.center,
+      children: [
+        for (final emotion in emotionLabels.entries)
+          ChoiceChip(
+            label: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                EmotionCat(emotion: emotion.key),
+                Text(emotion.value),
+              ],
+            ),
+            showCheckmark: false,
+            selected: selected == emotion.key,
+            onSelected: (value) => onChanged(value ? emotion.key : ''),
           ),
-          showCheckmark: false,
-          selected: selected == emotion.key,
-          onSelected: (value) => onChanged(value ? emotion.key : ''),
-        ),
-    ],
+      ],
+    ),
   );
 }
