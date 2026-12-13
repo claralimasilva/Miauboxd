@@ -90,14 +90,34 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
-  testWidgets('episode emotion can be hidden on the shared card', (tester) async {
-    final entry = MediaEntry(id: 'mal:1', title: 'Anime', kind: MediaKind.anime);
+  testWidgets('episode emotion can be hidden on the shared card', (
+    tester,
+  ) async {
+    final entry = MediaEntry(
+      id: 'mal:1',
+      title: 'Anime',
+      kind: MediaKind.anime,
+    );
     entry.subEmotions['episode:2'] = 'happy';
-    final record = ActivityRecord(DateTime.utc(2026), 2, 'Episódio 2 assistido');
+    final record = ActivityRecord(
+      DateTime.utc(2026),
+      2,
+      'Episódio 2 assistido',
+    );
     for (final visible in [true, false]) {
-      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(
-        child: ShareCardArtwork(entry: entry, record: record, showEmotion: visible),
-      ))));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: ShareCardArtwork(
+                entry: entry,
+                record: record,
+                showEmotion: visible,
+              ),
+            ),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(EmotionCat), visible ? findsOneWidget : findsNothing);
     }

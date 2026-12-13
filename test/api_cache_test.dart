@@ -88,11 +88,17 @@ void main() {
     SharedPreferences.setMockInitialValues({'api_budget_limit:api.rawg.io': 0});
     final prefs = await SharedPreferences.getInstance();
     var calls = 0;
-    final client = ApiCacheClient(MockClient((_) async {
-      calls++;
-      return http.Response('{}', 200);
-    }), prefs);
-    expect((await client.get(Uri.https('api.rawg.io', '/api/games'))).statusCode, 429);
+    final client = ApiCacheClient(
+      MockClient((_) async {
+        calls++;
+        return http.Response('{}', 200);
+      }),
+      prefs,
+    );
+    expect(
+      (await client.get(Uri.https('api.rawg.io', '/api/games'))).statusCode,
+      429,
+    );
     expect(calls, 0);
   });
 }

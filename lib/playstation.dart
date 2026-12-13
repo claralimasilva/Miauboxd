@@ -11,7 +11,11 @@ class PlayStationApi {
   final http.Client client;
   final String accessToken;
 
-  Future<Map<String, dynamic>> request(String path, int offset, {Map<String, String> query = const {}}) async {
+  Future<Map<String, dynamic>> request(
+    String path,
+    int offset, {
+    Map<String, String> query = const {},
+  }) async {
     final response = await client
         .get(
           Uri.https('m.np.playstation.com', path, {
@@ -37,7 +41,11 @@ class PlayStationApi {
     return data;
   }
 
-  Future<List<Map<String, dynamic>>> pages(String path, String key, {Map<String, String> query = const {}}) async {
+  Future<List<Map<String, dynamic>>> pages(
+    String path,
+    String key, {
+    Map<String, String> query = const {},
+  }) async {
     final rows = <Map<String, dynamic>>[];
     var offset = 0;
     for (var page = 0; page < 100; page++) {

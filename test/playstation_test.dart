@@ -105,31 +105,46 @@ void main() {
     );
     await expectLater(api.played(), throwsStateError);
   });
-  test('trophy details distinguish earned, locked and hidden trophies', () async {
-    final api = PlayStationApi(
-      MockClient((request) async {
-        expect(request.url.queryParameters['npServiceName'], 'trophy2');
-        final personal = request.url.path.contains('/users/me/');
-        return http.Response(jsonEncode({
-          'trophies': personal
-              ? [
-                  {'trophyId': 0, 'earned': true},
-                  {'trophyId': 1, 'earned': false},
-                ]
-              : [
-                  {'trophyId': 0, 'trophyName': 'All done', 'trophyType': 'platinum'},
-                  {'trophyId': 1, 'trophyName': 'Secret', 'trophyType': 'gold', 'trophyHidden': true},
-                ],
-        }), 200);
-      }),
-      'test',
-    );
-    final rows = await api.trophyDetails(const PlayStationGame(
-      id: 'trophy:NPWR123_00', platform: 'PS5',
-    ));
-    expect(rows.first.unlocked, isTrue);
-    expect(rows.first.type, 'platinum');
-    expect(rows.last.unlocked, isFalse);
-    expect(rows.last.name, 'Troféu oculto');
-  });
+  test(
+    'trophy details distinguish earned, locked and hidden trophies',
+    () async {
+      final api = PlayStationApi(
+        MockClient((request) async {
+          expect(request.url.queryParameters['npServiceName'], 'trophy2');
+          final personal = request.url.path.contains('/users/me/');
+          return http.Response(
+            jsonEncode({
+              'trophies': personal
+                  ? [
+                      {'trophyId': 0, 'earned': true},
+                      {'trophyId': 1, 'earned': false},
+                    ]
+                  : [
+                      {
+                        'trophyId': 0,
+                        'trophyName': 'All done',
+                        'trophyType': 'platinum',
+                      },
+                      {
+                        'trophyId': 1,
+                        'trophyName': 'Secret',
+                        'trophyType': 'gold',
+                        'trophyHidden': true,
+                      },
+                    ],
+            }),
+            200,
+          );
+        }),
+        'test',
+      );
+      final rows = await api.trophyDetails(
+        const PlayStationGame(id: 'trophy:NPWR123_00', platform: 'PS5'),
+      );
+      expect(rows.first.unlocked, isTrue);
+      expect(rows.first.type, 'platinum');
+      expect(rows.last.unlocked, isFalse);
+      expect(rows.last.name, 'Troféu oculto');
+    },
+  );
 }

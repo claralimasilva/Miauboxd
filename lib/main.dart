@@ -953,7 +953,9 @@ class _LibraryScreenState extends State<LibraryScreen>
                   ),
                 );
                 if (result == null || !mounted) return;
-                final existing = items.where((item) => sameCatalogWork(item, result));
+                final existing = items.where(
+                  (item) => sameCatalogWork(item, result),
+                );
                 await edit(existing.isEmpty ? result : existing.first);
               },
             ),
@@ -1854,7 +1856,9 @@ class _LibraryScreenState extends State<LibraryScreen>
                   if (game.gold != null) Text('Ouro: ${game.gold}'),
                   if (game.platinum != null) Text('Platina: ${game.platinum}'),
                   if (trophies.containsKey(game.id))
-                    FutureBuilder<List<({String name, String type, bool unlocked})>>(
+                    FutureBuilder<
+                      List<({String name, String type, bool unlocked})>
+                    >(
                       future: trophies[game.id],
                       builder: (context, snapshot) {
                         if (snapshot.connectionState != ConnectionState.done) {
@@ -1862,19 +1866,24 @@ class _LibraryScreenState extends State<LibraryScreen>
                         }
                         final rows = snapshot.data;
                         if (rows == null) {
-                          return const Text('Detalhes dos troféus indisponíveis.');
+                          return const Text(
+                            'Detalhes dos troféus indisponíveis.',
+                          );
                         }
                         return AchievementRows(
                           rows: [
                             for (final row in rows)
-                              (name: row.name, unlocked: row.unlocked,
-                               detail: switch (row.type) {
-                                 'bronze' => 'Bronze',
-                                 'silver' => 'Prata',
-                                 'gold' => 'Ouro',
-                                 'platinum' => 'Platina',
-                                 _ => '',
-                               }),
+                              (
+                                name: row.name,
+                                unlocked: row.unlocked,
+                                detail: switch (row.type) {
+                                  'bronze' => 'Bronze',
+                                  'silver' => 'Prata',
+                                  'gold' => 'Ouro',
+                                  'platinum' => 'Platina',
+                                  _ => '',
+                                },
+                              ),
                           ],
                         );
                       },
@@ -1896,7 +1905,11 @@ class _LibraryScreenState extends State<LibraryScreen>
                       return AchievementRows(
                         rows: [
                           for (final row in rows)
-                            (name: row.name, unlocked: row.unlocked, detail: ''),
+                            (
+                              name: row.name,
+                              unlocked: row.unlocked,
+                              detail: '',
+                            ),
                         ],
                       );
                     },
@@ -2532,7 +2545,6 @@ class MiauSlideTransitions extends PageTransitionsBuilder {
   }
 }
 
-
 class AchievementRows extends StatefulWidget {
   const AchievementRows({super.key, required this.rows});
   final List<({String name, bool unlocked, String detail})> rows;
@@ -2547,7 +2559,9 @@ class _AchievementRowsState extends State<AchievementRows> {
   @override
   Widget build(BuildContext context) {
     final count = widget.rows.where((row) => row.unlocked).length;
-    final visible = widget.rows.where((row) => unlocked == null || row.unlocked == unlocked);
+    final visible = widget.rows.where(
+      (row) => unlocked == null || row.unlocked == unlocked,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2559,7 +2573,13 @@ class _AchievementRowsState extends State<AchievementRows> {
           children: [
             for (final option in [null, true, false])
               ChoiceChip(
-                label: Text(option == null ? 'Todos' : option ? 'Obtidos' : 'Bloqueados'),
+                label: Text(
+                  option == null
+                      ? 'Todos'
+                      : option
+                      ? 'Obtidos'
+                      : 'Bloqueados',
+                ),
                 selected: unlocked == option,
                 onSelected: (_) => setState(() => unlocked = option),
               ),
@@ -2568,7 +2588,9 @@ class _AchievementRowsState extends State<AchievementRows> {
         for (final row in visible)
           ListTile(
             dense: true,
-            leading: Icon(row.unlocked ? Icons.check_circle : Icons.lock_outline),
+            leading: Icon(
+              row.unlocked ? Icons.check_circle : Icons.lock_outline,
+            ),
             title: Text(row.name),
             subtitle: row.detail.isEmpty ? null : Text(row.detail),
           ),

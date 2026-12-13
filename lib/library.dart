@@ -292,7 +292,9 @@ class MediaEntry {
     externalRating: json['externalRating'] as String? ?? '',
     source: json['source'] as String? ?? '',
     sourceUrl: json['sourceUrl'] as String? ?? '',
-    externalIds: (json['externalIds'] as List? ?? []).whereType<String>().toList(),
+    externalIds: (json['externalIds'] as List? ?? [])
+        .whereType<String>()
+        .toList(),
     releaseYear: json['releaseYear'] as String? ?? '',
     runtimeMinutes: json['runtimeMinutes'] as int?,
     genres: (json['genres'] as List? ?? []).whereType<String>().toList(),

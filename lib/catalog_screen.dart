@@ -86,8 +86,10 @@ class CatalogSettings extends StatelessWidget {
     };
     final limits = {
       for (final item in providers.entries)
-        item.key: (prefs.getInt('api_budget_limit:${item.key}') ?? item.value.$2)
-            .clamp(0, item.value.$2).toInt(),
+        item.key:
+            (prefs.getInt('api_budget_limit:${item.key}') ?? item.value.$2)
+                .clamp(0, item.value.$2)
+                .toInt(),
     };
     final confirmed = await showDialog<bool>(
       context: context,
@@ -98,7 +100,9 @@ class CatalogSettings extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('Limites locais por instalação; não representam a quota oficial nem compartilhada da conta. Zero usa apenas o cache.'),
+                const Text(
+                  'Limites locais por instalação; não representam a quota oficial nem compartilhada da conta. Zero usa apenas o cache.',
+                ),
                 for (final item in providers.entries) ...[
                   Text('${item.value.$1}: ${limits[item.key]}'),
                   Slider(
@@ -106,15 +110,22 @@ class CatalogSettings extends StatelessWidget {
                     max: item.value.$2.toDouble(),
                     divisions: item.value.$2 ~/ 10,
                     value: limits[item.key]!.toDouble(),
-                    onChanged: (value) => update(() => limits[item.key] = value.round()),
+                    onChanged: (value) =>
+                        update(() => limits[item.key] = value.round()),
                   ),
                 ],
               ],
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Salvar')),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Salvar'),
+            ),
           ],
         ),
       ),
@@ -384,7 +395,9 @@ class _DiscoverPageState extends State<DiscoverPage>
   bool get wantKeepAlive => true;
   final client = http.Client();
   late final Future<Catalog> catalogFuture = widget.catalogOverride == null
-      ? SharedPreferences.getInstance().then((prefs) => Catalog(ApiCacheClient(client, prefs)))
+      ? SharedPreferences.getInstance().then(
+          (prefs) => Catalog(ApiCacheClient(client, prefs)),
+        )
       : Future.value(widget.catalogOverride!);
   final query = TextEditingController();
   final cache = <String, List<MediaEntry>>{};

@@ -37,7 +37,8 @@ class PsnSession {
       throw StateError('Reconecte a conta PlayStation.');
     }
     final renewed = await PsnAuth(client).refresh(current.refreshToken);
-    if (await storage.read(key: key) != raw || generation != _generation) return null;
+    if (await storage.read(key: key) != raw || generation != _generation)
+      return null;
     await storage.write(key: key, value: jsonEncode(renewed.toJson()));
     return renewed.accessToken;
   }
