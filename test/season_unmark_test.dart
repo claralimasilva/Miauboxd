@@ -79,12 +79,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancelar'));
     await tester.pumpAndSettle();
-    expect(find.text('2 episódios assistidos'), findsOneWidget);
+    expect(find.text('2/3 assistidos'), findsOneWidget);
     await tester.tap(action);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Desmarcar'));
     await tester.pumpAndSettle();
-    expect(find.text('0 episódios assistidos'), findsOneWidget);
+    expect(find.text('0/3 assistidos'), findsOneWidget);
     expect(action, findsNothing);
     await tester.tap(find.text('Salvar'));
     await tester.pumpAndSettle();
