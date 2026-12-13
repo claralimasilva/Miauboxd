@@ -775,11 +775,11 @@ class _LibraryScreenState extends State<LibraryScreen>
               ),
             ),
             if (tab == 0)
-              OutlinedButton.icon(
+              Flexible(child: OutlinedButton.icon(
                 onPressed: openCalendar,
                 icon: const Icon(Icons.calendar_month_rounded, size: 18),
                 label: const Text('Lançamentos'),
-              ),
+              )),
           ],
         ),
         const SizedBox(height: 12),
@@ -1152,9 +1152,9 @@ class _LibraryScreenState extends State<LibraryScreen>
     onHorizontalDragEnd: (details) {
       if (savingProgress) return;
       final velocity = details.primaryVelocity ?? 0;
-      if (cardDrag < -32 || velocity < -300) {
+      if (cardDrag < -48 || (cardDrag < -12 && velocity < -300)) {
         setState(() => revealedId = item.id);
-      } else if (cardDrag > 32 || velocity > 300) {
+      } else if (cardDrag > 32 || (cardDrag > 12 && velocity > 300)) {
         setState(() => revealedId = null);
       }
       cardDrag = 0;
@@ -1540,9 +1540,9 @@ class _LibraryScreenState extends State<LibraryScreen>
     onHorizontalDragEnd: (details) {
       if (savingProgress) return;
       final velocity = details.primaryVelocity ?? 0;
-      if (cardDrag < -32 || velocity < -300) {
+      if (cardDrag < -48 || (cardDrag < -12 && velocity < -300)) {
         setState(() => revealedId = item.id);
-      } else if (cardDrag > 32 || velocity > 300) {
+      } else if (cardDrag > 32 || (cardDrag > 12 && velocity > 300)) {
         setState(() => revealedId = null);
       }
       cardDrag = 0;
