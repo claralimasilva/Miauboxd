@@ -46,7 +46,12 @@ class LibraryBackup {
       if (row is! Map<String, dynamic>) {
         throw const FormatException('Registro inválido.');
       }
-      final entry = MediaEntry.fromJson(row);
+      late final MediaEntry entry;
+      try {
+        entry = MediaEntry.fromJson(row);
+      } catch (_) {
+        throw const FormatException('Registro de obra inválido.');
+      }
       if (entry.id.isEmpty ||
           entry.title.trim().isEmpty ||
           !ids.add(entry.id) ||
