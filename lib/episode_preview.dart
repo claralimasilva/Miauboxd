@@ -634,13 +634,13 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                       Align(
                         alignment: Alignment.centerRight,
                         child: FilledButton(
-                        onPressed: busy || !dirty
-                            ? null
-                            : () async {
-                                await saveReaction();
-                              },
-                        child: const Text('Salvar avaliação'),
-                      ),
+                          onPressed: busy || !dirty
+                              ? null
+                              : () async {
+                                  await saveReaction();
+                                },
+                          child: const Text('Salvar avaliação'),
+                        ),
                       ),
                     ],
                     if (busy) const LinearProgressIndicator(),

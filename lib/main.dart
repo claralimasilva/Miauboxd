@@ -745,7 +745,9 @@ class _LibraryScreenState extends State<LibraryScreen>
     final selectedKinds = filtersFor(tab);
     final selectedKind = singleCategory(tab);
     final game = selectedKind == MediaKind.game;
-    final platform = game ? gamePlatformFilters[tab] ?? GamePlatformFilter.all : GamePlatformFilter.all;
+    final platform = game
+        ? gamePlatformFilters[tab] ?? GamePlatformFilter.all
+        : GamePlatformFilter.all;
     final heading = [
       'Início',
       'Descobrir',
@@ -760,7 +762,8 @@ class _LibraryScreenState extends State<LibraryScreen>
     final activity = [
       for (final item in items)
         if ((selectedKinds.isEmpty || selectedKinds.contains(item.kind)) &&
-            (!favoriteTabs.contains(tab) || item.favorite) && matchesGamePlatform(item, platform))
+            (!favoriteTabs.contains(tab) || item.favorite) &&
+            matchesGamePlatform(item, platform))
           for (final record in item.history) (item: item, record: record),
     ]..sort((a, b) => b.record.at.compareTo(a.record.at));
     final visible = items.where((item) {
@@ -998,7 +1001,11 @@ class _LibraryScreenState extends State<LibraryScreen>
           ),
           if (game && (tab == 0 || tab == 2 || tab == 3)) ...[
             const SizedBox(height: 8),
-            GamePlatformChips(selected: platform, onChanged: (value) => setState(() => gamePlatformFilters[tab] = value)),
+            GamePlatformChips(
+              selected: platform,
+              onChanged: (value) =>
+                  setState(() => gamePlatformFilters[tab] = value),
+            ),
           ],
           const SizedBox(height: 12),
           if (tab == 1) ...[
@@ -1886,7 +1893,9 @@ class _LibraryScreenState extends State<LibraryScreen>
                               if (item.kind == MediaKind.game)
                                 IconButton(
                                   tooltip: 'Registrar atividade de jogo',
-                                  color: cardActionColor(Theme.of(context).brightness),
+                                  color: cardActionColor(
+                                    Theme.of(context).brightness,
+                                  ),
                                   onPressed: savingProgress
                                       ? null
                                       : () => registerGameActivity(item),
@@ -1897,7 +1906,9 @@ class _LibraryScreenState extends State<LibraryScreen>
                               else
                                 IconButton(
                                   tooltip: 'Marcar progresso',
-                                  color: cardActionColor(Theme.of(context).brightness),
+                                  color: cardActionColor(
+                                    Theme.of(context).brightness,
+                                  ),
                                   onPressed: savingProgress
                                       ? null
                                       : () => advanceEntry(item),
@@ -2974,8 +2985,13 @@ enum GamePlatformFilter { all, steam, playstation, unlinked }
 bool matchesGamePlatform(MediaEntry entry, GamePlatformFilter filter) {
   if (filter == GamePlatformFilter.all) return true;
   if (entry.kind != MediaKind.game) return false;
-  final steam = entry.steamAppId != null || entry.steamMinutes != null || entry.source.toLowerCase() == 'steam';
-  final ps = entry.playStation.isNotEmpty || entry.source.toLowerCase().contains('playstation');
+  final steam =
+      entry.steamAppId != null ||
+      entry.steamMinutes != null ||
+      entry.source.toLowerCase() == 'steam';
+  final ps =
+      entry.playStation.isNotEmpty ||
+      entry.source.toLowerCase().contains('playstation');
   return switch (filter) {
     GamePlatformFilter.all => true,
     GamePlatformFilter.steam => steam,
@@ -2984,10 +3000,15 @@ bool matchesGamePlatform(MediaEntry entry, GamePlatformFilter filter) {
   };
 }
 
-Color cardActionColor(Brightness brightness) => brightness == Brightness.dark ? Colors.white : Colors.black87;
+Color cardActionColor(Brightness brightness) =>
+    brightness == Brightness.dark ? Colors.white : Colors.black87;
 
 class GamePlatformChips extends StatelessWidget {
-  const GamePlatformChips({super.key, required this.selected, required this.onChanged});
+  const GamePlatformChips({
+    super.key,
+    required this.selected,
+    required this.onChanged,
+  });
   final GamePlatformFilter selected;
   final ValueChanged<GamePlatformFilter> onChanged;
   @override

@@ -7,9 +7,25 @@ import 'package:miauboxd/emotions.dart';
 
 void main() {
   test('filters by linked account, not commercial platform', () {
-    final steam = MediaEntry(id: 's', title: 'Game', kind: MediaKind.game, steamAppId: 1, platforms: ['PS5']);
-    final ps = MediaEntry(id: 'p', title: 'Game', kind: MediaKind.game, playStation: {'one': const PlayStationGame(id: 'one', platform: 'PS5')});
-    final catalog = MediaEntry(id: 'c', title: 'Game', kind: MediaKind.game, platforms: ['Steam', 'PS5']);
+    final steam = MediaEntry(
+      id: 's',
+      title: 'Game',
+      kind: MediaKind.game,
+      steamAppId: 1,
+      platforms: ['PS5'],
+    );
+    final ps = MediaEntry(
+      id: 'p',
+      title: 'Game',
+      kind: MediaKind.game,
+      playStation: {'one': const PlayStationGame(id: 'one', platform: 'PS5')},
+    );
+    final catalog = MediaEntry(
+      id: 'c',
+      title: 'Game',
+      kind: MediaKind.game,
+      platforms: ['Steam', 'PS5'],
+    );
     expect(matchesGamePlatform(steam, GamePlatformFilter.steam), isTrue);
     expect(matchesGamePlatform(steam, GamePlatformFilter.playstation), isFalse);
     expect(matchesGamePlatform(ps, GamePlatformFilter.playstation), isTrue);
@@ -23,18 +39,42 @@ void main() {
   });
   testWidgets('platform chips select the desired origin', (tester) async {
     var selected = GamePlatformFilter.all;
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StatefulBuilder(builder: (context, setState) => GamePlatformChips(selected: selected, onChanged: (value) => setState(() => selected = value))))));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => GamePlatformChips(
+              selected: selected,
+              onChanged: (value) => setState(() => selected = value),
+            ),
+          ),
+        ),
+      ),
+    );
     await tester.tap(find.text('Steam'));
     await tester.pump();
     expect(selected, GamePlatformFilter.steam);
-    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Steam')).selected, isTrue);
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Steam'))
+          .selected,
+      isTrue,
+    );
   });
   testWidgets('emotion picker centers the wrap', (tester) async {
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: EmotionPicker(selected: '', onChanged: (_) {}))));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EmotionPicker(selected: '', onChanged: (_) {}),
+        ),
+      ),
+    );
     final picker = find.byType(EmotionPicker);
     final center = find.descendant(of: picker, matching: find.byType(Center));
     expect(center, findsWidgets);
-    final wrap = tester.widget<Wrap>(find.descendant(of: picker, matching: find.byType(Wrap)));
+    final wrap = tester.widget<Wrap>(
+      find.descendant(of: picker, matching: find.byType(Wrap)),
+    );
     expect(wrap.alignment, WrapAlignment.center);
   });
 }
