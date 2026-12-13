@@ -430,6 +430,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         'runtimeMinutes',
         'genres',
         'platforms',
+        'externalIds',
       ]) {
         final value = updated[key];
         if (value != null &&
@@ -464,7 +465,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       ),
     );
     if (result == null || !mounted) return;
-    final index = items.indexWhere((item) => item.id == result.id);
+    final index = items.indexWhere((item) => sameCatalogWork(item, result));
     if (index < 0) {
       items.add(result);
     } else {
@@ -668,7 +669,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       return;
     }
     if (result == null || !mounted) return;
-    final existing = items.where((item) => item.id == result.id);
+    final existing = items.where((item) => sameCatalogWork(item, result));
     await edit(existing.isEmpty ? result : existing.first);
   }
 
@@ -705,7 +706,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       return DiscoverPage(
         savedIds: items.map((item) => item.id).toSet(),
         onSelect: (entry) async {
-          final existing = items.where((item) => item.id == entry.id);
+          final existing = items.where((item) => sameCatalogWork(item, entry));
           await edit(existing.isEmpty ? entry : existing.first);
         },
       );
@@ -951,7 +952,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                   ),
                 );
                 if (result == null || !mounted) return;
-                final existing = items.where((item) => item.id == result.id);
+                final existing = items.where((item) => sameCatalogWork(item, result));
                 await edit(existing.isEmpty ? result : existing.first);
               },
             ),
