@@ -27,9 +27,7 @@ void main() {
     expect(entry.status, MediaStatus.active);
     expect(entry.nextUnwatched, 1);
     expect(entry.history.single.at, date);
-    final restored = LibraryBackup.decode(
-      LibraryBackup.encode([entry]),
-    ).single;
+    final restored = LibraryBackup.decode(LibraryBackup.encode([entry])).single;
     expect(restored.watchedEpisodes, {4, 5, 6});
     expect(restored.subRatings['episode:1'], 4.5);
     expect(restored.subReviews['episode:1'], 'Review');
