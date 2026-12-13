@@ -53,7 +53,13 @@ class ApiCacheClient extends http.BaseClient {
     try {
       final value = prefs.getString(key);
       if (value == null) return null;
-      return jsonDecode(value) as Map<String, dynamic>;
+      final decoded = jsonDecode(value);
+      if (decoded is! Map<String, dynamic> ||
+          decoded['time'] is! int ||
+          decoded['body'] is! String) {
+        return null;
+      }
+      return decoded;
     } catch (_) {
       return null;
     }
@@ -187,6 +193,7 @@ class ApiCacheClient extends http.BaseClient {
     final cached = _read(key);
     http.Response response;
     if (cached != null &&
+        clock().millisecondsSinceEpoch >= (cached['time'] as int) &&
         clock().millisecondsSinceEpoch - (cached['time'] as int) <
             _ttl(request).inMilliseconds) {
       response = _cached(cached);
