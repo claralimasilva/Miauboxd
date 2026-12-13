@@ -61,10 +61,12 @@ class EmotionPicker extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           EmotionCat(emotion: emotion.key),
-                          Text(
-                            emotion.value,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(emotion.value, maxLines: 1),
+                            ),
                           ),
                         ],
                       ),
