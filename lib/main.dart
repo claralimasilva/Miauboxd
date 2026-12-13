@@ -2187,7 +2187,7 @@ class _LibraryScreenState extends State<LibraryScreen>
             final key = item.kind == MediaKind.series
                 ? await storage.read(key: 'tmdb') ?? ''
                 : '';
-            return nextEpisode(
+            return await nextEpisode(
               Catalog(client),
               item,
               tmdb: key,
@@ -2362,6 +2362,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       final index = items.indexWhere((item) => item.id == id);
       if (index < 0) return;
       final item = items[index];
+      if (!mounted) return;
       final action = await showDialog<int>(
         context: context,
         builder: (context) => AlertDialog(
