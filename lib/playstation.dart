@@ -191,9 +191,7 @@ List<MediaEntry> mergePlayStation(
   List<MediaEntry> incoming, {
   bool addNew = true,
 }) {
-  final result = current
-      .map((entry) => MediaEntry.fromJson(entry.toJson()))
-      .toList();
+  final result = separateGameAccounts(current);
   for (final game in incoming) {
     if (game.playStation.isEmpty) continue;
     final matches = result
