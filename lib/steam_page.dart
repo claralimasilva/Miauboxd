@@ -129,7 +129,7 @@ class _SteamPageState extends State<SteamPage> {
   Future<void> link(MediaEntry game) async {
     final candidates = widget.entries
         .where(
-          (entry) => entry.kind == MediaKind.game && entry.steamAppId == null,
+          (entry) => entry.kind == MediaKind.game && entry.steamAppId == null && entry.playStation.isEmpty,
         )
         .toList();
     final target = await showDialog<MediaEntry>(
