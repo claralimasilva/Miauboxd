@@ -1,0 +1,93 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:miauboxd/main.dart';
+import 'package:miauboxd/library.dart';
+import 'package:miauboxd/catalog_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  testWidgets('reduced motion bypasses route slide', (tester) async {
+    const child = Text('Destination');
+    await tester.pumpWidget(MaterialApp(
+      home: MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: Builder(builder: (context) {
+          return const MiauSlideTransitions().buildTransitions<void>(
+            MaterialPageRoute<void>(builder: (_) => child),
+            context,
+            const AlwaysStoppedAnimation<double>(0.5),
+            const AlwaysStoppedAnimation<double>(0.0),
+            child,
+          );
+        }),
+      ),
+    ));
+    expect(find.text('Destination'), findsOneWidget);
+    expect(find.byType(SlideTransition), findsNothing);
+  });
+
+  testWidgets('swipe reveals delete without removing and cancel preserves library', (tester) async {
+    final entry = MediaEntry(
+      id: 'batch16-film', title: 'Example Film', kind: MediaKind.film,
+      status: MediaStatus.planned,
+    );
+    SharedPreferences.setMockInitialValues({'library_v1': encodeLibrary([entry])});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(MiauboxdApp(prefs: prefs));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Lista'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    final card = find.byKey(const ValueKey('batch16-film'));
+    expect(card, findsOneWidget);
+    expect(find.byTooltip('Excluir obra'), findsNothing);
+    await tester.drag(card, const Offset(-110, 0));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Excluir obra'), findsOneWidget);
+    expect(decodeLibrary(prefs.getString('library_v1')!).length, 1);
+    await tester.tap(find.byTooltip('Excluir obra'));
+    await tester.pumpAndSettle();
+    expect(find.text('Excluir obra?'), findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(card, findsOneWidget);
+    expect(find.byTooltip('Excluir obra'), findsNothing);
+    expect(decodeLibrary(prefs.getString('library_v1')!).length, 1);
+  });
+
+  testWidgets('achievement rows handle large text in narrow layouts', (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(brightness: brightness),
+        home: const MediaQuery(
+          data: MediaQueryData(size: Size(320, 800), textScaler: TextScaler.linear(1.5)),
+          child: Scaffold(body: SingleChildScrollView(child: AchievementRows(rows: [
+            (name: 'Uma conquista com um título comprido que ocupa várias linhas', unlocked: false, detail: 'Platina'),
+          ]))),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Platina · Bloqueado'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('missing covers have accessible category placeholders', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: Row(children: [
+      MediaPoster(url: '', kind: MediaKind.game),
+      MediaPoster(url: '', kind: MediaKind.series),
+      MediaPoster(url: '', kind: MediaKind.anime),
+      MediaPoster(url: '', kind: MediaKind.film),
+    ]))));
+    expect(find.byIcon(Icons.sports_esports_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.tv_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.auto_awesome_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.movie_outlined), findsOneWidget);
+  });
+}
