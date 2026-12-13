@@ -629,6 +629,16 @@ class _DiscoverPageState extends State<DiscoverPage>
             ],
           ),
           if (busy) const LinearProgressIndicator(),
+          FutureBuilder<Catalog>(
+            future: catalogFuture,
+            builder: (context, snapshot) {
+              final client = snapshot.data?.client;
+              if (client is ApiCacheClient && client.usedStaleData) {
+                return const Text('Alguns dados podem estar desatualizados.');
+              }
+              return const SizedBox.shrink();
+            },
+          ),
           for (final kind
               in category == null ? MediaKind.values : [category!]) ...[
             section(kind, false),
