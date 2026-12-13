@@ -37,6 +37,8 @@ Future<void> main() async {
   runApp(MiauboxdApp(prefs: prefs));
 }
 
+enum MiauPalette { original, neutral }
+
 class MiauboxdApp extends StatefulWidget {
   const MiauboxdApp({super.key, required this.prefs});
 
@@ -45,23 +47,24 @@ class MiauboxdApp extends StatefulWidget {
   @override
   State<MiauboxdApp> createState() => _MiauboxdAppState();
 
-  ThemeData theme(Brightness brightness) {
+  ThemeData theme(Brightness brightness, {MiauPalette palette = MiauPalette.original}) {
+    final neutral = palette == MiauPalette.neutral;
     final base = ThemeData(
       colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFFC0447B),
+        seedColor: neutral ? const Color(0xFF527A78) : const Color(0xFFC0447B),
         brightness: brightness,
       ),
       scaffoldBackgroundColor: brightness == Brightness.light
-          ? const Color(0xFFFFF3F7)
-          : const Color(0xFF191419),
+          ? (neutral ? const Color(0xFFF3F6F5) : const Color(0xFFFFF3F7))
+          : (neutral ? const Color(0xFF151B1C) : const Color(0xFF191419)),
       useMaterial3: true,
       fontFamily: 'Nunito',
       cardTheme: CardThemeData(
         color: brightness == Brightness.light
             ? Colors.white
-            : const Color(0xFF302630),
+            : (neutral ? const Color(0xFF253031) : const Color(0xFF302630)),
         surfaceTintColor: Colors.transparent,
-        shadowColor: const Color(0xFF482638).withValues(alpha: .12),
+        shadowColor: (neutral ? const Color(0xFF233D3D) : const Color(0xFF482638)).withValues(alpha: .12),
         elevation: 1,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
@@ -125,6 +128,16 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
     orElse: () => ThemeMode.system,
   );
 
+  late MiauPalette palette = MiauPalette.values.firstWhere(
+    (value) => value.name == widget.prefs.getString('miau_palette'),
+    orElse: () => MiauPalette.original,
+  );
+
+  Future<void> changePalette(MiauPalette value) async {
+    setState(() => palette = value);
+    await widget.prefs.setString('miau_palette', value.name);
+  }
+
   Future<void> changeTheme(ThemeMode value) async {
     setState(() => mode = value);
     await widget.prefs.setString('theme_mode', value.name);
@@ -134,13 +147,15 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Miauboxd',
     debugShowCheckedModeBanner: false,
-    theme: widget.theme(Brightness.light),
-    darkTheme: widget.theme(Brightness.dark),
+    theme: widget.theme(Brightness.light, palette: palette),
+    darkTheme: widget.theme(Brightness.dark, palette: palette),
     themeMode: mode,
     home: LibraryScreen(
       prefs: widget.prefs,
       themeMode: mode,
       onThemeChanged: changeTheme,
+      palette: palette,
+      onPaletteChanged: changePalette,
     ),
   );
 }
@@ -163,11 +178,15 @@ class LibraryScreen extends StatefulWidget {
     required this.prefs,
     this.themeMode = ThemeMode.system,
     this.onThemeChanged,
+    this.palette = MiauPalette.original,
+    this.onPaletteChanged,
   });
 
   final SharedPreferences prefs;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode>? onThemeChanged;
+  final MiauPalette palette;
+  final ValueChanged<MiauPalette>? onPaletteChanged;
 
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
@@ -863,7 +882,28 @@ class _LibraryScreenState extends State<LibraryScreen>
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 8),
-                  const Text('Escolha o tema do aplicativo.'),
+                  const Text('Estilo de cores'),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final palette in MiauPalette.values)
+                        ChoiceChip(
+                          avatar: CircleAvatar(
+                            backgroundColor: palette == MiauPalette.original
+                                ? const Color(0xFFC0447B)
+                                : const Color(0xFF527A78),
+                            radius: 9,
+                          ),
+                          label: Text(palette == MiauPalette.original ? 'Original' : 'Neutro'),
+                          selected: widget.palette == palette,
+                          onSelected: (_) => widget.onPaletteChanged?.call(palette),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  const Text('Modo de exibição'),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
@@ -2544,7 +2584,9 @@ class _LibraryScreenState extends State<LibraryScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: const Color(0xFFC0447B),
+        backgroundColor: widget.palette == MiauPalette.neutral
+            ? const Color(0xFF405E60)
+            : const Color(0xFFC0447B),
         centerTitle: true,
         toolbarHeight: 76,
         title: Image.asset(
