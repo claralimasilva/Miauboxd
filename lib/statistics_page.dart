@@ -332,17 +332,19 @@ class RetrospectiveCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final colors = theme.colorScheme;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: dark ? const Color(0xFF302630) : const Color(0xFFFFE8F1),
+        color: colors.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(24),
       ),
       child: DefaultTextStyle(
         style: TextStyle(
           fontFamily: 'Nunito',
-          color: dark ? const Color(0xFFFFE5F0) : const Color(0xFF482638),
+          color: colors.onSurface,
           fontSize: 14,
         ),
         child: Column(
@@ -376,12 +378,8 @@ class RetrospectiveCard extends StatelessWidget {
                         value: stats.totalWorks == 0
                             ? 0
                             : stats.works[kind]! / stats.totalWorks,
-                        color: dark
-                            ? const Color(0xFFF09AC2)
-                            : const Color(0xFFC0447B),
-                        backgroundColor: dark
-                            ? const Color(0xFF624557)
-                            : const Color(0xFFF4C6DA),
+                        color: colors.primary,
+                        backgroundColor: colors.surfaceContainerHighest,
                       ),
                     ),
                     const SizedBox(width: 8),
