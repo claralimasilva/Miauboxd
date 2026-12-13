@@ -7,7 +7,8 @@ class PsnAuthorization {
   final String accessToken;
   final String refreshToken;
   final DateTime expiresAt;
-  bool get expired => !expiresAt.isAfter(DateTime.now().add(const Duration(minutes: 2)));
+  bool get expired =>
+      !expiresAt.isAfter(DateTime.now().add(const Duration(minutes: 2)));
 
   Map<String, dynamic> toJson() => {
     'access': accessToken,
@@ -16,8 +17,11 @@ class PsnAuthorization {
   };
 
   factory PsnAuthorization.fromJson(Map<String, dynamic> json) =>
-      PsnAuthorization(json['access'] as String, json['refresh'] as String,
-          DateTime.parse(json['expires'] as String));
+      PsnAuthorization(
+        json['access'] as String,
+        json['refresh'] as String,
+        DateTime.parse(json['expires'] as String),
+      );
 }
 
 // Public client protocol documented by achievements-app/psn-api (MIT).
@@ -35,20 +39,27 @@ class PsnAuth {
     if (!RegExp(r'^[A-Za-z0-9_-]{64}$').hasMatch(npsso)) {
       throw const FormatException('NPSSO inválido.');
     }
-    final request = http.Request('GET', Uri.https(host, '$base/authorize', {
-      'access_type': 'offline',
-      'client_id': clientId,
-      'redirect_uri': redirect,
-      'response_type': 'code',
-      'scope': scope,
-    }))..followRedirects = false;
+    final request = http.Request(
+      'GET',
+      Uri.https(host, '$base/authorize', {
+        'access_type': 'offline',
+        'client_id': clientId,
+        'redirect_uri': redirect,
+        'response_type': 'code',
+        'scope': scope,
+      }),
+    )..followRedirects = false;
     request.headers['Cookie'] = 'npsso=$npsso';
-    final response = await client.send(request).timeout(const Duration(seconds: 15));
+    final response = await client
+        .send(request)
+        .timeout(const Duration(seconds: 15));
     await response.stream.drain<void>();
     final location = Uri.tryParse(response.headers['location'] ?? '');
     final code = location?.queryParameters['code'];
     if (location?.scheme != 'com.scee.psxandroid.scecompcall' ||
-        location?.host != 'redirect' || code == null || code.isEmpty) {
+        location?.host != 'redirect' ||
+        code == null ||
+        code.isEmpty) {
       throw StateError('Não foi possível autorizar a conta PSN.');
     }
     return _exchange({
@@ -64,14 +75,22 @@ class PsnAuth {
     'scope': scope,
   }, fallbackRefresh: token);
 
-  Future<PsnAuthorization> _exchange(Map<String, String> fields, {String fallbackRefresh = ''}) async {
+  Future<PsnAuthorization> _exchange(
+    Map<String, String> fields, {
+    String fallbackRefresh = '',
+  }) async {
     final request = http.Request('POST', Uri.https(host, '$base/token'))
       ..followRedirects = false
       ..headers['Content-Type'] = 'application/x-www-form-urlencoded'
-      ..headers['Authorization'] = 'Basic MDk1MTUxNTktNzIzNy00MzcwLTliNDAtMzgwNmU2N2MwODkxOnVjUGprYTV0bnRCMktxc1A='
+      ..headers['Authorization'] =
+          'Basic MDk1MTUxNTktNzIzNy00MzcwLTliNDAtMzgwNmU2N2MwODkxOnVjUGprYTV0bnRCMktxc1A='
       ..bodyFields = {...fields, 'token_format': 'jwt'};
-    final streamed = await client.send(request).timeout(const Duration(seconds: 15));
-    final response = await http.Response.fromStream(streamed).timeout(const Duration(seconds: 15));
+    final streamed = await client
+        .send(request)
+        .timeout(const Duration(seconds: 15));
+    final response = await http.Response.fromStream(
+      streamed,
+    ).timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) {
       throw StateError('Autorização PSN indisponível. Reconecte a conta.');
     }
@@ -79,10 +98,16 @@ class PsnAuth {
     final access = data['access_token'];
     final expires = data['expires_in'];
     final refresh = data['refresh_token'];
-    if (access is! String || access.isEmpty || expires is! num || expires <= 0) {
+    if (access is! String ||
+        access.isEmpty ||
+        expires is! num ||
+        expires <= 0) {
       throw StateError('Resposta de autorização PSN inválida.');
     }
-    return PsnAuthorization(access, refresh is String && refresh.isNotEmpty ? refresh : fallbackRefresh,
-      DateTime.now().add(Duration(seconds: expires.toInt())));
+    return PsnAuthorization(
+      access,
+      refresh is String && refresh.isNotEmpty ? refresh : fallbackRefresh,
+      DateTime.now().add(Duration(seconds: expires.toInt())),
+    );
   }
 }

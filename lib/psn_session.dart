@@ -17,7 +17,9 @@ class PsnSession {
   static Future<String?> _access(http.Client client) async {
     final raw = await storage.read(key: key);
     if (raw == null) return storage.read(key: legacyKey);
-    final current = PsnAuthorization.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    final current = PsnAuthorization.fromJson(
+      jsonDecode(raw) as Map<String, dynamic>,
+    );
     if (!current.expired) return current.accessToken;
     if (current.refreshToken.isEmpty) {
       throw StateError('Reconecte a conta PlayStation.');

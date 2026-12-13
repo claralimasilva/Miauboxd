@@ -81,7 +81,8 @@ class _PlayStationPageState extends State<PlayStationPage> {
         });
       }
       final access = await PsnSession.access(client);
-      if (access == null || access.isEmpty) throw StateError('Autorização indisponível');
+      if (access == null || access.isEmpty)
+        throw StateError('Autorização indisponível');
       final api = PlayStationApi(client, access);
       final played = await api.played();
       List<MediaEntry> trophies = [];
@@ -212,15 +213,27 @@ class _PlayStationPageState extends State<PlayStationPage> {
             ),
             child: const Text('Documentação da psn-api'),
           ),
-          TextButton.icon(onPressed: () => launchUrl(Uri.https('ca.account.sony.com', '/api/v1/ssocookie'), mode: LaunchMode.externalApplication), icon: const Icon(Icons.open_in_new), label: const Text('Obter NPSSO na Sony')),
-          if (connected) const Text('Conta autorizada. Cole um novo NPSSO somente para reconectar.'),
+          TextButton.icon(
+            onPressed: () => launchUrl(
+              Uri.https('ca.account.sony.com', '/api/v1/ssocookie'),
+              mode: LaunchMode.externalApplication,
+            ),
+            icon: const Icon(Icons.open_in_new),
+            label: const Text('Obter NPSSO na Sony'),
+          ),
+          if (connected)
+            const Text(
+              'Conta autorizada. Cole um novo NPSSO somente para reconectar.',
+            ),
           TextField(
             controller: token,
             obscureText: true,
             autocorrect: false,
             enableSuggestions: false,
             enabled: ready && !busy,
-            decoration: const InputDecoration(labelText: 'NPSSO (64 caracteres)'),
+            decoration: const InputDecoration(
+              labelText: 'NPSSO (64 caracteres)',
+            ),
           ),
           const SizedBox(height: 12),
           FilledButton.icon(
