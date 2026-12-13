@@ -144,7 +144,11 @@ Future<List<EpisodeRow>> loadEpisodes(
   } else if (entry.id.startsWith('mal:')) {
     if (knownTotal == 0) {
       try {
-        final info = await catalog.get(Uri.https('api.jikan.moe', '/v4/anime/$id')).timeout(const Duration(seconds: 5)) as JsonMap;
+        final info =
+            await catalog
+                    .get(Uri.https('api.jikan.moe', '/v4/anime/$id'))
+                    .timeout(const Duration(seconds: 5))
+                as JsonMap;
         knownTotal = (info['data'] as JsonMap?)?['episodes'] as int? ?? 0;
       } catch (_) {
         // Keep the available episode list.
@@ -289,9 +293,15 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                 children: [
                   Expanded(child: Text('Episódio ${row.number}')),
                   IconButton.filledTonal(
-                    tooltip: entry.watchedEpisodes.contains(row.absolute) ? 'Desmarcar assistido' : 'Marcar assistido',
+                    tooltip: entry.watchedEpisodes.contains(row.absolute)
+                        ? 'Desmarcar assistido'
+                        : 'Marcar assistido',
                     onPressed: () => Navigator.pop(context, 'watched'),
-                    icon: Icon(entry.watchedEpisodes.contains(row.absolute) ? Icons.check_circle : Icons.circle_outlined),
+                    icon: Icon(
+                      entry.watchedEpisodes.contains(row.absolute)
+                          ? Icons.check_circle
+                          : Icons.circle_outlined,
+                    ),
                   ),
                 ],
               ),
@@ -299,13 +309,26 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
               if (minutes != null) Text('Duração: $minutes min'),
               Text(synopsis.isEmpty ? 'Sinopse indisponível.' : synopsis),
               const SizedBox(height: 12),
-              if (emotionLabels.containsKey(entry.subEmotions['episode:${row.absolute}']))
-                EmotionCat(emotion: entry.subEmotions['episode:${row.absolute}']!),
-              if ((entry.subReviews['episode:${row.absolute}'] ?? '').isNotEmpty)
+              if (emotionLabels.containsKey(
+                entry.subEmotions['episode:${row.absolute}'],
+              ))
+                EmotionCat(
+                  emotion: entry.subEmotions['episode:${row.absolute}']!,
+                ),
+              if ((entry.subReviews['episode:${row.absolute}'] ?? '')
+                  .isNotEmpty)
                 Text(entry.subReviews['episode:${row.absolute}']!),
-              OutlinedButton.icon(onPressed: () => Navigator.pop(context, 'rate'), icon: const Icon(Icons.edit_outlined), label: const Text('Avaliar e comentar')),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.pop(context, 'rate'),
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Avaliar e comentar'),
+              ),
               if (entry.watchedEpisodes.contains(row.absolute))
-                TextButton.icon(onPressed: () => Navigator.pop(context, 'share'), icon: const Icon(Icons.share_outlined), label: const Text('Compartilhar episódio')),
+                TextButton.icon(
+                  onPressed: () => Navigator.pop(context, 'share'),
+                  icon: const Icon(Icons.share_outlined),
+                  label: const Text('Compartilhar episódio'),
+                ),
             ],
           ),
         ),
@@ -325,11 +348,17 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       await rate('episode:${row.absolute}', 'Avaliar episódio ${row.number}');
       if (mounted) await details(row);
     } else if (action == 'share') {
-      final records = entry.history.where((record) => record.episode == row.absolute).toList();
+      final records = entry.history
+          .where((record) => record.episode == row.absolute)
+          .toList();
       if (records.isNotEmpty) {
         await openShareCard(context, entry, record: records.last);
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Este episódio não possui registro com data.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Este episódio não possui registro com data.'),
+          ),
+        );
       }
     }
   }
@@ -389,16 +418,17 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
   }
 
   Future<void> rate(String key, String title) async {
-    final result = await showDialog<({double rating, String review, String emotion})>(
-      context: context,
-      builder: (_) => EpisodeRatingDialog(
-        title: title,
-        rating: entry.subRatings[key] ?? 0,
-        review: entry.subReviews[key] ?? '',
-        emotion: entry.subEmotions[key] ?? '',
-        allowEmotion: key.startsWith('episode:'),
-      ),
-    );
+    final result =
+        await showDialog<({double rating, String review, String emotion})>(
+          context: context,
+          builder: (_) => EpisodeRatingDialog(
+            title: title,
+            rating: entry.subRatings[key] ?? 0,
+            review: entry.subReviews[key] ?? '',
+            emotion: entry.subEmotions[key] ?? '',
+            allowEmotion: key.startsWith('episode:'),
+          ),
+        );
     if (!mounted || result == null) return;
     setState(() {
       if (result.emotion.isEmpty) {
@@ -694,7 +724,10 @@ class _EpisodeRatingDialogState extends State<EpisodeRatingDialog> {
           ),
           if (widget.allowEmotion) ...[
             const Text('Como você se sentiu?'),
-            EmotionPicker(selected: emotion, onChanged: (value) => setState(() => emotion = value)),
+            EmotionPicker(
+              selected: emotion,
+              onChanged: (value) => setState(() => emotion = value),
+            ),
             const SizedBox(height: 12),
           ],
           TextField(

@@ -401,9 +401,18 @@ Future<void> openEpisodeDetails(
                   ],
                   Row(
                     children: [
-                      Expanded(child: Text(episode?.label ?? 'Episódio ${entry.nextUnwatched}', style: Theme.of(context).textTheme.titleLarge)),
+                      Expanded(
+                        child: Text(
+                          episode?.label ?? 'Episódio ${entry.nextUnwatched}',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                      ),
                       if (onWatched != null)
-                        IconButton.filledTonal(tooltip: 'Marcar assistido', onPressed: () => Navigator.pop(context, 'watched'), icon: const Icon(Icons.circle_outlined)),
+                        IconButton.filledTonal(
+                          tooltip: 'Marcar assistido',
+                          onPressed: () => Navigator.pop(context, 'watched'),
+                          icon: const Icon(Icons.circle_outlined),
+                        ),
                     ],
                   ),
                   if (episode != null && episode.title.isNotEmpty)

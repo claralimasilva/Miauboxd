@@ -26,7 +26,11 @@ class EmotionCat extends StatelessWidget {
 }
 
 class EmotionPicker extends StatelessWidget {
-  const EmotionPicker({super.key, required this.selected, required this.onChanged});
+  const EmotionPicker({
+    super.key,
+    required this.selected,
+    required this.onChanged,
+  });
   final String selected;
   final ValueChanged<String> onChanged;
 

@@ -295,7 +295,8 @@ class MediaEntry {
     ),
     subReviews: (json['subReviews'] as Map<String, dynamic>?)
         ?.cast<String, String>(),
-    subEmotions: (json['subEmotions'] as Map<String, dynamic>?)?.cast<String, String>(),
+    subEmotions: (json['subEmotions'] as Map<String, dynamic>?)
+        ?.cast<String, String>(),
     history: (json['history'] as List? ?? [])
         .map(
           (record) => ActivityRecord.fromJson(record as Map<String, dynamic>),

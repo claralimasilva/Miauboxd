@@ -1687,7 +1687,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         item,
         load(),
         onOpenDetails: () => manageEpisodes(item),
-                                onWatched: () => advanceEntry(item),
+        onWatched: () => advanceEntry(item),
       );
     } finally {
       client.close();

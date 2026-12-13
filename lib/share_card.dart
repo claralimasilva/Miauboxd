@@ -205,8 +205,14 @@ class _ShareCardPageState extends State<ShareCardPage> {
             ),
           ),
         ),
-        if (emotionLabels.containsKey(widget.entry.subEmotions['episode:${widget.record?.episode}']))
-          SwitchListTile(title: const Text('Incluir emoção'), value: emotion, onChanged: busy ? null : (value) => setState(() => emotion = value)),
+        if (emotionLabels.containsKey(
+          widget.entry.subEmotions['episode:${widget.record?.episode}'],
+        ))
+          SwitchListTile(
+            title: const Text('Incluir emoção'),
+            value: emotion,
+            onChanged: busy ? null : (value) => setState(() => emotion = value),
+          ),
         if (widget.entry.rating > 0)
           SwitchListTile(
             title: const Text('Incluir avaliação'),
@@ -391,8 +397,15 @@ class ShareCardArtwork extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                        if (showEmotion && emotion != null && emotionLabels.containsKey(emotion))
-                          Row(children: [EmotionCat(emotion: emotion, size: 34), Flexible(child: Text(emotionLabels[emotion]!))]),
+                        if (showEmotion &&
+                            emotion != null &&
+                            emotionLabels.containsKey(emotion))
+                          Row(
+                            children: [
+                              EmotionCat(emotion: emotion, size: 34),
+                              Flexible(child: Text(emotionLabels[emotion]!)),
+                            ],
+                          ),
                         if (showSessionDuration && session != null)
                           Text(
                             'Tempo jogado: $session',
