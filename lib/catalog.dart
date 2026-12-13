@@ -581,12 +581,14 @@ class Catalog {
       final episodes =
           await get(Uri.https('api.tvmaze.com', '/shows/$id/episodes')) as List;
       total = episodes.length;
-      if (omdb.isNotEmpty) {
-        try {
-          final show =
-              await get(Uri.https('api.tvmaze.com', '/shows/$id')) as JsonMap;
-          final imdb = (show['externals'] as JsonMap?)?['imdb'];
-          if (imdb is String && imdb.isNotEmpty) {
+      try {
+        final show = await get(Uri.https('api.tvmaze.com', '/shows/$id')) as JsonMap;
+        final imdb = (show['externals'] as JsonMap?)?['imdb'];
+        year = preferredTitle(cleanText(show['premiered']).split('-').first, year);
+        runtime = (show['averageRuntime'] ?? show['runtime']) as int? ?? runtime;
+        genres = (show['genres'] as List? ?? []).whereType<String>().toList();
+        if (imdb is String && imdb.startsWith('tt')) externalIds.add('imdb:$imdb');
+        if (omdb.isNotEmpty && imdb is String && imdb.isNotEmpty) {
             final row =
                 await get(
                       Uri.https('www.omdbapi.com', '/', {
@@ -603,9 +605,8 @@ class Catalog {
             );
             if (imdbRating.isNotEmpty) rating = imdbRating;
           }
-        } catch (_) {
-          // TVmaze metadata remains available if OMDb is unavailable.
-        }
+      } catch (_) {
+        // Preserve available TVmaze metadata.
       }
     }
     return MediaEntry(
