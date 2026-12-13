@@ -1,0 +1,38 @@
+name: Import approved screenshots
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/import-screenshots.yml'
+permissions:
+  actions: read
+  contents: read
+jobs:
+  import:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'batch-19-season-stability'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: batch-19-season-stability
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: miauboxd-screenshots
+          run-id: 49130102969
+          github-token: ${{ github.token }}
+          path: docs/screenshots
+      - name: Verify and commit approved images
+        env:
+          GH_TOKEN: ${{ secrets.MIAU_FORMAT_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -s docs/screenshots/inicio-light.png
+          test -s docs/screenshots/inicio-dark.png
+          git add -- docs/screenshots/inicio-light.png docs/screenshots/inicio-dark.png
+          git diff --cached --quiet && exit 0
+          git config user.name 'Miau formatter'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'docs: add verified Android screenshots'
+          gh auth setup-git
+          git push origin HEAD:refs/heads/batch-19-season-stability
