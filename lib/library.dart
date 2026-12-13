@@ -338,8 +338,9 @@ bool sameCatalogWork(MediaEntry a, MediaEntry b) {
   if (a.kind != b.kind) return false;
   if (a.kind == MediaKind.game &&
       ((a.steamAppId != null && b.playStation.isNotEmpty) ||
-          (b.steamAppId != null && a.playStation.isNotEmpty)))
+          (b.steamAppId != null && a.playStation.isNotEmpty))) {
     return false;
+  }
   final ids = {a.id, ...a.externalIds};
   return ids.contains(b.id) || b.externalIds.any(ids.contains);
 }
