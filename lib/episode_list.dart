@@ -48,19 +48,23 @@ Future<List<EpisodeRow>> loadEpisodes(
   var mal = entry.id.startsWith('mal:');
   if (entry.id.startsWith('anilist:')) {
     try {
-      final response = await catalog.client.post(
-        Uri.https('graphql.anilist.co', '/'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'query': r'query($id:Int){Media(id:$id,type:ANIME){idMal episodes nextAiringEpisode{episode}}}',
-          'variables': {'id': int.parse(id)},
-        }),
-      ).timeout(const Duration(seconds: 5));
+      final response = await catalog.client
+          .post(
+            Uri.https('graphql.anilist.co', '/'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'query':
+                  r'query($id:Int){Media(id:$id,type:ANIME){idMal episodes nextAiringEpisode{episode}}}',
+              'variables': {'id': int.parse(id)},
+            }),
+          )
+          .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as JsonMap;
         final media = (data['data'] as JsonMap?)?['Media'] as JsonMap?;
         final total = media?['episodes'] as int?;
-        final next = (media?['nextAiringEpisode'] as JsonMap?)?['episode'] as int?;
+        final next =
+            (media?['nextAiringEpisode'] as JsonMap?)?['episode'] as int?;
         if (total != null && total > knownTotal) {
           knownTotal = total;
         } else if (next != null && next - 1 > knownTotal) {

@@ -213,13 +213,26 @@ class _ShareCardPageState extends State<ShareCardPage> {
             value: emotion,
             onChanged: busy ? null : (value) => setState(() => emotion = value),
           ),
-        if ((widget.record?.episode != null ? widget.entry.subRatings['episode:${widget.record?.episode}'] ?? 0 : widget.entry.rating) > 0)
+        if ((widget.record?.episode != null
+                ? widget
+                          .entry
+                          .subRatings['episode:${widget.record?.episode}'] ??
+                      0
+                : widget.entry.rating) >
+            0)
           SwitchListTile(
             title: const Text('Incluir avaliação'),
             value: rating,
             onChanged: busy ? null : (value) => setState(() => rating = value),
           ),
-        if ((widget.record?.episode != null ? widget.entry.subReviews['episode:${widget.record?.episode}'] ?? '' : widget.entry.review).trim().isNotEmpty)
+        if ((widget.record?.episode != null
+                ? widget
+                          .entry
+                          .subReviews['episode:${widget.record?.episode}'] ??
+                      ''
+                : widget.entry.review)
+            .trim()
+            .isNotEmpty)
           SwitchListTile(
             title: const Text('Incluir resenha'),
             subtitle: const Text('Pode conter spoilers'),
@@ -313,8 +326,12 @@ class ShareCardArtwork extends StatelessWidget {
   Widget build(BuildContext context) {
     final session = gameSessionDuration(entry, record);
     final episodeKey = 'episode:${record?.episode}';
-    final cardRating = record?.episode != null ? entry.subRatings[episodeKey] ?? 0 : entry.rating;
-    final cardReview = record?.episode != null ? entry.subReviews[episodeKey] ?? '' : entry.review;
+    final cardRating = record?.episode != null
+        ? entry.subRatings[episodeKey] ?? 0
+        : entry.rating;
+    final cardReview = record?.episode != null
+        ? entry.subReviews[episodeKey] ?? ''
+        : entry.review;
     final emotion = entry.subEmotions['episode:${record?.episode}'];
     final date = record?.at.toLocal();
     final dateLabel = date == null
