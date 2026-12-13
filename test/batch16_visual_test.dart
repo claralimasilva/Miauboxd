@@ -9,26 +9,28 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   testWidgets('reduced motion bypasses route slide', (tester) async {
     const child = Text('Destination');
+    late Widget transition;
     await tester.pumpWidget(
       MaterialApp(
         home: MediaQuery(
           data: const MediaQueryData(disableAnimations: true),
           child: Builder(
             builder: (context) {
-              return const MiauSlideTransitions().buildTransitions<void>(
+              transition = const MiauSlideTransitions().buildTransitions<void>(
                 MaterialPageRoute<void>(builder: (_) => child),
                 context,
                 const AlwaysStoppedAnimation<double>(0.5),
                 const AlwaysStoppedAnimation<double>(0.0),
                 child,
               );
+              return transition;
             },
           ),
         ),
       ),
     );
     expect(find.text('Destination'), findsOneWidget);
-    expect(find.byType(SlideTransition), findsNothing);
+    expect(transition, same(child));
   });
 
   testWidgets(
