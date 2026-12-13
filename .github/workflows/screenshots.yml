@@ -1,6 +1,12 @@
 name: Android screenshots
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/emulator-screenshots.sh'
+      - 'scripts/capture-screenshots.sh'
+      - '.github/workflows/screenshots.yml'
 permissions:
   contents: read
 concurrency:
@@ -26,6 +32,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - run: bash scripts/bootstrap-android.sh
+      - run: python3 -m pip install --user Pillow
       - run: flutter pub get
       - run: flutter build apk --debug
       - name: Capture app on Android
