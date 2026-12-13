@@ -1139,10 +1139,16 @@ class _LibraryScreenState extends State<LibraryScreen>
         }
       },
       itemBuilder: (_) => [
-        const PopupMenuItem(value: 'share', child: Text('Compartilhar atividade')),
+        const PopupMenuItem(
+          value: 'share',
+          child: Text('Compartilhar atividade'),
+        ),
         const PopupMenuItem(value: 'edit', child: Text('Editar atividade')),
         if (hasGameAchievements(item))
-          const PopupMenuItem(value: 'achievements', child: Text('Conquistas e troféus')),
+          const PopupMenuItem(
+            value: 'achievements',
+            child: Text('Conquistas e troféus'),
+          ),
       ],
     ),
     onTap: () => hasGameAchievements(item) ? showWorkActions(item) : edit(item),
@@ -2835,16 +2841,25 @@ String formatRuntime(int minutes) => minutes < 60
     ? '${minutes ~/ 60}h'
     : '${minutes ~/ 60}h ${minutes % 60}min';
 
-
-bool hasGameAchievements(MediaEntry entry) => entry.kind == MediaKind.game && (entry.steamAppId != null || entry.playStation.isNotEmpty);
+bool hasGameAchievements(MediaEntry entry) =>
+    entry.kind == MediaKind.game &&
+    (entry.steamAppId != null || entry.playStation.isNotEmpty);
 
 List<String> gameSourceLabels(MediaEntry entry) {
   if (entry.kind != MediaKind.game) return const [];
   return <String>{
-    if (entry.steamAppId != null || entry.steamMinutes != null || entry.source.toLowerCase() == 'steam') 'Steam',
+    if (entry.steamAppId != null ||
+        entry.steamMinutes != null ||
+        entry.source.toLowerCase() == 'steam')
+      'Steam',
     for (final game in entry.playStation.values)
-      if (game.platform.trim().isNotEmpty) game.platform.trim() else 'PlayStation',
-    if (entry.playStation.isEmpty && entry.source.toLowerCase().contains('playstation')) 'PlayStation',
+      if (game.platform.trim().isNotEmpty)
+        game.platform.trim()
+      else
+        'PlayStation',
+    if (entry.playStation.isEmpty &&
+        entry.source.toLowerCase().contains('playstation'))
+      'PlayStation',
   }.toList();
 }
 
@@ -2860,10 +2875,18 @@ class GameSourceLabels extends StatelessWidget {
       children: [
         for (final label in gameSourceLabels(entry))
           DecoratedBox(
-            decoration: BoxDecoration(color: colors.secondaryContainer, borderRadius: BorderRadius.circular(12)),
+            decoration: BoxDecoration(
+              color: colors.secondaryContainer,
+              borderRadius: BorderRadius.circular(12),
+            ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              child: Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colors.onSecondaryContainer)),
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colors.onSecondaryContainer,
+                ),
+              ),
             ),
           ),
       ],
