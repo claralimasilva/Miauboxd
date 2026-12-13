@@ -1,5 +1,14 @@
 # Novidades
 
+- Cards e filtros com ícones mais claros e capas substitutas por categoria.
+- Botões com áreas de toque maiores, títulos longos mais legíveis e menus com rolagem.
+- Conquistas e troféus com progresso destacado e indicação textual de bloqueio.
+- Deslize a obra para revelar a lixeira; toque fora, deslize de volta ou troque de aba para fechar. A exclusão exige confirmação.
+- Transições curtas com suporte à preferência de redução de movimento.
+- Testes de regressão de gestos, acessibilidade e telas estreitas.
+
+# Novidades
+
 - Atualize os metadados de obras salvas sem perder avaliações, histórico ou emoções.
 - Descobrir informa quando utiliza dados de cache vencidos.
 - Limites locais de requisições podem ser reduzidos por provedor.
