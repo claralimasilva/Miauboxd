@@ -465,8 +465,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       ),
     );
     if (result == null || !mounted) return;
-    final index = items.indexWhere((item) => sameCatalogWork(item, result));
+    final index = items.indexWhere((item) => item.id == result.id);
     if (index < 0) {
+      if (items.any((item) => sameCatalogWork(item, result))) return;
       items.add(result);
     } else {
       items[index] = result;
@@ -1953,6 +1954,12 @@ class _LibraryScreenState extends State<LibraryScreen>
               title: const Text('Editar obra'),
               onTap: () => Navigator.pop(context, 'edit'),
             ),
+            if (item.source.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.refresh),
+                title: const Text('Atualizar metadados'),
+                onTap: () => Navigator.pop(context, 'metadata'),
+              ),
             ListTile(
               leading: const Icon(Icons.share_outlined),
               title: const Text('Compartilhar card'),
@@ -1973,6 +1980,8 @@ class _LibraryScreenState extends State<LibraryScreen>
         await toggleFavorite(item);
       case 'edit':
         await edit(item);
+      case 'metadata':
+        await refreshMetadata(item);
       case 'share':
         await openShareCard(context, item);
       case 'delete':
@@ -2378,6 +2387,7 @@ class _EntryDialogState extends State<EntryDialog> {
               externalRating: widget.entry?.externalRating ?? '',
               source: widget.entry?.source ?? '',
               sourceUrl: widget.entry?.sourceUrl ?? '',
+              externalIds: widget.entry?.externalIds ?? const [],
               history: widget.entry?.history,
               favorite: favorite,
               steamAppId: widget.entry?.steamAppId,
