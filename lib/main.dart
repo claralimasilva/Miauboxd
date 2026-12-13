@@ -1132,16 +1132,20 @@ class _LibraryScreenState extends State<LibraryScreen>
       onSelected: (value) {
         if (value == 'share') {
           openShareCard(context, item, record: record);
+        } else if (value == 'achievements') {
+          showGameAchievements(item);
         } else {
           editActivity(item, record);
         }
       },
-      itemBuilder: (_) => const [
-        PopupMenuItem(value: 'share', child: Text('Compartilhar atividade')),
-        PopupMenuItem(value: 'edit', child: Text('Editar atividade')),
+      itemBuilder: (_) => [
+        const PopupMenuItem(value: 'share', child: Text('Compartilhar atividade')),
+        const PopupMenuItem(value: 'edit', child: Text('Editar atividade')),
+        if (hasGameAchievements(item))
+          const PopupMenuItem(value: 'achievements', child: Text('Conquistas e troféus')),
       ],
     ),
-    onTap: () => edit(item),
+    onTap: () => hasGameAchievements(item) ? showWorkActions(item) : edit(item),
     onLongPress: () => editActivity(item, record),
   );
 
@@ -1212,6 +1216,8 @@ class _LibraryScreenState extends State<LibraryScreen>
                       RatingStars(rating: item.rating, size: 14),
                     if (!item.episodic && item.rating == 0)
                       Text(statusLabel(item.kind, item.status)),
+                    if (item.kind == MediaKind.game)
+                      GameSourceLabels(entry: item),
                     if (item.playStation.isNotEmpty)
                       Text(
                         playStationSummary(item.playStation.values),
@@ -1233,7 +1239,11 @@ class _LibraryScreenState extends State<LibraryScreen>
                   if (revealedId == item.id) {
                     setState(() => revealedId = null);
                   } else {
-                    edit(item);
+                    if (hasGameAchievements(item)) {
+                      showWorkActions(item);
+                    } else {
+                      edit(item);
+                    }
                   }
                 },
                 onLongPress: savingProgress
@@ -1250,6 +1260,8 @@ class _LibraryScreenState extends State<LibraryScreen>
                         refreshMetadata(item);
                       case 'episodes':
                         manageEpisodes(item);
+                      case 'achievements':
+                        showGameAchievements(item);
                       case 'favorite':
                         toggleFavorite(item);
                       case 'delete':
@@ -1267,6 +1279,11 @@ class _LibraryScreenState extends State<LibraryScreen>
                       const PopupMenuItem(
                         value: 'metadata',
                         child: Text('Atualizar metadados'),
+                      ),
+                    if (hasGameAchievements(item))
+                      const PopupMenuItem(
+                        value: 'achievements',
+                        child: Text('Conquistas e troféus'),
                       ),
                     if (item.episodic)
                       const PopupMenuItem(
@@ -1717,8 +1734,9 @@ class _LibraryScreenState extends State<LibraryScreen>
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
-                              if (home &&
-                                  item.kind == MediaKind.game &&
+                              if (item.kind == MediaKind.game)
+                                GameSourceLabels(entry: item),
+                              if (item.kind == MediaKind.game &&
                                   item.steamMinutes != null)
                                 Text(
                                   'Steam: ${item.steamMinutes! ~/ 60}h ${item.steamMinutes! % 60}min',
@@ -2121,6 +2139,12 @@ class _LibraryScreenState extends State<LibraryScreen>
                 title: const Text('Editar obra'),
                 onTap: () => Navigator.pop(context, 'edit'),
               ),
+              if (hasGameAchievements(item))
+                ListTile(
+                  leading: const Icon(Icons.emoji_events_outlined),
+                  title: const Text('Conquistas e troféus'),
+                  onTap: () => Navigator.pop(context, 'achievements'),
+                ),
               if (item.source.isNotEmpty)
                 ListTile(
                   leading: const Icon(Icons.refresh),
@@ -2154,6 +2178,8 @@ class _LibraryScreenState extends State<LibraryScreen>
         await toggleFavorite(item);
       case 'edit':
         await edit(item);
+      case 'achievements':
+        await showGameAchievements(item);
       case 'metadata':
         await refreshMetadata(item);
       case 'share':
@@ -2808,3 +2834,39 @@ String formatRuntime(int minutes) => minutes < 60
     : minutes % 60 == 0
     ? '${minutes ~/ 60}h'
     : '${minutes ~/ 60}h ${minutes % 60}min';
+
+
+bool hasGameAchievements(MediaEntry entry) => entry.kind == MediaKind.game && (entry.steamAppId != null || entry.playStation.isNotEmpty);
+
+List<String> gameSourceLabels(MediaEntry entry) {
+  if (entry.kind != MediaKind.game) return const [];
+  return <String>{
+    if (entry.steamAppId != null || entry.steamMinutes != null || entry.source.toLowerCase() == 'steam') 'Steam',
+    for (final game in entry.playStation.values)
+      if (game.platform.trim().isNotEmpty) game.platform.trim() else 'PlayStation',
+    if (entry.playStation.isEmpty && entry.source.toLowerCase().contains('playstation')) 'PlayStation',
+  }.toList();
+}
+
+class GameSourceLabels extends StatelessWidget {
+  const GameSourceLabels({super.key, required this.entry});
+  final MediaEntry entry;
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      children: [
+        for (final label in gameSourceLabels(entry))
+          DecoratedBox(
+            decoration: BoxDecoration(color: colors.secondaryContainer, borderRadius: BorderRadius.circular(12)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              child: Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colors.onSecondaryContainer)),
+            ),
+          ),
+      ],
+    );
+  }
+}
