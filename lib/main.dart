@@ -1414,7 +1414,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         ? episodeRuntimes['${item.id}:${item.nextUnwatched}']
         : null;
     if (item.kind == MediaKind.game || item.kind == MediaKind.film) {
-      final result = await showDurationDialog(context, null);
+      final result = await showDurationDialog(context, item.kind == MediaKind.film ? item.runtimeMinutes : null);
       if (!mounted || result == null) return;
       minutes = result == 0 ? null : result;
     }
@@ -1619,7 +1619,8 @@ class _LibraryScreenState extends State<LibraryScreen>
                                 entry: item,
                                 prefs: widget.prefs,
                                 onOpenDetails: () => manageEpisodes(item),
-                                onWatched: () => advanceEntry(item),
+                                onWatched: (number, minutes) => markOpenedEpisode(item.id, number, minutes),
+                                onReaction: (number, rating, review, emotion) => saveEpisodeReaction(item.id, number, rating, review, emotion),
                                 onRuntime: (number, minutes) {
                                   if (minutes > 0) {
                                     episodeRuntimes['${item.id}:$number'] =
@@ -1700,7 +1701,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                                     if (item.releaseYear.isNotEmpty)
                                       item.releaseYear,
                                     if (item.runtimeMinutes != null)
-                                      '${item.runtimeMinutes} min',
+                                      formatRuntime(item.runtimeMinutes!),
                                   ].join(' · '),
                                 ),
                               if (item.genres.isNotEmpty)
@@ -1801,6 +1802,62 @@ class _LibraryScreenState extends State<LibraryScreen>
     ),
   );
 
+  Future<bool> markOpenedEpisode(String id, int number, int? minutes) async {
+    if (savingProgress) return false;
+    final index = items.indexWhere((item) => item.id == id);
+    if (index < 0) return false;
+    final current = items[index];
+    if (current.watchedEpisodes.contains(number)) return true;
+    final next = MediaEntry.fromJson(current.toJson());
+    next.setEpisodeWatched(number, true, at: DateTime.now(), minutes: minutes ?? episodeRuntimes['$id:$number']);
+    if (!next.watchedEpisodes.contains(number)) return false;
+    return persistOpenedEntry(index, next);
+  }
+
+  Future<bool> saveEpisodeReaction(String id, int number, double rating, String review, String emotion) async {
+    if (savingProgress) return false;
+    final index = items.indexWhere((item) => item.id == id);
+    if (index < 0 || !items[index].watchedEpisodes.contains(number)) return false;
+    final next = MediaEntry.fromJson(items[index].toJson());
+    final key = 'episode:$number';
+    if (rating == 0) {
+      next.subRatings.remove(key);
+    } else {
+      next.subRatings[key] = rating;
+    }
+    if (review.isEmpty) {
+      next.subReviews.remove(key);
+    } else {
+      next.subReviews[key] = review;
+    }
+    if (emotion.isEmpty) {
+      next.subEmotions.remove(key);
+    } else {
+      next.subEmotions[key] = emotion;
+    }
+    return persistOpenedEntry(index, next);
+  }
+
+  Future<bool> persistOpenedEntry(int index, MediaEntry next) async {
+    if (!mounted || savingProgress) return false;
+    setState(() => savingProgress = true);
+    try {
+      final updated = [...items]..[index] = next;
+      if (!await widget.prefs.setString('library_v1', encodeLibrary(updated))) return false;
+      if (!mounted) return true;
+      setState(() => items[index] = next);
+      try {
+        await calendar.schedule(items);
+        refreshCalendar(force: true);
+      } catch (_) {
+        // The activity was saved even if notification scheduling fails.
+      }
+      return true;
+    } finally {
+      if (mounted) setState(() => savingProgress = false);
+    }
+  }
+
   Future<void> openHomeEpisode(MediaEntry item) async {
     final client = ApiCacheClient(http.Client(), widget.prefs);
     Future<EpisodeInfo?> load() async {
@@ -1824,7 +1881,8 @@ class _LibraryScreenState extends State<LibraryScreen>
         item,
         load(),
         onOpenDetails: () => manageEpisodes(item),
-        onWatched: () => advanceEntry(item),
+        onWatched: (number, minutes) => markOpenedEpisode(item.id, number, minutes),
+                                onReaction: (number, rating, review, emotion) => saveEpisodeReaction(item.id, number, rating, review, emotion),
       );
     } finally {
       client.close();
@@ -2278,6 +2336,8 @@ class _EntryDialogState extends State<EntryDialog> {
                   child: MediaPoster(url: widget.entry!.poster, height: 180),
                 ),
                 Text(widget.entry!.externalRating),
+                if (widget.entry!.runtimeMinutes != null && widget.entry!.runtimeMinutes! > 0)
+                  Text('Duração: ${formatRuntime(widget.entry!.runtimeMinutes!)}'),
                 Text(widget.entry!.source),
                 SelectableText(widget.entry!.sourceUrl),
                 if (widget.entry!.status != MediaStatus.planned)
@@ -2650,3 +2710,5 @@ IconData mediaKindIcon(MediaKind kind) => switch (kind) {
   MediaKind.anime => Icons.auto_awesome_rounded,
   MediaKind.game => Icons.sports_esports_outlined,
 };
+
+String formatRuntime(int minutes) => minutes < 60 ? '$minutes min' : minutes % 60 == 0 ? '${minutes ~/ 60}h' : '${minutes ~/ 60}h ${minutes % 60}min';
