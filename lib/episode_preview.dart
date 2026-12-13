@@ -386,6 +386,7 @@ Future<void> openEpisodeDetails(
   MediaEntry entry,
   Future<EpisodeInfo?> future, {
   Future<EpisodeInfo?> Function(int)? loadEpisode,
+  int? initialEpisode,
   VoidCallback? onOpenDetails,
   Future<bool> Function(int episode, int? minutes)? onWatched,
   Future<bool> Function(int episode, bool value)? onFavorite,
@@ -397,7 +398,7 @@ Future<void> openEpisodeDetails(
   )?
   onReaction,
 }) async {
-  final number = entry.nextUnwatched;
+  final number = initialEpisode ?? entry.nextUnwatched;
   final details = await showDialog<String>(
     context: context,
     animationStyle: MediaQuery.disableAnimationsOf(context)
