@@ -44,6 +44,32 @@ void main() {
     }
   });
 
+  testWidgets('emotion selection can be changed and cleared', (tester) async {
+    var selected = '';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => EmotionPicker(
+              selected: selected,
+              onChanged: (value) => setState(() => selected = value),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Amei'));
+    await tester.pumpAndSettle();
+    expect(selected, 'love');
+    await tester.tap(find.text('Raiva'));
+    await tester.pumpAndSettle();
+    expect(selected, 'angry');
+    await tester.tap(find.text('Raiva'));
+    await tester.pumpAndSettle();
+    expect(selected, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('release calendar aligns with right list margin', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
