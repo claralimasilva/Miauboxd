@@ -93,7 +93,9 @@ void main() {
       kind: MediaKind.game,
       steamAppId: 1,
       steamMinutes: 600,
-      history: [ActivityRecord(DateTime(2027, 1, 5), null, 'Jogou', minutes: 30)],
+      history: [
+        ActivityRecord(DateTime(2027, 1, 5), null, 'Jogou', minutes: 30),
+      ],
     );
     game.capturePlaytime(DateTime(2026, 12, 31, 12));
     game.steamMinutes = 660;

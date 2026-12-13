@@ -196,10 +196,13 @@ class MediaEntry {
       if (minutes == null || minutes < 0) return;
       final previous = playtimeSnapshots.where((row) => row.source == source);
       if (previous.isNotEmpty && !at.isAfter(previous.last.at)) return;
-      if (previous.isNotEmpty && previous.last.minutes == minutes &&
+      if (previous.isNotEmpty &&
+          previous.last.minutes == minutes &&
           previous.last.at.toLocal().year == at.toLocal().year &&
           previous.last.at.toLocal().month == at.toLocal().month &&
-          previous.last.at.toLocal().day == at.toLocal().day) return;
+          previous.last.at.toLocal().day == at.toLocal().day) {
+        return;
+      }
       playtimeSnapshots.add(PlaytimeSnapshot(source, at, minutes));
     }
 
@@ -447,12 +450,18 @@ List<MediaEntry> separateGameAccounts(List<MediaEntry> entries) {
     final steamId = entry.steamAppId!;
     final psId = entry.playStation.keys.first;
     final steam = entry.toJson()
-      ..['playtimeSnapshots'] = entry.playtimeSnapshots.where((row) => row.source.startsWith('Steam:')).map((row) => row.toJson()).toList()
+      ..['playtimeSnapshots'] = entry.playtimeSnapshots
+          .where((row) => row.source.startsWith('Steam:'))
+          .map((row) => row.toJson())
+          .toList()
       ..['playStation'] = <String, dynamic>{}
       ..['source'] = 'Steam'
       ..['sourceUrl'] = 'https://store.steampowered.com/app/$steamId/';
     final ps = entry.toJson()
-      ..['playtimeSnapshots'] = entry.playtimeSnapshots.where((row) => !row.source.startsWith('Steam:')).map((row) => row.toJson()).toList()
+      ..['playtimeSnapshots'] = entry.playtimeSnapshots
+          .where((row) => !row.source.startsWith('Steam:'))
+          .map((row) => row.toJson())
+          .toList()
       ..['steamAppId'] = null
       ..['steamMinutes'] = null
       ..['steamUnlocked'] = null

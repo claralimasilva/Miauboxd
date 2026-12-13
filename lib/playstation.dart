@@ -206,7 +206,10 @@ List<MediaEntry> mergePlayStation(
         .toList();
     if (matches.isEmpty) {
       if (addNew) {
-        result.add(MediaEntry.fromJson(game.toJson())..capturePlaytime(syncedAt ?? DateTime.now()));
+        result.add(
+          MediaEntry.fromJson(game.toJson())
+            ..capturePlaytime(syncedAt ?? DateTime.now()),
+        );
       }
     } else if (matches.length == 1) {
       final entry = matches.single;
@@ -214,7 +217,8 @@ List<MediaEntry> mergePlayStation(
         entry.playStation[item.key] =
             entry.playStation[item.key]?.merge(item.value) ?? item.value;
       }
-      if (game.playStation.values.any((row) => row.minutes != null)) entry.capturePlaytime(syncedAt ?? DateTime.now());
+      if (game.playStation.values.any((row) => row.minutes != null))
+        entry.capturePlaytime(syncedAt ?? DateTime.now());
     }
   }
   return result;

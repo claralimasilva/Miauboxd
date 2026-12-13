@@ -1287,7 +1287,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           ),
       ],
     ),
-    onTap: () => item.kind == MediaKind.game ? openGameTime(item.id) : edit(item),
+    onTap: () =>
+        item.kind == MediaKind.game ? openGameTime(item.id) : edit(item),
     onLongPress: () => editActivity(item, record),
   );
 
@@ -2324,39 +2325,63 @@ class _LibraryScreenState extends State<LibraryScreen>
                 children: [
                   const Text('Tempo sincronizado (total da plataforma)'),
                   if (item.steamMinutes != null)
-                    ListTile(title: const Text('Steam · API'), trailing: Text(durationLabel(item.steamMinutes!))),
+                    ListTile(
+                      title: const Text('Steam · API'),
+                      trailing: Text(durationLabel(item.steamMinutes!)),
+                    ),
                   for (final game in item.playStation.values)
                     if (game.minutes != null)
-                      ListTile(title: Text('${game.platform} · API'), trailing: Text(durationLabel(game.minutes!))),
-                  if (item.steamMinutes == null && !item.playStation.values.any((game) => game.minutes != null))
+                      ListTile(
+                        title: Text('${game.platform} · API'),
+                        trailing: Text(durationLabel(game.minutes!)),
+                      ),
+                  if (item.steamMinutes == null &&
+                      !item.playStation.values.any(
+                        (game) => game.minutes != null,
+                      ))
                     const Text('Nenhum tempo sincronizado.'),
                   const Divider(),
-                  Text('Registrado manualmente: ${durationLabel(item.manualGameMinutes)}'),
+                  Text(
+                    'Registrado manualmente: ${durationLabel(item.manualGameMinutes)}',
+                  ),
                   for (final (position, record) in item.history.indexed)
                     ListTile(
                       title: Text(record.label),
-                      subtitle: Text('${MaterialLocalizations.of(context).formatCompactDate(record.at.toLocal())} · ${record.minutes == null ? 'Sem duração' : durationLabel(record.minutes!)}'),
+                      subtitle: Text(
+                        '${MaterialLocalizations.of(context).formatCompactDate(record.at.toLocal())} · ${record.minutes == null ? 'Sem duração' : durationLabel(record.minutes!)}',
+                      ),
                       trailing: IconButton(
                         tooltip: 'Excluir registro manual',
                         icon: const Icon(Icons.delete_outline_rounded),
                         onPressed: () => Navigator.pop(context, position),
                       ),
                     ),
-                  const Text('Os tempos podem se sobrepor. As horas da API e as manuais são mantidas separadas.'),
+                  const Text(
+                    'Os tempos podem se sobrepor. As horas da API e as manuais são mantidas separadas.',
+                  ),
                   TextButton.icon(
                     onPressed: () => Navigator.pop(context, -1),
                     icon: const Icon(Icons.add),
                     label: const Text('Registrar sessão manual'),
                   ),
-                  TextButton(onPressed: () => Navigator.pop(context, -2), child: const Text('Editar obra')),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, -2),
+                    child: const Text('Editar obra'),
+                  ),
                   if (hasGameAchievements(item))
-                    TextButton(onPressed: () => Navigator.pop(context, -3), child: const Text('Conquistas e troféus')),
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, -3),
+                      child: const Text('Conquistas e troféus'),
+                    ),
                 ],
               ),
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fechar')),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Fechar'),
+            ),
           ],
         ),
       );
@@ -2375,8 +2400,16 @@ class _LibraryScreenState extends State<LibraryScreen>
         final currentIndex = items.indexWhere((entry) => entry.id == id);
         if (currentIndex < 0) return;
         final next = MediaEntry.fromJson(items[currentIndex].toJson());
-        next.history.add(ActivityRecord(DateTime.now(), null, 'Jogou', minutes: minutes > 0 ? minutes : null));
-        if (next.status == MediaStatus.planned) next.status = MediaStatus.active;
+        next.history.add(
+          ActivityRecord(
+            DateTime.now(),
+            null,
+            'Jogou',
+            minutes: minutes > 0 ? minutes : null,
+          ),
+        );
+        if (next.status == MediaStatus.planned)
+          next.status = MediaStatus.active;
         await persistOpenedEntry(currentIndex, next);
         continue;
       }
@@ -2384,10 +2417,18 @@ class _LibraryScreenState extends State<LibraryScreen>
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Excluir registro manual?'),
-          content: const Text('As horas sincronizadas e o progresso da obra serão mantidos.'),
+          content: const Text(
+            'As horas sincronizadas e o progresso da obra serão mantidos.',
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Excluir')),
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Excluir'),
+            ),
           ],
         ),
       );
@@ -2396,7 +2437,12 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (currentIndex < 0 || action >= item.history.length) return;
       final target = item.history[action];
       final next = MediaEntry.fromJson(items[currentIndex].toJson());
-      final position = next.history.indexWhere((record) => record.at == target.at && record.label == target.label && record.minutes == target.minutes);
+      final position = next.history.indexWhere(
+        (record) =>
+            record.at == target.at &&
+            record.label == target.label &&
+            record.minutes == target.minutes,
+      );
       if (position >= 0) {
         next.history.removeAt(position);
         await persistOpenedEntry(currentIndex, next);

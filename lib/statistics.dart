@@ -43,22 +43,27 @@ class LibraryStatistics {
             if (delta <= 0) continue;
             final date = after.at.toLocal();
             final start = before.at.toLocal();
-            if (date.year != year || (month != null && date.month != month)) continue;
-            if (start.year != date.year || (month != null && start.month != date.month)) {
+            if (date.year != year || (month != null && date.month != month))
+              continue;
+            if (start.year != date.year ||
+                (month != null && start.month != date.month)) {
               unallocatedMinutes += delta;
               continue;
             }
-            final key = '${group.key}|${before.at.toUtc().toIso8601String()}|${after.at.toUtc().toIso8601String()}';
+            final key =
+                '${group.key}|${before.at.toUtc().toIso8601String()}|${after.at.toUtc().toIso8601String()}';
             if (!seen.add(key)) continue;
             final platform = group.key.split(':').first;
-            syncedByPlatform[platform] = (syncedByPlatform[platform] ?? 0) + delta;
+            syncedByPlatform[platform] =
+                (syncedByPlatform[platform] ?? 0) + delta;
             gameMinutes += delta;
           }
         }
         if (gameMinutes > 0) {
           included = true;
           syncedPlayedMinutes += gameMinutes;
-          syncedGames[entry.title] = (syncedGames[entry.title] ?? 0) + gameMinutes;
+          syncedGames[entry.title] =
+              (syncedGames[entry.title] ?? 0) + gameMinutes;
         }
       }
       if (included) {
