@@ -103,12 +103,13 @@ class _BackupPanelState extends State<BackupPanel> {
     final raw = utf8.decode(file.bytes!);
     final entries = LibraryBackup.decode(raw);
     final credentials = LibraryBackup.decodeCredentials(raw);
+    final summary = LibraryBackup.summary(entries);
     final mode = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Restaurar biblioteca'),
         content: Text(
-          'O backup contém ${entries.length} obras. Mesclar mantém os registros atuais em caso de conflito. Substituir apaga a biblioteca atual e restaura o backup.',
+          '${summary.works} obras · ${summary.activities} atividades\n${summary.ratings} avaliações · ${summary.reviews} comentários\n${summary.reactions} reações\n\nMesclar mantém os registros atuais em caso de conflito. Substituir apaga a biblioteca atual e restaura o backup.',
         ),
         actions: [
           TextButton(
@@ -177,6 +178,10 @@ class _BackupPanelState extends State<BackupPanel> {
         ),
       );
       if (restoreCredentials == true) {
+        if (credentials.containsKey('igdb_client_id') || credentials.containsKey('igdb_client_secret')) {
+          await storage.delete(key: 'igdb_access_token');
+          await storage.delete(key: 'igdb_token_expiry');
+        }
         for (final pair in credentials.entries) {
           await storage.write(key: pair.key, value: pair.value);
         }

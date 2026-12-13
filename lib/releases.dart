@@ -206,3 +206,10 @@ Future<List<EpisodeRelease>> fetchReleases(
   result.sort((a, b) => a.at.compareTo(b.at));
   return result;
 }
+
+/// Only future, eligible releases, deduplicated by provider episode identity.
+List<EpisodeRelease> eligibleReleases(Iterable<EpisodeRelease> releases, Iterable<MediaEntry> entries, {required DateTime now, required bool enabled, required Set<String> muted}) {
+  if (!enabled) return [];
+  final active = entries.where((entry) => entry.episodic && entry.status == MediaStatus.active).map((entry) => entry.id).toSet();
+  return {for (final release in releases) if (active.contains(release.entryId) && !muted.contains(release.entryId) && release.at.isAfter(now)) release.key: release}.values.toList();
+}

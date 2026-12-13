@@ -9,6 +9,9 @@ class LibraryBackup {
     'steam_api_key',
     'steam_id',
     'psn_access_token',
+    'psn_authorization_v1',
+    'igdb_client_id',
+    'igdb_client_secret',
   };
 
   static String encode(
@@ -98,8 +101,16 @@ class LibraryBackup {
       }
       entries.add(entry);
     }
-    return entries;
+    return separateGameAccounts(entries);
   }
+
+  static ({int works, int activities, int ratings, int reviews, int reactions}) summary(List<MediaEntry> entries) => (
+    works: entries.length,
+    activities: entries.fold<int>(0, (sum, entry) => sum + entry.history.length),
+    ratings: entries.fold<int>(0, (sum, entry) => sum + (entry.rating > 0 ? 1 : 0) + entry.subRatings.values.where((value) => value > 0).length),
+    reviews: entries.fold<int>(0, (sum, entry) => sum + (entry.review.trim().isNotEmpty ? 1 : 0) + entry.subReviews.values.where((value) => value.trim().isNotEmpty).length),
+    reactions: entries.fold<int>(0, (sum, entry) => sum + entry.subEmotions.values.where((value) => value.isNotEmpty).length),
+  );
 
   static Map<String, String> decodeCredentials(String raw) {
     final data = jsonDecode(raw) as Map<String, dynamic>;
@@ -123,8 +134,8 @@ class LibraryBackup {
   static List<MediaEntry> merge(
     List<MediaEntry> current,
     List<MediaEntry> imported,
-  ) => {
+  ) => separateGameAccounts({
     for (final entry in imported) entry.id: entry,
     for (final entry in current) entry.id: entry,
-  }.values.toList();
+  }.values.toList());
 }
