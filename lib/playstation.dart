@@ -95,7 +95,7 @@ class PlayStationApi {
     ];
   }
 
-  Future<List<({String name, String type, bool unlocked})>> trophyDetails(
+  Future<List<({String name, String type, bool unlocked, String description})>> trophyDetails(
     PlayStationGame game,
   ) async {
     if (!game.id.startsWith('trophy:')) return [];
@@ -127,6 +127,7 @@ class PlayStationApi {
             name: row['trophyHidden'] == true && states[row['trophyId']] != true
                 ? 'Troféu oculto'
                 : row['trophyName'] as String? ?? 'Troféu',
+            description: row['trophyHidden'] == true && states[row['trophyId']] != true ? '' : row['trophyDetail'] as String? ?? '',
             type: row['trophyType'] as String? ?? '',
             unlocked: states[row['trophyId']] == true,
           ),
