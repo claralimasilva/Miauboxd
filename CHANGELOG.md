@@ -1,5 +1,9 @@
 # Novidades
 
+- Consulte estimativas de duração de jogos pela IGDB: história, extras e 100%, em horas e minutos. Configure suas credenciais Twitch nos Ajustes.
+- Marque episódios dentro dos detalhes sem fechar o card; avalie com os gatinhos, estrelas e comentário opcional.
+- Duração de filmes em horas e minutos, com alternativa OMDb quando o TMDB não informa a duração.
+
 - Cards e filtros com ícones mais claros e capas substitutas por categoria.
 - Botões com áreas de toque maiores, títulos longos mais legíveis e menus com rolagem.
 - Conquistas e troféus com progresso destacado e indicação textual de bloqueio.
