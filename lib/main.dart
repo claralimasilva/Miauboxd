@@ -274,6 +274,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   MediaKind? singleCategory(int page) =>
       filtersFor(page).length == 1 ? filtersFor(page).single : null;
   final favoriteTabs = <int>{};
+  final favoriteCategories = <int, String>{};
   late final Set<String> diaryOpen;
   final diaryHistoryExpanded = <MediaKind>{};
   final episodeRuntimes = <String, int>{};
@@ -742,8 +743,23 @@ class _LibraryScreenState extends State<LibraryScreen>
         },
       );
     }
-    final selectedKinds = filtersFor(tab);
-    final selectedKind = singleCategory(tab);
+    final favorites = favoriteTabs.contains(tab);
+    final favoriteCategory = favoriteCategories[tab] ?? 'Todos';
+    final selectedKinds = favorites
+        ? <MediaKind>{
+            if (favoriteCategory == 'Filmes') MediaKind.film,
+            if (favoriteCategory == 'Séries') ...[MediaKind.series, MediaKind.anime],
+            if (favoriteCategory == 'Jogos') MediaKind.game,
+          }
+        : filtersFor(tab);
+    final selectedKind = selectedKinds.length == 1 ? selectedKinds.single : null;
+    final favoriteEpisodes = <({MediaEntry item, int number})>[
+      if (favorites && (favoriteCategory == 'Todos' || favoriteCategory == 'Episódios'))
+        for (final item in items)
+          if (item.episodic)
+            for (final number in item.favoriteEpisodes.toList()..sort())
+              (item: item, number: number),
+    ];
     final game = selectedKind == MediaKind.game;
     final platform = game
         ? gamePlatformFilters[tab] ?? GamePlatformFilter.all
@@ -762,7 +778,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     final activity = [
       for (final item in items)
         if ((selectedKinds.isEmpty || selectedKinds.contains(item.kind)) &&
-            (!favoriteTabs.contains(tab) || item.favorite) &&
+            !favorites &&
             matchesGamePlatform(item, platform))
           for (final record in item.history) (item: item, record: record),
     ]..sort((a, b) => b.record.at.compareTo(a.record.at));
@@ -771,7 +787,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         return false;
       }
       if (!matchesGamePlatform(item, platform)) return false;
-      if (favoriteTabs.contains(tab)) return item.favorite;
+      if (favorites) return favoriteCategory != 'Episódios' && item.favorite;
       return switch (tab) {
         0 => item.status == MediaStatus.active,
         1 => item.title.toLowerCase().contains(query.toLowerCase()),
@@ -792,7 +808,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           children: [
             Expanded(
               child: Text(
-                tab == 4 ? heading : '$heading (${visible.length})',
+                tab == 4 ? heading : '$heading (${visible.length + favoriteEpisodes.length})',
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
             ),
@@ -970,7 +986,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           Wrap(
             spacing: 6,
             children: [
-              if (tab == 0 || tab == 2 || tab == 3)
+              if (!favorites && (tab == 0 || tab == 2 || tab == 3))
                 ChoiceChip(
                   label: const Text('Todos'),
                   selected: selectedKinds.isEmpty,
@@ -988,6 +1004,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                   }
                 }),
               ),
+              if (!favorites)
               for (final value in MediaKind.values)
                 FilterChip(
                   avatar: Icon(mediaKindIcon(value), size: 17),
@@ -1003,6 +1020,21 @@ class _LibraryScreenState extends State<LibraryScreen>
                 ),
             ],
           ),
+          if (favorites) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final category in ['Todos', 'Episódios', 'Filmes', 'Séries', 'Jogos'])
+                  ChoiceChip(
+                    label: Text(category),
+                    selected: favoriteCategory == category,
+                    onSelected: (_) => setState(() => favoriteCategories[tab] = category),
+                  ),
+              ],
+            ),
+          ],
           if (game && (tab == 0 || tab == 2 || tab == 3)) ...[
             const SizedBox(height: 8),
             GamePlatformChips(
@@ -1084,7 +1116,24 @@ class _LibraryScreenState extends State<LibraryScreen>
                   ],
               ],
             ),
-          if (visible.isEmpty && (tab != 3 || activity.isEmpty))
+          if (favoriteEpisodes.isNotEmpty) ...[
+            sectionHeading('Episódios favoritos', favoriteEpisodes.length),
+            for (final episode in favoriteEpisodes)
+              Card(
+                child: ListTile(
+                  leading: smallPoster(episode.item),
+                  title: Text(episode.item.title),
+                  subtitle: Text('Episódio ${episode.number}'),
+                  onTap: () => openHomeEpisode(episode.item, initialEpisode: episode.number),
+                  trailing: IconButton(
+                    tooltip: 'Remover episódio dos favoritos',
+                    icon: const Icon(Icons.favorite_rounded),
+                    onPressed: savingProgress ? null : () => saveEpisodeFavorite(episode.item.id, episode.number, false),
+                  ),
+                ),
+              ),
+          ],
+          if (visible.isEmpty && favoriteEpisodes.isEmpty && (tab != 3 || activity.isEmpty))
             const Padding(
               padding: EdgeInsets.all(24),
               child: Center(child: Text('Sua lista está vazia.')),
@@ -2020,16 +2069,16 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
-  Future<void> openHomeEpisode(MediaEntry item) async {
+  Future<void> openHomeEpisode(MediaEntry item, {int? initialEpisode}) async {
     final client = ApiCacheClient(http.Client(), widget.prefs);
     Future<EpisodeInfo?> load() async {
       try {
         final key = item.kind == MediaKind.series
             ? await storage.read(key: 'tmdb') ?? ''
             : '';
-        final info = await nextEpisode(Catalog(client), item, tmdb: key);
+        final info = await nextEpisode(Catalog(client), item, tmdb: key, episodeNumber: initialEpisode);
         if (info?.minutes != null && info!.minutes! > 0) {
-          episodeRuntimes['${item.id}:${item.nextUnwatched}'] = info.minutes!;
+          episodeRuntimes['${item.id}:${initialEpisode ?? item.nextUnwatched}'] = info.minutes!;
         }
         return info;
       } catch (_) {
@@ -2042,6 +2091,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         context,
         item,
         load(),
+        initialEpisode: initialEpisode,
         loadEpisode: (number) async {
           try {
             final key = item.kind == MediaKind.series
