@@ -46,7 +46,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Título 3'), findsOneWidget);
     expect(
-      tester.widget<IconButton>(find.ancestor(of: find.byTooltip('Próximo episódio'), matching: find.byType(IconButton)).first).onPressed,
+      tester
+          .widget<IconButton>(
+            find
+                .ancestor(
+                  of: find.byTooltip('Próximo episódio'),
+                  matching: find.byType(IconButton),
+                )
+                .first,
+          )
+          .onPressed,
       isNull,
     );
     await tester.tap(find.byTooltip('Marcar assistido'));
