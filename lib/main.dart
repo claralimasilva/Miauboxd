@@ -2830,148 +2830,151 @@ class _EntryDialogState extends State<EntryDialog> {
           clipBehavior: Clip.hardEdge,
           padding: const EdgeInsets.only(bottom: 16),
           child: Form(
-          key: form,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.entry != null) ...[
-                Center(
-                  child: MediaPoster(url: widget.entry!.poster, height: 180),
-                ),
-                Text(widget.entry!.externalRating),
-                if (widget.entry!.runtimeMinutes != null &&
-                    widget.entry!.runtimeMinutes! > 0)
+            key: form,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.entry != null) ...[
+                  Center(
+                    child: MediaPoster(url: widget.entry!.poster, height: 180),
+                  ),
+                  Text(widget.entry!.externalRating),
+                  if (widget.entry!.runtimeMinutes != null &&
+                      widget.entry!.runtimeMinutes! > 0)
+                    Text(
+                      'Duração: ${formatRuntime(widget.entry!.runtimeMinutes!)}',
+                    ),
+                  if (widget.kind == MediaKind.game)
+                    GameEstimatePanel(entry: widget.entry!),
+                  Text(widget.entry!.source),
+                  SelectableText(widget.entry!.sourceUrl),
+                  if (widget.entry!.status != MediaStatus.planned)
+                    OutlinedButton.icon(
+                      onPressed: () => openShareCard(context, widget.entry!),
+                      icon: const Icon(Icons.share_outlined),
+                      label: const Text('Compartilhar card'),
+                    ),
+                ],
+                if (imported) ...[
+                  const SizedBox(height: 12),
                   Text(
-                    'Duração: ${formatRuntime(widget.entry!.runtimeMinutes!)}',
+                    widget.entry!.title,
+                    style: Theme.of(context).textTheme.headlineSmall,
                   ),
-                if (widget.kind == MediaKind.game)
-                  GameEstimatePanel(entry: widget.entry!),
-                Text(widget.entry!.source),
-                SelectableText(widget.entry!.sourceUrl),
-                if (widget.entry!.status != MediaStatus.planned)
-                  OutlinedButton.icon(
-                    onPressed: () => openShareCard(context, widget.entry!),
-                    icon: const Icon(Icons.share_outlined),
-                    label: const Text('Compartilhar card'),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Sinopse',
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
-              ],
-              if (imported) ...[
+                  Text(
+                    widget.entry!.synopsis.isEmpty
+                        ? 'Sinopse indisponível.'
+                        : widget.entry!.synopsis,
+                  ),
+                ] else ...[
+                  TextFormField(
+                    controller: title,
+                    decoration: const InputDecoration(labelText: 'Título'),
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? 'Informe um título'
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: synopsis,
+                    maxLines: 3,
+                    decoration: const InputDecoration(labelText: 'Sinopse'),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Favorito'),
+                  secondary: Icon(
+                    favorite
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
+                  ),
+                  value: favorite,
+                  onChanged: (value) => setState(() => favorite = value),
+                ),
+                MiauStatusSelector(
+                  kind: widget.kind,
+                  value: status,
+                  onChanged: (value) => setState(() {
+                    status = value;
+                    final count = int.tryParse(total.text) ?? 0;
+                    if (status == MediaStatus.completed && count > 0) {
+                      progress.text = '$count';
+                    }
+                  }),
+                ),
+                if (widget.kind == MediaKind.series ||
+                    widget.kind == MediaKind.anime) ...[
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: total,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Total de episódios',
+                      helperText: '0 = desconhecido',
+                    ),
+                    validator: (value) => (int.tryParse(value ?? '') ?? -1) < 0
+                        ? 'Total inválido'
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: progress,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Episódios vistos',
+                    ),
+                    validator: (value) {
+                      final count = int.tryParse(value ?? '') ?? -1;
+                      final limit = int.tryParse(total.text) ?? 0;
+                      return count < 0 || (limit > 0 && count > limit)
+                          ? 'Progresso inválido'
+                          : null;
+                    },
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Text(
-                  widget.entry!.title,
-                  style: Theme.of(context).textTheme.headlineSmall,
+                  'Minha avaliação: ${rating == 0 ? 'Sem nota' : rating}',
+                  textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 8),
-                Text('Sinopse', style: Theme.of(context).textTheme.titleMedium),
-                Text(
-                  widget.entry!.synopsis.isEmpty
-                      ? 'Sinopse indisponível.'
-                      : widget.entry!.synopsis,
+                Center(
+                  child: RatingStars(
+                    rating: rating,
+                    onChanged: (value) => setState(() => rating = value),
+                  ),
                 ),
-              ] else ...[
-                TextFormField(
-                  controller: title,
-                  decoration: const InputDecoration(labelText: 'Título'),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'Informe um título'
-                      : null,
+                SliderTheme(
+                  data: SliderTheme.of(
+                    context,
+                  ).copyWith(showValueIndicator: ShowValueIndicator.never),
+                  child: Slider(
+                    value: rating,
+                    max: 5,
+                    divisions: 10,
+                    onChanged: (value) => setState(() => rating = value),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 TextField(
-                  controller: synopsis,
+                  controller: review,
                   maxLines: 3,
-                  decoration: const InputDecoration(labelText: 'Sinopse'),
+                  decoration: const InputDecoration(
+                    labelText: 'Resenha (opcional)',
+                  ),
                 ),
               ],
-              const SizedBox(height: 12),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Favorito'),
-                secondary: Icon(
-                  favorite
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                ),
-                value: favorite,
-                onChanged: (value) => setState(() => favorite = value),
-              ),
-              MiauStatusSelector(
-                kind: widget.kind,
-                value: status,
-                onChanged: (value) => setState(() {
-                  status = value;
-                  final count = int.tryParse(total.text) ?? 0;
-                  if (status == MediaStatus.completed && count > 0) {
-                    progress.text = '$count';
-                  }
-                }),
-              ),
-              if (widget.kind == MediaKind.series ||
-                  widget.kind == MediaKind.anime) ...[
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: total,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Total de episódios',
-                    helperText: '0 = desconhecido',
-                  ),
-                  validator: (value) => (int.tryParse(value ?? '') ?? -1) < 0
-                      ? 'Total inválido'
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: progress,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Episódios vistos',
-                  ),
-                  validator: (value) {
-                    final count = int.tryParse(value ?? '') ?? -1;
-                    final limit = int.tryParse(total.text) ?? 0;
-                    return count < 0 || (limit > 0 && count > limit)
-                        ? 'Progresso inválido'
-                        : null;
-                  },
-                ),
-              ],
-              const SizedBox(height: 12),
-              Text(
-                'Minha avaliação: ${rating == 0 ? 'Sem nota' : rating}',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 8),
-              Center(
-                child: RatingStars(
-                  rating: rating,
-                  onChanged: (value) => setState(() => rating = value),
-                ),
-              ),
-              SliderTheme(
-                data: SliderTheme.of(
-                  context,
-                ).copyWith(showValueIndicator: ShowValueIndicator.never),
-                child: Slider(
-                  value: rating,
-                  max: 5,
-                  divisions: 10,
-                  onChanged: (value) => setState(() => rating = value),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: review,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Resenha (opcional)',
-                ),
-              ),
-            ],
+            ),
           ),
         ),
-      ),
       ),
     ),
     actions: [
