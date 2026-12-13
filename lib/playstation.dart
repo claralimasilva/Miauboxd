@@ -11,12 +11,13 @@ class PlayStationApi {
   final http.Client client;
   final String accessToken;
 
-  Future<Map<String, dynamic>> request(String path, int offset) async {
+  Future<Map<String, dynamic>> request(String path, int offset, {Map<String, String> query = const {}}) async {
     final response = await client
         .get(
           Uri.https('m.np.playstation.com', path, {
             'limit': '100',
             'offset': '$offset',
+            ...query,
           }),
           headers: {
             'Authorization': 'Bearer $accessToken',
@@ -36,11 +37,11 @@ class PlayStationApi {
     return data;
   }
 
-  Future<List<Map<String, dynamic>>> pages(String path, String key) async {
+  Future<List<Map<String, dynamic>>> pages(String path, String key, {Map<String, String> query = const {}}) async {
     final rows = <Map<String, dynamic>>[];
     var offset = 0;
     for (var page = 0; page < 100; page++) {
-      final data = await request(path, offset);
+      final data = await request(path, offset, query: query);
       if (data[key] is! List) {
         throw StateError('Resposta inesperada da PlayStation.');
       }
@@ -82,6 +83,123 @@ class PlayStationApi {
                 ),
               ),
             },
+          ),
+    ];
+  }
+
+  Future<List<({String name, String type, bool unlocked})>> trophyDetails(
+    PlayStationGame game,
+  ) async {
+    if (!game.id.startsWith('trophy:')) return [];
+    final id = game.id.substring(7);
+    if (!RegExp(r'^NPWR[0-9]+_[0-9]+
+    final rows = await pages(
+      '/api/trophy/v1/users/me/trophyTitles',
+      'trophyTitles',
+    );
+    final result = <MediaEntry>[];
+    for (final row in rows) {
+      final platform = row['trophyTitlePlatform'];
+      final id = row['npCommunicationId'];
+      final title = row['trophyTitleName'];
+      if (platform is! String || id is! String || title is! String) continue;
+      if (!platform
+          .split(',')
+          .any((p) => p.trim() == 'PS4' || p.trim() == 'PS5')) {
+        continue;
+      }
+      final earned = row['earnedTrophies'] as Map<String, dynamic>?;
+      result.add(
+        MediaEntry(
+          id: 'psn:trophy:$id',
+          title: title,
+          kind: MediaKind.game,
+          source: 'PlayStation',
+          poster: row['trophyTitleIconUrl'] as String? ?? '',
+          playStation: {
+            'trophy:$id': PlayStationGame(
+              id: 'trophy:$id',
+              platform: platform,
+              progress: row['progress'] as int?,
+              bronze: earned?['bronze'] as int?,
+              silver: earned?['silver'] as int?,
+              gold: earned?['gold'] as int?,
+              platinum: earned?['platinum'] as int?,
+            ),
+          },
+        ),
+      );
+    }
+    return result;
+  }
+}
+
+int? parsePlayDuration(Object? value) {
+  if (value is! String) return null;
+  final match = RegExp(
+    r'^P(?:(\d+)D)?T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$',
+  ).firstMatch(value);
+  if (match == null || [1, 2, 3, 4].every((i) => match[i] == null)) return null;
+  int n(int i) => int.tryParse(match[i] ?? '') ?? 0;
+  return n(1) * 1440 + n(2) * 60 + n(3) + n(4) ~/ 60;
+}
+
+List<MediaEntry> mergePlayStation(
+  List<MediaEntry> current,
+  List<MediaEntry> incoming, {
+  bool addNew = true,
+}) {
+  final result = current
+      .map((entry) => MediaEntry.fromJson(entry.toJson()))
+      .toList();
+  for (final game in incoming) {
+    if (game.playStation.isEmpty) continue;
+    final matches = result
+        .where(
+          (entry) =>
+              entry.kind == MediaKind.game &&
+              game.playStation.keys.any(entry.playStation.containsKey),
+        )
+        .toList();
+    if (matches.isEmpty) {
+      if (addNew) result.add(MediaEntry.fromJson(game.toJson()));
+    } else if (matches.length == 1) {
+      final entry = matches.single;
+      for (final item in game.playStation.entries) {
+        entry.playStation[item.key] =
+            entry.playStation[item.key]?.merge(item.value) ?? item.value;
+      }
+    }
+  }
+  return result;
+}
+).hasMatch(id)) {
+      throw const FormatException('Lista de troféus inválida.');
+    }
+    final query = {
+      'npServiceName': game.platform.contains('PS5') ? 'trophy2' : 'trophy',
+    };
+    final path = '/api/trophy/v1';
+    final definitions = await pages(
+      '$path/npCommunicationIds/$id/trophyGroups/all/trophies',
+      'trophies',
+      query: query,
+    );
+    final earned = await pages(
+      '$path/users/me/npCommunicationIds/$id/trophyGroups/all/trophies',
+      'trophies',
+      query: query,
+    );
+    final states = {for (final row in earned) row['trophyId']: row['earned'] == true};
+    return [
+      for (final row in definitions)
+        if (row['trophyId'] is int)
+          (
+            name: row['trophyHidden'] == true && states[row['trophyId']] != true
+                ? 'Troféu oculto'
+                : row['trophyName'] as String? ?? 'Troféu',
+            type: row['trophyType'] as String? ?? '',
+            unlocked: states[row['trophyId']] == true,
           ),
     ];
   }
