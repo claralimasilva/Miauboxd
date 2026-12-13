@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
+adb wait-for-device
+# Avoid background launcher ANR dialogs on the disposable CI emulator.
+adb shell settings put global show_first_crash_dialog 0
+adb shell settings put secure anr_show_background 0
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+adb shell am force-stop com.google.android.apps.nexuslauncher || true
 adb shell wm size 1080x2400
 adb shell wm density 440
 adb shell settings put system font_scale 1.0
@@ -39,10 +46,33 @@ for theme in light dark; do
   adb shell am start -W -n com.clara.miauboxd/.MainActivity
   mkdir -p screenshot-diagnostics
   ready=0
-  for attempt in $(seq 1 12); do
+  for attempt in $(seq 1 24); do
     sleep 5
+    adb shell rm -f /sdcard/miauboxd-window.xml
     adb shell uiautomator dump /sdcard/miauboxd-window.xml || continue
     adb pull /sdcard/miauboxd-window.xml "screenshot-diagnostics/$label.xml" || continue
+    # Recover from the observed Pixel Launcher ANR, never dismiss an ANR
+    # belonging to Miauboxd itself.
+    if grep -Fq "Pixel Launcher isn't responding" "screenshot-diagnostics/$label.xml"; then
+      coords="$(python3 - "screenshot-diagnostics/$label.xml" <<'PY'
+import re
+import sys
+import xml.etree.ElementTree as ET
+for node in ET.parse(sys.argv[1]).iter('node'):
+    if node.get('resource-id') == 'android:id/aerr_close':
+        x1, y1, x2, y2 = map(int, re.findall(r'\d+', node.get('bounds')))
+        print((x1+x2)//2, (y1+y2)//2)
+        break
+PY
+)"
+      if [[ -n "$coords" ]]; then
+        read -r x y <<< "$coords"
+        adb shell input tap "$x" "$y"
+      fi
+      adb shell am force-stop com.google.android.apps.nexuslauncher || true
+      adb shell am start -W -n com.clara.miauboxd/.MainActivity
+      continue
+    fi
     # The debug APK has an older version than the published release.
     # Dismiss the real update dialog without downloading anything.
     if grep -Fq 'Nova versão' "screenshot-diagnostics/$label.xml"; then
@@ -63,7 +93,8 @@ PY
       fi
       continue
     fi
-    if grep -qi 'Lançamentos' "screenshot-diagnostics/$label.xml" &&
+    if grep -Fq 'package="com.clara.miauboxd"' "screenshot-diagnostics/$label.xml" &&
+       grep -qi 'Lançamentos' "screenshot-diagnostics/$label.xml" &&
        grep -qi 'Série de demonstração' "screenshot-diagnostics/$label.xml"; then
       ready=1
       break
@@ -72,7 +103,7 @@ PY
   if [[ "$ready" != 1 ]]; then
     adb exec-out screencap -p > "screenshot-diagnostics/$label.png"
     adb logcat -d -t 1500 > "screenshot-diagnostics/$label.log"
-    echo "::error::Expected app content not found for $theme; inspect screenshot-diagnostics"
+    echo "::error::Expected app content not found for $label; inspect screenshot-diagnostics"
     exit 1
   fi
   bash scripts/capture-screenshots.sh "$theme" inicio "$palette"
