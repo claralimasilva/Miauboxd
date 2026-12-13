@@ -698,11 +698,12 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                         ),
                         child: const Text('Marcar temporada inteira'),
                       ),
-                    if (rows.any(
-                      (row) =>
-                          row.season == season &&
-                          entry.watchedEpisodes.contains(row.absolute),
-                    ))
+                    if (snapshot.connectionState == ConnectionState.done &&
+                        rows.any(
+                          (row) =>
+                              row.season == season &&
+                              entry.watchedEpisodes.contains(row.absolute),
+                        ))
                       TextButton.icon(
                         onPressed: () => unmarkSeason(season, rows),
                         icon: const Icon(Icons.remove_done_rounded),
