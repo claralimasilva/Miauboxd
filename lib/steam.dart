@@ -164,8 +164,9 @@ List<MediaEntry> mergeSteam(
       entry.steamUnlocked = game.steamUnlocked ?? entry.steamUnlocked;
       entry.steamAchievements =
           game.steamAchievements ?? entry.steamAchievements;
-      if (game.steamMinutes != null)
+      if (game.steamMinutes != null) {
         entry.capturePlaytime(syncedAt ?? DateTime.now());
+      }
     }
   }
   return result;

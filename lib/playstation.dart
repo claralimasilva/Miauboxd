@@ -217,8 +217,9 @@ List<MediaEntry> mergePlayStation(
         entry.playStation[item.key] =
             entry.playStation[item.key]?.merge(item.value) ?? item.value;
       }
-      if (game.playStation.values.any((row) => row.minutes != null))
+      if (game.playStation.values.any((row) => row.minutes != null)) {
         entry.capturePlaytime(syncedAt ?? DateTime.now());
+      }
     }
   }
   return result;

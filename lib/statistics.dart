@@ -43,8 +43,9 @@ class LibraryStatistics {
             if (delta <= 0) continue;
             final date = after.at.toLocal();
             final start = before.at.toLocal();
-            if (date.year != year || (month != null && date.month != month))
+            if (date.year != year || (month != null && date.month != month)) {
               continue;
+            }
             if (start.year != date.year ||
                 (month != null && start.month != date.month)) {
               unallocatedMinutes += delta;

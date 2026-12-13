@@ -47,7 +47,10 @@ class MiauboxdApp extends StatefulWidget {
   @override
   State<MiauboxdApp> createState() => _MiauboxdAppState();
 
-  ThemeData theme(Brightness brightness, {MiauPalette palette = MiauPalette.original}) {
+  ThemeData theme(
+    Brightness brightness, {
+    MiauPalette palette = MiauPalette.original,
+  }) {
     final neutral = palette == MiauPalette.neutral;
     final base = ThemeData(
       colorScheme: ColorScheme.fromSeed(
@@ -64,7 +67,9 @@ class MiauboxdApp extends StatefulWidget {
             ? Colors.white
             : (neutral ? const Color(0xFF253031) : const Color(0xFF302630)),
         surfaceTintColor: Colors.transparent,
-        shadowColor: (neutral ? const Color(0xFF233D3D) : const Color(0xFF482638)).withValues(alpha: .12),
+        shadowColor:
+            (neutral ? const Color(0xFF233D3D) : const Color(0xFF482638))
+                .withValues(alpha: .12),
         elevation: 1,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
@@ -896,9 +901,14 @@ class _LibraryScreenState extends State<LibraryScreen>
                                 : const Color(0xFF527A78),
                             radius: 9,
                           ),
-                          label: Text(palette == MiauPalette.original ? 'Original' : 'Neutro'),
+                          label: Text(
+                            palette == MiauPalette.original
+                                ? 'Original'
+                                : 'Neutro',
+                          ),
                           selected: widget.palette == palette,
-                          onSelected: (_) => widget.onPaletteChanged?.call(palette),
+                          onSelected: (_) =>
+                              widget.onPaletteChanged?.call(palette),
                         ),
                     ],
                   ),
@@ -2448,8 +2458,9 @@ class _LibraryScreenState extends State<LibraryScreen>
             minutes: minutes > 0 ? minutes : null,
           ),
         );
-        if (next.status == MediaStatus.planned)
+        if (next.status == MediaStatus.planned) {
           next.status = MediaStatus.active;
+        }
         await persistOpenedEntry(currentIndex, next);
         continue;
       }
