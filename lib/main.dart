@@ -1997,7 +1997,7 @@ class _LibraryScreenState extends State<LibraryScreen>
               onTap: () => Navigator.pop(context, 'favorite'),
             ),
             ListTile(
-              leading: Icon(const UIconsRR().edit),
+              leading: const Icon(Icons.edit_rounded),
               title: const Text('Editar obra'),
               onTap: () => Navigator.pop(context, 'edit'),
             ),
@@ -2008,7 +2008,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                 onTap: () => Navigator.pop(context, 'metadata'),
               ),
             ListTile(
-              leading: Icon(const UIconsRR().share),
+              leading: const Icon(Icons.share_rounded),
               title: const Text('Compartilhar card'),
               onTap: () => Navigator.pop(context, 'share'),
             ),
