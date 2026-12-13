@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/share_card.dart';
+import 'package:miauboxd/emotions.dart';
 
 void main() {
   testWidgets('historical card displays Assisti and the recorded episode', (
@@ -87,6 +88,38 @@ void main() {
       expect(find.text(entry.review), findsNothing);
       expect(find.byIcon(Icons.movie_outlined), findsOneWidget);
       expect(tester.takeException(), isNull);
+    }
+  });
+  testWidgets('episode emotion can be hidden on the shared card', (
+    tester,
+  ) async {
+    final entry = MediaEntry(
+      id: 'mal:1',
+      title: 'Anime',
+      kind: MediaKind.anime,
+    );
+    entry.subEmotions['episode:2'] = 'happy';
+    final record = ActivityRecord(
+      DateTime.utc(2026),
+      2,
+      'Episódio 2 assistido',
+    );
+    for (final visible in [true, false]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: ShareCardArtwork(
+                entry: entry,
+                record: record,
+                showEmotion: visible,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(EmotionCat), visible ? findsOneWidget : findsNothing);
     }
   });
 }

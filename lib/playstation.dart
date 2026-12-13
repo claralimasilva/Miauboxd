@@ -11,12 +11,17 @@ class PlayStationApi {
   final http.Client client;
   final String accessToken;
 
-  Future<Map<String, dynamic>> request(String path, int offset) async {
+  Future<Map<String, dynamic>> request(
+    String path,
+    int offset, {
+    Map<String, String> query = const {},
+  }) async {
     final response = await client
         .get(
           Uri.https('m.np.playstation.com', path, {
             'limit': '100',
             'offset': '$offset',
+            ...query,
           }),
           headers: {
             'Authorization': 'Bearer $accessToken',
@@ -36,11 +41,15 @@ class PlayStationApi {
     return data;
   }
 
-  Future<List<Map<String, dynamic>>> pages(String path, String key) async {
+  Future<List<Map<String, dynamic>>> pages(
+    String path,
+    String key, {
+    Map<String, String> query = const {},
+  }) async {
     final rows = <Map<String, dynamic>>[];
     var offset = 0;
     for (var page = 0; page < 100; page++) {
-      final data = await request(path, offset);
+      final data = await request(path, offset, query: query);
       if (data[key] is! List) {
         throw StateError('Resposta inesperada da PlayStation.');
       }
@@ -82,6 +91,44 @@ class PlayStationApi {
                 ),
               ),
             },
+          ),
+    ];
+  }
+
+  Future<List<({String name, String type, bool unlocked})>> trophyDetails(
+    PlayStationGame game,
+  ) async {
+    if (!game.id.startsWith('trophy:')) return [];
+    final id = game.id.substring(7);
+    if (!RegExp(r'^NPWR[0-9]+_[0-9]+$').hasMatch(id)) {
+      throw const FormatException('Lista de troféus inválida.');
+    }
+    final query = {
+      'npServiceName': game.platform.contains('PS5') ? 'trophy2' : 'trophy',
+    };
+    const path = '/api/trophy/v1';
+    final definitions = await pages(
+      '$path/npCommunicationIds/$id/trophyGroups/all/trophies',
+      'trophies',
+      query: query,
+    );
+    final earned = await pages(
+      '$path/users/me/npCommunicationIds/$id/trophyGroups/all/trophies',
+      'trophies',
+      query: query,
+    );
+    final states = {
+      for (final row in earned) row['trophyId']: row['earned'] == true,
+    };
+    return [
+      for (final row in definitions)
+        if (row['trophyId'] is int)
+          (
+            name: row['trophyHidden'] == true && states[row['trophyId']] != true
+                ? 'Troféu oculto'
+                : row['trophyName'] as String? ?? 'Troféu',
+            type: row['trophyType'] as String? ?? '',
+            unlocked: states[row['trophyId']] == true,
           ),
     ];
   }

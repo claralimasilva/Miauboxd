@@ -410,6 +410,51 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
+  Future<void> refreshMetadata(MediaEntry item) async {
+    if (savingProgress) return;
+    final client = ApiCacheClient(http.Client(), widget.prefs);
+    try {
+      final details = await Catalog(client).details(
+        item,
+        omdb: await storage.read(key: 'omdb') ?? '',
+        rawg: await storage.read(key: 'rawg') ?? '',
+        tmdb: await storage.read(key: 'tmdb') ?? '',
+      );
+      if (!mounted || !items.contains(item)) return;
+      final data = item.toJson();
+      final updated = details.toJson();
+      for (final key in [
+        'synopsis',
+        'externalRating',
+        'releaseYear',
+        'runtimeMinutes',
+        'genres',
+        'platforms',
+        'externalIds',
+      ]) {
+        final value = updated[key];
+        if (value != null &&
+            value != '' &&
+            (value is! List || value.isNotEmpty)) {
+          data[key] = value;
+        }
+      }
+      if (details.total > item.total) data['total'] = details.total;
+      items[items.indexOf(item)] = MediaEntry.fromJson(data);
+      await save();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Não foi possível atualizar os metadados.'),
+          ),
+        );
+      }
+    } finally {
+      client.close();
+    }
+  }
+
   Future<void> edit([MediaEntry? entry, MediaKind? customKind]) async {
     if (savingProgress) return;
     final result = await showDialog<MediaEntry>(
@@ -422,6 +467,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (result == null || !mounted) return;
     final index = items.indexWhere((item) => item.id == result.id);
     if (index < 0) {
+      if (items.any((item) => sameCatalogWork(item, result))) return;
       items.add(result);
     } else {
       items[index] = result;
@@ -624,7 +670,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       return;
     }
     if (result == null || !mounted) return;
-    final existing = items.where((item) => item.id == result.id);
+    final existing = items.where((item) => sameCatalogWork(item, result));
     await edit(existing.isEmpty ? result : existing.first);
   }
 
@@ -661,7 +707,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       return DiscoverPage(
         savedIds: items.map((item) => item.id).toSet(),
         onSelect: (entry) async {
-          final existing = items.where((item) => item.id == entry.id);
+          final existing = items.where((item) => sameCatalogWork(item, entry));
           await edit(existing.isEmpty ? entry : existing.first);
         },
       );
@@ -907,7 +953,9 @@ class _LibraryScreenState extends State<LibraryScreen>
                   ),
                 );
                 if (result == null || !mounted) return;
-                final existing = items.where((item) => item.id == result.id);
+                final existing = items.where(
+                  (item) => sameCatalogWork(item, result),
+                );
                 await edit(existing.isEmpty ? result : existing.first);
               },
             ),
@@ -1170,6 +1218,8 @@ class _LibraryScreenState extends State<LibraryScreen>
                   switch (value) {
                     case 'edit':
                       edit(item);
+                    case 'metadata':
+                      refreshMetadata(item);
                     case 'episodes':
                       manageEpisodes(item);
                     case 'favorite':
@@ -1183,6 +1233,11 @@ class _LibraryScreenState extends State<LibraryScreen>
                     value: 'edit',
                     child: Text('Detalhes da obra'),
                   ),
+                  if (item.source.isNotEmpty)
+                    const PopupMenuItem(
+                      value: 'metadata',
+                      child: Text('Atualizar metadados'),
+                    ),
                   if (item.episodic)
                     const PopupMenuItem(
                       value: 'episodes',
@@ -1760,6 +1815,23 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
     }
 
+    Future<List<({String name, String type, bool unlocked})>> loadTrophies(
+      PlayStationGame game,
+    ) async {
+      final client = http.Client();
+      try {
+        final token = await PsnSession.access(client);
+        if (token == null) throw StateError('Conecte a conta PlayStation.');
+        return await PlayStationApi(client, token).trophyDetails(game);
+      } finally {
+        client.close();
+      }
+    }
+
+    final trophies = {
+      for (final game in item.playStation.values)
+        if (game.id.startsWith('trophy:')) game.id: loadTrophies(game),
+    };
     final pending = item.steamAppId == null ? null : load();
     await showDialog<void>(
       context: context,
@@ -1783,6 +1855,39 @@ class _LibraryScreenState extends State<LibraryScreen>
                   if (game.silver != null) Text('Prata: ${game.silver}'),
                   if (game.gold != null) Text('Ouro: ${game.gold}'),
                   if (game.platinum != null) Text('Platina: ${game.platinum}'),
+                  if (trophies.containsKey(game.id))
+                    FutureBuilder<
+                      List<({String name, String type, bool unlocked})>
+                    >(
+                      future: trophies[game.id],
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState != ConnectionState.done) {
+                          return const LinearProgressIndicator();
+                        }
+                        final rows = snapshot.data;
+                        if (rows == null) {
+                          return const Text(
+                            'Detalhes dos troféus indisponíveis.',
+                          );
+                        }
+                        return AchievementRows(
+                          rows: [
+                            for (final row in rows)
+                              (
+                                name: row.name,
+                                unlocked: row.unlocked,
+                                detail: switch (row.type) {
+                                  'bronze' => 'Bronze',
+                                  'silver' => 'Prata',
+                                  'gold' => 'Ouro',
+                                  'platinum' => 'Platina',
+                                  _ => '',
+                                },
+                              ),
+                          ],
+                        );
+                      },
+                    ),
                 ],
                 if (pending != null)
                   FutureBuilder<List<({String name, bool unlocked})>?>(
@@ -1797,20 +1902,13 @@ class _LibraryScreenState extends State<LibraryScreen>
                           'Steam: ${item.steamUnlocked ?? 0}/${item.steamAchievements ?? 0} · detalhes indisponíveis.',
                         );
                       }
-                      return Column(
-                        children: [
-                          Text(
-                            'Steam: ${rows.where((row) => row.unlocked).length}/${rows.length}',
-                          ),
+                      return AchievementRows(
+                        rows: [
                           for (final row in rows)
-                            ListTile(
-                              dense: true,
-                              leading: Icon(
-                                row.unlocked
-                                    ? Icons.check_circle
-                                    : Icons.lock_outline,
-                              ),
-                              title: Text(row.name),
+                            (
+                              name: row.name,
+                              unlocked: row.unlocked,
+                              detail: '',
                             ),
                         ],
                       );
@@ -1869,6 +1967,12 @@ class _LibraryScreenState extends State<LibraryScreen>
               title: const Text('Editar obra'),
               onTap: () => Navigator.pop(context, 'edit'),
             ),
+            if (item.source.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.refresh),
+                title: const Text('Atualizar metadados'),
+                onTap: () => Navigator.pop(context, 'metadata'),
+              ),
             ListTile(
               leading: const Icon(Icons.share_outlined),
               title: const Text('Compartilhar card'),
@@ -1889,6 +1993,8 @@ class _LibraryScreenState extends State<LibraryScreen>
         await toggleFavorite(item);
       case 'edit':
         await edit(item);
+      case 'metadata':
+        await refreshMetadata(item);
       case 'share':
         await openShareCard(context, item);
       case 'delete':
@@ -2294,6 +2400,7 @@ class _EntryDialogState extends State<EntryDialog> {
               externalRating: widget.entry?.externalRating ?? '',
               source: widget.entry?.source ?? '',
               sourceUrl: widget.entry?.sourceUrl ?? '',
+              externalIds: widget.entry?.externalIds ?? const [],
               history: widget.entry?.history,
               favorite: favorite,
               steamAppId: widget.entry?.steamAppId,
@@ -2434,6 +2541,61 @@ class MiauSlideTransitions extends PageTransitionsBuilder {
     return SlideTransition(
       position: secondaryAnimation.drive(outgoing),
       child: SlideTransition(position: animation.drive(incoming), child: child),
+    );
+  }
+}
+
+class AchievementRows extends StatefulWidget {
+  const AchievementRows({super.key, required this.rows});
+  final List<({String name, bool unlocked, String detail})> rows;
+
+  @override
+  State<AchievementRows> createState() => _AchievementRowsState();
+}
+
+class _AchievementRowsState extends State<AchievementRows> {
+  bool? unlocked;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = widget.rows.where((row) => row.unlocked).length;
+    final visible = widget.rows.where(
+      (row) => unlocked == null || row.unlocked == unlocked,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('$count/${widget.rows.length} desbloqueados'),
+        if (widget.rows.isNotEmpty)
+          LinearProgressIndicator(value: count / widget.rows.length),
+        Wrap(
+          spacing: 4,
+          children: [
+            for (final option in [null, true, false])
+              ChoiceChip(
+                label: Text(
+                  option == null
+                      ? 'Todos'
+                      : option
+                      ? 'Obtidos'
+                      : 'Bloqueados',
+                ),
+                selected: unlocked == option,
+                onSelected: (_) => setState(() => unlocked = option),
+              ),
+          ],
+        ),
+        for (final row in visible)
+          ListTile(
+            dense: true,
+            leading: Icon(
+              row.unlocked ? Icons.check_circle : Icons.lock_outline,
+            ),
+            title: Text(row.name),
+            subtitle: row.detail.isEmpty ? null : Text(row.detail),
+          ),
+        if (visible.isEmpty) const Text('Nenhuma conquista neste filtro.'),
+      ],
     );
   }
 }

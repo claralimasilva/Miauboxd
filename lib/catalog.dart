@@ -464,6 +464,7 @@ class Catalog {
         source: 'AniList',
         sourceUrl: cleanText(row['siteUrl']),
         externalRating: score(row['averageScore'], 'AniList', 100),
+        externalIds: ['anilist:${row['id']}'],
       );
     }).toList();
   }
@@ -483,6 +484,7 @@ class Catalog {
     var runtime = entry.runtimeMinutes;
     var genres = entry.genres;
     var platforms = entry.platforms;
+    final externalIds = {...entry.externalIds};
     List<String> names(Object? rows) => rows is List
         ? rows
               .whereType<JsonMap>()
@@ -513,6 +515,9 @@ class Catalog {
       genres = names(row['genres']);
       final imdb =
           (row['external_ids'] as JsonMap?)?['imdb_id'] ?? row['imdb_id'];
+      if (imdb is String && imdb.startsWith('tt')) {
+        externalIds.add('imdb:$imdb');
+      }
       if (omdb.isNotEmpty && imdb is String && imdb.startsWith('tt')) {
         try {
           final other =
@@ -578,31 +583,39 @@ class Catalog {
       final episodes =
           await get(Uri.https('api.tvmaze.com', '/shows/$id/episodes')) as List;
       total = episodes.length;
-      if (omdb.isNotEmpty) {
-        try {
-          final show =
-              await get(Uri.https('api.tvmaze.com', '/shows/$id')) as JsonMap;
-          final imdb = (show['externals'] as JsonMap?)?['imdb'];
-          if (imdb is String && imdb.isNotEmpty) {
-            final row =
-                await get(
-                      Uri.https('www.omdbapi.com', '/', {
-                        'apikey': omdb,
-                        'i': imdb,
-                        'plot': 'full',
-                      }),
-                    )
-                    as JsonMap;
-            final imdbRating = score(
-              num.tryParse(cleanText(row['imdbRating'])),
-              'IMDb',
-              10,
-            );
-            if (imdbRating.isNotEmpty) rating = imdbRating;
-          }
-        } catch (_) {
-          // TVmaze metadata remains available if OMDb is unavailable.
+      try {
+        final show =
+            await get(Uri.https('api.tvmaze.com', '/shows/$id')) as JsonMap;
+        final imdb = (show['externals'] as JsonMap?)?['imdb'];
+        year = preferredTitle(
+          cleanText(show['premiered']).split('-').first,
+          year,
+        );
+        runtime =
+            (show['averageRuntime'] ?? show['runtime']) as int? ?? runtime;
+        genres = (show['genres'] as List? ?? []).whereType<String>().toList();
+        if (imdb is String && imdb.startsWith('tt')) {
+          externalIds.add('imdb:$imdb');
         }
+        if (omdb.isNotEmpty && imdb is String && imdb.isNotEmpty) {
+          final row =
+              await get(
+                    Uri.https('www.omdbapi.com', '/', {
+                      'apikey': omdb,
+                      'i': imdb,
+                      'plot': 'full',
+                    }),
+                  )
+                  as JsonMap;
+          final imdbRating = score(
+            num.tryParse(cleanText(row['imdbRating'])),
+            'IMDb',
+            10,
+          );
+          if (imdbRating.isNotEmpty) rating = imdbRating;
+        }
+      } catch (_) {
+        // Preserve available TVmaze metadata.
       }
     }
     return MediaEntry(
@@ -616,6 +629,7 @@ class Catalog {
       source: entry.source,
       sourceUrl: entry.sourceUrl,
       releaseYear: year,
+      externalIds: externalIds.toList(),
       runtimeMinutes: runtime,
       genres: genres,
       platforms: platforms,

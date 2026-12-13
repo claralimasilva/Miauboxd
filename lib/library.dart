@@ -103,6 +103,7 @@ class MediaEntry {
     this.externalRating = '',
     this.source = '',
     this.sourceUrl = '',
+    this.externalIds = const [],
     this.releaseYear = '',
     this.runtimeMinutes,
     this.genres = const [],
@@ -136,6 +137,7 @@ class MediaEntry {
   final String externalRating;
   final String source;
   final String sourceUrl;
+  final List<String> externalIds;
   final String releaseYear;
   final int? runtimeMinutes;
   final List<String> genres;
@@ -257,6 +259,7 @@ class MediaEntry {
     'externalRating': externalRating,
     'source': source,
     'sourceUrl': sourceUrl,
+    'externalIds': externalIds,
     'releaseYear': releaseYear,
     'runtimeMinutes': runtimeMinutes,
     'genres': genres,
@@ -289,6 +292,9 @@ class MediaEntry {
     externalRating: json['externalRating'] as String? ?? '',
     source: json['source'] as String? ?? '',
     sourceUrl: json['sourceUrl'] as String? ?? '',
+    externalIds: (json['externalIds'] as List? ?? [])
+        .whereType<String>()
+        .toList(),
     releaseYear: json['releaseYear'] as String? ?? '',
     runtimeMinutes: json['runtimeMinutes'] as int?,
     genres: (json['genres'] as List? ?? []).whereType<String>().toList(),
@@ -327,3 +333,19 @@ String encodeLibrary(List<MediaEntry> items) =>
 List<MediaEntry> decodeLibrary(String raw) => (jsonDecode(raw) as List<dynamic>)
     .map((item) => MediaEntry.fromJson(item as Map<String, dynamic>))
     .toList();
+
+bool sameCatalogWork(MediaEntry a, MediaEntry b) {
+  if (a.kind != b.kind) return false;
+  final ids = {a.id, ...a.externalIds};
+  return ids.contains(b.id) || b.externalIds.any(ids.contains);
+}
+
+List<MediaEntry> uniqueCatalogWorks(Iterable<MediaEntry> entries) {
+  final result = <MediaEntry>[];
+  for (final entry in entries) {
+    if (!result.any((other) => sameCatalogWork(other, entry))) {
+      result.add(entry);
+    }
+  }
+  return result;
+}
