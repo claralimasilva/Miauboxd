@@ -2030,6 +2030,18 @@ class _LibraryScreenState extends State<LibraryScreen>
         context,
         item,
         load(),
+        loadEpisode: (number) async {
+          try {
+            final key = item.kind == MediaKind.series
+                ? await storage.read(key: 'tmdb') ?? ''
+                : '';
+            return nextEpisode(
+              Catalog(client), item, tmdb: key, episodeNumber: number,
+            );
+          } catch (_) {
+            return null;
+          }
+        },
         onOpenDetails: () => manageEpisodes(item),
         onWatched: (number, minutes) =>
             markOpenedEpisode(item.id, number, minutes),
