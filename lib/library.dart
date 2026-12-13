@@ -207,6 +207,15 @@ class MediaEntry {
     }
   }
 
+  /// Clear only the selected episodes, preserving historical activity and feedback.
+  void unmarkEpisodes(Iterable<int> numbers) {
+    if (!episodic) return;
+    final changed = numbers.toSet().intersection(watchedEpisodes);
+    if (changed.isEmpty) return;
+    watchedEpisodes.removeAll(changed);
+    syncEpisodeProgress();
+  }
+
   void startRewatch() {
     if (!episodic) return;
     watchedEpisodes.clear();
