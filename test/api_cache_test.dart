@@ -40,7 +40,10 @@ void main() {
     final uri = Uri.parse('https://api.themoviedb.org/3/movie/popular');
     await client.get(uri);
     now = now.add(const Duration(hours: 25));
-    expect((await client.get(uri)).statusCode, 200);
+    final stale = await client.get(uri);
+    expect(stale.statusCode, 200);
+    expect(stale.headers['x-miau-stale'], 'true');
+    expect(client.usedStaleData, isTrue);
     expect(calls, 2);
   });
 
@@ -80,5 +83,16 @@ void main() {
     final uri = Uri.parse('https://api.jikan.moe/v4/top/anime');
     await Future.wait([client.get(uri), client.get(uri)]);
     expect(calls, 1);
+  });
+  test('zero configured budget avoids network', () async {
+    SharedPreferences.setMockInitialValues({'api_budget_limit:api.rawg.io': 0});
+    final prefs = await SharedPreferences.getInstance();
+    var calls = 0;
+    final client = ApiCacheClient(MockClient((_) async {
+      calls++;
+      return http.Response('{}', 200);
+    }), prefs);
+    expect((await client.get(Uri.https('api.rawg.io', '/api/games'))).statusCode, 429);
+    expect(calls, 0);
   });
 }
