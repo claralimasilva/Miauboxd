@@ -92,7 +92,40 @@ class PlayStationApi {
   ) async {
     if (!game.id.startsWith('trophy:')) return [];
     final id = game.id.substring(7);
-    if (!RegExp(r'^NPWR[0-9]+_[0-9]+
+    if (!RegExp(r'^NPWR[0-9]+_[0-9]+$').hasMatch(id)) {
+      throw const FormatException('Lista de troféus inválida.');
+    }
+    final query = {
+      'npServiceName': game.platform.contains('PS5') ? 'trophy2' : 'trophy',
+    };
+    const path = '/api/trophy/v1';
+    final definitions = await pages(
+      '$path/npCommunicationIds/$id/trophyGroups/all/trophies',
+      'trophies',
+      query: query,
+    );
+    final earned = await pages(
+      '$path/users/me/npCommunicationIds/$id/trophyGroups/all/trophies',
+      'trophies',
+      query: query,
+    );
+    final states = {
+      for (final row in earned) row['trophyId']: row['earned'] == true,
+    };
+    return [
+      for (final row in definitions)
+        if (row['trophyId'] is int)
+          (
+            name: row['trophyHidden'] == true && states[row['trophyId']] != true
+                ? 'Troféu oculto'
+                : row['trophyName'] as String? ?? 'Troféu',
+            type: row['trophyType'] as String? ?? '',
+            unlocked: states[row['trophyId']] == true,
+          ),
+    ];
+  }
+
+  Future<List<MediaEntry>> trophies() async {
     final rows = await pages(
       '/api/trophy/v1/users/me/trophyTitles',
       'trophyTitles',
