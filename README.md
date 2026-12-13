@@ -44,7 +44,9 @@ O app usa cache local para reduzir consultas. Utilize os controles de teste, edi
 
 ## Capturas de tela
 
-Capturas reais da versão atual nos modos claro e escuro ainda precisam ser adicionadas. Com o APK instalado e o dispositivo ou emulador conectado via ADB, abra Início com uma biblioteca de demonstração sem dados pessoais, selecione o tema correspondente nos Ajustes e execute:
+O workflow [Android screenshots](https://github.com/claralimasilva/Miauboxd/actions/workflows/screenshots.yml) gera capturas reais em um emulador Android com dados fictícios. Baixe o artefato `miauboxd-screenshots` da execução bem-sucedida. Os PNGs devem ser revisados e versionados antes de aparecerem diretamente neste README.
+
+Para captura local: Com o APK instalado e o dispositivo ou emulador conectado via ADB, abra Início com uma biblioteca de demonstração sem dados pessoais, selecione o tema correspondente nos Ajustes e execute:
 
 ```sh
 bash scripts/capture-screenshots.sh light inicio
