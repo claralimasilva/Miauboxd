@@ -1,5 +1,9 @@
 # Novidades
 
+- Emoções centralizadas e botão Salvar avaliação alinhado à direita.
+- Ícones de ação dos cards com contraste branco no modo escuro.
+- Filtre jogos por Steam, PlayStation ou sem vínculo no Início, Lista e Diário.
+
 - Teste, edite ou remova as chaves dos catálogos nos Ajustes.
 - Sincronize Steam e PlayStation manualmente e veja a última sincronização.
 - Confira obras, atividades, avaliações, comentários e reações antes de restaurar backups.

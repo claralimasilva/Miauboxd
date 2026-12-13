@@ -36,7 +36,7 @@ class EmotionPicker extends StatelessWidget {
   final ValueChanged<String> onChanged;
 
   @override
-  Widget build(BuildContext context) => Wrap(
+  Widget build(BuildContext context) => Center(child: Wrap(
     spacing: 6,
     runSpacing: 6,
     alignment: WrapAlignment.center,
@@ -55,5 +55,5 @@ class EmotionPicker extends StatelessWidget {
           onSelected: (value) => onChanged(value ? emotion.key : ''),
         ),
     ],
-  );
+  ));
 }

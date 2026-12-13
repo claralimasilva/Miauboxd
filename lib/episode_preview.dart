@@ -631,13 +631,16 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      FilledButton(
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: FilledButton(
                         onPressed: busy || !dirty
                             ? null
                             : () async {
                                 await saveReaction();
                               },
                         child: const Text('Salvar avaliação'),
+                      ),
                       ),
                     ],
                     if (busy) const LinearProgressIndicator(),
