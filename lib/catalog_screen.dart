@@ -12,16 +12,32 @@ import 'library.dart';
 const storage = FlutterSecureStorage();
 
 class MediaPoster extends StatelessWidget {
-  const MediaPoster({super.key, required this.url, this.height = 72});
+  const MediaPoster({super.key, required this.url, this.height = 72, this.kind});
   final String url;
   final double height;
+  final MediaKind? kind;
 
   @override
   Widget build(BuildContext context) {
     final fallback = SizedBox(
       height: height,
       width: height * .7,
-      child: const Icon(Icons.movie_outlined),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(
+          switch (kind) {
+            MediaKind.game => Icons.sports_esports_outlined,
+            MediaKind.series => Icons.tv_rounded,
+            MediaKind.anime => Icons.auto_awesome_rounded,
+            _ => Icons.movie_outlined,
+          },
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          semanticLabel: 'Sem capa',
+        ),
+      ),
     );
     if (!url.startsWith('https://')) return fallback;
     return ClipRRect(
@@ -591,14 +607,16 @@ class _DiscoverPageState extends State<DiscoverPage>
                         padding: const EdgeInsets.all(8),
                         child: Column(
                           children: [
-                            MediaPoster(url: entry.poster, height: 128),
+                            MediaPoster(url: entry.poster, height: 112, kind: entry.kind),
                             const SizedBox(height: 6),
-                            Text(
-                              entry.title,
-                              style: Theme.of(context).textTheme.titleSmall,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
+                            Flexible(
+                              child: Text(
+                                entry.title,
+                                style: Theme.of(context).textTheme.titleSmall,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                              ),
                             ),
                             if (entry.externalRating.isNotEmpty)
                               Text(
