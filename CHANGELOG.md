@@ -1,5 +1,6 @@
 # Novidades
 
+- Conexão PlayStation por NPSSO com renovação automática da autorização quando disponível.
 - Metadados de ano, duração, gênero e plataformas nos cards quando disponíveis.
 - Acesso direto às conquistas Steam e resumo de troféus PlayStation por jogo.
 - Consulta de episódios pelo AniList e associação MAL quando disponível.

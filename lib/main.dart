@@ -11,6 +11,7 @@ import 'library.dart';
 import 'steam_page.dart';
 import 'steam.dart';
 import 'playstation.dart';
+import 'psn_session.dart';
 import 'playstation_page.dart';
 import 'package:http/http.dart' as http;
 import 'app_updater.dart';
@@ -345,7 +346,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     syncingPlayStation = true;
     final client = http.Client();
     try {
-      final token = await storage.read(key: 'psn_access_token');
+      final token = await PsnSession.access(client);
       if (token == null || token.isEmpty) return;
       final api = PlayStationApi(client, token);
       final games = await api.played();
@@ -354,7 +355,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       } catch (_) {
         // Preserve previously synchronized trophies on partial failure.
       }
-      if (await storage.read(key: 'psn_access_token') != token ||
+      if (await PsnSession.access(client) != token ||
           !mounted ||
           savingProgress) {
         return;
