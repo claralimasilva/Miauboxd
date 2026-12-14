@@ -24,22 +24,23 @@ class BenchmarkHistory {
     return merge(rows);
   }
 
-  static List<Map<String, dynamic>> merge(
-    Iterable<Map<String, dynamic>> rows,
-  ) {
+  static List<Map<String, dynamic>> merge(Iterable<Map<String, dynamic>> rows) {
     final unique = <String, Map<String, dynamic>>{};
     for (final row in rows) {
       final date = row['date'];
       final version = row['version'];
-      if (date is! String || DateTime.tryParse(date) == null ||
+      if (date is! String ||
+          DateTime.tryParse(date) == null ||
           version is! String) {
         throw const FormatException('Invalid benchmark');
       }
       unique['$version:$date'] = row;
     }
-    return unique.values.toList()
-      ..sort((a, b) => DateTime.parse(a['date'] as String)
-          .compareTo(DateTime.parse(b['date'] as String)));
+    return unique.values.toList()..sort(
+      (a, b) => DateTime.parse(
+        a['date'] as String,
+      ).compareTo(DateTime.parse(b['date'] as String)),
+    );
   }
 
   Future<List<Map<String, dynamic>>> append(Map<String, dynamic> row) async {

@@ -160,7 +160,10 @@ class _MiauDevPageState extends State<MiauDevPage> {
       }
     } catch (_) {
       if (mounted) {
-        setState(() => historyError = 'Não foi possível ler o histórico. Os dados foram preservados.');
+        setState(
+          () => historyError =
+              'Não foi possível ler o histórico. Os dados foram preservados.',
+        );
       }
     } finally {
       if (mounted) setState(() => restoringReference = false);
@@ -173,9 +176,9 @@ class _MiauDevPageState extends State<MiauDevPage> {
     setState(() => savingReference = true);
     try {
       final prefs = await SharedPreferences.getInstance();
-      final rows = await BenchmarkHistory(prefs).append(
-        Map<String, dynamic>.from(snapshot),
-      );
+      final rows = await BenchmarkHistory(
+        prefs,
+      ).append(Map<String, dynamic>.from(snapshot));
       if (mounted) {
         setState(() {
           history = rows;
@@ -372,7 +375,11 @@ class _MiauDevPageState extends State<MiauDevPage> {
                   spacing: 8,
                   children: [
                     TextButton(
-                      onPressed: latest == null || savingReference || restoringReference || busy
+                      onPressed:
+                          latest == null ||
+                              savingReference ||
+                              restoringReference ||
+                              busy
                           ? null
                           : saveBenchmark,
                       child: const Text('Salvar referência'),
@@ -499,7 +506,12 @@ class BenchmarkHistoryChart extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(
               children: [
-                SizedBox(width: 100, child: Text('${row['version'] ?? '—'}\n${row['date']?.toString().split('T').first ?? ''}')),
+                SizedBox(
+                  width: 100,
+                  child: Text(
+                    '${row['version'] ?? '—'}\n${row['date']?.toString().split('T').first ?? ''}',
+                  ),
+                ),
                 Expanded(
                   child: LinearProgressIndicator(
                     value: ((row[metric] as num) / maxValue)
