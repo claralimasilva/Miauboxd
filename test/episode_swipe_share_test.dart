@@ -18,6 +18,7 @@ void main() {
     );
     Future<EpisodeInfo?> load(int number) async =>
         EpisodeInfo('Episódio $number', 'Título $number', 'Sinopse $number');
+    final changes = <bool>[];
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -26,7 +27,10 @@ void main() {
             number: 2,
             future: load(2),
             loadEpisode: load,
-            onWatched: (_, _) async => true,
+            onWatched: (_, _, value) async {
+              changes.add(value);
+              return true;
+            },
           ),
         ),
       ),
@@ -61,6 +65,11 @@ void main() {
     await tester.tap(find.byTooltip('Marcar assistido'));
     await tester.pumpAndSettle();
     expect(share, findsOneWidget);
+    await tester.tap(find.byTooltip('Desmarcar assistido'));
+    await tester.pumpAndSettle();
+    expect(share, findsNothing);
+    expect(find.byTooltip('Marcar assistido'), findsOneWidget);
+    expect(changes, [true, false]);
     expect(tester.takeException(), isNull);
   });
 
