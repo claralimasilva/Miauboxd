@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'library.dart';
 import 'game_details_cache.dart';
 import 'library_store.dart';
+import 'cache_store.dart';
 import 'igdb_panel.dart';
 import 'steam_page.dart';
 import 'steam.dart';
@@ -45,6 +46,11 @@ Future<void> main() async {
   try {
     final store = await LibraryStore.open(prefs);
     final entries = await store.read();
+    try {
+      CacheStore.active = await CacheStore.open(prefs);
+    } catch (_) {
+      /* Disposable cache must not prevent startup. */
+    }
     runApp(MiauboxdApp(prefs: prefs, store: store, initialEntries: entries));
   } catch (_) {
     // Never open an empty library after a failed migration or database read.

@@ -1,17 +1,31 @@
 import 'dart:convert';
 import 'api_diagnostics.dart';
+import 'cache_store.dart';
+import 'request_queue.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiCacheClient extends http.BaseClient {
-  ApiCacheClient(this.inner, this.prefs, {DateTime Function()? clock})
-    : clock = clock ?? DateTime.now;
+  ApiCacheClient(
+    this.inner,
+    this.prefs, {
+    DateTime Function()? clock,
+    this.background = false,
+  }) : clock = clock ?? DateTime.now;
   final http.Client inner;
+  final bool background;
   final SharedPreferences prefs;
   final DateTime Function() clock;
   bool usedStaleData = false;
   static final _pending = <String, Future<http.Response>>{};
-  static final _lastRequest = <String, DateTime>{};
+  static final _queues = <String, RequestQueue>{};
+  static Duration intervalFor(String host) => switch (host) {
+    'api.jikan.moe' => const Duration(milliseconds: 1000),
+    'graphql.anilist.co' => const Duration(milliseconds: 1500),
+    'api.themoviedb.org' => const Duration(milliseconds: 500),
+    'api.tvmaze.com' => const Duration(milliseconds: 500),
+    _ => const Duration(seconds: 1),
+  };
   static const _prefix = 'api_cache_v1:';
   static const episodePrefix = 'api_episode_v1:';
 
@@ -61,9 +75,8 @@ class ApiCacheClient extends http.BaseClient {
     return const Duration(days: 7);
   }
 
-  Map<String, dynamic>? _read(String key) {
+  Map<String, dynamic>? _decode(String? value) {
     try {
-      final value = prefs.getString(key);
       if (value == null) return null;
       final decoded = jsonDecode(value);
       if (decoded is! Map<String, dynamic> ||
@@ -75,6 +88,20 @@ class ApiCacheClient extends http.BaseClient {
     } catch (_) {
       return null;
     }
+  }
+
+  Map<String, dynamic>? _read(String key) => _decode(prefs.getString(key));
+
+  Future<Map<String, dynamic>?> _readCache(String key) async {
+    final store = CacheStore.active;
+    if (store != null) {
+      try {
+        return _decode(await store.read(key));
+      } catch (_) {
+        return null;
+      }
+    }
+    return _read(key);
   }
 
   http.Response _cached(Map<String, dynamic> value, {bool stale = false}) =>
@@ -92,6 +119,19 @@ class ApiCacheClient extends http.BaseClient {
     if (response.bodyBytes.length > 256 * 1024) return;
     final prefix = key.startsWith(episodePrefix) ? episodePrefix : _prefix;
     final limit = prefix == episodePrefix ? 5000 : 120;
+    final payload = jsonEncode({
+      'time': clock().millisecondsSinceEpoch,
+      'body': response.body,
+    });
+    final store = CacheStore.active;
+    if (store != null) {
+      try {
+        await store.write(key, payload, limit: limit);
+      } catch (_) {
+        /* Cache failures are non-fatal. */
+      }
+      return;
+    }
     final keys = prefs.getKeys().where((k) => k.startsWith(prefix)).toList();
     if (!keys.contains(key) && keys.length >= limit) {
       final timestamps = {
@@ -146,17 +186,9 @@ class ApiCacheClient extends http.BaseClient {
     final countWrite = prefs.setInt(countKey, count + 1);
     await dayWrite;
     await countWrite;
-    final previous = _lastRequest[host];
-    final scheduled =
-        previous == null ||
-            now.isAfter(previous.add(const Duration(seconds: 1)))
-        ? now
-        : previous.add(const Duration(seconds: 1));
-    _lastRequest[host] = scheduled;
-    final delay = scheduled.difference(now);
-    if (delay > Duration.zero) {
-      await Future<void>.delayed(delay);
-    }
+    await _queues
+        .putIfAbsent(host, () => RequestQueue(interval: intervalFor(host)))
+        .acquire(background: background);
     if ((prefs.getInt(cooldownKey) ?? 0) > clock().millisecondsSinceEpoch) {
       return stale != null
           ? _cached(stale, stale: true)
@@ -208,7 +240,7 @@ class ApiCacheClient extends http.BaseClient {
       return inner.send(request);
     }
     final key = _key(request);
-    final cached = _read(key);
+    final cached = await _readCache(key);
     http.Response response;
     if (cached != null &&
         clock().millisecondsSinceEpoch >= (cached['time'] as int) &&

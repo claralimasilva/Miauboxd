@@ -1,0 +1,49 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:miauboxd/cache_store.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  sqfliteFfiInit();
+
+  test('migrates only disposable cache and preserves library', () async {
+    SharedPreferences.setMockInitialValues({
+      'library_v1': 'personal',
+      'api_cache_v1:a': '{"time":1,"body":"{}"}',
+      'api_episode_v1:b': '{"time":2,"body":"{}"}',
+      'episode_cache_v1:c': '{"at":3,"synopsis":"Plot"}',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final store = await CacheStore.open(
+      prefs,
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    addTearDown(store.close);
+    expect(prefs.getString('library_v1'), 'personal');
+    expect(prefs.containsKey('api_cache_v1:a'), isFalse);
+    expect(await store.read('api_cache_v1:a'), '{"time":1,"body":"{}"}');
+    expect(store.episode('episode_cache_v1:c'), '{"at":3,"synopsis":"Plot"}');
+    await store.clearEpisodes();
+    expect(await store.read('api_episode_v1:b'), isNull);
+    expect(store.episode('episode_cache_v1:c'), isNull);
+    expect(await store.read('api_cache_v1:a'), isNotNull);
+    expect(prefs.getString('library_v1'), 'personal');
+  });
+
+  test('evicts oldest entries independently per namespace', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final store = await CacheStore.open(
+      prefs,
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    addTearDown(store.close);
+    await store.write('api_cache_v1:a', '{"time":1,"body":"{}"}', limit: 1);
+    await store.write('api_cache_v1:b', '{"time":2,"body":"{}"}', limit: 1);
+    expect(await store.read('api_cache_v1:a'), isNull);
+    expect(await store.read('api_cache_v1:b'), isNotNull);
+  });
+}

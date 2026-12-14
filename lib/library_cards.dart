@@ -411,50 +411,6 @@ extension _LibraryCards on _LibraryScreenState {
             },
           ),
         ],
-        if (tab == 3 && activity.isNotEmpty)
-          diarySection(
-            'history',
-            'Histórico',
-            Icons.history_rounded,
-            activity.length,
-            () => [
-              for (final category in MediaKind.values)
-                if (activity.any((event) => event.item.kind == category)) ...[
-                  if (selectedKind == null)
-                    diaryCategory(
-                      kinds[category.index],
-                      activity
-                          .where((event) => event.item.kind == category)
-                          .length,
-                    ),
-                  for (final event
-                      in activity
-                          .where((event) => event.item.kind == category)
-                          .take(
-                            diaryHistoryExpanded.contains(category)
-                                ? activity.length
-                                : 5,
-                          ))
-                    activityCard(event.item, event.record),
-                  if (activity
-                          .where((event) => event.item.kind == category)
-                          .length >
-                      5)
-                    TextButton(
-                      onPressed: () => rebuild(() {
-                        if (!diaryHistoryExpanded.remove(category)) {
-                          diaryHistoryExpanded.add(category);
-                        }
-                      }),
-                      child: Text(
-                        diaryHistoryExpanded.contains(category)
-                            ? 'Ver menos'
-                            : 'Ver mais',
-                      ),
-                    ),
-                ],
-            ],
-          ),
         if (favoriteEpisodes.isNotEmpty) ...[
           sectionHeading('Episódios favoritos', favoriteEpisodes.length),
           for (final episode in favoriteEpisodes)
@@ -503,9 +459,46 @@ extension _LibraryCards on _LibraryScreenState {
     }
 
     if (tab == 3) {
-      for (final section in diarySections(visible, selectedKind)) {
-        builders.add(() => section);
+      if (activity.isNotEmpty) {
+        builders.add(
+          () => diarySection(
+            'history',
+            'Histórico',
+            Icons.history_rounded,
+            activity.length,
+          ),
+        );
+        if (diaryOpen.contains('history')) {
+          for (final category in MediaKind.values) {
+            final group = activity
+                .where((event) => event.item.kind == category)
+                .toList();
+            if (group.isEmpty) continue;
+            if (selectedKind == null) {
+              builders.add(
+                () => diaryCategory(kinds[category.index], group.length),
+              );
+            }
+            final expanded = diaryHistoryExpanded.contains(category);
+            for (final event in group.take(expanded ? group.length : 5)) {
+              builders.add(() => activityCard(event.item, event.record));
+            }
+            if (group.length > 5) {
+              builders.add(
+                () => TextButton(
+                  onPressed: () => rebuild(() {
+                    if (!diaryHistoryExpanded.remove(category)) {
+                      diaryHistoryExpanded.add(category);
+                    }
+                  }),
+                  child: Text(expanded ? 'Ver menos' : 'Ver mais'),
+                ),
+              );
+            }
+          }
+        }
       }
+      builders.addAll(diarySections(visible, selectedKind));
     } else if (tab != 4) {
       if (selectedKind == null) {
         for (final category in MediaKind.values) {
@@ -532,13 +525,7 @@ extension _LibraryCards on _LibraryScreenState {
     );
   }
 
-  Widget diarySection(
-    String id,
-    String title,
-    IconData icon,
-    int count,
-    List<Widget> Function() content,
-  ) {
+  Widget diarySection(String id, String title, IconData icon, int count) {
     final colors = Theme.of(context).colorScheme;
     final expanded = diaryOpen.contains(id);
     return Card(
@@ -572,11 +559,6 @@ extension _LibraryCards on _LibraryScreenState {
               );
             },
           ),
-          if (expanded)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              child: Column(children: content()),
-            ),
         ],
       ),
     );
@@ -823,10 +805,11 @@ extension _LibraryCards on _LibraryScreenState {
     ),
   );
 
-  List<Widget> diarySections(
+  List<Widget Function()> diarySections(
     List<MediaEntry> entries,
     MediaKind? selectedKind,
-  ) => [
+  ) {
+    final builders = <Widget Function()>[];
     for (final status in [
       MediaStatus.completed,
       MediaStatus.paused,
@@ -835,9 +818,11 @@ extension _LibraryCards on _LibraryScreenState {
         MediaStatus.active,
         MediaStatus.planned,
       ],
-    ])
-      if (entries.any((item) => item.status == status))
-        diarySection(
+    ]) {
+      final group = entries.where((item) => item.status == status).toList();
+      if (group.isEmpty) continue;
+      builders.add(
+        () => diarySection(
           status.name,
           switch (status) {
             MediaStatus.completed => 'Finalizadas',
@@ -853,30 +838,28 @@ extension _LibraryCards on _LibraryScreenState {
             MediaStatus.active => Icons.play_circle_outline_rounded,
             MediaStatus.planned => Icons.favorite_border_rounded,
           },
-          entries.where((item) => item.status == status).length,
-          () => [
-            for (final category in MediaKind.values)
-              if (entries.any(
-                (item) => item.status == status && item.kind == category,
-              )) ...[
-                if (selectedKind == null)
-                  diaryCategory(
-                    kinds[category.index],
-                    entries
-                        .where(
-                          (item) =>
-                              item.status == status && item.kind == category,
-                        )
-                        .length,
-                  ),
-                for (final item in entries.where(
-                  (item) => item.status == status && item.kind == category,
-                ))
-                  compactDiaryEntry(item),
-              ],
-          ],
+          group.length,
         ),
-  ];
+      );
+      if (!diaryOpen.contains(status.name)) continue;
+      for (final category in MediaKind.values) {
+        final rows = group.where((item) => item.kind == category).toList();
+        if (rows.isEmpty) continue;
+        if (selectedKind == null) {
+          builders.add(() => diaryCategory(kinds[category.index], rows.length));
+        }
+        for (final item in rows) {
+          builders.add(
+            () => KeyedSubtree(
+              key: ValueKey('diary-${item.id}'),
+              child: compactDiaryEntry(item),
+            ),
+          );
+        }
+      }
+    }
+    return builders;
+  }
 
   Widget entryCard(MediaEntry item, {bool home = false}) => TapRegion(
     onTapOutside: (_) {

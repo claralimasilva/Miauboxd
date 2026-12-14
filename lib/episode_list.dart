@@ -305,7 +305,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
     );
   }
 
-  Future<EpisodeInfo?> episode(int number) {
+  Future<EpisodeInfo?> episode(int number, {bool background = false}) {
     final row = cacheRows[number] ?? EpisodeRow(number, 1, number);
     final cache = EpisodeCache(widget.prefs);
     final cached = cache.read(entry, number);
@@ -328,12 +328,20 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         final key = entry.kind == MediaKind.series
             ? await storage.read(key: 'tmdb') ?? ''
             : '';
-        final info = await nextEpisode(
-          Catalog(client),
-          entry,
-          tmdb: key,
-          episodeNumber: number,
-        );
+        final backgroundClient = background
+            ? ApiCacheClient(http.Client(), widget.prefs, background: true)
+            : null;
+        EpisodeInfo? info;
+        try {
+          info = await nextEpisode(
+            Catalog(backgroundClient ?? client),
+            entry,
+            tmdb: key,
+            episodeNumber: number,
+          );
+        } finally {
+          backgroundClient?.close();
+        }
         final merged = EpisodeInfo(
           info?.label ??
               (entry.kind == MediaKind.anime
@@ -371,14 +379,14 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         (b.absolute - entry.nextUnwatched).abs(),
       ),
     );
-    queue.addAll(upcoming);
+    queue.addAll(upcoming.take(12));
     if (warming) return;
     warming = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         while (mounted && queue.isNotEmpty) {
           final row = queue.removeAt(0);
-          await episode(row.absolute);
+          await episode(row.absolute, background: true);
         }
       } finally {
         warming = false;
