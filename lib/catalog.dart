@@ -48,8 +48,9 @@ class Catalog {
     if (kind == MediaKind.anime) return animeCatalog('', page, trending: true);
     if (kind == MediaKind.game) {
       // RAWG has no weekly trending chart: use popular games released recently.
-      if (rawg.isEmpty)
+      if (rawg.isEmpty) {
         throw const CatalogException('Configure a chave RAWG nos Ajustes.');
+      }
       final now = DateTime.now();
       String date(DateTime value) => value.toIso8601String().split('T').first;
       final data =
@@ -79,8 +80,9 @@ class Catalog {
           )
           .toList();
     }
-    if (tmdb.isEmpty)
+    if (tmdb.isEmpty) {
       throw const CatalogException('Configure a chave TMDB nos Ajustes.');
+    }
     final type = kind == MediaKind.film ? 'movie' : 'tv';
     final data =
         await get(
@@ -855,12 +857,14 @@ class Catalog {
             if (row != null) {
               if (synopsis.isEmpty) synopsis = cleanText(row['description']);
               if (total == 0) total = row['episodes'] as int? ?? 0;
-              if (genres.isEmpty)
+              if (genres.isEmpty) {
                 genres = (row['genres'] as List? ?? [])
                     .whereType<String>()
                     .toList();
-              if (platforms.isEmpty && row['format'] is String)
+              }
+              if (platforms.isEmpty && row['format'] is String) {
                 platforms = [row['format'] as String];
+              }
               if (year.isEmpty) year = row['seasonYear']?.toString() ?? '';
               if (row['id'] is int) externalIds.add('anilist:${row['id']}');
               if (row['idMal'] is int) externalIds.add('mal:${row['idMal']}');
