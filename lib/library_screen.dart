@@ -120,7 +120,14 @@ class _LibraryScreenState extends State<LibraryScreen>
     super.dispose();
   }
 
+  Stopwatch? _tabTimer;
+  int? _tabTarget;
+
   void selectTab(int value) {
+    if (value != tab) {
+      _tabTarget = value;
+      _tabTimer = Stopwatch()..start();
+    }
     if (revealedId != null) revealedId = null;
     if (MediaQuery.disableAnimationsOf(context)) {
       pages.jumpToPage(value);
@@ -973,6 +980,7 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   @override
   Widget build(BuildContext context) {
+    PerformanceDiagnostics.refreshRate = View.of(context).display.refreshRate;
     return Scaffold(
       appBar: AppBar(
         backgroundColor: widget.palette == MiauPalette.neutral
@@ -990,10 +998,20 @@ class _LibraryScreenState extends State<LibraryScreen>
         children: [
           PageView.builder(
             controller: pages,
-            onPageChanged: (value) => setState(() {
-              tab = value;
-              revealedId = null;
-            }),
+            onPageChanged: (value) {
+              setState(() {
+                tab = value;
+                revealedId = null;
+              });
+              final timer = _tabTimer;
+              if (_tabTarget == value && timer != null) {
+                _tabTimer = null;
+                _tabTarget = null;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  PerformanceDiagnostics.navigationMs[['Início', 'Descobrir', 'Lista', 'Diário', 'Ajustes'][value]] = timer.elapsedMilliseconds;
+                });
+              }
+            },
             itemCount: 5,
             itemBuilder: (context, index) => buildPage(context, index),
           ),
