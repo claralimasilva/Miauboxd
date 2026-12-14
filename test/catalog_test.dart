@@ -81,6 +81,24 @@ void main() {
     expect(result.single.id, 'anilist:1');
   });
 
+  test('anime catalog uses Jikan only after AniList failure', () async {
+    final hosts = <String>[];
+    final client = MockClient((request) async {
+      hosts.add(request.url.host);
+      if (request.url.host == 'graphql.anilist.co') {
+        return http.Response('', 503);
+      }
+      expect(request.url.queryParameters['q'], 'Anime');
+      return http.Response(
+        '{"data":[{"mal_id":42,"title":"Anime","episodes":12}]}',
+        200,
+      );
+    });
+    final result = await Catalog(client).search(MediaKind.anime, 'Anime');
+    expect(result.single.id, 'mal:42');
+    expect(hosts, ['graphql.anilist.co', 'api.jikan.moe']);
+  });
+
   test('OMDb film search preserves stable ID', () async {
     final client = MockClient((request) async {
       expect(request.url.queryParameters['type'], 'movie');
