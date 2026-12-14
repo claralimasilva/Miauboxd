@@ -200,10 +200,16 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     final prefs = await SharedPreferences.getInstance();
     final local = cloudPayload(widget.entries, prefs);
     final savedBase = prefs.getString(cloudBaseKey(cloud.userId!));
-    final plan = CloudMergePlan(local, remote.payload,base:savedBase==null?null:jsonDecode(savedBase) as Map<String,dynamic>);
+    final plan = CloudMergePlan(
+      local,
+      remote.payload,
+      base: savedBase == null
+          ? null
+          : jsonDecode(savedBase) as Map<String, dynamic>,
+    );
     final conflicts = plan.conflicts;
     final remoteIds = <String>{};
-    
+
     if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
@@ -221,9 +227,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
                   ),
                   for (final id in conflicts)
                     SwitchListTile(
-                      title: Text(
-                        plan.label(id),
-                      ),
+                      title: Text(plan.label(id)),
                       subtitle: Text(
                         remoteIds.contains(id)
                             ? 'Versão da nuvem'
@@ -238,7 +242,6 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
                         }
                       }),
                     ),
-
                 ],
               ),
             ),
@@ -263,10 +266,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
         'A biblioteca mudou. Abra a mesclagem novamente.',
       );
     }
-    final merged = plan.resolve(
-      remoteIds,
-      remotePreferences: false,
-    );
+    final merged = plan.resolve(remoteIds, remotePreferences: false);
     final revision = await cloud.upload(
       merged,
       expectedRevision: remote.revision,
@@ -282,25 +282,64 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
   }
 
   Future<void> deleteAccount() async {
-    final password=TextEditingController();
-    final phrase=TextEditingController();
-    final accepted=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Excluir Conta Miau'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-      const Text('A exclusão é permanente e remove a conta e os backups de TODOS os aplicativos Miau. Os dados locais permanecem neste aparelho. Para confirmar, digite EXCLUIR CONTA MIAU e sua senha.'),
-      TextField(controller:phrase,decoration:const InputDecoration(labelText:'Confirmação')),
-      TextField(controller:password,obscureText:true,decoration:const InputDecoration(labelText:'Senha')),
-    ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,phrase.text=='EXCLUIR CONTA MIAU'&&password.text.isNotEmpty),child:const Text('Excluir permanentemente'))]));
-    final secret=password.text;
-    password.dispose();phrase.dispose();
-    if(accepted!=true||!mounted)return;
-    final user=cloud.userId!;
+    final password = TextEditingController();
+    final phrase = TextEditingController();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Excluir Conta Miau'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'A exclusão é permanente e remove a conta e os backups de TODOS os aplicativos Miau. Os dados locais permanecem neste aparelho. Para confirmar, digite EXCLUIR CONTA MIAU e sua senha.',
+              ),
+              TextField(
+                controller: phrase,
+                decoration: const InputDecoration(labelText: 'Confirmação'),
+              ),
+              TextField(
+                controller: password,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Senha'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              ctx,
+              phrase.text == 'EXCLUIR CONTA MIAU' && password.text.isNotEmpty,
+            ),
+            child: const Text('Excluir permanentemente'),
+          ),
+        ],
+      ),
+    );
+    final secret = password.text;
+    password.dispose();
+    phrase.dispose();
+    if (accepted != true || !mounted) return;
+    final user = cloud.userId!;
     await cloud.deleteAccount(secret);
-    final prefs=await SharedPreferences.getInstance();
-    await prefs.setBool(cloudAutoKey,false);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(cloudAutoKey, false);
     await prefs.remove(cloudRevisionKey(user));
     await prefs.remove(cloudDigestKey(user));
     await prefs.remove(cloudBaseKey(user));
-    if(mounted)setState((){automatic=false;message='Conta Miau excluída. Os dados locais foram preservados.';});
+    if (mounted)
+      setState(() {
+        automatic = false;
+        message = 'Conta Miau excluída. Os dados locais foram preservados.';
+      });
   }
+
   Future<void> remove() async {
     final snapshot = await cloud.fetch();
     if (snapshot == null) throw const CloudFailure('Não há backup na nuvem.');
@@ -378,7 +417,11 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
             title: const Text('Excluir backup da nuvem'),
             onTap: busy ? null : () => run(remove),
           ),
-          ListTile(leading: const Icon(Icons.person_remove_outlined), title: const Text('Excluir Conta Miau'), onTap: busy ? null : () => run(deleteAccount)),
+          ListTile(
+            leading: const Icon(Icons.person_remove_outlined),
+            title: const Text('Excluir Conta Miau'),
+            onTap: busy ? null : () => run(deleteAccount),
+          ),
           ListTile(
             title: const Text('Sair neste aparelho'),
             onTap: busy
