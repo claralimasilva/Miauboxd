@@ -19,6 +19,7 @@ import 'app_updater.dart';
 import 'release_calendar.dart';
 import 'releases.dart';
 import 'statistics_page.dart';
+import 'statistics.dart';
 import 'share_card.dart';
 import 'episode_preview.dart';
 import 'api_cache.dart';
@@ -36,6 +37,8 @@ Future<void> main() async {
   runApp(MiauboxdApp(prefs: prefs));
 }
 
+enum MiauPalette { original, neutral }
+
 class MiauboxdApp extends StatefulWidget {
   const MiauboxdApp({super.key, required this.prefs});
 
@@ -44,23 +47,29 @@ class MiauboxdApp extends StatefulWidget {
   @override
   State<MiauboxdApp> createState() => _MiauboxdAppState();
 
-  ThemeData theme(Brightness brightness) {
+  ThemeData theme(
+    Brightness brightness, {
+    MiauPalette palette = MiauPalette.original,
+  }) {
+    final neutral = palette == MiauPalette.neutral;
     final base = ThemeData(
       colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFFC0447B),
+        seedColor: neutral ? const Color(0xFF527A78) : const Color(0xFFC0447B),
         brightness: brightness,
       ),
       scaffoldBackgroundColor: brightness == Brightness.light
-          ? const Color(0xFFFFF3F7)
-          : const Color(0xFF191419),
+          ? (neutral ? const Color(0xFFF3F6F5) : const Color(0xFFFFF3F7))
+          : (neutral ? const Color(0xFF151B1C) : const Color(0xFF191419)),
       useMaterial3: true,
       fontFamily: 'Nunito',
       cardTheme: CardThemeData(
         color: brightness == Brightness.light
             ? Colors.white
-            : const Color(0xFF302630),
+            : (neutral ? const Color(0xFF253031) : const Color(0xFF302630)),
         surfaceTintColor: Colors.transparent,
-        shadowColor: const Color(0xFF482638).withValues(alpha: .12),
+        shadowColor:
+            (neutral ? const Color(0xFF233D3D) : const Color(0xFF482638))
+                .withValues(alpha: .12),
         elevation: 1,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
@@ -124,6 +133,16 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
     orElse: () => ThemeMode.system,
   );
 
+  late MiauPalette palette = MiauPalette.values.firstWhere(
+    (value) => value.name == widget.prefs.getString('miau_palette'),
+    orElse: () => MiauPalette.original,
+  );
+
+  Future<void> changePalette(MiauPalette value) async {
+    setState(() => palette = value);
+    await widget.prefs.setString('miau_palette', value.name);
+  }
+
   Future<void> changeTheme(ThemeMode value) async {
     setState(() => mode = value);
     await widget.prefs.setString('theme_mode', value.name);
@@ -133,13 +152,15 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Miauboxd',
     debugShowCheckedModeBanner: false,
-    theme: widget.theme(Brightness.light),
-    darkTheme: widget.theme(Brightness.dark),
+    theme: widget.theme(Brightness.light, palette: palette),
+    darkTheme: widget.theme(Brightness.dark, palette: palette),
     themeMode: mode,
     home: LibraryScreen(
       prefs: widget.prefs,
       themeMode: mode,
       onThemeChanged: changeTheme,
+      palette: palette,
+      onPaletteChanged: changePalette,
     ),
   );
 }
@@ -162,11 +183,15 @@ class LibraryScreen extends StatefulWidget {
     required this.prefs,
     this.themeMode = ThemeMode.system,
     this.onThemeChanged,
+    this.palette = MiauPalette.original,
+    this.onPaletteChanged,
   });
 
   final SharedPreferences prefs;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode>? onThemeChanged;
+  final MiauPalette palette;
+  final ValueChanged<MiauPalette>? onPaletteChanged;
 
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
@@ -274,6 +299,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   MediaKind? singleCategory(int page) =>
       filtersFor(page).length == 1 ? filtersFor(page).single : null;
   final favoriteTabs = <int>{};
+  final favoriteCategories = <int, String>{};
   late final Set<String> diaryOpen;
   final diaryHistoryExpanded = <MediaKind>{};
   final episodeRuntimes = <String, int>{};
@@ -742,8 +768,29 @@ class _LibraryScreenState extends State<LibraryScreen>
         },
       );
     }
-    final selectedKinds = filtersFor(tab);
-    final selectedKind = singleCategory(tab);
+    final favorites = favoriteTabs.contains(tab);
+    final favoriteCategory = favoriteCategories[tab] ?? 'Todos';
+    final selectedKinds = favorites
+        ? <MediaKind>{
+            if (favoriteCategory == 'Filmes') MediaKind.film,
+            if (favoriteCategory == 'Séries') ...[
+              MediaKind.series,
+              MediaKind.anime,
+            ],
+            if (favoriteCategory == 'Jogos') MediaKind.game,
+          }
+        : filtersFor(tab);
+    final selectedKind = selectedKinds.length == 1
+        ? selectedKinds.single
+        : null;
+    final favoriteEpisodes = <({MediaEntry item, int number})>[
+      if (favorites &&
+          (favoriteCategory == 'Todos' || favoriteCategory == 'Episódios'))
+        for (final item in items)
+          if (item.episodic)
+            for (final number in item.favoriteEpisodes.toList()..sort())
+              (item: item, number: number),
+    ];
     final game = selectedKind == MediaKind.game;
     final platform = game
         ? gamePlatformFilters[tab] ?? GamePlatformFilter.all
@@ -762,7 +809,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     final activity = [
       for (final item in items)
         if ((selectedKinds.isEmpty || selectedKinds.contains(item.kind)) &&
-            (!favoriteTabs.contains(tab) || item.favorite) &&
+            !favorites &&
             matchesGamePlatform(item, platform))
           for (final record in item.history) (item: item, record: record),
     ]..sort((a, b) => b.record.at.compareTo(a.record.at));
@@ -771,7 +818,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         return false;
       }
       if (!matchesGamePlatform(item, platform)) return false;
-      if (favoriteTabs.contains(tab)) return item.favorite;
+      if (favorites) return favoriteCategory != 'Episódios' && item.favorite;
       return switch (tab) {
         0 => item.status == MediaStatus.active,
         1 => item.title.toLowerCase().contains(query.toLowerCase()),
@@ -792,7 +839,9 @@ class _LibraryScreenState extends State<LibraryScreen>
           children: [
             Expanded(
               child: Text(
-                tab == 4 ? heading : '$heading (${visible.length})',
+                tab == 4
+                    ? heading
+                    : '$heading (${visible.length + favoriteEpisodes.length})',
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
             ),
@@ -838,7 +887,33 @@ class _LibraryScreenState extends State<LibraryScreen>
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 8),
-                  const Text('Escolha o tema do aplicativo.'),
+                  const Text('Estilo de cores'),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final palette in MiauPalette.values)
+                        ChoiceChip(
+                          avatar: CircleAvatar(
+                            backgroundColor: palette == MiauPalette.original
+                                ? const Color(0xFFC0447B)
+                                : const Color(0xFF527A78),
+                            radius: 9,
+                          ),
+                          label: Text(
+                            palette == MiauPalette.original
+                                ? 'Original'
+                                : 'Neutro',
+                          ),
+                          selected: widget.palette == palette,
+                          onSelected: (_) =>
+                              widget.onPaletteChanged?.call(palette),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  const Text('Modo de exibição'),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
@@ -970,7 +1045,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           Wrap(
             spacing: 6,
             children: [
-              if (tab == 0 || tab == 2 || tab == 3)
+              if (!favorites && (tab == 0 || tab == 2 || tab == 3))
                 ChoiceChip(
                   label: const Text('Todos'),
                   selected: selectedKinds.isEmpty,
@@ -988,21 +1063,44 @@ class _LibraryScreenState extends State<LibraryScreen>
                   }
                 }),
               ),
-              for (final value in MediaKind.values)
-                FilterChip(
-                  avatar: Icon(mediaKindIcon(value), size: 17),
-                  label: Text(kinds[value.index]),
-                  selected: selectedKinds.contains(value),
-                  onSelected: (checked) => setState(() {
-                    if (checked) {
-                      selectedKinds.add(value);
-                    } else {
-                      selectedKinds.remove(value);
-                    }
-                  }),
-                ),
+              if (!favorites)
+                for (final value in MediaKind.values)
+                  FilterChip(
+                    avatar: Icon(mediaKindIcon(value), size: 17),
+                    label: Text(kinds[value.index]),
+                    selected: selectedKinds.contains(value),
+                    onSelected: (checked) => setState(() {
+                      if (checked) {
+                        selectedKinds.add(value);
+                      } else {
+                        selectedKinds.remove(value);
+                      }
+                    }),
+                  ),
             ],
           ),
+          if (favorites) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final category in [
+                  'Todos',
+                  'Episódios',
+                  'Filmes',
+                  'Séries',
+                  'Jogos',
+                ])
+                  ChoiceChip(
+                    label: Text(category),
+                    selected: favoriteCategory == category,
+                    onSelected: (_) =>
+                        setState(() => favoriteCategories[tab] = category),
+                  ),
+              ],
+            ),
+          ],
           if (game && (tab == 0 || tab == 2 || tab == 3)) ...[
             const SizedBox(height: 8),
             GamePlatformChips(
@@ -1084,7 +1182,35 @@ class _LibraryScreenState extends State<LibraryScreen>
                   ],
               ],
             ),
-          if (visible.isEmpty && (tab != 3 || activity.isEmpty))
+          if (favoriteEpisodes.isNotEmpty) ...[
+            sectionHeading('Episódios favoritos', favoriteEpisodes.length),
+            for (final episode in favoriteEpisodes)
+              Card(
+                child: ListTile(
+                  leading: smallPoster(episode.item),
+                  title: Text(episode.item.title),
+                  subtitle: Text('Episódio ${episode.number}'),
+                  onTap: () => openHomeEpisode(
+                    episode.item,
+                    initialEpisode: episode.number,
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Remover episódio dos favoritos',
+                    icon: const Icon(Icons.favorite_rounded),
+                    onPressed: savingProgress
+                        ? null
+                        : () => saveEpisodeFavorite(
+                            episode.item.id,
+                            episode.number,
+                            false,
+                          ),
+                  ),
+                ),
+              ),
+          ],
+          if (visible.isEmpty &&
+              favoriteEpisodes.isEmpty &&
+              (tab != 3 || activity.isEmpty))
             const Padding(
               padding: EdgeInsets.all(24),
               child: Center(child: Text('Sua lista está vazia.')),
@@ -1211,7 +1337,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           ),
       ],
     ),
-    onTap: () => hasGameAchievements(item) ? showWorkActions(item) : edit(item),
+    onTap: () =>
+        item.kind == MediaKind.game ? openGameTime(item.id) : edit(item),
     onLongPress: () => editActivity(item, record),
   );
 
@@ -1305,8 +1432,8 @@ class _LibraryScreenState extends State<LibraryScreen>
                   if (revealedId == item.id) {
                     setState(() => revealedId = null);
                   } else {
-                    if (hasGameAchievements(item)) {
-                      showWorkActions(item);
+                    if (item.kind == MediaKind.game) {
+                      openGameTime(item.id);
                     } else {
                       edit(item);
                     }
@@ -1677,6 +1804,8 @@ class _LibraryScreenState extends State<LibraryScreen>
                             item.episodic &&
                             item.status == MediaStatus.active) {
                           openHomeEpisode(item);
+                        } else if (item.kind == MediaKind.game) {
+                          openGameTime(item.id);
                         } else {
                           edit(item);
                         }
@@ -1727,6 +1856,12 @@ class _LibraryScreenState extends State<LibraryScreen>
                                         item.id,
                                         number,
                                         minutes,
+                                      ),
+                                  onFavorite: (number, value) =>
+                                      saveEpisodeFavorite(
+                                        item.id,
+                                        number,
+                                        value,
                                       ),
                                   onReaction:
                                       (number, rating, review, emotion) =>
@@ -1954,6 +2089,16 @@ class _LibraryScreenState extends State<LibraryScreen>
     return persistOpenedEntry(index, next);
   }
 
+  Future<bool> saveEpisodeFavorite(String id, int number, bool value) async {
+    if (savingProgress) return false;
+    final index = items.indexWhere((item) => item.id == id);
+    if (index < 0) return false;
+    final next = MediaEntry.fromJson(items[index].toJson());
+    next.setEpisodeFavorite(number, value);
+    if (next.favoriteEpisodes.contains(number) != value) return false;
+    return persistOpenedEntry(index, next);
+  }
+
   Future<bool> saveEpisodeReaction(
     String id,
     int number,
@@ -2008,16 +2153,22 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
-  Future<void> openHomeEpisode(MediaEntry item) async {
+  Future<void> openHomeEpisode(MediaEntry item, {int? initialEpisode}) async {
     final client = ApiCacheClient(http.Client(), widget.prefs);
     Future<EpisodeInfo?> load() async {
       try {
         final key = item.kind == MediaKind.series
             ? await storage.read(key: 'tmdb') ?? ''
             : '';
-        final info = await nextEpisode(Catalog(client), item, tmdb: key);
+        final info = await nextEpisode(
+          Catalog(client),
+          item,
+          tmdb: key,
+          episodeNumber: initialEpisode,
+        );
         if (info?.minutes != null && info!.minutes! > 0) {
-          episodeRuntimes['${item.id}:${item.nextUnwatched}'] = info.minutes!;
+          episodeRuntimes['${item.id}:${initialEpisode ?? item.nextUnwatched}'] =
+              info.minutes!;
         }
         return info;
       } catch (_) {
@@ -2030,9 +2181,27 @@ class _LibraryScreenState extends State<LibraryScreen>
         context,
         item,
         load(),
+        initialEpisode: initialEpisode,
+        loadEpisode: (number) async {
+          try {
+            final key = item.kind == MediaKind.series
+                ? await storage.read(key: 'tmdb') ?? ''
+                : '';
+            return await nextEpisode(
+              Catalog(client),
+              item,
+              tmdb: key,
+              episodeNumber: number,
+            );
+          } catch (_) {
+            return null;
+          }
+        },
         onOpenDetails: () => manageEpisodes(item),
         onWatched: (number, minutes) =>
             markOpenedEpisode(item.id, number, minutes),
+        onFavorite: (number, value) =>
+            saveEpisodeFavorite(item.id, number, value),
         onReaction: (number, rating, review, emotion) =>
             saveEpisodeReaction(item.id, number, rating, review, emotion),
       );
@@ -2188,6 +2357,151 @@ class _LibraryScreenState extends State<LibraryScreen>
     );
   }
 
+  Future<void> openGameTime(String id) async {
+    while (mounted) {
+      final index = items.indexWhere((item) => item.id == id);
+      if (index < 0) return;
+      final item = items[index];
+      if (!mounted) return;
+      final action = await showDialog<int>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(item.title),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Tempo sincronizado (total da plataforma)'),
+                  if (item.steamMinutes != null)
+                    ListTile(
+                      title: const Text('Steam · API'),
+                      trailing: Text(durationLabel(item.steamMinutes!)),
+                    ),
+                  for (final game in item.playStation.values)
+                    if (game.minutes != null)
+                      ListTile(
+                        title: Text('${game.platform} · API'),
+                        trailing: Text(durationLabel(game.minutes!)),
+                      ),
+                  if (item.steamMinutes == null &&
+                      !item.playStation.values.any(
+                        (game) => game.minutes != null,
+                      ))
+                    const Text('Nenhum tempo sincronizado.'),
+                  const Divider(),
+                  Text(
+                    'Registrado manualmente: ${durationLabel(item.manualGameMinutes)}',
+                  ),
+                  for (final (position, record) in item.history.indexed)
+                    ListTile(
+                      title: Text(record.label),
+                      subtitle: Text(
+                        '${MaterialLocalizations.of(context).formatCompactDate(record.at.toLocal())} · ${record.minutes == null ? 'Sem duração' : durationLabel(record.minutes!)}',
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Excluir registro manual',
+                        icon: const Icon(Icons.delete_outline_rounded),
+                        onPressed: () => Navigator.pop(context, position),
+                      ),
+                    ),
+                  const Text(
+                    'Os tempos podem se sobrepor. As horas da API e as manuais são mantidas separadas.',
+                  ),
+                  TextButton.icon(
+                    onPressed: () => Navigator.pop(context, -1),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Registrar sessão manual'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, -2),
+                    child: const Text('Editar obra'),
+                  ),
+                  if (hasGameAchievements(item))
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, -3),
+                      child: const Text('Conquistas e troféus'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Fechar'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || action == null) return;
+      if (action == -2) {
+        await edit(item);
+        return;
+      }
+      if (action == -3) {
+        await showGameAchievements(item);
+        continue;
+      }
+      if (action == -1) {
+        final minutes = await showDurationDialog(context, null);
+        if (!mounted || minutes == null) continue;
+        final currentIndex = items.indexWhere((entry) => entry.id == id);
+        if (currentIndex < 0) return;
+        final next = MediaEntry.fromJson(items[currentIndex].toJson());
+        next.history.add(
+          ActivityRecord(
+            DateTime.now(),
+            null,
+            'Jogou',
+            minutes: minutes > 0 ? minutes : null,
+          ),
+        );
+        if (next.status == MediaStatus.planned) {
+          next.status = MediaStatus.active;
+        }
+        await persistOpenedEntry(currentIndex, next);
+        continue;
+      }
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Excluir registro manual?'),
+          content: const Text(
+            'As horas sincronizadas e o progresso da obra serão mantidos.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Excluir'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) continue;
+      final currentIndex = items.indexWhere((entry) => entry.id == id);
+      if (currentIndex < 0 || action >= item.history.length) return;
+      final target = item.history[action];
+      final next = MediaEntry.fromJson(items[currentIndex].toJson());
+      final position = next.history.indexWhere(
+        (record) =>
+            record.at == target.at &&
+            record.label == target.label &&
+            record.minutes == target.minutes,
+      );
+      if (position >= 0) {
+        next.history.removeAt(position);
+        await persistOpenedEntry(currentIndex, next);
+      }
+    }
+  }
+
   Future<void> showWorkActions(MediaEntry item) async {
     final action = await showModalBottomSheet<String>(
       context: context,
@@ -2282,7 +2596,9 @@ class _LibraryScreenState extends State<LibraryScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: const Color(0xFFC0447B),
+        backgroundColor: widget.palette == MiauPalette.neutral
+            ? const Color(0xFF405E60)
+            : const Color(0xFFC0447B),
         centerTitle: true,
         toolbarHeight: 76,
         title: Image.asset(
@@ -2428,7 +2744,7 @@ class MiauStatusSelector extends StatelessWidget {
           );
           if (selected != null && context.mounted) onChanged(selected);
         },
-        child: Ink(
+        child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
             color: colors.primaryContainer,
@@ -2505,149 +2821,159 @@ class _EntryDialogState extends State<EntryDialog> {
     insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
     constraints: const BoxConstraints(maxWidth: 560),
     title: Text(widget.entry == null ? 'Nova obra' : 'Detalhes da obra'),
+    clipBehavior: Clip.antiAlias,
+    contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+    actionsPadding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
     content: SizedBox(
       width: 560,
-      child: SingleChildScrollView(
-        child: Form(
-          key: form,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.entry != null) ...[
-                Center(
-                  child: MediaPoster(url: widget.entry!.poster, height: 180),
-                ),
-                Text(widget.entry!.externalRating),
-                if (widget.entry!.runtimeMinutes != null &&
-                    widget.entry!.runtimeMinutes! > 0)
+      child: ClipRect(
+        child: SingleChildScrollView(
+          clipBehavior: Clip.hardEdge,
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Form(
+            key: form,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.entry != null) ...[
+                  Center(
+                    child: MediaPoster(url: widget.entry!.poster, height: 180),
+                  ),
+                  Text(widget.entry!.externalRating),
+                  if (widget.entry!.runtimeMinutes != null &&
+                      widget.entry!.runtimeMinutes! > 0)
+                    Text(
+                      'Duração: ${formatRuntime(widget.entry!.runtimeMinutes!)}',
+                    ),
+                  if (widget.kind == MediaKind.game)
+                    GameEstimatePanel(entry: widget.entry!),
+                  Text(widget.entry!.source),
+                  SelectableText(widget.entry!.sourceUrl),
+                  if (widget.entry!.status != MediaStatus.planned)
+                    OutlinedButton.icon(
+                      onPressed: () => openShareCard(context, widget.entry!),
+                      icon: const Icon(Icons.share_outlined),
+                      label: const Text('Compartilhar card'),
+                    ),
+                ],
+                if (imported) ...[
+                  const SizedBox(height: 12),
                   Text(
-                    'Duração: ${formatRuntime(widget.entry!.runtimeMinutes!)}',
+                    widget.entry!.title,
+                    style: Theme.of(context).textTheme.headlineSmall,
                   ),
-                if (widget.kind == MediaKind.game)
-                  GameEstimatePanel(entry: widget.entry!),
-                Text(widget.entry!.source),
-                SelectableText(widget.entry!.sourceUrl),
-                if (widget.entry!.status != MediaStatus.planned)
-                  OutlinedButton.icon(
-                    onPressed: () => openShareCard(context, widget.entry!),
-                    icon: const Icon(Icons.share_outlined),
-                    label: const Text('Compartilhar card'),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Sinopse',
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
-              ],
-              if (imported) ...[
+                  Text(
+                    widget.entry!.synopsis.isEmpty
+                        ? 'Sinopse indisponível.'
+                        : widget.entry!.synopsis,
+                  ),
+                ] else ...[
+                  TextFormField(
+                    controller: title,
+                    decoration: const InputDecoration(labelText: 'Título'),
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? 'Informe um título'
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: synopsis,
+                    maxLines: 3,
+                    decoration: const InputDecoration(labelText: 'Sinopse'),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Favorito'),
+                  secondary: Icon(
+                    favorite
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
+                  ),
+                  value: favorite,
+                  onChanged: (value) => setState(() => favorite = value),
+                ),
+                MiauStatusSelector(
+                  kind: widget.kind,
+                  value: status,
+                  onChanged: (value) => setState(() {
+                    status = value;
+                    final count = int.tryParse(total.text) ?? 0;
+                    if (status == MediaStatus.completed && count > 0) {
+                      progress.text = '$count';
+                    }
+                  }),
+                ),
+                if (widget.kind == MediaKind.series ||
+                    widget.kind == MediaKind.anime) ...[
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: total,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Total de episódios',
+                      helperText: '0 = desconhecido',
+                    ),
+                    validator: (value) => (int.tryParse(value ?? '') ?? -1) < 0
+                        ? 'Total inválido'
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: progress,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Episódios vistos',
+                    ),
+                    validator: (value) {
+                      final count = int.tryParse(value ?? '') ?? -1;
+                      final limit = int.tryParse(total.text) ?? 0;
+                      return count < 0 || (limit > 0 && count > limit)
+                          ? 'Progresso inválido'
+                          : null;
+                    },
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Text(
-                  widget.entry!.title,
-                  style: Theme.of(context).textTheme.headlineSmall,
+                  'Minha avaliação: ${rating == 0 ? 'Sem nota' : rating}',
+                  textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 8),
-                Text('Sinopse', style: Theme.of(context).textTheme.titleMedium),
-                Text(
-                  widget.entry!.synopsis.isEmpty
-                      ? 'Sinopse indisponível.'
-                      : widget.entry!.synopsis,
+                Center(
+                  child: RatingStars(
+                    rating: rating,
+                    onChanged: (value) => setState(() => rating = value),
+                  ),
                 ),
-              ] else ...[
-                TextFormField(
-                  controller: title,
-                  decoration: const InputDecoration(labelText: 'Título'),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? 'Informe um título'
-                      : null,
+                SliderTheme(
+                  data: SliderTheme.of(
+                    context,
+                  ).copyWith(showValueIndicator: ShowValueIndicator.never),
+                  child: Slider(
+                    value: rating,
+                    max: 5,
+                    divisions: 10,
+                    onChanged: (value) => setState(() => rating = value),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 TextField(
-                  controller: synopsis,
+                  controller: review,
                   maxLines: 3,
-                  decoration: const InputDecoration(labelText: 'Sinopse'),
+                  decoration: const InputDecoration(
+                    labelText: 'Resenha (opcional)',
+                  ),
                 ),
               ],
-              const SizedBox(height: 12),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Favorito'),
-                secondary: Icon(
-                  favorite
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                ),
-                value: favorite,
-                onChanged: (value) => setState(() => favorite = value),
-              ),
-              MiauStatusSelector(
-                kind: widget.kind,
-                value: status,
-                onChanged: (value) => setState(() {
-                  status = value;
-                  final count = int.tryParse(total.text) ?? 0;
-                  if (status == MediaStatus.completed && count > 0) {
-                    progress.text = '$count';
-                  }
-                }),
-              ),
-              if (widget.kind == MediaKind.series ||
-                  widget.kind == MediaKind.anime) ...[
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: total,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Total de episódios',
-                    helperText: '0 = desconhecido',
-                  ),
-                  validator: (value) => (int.tryParse(value ?? '') ?? -1) < 0
-                      ? 'Total inválido'
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: progress,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Episódios vistos',
-                  ),
-                  validator: (value) {
-                    final count = int.tryParse(value ?? '') ?? -1;
-                    final limit = int.tryParse(total.text) ?? 0;
-                    return count < 0 || (limit > 0 && count > limit)
-                        ? 'Progresso inválido'
-                        : null;
-                  },
-                ),
-              ],
-              const SizedBox(height: 12),
-              Text(
-                'Minha avaliação: ${rating == 0 ? 'Sem nota' : rating}',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 8),
-              Center(
-                child: RatingStars(
-                  rating: rating,
-                  onChanged: (value) => setState(() => rating = value),
-                ),
-              ),
-              SliderTheme(
-                data: SliderTheme.of(
-                  context,
-                ).copyWith(showValueIndicator: ShowValueIndicator.never),
-                child: Slider(
-                  value: rating,
-                  max: 5,
-                  divisions: 10,
-                  onChanged: (value) => setState(() => rating = value),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: review,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Resenha (opcional)',
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -2686,6 +3012,8 @@ class _EntryDialogState extends State<EntryDialog> {
               externalIds: widget.entry?.externalIds ?? const [],
               history: widget.entry?.history,
               favorite: favorite,
+              favoriteEpisodes: widget.entry?.favoriteEpisodes,
+              playtimeSnapshots: widget.entry?.playtimeSnapshots,
               steamAppId: widget.entry?.steamAppId,
               steamMinutes: widget.entry?.steamMinutes,
               steamUnlocked: widget.entry?.steamUnlocked,

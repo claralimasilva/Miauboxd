@@ -180,6 +180,52 @@ class _StatisticsPageState extends State<StatisticsPage> {
                   ),
                 ),
               ),
+          Text('Jogos no período', style: theme.textTheme.titleLarge),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  title: const Text('Registrado manualmente'),
+                  trailing: Text(durationLabel(stats.playedMinutes)),
+                ),
+                ListTile(
+                  title: const Text('Sincronizado pelas APIs'),
+                  trailing: Text(durationLabel(stats.syncedPlayedMinutes)),
+                ),
+                for (final row in stats.syncedByPlatform.entries)
+                  ListTile(
+                    title: Text(row.key),
+                    trailing: Text(durationLabel(row.value)),
+                  ),
+                if (stats.unallocatedMinutes > 0)
+                  ListTile(
+                    title: const Text('Intervalo sem período preciso'),
+                    subtitle: const Text('Não incluído no total do período.'),
+                    trailing: Text(durationLabel(stats.unallocatedMinutes)),
+                  ),
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text(
+                    'As horas manuais e sincronizadas podem se sobrepor. Não são somadas automaticamente. A primeira sincronização serve de referência, não de atividade retroativa.',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (stats.syncedGames.isNotEmpty) ...[
+            Text(
+              'Jogos mais jogados pelas APIs',
+              style: theme.textTheme.titleLarge,
+            ),
+            for (final row
+                in (stats.syncedGames.entries.toList()
+                      ..sort((a, b) => b.value.compareTo(a.value)))
+                    .take(5))
+              ListTile(
+                title: Text(row.key),
+                trailing: Text(durationLabel(row.value)),
+              ),
+          ],
           Text('Frequência de atividades', style: theme.textTheme.titleLarge),
           Card(
             child: Padding(
@@ -286,17 +332,19 @@ class RetrospectiveCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final colors = theme.colorScheme;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: dark ? const Color(0xFF302630) : const Color(0xFFFFE8F1),
+        color: colors.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(24),
       ),
       child: DefaultTextStyle(
         style: TextStyle(
           fontFamily: 'Nunito',
-          color: dark ? const Color(0xFFFFE5F0) : const Color(0xFF482638),
+          color: colors.onSurface,
           fontSize: 14,
         ),
         child: Column(
@@ -330,12 +378,8 @@ class RetrospectiveCard extends StatelessWidget {
                         value: stats.totalWorks == 0
                             ? 0
                             : stats.works[kind]! / stats.totalWorks,
-                        color: dark
-                            ? const Color(0xFFF09AC2)
-                            : const Color(0xFFC0447B),
-                        backgroundColor: dark
-                            ? const Color(0xFF624557)
-                            : const Color(0xFFF4C6DA),
+                        color: colors.primary,
+                        backgroundColor: colors.surfaceContainerHighest,
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -354,7 +398,11 @@ class RetrospectiveCard extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             Text(
-              'Jogando: ${durationLabel(stats.playedMinutes)}',
+              'Jogando (manual): ${durationLabel(stats.playedMinutes)}',
+              textAlign: TextAlign.center,
+            ),
+            Text(
+              'Jogando (API): ${durationLabel(stats.syncedPlayedMinutes)}',
               textAlign: TextAlign.center,
             ),
             if (stats.unknownDuration > 0)

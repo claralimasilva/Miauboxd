@@ -55,19 +55,30 @@ Future<void> openShareCard(
   BuildContext context,
   MediaEntry entry, {
   ActivityRecord? record,
+  int? episodeNumber,
 }) async {
   await Navigator.of(context).push<void>(
     MaterialPageRoute(
-      builder: (_) => ShareCardPage(entry: entry, record: record),
+      builder: (_) => ShareCardPage(
+        entry: entry,
+        record: record,
+        episodeNumber: episodeNumber,
+      ),
     ),
   );
 }
 
 class ShareCardPage extends StatefulWidget {
-  const ShareCardPage({super.key, required this.entry, this.record});
+  const ShareCardPage({
+    super.key,
+    required this.entry,
+    this.record,
+    this.episodeNumber,
+  });
 
   final MediaEntry entry;
   final ActivityRecord? record;
+  final int? episodeNumber;
 
   @override
   State<ShareCardPage> createState() => _ShareCardPageState();
@@ -188,6 +199,7 @@ class _ShareCardPageState extends State<ShareCardPage> {
                     child: ShareCardArtwork(
                       entry: widget.entry,
                       record: widget.record,
+                      episodeNumber: widget.episodeNumber,
                       story: story,
                       showRating: rating,
                       showReview: review,
@@ -206,17 +218,19 @@ class _ShareCardPageState extends State<ShareCardPage> {
           ),
         ),
         if (emotionLabels.containsKey(
-          widget.entry.subEmotions['episode:${widget.record?.episode}'],
+          widget
+              .entry
+              .subEmotions['episode:${(widget.episodeNumber ?? widget.record?.episode)}'],
         ))
           SwitchListTile(
             title: const Text('Incluir emoção'),
             value: emotion,
             onChanged: busy ? null : (value) => setState(() => emotion = value),
           ),
-        if ((widget.record?.episode != null
+        if (((widget.episodeNumber ?? widget.record?.episode) != null
                 ? widget
                           .entry
-                          .subRatings['episode:${widget.record?.episode}'] ??
+                          .subRatings['episode:${(widget.episodeNumber ?? widget.record?.episode)}'] ??
                       0
                 : widget.entry.rating) >
             0)
@@ -225,10 +239,10 @@ class _ShareCardPageState extends State<ShareCardPage> {
             value: rating,
             onChanged: busy ? null : (value) => setState(() => rating = value),
           ),
-        if ((widget.record?.episode != null
+        if (((widget.episodeNumber ?? widget.record?.episode) != null
                 ? widget
                           .entry
-                          .subReviews['episode:${widget.record?.episode}'] ??
+                          .subReviews['episode:${(widget.episodeNumber ?? widget.record?.episode)}'] ??
                       ''
                 : widget.entry.review)
             .trim()
@@ -297,6 +311,7 @@ class ShareCardArtwork extends StatelessWidget {
     super.key,
     required this.entry,
     this.record,
+    this.episodeNumber,
     this.story = false,
     this.showRating = true,
     this.showReview = false,
@@ -311,6 +326,7 @@ class ShareCardArtwork extends StatelessWidget {
 
   final MediaEntry entry;
   final ActivityRecord? record;
+  final int? episodeNumber;
   final bool story;
   final bool showRating;
   final bool showReview;
@@ -325,14 +341,15 @@ class ShareCardArtwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final session = gameSessionDuration(entry, record);
-    final episodeKey = 'episode:${record?.episode}';
-    final cardRating = record?.episode != null
+    final episode = episodeNumber ?? record?.episode;
+    final episodeKey = 'episode:$episode';
+    final cardRating = episode != null
         ? entry.subRatings[episodeKey] ?? 0
         : entry.rating;
-    final cardReview = record?.episode != null
+    final cardReview = episode != null
         ? entry.subReviews[episodeKey] ?? ''
         : entry.review;
-    final emotion = entry.subEmotions['episode:${record?.episode}'];
+    final emotion = entry.subEmotions[episodeKey];
     final date = record?.at.toLocal();
     final dateLabel = date == null
         ? ''
@@ -406,14 +423,16 @@ class ShareCardArtwork extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          shareActivityLabel(entry, record),
+                          episode != null
+                              ? 'Assisti'
+                              : shareActivityLabel(entry, record),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                        if (entry.episodic && record?.episode != null)
+                        if (entry.episodic && episode != null)
                           Text(
-                            'Episódio ${record!.episode}',
+                            'Episódio $episode',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),

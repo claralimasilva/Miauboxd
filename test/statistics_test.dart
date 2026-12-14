@@ -86,4 +86,35 @@ void main() {
       expect(LibraryStatistics([entry], 2026).activities, 0);
     },
   );
+  test('API playtime uses observed deltas without mixing manual sessions', () {
+    final game = MediaEntry(
+      id: 'steam:1',
+      title: 'Game',
+      kind: MediaKind.game,
+      steamAppId: 1,
+      steamMinutes: 600,
+      history: [
+        ActivityRecord(DateTime(2027, 1, 5), null, 'Jogou', minutes: 30),
+      ],
+    );
+    game.capturePlaytime(DateTime(2026, 12, 31, 12));
+    game.steamMinutes = 660;
+    game.capturePlaytime(DateTime(2027, 1, 1, 12));
+    game.steamMinutes = 780;
+    game.capturePlaytime(DateTime(2027, 1, 5, 12));
+    game.capturePlaytime(DateTime(2027, 1, 5, 13));
+    final stats = LibraryStatistics([game], 2027, month: 1);
+    expect(stats.syncedPlayedMinutes, 120);
+    expect(stats.unallocatedMinutes, 60);
+    expect(stats.playedMinutes, 30);
+    expect(stats.syncedByPlatform['Steam'], 120);
+    final restored = LibraryBackup.decode(LibraryBackup.encode([game])).single;
+    expect(restored.playtimeSnapshots.length, 3);
+    restored.history.clear();
+    expect(LibraryStatistics([restored], 2027).playedMinutes, 0);
+    expect(LibraryStatistics([restored], 2027).syncedPlayedMinutes, 120);
+    restored.steamMinutes = 10;
+    restored.capturePlaytime(DateTime(2027, 1, 6));
+    expect(LibraryStatistics([restored], 2027).syncedPlayedMinutes, 120);
+  });
 }

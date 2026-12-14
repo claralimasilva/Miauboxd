@@ -59,13 +59,13 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('Amei'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Amei'));
     await tester.pumpAndSettle();
     expect(selected, 'love');
-    await tester.tap(find.text('Raiva'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Raiva'));
     await tester.pumpAndSettle();
     expect(selected, 'angry');
-    await tester.tap(find.text('Raiva'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Raiva'));
     await tester.pumpAndSettle();
     expect(selected, isEmpty);
     expect(tester.takeException(), isNull);

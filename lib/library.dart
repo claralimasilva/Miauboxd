@@ -88,6 +88,26 @@ class PlayStationGame {
   );
 }
 
+class PlaytimeSnapshot {
+  const PlaytimeSnapshot(this.source, this.at, this.minutes);
+  final String source;
+  final DateTime at;
+  final int minutes;
+
+  Map<String, Object?> toJson() => {
+    'source': source,
+    'at': at.toUtc().toIso8601String(),
+    'minutes': minutes,
+  };
+
+  factory PlaytimeSnapshot.fromJson(Map<String, dynamic> json) =>
+      PlaytimeSnapshot(
+        json['source'] as String,
+        DateTime.parse(json['at'] as String),
+        json['minutes'] as int,
+      );
+}
+
 class MediaEntry {
   MediaEntry({
     required this.id,
@@ -109,7 +129,9 @@ class MediaEntry {
     this.genres = const [],
     this.platforms = const [],
     List<ActivityRecord>? history,
+    List<PlaytimeSnapshot>? playtimeSnapshots,
     Set<int>? watchedEpisodes,
+    Set<int>? favoriteEpisodes,
     this.favorite = false,
     this.steamAppId,
     this.steamMinutes,
@@ -122,6 +144,8 @@ class MediaEntry {
     Map<String, String>? subEmotions,
   }) : playStation = {...?playStation},
        history = [...?history],
+       playtimeSnapshots = [...?playtimeSnapshots],
+       favoriteEpisodes = {...?favoriteEpisodes},
        subRatings = {...?subRatings},
        subReviews = {...?subReviews},
        subEmotions = {...?subEmotions},
@@ -143,7 +167,9 @@ class MediaEntry {
   final List<String> genres;
   final List<String> platforms;
   final List<ActivityRecord> history;
+  final List<PlaytimeSnapshot> playtimeSnapshots;
   final Set<int> watchedEpisodes;
+  final Set<int> favoriteEpisodes;
   bool favorite;
   final Map<String, PlayStationGame> playStation;
   int? steamAppId;
@@ -160,6 +186,32 @@ class MediaEntry {
   double rating;
   String review;
 
+  int get manualGameMinutes => kind != MediaKind.game
+      ? 0
+      : history.fold(0, (sum, record) => sum + (record.minutes ?? 0));
+
+  void capturePlaytime(DateTime at) {
+    if (kind != MediaKind.game) return;
+    void capture(String source, int? minutes) {
+      if (minutes == null || minutes < 0) return;
+      final previous = playtimeSnapshots.where((row) => row.source == source);
+      if (previous.isNotEmpty && !at.isAfter(previous.last.at)) return;
+      if (previous.isNotEmpty &&
+          previous.last.minutes == minutes &&
+          previous.last.at.toLocal().year == at.toLocal().year &&
+          previous.last.at.toLocal().month == at.toLocal().month &&
+          previous.last.at.toLocal().day == at.toLocal().day) {
+        return;
+      }
+      playtimeSnapshots.add(PlaytimeSnapshot(source, at, minutes));
+    }
+
+    if (steamAppId != null) capture('Steam:$steamAppId', steamMinutes);
+    for (final game in playStation.values) {
+      capture('${game.platform}:${game.id}', game.minutes);
+    }
+  }
+
   bool get episodic => kind == MediaKind.series || kind == MediaKind.anime;
 
   int get nextUnwatched {
@@ -168,6 +220,16 @@ class MediaEntry {
       number++;
     }
     return number;
+  }
+
+  void setEpisodeFavorite(int number, bool value) {
+    if (!episodic || number < 1) return;
+    if (value) {
+      if (total > 0 && number > total) return;
+      favoriteEpisodes.add(number);
+    } else {
+      favoriteEpisodes.remove(number);
+    }
   }
 
   void syncEpisodeProgress() {
@@ -274,8 +336,10 @@ class MediaEntry {
     'genres': genres,
     'platforms': platforms,
     'history': history.map((record) => record.toJson()).toList(),
+    'playtimeSnapshots': playtimeSnapshots.map((row) => row.toJson()).toList(),
     'watchedEpisodes': watchedEpisodes.toList()..sort(),
     'favorite': favorite,
+    'favoriteEpisodes': favoriteEpisodes.toList()..sort(),
     'playStation': playStation.map((id, game) => MapEntry(id, game.toJson())),
     'steamAppId': steamAppId,
     'steamMinutes': steamMinutes,
@@ -310,6 +374,10 @@ class MediaEntry {
     platforms: (json['platforms'] as List? ?? []).whereType<String>().toList(),
     watchedEpisodes: (json['watchedEpisodes'] as List?)?.cast<int>().toSet(),
     favorite: json['favorite'] as bool? ?? false,
+    favoriteEpisodes: (json['favoriteEpisodes'] as List? ?? [])
+        .whereType<int>()
+        .where((number) => number > 0)
+        .toSet(),
     playStation: (json['playStation'] as Map<String, dynamic>?)?.map(
       (id, value) =>
           MapEntry(id, PlayStationGame.fromJson(value as Map<String, dynamic>)),
@@ -328,6 +396,9 @@ class MediaEntry {
         ?.cast<String, String>(),
     subEmotions: (json['subEmotions'] as Map<String, dynamic>?)
         ?.cast<String, String>(),
+    playtimeSnapshots: (json['playtimeSnapshots'] as List? ?? [])
+        .map((row) => PlaytimeSnapshot.fromJson(row as Map<String, dynamic>))
+        .toList(),
     history: (json['history'] as List? ?? [])
         .map(
           (record) => ActivityRecord.fromJson(record as Map<String, dynamic>),
@@ -379,10 +450,18 @@ List<MediaEntry> separateGameAccounts(List<MediaEntry> entries) {
     final steamId = entry.steamAppId!;
     final psId = entry.playStation.keys.first;
     final steam = entry.toJson()
+      ..['playtimeSnapshots'] = entry.playtimeSnapshots
+          .where((row) => row.source.startsWith('Steam:'))
+          .map((row) => row.toJson())
+          .toList()
       ..['playStation'] = <String, dynamic>{}
       ..['source'] = 'Steam'
       ..['sourceUrl'] = 'https://store.steampowered.com/app/$steamId/';
     final ps = entry.toJson()
+      ..['playtimeSnapshots'] = entry.playtimeSnapshots
+          .where((row) => !row.source.startsWith('Steam:'))
+          .map((row) => row.toJson())
+          .toList()
       ..['steamAppId'] = null
       ..['steamMinutes'] = null
       ..['steamUnlocked'] = null

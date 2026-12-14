@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -9,6 +11,7 @@ import 'catalog_screen.dart';
 import 'library.dart';
 import 'emotions.dart';
 import 'rating_stars.dart';
+import 'share_card.dart';
 
 class EpisodeInfo {
   const EpisodeInfo(
@@ -30,10 +33,15 @@ Future<EpisodeInfo?> nextEpisode(
   Catalog catalog,
   MediaEntry entry, {
   String tmdb = '',
+  int? episodeNumber,
 }) async {
-  if (!entry.episodic || entry.status == MediaStatus.completed) return null;
+  if (!entry.episodic ||
+      (episodeNumber == null && entry.status == MediaStatus.completed)) {
+    return null;
+  }
   final id = entry.id.split(':').last;
-  final number = entry.nextUnwatched;
+  final number = episodeNumber ?? entry.nextUnwatched;
+  if (number < 1 || (entry.total > 0 && number > entry.total)) return null;
 
   Future<EpisodeInfo?> attempt(Future<EpisodeInfo?> Function() task) async {
     try {
@@ -199,23 +207,125 @@ Future<EpisodeInfo?> nextEpisode(
     return alternate ?? primary;
   }
 
-  if (entry.id.startsWith('mal:')) {
-    return attempt(() async {
-      final data =
+  if (entry.kind == MediaKind.anime) {
+    int? malId;
+    int? aniId;
+    for (final alias in [entry.id, ...entry.externalIds]) {
+      if (alias.startsWith('mal:')) {
+        malId ??= int.tryParse(alias.split(':').last);
+      }
+      if (alias.startsWith('anilist:')) {
+        aniId ??= int.tryParse(alias.split(':').last);
+      }
+    }
+    if (malId == null && aniId != null) {
+      try {
+        final response = await catalog.client
+            .post(
+              Uri.https('graphql.anilist.co', '/'),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({
+                'query': r'query($id:Int){Media(id:$id,type:ANIME){idMal}}',
+                'variables': {'id': aniId},
+              }),
+            )
+            .timeout(const Duration(seconds: 8));
+        if (response.statusCode == 200) {
+          final payload = jsonDecode(response.body) as JsonMap;
+          malId =
+              ((payload['data'] as JsonMap?)?['Media'] as JsonMap?)?['idMal']
+                  as int?;
+        }
+      } catch (_) {
+        // Keep the local entry if the mapping is unavailable.
+      }
+    }
+    if ((malId == null || malId <= 0) && aniId == null) return null;
+    final resolvedId = malId;
+    final primary = resolvedId == null || resolvedId <= 0
+        ? null
+        : await attempt(() async {
+            final data =
+                await catalog.get(
+                      Uri.https(
+                        'api.jikan.moe',
+                        '/v4/anime/$resolvedId/episodes/$number',
+                      ),
+                    )
+                    as JsonMap;
+            final row = data['data'] as JsonMap;
+            return EpisodeInfo(
+              'Episódio $number',
+              cleanText(row['title']),
+              cleanText(row['synopsis']),
+              minutes: row['duration'] is int && (row['duration'] as int) > 0
+                  ? ((row['duration'] as int) / 60).round()
+                  : null,
+            );
+          });
+    if (primary?.synopsis.isNotEmpty ?? false) return primary;
+
+    // Kitsu exposes episode descriptions. Resolve the exact MAL mapping
+    // instead of matching titles or assuming equivalent season numbering.
+    final fallback = await attempt(() async {
+      final mapped =
           await catalog.get(
-                Uri.https('api.jikan.moe', '/v4/anime/$id/episodes/$number'),
+                Uri.https('kitsu.io', '/api/edge/mappings', {
+                  'filter[externalSite]': resolvedId != null && resolvedId > 0
+                      ? 'myanimelist/anime'
+                      : 'anilist/anime',
+                  'filter[externalId]':
+                      '${resolvedId != null && resolvedId > 0 ? resolvedId : aniId}',
+                  'include': 'item',
+                }),
               )
               as JsonMap;
-      final row = data['data'] as JsonMap;
+      final matches = (mapped['data'] as List? ?? [])
+          .whereType<JsonMap>()
+          .map(
+            (row) =>
+                ((row['relationships'] as JsonMap?)?['item']
+                    as JsonMap?)?['data'],
+          )
+          .whereType<JsonMap>()
+          .where((row) => row['type'] == 'anime')
+          .map((row) => cleanText(row['id']))
+          .where((id) => id.isNotEmpty)
+          .toSet();
+      if (matches.length != 1) return null;
+      final kitsuId = matches.single;
+      final payload =
+          await catalog.get(
+                Uri.https('kitsu.io', '/api/edge/episodes', {
+                  'filter[mediaId]': kitsuId,
+                  'filter[mediaType]': 'Anime',
+                  'filter[number]': '$number',
+                  'page[limit]': '20',
+                }),
+              )
+              as JsonMap;
+      final rows = (payload['data'] as List? ?? [])
+          .whereType<JsonMap>()
+          .where((row) => (row['attributes'] as JsonMap?)?['number'] == number)
+          .toList();
+      if (rows.length != 1) return null;
+      final attrs = rows.single['attributes'] as JsonMap;
       return EpisodeInfo(
         'Episódio $number',
-        cleanText(row['title']),
-        cleanText(row['synopsis']),
-        minutes: row['duration'] is int && (row['duration'] as int) > 0
-            ? ((row['duration'] as int) / 60).round()
-            : null,
+        cleanText(attrs['canonicalTitle']),
+        preferredTitle(attrs['synopsis'], attrs['description']),
+        minutes: attrs['length'] as int?,
+        image: cleanText((attrs['thumbnail'] as JsonMap?)?['original']),
       );
     });
+    if (fallback == null) return primary;
+    return EpisodeInfo(
+      'Episódio $number',
+      preferredTitle(primary?.title, fallback.title),
+      fallback.synopsis,
+      minutes: primary?.minutes ?? fallback.minutes,
+      image: fallback.image,
+    );
   }
   return null;
 }
@@ -229,6 +339,7 @@ class EpisodePreview extends StatefulWidget {
     this.onOpenDetails,
     this.onWatched,
     this.onReaction,
+    this.onFavorite,
   });
 
   final MediaEntry entry;
@@ -236,6 +347,7 @@ class EpisodePreview extends StatefulWidget {
   final void Function(int number, int minutes)? onRuntime;
   final VoidCallback? onOpenDetails;
   final Future<bool> Function(int episode, int? minutes)? onWatched;
+  final Future<bool> Function(int episode, bool value)? onFavorite;
   final Future<bool> Function(
     int episode,
     double rating,
@@ -293,9 +405,21 @@ class _EpisodePreviewState extends State<EpisodePreview> {
       context,
       widget.entry,
       pending,
+      loadEpisode: (number) async {
+        final key = widget.entry.kind == MediaKind.series
+            ? await storage.read(key: 'tmdb') ?? ''
+            : '';
+        return nextEpisode(
+          Catalog(client),
+          widget.entry,
+          tmdb: key,
+          episodeNumber: number,
+        );
+      },
       onOpenDetails: widget.onOpenDetails,
       onWatched: widget.onWatched,
       onReaction: widget.onReaction,
+      onFavorite: widget.onFavorite,
     );
   }
 
@@ -365,8 +489,11 @@ Future<void> openEpisodeDetails(
   BuildContext context,
   MediaEntry entry,
   Future<EpisodeInfo?> future, {
+  Future<EpisodeInfo?> Function(int)? loadEpisode,
+  int? initialEpisode,
   VoidCallback? onOpenDetails,
   Future<bool> Function(int episode, int? minutes)? onWatched,
+  Future<bool> Function(int episode, bool value)? onFavorite,
   Future<bool> Function(
     int episode,
     double rating,
@@ -375,7 +502,7 @@ Future<void> openEpisodeDetails(
   )?
   onReaction,
 }) async {
-  final number = entry.nextUnwatched;
+  final number = initialEpisode ?? entry.nextUnwatched;
   final details = await showDialog<String>(
     context: context,
     animationStyle: MediaQuery.disableAnimationsOf(context)
@@ -389,9 +516,11 @@ Future<void> openEpisodeDetails(
       entry: entry,
       number: number,
       future: future,
+      loadEpisode: loadEpisode,
       canOpenDetails: onOpenDetails != null,
       onWatched: onWatched,
       onReaction: onReaction,
+      onFavorite: onFavorite,
     ),
   );
   if (context.mounted && details == 'details') onOpenDetails?.call();
@@ -403,15 +532,19 @@ class EpisodeDetailsCard extends StatefulWidget {
     required this.entry,
     required this.number,
     required this.future,
+    this.loadEpisode,
     this.canOpenDetails = false,
     this.onWatched,
     this.onReaction,
+    this.onFavorite,
   });
   final MediaEntry entry;
   final int number;
   final Future<EpisodeInfo?> future;
+  final Future<EpisodeInfo?> Function(int)? loadEpisode;
   final bool canOpenDetails;
   final Future<bool> Function(int episode, int? minutes)? onWatched;
+  final Future<bool> Function(int episode, bool value)? onFavorite;
   final Future<bool> Function(
     int episode,
     double rating,
@@ -425,16 +558,94 @@ class EpisodeDetailsCard extends StatefulWidget {
 }
 
 class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
-  late bool watched = widget.entry.watchedEpisodes.contains(widget.number);
-  late String emotion =
-      widget.entry.subEmotions['episode:${widget.number}'] ?? '';
-  late double rating = widget.entry.subRatings['episode:${widget.number}'] ?? 0;
+  late final entry = MediaEntry.fromJson(widget.entry.toJson());
+  late int number = widget.number;
+  late Future<EpisodeInfo?> pending = widget.future;
+  final loaded = <int, Future<EpisodeInfo?>>{};
+  late bool watched = entry.watchedEpisodes.contains(number);
+  late String emotion = entry.subEmotions['episode:$number'] ?? '';
+  late double rating = entry.subRatings['episode:$number'] ?? 0;
   late final review = TextEditingController(
-    text: widget.entry.subReviews['episode:${widget.number}'] ?? '',
+    text: entry.subReviews['episode:$number'] ?? '',
   );
+  double drag = 0;
+  bool get canPrevious => widget.loadEpisode != null && number > 1;
+  bool get canNext =>
+      widget.loadEpisode != null &&
+      (entry.total > 0
+          ? number < entry.total
+          : number < widget.number ||
+                entry.watchedEpisodes.any((episode) => episode > number));
+
+  Future<void> navigate(int direction) async {
+    if (busy || (direction < 0 ? !canPrevious : !canNext)) return;
+    if (!await saveReaction() || !mounted) return;
+    setState(() {
+      number += direction;
+      final target = number;
+      pending = loaded.putIfAbsent(target, () async {
+        try {
+          return await widget.loadEpisode!(target);
+        } catch (_) {
+          return null;
+        }
+      });
+      watched = entry.watchedEpisodes.contains(number);
+      emotion = entry.subEmotions['episode:$number'] ?? '';
+      rating = entry.subRatings['episode:$number'] ?? 0;
+      review.text = entry.subReviews['episode:$number'] ?? '';
+      dirty = false;
+      error = '';
+    });
+  }
+
+  Future<void> toggleEpisodeFavorite() async {
+    if (busy || widget.onFavorite == null) return;
+    final value = !entry.favoriteEpisodes.contains(number);
+    setState(() {
+      busy = true;
+      error = '';
+    });
+    try {
+      final ok = await widget.onFavorite!(number, value);
+      if (mounted) {
+        setState(() {
+          if (ok) {
+            entry.setEpisodeFavorite(number, value);
+          } else {
+            error = 'Não foi possível salvar o favorito.';
+          }
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => error = 'Não foi possível salvar o favorito.');
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> shareEpisode() async {
+    if (busy || !watched || !await saveReaction() || !mounted) return;
+    final records = entry.history.where((record) => record.episode == number);
+    await openShareCard(
+      context,
+      entry,
+      record: records.isEmpty ? null : records.last,
+      episodeNumber: number,
+    );
+  }
+
   bool busy = false;
   bool dirty = false;
   String error = '';
+
+  @override
+  void initState() {
+    super.initState();
+    loaded[number] = pending;
+  }
 
   @override
   void dispose() {
@@ -449,10 +660,18 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
       error = '';
     });
     try {
-      final ok = await widget.onWatched!(widget.number, minutes);
+      final ok = await widget.onWatched!(number, minutes);
       if (mounted) {
         setState(() {
           watched = ok;
+          if (ok) {
+            entry.setEpisodeWatched(
+              number,
+              true,
+              at: DateTime.now(),
+              minutes: minutes,
+            );
+          }
           if (!ok) error = 'Não foi possível registrar o episódio.';
         });
       }
@@ -474,7 +693,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
     });
     try {
       final ok = await widget.onReaction!(
-        widget.number,
+        number,
         rating,
         review.text.trim(),
         emotion,
@@ -482,6 +701,12 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
       if (mounted) {
         setState(() {
           dirty = !ok;
+          if (ok) {
+            final key = 'episode:$number';
+            entry.subRatings[key] = rating;
+            entry.subReviews[key] = review.text.trim();
+            entry.subEmotions[key] = emotion;
+          }
           if (!ok) error = 'Não foi possível salvar a avaliação.';
         });
       }
@@ -515,138 +740,213 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
         content: SizedBox(
           width: 420,
           child: FutureBuilder<EpisodeInfo?>(
-            future: widget.future,
+            future: pending,
             builder: (context, snapshot) {
-              final episode = snapshot.data;
-              return SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (episode != null &&
-                        episode.image.startsWith('https://')) ...[
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: AspectRatio(
-                          aspectRatio: 16 / 9,
-                          child: Image.network(
-                            episode.image,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) =>
-                                const Icon(Icons.image_not_supported_outlined),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            episode?.label ?? 'Episódio ${widget.number}',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                        ),
-                        if (widget.onWatched != null)
-                          IconButton(
-                            tooltip: watched ? 'Assistido' : 'Marcar assistido',
-                            onPressed: busy || watched
-                                ? null
-                                : () => mark(episode?.minutes),
-                            disabledColor: checkColor,
-                            color: checkColor,
-                            icon: Icon(
-                              watched
-                                  ? Icons.check_circle_rounded
-                                  : Icons.check_circle_outline_rounded,
-                              size: 32,
+              final episode = snapshot.connectionState == ConnectionState.done
+                  ? snapshot.data
+                  : null;
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onHorizontalDragStart: (_) => drag = 0,
+                onHorizontalDragUpdate: (details) => drag += details.delta.dx,
+                onHorizontalDragEnd: (_) {
+                  if (drag.abs() >= 45) navigate(drag < 0 ? 1 : -1);
+                },
+                child: SingleChildScrollView(
+                  key: ValueKey(number),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (watched ||
+                          widget.onFavorite != null ||
+                          (episode?.image.startsWith('https://') ?? false)) ...[
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: AspectRatio(
+                            aspectRatio: 16 / 9,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                if (episode?.image.startsWith('https://') ??
+                                    false)
+                                  Image.network(
+                                    episode!.image,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => const Icon(
+                                      Icons.image_not_supported_outlined,
+                                    ),
+                                  )
+                                else
+                                  ColoredBox(
+                                    color: colors.surfaceContainerHighest,
+                                    child: const Icon(Icons.movie_outlined),
+                                  ),
+                                if (widget.onFavorite != null)
+                                  Positioned(
+                                    top: 8,
+                                    left: 8,
+                                    child: IconButton.filledTonal(
+                                      tooltip:
+                                          entry.favoriteEpisodes.contains(
+                                            number,
+                                          )
+                                          ? 'Remover episódio dos favoritos'
+                                          : 'Favoritar episódio',
+                                      onPressed: busy
+                                          ? null
+                                          : toggleEpisodeFavorite,
+                                      icon: Icon(
+                                        entry.favoriteEpisodes.contains(number)
+                                            ? Icons.favorite_rounded
+                                            : Icons.favorite_border_rounded,
+                                      ),
+                                    ),
+                                  ),
+                                if (watched)
+                                  Positioned(
+                                    top: 8,
+                                    right: 8,
+                                    child: IconButton.filled(
+                                      tooltip:
+                                          'Compartilhar episódio assistido',
+                                      onPressed: busy ? null : shareEpisode,
+                                      icon: const Icon(Icons.share_rounded),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
+                        ),
+                        const SizedBox(height: 12),
                       ],
-                    ),
-                    if (episode != null && episode.title.isNotEmpty)
+                      Row(
+                        children: [
+                          if (widget.loadEpisode != null)
+                            IconButton(
+                              tooltip: 'Episódio anterior',
+                              onPressed: busy || !canPrevious
+                                  ? null
+                                  : () => navigate(-1),
+                              icon: const Icon(Icons.chevron_left_rounded),
+                            ),
+                          Expanded(
+                            child: Text(
+                              episode?.label ?? 'Episódio $number',
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                          ),
+                          if (widget.loadEpisode != null)
+                            IconButton(
+                              tooltip: 'Próximo episódio',
+                              onPressed: busy || !canNext
+                                  ? null
+                                  : () => navigate(1),
+                              icon: const Icon(Icons.chevron_right_rounded),
+                            ),
+                          if (widget.onWatched != null)
+                            IconButton(
+                              tooltip: watched
+                                  ? 'Assistido'
+                                  : 'Marcar assistido',
+                              onPressed: busy || watched
+                                  ? null
+                                  : () => mark(episode?.minutes),
+                              disabledColor: checkColor,
+                              color: checkColor,
+                              icon: Icon(
+                                watched
+                                    ? Icons.check_circle_rounded
+                                    : Icons.check_circle_outline_rounded,
+                                size: 32,
+                              ),
+                            ),
+                        ],
+                      ),
+                      if (episode != null && episode.title.isNotEmpty)
+                        Text(
+                          episode.title,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      if (episode?.minutes != null)
+                        Text('Duração: ${episode!.minutes} min'),
+                      const SizedBox(height: 12),
                       Text(
-                        episode.title,
+                        'Sinopse do episódio',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
-                    if (episode?.minutes != null)
-                      Text('Duração: ${episode!.minutes} min'),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Sinopse do episódio',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    if (snapshot.connectionState != ConnectionState.done)
-                      const LinearProgressIndicator()
-                    else
-                      Text(
-                        episode != null && episode.synopsis.isNotEmpty
-                            ? episode.synopsis
-                            : 'Sinopse deste episódio indisponível.',
-                      ),
-                    if (watched && widget.onReaction != null) ...[
-                      const Divider(height: 24),
-                      const Text('Como você se sentiu?'),
-                      EmotionPicker(
-                        selected: emotion,
-                        onChanged: (value) {
-                          if (!busy) {
-                            setState(() {
-                              emotion = value;
-                              dirty = true;
-                            });
-                          }
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      Center(
-                        child: RatingStars(
-                          rating: rating,
+                      if (snapshot.connectionState != ConnectionState.done)
+                        const LinearProgressIndicator()
+                      else
+                        Text(
+                          episode != null && episode.synopsis.isNotEmpty
+                              ? episode.synopsis
+                              : 'Sinopse deste episódio indisponível.',
+                        ),
+                      if (watched && widget.onReaction != null) ...[
+                        const Divider(height: 24),
+                        const Text('Como você se sentiu?'),
+                        EmotionPicker(
+                          selected: emotion,
                           onChanged: (value) {
                             if (!busy) {
                               setState(() {
-                                rating = value;
+                                emotion = value;
                                 dirty = true;
                               });
                             }
                           },
                         ),
-                      ),
-                      TextButton(
-                        onPressed: busy
-                            ? null
-                            : () => setState(() {
-                                rating = 0;
-                                dirty = true;
-                              }),
-                        child: const Text('Remover nota'),
-                      ),
-                      TextField(
-                        controller: review,
-                        enabled: !busy,
-                        maxLines: 3,
-                        onChanged: (_) => setState(() => dirty = true),
-                        decoration: const InputDecoration(
-                          labelText: 'Comentário (opcional)',
+                        const SizedBox(height: 12),
+                        Center(
+                          child: RatingStars(
+                            rating: rating,
+                            onChanged: (value) {
+                              if (!busy) {
+                                setState(() {
+                                  rating = value;
+                                  dirty = true;
+                                });
+                              }
+                            },
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: FilledButton(
-                          onPressed: busy || !dirty
+                        TextButton(
+                          onPressed: busy
                               ? null
-                              : () async {
-                                  await saveReaction();
-                                },
-                          child: const Text('Salvar avaliação'),
+                              : () => setState(() {
+                                  rating = 0;
+                                  dirty = true;
+                                }),
+                          child: const Text('Remover nota'),
                         ),
-                      ),
+                        TextField(
+                          controller: review,
+                          enabled: !busy,
+                          maxLines: 3,
+                          onChanged: (_) => setState(() => dirty = true),
+                          decoration: const InputDecoration(
+                            labelText: 'Comentário (opcional)',
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: FilledButton(
+                            onPressed: busy || !dirty
+                                ? null
+                                : () async {
+                                    await saveReaction();
+                                  },
+                            child: const Text('Salvar avaliação'),
+                          ),
+                        ),
+                      ],
+                      if (busy) const LinearProgressIndicator(),
+                      if (error.isNotEmpty)
+                        Text(error, style: TextStyle(color: colors.error)),
                     ],
-                    if (busy) const LinearProgressIndicator(),
-                    if (error.isNotEmpty)
-                      Text(error, style: TextStyle(color: colors.error)),
-                  ],
+                  ),
                 ),
               );
             },

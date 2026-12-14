@@ -125,4 +125,62 @@ void main() {
     expect(result?.title, 'Segundo');
     expect(result?.synopsis, 'Episode-specific plot');
   });
+  test('AniList anime resolves MAL ID for the requested episode', () async {
+    final catalog = Catalog(
+      MockClient((request) async {
+        if (request.url.host == 'graphql.anilist.co') {
+          expect(jsonDecode(request.body)['variables']['id'], 42);
+          return http.Response('{"data":{"Media":{"idMal":10}}}', 200);
+        }
+        expect(request.url.path, '/v4/anime/10/episodes/2');
+        return http.Response(
+          '{"data":{"title":"Second","synopsis":"Exact plot"}}',
+          200,
+        );
+      }),
+    );
+    final entry = MediaEntry(
+      id: 'anilist:42',
+      title: 'Anime',
+      kind: MediaKind.anime,
+      total: 4,
+    );
+    expect(
+      (await nextEpisode(catalog, entry, episodeNumber: 2))?.synopsis,
+      'Exact plot',
+    );
+  });
+
+  test('Kitsu fills missing episode synopsis using exact mapping', () async {
+    final catalog = Catalog(
+      MockClient((request) async {
+        if (request.url.host == 'api.jikan.moe') {
+          return http.Response(
+            '{"data":{"title":"Second","synopsis":null}}',
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/mappings')) {
+          expect(request.url.queryParameters['filter[externalId]'], '10');
+          return http.Response(
+            '{"data":[{"relationships":{"item":{"data":{"type":"anime","id":"20"}}}}]}',
+            200,
+          );
+        }
+        expect(request.url.queryParameters['filter[mediaId]'], '20');
+        return http.Response(
+          '{"data":[{"attributes":{"number":2,"synopsis":"Second plot","length":24}},{"attributes":{"number":3,"synopsis":"Later spoiler"}}]}',
+          200,
+        );
+      }),
+    );
+    final entry = MediaEntry(
+      id: 'mal:10',
+      title: 'Anime',
+      kind: MediaKind.anime,
+    );
+    final info = await nextEpisode(catalog, entry, episodeNumber: 2);
+    expect(info?.synopsis, 'Second plot');
+    expect(info?.minutes, 24);
+  });
 }

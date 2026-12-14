@@ -152,11 +152,28 @@ class GameEstimatePanel extends StatefulWidget {
 
 class _GameEstimatePanelState extends State<GameEstimatePanel> {
   final client = http.Client();
-  late Future<GameEstimate?> pending = load();
-  Future<GameEstimate?> load() async => IgdbClient(
-    client,
-    await SharedPreferences.getInstance(),
-  ).estimate(widget.entry);
+  late Future<({bool? configured, GameEstimate? estimate})> pending = load();
+
+  Future<({bool? configured, GameEstimate? estimate})> load() async {
+    bool? configured;
+    try {
+      const storage = FlutterSecureStorage();
+      final id = await storage.read(key: IgdbClient.clientIdKey);
+      final secret = await storage.read(key: IgdbClient.secretKey);
+      configured =
+          (id?.trim().isNotEmpty ?? false) &&
+          (secret?.trim().isNotEmpty ?? false);
+      if (!configured) return (configured: false, estimate: null);
+      final estimate = await IgdbClient(
+        client,
+        await SharedPreferences.getInstance(),
+      ).estimate(widget.entry);
+      return (configured: true, estimate: estimate);
+    } catch (_) {
+      return (configured: configured, estimate: null);
+    }
+  }
+
   @override
   void didUpdateWidget(covariant GameEstimatePanel oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -174,15 +191,24 @@ class _GameEstimatePanelState extends State<GameEstimatePanel> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<GameEstimate?>(
+  Widget build(
+    BuildContext context,
+  ) => FutureBuilder<({bool? configured, GameEstimate? estimate})>(
     future: pending,
     builder: (context, snapshot) {
-      final value = snapshot.data;
+      if (snapshot.connectionState != ConnectionState.done) {
+        return widget.compact
+            ? const SizedBox.shrink()
+            : const LinearProgressIndicator();
+      }
+      final value = snapshot.data?.estimate;
       if (value == null) {
         return widget.compact
             ? const SizedBox.shrink()
-            : const Text(
-                'Tempo estimado indisponível. Configure a IGDB nos Ajustes.',
+            : Text(
+                snapshot.data?.configured == false
+                    ? 'Tempo estimado indisponível. Configure a IGDB nos Ajustes.'
+                    : 'Tempo estimado indisponível.',
               );
       }
       if (widget.compact) {
