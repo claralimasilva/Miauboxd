@@ -50,39 +50,45 @@ class GameDetailsCache {
     }
     final generation = _generations[provider] ?? 0;
     final pendingKey = '$id:$generation';
-    final pending = _pending[pendingKey] ?? Future<List<Map<String, dynamic>>?>.sync(() async {
-      final rows = await fetch();
-      if (rows != null && generation == (_generations[provider] ?? 0)) {
-        try {
-          await prefs.setString(
-            id,
-            jsonEncode({'at': clock().millisecondsSinceEpoch, 'rows': rows}),
-          );
-          final keys = prefs
-              .getKeys()
-              .where((k) => k.startsWith('$prefix$provider:'))
-              .toList();
-          if (keys.length > 200) {
-            int stamp(String k) {
-              try {
-                return (jsonDecode(prefs.getString(k)!) as Map)['at'] as int;
-              } catch (_) {
-                return 0;
-              }
-            }
+    final pending =
+        _pending[pendingKey] ??
+        Future<List<Map<String, dynamic>>?>.sync(() async {
+          final rows = await fetch();
+          if (rows != null && generation == (_generations[provider] ?? 0)) {
+            try {
+              await prefs.setString(
+                id,
+                jsonEncode({
+                  'at': clock().millisecondsSinceEpoch,
+                  'rows': rows,
+                }),
+              );
+              final keys = prefs
+                  .getKeys()
+                  .where((k) => k.startsWith('$prefix$provider:'))
+                  .toList();
+              if (keys.length > 200) {
+                int stamp(String k) {
+                  try {
+                    return (jsonDecode(prefs.getString(k)!) as Map)['at']
+                        as int;
+                  } catch (_) {
+                    return 0;
+                  }
+                }
 
-            final times = {for (final k in keys) k: stamp(k)};
-            keys.sort((a, b) => times[a]!.compareTo(times[b]!));
-            for (final old in keys.take(keys.length - 200)) {
-              await prefs.remove(old);
+                final times = {for (final k in keys) k: stamp(k)};
+                keys.sort((a, b) => times[a]!.compareTo(times[b]!));
+                for (final old in keys.take(keys.length - 200)) {
+                  await prefs.remove(old);
+                }
+              }
+            } catch (_) {
+              // A cache write failure must not hide a successful network response.
             }
           }
-        } catch (_) {
-          // A cache write failure must not hide a successful network response.
-        }
-      }
-      return generation == (_generations[provider] ?? 0) ? rows : null;
-    });
+          return generation == (_generations[provider] ?? 0) ? rows : null;
+        });
     _pending[pendingKey] = pending;
     try {
       final rows = await pending;
