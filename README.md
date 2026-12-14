@@ -42,10 +42,10 @@ TVmaze, Jikan e AniList complementam o catálogo sem exigir uma chave pessoal. A
 
 O app usa cache local para reduzir consultas. Utilize os controles de teste, edição e remoção de chaves nos Ajustes. As integrações dependem de acesso à internet.
 
-<p align="center">
-  <img src="docs/screenshots/inicio-light.png" width="280" alt="Miauboxd no modo claro">
-  <img src="docs/screenshots/inicio-dark.png" width="280" alt="Miauboxd no modo escuro">
-</p>
+| Tema | Modo claro | Modo escuro |
+| :--- | :---: | :---: |
+| Original | <img src="docs/screenshots/inicio-light.png" width="240" alt="Tema original claro"> | <img src="docs/screenshots/inicio-dark.png" width="240" alt="Tema original escuro"> |
+| Neutro | <img src="docs/screenshots/inicio-light-neutral.png" width="240" alt="Tema neutro claro"> | <img src="docs/screenshots/inicio-dark-neutral.png" width="240" alt="Tema neutro escuro"> |
 
 ## Desenvolvimento e testes
 
