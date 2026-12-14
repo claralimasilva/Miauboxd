@@ -13,6 +13,8 @@ import 'api_diagnostics.dart';
 import 'catalog.dart';
 import 'library.dart';
 import 'igdb_panel.dart';
+import 'discover_preferences.dart';
+import 'work_availability.dart';
 
 const storage = FlutterSecureStorage();
 
@@ -510,10 +512,12 @@ class DiscoverPage extends StatefulWidget {
     required this.onSelect,
     required this.savedIds,
     this.catalogOverride,
+    this.library = const [],
   });
   final Future<void> Function(MediaEntry) onSelect;
   final Set<String> savedIds;
   final Catalog? catalogOverride;
+  final List<MediaEntry> library;
   @override
   State<DiscoverPage> createState() => _DiscoverPageState();
 }
@@ -542,12 +546,149 @@ class _DiscoverPageState extends State<DiscoverPage>
   int page = 1;
   int generation = 0;
   static const labels = ['Séries', 'Filmes', 'Animes', 'Jogos'];
+  String mode = 'popular';
+  bool hideSpecials = false;
+  Set<String> subscriptions = {};
+  bool onlySubscriptions = false;
+  bool checkingOffers = false;
+  int offerGeneration = 0;
+  final confirmedOffers = <String, bool>{};
+
+  Future<void> readPreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      subscriptions = (prefs.getStringList(discoverSubscriptionsKey) ?? [])
+          .toSet();
+      hideSpecials = prefs.getBool('discover_hide_specials') ?? false;
+    });
+  }
+
+  Future<void> configureSubscriptions() async {
+    final selected = {...subscriptions};
+    final result = await showDialog<Set<String>>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('Meus streamings'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final name in discoverStreamingNames)
+                  CheckboxListTile(
+                    title: Text(name),
+                    value: selected.contains(name),
+                    onChanged: (value) => update(() {
+                      if (value == true) {
+                        selected.add(name);
+                      } else {
+                        selected.remove(name);
+                      }
+                    }),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, selected),
+              child: const Text('Salvar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || result == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(discoverSubscriptionsKey, result.toList());
+    if (!mounted) return;
+    setState(() {
+      subscriptions = result;
+      confirmedOffers.clear();
+      onlySubscriptions = false;
+      offerGeneration++;
+      checkingOffers = false;
+    });
+  }
+
+  Future<void> filterOffers() async {
+    final request = ++offerGeneration;
+    if (subscriptions.isEmpty) {
+      await configureSubscriptions();
+      return;
+    }
+    setState(() {
+      onlySubscriptions = true;
+      checkingOffers = true;
+      confirmedOffers.clear();
+    });
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final tmdb = await storage.read(key: 'tmdb') ?? '';
+      if (!mounted || request != offerGeneration) return;
+      final country = prefs.getString('availability_country') ?? 'BR';
+      final candidates = uniqueCatalogWorks(
+        cache.entries
+            .where((row) => row.key.endsWith(':$submitted'))
+            .expand((row) => row.value)
+            .where(
+              (entry) =>
+                  entry.kind != MediaKind.game &&
+                  (category == null || entry.kind == category),
+            )
+            .toList(),
+      ).take(40).toList();
+      final service = WorkAvailability(
+        ApiCacheClient(client, prefs, closeInner: false),
+      );
+      var cursor = 0;
+      Future<void> worker() async {
+        while (cursor < candidates.length &&
+            mounted &&
+            request == offerGeneration) {
+          final entry = candidates[cursor++];
+          try {
+            final offers = await service.load(
+              entry,
+              tmdb: tmdb,
+              country: country,
+            );
+            if (!mounted || request != offerGeneration) return;
+            setState(
+              () => confirmedOffers[entry.id] = matchesDiscoverSubscriptions(
+                offers,
+                subscriptions,
+              ),
+            );
+          } catch (_) {
+            /* Unknown availability is not a match. */
+          }
+        }
+      }
+
+      await Future.wait(List.generate(3, (_) => worker()));
+    } catch (_) {
+      /* Keep unverified results excluded. */
+    } finally {
+      if (mounted && request == offerGeneration) {
+        setState(() => checkingOffers = false);
+      }
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) load();
+      if (mounted) {
+        readPreferences();
+        load();
+      }
     });
   }
 
@@ -563,6 +704,9 @@ class _DiscoverPageState extends State<DiscoverPage>
 
   Future<void> load({bool refresh = false, bool append = false}) async {
     final request = ++generation;
+    offerGeneration++;
+    onlySubscriptions = false;
+    checkingOffers = false;
     searchClient?.close();
     searchClient = null;
     final selected = category;
@@ -576,9 +720,10 @@ class _DiscoverPageState extends State<DiscoverPage>
       for (final kind in types) {
         for (final recent in [
           false,
-          if (selected != null && search.isEmpty) true,
+          if (search.isEmpty && (selected != null || mode == 'recent')) true,
         ]) {
-          final key = '${kind.name}:$recent:$search';
+          final key =
+              '${kind.name}:$recent:${mode == 'trending' && search.isEmpty && !recent ? 'trend:' : ''}$search';
           if (refresh || append || !cache.containsKey(key)) {
             loading.add(key);
             errors.remove(key);
@@ -618,11 +763,12 @@ class _DiscoverPageState extends State<DiscoverPage>
       for (final kind in types)
         for (final recent in [
           false,
-          if (selected != null && search.isEmpty) true,
+          if (search.isEmpty && (selected != null || mode == 'recent')) true,
         ])
           () async {
             if (!mounted || request != generation) return;
-            final key = '${kind.name}:$recent:$search';
+            final key =
+                '${kind.name}:$recent:${mode == 'trending' && search.isEmpty && !recent ? 'trend:' : ''}$search';
             if (!refresh && !append && cache.containsKey(key)) return;
             try {
               final sectionPage = append
@@ -636,6 +782,13 @@ class _DiscoverPageState extends State<DiscoverPage>
                       search,
                       omdb: omdb,
                       tmdb: tmdb,
+                      page: sectionPage,
+                    )
+                  : mode == 'trending' && search.isEmpty && !recent
+                  ? await requestCatalog.trending(
+                      kind,
+                      tmdb: tmdb,
+                      rawg: rawg,
                       page: sectionPage,
                     )
                   : await requestCatalog.popular(
@@ -702,7 +855,9 @@ class _DiscoverPageState extends State<DiscoverPage>
     if (entry.id.startsWith('rawg:') ||
         entry.id.startsWith('imdb:') ||
         entry.id.startsWith('tvmaze:') ||
-        entry.id.startsWith('tmdb:')) {
+        entry.id.startsWith('tmdb:') ||
+        entry.id.startsWith('mal:') ||
+        entry.id.startsWith('anilist:')) {
       try {
         entry = await (await catalogFuture).details(
           entry,
@@ -718,8 +873,19 @@ class _DiscoverPageState extends State<DiscoverPage>
   }
 
   Widget section(MediaKind kind, bool recent) {
-    final key = '${kind.name}:$recent:$submitted';
-    final entries = cache[key] ?? [];
+    final key =
+        '${kind.name}:$recent:${mode == 'trending' && submitted.isEmpty && !recent ? 'trend:' : ''}$submitted';
+    final raw = cache[key] ?? [];
+    final filtered = raw
+        .where(
+          (entry) =>
+              (!hideSpecials || !isAnimeSpecial(entry)) &&
+              (!onlySubscriptions || confirmedOffers[entry.id] == true),
+        )
+        .toList();
+    final entries = mode == 'recommended' && submitted.isEmpty
+        ? recommendDiscover(filtered, widget.library)
+        : filtered;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -728,7 +894,15 @@ class _DiscoverPageState extends State<DiscoverPage>
           '${labels[kind.index]} — ${submitted.isNotEmpty
               ? 'resultados'
               : recent
-              ? 'recentes'
+              ? 'lançamentos recentes'
+              : mode == 'recommended'
+              ? 'para você'
+              : mode == 'trending'
+              ? (kind == MediaKind.game
+                    ? 'populares entre lançamentos'
+                    : kind == MediaKind.anime
+                    ? 'em alta / em exibição'
+                    : 'em alta na semana')
               : 'populares'}',
           style: Theme.of(context).textTheme.titleMedium,
         ),
@@ -784,6 +958,13 @@ class _DiscoverPageState extends State<DiscoverPage>
                                 textAlign: TextAlign.center,
                               ),
                             ),
+                            if (entry.kind == MediaKind.anime &&
+                                entry.platforms.isNotEmpty)
+                              Text(
+                                entry.platforms.first,
+                                maxLines: 1,
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
                             if (entry.externalRating.isNotEmpty)
                               Text(
                                 entry.externalRating,
@@ -885,6 +1066,74 @@ class _DiscoverPageState extends State<DiscoverPage>
                 ),
             ],
           ),
+          if (submitted.isEmpty)
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final option in const {
+                  'popular': 'Populares',
+                  'trending': 'Em alta',
+                  'recent': 'Lançamentos',
+                  'recommended': 'Para você',
+                }.entries)
+                  ChoiceChip(
+                    label: Text(option.value),
+                    selected: mode == option.key,
+                    onSelected: (_) {
+                      setState(() {
+                        mode = option.key;
+                        page = 1;
+                      });
+                      load();
+                    },
+                  ),
+              ],
+            ),
+          Wrap(
+            spacing: 6,
+            children: [
+              ActionChip(
+                label: const Text('Meus streamings'),
+                avatar: const Icon(Icons.live_tv_rounded),
+                onPressed: configureSubscriptions,
+              ),
+              FilterChip(
+                label: const Text('Nas minhas assinaturas'),
+                selected: onlySubscriptions,
+                onSelected: checkingOffers
+                    ? null
+                    : (value) {
+                        if (value) {
+                          filterOffers();
+                        } else {
+                          setState(() {
+                            onlySubscriptions = false;
+                            offerGeneration++;
+                          });
+                        }
+                      },
+              ),
+              if (category == null || category == MediaKind.anime)
+                FilterChip(
+                  label: const Text('Ocultar OVAs e especiais'),
+                  selected: hideSpecials,
+                  onSelected: (value) async {
+                    setState(() => hideSpecials = value);
+                    final prefs = await SharedPreferences.getInstance();
+                    await prefs.setBool('discover_hide_specials', value);
+                  },
+                ),
+            ],
+          ),
+          if (checkingOffers) const LinearProgressIndicator(),
+          if (onlySubscriptions)
+            const Text(
+              'Até 40 obras consultadas por vez. Apenas ofertas identificadas; a disponibilidade regional de animes pode variar.',
+            ),
+          if (mode == 'recommended' && submitted.isEmpty)
+            const Text(
+              'Sugestões entre as obras carregadas, com base nos seus gêneros, avaliações e histórico.',
+            ),
           FutureBuilder<Catalog>(
             future: catalogFuture,
             builder: (context, snapshot) {
@@ -898,8 +1147,9 @@ class _DiscoverPageState extends State<DiscoverPage>
           ),
           for (final kind
               in category == null ? MediaKind.values : [category!]) ...[
-            section(kind, false),
-            if (category != null && submitted.isEmpty) section(kind, true),
+            if (mode != 'recent' || submitted.isNotEmpty) section(kind, false),
+            if (submitted.isEmpty && (category != null || mode == 'recent'))
+              section(kind, true),
           ],
           TextButton(
             onPressed: busy

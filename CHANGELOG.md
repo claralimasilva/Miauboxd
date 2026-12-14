@@ -1,3 +1,14 @@
+# Novidades — Batch 43
+
+- Metas anuais e desafios pessoais agora oferecem seis sugestões prontas em cada seção, personalizáveis antes de salvar.
+
+- Veja filmes e séries em alta na semana pelo TMDB e animes em tendência pelo AniList; jogos exibem lançamentos recentes populares, não um ranking semanal.
+- Formatos de anime também são identificados pelo Jikan, e detalhes incompletos podem ser complementados pelo AniList ou pelo catálogo internacional TMDB.
+
+- Descobrir ganhou modos Populares, Lançamentos e Para você, com recomendações locais por gênero, avaliações e histórico.
+- Configure os streamings assinados e consulte as ofertas disponíveis entre as obras carregadas.
+- Oculte OVAs e especiais identificados pelo AniList e aproveite gêneros adicionais nos catálogos.
+
 # Novidades — Batch 42
 
 - Conheça as medalhas Miauboxd no Diário: conquistas por obras concluídas, horas registradas, platinas e frequência de atividades.

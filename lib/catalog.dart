@@ -39,6 +39,84 @@ class Catalog {
     return jsonDecode(response.body);
   }
 
+  Future<List<MediaEntry>> trending(
+    MediaKind kind, {
+    String tmdb = '',
+    String rawg = '',
+    int page = 1,
+  }) async {
+    if (kind == MediaKind.anime) return animeCatalog('', page, trending: true);
+    if (kind == MediaKind.game) {
+      // RAWG has no weekly trending chart: use popular games released recently.
+      if (rawg.isEmpty) {
+        throw const CatalogException('Configure a chave RAWG nos Ajustes.');
+      }
+      final now = DateTime.now();
+      String date(DateTime value) => value.toIso8601String().split('T').first;
+      final data =
+          await get(
+                Uri.https('api.rawg.io', '/api/games', {
+                  'key': rawg,
+                  'page': '$page',
+                  'page_size': '15',
+                  'ordering': '-added',
+                  'dates':
+                      '${date(now.subtract(const Duration(days: 90)))},${date(now)}',
+                }),
+              )
+              as JsonMap;
+      return (data['results'] as List)
+          .whereType<JsonMap>()
+          .map(
+            (row) => MediaEntry(
+              id: 'rawg:${row['id']}',
+              title: cleanText(row['name']),
+              kind: kind,
+              poster: cleanText(row['background_image']),
+              source: 'RAWG',
+              sourceUrl: 'https://rawg.io/games/${row['slug']}',
+              externalRating: score(row['metacritic'], 'Metacritic', 100),
+            ),
+          )
+          .toList();
+    }
+    if (tmdb.isEmpty) {
+      throw const CatalogException('Configure a chave TMDB nos Ajustes.');
+    }
+    final type = kind == MediaKind.film ? 'movie' : 'tv';
+    final data =
+        await get(
+              Uri.https('api.themoviedb.org', '/3/trending/$type/week', {
+                'api_key': tmdb,
+                'language': 'pt-BR',
+                'page': '$page',
+              }),
+            )
+            as JsonMap;
+    return (data['results'] as List)
+        .whereType<JsonMap>()
+        .where((row) => row['adult'] != true)
+        .map(
+          (row) => MediaEntry(
+            id: 'tmdb:$type:${row['id']}',
+            title: preferredTitle(
+              row['title'] ?? row['name'],
+              row['original_title'] ?? row['original_name'],
+            ),
+            kind: kind,
+            synopsis: cleanText(row['overview']),
+            poster: cleanText(row['poster_path']).isEmpty
+                ? ''
+                : 'https://image.tmdb.org/t/p/w342${row['poster_path']}',
+            source: 'TMDB',
+            sourceUrl: 'https://www.themoviedb.org/$type/${row['id']}',
+            genres: tmdbDiscoveryGenres(kind, row['genre_ids']),
+            externalRating: score(row['vote_average'], 'TMDB', 10),
+          ),
+        )
+        .toList();
+  }
+
   Future<List<MediaEntry>> popular(
     MediaKind kind, {
     String tmdb = '',
@@ -87,6 +165,10 @@ class Catalog {
               source: 'TMDB',
               sourceUrl: 'https://www.themoviedb.org/$type/$id',
               externalRating: score(row['vote_average'], 'TMDB', 10),
+              genres: tmdbDiscoveryGenres(kind, row['genre_ids']),
+              releaseYear: cleanText(
+                row['release_date'] ?? row['first_air_date'],
+              ).split('-').first,
             );
           })
           .toList();
@@ -126,6 +208,12 @@ class Catalog {
             source: 'RAWG',
             sourceUrl: "https://rawg.io/games/${row['slug']}",
             externalRating: score(row['metacritic'], 'Metacritic', 100),
+            genres: (row['genres'] as List? ?? [])
+                .whereType<JsonMap>()
+                .map((genre) => cleanText(genre['name']))
+                .where((name) => name.isNotEmpty)
+                .toList(),
+            releaseYear: cleanText(row['released']).split('-').first,
           ),
         )
         .toList();
@@ -344,9 +432,10 @@ class Catalog {
     String q,
     int page, {
     bool recent = false,
+    bool trending = false,
   }) async {
     try {
-      return await animeAniList(q, page, recent: recent);
+      return await animeAniList(q, page, recent: recent, trending: trending);
     } catch (_) {
       final path = q.isNotEmpty
           ? '/v4/anime'
@@ -360,7 +449,8 @@ class Catalog {
                   'limit': '15',
                   'sfw': 'true',
                   if (q.isNotEmpty) 'q': q,
-                  if (q.isEmpty && !recent) 'filter': 'bypopularity',
+                  if (q.isEmpty && !recent)
+                    'filter': trending ? 'airing' : 'bypopularity',
                 }),
               )
               as JsonMap;
@@ -377,6 +467,13 @@ class Catalog {
           source: 'Jikan / MyAnimeList',
           sourceUrl: cleanText(row['url']),
           externalRating: score(row['score'], 'MAL', 10),
+          platforms: [if (row['type'] is String) row['type'] as String],
+          releaseYear: row['year']?.toString() ?? '',
+          genres: (row['genres'] as List? ?? [])
+              .whereType<JsonMap>()
+              .map((genre) => cleanText(genre['name']))
+              .where((name) => name.isNotEmpty)
+              .toList(),
         );
       }).toList();
     }
@@ -386,6 +483,7 @@ class Catalog {
     String q,
     int page, {
     bool recent = false,
+    bool trending = false,
   }) async {
     final now = DateTime.now();
     final season = ['WINTER', 'SPRING', 'SUMMER', 'FALL'][(now.month - 1) ~/ 3];
@@ -399,6 +497,8 @@ class Catalog {
         ? r'search:$search,'
         : recent
         ? r'season:$season,seasonYear:$year,sort:POPULARITY_DESC,'
+        : trending
+        ? 'sort:TRENDING_DESC,'
         : 'sort:POPULARITY_DESC,';
     final declarations = q.isNotEmpty
         ? r',$search:String'
@@ -411,7 +511,7 @@ class Catalog {
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode({
             'query':
-                'query(\$page:Int$declarations){Page(page:\$page,perPage:15){media(${arguments}type:ANIME,isAdult:false){id idMal title{romaji english} description episodes averageScore siteUrl coverImage{large}}}}',
+                'query(\$page:Int$declarations){Page(page:\$page,perPage:15){media(${arguments}type:ANIME,isAdult:false){id idMal title{romaji english} description episodes genres format seasonYear averageScore siteUrl coverImage{large}}}}',
             'variables': variables,
           }),
         )
@@ -438,6 +538,9 @@ class Catalog {
         source: 'AniList',
         sourceUrl: cleanText(row['siteUrl']),
         externalRating: score(row['averageScore'], 'AniList', 100),
+        genres: (row['genres'] as List? ?? []).whereType<String>().toList(),
+        releaseYear: row['seasonYear']?.toString() ?? '',
+        platforms: [if (row['format'] is String) row['format'] as String],
         externalIds: ['anilist:${row['id']}'],
       );
     }).toList();
@@ -614,6 +717,22 @@ class Catalog {
       }
       final localized = cleanText(row['overview']);
       if (localized.isNotEmpty) synopsis = localized;
+      if (synopsis.isEmpty || genres.isEmpty) {
+        try {
+          final fallback =
+              await get(
+                    Uri.https('api.themoviedb.org', '/3/$type/$id', {
+                      'api_key': tmdb,
+                      'language': 'en-US',
+                    }),
+                  )
+                  as JsonMap;
+          if (synopsis.isEmpty) synopsis = cleanText(fallback['overview']);
+          if (genres.isEmpty) genres = names(fallback['genres']);
+        } catch (_) {
+          /* Preserve known metadata. */
+        }
+      }
     } else if (entry.id.startsWith('imdb:')) {
       try {
         if (omdb.isEmpty) {
@@ -712,6 +831,50 @@ class Catalog {
         // Preserve available TVmaze metadata.
       }
     }
+    if (entry.kind == MediaKind.anime &&
+        (synopsis.isEmpty ||
+            genres.isEmpty ||
+            platforms.isEmpty ||
+            total == 0)) {
+      try {
+        final mal = entry.id.startsWith('mal:');
+        final number = int.tryParse(id);
+        if (number != null) {
+          final response = await client
+              .post(
+                Uri.https('graphql.anilist.co', '/'),
+                headers: {'Content-Type': 'application/json'},
+                body: jsonEncode({
+                  'query':
+                      'query(\$id:Int){Media(${mal ? 'idMal' : 'id'}:\$id,type:ANIME){id idMal description episodes genres format seasonYear}}',
+                  'variables': {'id': number},
+                }),
+              )
+              .timeout(const Duration(seconds: 15));
+          if (response.statusCode == 200) {
+            final data = jsonDecode(response.body) as JsonMap;
+            final row = (data['data'] as JsonMap?)?['Media'] as JsonMap?;
+            if (row != null) {
+              if (synopsis.isEmpty) synopsis = cleanText(row['description']);
+              if (total == 0) total = row['episodes'] as int? ?? 0;
+              if (genres.isEmpty) {
+                genres = (row['genres'] as List? ?? [])
+                    .whereType<String>()
+                    .toList();
+              }
+              if (platforms.isEmpty && row['format'] is String) {
+                platforms = [row['format'] as String];
+              }
+              if (year.isEmpty) year = row['seasonYear']?.toString() ?? '';
+              if (row['id'] is int) externalIds.add('anilist:${row['id']}');
+              if (row['idMal'] is int) externalIds.add('mal:${row['idMal']}');
+            }
+          }
+        }
+      } catch (_) {
+        /* Keep known anime metadata. */
+      }
+    }
     if (entry.kind == MediaKind.film && (runtime == null || runtime <= 0)) {
       runtime = await filmRuntime(
         MediaEntry(
@@ -741,4 +904,48 @@ class Catalog {
       platforms: platforms,
     );
   }
+}
+
+List<String> tmdbDiscoveryGenres(MediaKind kind, Object? raw) {
+  const common = {
+    16: 'Animação',
+    35: 'Comédia',
+    80: 'Crime',
+    99: 'Documentário',
+    18: 'Drama',
+    10751: 'Família',
+    9648: 'Mistério',
+    37: 'Faroeste',
+  };
+  final names = {
+    ...common,
+    if (kind == MediaKind.film) ...{
+      28: 'Ação',
+      12: 'Aventura',
+      14: 'Fantasia',
+      27: 'Terror',
+      10749: 'Romance',
+      878: 'Ficção científica',
+      53: 'Suspense',
+      36: 'História',
+      10402: 'Música',
+      10752: 'Guerra',
+    } else ...{
+      10759: 'Ação e aventura',
+      10765: 'Ficção científica e fantasia',
+      10768: 'Guerra e política',
+      10762: 'Infantil',
+      10763: 'Notícias',
+      10764: 'Reality',
+      10766: 'Novela',
+      10767: 'Talk show',
+    },
+  };
+  return raw is List
+      ? raw
+            .whereType<int>()
+            .where(names.containsKey)
+            .map((id) => names[id]!)
+            .toList()
+      : [];
 }

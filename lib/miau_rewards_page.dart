@@ -220,10 +220,10 @@ class _MiauRewardsPageState extends State<MiauRewardsPage> {
     }
   }
 
-  Future<void> add(bool annual) async {
+  Future<void> add(bool annual, {MiauGoalPreset? preset}) async {
     final goal = await showDialog<MiauGoal>(
       context: context,
-      builder: (_) => _GoalEditor(annual: annual),
+      builder: (_) => _GoalEditor(annual: annual, preset: preset),
     );
     if (mounted && goal != null) await save([...goals, goal]);
   }
@@ -290,6 +290,25 @@ class _MiauRewardsPageState extends State<MiauRewardsPage> {
               icon: const Icon(Icons.add),
               label: Text(annual ? 'Nova meta anual' : 'Novo desafio'),
             ),
+            ExpansionTile(
+              initiallyExpanded: !goals.any((goal) => goal.annual == annual),
+              title: const Text('Sugestões prontas'),
+              subtitle: const Text('Escolha e personalize antes de salvar'),
+              children: [
+                for (final preset
+                    in annual ? annualGoalPresets : personalChallengePresets)
+                  ListTile(
+                    title: Text(preset.title),
+                    subtitle: Text(
+                      '${preset.target} · ${rewardLabels[preset.metric]}${annual ? '' : ' · ${preset.days} dias'}',
+                    ),
+                    trailing: const Icon(Icons.add_circle_outline),
+                    onTap: saving || error
+                        ? null
+                        : () => add(annual, preset: preset),
+                  ),
+              ],
+            ),
             for (final goal in goals.where((goal) => goal.annual == annual))
               Card(
                 child: ListTile(
@@ -353,18 +372,21 @@ class _MiauRewardsPageState extends State<MiauRewardsPage> {
 }
 
 class _GoalEditor extends StatefulWidget {
-  const _GoalEditor({required this.annual});
+  const _GoalEditor({required this.annual, this.preset});
   final bool annual;
+  final MiauGoalPreset? preset;
   @override
   State<_GoalEditor> createState() => _GoalEditorState();
 }
 
 class _GoalEditorState extends State<_GoalEditor> {
-  final title = TextEditingController();
-  final target = TextEditingController(text: '10');
+  late final title = TextEditingController(text: widget.preset?.title ?? '');
+  late final target = TextEditingController(
+    text: (widget.preset?.target ?? 10).toString(),
+  );
   final form = GlobalKey<FormState>();
-  RewardMetric metric = RewardMetric.works;
-  int days = 30;
+  late RewardMetric metric = widget.preset?.metric ?? RewardMetric.works;
+  late int days = widget.preset?.days ?? 30;
   @override
   void dispose() {
     title.dispose();
