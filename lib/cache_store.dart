@@ -35,7 +35,7 @@ class CacheStore {
 
   // Episode rendering needs synchronous reads; retain only decoded episode
   // payloads in memory. HTTP responses are read directly from SQLite.
-  static const memoryLimit = 256;
+  static const memoryLimit = 128;
   final _episodes = <String, String>{};
   String? episode(String key) {
     final value = _episodes.remove(key);
