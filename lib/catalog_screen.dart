@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -49,13 +50,13 @@ class MediaPoster extends StatelessWidget {
     if (!url.startsWith('https://')) return fallback;
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
-      child: Image.network(
-        url,
-        cacheWidth: (height * .7 * MediaQuery.devicePixelRatioOf(context)).round().clamp(1, 1440).toInt(),
+      child: CachedNetworkImage(
+        imageUrl: url,
+        memCacheWidth: (height * .7 * MediaQuery.devicePixelRatioOf(context)).round().clamp(1, 1440).toInt(),
         height: height,
         width: height * .7,
         fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => fallback,
+        errorWidget: (_, _, _) => fallback,
       ),
     );
   }
