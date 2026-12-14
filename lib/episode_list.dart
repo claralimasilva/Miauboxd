@@ -377,7 +377,13 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
             existing == null ? merged : mergeEpisode(existing, merged),
           );
         }
-        if (mounted) episodeCache[number] = merged;
+        if (mounted) {
+          episodeCache.remove(number);
+          episodeCache[number] = merged;
+          while (episodeCache.length > 256) {
+            episodeCache.remove(episodeCache.keys.first);
+          }
+        }
         return merged;
       } catch (_) {
         return cache.read(entry, number, stale: true);
@@ -397,9 +403,12 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       return;
     if (row.synopsis.isNotEmpty && row.image.isNotEmpty) return;
     if (queue.length >= 24) {
-      warmedEpisodes.remove(queue.removeAt(0).absolute);
+      final dropped = queue.removeAt(0);
+      warmedEpisodes.remove(dropped.absolute);
+      notifyEpisode(dropped.absolute);
     }
     queue.add(row);
+    notifyEpisode(row.absolute);
     if (warming) return;
     warming = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -826,7 +835,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                   valueListenable: episodeRevision(raw.absolute),
                   builder: (context, _, child) {
                     final row = enriched(raw);
-                    final loading = !done || fetching.containsKey(row.absolute);
+                    final loading = !done || fetching.containsKey(row.absolute) || queue.any((queued) => queued.absolute == row.absolute);
                     final watched = entry.watchedEpisodes.contains(
                       row.absolute,
                     );
