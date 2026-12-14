@@ -27,48 +27,6 @@ if mirror not in text:
         raise SystemExit(f"No mavenCentral() repositories found in {settings}")
     settings.write_text(text)
 PY
-# On CI route Maven Central through Google's public mirror; keep the
-# official plugin portal for plugin markers and Gradle-specific artifacts.
-if [[ "${CI:-}" == "true" ]]; then
-mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
-cat > "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/miau-maven-mirror.gradle" <<'GRADLE'
-import org.gradle.api.artifacts.repositories.MavenArtifactRepository
-
-def centralMirror = "https://maven-central.storage-download.googleapis.com/maven2/"
-def redirectCentral = { repositories ->
-    repositories.withType(MavenArtifactRepository).all { repo ->
-        if (repo.url?.host in ['repo.maven.apache.org', 'repo1.maven.org']) {
-            repo.url = uri(centralMirror)
-        }
-    }
-}
-beforeSettings { settings ->
-    def repositories = settings.pluginManagement.repositories
-    // Do not search Central for Gradle's own plugin marker or implementation.
-    repositories.maven {
-        url = uri(centralMirror)
-        content { excludeGroupByRegex('org[.]gradle[.]kotlin([.].*)?') }
-    }
-    repositories.gradlePluginPortal()
-    repositories.google()
-    redirectCentral(repositories)
-    redirectCentral(settings.dependencyResolutionManagement.repositories)
-}
-gradle.settingsEvaluated { settings ->
-    redirectCentral(settings.pluginManagement.repositories)
-    redirectCentral(settings.dependencyResolutionManagement.repositories)
-    settings.pluginManagement.repositories.withType(MavenArtifactRepository).all { repo ->
-        if (repo.url?.host == 'maven-central.storage-download.googleapis.com') {
-            repo.content { excludeGroupByRegex('org[.]gradle[.]kotlin([.].*)?') }
-        }
-    }
-}
-gradle.beforeProject { project ->
-    redirectCentral(project.buildscript.repositories)
-    redirectCentral(project.repositories)
-}
-GRADLE
-fi
 python3 -c 'import PIL' 2>/dev/null || python3 -m pip install --user Pillow
 python3 - <<'ASSETS'
 from pathlib import Path
