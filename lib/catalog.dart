@@ -93,7 +93,7 @@ class Catalog {
     }
     if (kind == MediaKind.anime) {
       if (query.isNotEmpty) return search(kind, query, page: page);
-      return animeFallback('', page, recent: recent);
+      return animeAniList('', page, recent: recent);
     }
 
     if (rawg.isEmpty) {
@@ -220,7 +220,7 @@ class Catalog {
           );
         }).toList();
       case MediaKind.anime:
-        return animeFallback(q, page);
+        return animeAniList(q, page);
       case MediaKind.game:
         if (rawg.isEmpty) {
           throw const CatalogException('Configure a chave RAWG nos Ajustes.');
@@ -340,49 +340,7 @@ class Catalog {
     }
   }
 
-  Future<List<MediaEntry>> animePopularityJikan(
-    int page, {
-    required bool recent,
-  }) async {
-    final data =
-        await get(
-              Uri.https(
-                'api.jikan.moe',
-                recent ? '/v4/seasons/now' : '/v4/top/anime',
-                {
-                  'page': '$page',
-                  'limit': '15',
-                  'sfw': 'true',
-                  if (!recent) 'filter': 'bypopularity',
-                },
-              ),
-            )
-            as JsonMap;
-    final entries = (data['data'] as List)
-        .cast<JsonMap>()
-        .map(
-          (row) => MediaEntry(
-            id: "mal:${row['mal_id']}",
-            title: cleanText(row['title']),
-            kind: MediaKind.anime,
-            synopsis: cleanText(row['synopsis']),
-            total: row['episodes'] as int? ?? 0,
-            poster: cleanText(
-              ((row['images'] as JsonMap?)?['jpg'] as JsonMap?)?['image_url'],
-            ),
-            source: 'Jikan / MyAnimeList',
-            sourceUrl: cleanText(row['url']),
-            externalRating: score(row['score'], 'MAL', 10),
-          ),
-        )
-        .toList();
-    if (entries.isEmpty) {
-      throw const CatalogException('Catálogo de animes indisponível.');
-    }
-    return entries;
-  }
-
-  Future<List<MediaEntry>> animeFallback(
+  Future<List<MediaEntry>> animeAniList(
     String q,
     int page, {
     bool recent = false,
