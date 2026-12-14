@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:collection';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
@@ -37,7 +36,7 @@ class CacheStore {
   // Episode rendering needs synchronous reads; retain only decoded episode
   // payloads in memory. HTTP responses are read directly from SQLite.
   static const memoryLimit = 256;
-  final _episodes = LinkedHashMap<String, String>();
+  final _episodes = <String, String>{};
   String? episode(String key) {
     final value = _episodes.remove(key);
     if (value != null) _episodes[key] = value;
