@@ -3,6 +3,7 @@ import 'dart:convert';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -1033,11 +1034,11 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                 children: [
                                   if (episode?.image.startsWith('https://') ??
                                       false)
-                                    Image.network(
-                                      episode!.image,
-                                      cacheWidth: (420 * MediaQuery.devicePixelRatioOf(context)).round().clamp(420, 1440).toInt(),
+                                    CachedNetworkImage(
+                                      imageUrl: episode!.image,
+                                      memCacheWidth: (420 * MediaQuery.devicePixelRatioOf(context)).round().clamp(420, 1440).toInt(),
                                       fit: BoxFit.cover,
-                                      errorBuilder: (_, _, _) => const Icon(
+                                      errorWidget: (_, _, _) => const Icon(
                                         Icons.image_not_supported_outlined,
                                       ),
                                     )
