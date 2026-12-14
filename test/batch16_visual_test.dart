@@ -52,23 +52,31 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
-      final card = find.byWidgetPredicate((widget) {
-        return widget is GestureDetector &&
-            widget.key == const ValueKey('batch16-film');
-      }).hitTestable();
+      final list = find.byKey(const PageStorageKey<int>(2));
+      final card = find.descendant(
+        of: list,
+        matching: find.byWidgetPredicate((widget) {
+          return widget is GestureDetector &&
+              widget.key == const ValueKey('batch16-film');
+        }),
+      );
+      final delete = find.descendant(
+        of: card,
+        matching: find.byTooltip('Excluir obra'),
+      );
       expect(card, findsOneWidget);
-      expect(find.byTooltip('Excluir obra').hitTestable(), findsNothing);
+      expect(delete, findsNothing);
       await tester.drag(card, const Offset(-110, 0));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Excluir obra').hitTestable(), findsOneWidget);
+      expect(delete, findsOneWidget);
       expect(decodeLibrary(prefs.getString('library_v1')!).length, 1);
-      await tester.tap(find.byTooltip('Excluir obra').hitTestable());
+      await tester.tap(delete);
       await tester.pumpAndSettle();
       expect(find.text('Excluir obra?'), findsOneWidget);
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
       expect(card, findsOneWidget);
-      expect(find.byTooltip('Excluir obra').hitTestable(), findsNothing);
+      expect(delete, findsNothing);
       expect(decodeLibrary(prefs.getString('library_v1')!).length, 1);
     },
   );
