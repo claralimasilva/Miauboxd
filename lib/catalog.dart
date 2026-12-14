@@ -93,14 +93,7 @@ class Catalog {
     }
     if (kind == MediaKind.anime) {
       if (query.isNotEmpty) return search(kind, query, page: page);
-      try {
-        return await animePopularityJikan(
-          page,
-          recent: recent,
-        ).timeout(const Duration(seconds: 4));
-      } catch (_) {
-        return animeFallback('', page, recent: recent);
-      }
+      return animeFallback('', page, recent: recent);
     }
 
     if (rawg.isEmpty) {
@@ -227,37 +220,6 @@ class Catalog {
           );
         }).toList();
       case MediaKind.anime:
-        // AniList offers a keyless alternative if the Jikan endpoint is unavailable.
-        try {
-          final data =
-              await get(
-                    Uri.https('api.jikan.moe', '/v4/anime', {
-                      'q': q,
-                      'page': '$page',
-                      'limit': '15',
-                    }),
-                  )
-                  as JsonMap;
-          final entries = (data['data'] as List).cast<JsonMap>().map((row) {
-            final id = row['mal_id'];
-            return MediaEntry(
-              id: 'mal:$id',
-              title: cleanText(row['title']),
-              kind: kind,
-              synopsis: cleanText(row['synopsis']),
-              total: row['episodes'] as int? ?? 0,
-              poster: cleanText(
-                ((row['images'] as JsonMap?)?['jpg'] as JsonMap?)?['image_url'],
-              ),
-              source: 'Jikan / MyAnimeList',
-              sourceUrl: cleanText(row['url']),
-              externalRating: score(row['score'], 'MAL', 10),
-            );
-          }).toList();
-          if (entries.isNotEmpty) return entries;
-        } catch (_) {
-          // The alternative provider has its own rate limits.
-        }
         return animeFallback(q, page);
       case MediaKind.game:
         if (rawg.isEmpty) {
