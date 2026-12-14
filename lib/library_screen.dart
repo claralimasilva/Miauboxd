@@ -98,6 +98,13 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   late final List<MediaEntry> items;
+  LibraryIndex? _libraryIndex;
+  LibraryIndex get libraryIndex {
+    final current = _libraryIndex;
+    if (current != null && current.matches(items)) return current;
+    return _libraryIndex = LibraryIndex(items);
+  }
+
   int tab = 0;
   final pages = PageController();
   final searchController = TextEditingController();
@@ -136,7 +143,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   final favoriteTabs = <int>{};
   final favoriteCategories = <int, String>{};
   late final Set<String> diaryOpen;
-  final diaryHistoryExpanded = <MediaKind>{};
+  final diaryHistoryLimits = <MediaKind, int>{};
   final episodeRuntimes = <String, int>{};
   final revealedCard = ValueNotifier<String?>(null);
   String? get revealedId => revealedCard.value;
