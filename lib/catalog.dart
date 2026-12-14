@@ -93,7 +93,7 @@ class Catalog {
     }
     if (kind == MediaKind.anime) {
       if (query.isNotEmpty) return search(kind, query, page: page);
-      return animeAniList('', page, recent: recent);
+      return animeCatalog('', page, recent: recent);
     }
 
     if (rawg.isEmpty) {
@@ -220,7 +220,7 @@ class Catalog {
           );
         }).toList();
       case MediaKind.anime:
-        return animeAniList(q, page);
+        return animeCatalog(q, page);
       case MediaKind.game:
         if (rawg.isEmpty) {
           throw const CatalogException('Configure a chave RAWG nos Ajustes.');
@@ -337,6 +337,48 @@ class Catalog {
       return entries.values.toList();
     } catch (_) {
       return [];
+    }
+  }
+
+  Future<List<MediaEntry>> animeCatalog(
+    String q,
+    int page, {
+    bool recent = false,
+  }) async {
+    try {
+      return await animeAniList(q, page, recent: recent);
+    } catch (_) {
+      final path = q.isNotEmpty
+          ? '/v4/anime'
+          : recent
+          ? '/v4/seasons/now'
+          : '/v4/top/anime';
+      final data =
+          await get(
+                Uri.https('api.jikan.moe', path, {
+                  'page': '$page',
+                  'limit': '15',
+                  'sfw': 'true',
+                  if (q.isNotEmpty) 'q': q,
+                  if (q.isEmpty && !recent) 'filter': 'bypopularity',
+                }),
+              )
+              as JsonMap;
+      return (data['data'] as List).cast<JsonMap>().map((row) {
+        return MediaEntry(
+          id: "mal:${row['mal_id']}",
+          title: cleanText(row['title']),
+          kind: MediaKind.anime,
+          synopsis: cleanText(row['synopsis']),
+          total: row['episodes'] as int? ?? 0,
+          poster: cleanText(
+            ((row['images'] as JsonMap?)?['jpg'] as JsonMap?)?['image_url'],
+          ),
+          source: 'Jikan / MyAnimeList',
+          sourceUrl: cleanText(row['url']),
+          externalRating: score(row['score'], 'MAL', 10),
+        );
+      }).toList();
     }
   }
 
