@@ -9,6 +9,21 @@ class CacheStore {
   CacheStore._(this.db);
   final Database db;
   static CacheStore? active;
+  static Future<CacheStore?>? _opening;
+
+  static Future<CacheStore?> initialize(SharedPreferences prefs) =>
+      _opening ??= () async {
+        try {
+          final store = await open(prefs);
+          active = store;
+          try { await store.prune(); } catch (_) { /* Cache maintenance is optional. */ }
+          return store;
+        } catch (_) {
+          return null;
+        }
+      }();
+
+  static Future<CacheStore?> ready() async => active ?? await _opening;
   static const prefixes = [
     'api_cache_v1:',
     'api_episode_v1:',
@@ -153,6 +168,18 @@ class CacheStore {
           _episodes.remove(id);
         }
         if (!removed.contains(key)) _remember(key, payload);
+      }
+    });
+  }
+
+  /// Preserve stale offline fallback for a generous retention window.
+  Future<void> prune({DateTime? now}) async {
+    final cutoff = (now ?? DateTime.now()).subtract(const Duration(days: 90)).millisecondsSinceEpoch;
+    await db.transaction((txn) async {
+      final expired = await txn.query('cache', columns: ['key'], where: 'namespace = ? AND stamp < ?', whereArgs: ['episode_cache_v1:', cutoff]);
+      await txn.delete('cache', where: 'stamp < ?', whereArgs: [cutoff]);
+      for (final row in expired) {
+        _episodes.remove(row['key'] as String);
       }
     });
   }
