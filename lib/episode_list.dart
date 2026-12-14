@@ -279,7 +279,9 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
   void dispose() {
     client.close();
     queue.clear();
-    for (final revision in revisions.values) { revision.dispose(); }
+    for (final revision in revisions.values) {
+      revision.dispose();
+    }
     super.dispose();
   }
 
@@ -288,8 +290,15 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
   final expandedSeasons = <int>{};
   final warmedEpisodes = <int>{};
   final revisions = <int, ValueNotifier<int>>{};
-  ValueNotifier<int> episodeRevision(int number) => revisions.putIfAbsent(number, () => ValueNotifier<int>(0));
-  void notifyEpisode(int number) { if (mounted) { final revision = revisions[number]; if (revision != null) revision.value++; } }
+  ValueNotifier<int> episodeRevision(int number) =>
+      revisions.putIfAbsent(number, () => ValueNotifier<int>(0));
+  void notifyEpisode(int number) {
+    if (mounted) {
+      final revision = revisions[number];
+      if (revision != null) revision.value++;
+    }
+  }
+
   final episodeCache = <int, EpisodeInfo>{};
   bool warming = false;
   final queue = <EpisodeRow>[];
@@ -381,7 +390,11 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
 
   void warmVisible(EpisodeRow row) {
     if (!mounted || !warmedEpisodes.add(row.absolute)) return;
-    if (!entry.id.startsWith('mal:') && !entry.id.startsWith('anilist:') && !entry.id.startsWith('tmdb:') && !entry.id.startsWith('tvmaze:')) return;
+    if (!entry.id.startsWith('mal:') &&
+        !entry.id.startsWith('anilist:') &&
+        !entry.id.startsWith('tmdb:') &&
+        !entry.id.startsWith('tvmaze:'))
+      return;
     if (row.synopsis.isNotEmpty && row.image.isNotEmpty) return;
     if (queue.length >= 24) {
       warmedEpisodes.remove(queue.removeAt(0).absolute);
@@ -719,73 +732,148 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         }
         final seasons = groups.keys.toList()..sort();
         final builders = <Widget Function()>[
-          () => Text(entry.title, style: Theme.of(context).textTheme.headlineSmall),
+          () => Text(
+            entry.title,
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
           () => Text('${entry.progress} episódios assistidos'),
-          () => OutlinedButton.icon(onPressed: rewatch, icon: const Icon(Icons.replay), label: const Text('Reassistir')),
-          if (entry.kind == MediaKind.anime && rows.isNotEmpty && !warming && done && rows.every((row) => row.title.isEmpty) && episodeCache.isEmpty)
-            () => const Text('Detalhes online indisponíveis por enquanto. Você pode marcar os episódios normalmente.'),
-          if (rows.isEmpty) () => const Text('Não há episódios disponíveis no catálogo.'),
+          () => OutlinedButton.icon(
+            onPressed: rewatch,
+            icon: const Icon(Icons.replay),
+            label: const Text('Reassistir'),
+          ),
+          if (entry.kind == MediaKind.anime &&
+              rows.isNotEmpty &&
+              !warming &&
+              done &&
+              rows.every((row) => row.title.isEmpty) &&
+              episodeCache.isEmpty)
+            () => const Text(
+              'Detalhes online indisponíveis por enquanto. Você pode marcar os episódios normalmente.',
+            ),
+          if (rows.isEmpty)
+            () => const Text('Não há episódios disponíveis no catálogo.'),
           if (rows.isEmpty && entry.kind == MediaKind.anime)
-            () => OutlinedButton(onPressed: () => setState(() => pending = load()), child: const Text('Tentar novamente')),
+            () => OutlinedButton(
+              onPressed: () => setState(() => pending = load()),
+              child: const Text('Tentar novamente'),
+            ),
         ];
         for (final season in seasons) {
           final group = groups[season]!;
-          final watched = group.where((row) => entry.watchedEpisodes.contains(row.absolute)).length;
+          final watched = group
+              .where((row) => entry.watchedEpisodes.contains(row.absolute))
+              .length;
           final expanded = expandedSeasons.contains(season);
-          builders.add(() => Card(
-            child: ListTile(
-              key: ValueKey('season-$season'),
-              title: Text(entry.kind == MediaKind.anime ? 'Episódios' : 'Temporada $season'),
-              subtitle: Text('$watched/${group.length} assistidos'),
-              trailing: Icon(expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded),
-              onTap: () => setState(() {
-                if (!expandedSeasons.remove(season)) expandedSeasons.add(season);
-              }),
+          builders.add(
+            () => Card(
+              child: ListTile(
+                key: ValueKey('season-$season'),
+                title: Text(
+                  entry.kind == MediaKind.anime
+                      ? 'Episódios'
+                      : 'Temporada $season',
+                ),
+                subtitle: Text('$watched/${group.length} assistidos'),
+                trailing: Icon(
+                  expanded
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                ),
+                onTap: () => setState(() {
+                  if (!expandedSeasons.remove(season))
+                    expandedSeasons.add(season);
+                }),
+              ),
             ),
-          ));
+          );
           if (!expanded) continue;
-          builders.add(() => TextButton.icon(
-            onPressed: () => rate('season:$season', 'Avaliar temporada $season'),
-            icon: const Icon(Icons.star_outline_rounded),
-            label: Text(entry.subRatings.containsKey('season:$season') ? 'Temporada: ${entry.subRatings['season:$season']} ★' : 'Avaliar temporada'),
-          ));
+          builders.add(
+            () => TextButton.icon(
+              onPressed: () =>
+                  rate('season:$season', 'Avaliar temporada $season'),
+              icon: const Icon(Icons.star_outline_rounded),
+              label: Text(
+                entry.subRatings.containsKey('season:$season')
+                    ? 'Temporada: ${entry.subRatings['season:$season']} ★'
+                    : 'Avaliar temporada',
+              ),
+            ),
+          );
           if (watched < group.length) {
-            builders.add(() => TextButton(onPressed: () => mark(group), child: const Text('Marcar temporada inteira')));
+            builders.add(
+              () => TextButton(
+                onPressed: () => mark(group),
+                child: const Text('Marcar temporada inteira'),
+              ),
+            );
           }
           if (done && watched > 0) {
-            builders.add(() => TextButton.icon(onPressed: () => unmarkSeason(season, rows), icon: const Icon(Icons.remove_done_rounded), label: const Text('Desmarcar temporada inteira')));
+            builders.add(
+              () => TextButton.icon(
+                onPressed: () => unmarkSeason(season, rows),
+                icon: const Icon(Icons.remove_done_rounded),
+                label: const Text('Desmarcar temporada inteira'),
+              ),
+            );
           }
           for (final raw in group) {
-            builders.add(() => _VisibleEpisode(
-              key: ValueKey('episode-${raw.absolute}'),
-              onVisible: done ? () => warmVisible(raw) : null,
-              child: ValueListenableBuilder<int>(
-                valueListenable: episodeRevision(raw.absolute),
-                builder: (context, _, child) {
-                  final row = enriched(raw);
-                  final loading = !done || fetching.containsKey(row.absolute);
-                  final watched = entry.watchedEpisodes.contains(row.absolute);
-                  return ListTile(
-                    leading: episodeThumbnail(row, loading: loading),
-                    title: Text('E${row.number} · ${row.title.isEmpty ? 'Episódio ${row.number}' : row.title}'),
-                    subtitle: row.title.isEmpty && loading ? const SynopsisSkeleton(compact: true) : Text([
-                      if (row.date.isNotEmpty) row.date,
-                      if (entry.subRatings.containsKey('episode:${row.absolute}')) '${entry.subRatings['episode:${row.absolute}']} ★',
-                    ].join(' · ')),
-                    onTap: () => details(row),
-                    onLongPress: () => episodeActions(row, rows),
-                    trailing: IconButton(
-                      tooltip: watched ? 'Marcar como não assistido' : 'Marcar como assistido',
-                      icon: AnimatedSwitcher(
-                        duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 180),
-                        child: Icon(watched ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, key: ValueKey(watched), color: Theme.of(context).colorScheme.primary),
+            builders.add(
+              () => _VisibleEpisode(
+                key: ValueKey('episode-${raw.absolute}'),
+                onVisible: done ? () => warmVisible(raw) : null,
+                child: ValueListenableBuilder<int>(
+                  valueListenable: episodeRevision(raw.absolute),
+                  builder: (context, _, child) {
+                    final row = enriched(raw);
+                    final loading = !done || fetching.containsKey(row.absolute);
+                    final watched = entry.watchedEpisodes.contains(
+                      row.absolute,
+                    );
+                    return ListTile(
+                      leading: episodeThumbnail(row, loading: loading),
+                      title: Text(
+                        'E${row.number} · ${row.title.isEmpty ? 'Episódio ${row.number}' : row.title}',
                       ),
-                      onPressed: () => toggleEpisode(row),
-                    ),
-                  );
-                },
+                      subtitle: row.title.isEmpty && loading
+                          ? const SynopsisSkeleton(compact: true)
+                          : Text(
+                              [
+                                if (row.date.isNotEmpty) row.date,
+                                if (entry.subRatings.containsKey(
+                                  'episode:${row.absolute}',
+                                ))
+                                  '${entry.subRatings['episode:${row.absolute}']} ★',
+                              ].join(' · '),
+                            ),
+                      onTap: () => details(row),
+                      onLongPress: () => episodeActions(row, rows),
+                      trailing: IconButton(
+                        tooltip: watched
+                            ? 'Marcar como não assistido'
+                            : 'Marcar como assistido',
+                        icon: AnimatedSwitcher(
+                          duration: Duration(
+                            milliseconds:
+                                MediaQuery.disableAnimationsOf(context)
+                                ? 0
+                                : 180,
+                          ),
+                          child: Icon(
+                            watched
+                                ? Icons.check_circle_rounded
+                                : Icons.radio_button_unchecked_rounded,
+                            key: ValueKey(watched),
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
+                        onPressed: () => toggleEpisode(row),
+                      ),
+                    );
+                  },
+                ),
               ),
-            ));
+            );
           }
         }
         return ListView.builder(
@@ -800,7 +888,11 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
 
 /// Only instantiated for rows built by the viewport (including its cache extent).
 class _VisibleEpisode extends StatefulWidget {
-  const _VisibleEpisode({super.key, required this.onVisible, required this.child});
+  const _VisibleEpisode({
+    super.key,
+    required this.onVisible,
+    required this.child,
+  });
   final VoidCallback? onVisible;
   final Widget child;
 
