@@ -485,7 +485,7 @@ class EpisodePreview extends StatefulWidget {
   final SharedPreferences prefs;
   final void Function(int number, int minutes)? onRuntime;
   final VoidCallback? onOpenDetails;
-  final Future<bool> Function(int episode, int? minutes)? onWatched;
+  final Future<bool> Function(int episode, int? minutes, bool value)? onWatched;
   final Future<bool> Function(int episode, bool value)? onFavorite;
   final Future<bool> Function(
     int episode,
@@ -631,7 +631,7 @@ Future<void> openEpisodeDetails(
   Future<EpisodeInfo?> Function(int)? loadEpisode,
   int? initialEpisode,
   VoidCallback? onOpenDetails,
-  Future<bool> Function(int episode, int? minutes)? onWatched,
+  Future<bool> Function(int episode, int? minutes, bool value)? onWatched,
   Future<bool> Function(int episode, bool value)? onFavorite,
   Future<bool> Function(
     int episode,
@@ -682,7 +682,7 @@ class EpisodeDetailsCard extends StatefulWidget {
   final Future<EpisodeInfo?> future;
   final Future<EpisodeInfo?> Function(int)? loadEpisode;
   final bool canOpenDetails;
-  final Future<bool> Function(int episode, int? minutes)? onWatched;
+  final Future<bool> Function(int episode, int? minutes, bool value)? onWatched;
   final Future<bool> Function(int episode, bool value)? onFavorite;
   final Future<bool> Function(
     int episode,
@@ -795,20 +795,22 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
   }
 
   Future<void> mark(int? minutes) async {
-    if (busy || watched || widget.onWatched == null) return;
+    if (busy || widget.onWatched == null) return;
+    if (!await saveReaction() || !mounted) return;
+    final value = !watched;
     setState(() {
       busy = true;
       error = '';
     });
     try {
-      final ok = await widget.onWatched!(number, minutes);
+      final ok = await widget.onWatched!(number, minutes, value);
       if (mounted) {
         setState(() {
-          watched = ok;
           if (ok) {
+            watched = value;
             entry.setEpisodeWatched(
               number,
-              true,
+              value,
               at: DateTime.now(),
               minutes: minutes,
             );
@@ -1010,9 +1012,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                             if (widget.onWatched != null)
                               IconButton(
                                 tooltip: watched
-                                    ? 'Assistido'
+                                    ? 'Desmarcar assistido'
                                     : 'Marcar assistido',
-                                onPressed: busy || watched
+                                onPressed: busy
                                     ? null
                                     : () => mark(episode?.minutes),
                                 disabledColor: checkColor,
