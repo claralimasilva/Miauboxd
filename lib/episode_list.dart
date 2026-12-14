@@ -272,10 +272,11 @@ class WorkDetailsHeader extends StatelessWidget {
                 imageUrl: poster,
                 fit: BoxFit.cover,
                 alignment: Alignment.topCenter,
-                memCacheWidth: (MediaQuery.sizeOf(context).width *
-                        MediaQuery.devicePixelRatioOf(context))
-                    .clamp(1, 1280)
-                    .round(),
+                memCacheWidth:
+                    (MediaQuery.sizeOf(context).width *
+                            MediaQuery.devicePixelRatioOf(context))
+                        .clamp(1, 1280)
+                        .round(),
                 placeholder: (_, _) => const SkeletonBlock(height: 180),
                 errorWidget: (_, _, _) => ColoredBox(
                   color: colors.surfaceContainerHighest,
