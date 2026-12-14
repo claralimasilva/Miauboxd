@@ -722,7 +722,7 @@ class _DiscoverPageState extends State<DiscoverPage>
           false,
           if (search.isEmpty && (selected != null || mode == 'recent')) true,
         ]) {
-          final key = '${kind.name}:$recent:$search';
+          final key = '${kind.name}:$recent:${mode == 'trending' && search.isEmpty && !recent ? 'trend:' : ''}$search';
           if (refresh || append || !cache.containsKey(key)) {
             loading.add(key);
             errors.remove(key);
@@ -766,7 +766,7 @@ class _DiscoverPageState extends State<DiscoverPage>
         ])
           () async {
             if (!mounted || request != generation) return;
-            final key = '${kind.name}:$recent:$search';
+            final key = '${kind.name}:$recent:${mode == 'trending' && search.isEmpty && !recent ? 'trend:' : ''}$search';
             if (!refresh && !append && cache.containsKey(key)) return;
             try {
               final sectionPage = append
@@ -782,6 +782,8 @@ class _DiscoverPageState extends State<DiscoverPage>
                       tmdb: tmdb,
                       page: sectionPage,
                     )
+                  : mode == 'trending' && search.isEmpty && !recent
+                  ? await requestCatalog.trending(kind, tmdb: tmdb, rawg: rawg, page: sectionPage)
                   : await requestCatalog.popular(
                       kind,
                       tmdb: tmdb,
@@ -846,7 +848,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     if (entry.id.startsWith('rawg:') ||
         entry.id.startsWith('imdb:') ||
         entry.id.startsWith('tvmaze:') ||
-        entry.id.startsWith('tmdb:')) {
+        entry.id.startsWith('tmdb:') || entry.id.startsWith('mal:') || entry.id.startsWith('anilist:')) {
       try {
         entry = await (await catalogFuture).details(
           entry,
@@ -862,7 +864,7 @@ class _DiscoverPageState extends State<DiscoverPage>
   }
 
   Widget section(MediaKind kind, bool recent) {
-    final key = '${kind.name}:$recent:$submitted';
+    final key = '${kind.name}:$recent:${mode == 'trending' && submitted.isEmpty && !recent ? 'trend:' : ''}$submitted';
     final raw = cache[key] ?? [];
     final filtered = raw
         .where(
@@ -885,7 +887,7 @@ class _DiscoverPageState extends State<DiscoverPage>
               ? 'lançamentos recentes'
               : mode == 'recommended'
               ? 'para você'
-              : 'populares'}',
+              : mode == 'trending' ? (kind == MediaKind.game ? 'populares entre lançamentos' : kind == MediaKind.anime ? 'em alta / em exibição' : 'em alta na semana') : 'populares'}',
           style: Theme.of(context).textTheme.titleMedium,
         ),
         if (errors.containsKey(key))
@@ -940,6 +942,8 @@ class _DiscoverPageState extends State<DiscoverPage>
                                 textAlign: TextAlign.center,
                               ),
                             ),
+                            if (entry.kind == MediaKind.anime && entry.platforms.isNotEmpty)
+                              Text(entry.platforms.first, maxLines: 1, style: Theme.of(context).textTheme.labelSmall),
                             if (entry.externalRating.isNotEmpty)
                               Text(
                                 entry.externalRating,
@@ -1047,6 +1051,7 @@ class _DiscoverPageState extends State<DiscoverPage>
               children: [
                 for (final option in const {
                   'popular': 'Populares',
+                  'trending': 'Em alta',
                   'recent': 'Lançamentos',
                   'recommended': 'Para você',
                 }.entries)

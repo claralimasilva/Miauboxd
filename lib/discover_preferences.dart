@@ -39,7 +39,7 @@ bool isAnimeSpecial(MediaEntry entry) =>
         'ONA',
         'SPECIAL',
         'TV_SPECIAL',
-      }.contains(value.toUpperCase()),
+      }.contains(value.toUpperCase().replaceAll(' ', '_').replaceAll('-', '_')),
     );
 String _provider(String value) => value
     .toLowerCase()
