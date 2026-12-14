@@ -89,6 +89,11 @@ class EpisodeCache {
 
   Future<void> store(MediaEntry entry, int number, EpisodeInfo info) async {
     final id = key(entry, number);
+    try {
+      await CacheStore.active?.episodeOnDisk(id);
+    } catch (_) {
+      // Keep the newly fetched metadata even when disk read fails.
+    }
     final old = read(entry, number, stale: true);
     final merged = EpisodeInfo(
       info.label,
@@ -144,9 +149,14 @@ class EpisodeCache {
     int number,
     Future<EpisodeInfo?> Function() fetch,
   ) async {
+    final id = key(entry, number);
+    try {
+      await CacheStore.active?.episodeOnDisk(id);
+    } catch (_) {
+      // Disk cache is optional.
+    }
     final cached = read(entry, number);
     if (cached != null) return cached;
-    final id = key(entry, number);
     final future = _pending.putIfAbsent(id, () async {
       try {
         final info = await fetch();
