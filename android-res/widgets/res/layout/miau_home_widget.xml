@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:orientation="horizontal"
+    android:gravity="center_vertical" android:padding="6dp"
+    android:background="@drawable/widget_rose">
+    <ImageView android:id="@+id/widget_cat" android:layout_width="32dp"
+        android:layout_height="32dp" android:src="@drawable/ic_notification_large"
+        android:contentDescription="Miauboxd"/>
+    <LinearLayout android:id="@+id/widget_content" android:layout_width="0dp"
+        android:layout_weight="1" android:layout_height="match_parent"
+        android:gravity="center_vertical" android:orientation="vertical" android:paddingHorizontal="4dp">
+        <TextView android:id="@+id/widget_heading" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textSize="11sp" android:maxLines="1"
+            android:ellipsize="end" android:text="Miauboxd"/>
+        <TextView android:id="@+id/widget_title" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textSize="14sp" android:textStyle="bold"
+            android:maxLines="1" android:ellipsize="end" android:text="Miauboxd"/>
+        <TextView android:id="@+id/widget_detail" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textSize="11sp"
+            android:maxLines="1" android:ellipsize="end" android:text="Abra o aplicativo"/>
+        <ProgressBar android:id="@+id/widget_progress" style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent" android:layout_height="8dp" android:max="100"
+            android:visibility="gone"/>
+    </LinearLayout>
+    <TextView android:id="@+id/widget_previous" android:layout_width="32dp"
+        android:layout_height="match_parent" android:gravity="center" android:text="‹"
+        android:textSize="24sp" android:contentDescription="Obra anterior"/>
+    <TextView android:id="@+id/widget_next" android:layout_width="32dp"
+        android:layout_height="match_parent" android:gravity="center" android:text="›"
+        android:textSize="24sp" android:contentDescription="Próxima obra"/>
+</LinearLayout>

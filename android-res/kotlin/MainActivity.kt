@@ -38,6 +38,10 @@ class MainActivity : FlutterActivity() {
         releaseChannel?.setMethodCallHandler { call, result ->
                 try {
                     when (call.method) {
+                        "publishHomeWidgets" -> {
+                            MiauHomeWidget.publish(this, call.argument<String>("json") ?: "{}")
+                            result.success(true)
+                        }
                         "processMetrics" -> {
                             val memory = android.os.Debug.MemoryInfo()
                             android.os.Debug.getMemoryInfo(memory)
