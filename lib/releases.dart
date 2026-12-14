@@ -107,8 +107,9 @@ Future<EpisodeRelease?> upcomingRelease(
           : releaseDate(cleanText(raw['airdate']), reminderHour);
       final release = make('T$season · E$number', at, exact);
       if (release != null &&
-          (earliest == null || release.at.isBefore(earliest.at)))
+          (earliest == null || release.at.isBefore(earliest.at))) {
         earliest = release;
+      }
     }
     return earliest;
   }

@@ -11,7 +11,9 @@ import 'library_store.dart';
 import 'catalog_screen.dart';
 
 class MiauDevAccess {
-  const MiauDevAccess({this.expectedHash = const String.fromEnvironment('MIAU_DEV_PASSWORD_HASH')});
+  const MiauDevAccess({
+    this.expectedHash = const String.fromEnvironment('MIAU_DEV_PASSWORD_HASH'),
+  });
   final String expectedHash;
 
   bool get configured => RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(expectedHash);
@@ -28,7 +30,10 @@ class MiauDevAccess {
   }
 }
 
-Future<bool> requestMiauDev(BuildContext context, {MiauDevAccess access = const MiauDevAccess()}) async {
+Future<bool> requestMiauDev(
+  BuildContext context, {
+  MiauDevAccess access = const MiauDevAccess(),
+}) async {
   if (!access.configured) return false;
   final result = await showDialog<bool>(
     context: context,
@@ -56,7 +61,9 @@ class _DevPasswordDialogState extends State<_DevPasswordDialog> {
     } else {
       setState(() {
         attempts++;
-        error = attempts >= 5 ? 'Limite de tentativas nesta janela.' : 'Senha incorreta.';
+        error = attempts >= 5
+            ? 'Limite de tentativas nesta janela.'
+            : 'Senha incorreta.';
         controller.clear();
       });
     }
@@ -82,8 +89,14 @@ class _DevPasswordDialogState extends State<_DevPasswordDialog> {
       decoration: InputDecoration(labelText: 'Senha', errorText: error),
     ),
     actions: [
-      TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-      FilledButton(onPressed: attempts < 5 ? unlock : null, child: const Text('Entrar')),
+      TextButton(
+        onPressed: () => Navigator.pop(context, false),
+        child: const Text('Cancelar'),
+      ),
+      FilledButton(
+        onPressed: attempts < 5 ? unlock : null,
+        child: const Text('Entrar'),
+      ),
     ],
   );
 }
@@ -106,17 +119,26 @@ class _MiauDevPageState extends State<MiauDevPage> {
     try {
       final cache = await CacheStore.ready();
       final db = widget.store?.db;
-      final rows = db == null ? null : await db.rawQuery('SELECT COUNT(*) AS total FROM library');
-      final cacheRows = cache == null ? null : await cache.db.rawQuery('SELECT namespace, COUNT(*) AS total FROM cache GROUP BY namespace');
+      final rows = db == null
+          ? null
+          : await db.rawQuery('SELECT COUNT(*) AS total FROM library');
+      final cacheRows = cache == null
+          ? null
+          : await cache.db.rawQuery(
+              'SELECT namespace, COUNT(*) AS total FROM cache GROUP BY namespace',
+            );
       final rss = ProcessInfo.currentRss;
       if (!mounted) return;
-      setState(() => report = [
-        'RAM do processo: ${(rss / 1048576).toStringAsFixed(1)} MiB',
-        'Obras no SQLite: ${rows?.first['total'] ?? 'indisponível'}',
-        'Episódios no cache em RAM: ${cache?.memorySize ?? 0}',
-        for (final row in cacheRows ?? <Map<String, Object?>>[]) '${row['namespace']}: ${row['total']}',
-        'Tempo da inspeção: ${timer.elapsedMilliseconds} ms',
-      ].join('\n'));
+      setState(
+        () => report = [
+          'RAM do processo: ${(rss / 1048576).toStringAsFixed(1)} MiB',
+          'Obras no SQLite: ${rows?.first['total'] ?? 'indisponível'}',
+          'Episódios no cache em RAM: ${cache?.memorySize ?? 0}',
+          for (final row in cacheRows ?? <Map<String, Object?>>[])
+            '${row['namespace']}: ${row['total']}',
+          'Tempo da inspeção: ${timer.elapsedMilliseconds} ms',
+        ].join('\n'),
+      );
     } catch (_) {
       if (mounted) setState(() => report = 'Diagnóstico indisponível.');
     } finally {
@@ -126,27 +148,61 @@ class _MiauDevPageState extends State<MiauDevPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Miau Dev'), actions: [
-      IconButton(tooltip: 'Bloquear Miau Dev', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.lock_rounded)),
-    ]),
-    body: ListView(padding: const EdgeInsets.all(16), children: [
-      Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Desempenho e armazenamento', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          Text(report),
-          const SizedBox(height: 8),
-          FilledButton.icon(onPressed: busy ? null : inspect, icon: const Icon(Icons.refresh), label: const Text('Atualizar')),
-        ],
-      ))),
-      const CatalogSettings(developerOnly: true),
-      Card(child: ListTile(
-        title: const Text('Limpar métricas da sessão'),
-        subtitle: const Text('Não altera a biblioteca nem as credenciais'),
-        onTap: () { ApiDiagnostics.reset(); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Métricas limpas.'))); },
-      )),
-      const Padding(padding: EdgeInsets.all(12), child: Text('Diagnósticos locais. O modo é bloqueado ao sair desta tela.')),
-    ]),
+    appBar: AppBar(
+      title: const Text('Miau Dev'),
+      actions: [
+        IconButton(
+          tooltip: 'Bloquear Miau Dev',
+          onPressed: () => Navigator.pop(context),
+          icon: const Icon(Icons.lock_rounded),
+        ),
+      ],
+    ),
+    body: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Desempenho e armazenamento',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                Text(report),
+                const SizedBox(height: 8),
+                FilledButton.icon(
+                  onPressed: busy ? null : inspect,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Atualizar'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const CatalogSettings(developerOnly: true),
+        Card(
+          child: ListTile(
+            title: const Text('Limpar métricas da sessão'),
+            subtitle: const Text('Não altera a biblioteca nem as credenciais'),
+            onTap: () {
+              ApiDiagnostics.reset();
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(const SnackBar(content: Text('Métricas limpas.')));
+            },
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.all(12),
+          child: Text(
+            'Diagnósticos locais. O modo é bloqueado ao sair desta tela.',
+          ),
+        ),
+      ],
+    ),
   );
 }
