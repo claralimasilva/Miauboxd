@@ -151,7 +151,8 @@ class SteamApi {
     ];
   }
 
-  Future<({int unlocked, int total})?> achievements(int appId, {
+  Future<({int unlocked, int total})?> achievements(
+    int appId, {
     bool force = false,
   }) async {
     final rows = await achievementDetails(appId, force: force);
