@@ -34,7 +34,11 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
 
   Future<void> loadSession() async {
     // Reading the persisted session must not be skipped while a backup is running.
-    if (mounted) setState(() { sessionReady = false; message = ''; });
+    if (mounted)
+      setState(() {
+        sessionReady = false;
+        message = '';
+      });
     try {
       await cloud.readSession();
       final prefs = await SharedPreferences.getInstance();
@@ -46,7 +50,11 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
         });
       }
     } catch (_) {
-      if (mounted) setState(() => message = 'Não foi possível verificar a conta. Tente novamente.');
+      if (mounted)
+        setState(
+          () =>
+              message = 'Não foi possível verificar a conta. Tente novamente.',
+        );
     }
   }
 
@@ -59,7 +67,10 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
   Future<void> run(Future<void> Function() action) async {
     if (busy) return;
     if (cloudOperationBusy) {
-      setState(() => message = 'Sincronização em andamento. Tente novamente em instantes.');
+      setState(
+        () => message =
+            'Sincronização em andamento. Tente novamente em instantes.',
+      );
       return;
     }
     cloudOperationBusy = true;
@@ -106,7 +117,8 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       true;
   Future<void> login(bool create) async {
     if (cloud.userId != null) {
-      if (mounted) setState(() => message = 'Você já está conectada à Conta Miau.');
+      if (mounted)
+        setState(() => message = 'Você já está conectada à Conta Miau.');
       return;
     }
     final email = TextEditingController(), password = TextEditingController();
@@ -390,12 +402,22 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
           leading: const Icon(Icons.cloud_outlined),
           title: const Text('Conta Miau e nuvem'),
           subtitle: Text(
-            !sessionReady ? 'Verificando conta…' : cloud.userId != null ? 'Conectado · ${cloud.email ?? "Conta Miau"}' : 'Opcional · o aplicativo funciona offline',
+            !sessionReady
+                ? 'Verificando conta…'
+                : cloud.userId != null
+                ? 'Conectado · ${cloud.email ?? "Conta Miau"}'
+                : 'Opcional · o aplicativo funciona offline',
           ),
         ),
         if (busy) const LinearProgressIndicator(),
         if (!sessionReady) ...[
-          if (message.isEmpty) const LinearProgressIndicator() else ListTile(title: const Text('Tentar verificar conta novamente'), onTap: loadSession),
+          if (message.isEmpty)
+            const LinearProgressIndicator()
+          else
+            ListTile(
+              title: const Text('Tentar verificar conta novamente'),
+              onTap: loadSession,
+            ),
         ] else if (cloud.userId == null) ...[
           ListTile(
             title: const Text('Entrar'),

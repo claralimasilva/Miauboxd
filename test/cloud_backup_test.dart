@@ -10,18 +10,27 @@ import 'package:miauboxd/library.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('existing cloud client reloads persisted session and logout', () async {
-    FlutterSecureStorage.setMockInitialValues({MiauCloud.sessionKey: jsonEncode({'user':{'id':'user-1','email':'test@example.com'},'access_token':'old','refresh_token':'refresh','local_expiry':DateTime.now().add(const Duration(hours:1)).millisecondsSinceEpoch})});
-    final client = MockClient((_) async => http.Response('{}',200));
+    FlutterSecureStorage.setMockInitialValues({
+      MiauCloud.sessionKey: jsonEncode({
+        'user': {'id': 'user-1', 'email': 'test@example.com'},
+        'access_token': 'old',
+        'refresh_token': 'refresh',
+        'local_expiry': DateTime.now()
+            .add(const Duration(hours: 1))
+            .millisecondsSinceEpoch,
+      }),
+    });
+    final client = MockClient((_) async => http.Response('{}', 200));
     addTearDown(client.close);
     final first = MiauCloud(client), second = MiauCloud(client);
     await first.readSession();
     await second.readSession();
-    expect(first.email,'test@example.com');
-    expect((await second.headers())['Authorization'],'Bearer old');
+    expect(first.email, 'test@example.com');
+    expect((await second.headers())['Authorization'], 'Bearer old');
     await first.signOut();
     await second.readSession();
-    expect(second.userId,isNull);
-    await expectLater(second.headers(),throwsA(isA<CloudFailure>()));
+    expect(second.userId, isNull);
+    await expectLater(second.headers(), throwsA(isA<CloudFailure>()));
   });
   test('cloud payload excludes credentials and validates library', () async {
     SharedPreferences.setMockInitialValues({
