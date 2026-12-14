@@ -1,7 +1,8 @@
 import 'dart:async';
 
 class _Waiter {
-  _Waiter(this.background);
+  _Waiter(this.background, this.cancelled);
+  final bool Function()? cancelled;
   final bool background;
   final ready = Completer<void>();
 }
@@ -13,8 +14,8 @@ class RequestQueue {
   bool _running = false;
   DateTime? _last;
 
-  Future<void> acquire({bool background = false}) {
-    final item = _Waiter(background);
+  Future<void> acquire({bool background = false, bool Function()? cancelled}) {
+    final item = _Waiter(background, cancelled);
     _waiting.add(item);
     unawaited(_drain());
     return item.ready.future;
@@ -30,6 +31,11 @@ class RequestQueue {
           final delay = interval - DateTime.now().difference(last);
           if (delay > Duration.zero) await Future<void>.delayed(delay);
         }
+        for (final item in _waiting.where((item) => item.cancelled?.call() ?? false).toList()) {
+          _waiting.remove(item);
+          item.ready.complete();
+        }
+        if (_waiting.isEmpty) break;
         final interactive = _waiting.indexWhere((item) => !item.background);
         final item = _waiting.removeAt(interactive < 0 ? 0 : interactive);
         _last = DateTime.now();
