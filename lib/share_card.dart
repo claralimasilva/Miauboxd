@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'library.dart';
+import 'share_temp.dart';
 import 'emotions.dart';
 import 'rating_stars.dart';
 
@@ -140,10 +141,13 @@ class _ShareCardPageState extends State<ShareCardPage> {
         throw StateError('Prévia indisponível');
       }
       final image = await render.toImage(pixelRatio: 1080 / render.size.width);
-      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
+      final bytes = await (() async {
+        try { return await image.toByteData(format: ui.ImageByteFormat.png); }
+        finally { image.dispose(); }
+      })();
       if (bytes == null) throw StateError('Imagem indisponível');
       final directory = await getTemporaryDirectory();
+      await pruneShareImages(directory);
       final file = File(
         '${directory.path}/miauboxd-${DateTime.now().microsecondsSinceEpoch}.png',
       );
