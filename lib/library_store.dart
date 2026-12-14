@@ -13,6 +13,7 @@ class LibraryStore {
   static const legacyKey = 'library_v1';
   static const migrationKey = 'library_migrated_v1';
   Map<String, ({int position, String payload})> _saved = {};
+  bool _loaded = false;
   Future<void> _tail = Future.value();
 
   static Future<LibraryStore> open(
@@ -99,7 +100,13 @@ class LibraryStore {
     'payload': jsonEncode(entry.toJson()),
   };
 
-  Future<List<MediaEntry>> read() async {
+  Future<List<MediaEntry>> read() {
+    final task = _tail.then((_) => _readRows());
+    _tail = task.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return task;
+  }
+
+  Future<List<MediaEntry>> _readRows() async {
     final rows = await db.query('library', orderBy: 'position');
     final entries = rows
         .map(
@@ -115,6 +122,7 @@ class LibraryStore {
           payload: row['payload'] as String,
         ),
     };
+    _loaded = true;
     return entries;
   }
 
@@ -130,6 +138,7 @@ class LibraryStore {
     };
     if (next.length != rows.length) return false;
     final task = _tail.then((_) async {
+      if (!_loaded) await _readRows();
       await db.transaction((txn) async {
         final batch = txn.batch();
         for (final id in _saved.keys) {
@@ -168,6 +177,7 @@ class LibraryStore {
     final status = entry.status.name;
     final favorite = entry.favorite ? 1 : 0;
     final task = _tail.then((_) async {
+      if (!_loaded) await _readRows();
       final old = _saved[id];
       if (old == null) throw StateError('Unknown library entry');
       if (old.payload == payload) return;

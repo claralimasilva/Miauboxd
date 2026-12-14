@@ -313,7 +313,10 @@ class ApiCacheClient extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     _checkCancelled();
-    if (request is! http.Request ||
+    // Authenticated or cookie-bound responses must never enter the shared catalog cache.
+    final privateRequest = request.headers.keys.any((name) =>
+        const {'authorization', 'cookie', 'proxy-authorization', 'x-api-key'}.contains(name.toLowerCase())) || request.url.queryParameters.keys.any((name) => const {'access_token', 'token', 'session', 'session_id'}.contains(name.toLowerCase()));
+    if (privateRequest || request is! http.Request ||
         (request.method != 'GET' &&
             !(request.method == 'POST' &&
                 request.url.host == 'graphql.anilist.co'))) {

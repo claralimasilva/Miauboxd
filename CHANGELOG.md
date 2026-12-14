@@ -1,3 +1,8 @@
+# Novidades — Batch 46
+
+- Mais segurança no cache: consultas autenticadas não são compartilhadas entre contas.
+- Mais consistência na biblioteca: leituras e gravações seguem uma fila única, evitando dados antigos e registros reaparecendo em determinadas situações.
+
 # Novidades — Batch 45
 
 - Mesclagem por registro de obras, coleções, metas, medalhas e favoritos, com base comum para preservar exclusões.
