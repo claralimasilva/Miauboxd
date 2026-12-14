@@ -6,6 +6,10 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 
 import 'api_diagnostics.dart';
+import 'performance_diagnostics.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:flutter/services.dart';
 import 'cache_store.dart';
 import 'library_store.dart';
 import 'catalog_screen.dart';
@@ -128,6 +132,41 @@ class MiauDevPage extends StatefulWidget {
 class _MiauDevPageState extends State<MiauDevPage> {
   String report = 'Toque em Atualizar para medir.';
   bool busy = false;
+  Map<String, Object?>? latest;
+  Map<String, dynamic>? previous;
+
+  @override
+  void initState() {
+    super.initState();
+    restoreBenchmark();
+  }
+
+  Future<void> restoreBenchmark() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('miau_benchmark_v1');
+      if (raw != null && mounted) {
+        final decoded = jsonDecode(raw) as Map<String, dynamic>;
+        setState(() => previous = decoded);
+      }
+    } catch (_) { /* Optional benchmark. */ }
+  }
+
+  Future<void> saveBenchmark() async {
+    final snapshot = latest;
+    if (snapshot == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('miau_benchmark_v1', jsonEncode(snapshot));
+    if (mounted) setState(() => previous = Map<String, dynamic>.from(snapshot));
+  }
+
+  String comparison(String key, String unit) {
+    final before = previous?[key];
+    final after = latest?[key];
+    if (before is! num || after is! num) return '—';
+    final delta = after - before;
+    return '${delta >= 0 ? '+' : ''}${delta.toStringAsFixed(1)} $unit';
+  }
 
   Future<void> inspect() async {
     if (busy) return;
@@ -145,16 +184,53 @@ class _MiauDevPageState extends State<MiauDevPage> {
               'SELECT namespace, COUNT(*) AS total FROM cache GROUP BY namespace',
             );
       final rss = ProcessInfo.currentRss;
+      final cpu = await PerformanceDiagnostics.sampleCpu();
+      final version = await PackageInfo.fromPlatform();
+      final metrics = ApiDiagnostics.metrics.values;
+      final network = metrics.fold<int>(0, (sum, row) => sum + row.network);
+      final hits = metrics.fold<int>(0, (sum, row) => sum + row.cacheHits);
+      final failures = metrics.fold<int>(0, (sum, row) => sum + row.errors);
+      final snapshot = <String, Object?>{
+        'version': version.version,
+        'date': DateTime.now().toIso8601String(),
+        'ram': rss / 1048576,
+        'peakRam': ProcessInfo.maxRss / 1048576,
+        'cpu': cpu,
+        'startup': PerformanceDiagnostics.startupMs,
+        'database': PerformanceDiagnostics.databaseMs,
+        'frames': PerformanceDiagnostics.frames,
+        'slowFrames': PerformanceDiagnostics.slowFrames,
+        'p95': PerformanceDiagnostics.sampleCount == 0 ? null : PerformanceDiagnostics.percentile(.95),
+        'cacheRate': network + hits == 0 ? null : 100 * hits / (network + hits),
+        'network': network,
+        'cacheHits': hits,
+        'failures': failures,
+        'navigation': Map<String, int>.from(PerformanceDiagnostics.navigationMs),
+      };
       if (!mounted) return;
       setState(
-        () => report = [
+        () {
+          latest = snapshot;
+          report = [
           'RAM do processo: ${(rss / 1048576).toStringAsFixed(1)} MiB',
+          'Pico de RAM: ${(ProcessInfo.maxRss / 1048576).toStringAsFixed(1)} MiB',
+          'CPU (fração da capacidade total): ${cpu == null ? 'indisponível' : '${cpu.toStringAsFixed(2)}%'}',
+          'Primeiro frame: ${PerformanceDiagnostics.startupMs ?? '—'} ms',
+          'Leitura da biblioteca: ${PerformanceDiagnostics.databaseMs ?? '—'} ms',
+          'Frames medidos: ${PerformanceDiagnostics.frames}',
+          'Frames lentos: ${PerformanceDiagnostics.slowFrames}',
+          'P95 de build/raster: ${snapshot['p95'] == null ? '—' : PerformanceDiagnostics.percentile(.95).toStringAsFixed(2)} ms',
+          'Tela: ${PerformanceDiagnostics.refreshRate.toStringAsFixed(0)} Hz',
+          'Cache: $hits / ${network + hits} · Falhas: $failures',
+          for (final row in PerformanceDiagnostics.navigationMs.entries)
+            '${row.key}: ${row.value} ms',
           'Obras no SQLite: ${rows?.first['total'] ?? 'indisponível'}',
           'Episódios no cache em RAM: ${cache?.memorySize ?? 0}',
           for (final row in cacheRows ?? <Map<String, Object?>>[])
             '${row['namespace']}: ${row['total']}',
           'Tempo da inspeção: ${timer.elapsedMilliseconds} ms',
-        ].join('\n'),
+        ].join('\n');
+        },
       );
     } catch (_) {
       if (mounted) setState(() => report = 'Diagnóstico indisponível.');
@@ -200,6 +276,35 @@ class _MiauDevPageState extends State<MiauDevPage> {
             ),
           ),
         ),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Benchmark entre versões', style: Theme.of(context).textTheme.titleMedium),
+                if (previous == null)
+                  const Text('Salve uma medição de referência.')
+                else ...[
+                  Text('Referência: ${previous?['version']} · ${previous?['date']}'),
+                  Text('RAM: ${comparison('ram', 'MiB')}'),
+                  Text('Inicialização: ${comparison('startup', 'ms')}'),
+                  Text('P95: ${comparison('p95', 'ms')}'),
+                  Text('Cache: ${comparison('cacheRate', 'p.p.')}'),
+                ],
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    TextButton(onPressed: latest == null ? null : saveBenchmark, child: const Text('Salvar referência')),
+                    TextButton(onPressed: latest == null ? null : () async {
+                      await Clipboard.setData(ClipboardData(text: const JsonEncoder.withIndent('  ').convert(latest)));
+                    }, child: const Text('Copiar JSON')),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
         const CatalogSettings(developerOnly: true),
         Card(
           child: ListTile(
@@ -207,6 +312,11 @@ class _MiauDevPageState extends State<MiauDevPage> {
             subtitle: const Text('Não altera a biblioteca nem as credenciais'),
             onTap: () {
               ApiDiagnostics.reset();
+              PerformanceDiagnostics.reset();
+              setState(() {
+                latest = null;
+                report = 'Toque em Atualizar para medir.';
+              });
               ScaffoldMessenger.of(
                 context,
               ).showSnackBar(const SnackBar(content: Text('Métricas limpas.')));
