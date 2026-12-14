@@ -69,8 +69,9 @@ class DiaryInsights {
   Map<String, int> genres(int year, {int? month}) {
     final result = <String, int>{};
     for (final day in days.entries) {
-      if (day.key.year != year || (month != null && day.key.month != month))
+      if (day.key.year != year || (month != null && day.key.month != month)) {
         continue;
+      }
       for (final event in day.value) {
         for (final genre
             in event.entry.genres
