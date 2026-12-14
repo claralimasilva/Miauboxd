@@ -252,7 +252,9 @@ class MediaEntry {
           ActivityRecord(
             at,
             number,
-            'Episódio $number assistido',
+            history.any((record) => record.episode == number)
+                ? 'Episódio $number reassistido'
+                : 'Episódio $number assistido',
             minutes: minutes != null && minutes > 0 ? minutes : null,
           ),
         );
@@ -301,7 +303,12 @@ class MediaEntry {
       history.add(ActivityRecord(at, null, 'Jogou'));
       return;
     }
-    if (status == MediaStatus.completed) return;
+    if (status == MediaStatus.completed) {
+      if (kind == MediaKind.film) {
+        history.add(ActivityRecord(at, null, 'Filme reassistido'));
+      }
+      return;
+    }
     if (episodic) {
       setEpisodeWatched(nextUnwatched, true, at: at);
     } else {

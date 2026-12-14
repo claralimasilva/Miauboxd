@@ -1,3 +1,11 @@
+# Novidades — Batch 40
+
+- Consulte o calendário de atividades e o mapa anual de frequência nas estatísticas.
+- Veja sequências de dias ativos, recordes pessoais, gêneros mais consumidos e comparação com o período anterior.
+- Registre novas sessões de filmes já assistidos e identifique episódios reassistidos sem apagar o histórico.
+- Confira episódios restantes e duração conhecida de cada temporada.
+- Escolha entre retrospectivas detalhada e compacta para compartilhar.
+
 # Novidades — Batch 39
 
 - Adicione widgets de próximo episódio, lançamentos da semana, progresso e conquistas à tela inicial do Android.

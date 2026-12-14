@@ -940,6 +940,13 @@ class _LibraryScreenState extends State<LibraryScreen>
                 title: const Text('Editar obra'),
                 onTap: () => Navigator.pop(context, 'edit'),
               ),
+              if (item.kind == MediaKind.film &&
+                  item.status == MediaStatus.completed)
+                ListTile(
+                  leading: const Icon(Icons.replay_rounded),
+                  title: const Text('Registrar nova sessão de filme'),
+                  onTap: () => Navigator.pop(context, 'rewatch'),
+                ),
               if (hasGameAchievements(item))
                 ListTile(
                   leading: const Icon(Icons.emoji_events_outlined),
@@ -975,6 +982,8 @@ class _LibraryScreenState extends State<LibraryScreen>
     );
     if (!mounted || action == null) return;
     switch (action) {
+      case 'rewatch':
+        await advanceEntry(item);
       case 'favorite':
         await toggleFavorite(item);
       case 'edit':

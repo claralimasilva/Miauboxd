@@ -831,6 +831,15 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
           final watched = group
               .where((row) => entry.watchedEpisodes.contains(row.absolute))
               .length;
+          final remaining = group
+              .where((row) => !entry.watchedEpisodes.contains(row.absolute))
+              .toList();
+          final knownMinutes = remaining
+              .where((row) => row.minutes != null && row.minutes! > 0)
+              .fold<int>(0, (sum, row) => sum + row.minutes!);
+          final unknown = remaining
+              .where((row) => row.minutes == null || row.minutes! <= 0)
+              .length;
           final expanded = expandedSeasons.contains(season);
           builders.add(
             () => Card(
@@ -841,7 +850,11 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                       ? 'Episódios'
                       : 'Temporada $season',
                 ),
-                subtitle: Text('$watched/${group.length} assistidos'),
+                subtitle: Text(
+                  '$watched/${group.length} assistidos · ${remaining.length} restantes'
+                  '${knownMinutes > 0 ? ' · ${knownMinutes ~/ 60}h ${knownMinutes % 60}min' : ''}'
+                  '${unknown > 0 ? ' · $unknown sem duração' : ''}',
+                ),
                 trailing: Icon(
                   expanded
                       ? Icons.expand_less_rounded
