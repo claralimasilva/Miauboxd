@@ -225,21 +225,47 @@ class _LibraryScreenState extends State<LibraryScreen>
   void scheduleCloudBackup() {
     if (!(widget.prefs.getBool(cloudAutoKey) ?? false)) return;
     cloudTimer?.cancel();
-    cloudTimer = Timer(const Duration(seconds: 12), () { if (mounted) unawaited(automaticCloudBackup(List.of(items),widget.prefs,applyRemote:applyAutomaticCloud)); });
+    cloudTimer = Timer(const Duration(seconds: 12), () {
+      if (mounted)
+        unawaited(
+          automaticCloudBackup(
+            List.of(items),
+            widget.prefs,
+            applyRemote: applyAutomaticCloud,
+          ),
+        );
+    });
   }
-  Future<bool> applyAutomaticCloud(Map<String,dynamic> payload,String expectedDigest) async {
-    if (!mounted || savingProgress || rewardsBusy || syncingSteam || syncingPlayStation || ModalRoute.of(context)?.isCurrent != true || cloudDigest(cloudPayload(items,widget.prefs)) != expectedDigest) return false;
+
+  Future<bool> applyAutomaticCloud(
+    Map<String, dynamic> payload,
+    String expectedDigest,
+  ) async {
+    if (!mounted ||
+        savingProgress ||
+        rewardsBusy ||
+        syncingSteam ||
+        syncingPlayStation ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        cloudDigest(cloudPayload(items, widget.prefs)) != expectedDigest)
+      return false;
     final next = validateCloudPayload(payload);
     setState(() => savingProgress = true);
     try {
       if (!await writeLibrary(next)) return false;
-      await restoreCloudExtras(payload,widget.prefs);
+      await restoreCloudExtras(payload, widget.prefs);
       if (!mounted) return false;
-      setState(() { items.clear(); items.addAll(next); });
+      setState(() {
+        items.clear();
+        items.addAll(next);
+      });
       await calendar.schedule(items);
       return true;
-    } finally { if(mounted) setState(() => savingProgress = false); }
+    } finally {
+      if (mounted) setState(() => savingProgress = false);
+    }
   }
+
   bool rewardsBusy = false;
   Future<void> checkMiauRewards(List<MediaEntry> entries) async {
     if (rewardsBusy || !mounted) return;
@@ -273,7 +299,10 @@ class _LibraryScreenState extends State<LibraryScreen>
         : await store.save(next);
     if (ok) {
       await publishHomeWidgets(next, calendar.releases, widget.prefs);
-      if (mounted) { unawaited(checkMiauRewards(next)); scheduleCloudBackup(); }
+      if (mounted) {
+        unawaited(checkMiauRewards(next));
+        scheduleCloudBackup();
+      }
     }
     return ok;
   }
@@ -288,7 +317,10 @@ class _LibraryScreenState extends State<LibraryScreen>
     final ok = await store.saveEntry(next);
     if (ok) {
       await publishHomeWidgets(updated, calendar.releases, widget.prefs);
-      if (mounted) { unawaited(checkMiauRewards(updated)); scheduleCloudBackup(); }
+      if (mounted) {
+        unawaited(checkMiauRewards(updated));
+        scheduleCloudBackup();
+      }
     }
     return ok;
   }
