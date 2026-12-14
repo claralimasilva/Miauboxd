@@ -260,8 +260,9 @@ class _CollectionEditorState extends State<_CollectionEditor> {
           if (data == null || data.lengthInBytes > 1024 * 1024) {
             throw const FormatException();
           }
-          if (mounted)
+          if (mounted) {
             setState(() => cover = base64Encode(data.buffer.asUint8List()));
+          }
         } finally {
           frame.image.dispose();
         }
@@ -485,8 +486,9 @@ class _CollectionShareState extends State<_CollectionShare> {
       if (!mounted) return;
       final render =
           boundary.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (render == null || render.size.width <= 0)
+      if (render == null || render.size.width <= 0) {
         throw StateError('Card indisponível');
+      }
       final image = await render.toImage(pixelRatio: 1080 / render.size.width);
       try {
         final data = await image.toByteData(format: ui.ImageByteFormat.png);
