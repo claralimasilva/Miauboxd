@@ -644,8 +644,17 @@ class _DiscoverPageState extends State<DiscoverPage>
             )
             .toList(),
       );
-      final groups = [for (final kind in MediaKind.values.where((kind) => kind != MediaKind.game)) allCandidates.where((entry) => entry.kind == kind).toList()];
-      final candidates = <MediaEntry>[for (var i = 0; i < 40; i++) for (final group in groups) if (i < group.length) group[i]].take(40).toList();
+      final groups = [
+        for (final kind in MediaKind.values.where(
+          (kind) => kind != MediaKind.game,
+        ))
+          allCandidates.where((entry) => entry.kind == kind).toList(),
+      ];
+      final candidates = <MediaEntry>[
+        for (var i = 0; i < 40; i++)
+          for (final group in groups)
+            if (i < group.length) group[i],
+      ].take(40).toList();
       final service = WorkAvailability(
         ApiCacheClient(client, prefs, closeInner: false),
       );
@@ -883,7 +892,9 @@ class _DiscoverPageState extends State<DiscoverPage>
         .where(
           (entry) =>
               (!hideSpecials || !isAnimeSpecial(entry)) &&
-              (!onlySubscriptions || entry.kind == MediaKind.game || confirmedOffers[entry.id] == true),
+              (!onlySubscriptions ||
+                  entry.kind == MediaKind.game ||
+                  confirmedOffers[entry.id] == true),
         )
         .toList();
     final entries = mode == 'recommended' && submitted.isEmpty
@@ -1041,33 +1052,131 @@ class _DiscoverPageState extends State<DiscoverPage>
             ),
           ),
           const SizedBox(height: 6),
-          SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
-            for (final kind in <MediaKind?>[null, ...MediaKind.values])
-              Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(
-                visualDensity: VisualDensity.compact, showCheckmark: false,
-                label: Text(kind == null ? 'Todos' : labels[kind.index]), selected: category == kind,
-                onSelected: (_) { setState(() { category = kind; page = 1; }); load(); },
-              )),
-          ])),
-          Row(children: [
-            if (submitted.isEmpty)
-              Expanded(child: DropdownButton<String>(isExpanded: true, value: mode,
-                items: [for (final option in const {'popular':'Populares','trending':'Em alta','recent':'Lançamentos','recommended':'Para você'}.entries) DropdownMenuItem(value: option.key, child: Text(option.value))],
-                onChanged: (value) { if (value != null) { setState(() { mode = value; page = 1; }); load(); } },
-              ))
-            else const Spacer(),
-            TextButton.icon(onPressed: () => setState(() => advancedFilters = !advancedFilters),
-              icon: const Icon(Icons.tune_rounded, size: 18), label: Text(onlySubscriptions || hideSpecials ? 'Filtros ativos' : 'Filtros')),
-          ]),
-          if (advancedFilters) Card(child: Column(children: [
-            ListTile(dense: true, title: const Text('Meus streamings'), subtitle: Text('${subscriptions.length} selecionados'), trailing: const Icon(Icons.settings_outlined), onTap: configureSubscriptions),
-            if (category != MediaKind.game) SwitchListTile(dense: true, title: const Text('Nas minhas assinaturas'), value: onlySubscriptions, onChanged: busy || checkingOffers ? null : (value) async { if (value) { await filterOffers(); } else { setState(() { onlySubscriptions = false; offerGeneration++; }); } }),
-            if (category == null || category == MediaKind.anime) SwitchListTile(dense: true, title: const Text('Ocultar OVAs e especiais'), value: hideSpecials, onChanged: (value) async { setState(() => hideSpecials = value); final prefs = await SharedPreferences.getInstance(); await prefs.setBool('discover_hide_specials', value); }),
-            if (onlySubscriptions) const Padding(padding: EdgeInsets.all(8), child: Text('Até 40 obras por consulta, distribuídas entre categorias. Disponibilidade regional pode variar. Jogos não são filtrados por streaming.', style: TextStyle(fontSize: 12))),
-          ])),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final kind in <MediaKind?>[null, ...MediaKind.values])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      visualDensity: VisualDensity.compact,
+                      showCheckmark: false,
+                      label: Text(kind == null ? 'Todos' : labels[kind.index]),
+                      selected: category == kind,
+                      onSelected: (_) {
+                        setState(() {
+                          category = kind;
+                          page = 1;
+                        });
+                        load();
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Row(
+            children: [
+              if (submitted.isEmpty)
+                Expanded(
+                  child: DropdownButton<String>(
+                    isExpanded: true,
+                    value: mode,
+                    items: [
+                      for (final option in const {
+                        'popular': 'Populares',
+                        'trending': 'Em alta',
+                        'recent': 'Lançamentos',
+                        'recommended': 'Para você',
+                      }.entries)
+                        DropdownMenuItem(
+                          value: option.key,
+                          child: Text(option.value),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() {
+                          mode = value;
+                          page = 1;
+                        });
+                        load();
+                      }
+                    },
+                  ),
+                )
+              else
+                const Spacer(),
+              TextButton.icon(
+                onPressed: () =>
+                    setState(() => advancedFilters = !advancedFilters),
+                icon: const Icon(Icons.tune_rounded, size: 18),
+                label: Text(
+                  onlySubscriptions || hideSpecials
+                      ? 'Filtros ativos'
+                      : 'Filtros',
+                ),
+              ),
+            ],
+          ),
+          if (advancedFilters)
+            Card(
+              child: Column(
+                children: [
+                  ListTile(
+                    dense: true,
+                    title: const Text('Meus streamings'),
+                    subtitle: Text('${subscriptions.length} selecionados'),
+                    trailing: const Icon(Icons.settings_outlined),
+                    onTap: configureSubscriptions,
+                  ),
+                  if (category != MediaKind.game)
+                    SwitchListTile(
+                      dense: true,
+                      title: const Text('Nas minhas assinaturas'),
+                      value: onlySubscriptions,
+                      onChanged: busy || checkingOffers
+                          ? null
+                          : (value) async {
+                              if (value) {
+                                await filterOffers();
+                              } else {
+                                setState(() {
+                                  onlySubscriptions = false;
+                                  offerGeneration++;
+                                });
+                              }
+                            },
+                    ),
+                  if (category == null || category == MediaKind.anime)
+                    SwitchListTile(
+                      dense: true,
+                      title: const Text('Ocultar OVAs e especiais'),
+                      value: hideSpecials,
+                      onChanged: (value) async {
+                        setState(() => hideSpecials = value);
+                        final prefs = await SharedPreferences.getInstance();
+                        await prefs.setBool('discover_hide_specials', value);
+                      },
+                    ),
+                  if (onlySubscriptions)
+                    const Padding(
+                      padding: EdgeInsets.all(8),
+                      child: Text(
+                        'Até 40 obras por consulta, distribuídas entre categorias. Disponibilidade regional pode variar. Jogos não são filtrados por streaming.',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           if (checkingOffers) const LinearProgressIndicator(),
           if (mode == 'recommended' && submitted.isEmpty && advancedFilters)
-            const Text('Sugestões baseadas nos seus gêneros, avaliações e histórico.', style: TextStyle(fontSize: 12)),
+            const Text(
+              'Sugestões baseadas nos seus gêneros, avaliações e histórico.',
+              style: TextStyle(fontSize: 12),
+            ),
           FutureBuilder<Catalog>(
             future: catalogFuture,
             builder: (context, snapshot) {

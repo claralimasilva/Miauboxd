@@ -230,7 +230,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
         if (unlocked.isNotEmpty) await showMiauRewardPopup(context, unlocked);
-        if (mounted && completedGoals.isNotEmpty) await showMiauGoalPopup(context, completedGoals);
+        if (mounted && completedGoals.isNotEmpty)
+          await showMiauGoalPopup(context, completedGoals);
       });
     } catch (_) {
       // Rewards must not interfere with library persistence.

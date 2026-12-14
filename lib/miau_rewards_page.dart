@@ -212,7 +212,13 @@ class _MiauRewardsPageState extends State<MiauRewardsPage> {
         throw StateError('save');
       }
       final fresh = await unlockMiauGoals(widget.prefs, widget.entries);
-      if (mounted) { setState(() { goals = next; completed = completedMiauGoalIds(widget.prefs); }); if (fresh.isNotEmpty) await showMiauGoalPopup(context, fresh); }
+      if (mounted) {
+        setState(() {
+          goals = next;
+          completed = completedMiauGoalIds(widget.prefs);
+        });
+        if (fresh.isNotEmpty) await showMiauGoalPopup(context, fresh);
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -324,7 +330,12 @@ class _MiauRewardsPageState extends State<MiauRewardsPage> {
                       Text(
                         '${rewardLabels[goal.metric]} · ${goal.progress(widget.entries)}/${goal.target}',
                       ),
-                      if (completed.contains(goal.id)) Text(goal.annual ? 'Meta concluída!' : 'Desafio concluído!'),
+                      if (completed.contains(goal.id))
+                        Text(
+                          goal.annual
+                              ? 'Meta concluída!'
+                              : 'Desafio concluído!',
+                        ),
                       Text(
                         'Até ${MaterialLocalizations.of(context).formatCompactDate(goal.end.subtract(const Duration(days: 1)))}',
                       ),
@@ -335,41 +346,62 @@ class _MiauRewardsPageState extends State<MiauRewardsPage> {
                       ),
                     ],
                   ),
-                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (completed.contains(goal.id)) IconButton(tooltip: 'Compartilhar conclusão', icon: const Icon(Icons.share_outlined), onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => _RewardShare(reward: MiauReward(goal.id, goal.title, goal.metric, goal.target), goal: goal)))),
-                    IconButton(
-                    tooltip: 'Excluir meta',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: saving
-                        ? null
-                        : () async {
-                            final confirmed = await showDialog<bool>(
-                              context: context,
-                              builder: (context) => AlertDialog(
-                                title: const Text('Excluir meta?'),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () =>
-                                        Navigator.pop(context, false),
-                                    child: const Text('Cancelar'),
-                                  ),
-                                  FilledButton(
-                                    onPressed: () =>
-                                        Navigator.pop(context, true),
-                                    child: const Text('Excluir'),
-                                  ),
-                                ],
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (completed.contains(goal.id))
+                        IconButton(
+                          tooltip: 'Compartilhar conclusão',
+                          icon: const Icon(Icons.share_outlined),
+                          onPressed: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => _RewardShare(
+                                reward: MiauReward(
+                                  goal.id,
+                                  goal.title,
+                                  goal.metric,
+                                  goal.target,
+                                ),
+                                goal: goal,
                               ),
-                            );
-                            if (mounted && confirmed == true) {
-                              await save(
-                                goals
-                                    .where((item) => item.id != goal.id)
-                                    .toList(),
-                              );
-                            }
-                          },
-                  ),]),
+                            ),
+                          ),
+                        ),
+                      IconButton(
+                        tooltip: 'Excluir meta',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: saving
+                            ? null
+                            : () async {
+                                final confirmed = await showDialog<bool>(
+                                  context: context,
+                                  builder: (context) => AlertDialog(
+                                    title: const Text('Excluir meta?'),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(context, false),
+                                        child: const Text('Cancelar'),
+                                      ),
+                                      FilledButton(
+                                        onPressed: () =>
+                                            Navigator.pop(context, true),
+                                        child: const Text('Excluir'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                if (mounted && confirmed == true) {
+                                  await save(
+                                    goals
+                                        .where((item) => item.id != goal.id)
+                                        .toList(),
+                                  );
+                                }
+                              },
+                      ),
+                    ],
+                  ),
                 ),
               ),
           ],
@@ -545,7 +577,11 @@ class _RewardShareState extends State<_RewardShare> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.goal == null ? 'Compartilhar medalha' : 'Compartilhar conclusão')),
+    appBar: AppBar(
+      title: Text(
+        widget.goal == null ? 'Compartilhar medalha' : 'Compartilhar conclusão',
+      ),
+    ),
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -558,9 +594,19 @@ class _RewardShareState extends State<_RewardShare> {
               children: [
                 Image.asset('assets/logo.png', height: 44),
                 const SizedBox(height: 16),
-                if (widget.goal == null) MiauMedal(reward: widget.reward, size: 160) else ...[
+                if (widget.goal == null)
+                  MiauMedal(reward: widget.reward, size: 160)
+                else ...[
                   MiauGoalCat(annual: widget.goal!.annual, size: 200),
-                  Text(widget.goal!.annual ? 'Meta concluída!' : 'Desafio concluído!', style: const TextStyle(color: Color(0xFF61374B), fontSize: 22)),
+                  Text(
+                    widget.goal!.annual
+                        ? 'Meta concluída!'
+                        : 'Desafio concluído!',
+                    style: const TextStyle(
+                      color: Color(0xFF61374B),
+                      fontSize: 22,
+                    ),
+                  ),
                 ],
                 Text(
                   widget.reward.title,
@@ -595,16 +641,63 @@ class MiauGoalCat extends StatelessWidget {
   final bool annual;
   final double size;
   @override
-  Widget build(BuildContext context) => Image.asset(annual ? 'assets/miau_goal.png' : 'assets/miau_challenge.png', width:size, height:size, fit:BoxFit.contain, errorBuilder: (_, _, _) => Icon(annual ? Icons.checklist_rounded : Icons.flag_rounded, size:size * .7, color:const Color(0xFFC0447B)));
+  Widget build(BuildContext context) => Image.asset(
+    annual ? 'assets/miau_goal.png' : 'assets/miau_challenge.png',
+    width: size,
+    height: size,
+    fit: BoxFit.contain,
+    errorBuilder: (_, _, _) => Icon(
+      annual ? Icons.checklist_rounded : Icons.flag_rounded,
+      size: size * .7,
+      color: const Color(0xFFC0447B),
+    ),
+  );
 }
-Future<void> showMiauGoalPopup(BuildContext context, List<MiauGoal> goals) async {
+
+Future<void> showMiauGoalPopup(
+  BuildContext context,
+  List<MiauGoal> goals,
+) async {
   if (goals.isEmpty) return;
-  await showDialog<void>(context: context, builder: (context) => AlertDialog(title: const Text('Você conseguiu!'), content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-    for (final goal in goals) ...[
-      MiauGoalCat(annual: goal.annual, size: 120),
-      Text(goal.annual ? 'Meta concluída!' : 'Desafio concluído!'),
-      Text(goal.title, textAlign: TextAlign.center),
-      TextButton.icon(onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => _RewardShare(reward: MiauReward(goal.id, goal.title, goal.metric, goal.target), goal: goal))), icon: const Icon(Icons.share_outlined), label: const Text('Compartilhar')),
-    ],
-  ])), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fechar'))]));
+  await showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Você conseguiu!'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final goal in goals) ...[
+              MiauGoalCat(annual: goal.annual, size: 120),
+              Text(goal.annual ? 'Meta concluída!' : 'Desafio concluído!'),
+              Text(goal.title, textAlign: TextAlign.center),
+              TextButton.icon(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => _RewardShare(
+                      reward: MiauReward(
+                        goal.id,
+                        goal.title,
+                        goal.metric,
+                        goal.target,
+                      ),
+                      goal: goal,
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.share_outlined),
+                label: const Text('Compartilhar'),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Fechar'),
+        ),
+      ],
+    ),
+  );
 }
