@@ -104,8 +104,12 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
   Widget favoriteButton(MediaEntry item) => IconButton(
     tooltip: item.favorite ? 'Desfavoritar' : 'Favoritar',
     color: item.favorite ? Theme.of(context).colorScheme.primary : null,
-    icon: Icon(item.favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded),
-    onPressed: busy ? null : () => perform(() => widget.onFavorite({item.id}, !item.favorite)),
+    icon: Icon(
+      item.favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+    ),
+    onPressed: busy
+        ? null
+        : () => perform(() => widget.onFavorite({item.id}, !item.favorite)),
   );
 
   void toggle(String id) => setState(() {
@@ -377,12 +381,27 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                                       : Icons.check_box_outline_blank,
                                 )
                               else
-                                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                                  favoriteButton(item),
-                                  IconButton(tooltip: pinned.contains(item.id) ? 'Desafixar' : 'Fixar no Início',
-                                    onPressed: busy ? null : () => changePins({item.id}, !pinned.contains(item.id)),
-                                    icon: Icon(pinned.contains(item.id) ? Icons.push_pin : Icons.push_pin_outlined)),
-                                ]),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    favoriteButton(item),
+                                    IconButton(
+                                      tooltip: pinned.contains(item.id)
+                                          ? 'Desafixar'
+                                          : 'Fixar no Início',
+                                      onPressed: busy
+                                          ? null
+                                          : () => changePins({
+                                              item.id,
+                                            }, !pinned.contains(item.id)),
+                                      icon: Icon(
+                                        pinned.contains(item.id)
+                                            ? Icons.push_pin
+                                            : Icons.push_pin_outlined,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                             ],
                           ),
                         ),
@@ -413,35 +432,49 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          subtitle: layout == 2 || (item.releaseYear.isEmpty && item.rating <= 0)
+                          subtitle:
+                              layout == 2 ||
+                                  (item.releaseYear.isEmpty && item.rating <= 0)
                               ? null
-                              : Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                                  if (item.releaseYear.isNotEmpty) Text(item.releaseYear),
-                                  if (item.rating > 0) ...[
-                                    const Icon(Icons.star_rounded, size: 16, color: Color(0xFFE5AB20)),
-                                    Text(item.rating.toStringAsFixed(1)),
+                              : Wrap(
+                                  spacing: 6,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    if (item.releaseYear.isNotEmpty)
+                                      Text(item.releaseYear),
+                                    if (item.rating > 0) ...[
+                                      const Icon(
+                                        Icons.star_rounded,
+                                        size: 16,
+                                        color: Color(0xFFE5AB20),
+                                      ),
+                                      Text(item.rating.toStringAsFixed(1)),
+                                    ],
                                   ],
-                                ]),
+                                ),
                           trailing: selecting
                               ? null
-                              : Row(mainAxisSize: MainAxisSize.min, children: [
-                                favoriteButton(item),
-                                IconButton(
-                                  tooltip: pinned.contains(item.id)
-                                      ? 'Desafixar'
-                                      : 'Fixar no Início',
-                                  onPressed: busy
-                                      ? null
-                                      : () => changePins({
-                                          item.id,
-                                        }, !pinned.contains(item.id)),
-                                  icon: Icon(
-                                    pinned.contains(item.id)
-                                        ? Icons.push_pin
-                                        : Icons.push_pin_outlined,
-                                  ),
+                              : Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    favoriteButton(item),
+                                    IconButton(
+                                      tooltip: pinned.contains(item.id)
+                                          ? 'Desafixar'
+                                          : 'Fixar no Início',
+                                      onPressed: busy
+                                          ? null
+                                          : () => changePins({
+                                              item.id,
+                                            }, !pinned.contains(item.id)),
+                                      icon: Icon(
+                                        pinned.contains(item.id)
+                                            ? Icons.push_pin
+                                            : Icons.push_pin_outlined,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ]),
                           onTap: busy ? null : () => open(item),
                         ),
                       );

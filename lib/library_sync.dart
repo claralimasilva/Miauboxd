@@ -148,7 +148,10 @@ extension _LibrarySync on _LibraryScreenState {
           now.millisecondsSinceEpoch - fullAt >=
               const Duration(days: 7).inMilliseconds;
       final result = await api.syncLibrary(
-        trackedPlayedIds: items.expand((entry) => entry.playStation.keys).where((id) => id.startsWith('played:')).toSet(),
+        trackedPlayedIds: items
+            .expand((entry) => entry.playStation.keys)
+            .where((id) => id.startsWith('played:'))
+            .toSet(),
         fullLinks: force,
         since: full
             ? null

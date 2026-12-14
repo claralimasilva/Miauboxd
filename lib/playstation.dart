@@ -279,7 +279,11 @@ class PlayStationApi {
   }
 
   Future<({List<MediaEntry> played, List<MediaEntry> trophies, bool partial})>
-  syncLibrary({DateTime? since, Set<String> trackedPlayedIds = const {}, bool fullLinks = false}) async {
+  syncLibrary({
+    DateTime? since,
+    Set<String> trackedPlayedIds = const {},
+    bool fullLinks = false,
+  }) async {
     var failures = 0;
     Future<List<MediaEntry>> recover(Future<List<MediaEntry>> work) async {
       try {
@@ -297,10 +301,19 @@ class PlayStationApi {
     if (failures == 2) throw StateError('PlayStation indisponível.');
     final linked = <String>{};
     // Bound the additional work; older entries can resolve on opening details.
-    final candidates = fullLinks ? results[0] : <MediaEntry>[
-      ...results[0].where((entry) => entry.playStation.keys.any(trackedPlayedIds.contains)),
-      ...results[0].where((entry) => !entry.playStation.keys.any(trackedPlayedIds.contains)).take(25),
-    ];
+    final candidates = fullLinks
+        ? results[0]
+        : <MediaEntry>[
+            ...results[0].where(
+              (entry) => entry.playStation.keys.any(trackedPlayedIds.contains),
+            ),
+            ...results[0]
+                .where(
+                  (entry) =>
+                      !entry.playStation.keys.any(trackedPlayedIds.contains),
+                )
+                .take(25),
+          ];
     try {
       final mappings = await resolveTrophyLinks(
         candidates.expand(
