@@ -207,7 +207,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   void refreshCalendar({bool force = false}) {
-    if (!Platform.isAndroid || !mounted) return;
+    if (!Platform.isAndroid || !mounted || calendar.busy) return;
     final now = DateTime.now();
     if (force ||
         lastRefresh == null ||
@@ -807,6 +807,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       'Ajustes',
     ][tab];
     final activity = [
+      if (tab == 3 && !favorites)
       for (final item in items)
         if ((selectedKinds.isEmpty || selectedKinds.contains(item.kind)) &&
             !favorites &&
@@ -2183,10 +2184,13 @@ class _LibraryScreenState extends State<LibraryScreen>
         return false;
       }
       if (!mounted) return true;
+      final previous = items[index];
       setState(() => items[index] = next);
       try {
-        await calendar.schedule(items);
-        refreshCalendar(force: true);
+        if (next.episodic && (previous.status != next.status || previous.progress != next.progress || previous.nextUnwatched != next.nextUnwatched)) {
+          await calendar.schedule(items);
+          refreshCalendar();
+        }
       } catch (_) {
         // The activity was saved even if notification scheduling fails.
       }
