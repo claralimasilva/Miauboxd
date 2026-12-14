@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:collection';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
@@ -16,8 +17,31 @@ class CacheStore {
 
   // Episode rendering needs synchronous reads; retain only decoded episode
   // payloads in memory. HTTP responses are read directly from SQLite.
-  final _episodes = <String, String>{};
-  String? episode(String key) => _episodes[key];
+  static const memoryLimit = 256;
+  final _episodes = LinkedHashMap<String, String>();
+  String? episode(String key) {
+    final value = _episodes.remove(key);
+    if (value != null) _episodes[key] = value;
+    return value;
+  }
+
+  void _remember(String key, String value) {
+    _episodes.remove(key);
+    _episodes[key] = value;
+    while (_episodes.length > memoryLimit) {
+      _episodes.remove(_episodes.keys.first);
+    }
+  }
+
+  int get memorySize => _episodes.length;
+
+  Future<String?> episodeOnDisk(String key) async {
+    final cached = episode(key);
+    if (cached != null) return cached;
+    final raw = await read(key);
+    if (raw != null) _remember(key, raw);
+    return raw;
+  }
 
   static String? namespace(String key) {
     for (final prefix in prefixes) {
@@ -79,9 +103,11 @@ class CacheStore {
         'cache',
         where: 'namespace = ?',
         whereArgs: ['episode_cache_v1:'],
+        orderBy: 'stamp DESC, key DESC',
+        limit: memoryLimit,
       );
-      for (final row in rows) {
-        store._episodes[row['key'] as String] = row['payload'] as String;
+      for (final row in rows.reversed) {
+        store._remember(row['key'] as String, row['payload'] as String);
       }
       for (final key in migrated) {
         await prefs.remove(key);
@@ -114,20 +140,19 @@ class CacheStore {
         'stamp': stamp(payload),
         'payload': payload,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
-      await txn.rawDelete(
-        'DELETE FROM cache WHERE namespace = ? AND key IN (SELECT key FROM cache WHERE namespace = ? ORDER BY stamp DESC, key DESC LIMIT -1 OFFSET ?)',
-        [ns, ns, limit],
+      final evicted = await txn.rawQuery(
+        'SELECT key FROM cache WHERE namespace = ? ORDER BY stamp DESC, key DESC LIMIT -1 OFFSET ?',
+        [ns, limit],
       );
+      for (final row in evicted) {
+        await txn.delete('cache', where: 'key = ?', whereArgs: [row['key']]);
+      }
       if (ns == 'episode_cache_v1:') {
-        final rows = await txn.query(
-          'cache',
-          columns: ['key'],
-          where: 'namespace = ?',
-          whereArgs: [ns],
-        );
-        final retained = rows.map((r) => r['key'] as String).toSet();
-        _episodes.removeWhere((k, _) => !retained.contains(k));
-        if (retained.contains(key)) _episodes[key] = payload;
+        final removed = evicted.map((r) => r['key'] as String).toSet();
+        for (final id in removed) {
+          _episodes.remove(id);
+        }
+        if (!removed.contains(key)) _remember(key, payload);
       }
     });
   }
