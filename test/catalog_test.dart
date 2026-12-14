@@ -9,7 +9,10 @@ void main() {
     final catalog = Catalog(
       MockClient((request) async {
         if (request.url.host == 'www.omdbapi.com') {
-          return http.Response('{"Response":"False","Error":"Unavailable"}', 200);
+          return http.Response(
+            '{"Response":"False","Error":"Unavailable"}',
+            200,
+          );
         }
         if (request.url.path == '/3/find/tt123') {
           expect(request.url.queryParameters['external_source'], 'imdb_id');

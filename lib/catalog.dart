@@ -491,37 +491,47 @@ class Catalog {
       try {
         String? id = movie?.split(':').last;
         if (id == null && imdb != null) {
-          final found = await get(
-            Uri.https('api.themoviedb.org', '/3/find/${imdb.split(':').last}', {
-              'api_key': tmdb,
-              'external_source': 'imdb_id',
-              'language': 'pt-BR',
-            }),
-          ) as JsonMap;
+          final found =
+              await get(
+                    Uri.https(
+                      'api.themoviedb.org',
+                      '/3/find/${imdb.split(':').last}',
+                      {
+                        'api_key': tmdb,
+                        'external_source': 'imdb_id',
+                        'language': 'pt-BR',
+                      },
+                    ),
+                  )
+                  as JsonMap;
           final movies = (found['movie_results'] as List? ?? []);
           if (movies.length == 1) {
             id = (movies.single as JsonMap)['id']?.toString();
           }
         }
         if (id != null) {
-          final row = await get(
-            Uri.https('api.themoviedb.org', '/3/movie/$id', {
-              'api_key': tmdb,
-              'language': 'en-US',
-              'append_to_response': 'external_ids',
-            }),
-          ) as JsonMap;
+          final row =
+              await get(
+                    Uri.https('api.themoviedb.org', '/3/movie/$id', {
+                      'api_key': tmdb,
+                      'language': 'en-US',
+                      'append_to_response': 'external_ids',
+                    }),
+                  )
+                  as JsonMap;
           final runtime = parseRuntime(row['runtime']);
           if (runtime != null) return runtime;
           final linked = row['imdb_id'];
           if (omdb.isNotEmpty && linked is String && linked.startsWith('tt')) {
-            final other = await get(
-              Uri.https('www.omdbapi.com', '/', {
-                'apikey': omdb,
-                'i': linked,
-                'plot': 'short',
-              }),
-            ) as JsonMap;
+            final other =
+                await get(
+                      Uri.https('www.omdbapi.com', '/', {
+                        'apikey': omdb,
+                        'i': linked,
+                        'plot': 'short',
+                      }),
+                    )
+                    as JsonMap;
             final fallback = parseRuntime(other['Runtime']);
             if (fallback != null) return fallback;
           }
@@ -532,13 +542,15 @@ class Catalog {
     }
     if (omdb.isNotEmpty && imdb != null) {
       try {
-        final row = await get(
-          Uri.https('www.omdbapi.com', '/', {
-            'apikey': omdb,
-            'i': imdb.split(':').last,
-            'plot': 'short',
-          }),
-        ) as JsonMap;
+        final row =
+            await get(
+                  Uri.https('www.omdbapi.com', '/', {
+                    'apikey': omdb,
+                    'i': imdb.split(':').last,
+                    'plot': 'short',
+                  }),
+                )
+                as JsonMap;
         return parseRuntime(row['Runtime']);
       } catch (_) {
         return null;
