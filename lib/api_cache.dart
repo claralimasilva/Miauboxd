@@ -90,6 +90,11 @@ class ApiCacheClient extends http.BaseClient {
   Duration _ttl(http.Request request) {
     final path = request.url.path;
     final query = request.url.queryParameters;
+    if (path.endsWith('/watch/providers') ||
+        path.endsWith('/stores') ||
+        request.body.contains('streamingEpisodes')) {
+      return const Duration(hours: 24);
+    }
     if (_episodeRequest(request)) return const Duration(hours: 6);
     if (path.contains('search') ||
         query.keys.any(['q', 's', 'search', 'query'].contains) ||
