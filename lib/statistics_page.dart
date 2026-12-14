@@ -28,6 +28,8 @@ class StatisticsPage extends StatefulWidget {
 
 class _StatisticsPageState extends State<StatisticsPage> {
   final boundary = GlobalKey();
+  late final StatisticsCache statistics = StatisticsCache(widget.entries.map((entry) => MediaEntry.fromJson(entry.toJson())));
+
   int year = DateTime.now().year;
   int month = DateTime.now().month;
   bool annual = false;
@@ -82,11 +84,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final stats = LibraryStatistics(
-      widget.entries,
-      year,
-      month: annual ? null : month,
-    );
+    final stats = statistics.forPeriod(year, month: annual ? null : month);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final bucketCount = annual ? 12 : DateTime(year, month + 1, 0).day;
