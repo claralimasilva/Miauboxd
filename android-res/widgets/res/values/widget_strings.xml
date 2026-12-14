@@ -1,0 +1,6 @@
+<resources>
+<string name="widget_episode">Próximo episódio do Miauboxd</string>
+<string name="widget_week">Lançamentos da semana</string>
+<string name="widget_progress">Progresso das obras</string>
+<string name="widget_achievements">Conquistas de jogos</string>
+</resources>

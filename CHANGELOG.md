@@ -1,3 +1,9 @@
+# Novidades — Batch 39
+
+- Adicione widgets de próximo episódio, lançamentos da semana, progresso e conquistas à tela inicial do Android.
+- Use as setas dos widgets para escolher a obra e toque no conteúdo para abrir o app.
+- Redimensione os widgets e escolha um tema de cores nos Ajustes, com adaptação ao modo escuro do aparelho.
+
 # Novidades — Batch 38
 
 - Miau Dev preserva o histórico de benchmarks entre versões, sem limitar o registro às últimas 30 medições.

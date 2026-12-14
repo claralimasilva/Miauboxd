@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_updater.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
+import 'home_widgets.dart';
 import 'releases.dart';
 import 'api_cache.dart';
 
@@ -38,6 +39,7 @@ class ReleaseCalendarController extends ChangeNotifier {
 
   Future<void> schedule(List<MediaEntry> entries) async {
     if (!Platform.isAndroid || disposed) return;
+    await publishHomeWidgets(entries, releases, prefs);
     final rows = [
       for (final release in eligibleReleases(
         releases,

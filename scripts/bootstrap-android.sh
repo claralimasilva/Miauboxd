@@ -139,3 +139,28 @@ if 'android:name=".ReleaseReceiver"' not in text:
     </application>''', 1)
 path.write_text(text)
 PY
+
+# Install widget layouts, provider metadata and resources.
+cp -a android-res/widgets/res/. android/app/src/main/res/
+python3 - <<'PY_WIDGETS'
+from pathlib import Path
+path = Path('android/app/src/main/AndroidManifest.xml')
+text = path.read_text()
+providers = {
+    'NextEpisodeWidget': 'widget_episode',
+    'WeeklyReleasesWidget': 'widget_week',
+    'WorkProgressWidget': 'widget_progress',
+    'GameAchievementsWidget': 'widget_achievements',
+}
+for cls, resource in providers.items():
+    if f'android:name=".{cls}"' not in text:
+        text = text.replace('</application>', f'''<receiver android:name=".{cls}" android:label="@string/{resource}" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/{resource}" />
+        </receiver>
+    </application>''', 1)
+path.write_text(text)
+PY_WIDGETS

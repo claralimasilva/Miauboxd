@@ -77,6 +77,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(publishHomeWidgets(items, calendar.releases, widget.prefs));
       refreshCalendar();
       syncSteamOnOpen();
       syncPlayStationOnOpen();
@@ -202,13 +203,16 @@ class _LibraryScreenState extends State<LibraryScreen>
   Future<bool> writeLibrary(List<MediaEntry> next) async {
     final store = widget.store;
     // Existing widget tests can inject SharedPreferences without a platform DB.
-    if (store == null) {
-      return widget.prefs.setString(
-        LibraryStore.legacyKey,
-        encodeLibrary(next),
-      );
+    final ok = store == null
+        ? await widget.prefs.setString(
+            LibraryStore.legacyKey,
+            encodeLibrary(next),
+          )
+        : await store.save(next);
+    if (ok) {
+      await publishHomeWidgets(next, calendar.releases, widget.prefs);
     }
-    return store.save(next);
+    return ok;
   }
 
   Future<bool> writeEntry(int index, MediaEntry next) async {
@@ -216,8 +220,13 @@ class _LibraryScreenState extends State<LibraryScreen>
       return false;
     }
     final store = widget.store;
-    if (store != null) return store.saveEntry(next);
-    return writeLibrary([...items]..[index] = next);
+    final updated = [...items]..[index] = next;
+    if (store == null) return writeLibrary(updated);
+    final ok = await store.saveEntry(next);
+    if (ok) {
+      await publishHomeWidgets(updated, calendar.releases, widget.prefs);
+    }
+    return ok;
   }
 
   Future<bool> saveSteamLibrary(List<MediaEntry> next) async {
