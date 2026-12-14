@@ -208,9 +208,12 @@ class _LibraryScreenState extends State<LibraryScreen>
       final full = force || now.millisecondsSinceEpoch - fullAt >= const Duration(days: 7).inMilliseconds;
       final games = full ? await api.owned() : await api.recentlyPlayed();
       final tracked = {for (final item in items) if (item.steamAppId != null) item.steamAppId!: item};
+      var refreshed = 0;
       for (final game in games) {
+        if (refreshed >= 5) break;
         final old = tracked[game.steamAppId];
         if (old == null || game.steamMinutes == old.steamMinutes) continue;
+        refreshed++;
         try {
           final details = await api.achievements(game.steamAppId!, force: true);
           if (details != null) {
