@@ -27,7 +27,28 @@ if mirror not in text:
         raise SystemExit(f"No mavenCentral() repositories found in {settings}")
     settings.write_text(text)
 PY
-python3 -c 'import PIL' || python3 -m pip install --user Pillow
+# Flutter's included Gradle build declares its own repositories. Prefer
+# the Maven Central mirror there too, without replacing the official fallback.
+mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+cat > "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/miau-maven-mirror.gradle" <<'GRADLE'
+beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        google()
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+allprojects {
+    buildscript.repositories {
+        google()
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+GRADLE
+python3 -c 'import PIL' 2>/dev/null || python3 -m pip install --user Pillow
 python3 - <<'ASSETS'
 from pathlib import Path
 from PIL import Image, ImageOps, ImageDraw, ImageChops
