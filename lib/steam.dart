@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'library.dart';
+import 'game_details_cache.dart';
 
 class SteamApi {
-  SteamApi(this.client, this.key, this.steamId);
+  SteamApi(this.client, this.key, this.steamId, {this.cache});
+  final GameDetailsCache? cache;
   final http.Client client;
   final String key;
   final String steamId;
@@ -69,7 +71,18 @@ class SteamApi {
   }
 
   Future<List<({String name, bool unlocked, String description})>?>
-  achievementDetails(int appId) async {
+  achievementDetails(int appId, {bool force = false}) async {
+    final store = cache;
+    if (store == null) return _achievementDetails(appId);
+    final rows = await store.load('steam', steamId, '$appId', () async {
+      final details = await _achievementDetails(appId);
+      return details?.map((row) => <String, dynamic>{'name': row.name, 'unlocked': row.unlocked, 'description': row.description}).toList();
+    }, force: force);
+    return rows?.map((row) => (name: row['name'] as String, unlocked: row['unlocked'] as bool, description: row['description'] as String)).toList();
+  }
+
+  Future<List<({String name, bool unlocked, String description})>?>
+  _achievementDetails(int appId) async {
     final json = await request('/ISteamUserStats/GetPlayerAchievements/v1/', {
       'appid': '$appId',
       'l': 'brazilian',
