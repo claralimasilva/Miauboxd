@@ -106,15 +106,15 @@ class _LibraryScreenState extends State<LibraryScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     if (Platform.isAndroid) androidServices.setMethodCallHandler(null);
-    calendar.removeListener(calendarChanged);
     calendar.dispose();
+    revealedCard.dispose();
     pages.dispose();
     searchController.dispose();
     super.dispose();
   }
 
   void selectTab(int value) {
-    if (revealedId != null) setState(() => revealedId = null);
+    if (revealedId != null) revealedId = null;
     if (MediaQuery.disableAnimationsOf(context)) {
       pages.jumpToPage(value);
     } else {
@@ -138,7 +138,9 @@ class _LibraryScreenState extends State<LibraryScreen>
   late final Set<String> diaryOpen;
   final diaryHistoryExpanded = <MediaKind>{};
   final episodeRuntimes = <String, int>{};
-  String? revealedId;
+  final revealedCard = ValueNotifier<String?>(null);
+  String? get revealedId => revealedCard.value;
+  set revealedId(String? value) => revealedCard.value = value;
   double cardDrag = 0;
   bool savingProgress = false;
   String? confirmingEpisodeId;
@@ -152,7 +154,6 @@ class _LibraryScreenState extends State<LibraryScreen>
         decodeLibrary(widget.prefs.getString('library_v1') ?? '[]');
     items = separateGameAccounts(original);
     calendar = ReleaseCalendarController(widget.prefs)..restore();
-    calendar.addListener(calendarChanged);
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
