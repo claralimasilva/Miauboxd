@@ -358,6 +358,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   bool syncingSteam = false;
+  DateTime? steamAttempt;
 
   Future<void> syncSteamOnOpen({bool force = false}) async {
     if (!Platform.isAndroid || syncingSteam || !mounted || savingProgress) {
@@ -370,6 +371,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       return;
     }
     if (!items.any((entry) => entry.steamAppId != null)) return;
+    if (!force && steamAttempt != null && DateTime.now().difference(steamAttempt!) < const Duration(minutes: 15)) return;
+    steamAttempt = DateTime.now();
     syncingSteam = true;
     final client = http.Client();
     try {
@@ -399,6 +402,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   bool syncingPlayStation = false;
+  DateTime? psnAttempt;
 
   Future<void> syncPlayStationOnOpen({bool force = false}) async {
     if (!Platform.isAndroid ||
@@ -414,6 +418,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       return;
     }
     if (!items.any((entry) => entry.playStation.isNotEmpty)) return;
+    if (!force && psnAttempt != null && DateTime.now().difference(psnAttempt!) < const Duration(minutes: 15)) return;
+    psnAttempt = DateTime.now();
     syncingPlayStation = true;
     final client = http.Client();
     try {
@@ -429,7 +435,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
       if (await saveSteamLibrary(
         mergePlayStation(items, games, addNew: false),
-      )) {
+      ) && !result.partial) {
         await widget.prefs.setInt(
           'psn_last_sync',
           DateTime.now().millisecondsSinceEpoch,
