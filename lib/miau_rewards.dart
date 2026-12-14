@@ -99,8 +99,9 @@ Map<RewardMetric, int> rewardProgress(
     }
     final seen = <String>{};
     for (final record in records) {
-      if (!seen.add('${record.at.toUtc()}|${record.episode}|${record.label}'))
+      if (!seen.add('${record.at.toUtc()}|${record.episode}|${record.label}')) {
         continue;
+      }
       days.add(diaryDay(record.at));
       final minutes = record.minutes ?? 0;
       if (minutes <= 0) continue;

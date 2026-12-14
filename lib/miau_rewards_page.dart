@@ -187,11 +187,12 @@ class _MiauRewardsPageState extends State<MiauRewardsPage> {
       await store.unlock(widget.entries);
       final rows = store.read();
       final saved = readMiauGoals(widget.prefs);
-      if (mounted)
+      if (mounted) {
         setState(() {
           unlocked = rows;
           goals = saved;
         });
+      }
     } catch (_) {
       if (mounted) setState(() => error = true);
     }
@@ -204,14 +205,16 @@ class _MiauRewardsPageState extends State<MiauRewardsPage> {
       if (!await widget.prefs.setString(
         miauGoalsKey,
         jsonEncode(next.map((goal) => goal.toJson()).toList()),
-      ))
+      )) {
         throw StateError('save');
+      }
       if (mounted) setState(() => goals = next);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Não foi possível salvar a meta.')),
         );
+      }
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -331,12 +334,13 @@ class _MiauRewardsPageState extends State<MiauRewardsPage> {
                                 ],
                               ),
                             );
-                            if (mounted && confirmed == true)
+                            if (mounted && confirmed == true) {
                               await save(
                                 goals
                                     .where((item) => item.id != goal.id)
                                     .toList(),
                               );
+                            }
                           },
                   ),
                 ),
@@ -489,18 +493,20 @@ class _RewardShareState extends State<_RewardShare> {
           '${directory.path}/miauboxd-medalha-${DateTime.now().microsecondsSinceEpoch}.png',
         );
         await file.writeAsBytes(bytes.buffer.asUint8List());
-        if (mounted)
+        if (mounted) {
           await SharePlus.instance.share(
             ShareParams(files: [XFile(file.path, mimeType: 'image/png')]),
           );
+        }
       } finally {
         image.dispose();
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Não foi possível compartilhar.')),
         );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
