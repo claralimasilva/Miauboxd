@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:http/http.dart' as http;
@@ -287,9 +288,9 @@ class AvailabilitySkeleton extends StatelessWidget {
   const AvailabilitySkeleton({super.key});
 
   @override
-  Widget build(BuildContext context) => const Semantics(
+  Widget build(BuildContext context) => Semantics(
     label: 'Carregando disponibilidade',
-    child: Wrap(
+    child: const Wrap(
       spacing: 8,
       runSpacing: 8,
       children: [
