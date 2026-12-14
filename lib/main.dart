@@ -1567,21 +1567,6 @@ class _LibraryScreenState extends State<LibraryScreen>
     ),
   );
 
-  List<Widget> categorySections(
-    List<MediaEntry> entries, {
-    bool home = false,
-  }) => [
-    for (final category in MediaKind.values)
-      if (entries.any((item) => item.kind == category)) ...[
-        sectionHeading(
-          kinds[category.index],
-          entries.where((item) => item.kind == category).length,
-        ),
-        for (final item in entries.where((item) => item.kind == category))
-          entryCard(item, home: home),
-      ],
-  ];
-
   List<Widget> diarySections(
     List<MediaEntry> entries,
     MediaKind? selectedKind,
