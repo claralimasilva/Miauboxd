@@ -295,12 +295,17 @@ class _MiauRewardsPageState extends State<MiauRewardsPage> {
               title: const Text('Sugestões prontas'),
               subtitle: const Text('Escolha e personalize antes de salvar'),
               children: [
-                for (final preset in annual ? annualGoalPresets : personalChallengePresets)
+                for (final preset
+                    in annual ? annualGoalPresets : personalChallengePresets)
                   ListTile(
                     title: Text(preset.title),
-                    subtitle: Text('${preset.target} · ${rewardLabels[preset.metric]}${annual ? '' : ' · ${preset.days} dias'}'),
+                    subtitle: Text(
+                      '${preset.target} · ${rewardLabels[preset.metric]}${annual ? '' : ' · ${preset.days} dias'}',
+                    ),
                     trailing: const Icon(Icons.add_circle_outline),
-                    onTap: saving || error ? null : () => add(annual, preset: preset),
+                    onTap: saving || error
+                        ? null
+                        : () => add(annual, preset: preset),
                   ),
               ],
             ),
@@ -376,7 +381,9 @@ class _GoalEditor extends StatefulWidget {
 
 class _GoalEditorState extends State<_GoalEditor> {
   late final title = TextEditingController(text: widget.preset?.title ?? '');
-  late final target = TextEditingController(text: (widget.preset?.target ?? 10).toString());
+  late final target = TextEditingController(
+    text: (widget.preset?.target ?? 10).toString(),
+  );
   final form = GlobalKey<FormState>();
   late RewardMetric metric = widget.preset?.metric ?? RewardMetric.works;
   late int days = widget.preset?.days ?? 30;
