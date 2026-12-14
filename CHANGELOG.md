@@ -1,5 +1,7 @@
 # Novidades — Batch 41
 
+- Widgets maiores aproveitam o espaço com imagens de episódios já disponíveis no cache ou capas das obras. Escolha a obra pela engrenagem, sem setas, e mantenha uma seleção diferente em cada widget.
+
 - Na Biblioteca, o coração indica favoritos, a estrela indica a nota e o alfinete fixa obras no Início. Obras sem avaliação não exibem nota zero.
 - Consulte a raridade global de conquistas Steam quando disponível. A sincronização PlayStation prioriza jogos já cadastrados e a atualização manual tenta vincular todas as listas de troféus.
 

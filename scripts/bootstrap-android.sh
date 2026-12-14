@@ -152,6 +152,8 @@ providers = {
     'WorkProgressWidget': 'widget_progress',
     'GameAchievementsWidget': 'widget_achievements',
 }
+if 'android:name=".WidgetChoiceActivity"' not in text:
+    text = text.replace('</application>', '<activity android:name=".WidgetChoiceActivity" android:exported="false" android:theme="@android:style/Theme.Material.Light.Dialog.Alert" />\n    </application>', 1)
 for cls, resource in providers.items():
     if f'android:name=".{cls}"' not in text:
         text = text.replace('</application>', f'''<receiver android:name=".{cls}" android:label="@string/{resource}" android:exported="false">
