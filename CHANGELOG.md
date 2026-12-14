@@ -1,5 +1,7 @@
 # Novidades — Batch 41
 
+- Início, Lista e Diário mostram inicialmente cinco obras ou atividades por categoria na opção Todos. Use Ver mais para carregar outras cinco; ao selecionar categorias, veja a lista completa.
+
 - Widgets maiores aproveitam o espaço com imagens de episódios já disponíveis no cache ou capas das obras. Escolha a obra pela engrenagem, sem setas, e mantenha uma seleção diferente em cada widget.
 
 - Na Biblioteca, o coração indica favoritos, a estrela indica a nota e o alfinete fixa obras no Início. Obras sem avaliação não exibem nota zero.

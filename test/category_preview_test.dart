@@ -1,0 +1,35 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:miauboxd/main.dart';
+import 'package:miauboxd/library.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  testWidgets('home category preview expands on demand', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final entries = [
+      for (var i = 1; i <= 7; i++)
+        MediaEntry(
+          id: 'manual:film:$i',
+          title: 'Filme $i',
+          kind: MediaKind.film,
+          status: MediaStatus.active,
+        ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(home: LibraryScreen(prefs: prefs, initialEntries: entries)),
+    );
+    await tester.pumpAndSettle();
+    final more = find.byKey(const ValueKey('preview-0:works:film'));
+    await tester.scrollUntilVisible(more, 300, maxScrolls: 30, scrollable: find.byType(Scrollable).last);
+    expect(find.text('Filme 7'), findsNothing);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Filme 7'), 300, maxScrolls: 30);
+    expect(find.text('Filme 7'), findsOneWidget);
+  });
+}

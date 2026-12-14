@@ -296,8 +296,9 @@ extension _LibraryDiary on _LibraryScreenState {
 
   List<Widget Function()> diarySections(
     List<MediaEntry> entries,
-    MediaKind? selectedKind,
-  ) {
+    MediaKind? selectedKind, {
+    required bool preview,
+  }) {
     final builders = <Widget Function()>[];
     for (final status in [
       MediaStatus.completed,
@@ -337,13 +338,18 @@ extension _LibraryDiary on _LibraryScreenState {
         if (selectedKind == null) {
           builders.add(() => diaryCategory(kinds[category.index], rows.length));
         }
-        for (final item in rows) {
+        final key = '3:${status.name}:${category.name}';
+        final limit = categoryPreviewLimit(key, rows.length, preview);
+        for (final item in rows.take(limit)) {
           builders.add(
             () => KeyedSubtree(
               key: ValueKey('diary-${item.id}'),
               child: compactDiaryEntry(item),
             ),
           );
+        }
+        if (preview && rows.length > 5) {
+          builders.add(() => categoryPreviewButton(key, rows.length));
         }
       }
     }
