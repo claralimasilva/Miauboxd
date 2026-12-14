@@ -499,19 +499,17 @@ extension _LibraryPages on _LibraryScreenState {
                 () => diaryCategory(kinds[category.index], group.length),
               );
             }
-            final expanded = diaryHistoryExpanded.contains(category);
-            for (final event in group.take(expanded ? group.length : 5)) {
+            final limit = diaryHistoryLimits[category] ?? 5;
+            for (final event in group.take(limit)) {
               builders.add(() => activityCard(event.item, event.record));
             }
             if (group.length > 5) {
               builders.add(
                 () => TextButton(
                   onPressed: () => rebuild(() {
-                    if (!diaryHistoryExpanded.remove(category)) {
-                      diaryHistoryExpanded.add(category);
-                    }
+                    diaryHistoryLimits[category] = limit >= group.length ? 5 : limit + 20;
                   }),
-                  child: Text(expanded ? 'Ver menos' : 'Ver mais'),
+                  child: Text(limit >= group.length ? 'Ver menos' : 'Ver mais'),
                 ),
               );
             }
