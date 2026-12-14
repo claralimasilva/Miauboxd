@@ -226,14 +226,23 @@ void main() {
   test('MAL synopsis does not wait for Kitsu image', () async {
     final gate = Completer<http.Response>();
     final started = Completer<void>();
-    final catalog = Catalog(MockClient((request) async {
-      if (request.url.host == 'kitsu.io') {
-        if (!started.isCompleted) started.complete();
-        return gate.future;
-      }
-      return http.Response('{"data":{"title":"First","synopsis":"Fast plot"}}', 200);
-    }));
-    final entry = MediaEntry(id: 'mal:10', title: 'Anime', kind: MediaKind.anime);
+    final catalog = Catalog(
+      MockClient((request) async {
+        if (request.url.host == 'kitsu.io') {
+          if (!started.isCompleted) started.complete();
+          return gate.future;
+        }
+        return http.Response(
+          '{"data":{"title":"First","synopsis":"Fast plot"}}',
+          200,
+        );
+      }),
+    );
+    final entry = MediaEntry(
+      id: 'mal:10',
+      title: 'Anime',
+      kind: MediaKind.anime,
+    );
     final pending = nextEpisode(catalog, entry, episodeNumber: 1);
     await started.future;
     try {

@@ -34,11 +34,14 @@ class EpisodeInfo {
 
 // Keep the first available synopsis; later results enrich missing fields.
 EpisodeInfo mergeEpisode(EpisodeInfo first, EpisodeInfo next) => EpisodeInfo(
-  first.label, preferredTitle(first.title, next.title),
+  first.label,
+  preferredTitle(first.title, next.title),
   preferredTitle(first.synopsis, next.synopsis),
   minutes: first.minutes ?? next.minutes,
   image: preferredTitle(first.image, next.image),
-  synopsisSource: first.synopsis.isNotEmpty ? first.synopsisSource : next.synopsisSource,
+  synopsisSource: first.synopsis.isNotEmpty
+      ? first.synopsisSource
+      : next.synopsisSource,
 );
 
 class EpisodeCache {
@@ -87,7 +90,9 @@ class EpisodeCache {
       preferredTitle(info.synopsis, old?.synopsis),
       minutes: info.minutes ?? old?.minutes,
       image: preferredTitle(info.image, old?.image),
-      synopsisSource: info.synopsis.isNotEmpty ? info.synopsisSource : old?.synopsisSource ?? '',
+      synopsisSource: info.synopsis.isNotEmpty
+          ? info.synopsisSource
+          : old?.synopsisSource ?? '',
     );
     final keys = prefs.getKeys().where((k) => k.startsWith(prefix)).toList();
     if (!keys.contains(id) && keys.length >= 5000) {
@@ -132,7 +137,11 @@ class EpisodeCache {
         final info = await fetch();
         if (info != null) {
           final existing = read(entry, number);
-          await store(entry, number, existing == null ? info : mergeEpisode(existing, info));
+          await store(
+            entry,
+            number,
+            existing == null ? info : mergeEpisode(existing, info),
+          );
           return read(entry, number, stale: true);
         }
       } catch (_) {
@@ -378,60 +387,68 @@ Future<EpisodeInfo?> fetchEpisode(
       }
     }
     Future<int?> resolveMal() async {
-    if (malId == null && aniId != null) {
-      try {
-        final response = await animeCatalog.client
-            .post(
-              Uri.https('graphql.anilist.co', '/'),
-              headers: {'Content-Type': 'application/json'},
-              body: jsonEncode({
-                'query': r'query($id:Int){Media(id:$id,type:ANIME){idMal}}',
-                'variables': {'id': aniId},
-              }),
-            )
-            .timeout(const Duration(seconds: 8));
-        if (response.statusCode == 200) {
-          final payload = jsonDecode(response.body) as JsonMap;
-          malId =
-              ((payload['data'] as JsonMap?)?['Media'] as JsonMap?)?['idMal']
-                  as int?;
+      if (malId == null && aniId != null) {
+        try {
+          final response = await animeCatalog.client
+              .post(
+                Uri.https('graphql.anilist.co', '/'),
+                headers: {'Content-Type': 'application/json'},
+                body: jsonEncode({
+                  'query': r'query($id:Int){Media(id:$id,type:ANIME){idMal}}',
+                  'variables': {'id': aniId},
+                }),
+              )
+              .timeout(const Duration(seconds: 8));
+          if (response.statusCode == 200) {
+            final payload = jsonDecode(response.body) as JsonMap;
+            malId =
+                ((payload['data'] as JsonMap?)?['Media'] as JsonMap?)?['idMal']
+                    as int?;
+          }
+        } catch (_) {
+          // Keep the local entry if the mapping is unavailable.
         }
-      } catch (_) {
-        // Keep the local entry if the mapping is unavailable.
       }
+      return malId;
     }
-    return malId;
-    }
+
     final resolved = resolveMal();
     Future<EpisodeInfo?> jikan() async {
-    final resolvedId = await resolved;
-    return resolvedId == null || resolvedId <= 0
-        ? null
-        : await attempt(() async {
-            final data =
-                await animeCatalog.get(
-                      Uri.https(
-                        'api.jikan.moe',
-                        '/v4/anime/$resolvedId/episodes/$number',
-                      ),
-                    )
-                    as JsonMap;
-            final row = data['data'] as JsonMap;
-            return EpisodeInfo(
-              'Episódio $number',
-              cleanText(row['title']),
-              cleanText(row['synopsis']),
-              synopsisSource: cleanText(row['synopsis']).isEmpty ? '' : 'MAL (Jikan)',
-              minutes: row['duration'] is int && (row['duration'] as int) > 0
-                  ? ((row['duration'] as int) / 60).round()
-                  : null,
-            );
-          });
+      final resolvedId = await resolved;
+      return resolvedId == null || resolvedId <= 0
+          ? null
+          : await attempt(() async {
+              final data =
+                  await animeCatalog.get(
+                        Uri.https(
+                          'api.jikan.moe',
+                          '/v4/anime/$resolvedId/episodes/$number',
+                        ),
+                      )
+                      as JsonMap;
+              final row = data['data'] as JsonMap;
+              return EpisodeInfo(
+                'Episódio $number',
+                cleanText(row['title']),
+                cleanText(row['synopsis']),
+                synopsisSource: cleanText(row['synopsis']).isEmpty
+                    ? ''
+                    : 'MAL (Jikan)',
+                minutes: row['duration'] is int && (row['duration'] as int) > 0
+                    ? ((row['duration'] as int) / 60).round()
+                    : null,
+              );
+            });
     }
+
     // Kitsu exposes episode descriptions. Resolve the exact MAL mapping
     // instead of matching titles or assuming equivalent season numbering.
-    Future<EpisodeInfo?> kitsu(int? resolvedId, int? anilistId) => attempt(() async {
-      if ((resolvedId == null || resolvedId <= 0) && anilistId == null) return null;
+    Future<EpisodeInfo?> kitsu(
+      int? resolvedId,
+      int? anilistId,
+    ) => attempt(() async {
+      if ((resolvedId == null || resolvedId <= 0) && anilistId == null)
+        return null;
       final mapped =
           await animeCatalog.get(
                 Uri.https('kitsu.io', '/api/edge/mappings', {
@@ -478,7 +495,10 @@ Future<EpisodeInfo?> fetchEpisode(
         'Episódio $number',
         cleanText(attrs['canonicalTitle']),
         preferredTitle(attrs['synopsis'], attrs['description']),
-        synopsisSource: preferredTitle(attrs['synopsis'], attrs['description']).isEmpty ? '' : 'Kitsu',
+        synopsisSource:
+            preferredTitle(attrs['synopsis'], attrs['description']).isEmpty
+            ? ''
+            : 'Kitsu',
         minutes: attrs['length'] as int?,
         image: cleanText((attrs['thumbnail'] as JsonMap?)?['original']),
       );
@@ -500,19 +520,25 @@ Future<EpisodeInfo?> fetchEpisode(
     final client = catalog.client;
     Future<void> receive(Future<EpisodeInfo?> request) async {
       EpisodeInfo? result;
-      try { result = await request; } catch (_) {}
+      try {
+        result = await request;
+      } catch (_) {}
       if (result != null) {
         combined = combined == null ? result : mergeEpisode(combined!, result);
         if (client is ApiCacheClient) {
-          try { await EpisodeCache(client.prefs).store(entry, number, combined!); } catch (_) {}
+          try {
+            await EpisodeCache(client.prefs).store(entry, number, combined!);
+          } catch (_) {}
         }
       }
       remaining--;
       if (remaining == 0) ownedClient?.close();
-      if (!ready.isCompleted && ((combined?.synopsis.isNotEmpty ?? false) || remaining == 0)) {
+      if (!ready.isCompleted &&
+          ((combined?.synopsis.isNotEmpty ?? false) || remaining == 0)) {
         ready.complete(combined);
       }
     }
+
     unawaited(receive(jikan()));
     unawaited(receive(kitsuLookup()));
     return ready.future;
@@ -947,9 +973,19 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
           child: FutureBuilder<EpisodeInfo?>(
             future: pending,
             builder: (context, snapshot) {
-              final cached = widget.prefs == null ? null : EpisodeCache(widget.prefs!).read(entry, number, stale: true);
-              final result = snapshot.connectionState == ConnectionState.done ? snapshot.data : null;
-              final episode = cached == null ? result : result == null ? cached : mergeEpisode(cached, result);
+              final cached = widget.prefs == null
+                  ? null
+                  : EpisodeCache(
+                      widget.prefs!,
+                    ).read(entry, number, stale: true);
+              final result = snapshot.connectionState == ConnectionState.done
+                  ? snapshot.data
+                  : null;
+              final episode = cached == null
+                  ? result
+                  : result == null
+                  ? cached
+                  : mergeEpisode(cached, result);
               return GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onHorizontalDragStart: (_) => drag = 0,
@@ -1112,7 +1148,8 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                           'Sinopse do episódio',
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
-                        if (snapshot.connectionState != ConnectionState.done && (episode?.synopsis.isEmpty ?? true))
+                        if (snapshot.connectionState != ConnectionState.done &&
+                            (episode?.synopsis.isEmpty ?? true))
                           const LinearProgressIndicator()
                         else
                           Text(
@@ -1120,8 +1157,14 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                 ? episode.synopsis
                                 : 'Sinopse deste episódio indisponível.',
                           ),
-                        if (episode != null && episode.synopsis.isNotEmpty && episode.synopsisSource.isNotEmpty)
-                          Text('Fonte da sinopse: ${episode.synopsisSource}', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
+                        if (episode != null &&
+                            episode.synopsis.isNotEmpty &&
+                            episode.synopsisSource.isNotEmpty)
+                          Text(
+                            'Fonte da sinopse: ${episode.synopsisSource}',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colors.onSurfaceVariant),
+                          ),
                         if (watched && widget.onReaction != null) ...[
                           const Divider(height: 24),
                           const Text('Como você se sentiu?'),

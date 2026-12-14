@@ -345,7 +345,11 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         );
         if (info != null || row.synopsis.isNotEmpty) {
           final existing = cache.read(entry, number);
-          await cache.store(entry, number, existing == null ? merged : mergeEpisode(existing, merged));
+          await cache.store(
+            entry,
+            number,
+            existing == null ? merged : mergeEpisode(existing, merged),
+          );
         }
         if (mounted) setState(() => episodeCache[number] = merged);
         return merged;
