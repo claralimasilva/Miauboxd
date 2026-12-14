@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'api_diagnostics.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -161,10 +162,13 @@ class ApiCacheClient extends http.BaseClient {
           ? _cached(stale, stale: true)
           : http.Response('', 429);
     }
+    final timer = Stopwatch()..start();
+    var failed = true;
     try {
       final response = await http.Response.fromStream(
         await inner.send(request).timeout(const Duration(seconds: 15)),
       ).timeout(const Duration(seconds: 15));
+      failed = response.statusCode >= 400;
       if (response.statusCode == 429) {
         final seconds =
             int.tryParse(response.headers['retry-after'] ?? '') ?? 60;
@@ -190,6 +194,8 @@ class ApiCacheClient extends http.BaseClient {
     } catch (_) {
       if (stale != null) return _cached(stale, stale: true);
       rethrow;
+    } finally {
+      ApiDiagnostics.network(host, timer.elapsed, failed: failed);
     }
   }
 
@@ -209,6 +215,7 @@ class ApiCacheClient extends http.BaseClient {
         clock().millisecondsSinceEpoch - (cached['time'] as int) <
             _ttl(request).inMilliseconds) {
       response = _cached(cached);
+      ApiDiagnostics.cache(request.url.host);
     } else {
       final pending = _pending.putIfAbsent(
         key,
@@ -220,7 +227,10 @@ class ApiCacheClient extends http.BaseClient {
         if (identical(_pending[key], pending)) _pending.remove(key);
       }
     }
-    if (response.headers['x-miau-stale'] == 'true') usedStaleData = true;
+    if (response.headers['x-miau-stale'] == 'true') {
+      usedStaleData = true;
+      ApiDiagnostics.cache(request.url.host, stale: true);
+    }
     return http.StreamedResponse(
       Stream.value(response.bodyBytes),
       response.statusCode,
