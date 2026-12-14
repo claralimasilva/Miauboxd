@@ -5,9 +5,12 @@ enum GamePlatformFilter { all, steam, playstation, unlinked }
 bool matchesGamePlatform(MediaEntry entry, GamePlatformFilter filter) {
   if (filter == GamePlatformFilter.all) return true;
   if (entry.kind != MediaKind.game) return false;
-  final steam = entry.steamAppId != null || entry.steamMinutes != null ||
+  final steam =
+      entry.steamAppId != null ||
+      entry.steamMinutes != null ||
       entry.source.toLowerCase() == 'steam';
-  final ps = entry.playStation.isNotEmpty ||
+  final ps =
+      entry.playStation.isNotEmpty ||
       entry.source.toLowerCase().contains('playstation');
   return switch (filter) {
     GamePlatformFilter.all => true,
@@ -44,8 +47,12 @@ class LibraryIndex {
   final _signatures = <Object>[];
 
   static Object signature(MediaEntry entry) => (
-    entry.status, entry.favorite, entry.favoriteEpisodes.length,
-    entry.steamAppId, entry.steamMinutes, entry.playStation.isNotEmpty,
+    entry.status,
+    entry.favorite,
+    entry.favoriteEpisodes.length,
+    entry.steamAppId,
+    entry.steamMinutes,
+    entry.playStation.isNotEmpty,
     entry.history.length,
   );
 
@@ -53,10 +60,13 @@ class LibraryIndex {
     if (next.length != entries.length) return false;
     for (var i = 0; i < next.length; i++) {
       if (!identical(next[i], entries[i]) ||
-          signature(next[i]) != _signatures[i]) return false;
+          signature(next[i]) != _signatures[i]) {
+        return false;
+      }
     }
     return true;
   }
+
   final byId = <String, MediaEntry>{};
   final byKind = <MediaKind, List<MediaEntry>>{};
   final byStatus = <MediaStatus, List<MediaEntry>>{};

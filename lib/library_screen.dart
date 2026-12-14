@@ -104,6 +104,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (current != null && current.matches(items)) return current;
     return _libraryIndex = LibraryIndex(items);
   }
+
   int tab = 0;
   final pages = PageController();
   final searchController = TextEditingController();

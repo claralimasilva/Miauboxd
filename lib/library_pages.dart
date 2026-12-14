@@ -51,9 +51,7 @@ extension _LibraryPages on _LibraryScreenState {
     ][tab];
     final index = libraryIndex;
     final historySource = tab == 3 && !favorites
-        ? index
-              .candidates(kinds: selectedKinds, platform: platform)
-              .toList()
+        ? index.candidates(kinds: selectedKinds, platform: platform).toList()
         : const <MediaEntry>[];
     final historyCount = index.historyCount(historySource);
     final activity = diaryOpen.contains('history') && historyCount > 0
@@ -507,7 +505,9 @@ extension _LibraryPages on _LibraryScreenState {
               builders.add(
                 () => TextButton(
                   onPressed: () => rebuild(() {
-                    diaryHistoryLimits[category] = limit >= group.length ? 5 : limit + 20;
+                    diaryHistoryLimits[category] = limit >= group.length
+                        ? 5
+                        : limit + 20;
                   }),
                   child: Text(limit >= group.length ? 'Ver menos' : 'Ver mais'),
                 ),
