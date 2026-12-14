@@ -133,8 +133,11 @@ extension _LibraryPages on _LibraryScreenState {
         ),
       if (tab == 4) ...[
         if (Platform.isAndroid)
-          HomeWidgetSettings(prefs: view.prefs, onChanged: () =>
-              publishHomeWidgets(items, calendar.releases, view.prefs)),
+          HomeWidgetSettings(
+            prefs: view.prefs,
+            onChanged: () =>
+                publishHomeWidgets(items, calendar.releases, view.prefs),
+          ),
         AndroidServicesPanel(
           prefs: view.prefs,
           active: false,

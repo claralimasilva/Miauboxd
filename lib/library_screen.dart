@@ -204,7 +204,10 @@ class _LibraryScreenState extends State<LibraryScreen>
     final store = widget.store;
     // Existing widget tests can inject SharedPreferences without a platform DB.
     final ok = store == null
-        ? await widget.prefs.setString(LibraryStore.legacyKey, encodeLibrary(next))
+        ? await widget.prefs.setString(
+            LibraryStore.legacyKey,
+            encodeLibrary(next),
+          )
         : await store.save(next);
     if (ok) {
       await publishHomeWidgets(next, calendar.releases, widget.prefs);
