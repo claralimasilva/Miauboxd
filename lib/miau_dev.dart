@@ -153,7 +153,7 @@ class _MiauDevPageState extends State<MiauDevPage> {
           : jsonDecode(raw) as Map<String, dynamic>;
       final saved = prefs.getString('miau_benchmark_history_v1');
       final rows = saved == null
-          ? <Map<String, dynamic>>[if (decoded != null) decoded]
+          ? <Map<String, dynamic>>[?decoded]
           : (jsonDecode(saved) as List)
                 .whereType<Map<String, dynamic>>()
                 .toList();
