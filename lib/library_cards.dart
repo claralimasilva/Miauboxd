@@ -1,6 +1,7 @@
 part of 'main.dart';
 
 extension _LibraryCards on _LibraryScreenState {
+  BuildContext get context => viewContext;
   Widget buildPage(BuildContext context, int tab) {
     if (tab == 1) {
       return DiscoverPage(
@@ -110,7 +111,7 @@ extension _LibraryCards on _LibraryScreenState {
         ),
       if (tab == 4) ...[
         AndroidServicesPanel(
-          prefs: widget.prefs,
+          prefs: view.prefs,
           active: false,
           onNotificationsChanged: () async {
             await calendar.schedule(items);
@@ -147,9 +148,9 @@ extension _LibraryCards on _LibraryScreenState {
                               ? 'Original'
                               : 'Neutro',
                         ),
-                        selected: widget.palette == palette,
+                        selected: view.palette == palette,
                         onSelected: (_) =>
-                            widget.onPaletteChanged?.call(palette),
+                            view.onPaletteChanged?.call(palette),
                       ),
                   ],
                 ),
@@ -172,8 +173,8 @@ extension _LibraryCards on _LibraryScreenState {
                           ThemeMode.light => Icons.light_mode_rounded,
                           ThemeMode.dark => Icons.dark_mode_rounded,
                         }),
-                        selected: widget.themeMode == mode,
-                        onSelected: (_) => widget.onThemeChanged?.call(mode),
+                        selected: view.themeMode == mode,
+                        onSelected: (_) => view.onThemeChanged?.call(mode),
                       ),
                   ],
                 ),
@@ -207,7 +208,7 @@ extension _LibraryCards on _LibraryScreenState {
                 ),
               );
               if (confirmed != true || !context.mounted) return;
-              await EpisodeCache.clear(widget.prefs);
+              await EpisodeCache.clear(view.prefs);
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Cache de episódios limpo.')),
@@ -242,7 +243,7 @@ extension _LibraryCards on _LibraryScreenState {
                   title: Text('Sincronizar $provider agora'),
                   subtitle: Text(
                     lastSyncLabel(
-                      widget.prefs.getInt(
+                      view.prefs.getInt(
                         provider == 'Steam'
                             ? 'steam_last_sync'
                             : 'psn_last_sync',
@@ -273,7 +274,7 @@ extension _LibraryCards on _LibraryScreenState {
               MaterialPageRoute(
                 builder: (_) => SteamPage(
                   entries: items,
-                  prefs: widget.prefs,
+                  prefs: view.prefs,
                   save: saveSteamLibrary,
                 ),
               ),
@@ -290,7 +291,7 @@ extension _LibraryCards on _LibraryScreenState {
               MaterialPageRoute(
                 builder: (_) => PlayStationPage(
                   entries: items,
-                  prefs: widget.prefs,
+                  prefs: view.prefs,
                   save: saveSteamLibrary,
                 ),
               ),
@@ -566,7 +567,7 @@ extension _LibraryCards on _LibraryScreenState {
               rebuild(() {
                 if (!diaryOpen.remove(id)) diaryOpen.add(id);
               });
-              widget.prefs.setStringList(
+              view.prefs.setStringList(
                 'diary_open_sections',
                 diaryOpen.toList(),
               );
@@ -975,7 +976,7 @@ extension _LibraryCards on _LibraryScreenState {
                                 EpisodePreview(
                                   key: ValueKey(item.id),
                                   entry: item,
-                                  prefs: widget.prefs,
+                                  prefs: view.prefs,
                                   onOpenDetails: () => manageEpisodes(item),
                                   onWatched: (number, minutes, value) =>
                                       markOpenedEpisode(
