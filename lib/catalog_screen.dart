@@ -100,7 +100,8 @@ Future<bool> testCatalogKey(
 }
 
 class CatalogSettings extends StatefulWidget {
-  const CatalogSettings({super.key});
+  const CatalogSettings({super.key, this.developerOnly = false});
+  final bool developerOnly;
   @override
   State<CatalogSettings> createState() => _CatalogSettingsState();
 }
@@ -256,97 +257,102 @@ class _CatalogSettingsState extends State<CatalogSettings> {
   Widget build(BuildContext context) => Card(
     child: Column(
       children: [
-        if (testing != null) const LinearProgressIndicator(),
-        ListTile(
-          title: const Text('Chave OMDb'),
-          subtitle: keyStatus('omdb'),
-          onTap: () => configure(context, 'omdb', 'OMDb'),
-        ),
-        ListTile(
-          title: const Text('Chave RAWG'),
-          subtitle: keyStatus('rawg'),
-          onTap: () => configure(context, 'rawg', 'RAWG'),
-        ),
-        ListTile(
-          leading: const Icon(Icons.help_outline_rounded),
-          title: const Text('Como conseguir as chaves'),
-          subtitle: const Text('Instruções para OMDb, RAWG e TMDB'),
-          onTap: () => showDialog<void>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: const Text('Configurar catálogos'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'OMDb: solicite uma chave, confirme o e-mail e copie a chave recebida. Volte aos Ajustes, toque em Chave OMDb, cole e salve.',
-                    ),
-                    TextButton(
-                      onPressed: () => launchUrl(
-                        Uri.https('www.omdbapi.com', '/apikey.aspx'),
-                        mode: LaunchMode.externalApplication,
+        if (!widget.developerOnly) ...[
+          if (testing != null) const LinearProgressIndicator(),
+          ListTile(
+            title: const Text('Chave OMDb'),
+            subtitle: keyStatus('omdb'),
+            onTap: () => configure(context, 'omdb', 'OMDb'),
+          ),
+          ListTile(
+            title: const Text('Chave RAWG'),
+            subtitle: keyStatus('rawg'),
+            onTap: () => configure(context, 'rawg', 'RAWG'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.help_outline_rounded),
+            title: const Text('Como conseguir as chaves'),
+            subtitle: const Text('Instruções para OMDb, RAWG e TMDB'),
+            onTap: () => showDialog<void>(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: const Text('Configurar catálogos'),
+                content: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'OMDb: solicite uma chave, confirme o e-mail e copie a chave recebida. Volte aos Ajustes, toque em Chave OMDb, cole e salve.',
                       ),
-                      child: const Text('Obter chave OMDb'),
-                    ),
-                    const Text(
-                      'RAWG: crie uma conta, acesse a área da API, copie sua chave e salve em Chave RAWG nos Ajustes.',
-                    ),
-                    TextButton(
-                      onPressed: () => launchUrl(
-                        Uri.https('rawg.io', '/apidocs'),
-                        mode: LaunchMode.externalApplication,
+                      TextButton(
+                        onPressed: () => launchUrl(
+                          Uri.https('www.omdbapi.com', '/apikey.aspx'),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        child: const Text('Obter chave OMDb'),
                       ),
-                      child: const Text('Obter chave RAWG'),
-                    ),
-                    const Text(
-                      'TMDB: crie uma conta, solicite a chave API v3 e cole em Chave TMDB nos Ajustes.',
-                    ),
-                    TextButton(
-                      onPressed: () => launchUrl(
-                        Uri.https('www.themoviedb.org', '/settings/api'),
-                        mode: LaunchMode.externalApplication,
+                      const Text(
+                        'RAWG: crie uma conta, acesse a área da API, copie sua chave e salve em Chave RAWG nos Ajustes.',
                       ),
-                      child: const Text('Obter chave TMDB'),
-                    ),
-                    const Text(
-                      'TVmaze, Jikan e AniList não precisam de chave.',
-                    ),
-                  ],
+                      TextButton(
+                        onPressed: () => launchUrl(
+                          Uri.https('rawg.io', '/apidocs'),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        child: const Text('Obter chave RAWG'),
+                      ),
+                      const Text(
+                        'TMDB: crie uma conta, solicite a chave API v3 e cole em Chave TMDB nos Ajustes.',
+                      ),
+                      TextButton(
+                        onPressed: () => launchUrl(
+                          Uri.https('www.themoviedb.org', '/settings/api'),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        child: const Text('Obter chave TMDB'),
+                      ),
+                      const Text(
+                        'TVmaze, Jikan e AniList não precisam de chave.',
+                      ),
+                    ],
+                  ),
                 ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Fechar'),
+                  ),
+                ],
               ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Fechar'),
-                ),
-              ],
             ),
           ),
-        ),
-        ListTile(
-          title: const Text('Chave TMDB'),
-          subtitle: keyStatus('tmdb'),
-          onTap: () => configure(context, 'tmdb', 'TMDB — chave API v3'),
-        ),
-        const IgdbSettings(),
-        ListTile(
-          title: const Text('Limites de consultas'),
-          subtitle: const Text('Orçamento diário por provedor'),
-          onTap: () => configureBudget(context),
-        ),
-        ListTile(
-          title: const Text('Diagnóstico das APIs'),
-          subtitle: const Text('Latência, falhas e cache nesta sessão'),
-          onTap: () => showApiDiagnostics(context),
-        ),
-        const ListTile(
-          title: Text('Fontes do catálogo'),
-          subtitle: Text(
-            'OMDb / IMDb, TMDB, TVmaze, Jikan / MyAnimeList, AniList e RAWG',
+          ListTile(
+            title: const Text('Chave TMDB'),
+            subtitle: keyStatus('tmdb'),
+            onTap: () => configure(context, 'tmdb', 'TMDB — chave API v3'),
           ),
-        ),
+          const IgdbSettings(),
+        ],
+        if (widget.developerOnly) ...[
+          ListTile(
+            title: const Text('Limites de consultas'),
+            subtitle: const Text('Orçamento diário por provedor'),
+            onTap: () => configureBudget(context),
+          ),
+          ListTile(
+            title: const Text('Diagnóstico das APIs'),
+            subtitle: const Text('Latência, falhas e cache nesta sessão'),
+            onTap: () => showApiDiagnostics(context),
+          ),
+        ],
+        if (!widget.developerOnly)
+          const ListTile(
+            title: Text('Fontes do catálogo'),
+            subtitle: Text(
+              'OMDb / IMDb, TMDB, TVmaze, Jikan / MyAnimeList, AniList e RAWG',
+            ),
+          ),
       ],
     ),
   );

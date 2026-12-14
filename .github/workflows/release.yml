@@ -42,11 +42,12 @@ jobs:
           python3 scripts/configure-signing.py
       - name: Build signed APK
         env:
+          MIAU_DEV_PASSWORD_HASH: ${{ secrets.MIAU_DEV_PASSWORD_HASH }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          flutter build apk --release --build-name "1.0.$GITHUB_RUN_NUMBER" --build-number "$GITHUB_RUN_NUMBER"
+          flutter build apk --release --dart-define="MIAU_DEV_PASSWORD_HASH=$MIAU_DEV_PASSWORD_HASH" --build-name "1.0.$GITHUB_RUN_NUMBER" --build-number "$GITHUB_RUN_NUMBER"
           cp build/app/outputs/flutter-apk/app-release.apk miauboxd.apk
           verifier="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
           "$verifier" verify --print-certs miauboxd.apk

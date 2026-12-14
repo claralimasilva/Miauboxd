@@ -1,0 +1,208 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import 'api_diagnostics.dart';
+import 'cache_store.dart';
+import 'library_store.dart';
+import 'catalog_screen.dart';
+
+class MiauDevAccess {
+  const MiauDevAccess({
+    this.expectedHash = const String.fromEnvironment('MIAU_DEV_PASSWORD_HASH'),
+  });
+  final String expectedHash;
+
+  bool get configured => RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(expectedHash);
+
+  bool accepts(String password) {
+    if (!configured || password.isEmpty) return false;
+    final actual = sha256.convert(utf8.encode(password)).toString();
+    final expected = expectedHash.toLowerCase();
+    var diff = 0;
+    for (var i = 0; i < actual.length; i++) {
+      diff |= actual.codeUnitAt(i) ^ expected.codeUnitAt(i);
+    }
+    return diff == 0;
+  }
+}
+
+Future<bool> requestMiauDev(
+  BuildContext context, {
+  MiauDevAccess access = const MiauDevAccess(),
+}) async {
+  if (!access.configured) return false;
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (_) => _DevPasswordDialog(access: access),
+  );
+  return result == true;
+}
+
+class _DevPasswordDialog extends StatefulWidget {
+  const _DevPasswordDialog({required this.access});
+  final MiauDevAccess access;
+  @override
+  State<_DevPasswordDialog> createState() => _DevPasswordDialogState();
+}
+
+class _DevPasswordDialogState extends State<_DevPasswordDialog> {
+  final controller = TextEditingController();
+  String? error;
+  int attempts = 0;
+
+  void unlock() {
+    if (attempts >= 5) return;
+    if (widget.access.accepts(controller.text)) {
+      Navigator.pop(context, true);
+    } else {
+      setState(() {
+        attempts++;
+        error = attempts >= 5
+            ? 'Limite de tentativas nesta janela.'
+            : 'Senha incorreta.';
+        controller.clear();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Acesso de desenvolvimento'),
+    content: TextField(
+      controller: controller,
+      autofocus: true,
+      obscureText: true,
+      autocorrect: false,
+      enableSuggestions: false,
+      enabled: attempts < 5,
+      onSubmitted: (_) => unlock(),
+      decoration: InputDecoration(labelText: 'Senha', errorText: error),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context, false),
+        child: const Text('Cancelar'),
+      ),
+      FilledButton(
+        onPressed: attempts < 5 ? unlock : null,
+        child: const Text('Entrar'),
+      ),
+    ],
+  );
+}
+
+class MiauDevPage extends StatefulWidget {
+  const MiauDevPage({super.key, this.store});
+  final LibraryStore? store;
+  @override
+  State<MiauDevPage> createState() => _MiauDevPageState();
+}
+
+class _MiauDevPageState extends State<MiauDevPage> {
+  String report = 'Toque em Atualizar para medir.';
+  bool busy = false;
+
+  Future<void> inspect() async {
+    if (busy) return;
+    setState(() => busy = true);
+    final timer = Stopwatch()..start();
+    try {
+      final cache = await CacheStore.ready();
+      final db = widget.store?.db;
+      final rows = db == null
+          ? null
+          : await db.rawQuery('SELECT COUNT(*) AS total FROM library');
+      final cacheRows = cache == null
+          ? null
+          : await cache.db.rawQuery(
+              'SELECT namespace, COUNT(*) AS total FROM cache GROUP BY namespace',
+            );
+      final rss = ProcessInfo.currentRss;
+      if (!mounted) return;
+      setState(
+        () => report = [
+          'RAM do processo: ${(rss / 1048576).toStringAsFixed(1)} MiB',
+          'Obras no SQLite: ${rows?.first['total'] ?? 'indisponível'}',
+          'Episódios no cache em RAM: ${cache?.memorySize ?? 0}',
+          for (final row in cacheRows ?? <Map<String, Object?>>[])
+            '${row['namespace']}: ${row['total']}',
+          'Tempo da inspeção: ${timer.elapsedMilliseconds} ms',
+        ].join('\n'),
+      );
+    } catch (_) {
+      if (mounted) setState(() => report = 'Diagnóstico indisponível.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Miau Dev'),
+      actions: [
+        IconButton(
+          tooltip: 'Bloquear Miau Dev',
+          onPressed: () => Navigator.pop(context),
+          icon: const Icon(Icons.lock_rounded),
+        ),
+      ],
+    ),
+    body: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Desempenho e armazenamento',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                Text(report),
+                const SizedBox(height: 8),
+                FilledButton.icon(
+                  onPressed: busy ? null : inspect,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Atualizar'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const CatalogSettings(developerOnly: true),
+        Card(
+          child: ListTile(
+            title: const Text('Limpar métricas da sessão'),
+            subtitle: const Text('Não altera a biblioteca nem as credenciais'),
+            onTap: () {
+              ApiDiagnostics.reset();
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(const SnackBar(content: Text('Métricas limpas.')));
+            },
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.all(12),
+          child: Text(
+            'Diagnósticos locais. O modo é bloqueado ao sair desta tela.',
+          ),
+        ),
+      ],
+    ),
+  );
+}
