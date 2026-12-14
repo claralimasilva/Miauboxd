@@ -10,6 +10,7 @@ import 'app_updater.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
 import 'releases.dart';
+import 'api_cache.dart';
 
 class ReleaseCalendarController extends ChangeNotifier {
   ReleaseCalendarController(this.prefs);
@@ -58,7 +59,7 @@ class ReleaseCalendarController extends ChangeNotifier {
     if (busy || disposed) return;
     busy = true;
     notifyListeners();
-    final client = http.Client();
+    final client = ApiCacheClient(http.Client(), prefs);
     try {
       String tmdb = '';
       try {
