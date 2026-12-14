@@ -9,6 +9,7 @@ import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'library_index.dart';
 import 'work_availability.dart';
 import 'game_details_cache.dart';
 import 'library_store.dart';
