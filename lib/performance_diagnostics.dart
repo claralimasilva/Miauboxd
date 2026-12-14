@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 /// Bounded, session-local frame measurements. No per-frame UI updates.
 class PerformanceDiagnostics {
   static final _frames = <double>[];
+  static final _vsync = <int>[];
   static const capacity = 240;
   static int frames = 0;
   static int slowFrames = 0;
@@ -29,9 +30,12 @@ class PerformanceDiagnostics {
       frames++;
       if (ms > 1000 / refreshRate) slowFrames++;
       _frames.add(ms);
+      _vsync.add(frame.timestampInMicroseconds(FramePhase.vsyncStart));
     }
     if (_frames.length > capacity) {
-      _frames.removeRange(0, _frames.length - capacity);
+      final excess = _frames.length - capacity;
+      _frames.removeRange(0, excess);
+      _vsync.removeRange(0, excess);
     }
   }
 
@@ -41,10 +45,29 @@ class PerformanceDiagnostics {
     return ordered[((ordered.length - 1) * fraction.clamp(0, 1)).ceil()];
   }
 
+  /// Observed frame cadence during active rendering, excluding idle gaps.
+  /// Not a measurement of the physical display's presentation rate.
+  static double? activeFps(Iterable<int> timestamps) {
+    final sorted = timestamps.toList()..sort();
+    var elapsed = 0;
+    var intervals = 0;
+    for (var i = 1; i < sorted.length; i++) {
+      final gap = sorted[i] - sorted[i - 1];
+      if (gap <= 0 || gap > 250000) continue;
+      elapsed += gap;
+      intervals++;
+    }
+    if (intervals < 5 || elapsed == 0) return null;
+    return intervals * 1000000 / elapsed;
+  }
+
+  static double? get estimatedFps => activeFps(_vsync);
+
   static int get sampleCount => _frames.length;
 
   static void reset() {
     _frames.clear();
+    _vsync.clear();
     frames = 0;
     slowFrames = 0;
     navigationMs.clear();
