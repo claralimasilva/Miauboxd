@@ -39,6 +39,24 @@ void main() {
     },
   );
 
+  test('failed refresh retains account-specific cached achievements', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final cache = GameDetailsCache(prefs);
+    final rows = <Map<String, dynamic>>[
+      {'name': 'Achievement', 'unlocked': true},
+    ];
+    await cache.load('steam', 'account', '42', () async => rows);
+    expect(
+      await cache.load('steam', 'account', '42', () async => null, force: true),
+      rows,
+    );
+    expect(
+      await cache.load('steam', 'other', '42', () async => null, force: true),
+      isNull,
+    );
+  });
+
   test(
     'concurrent requests share one fetch and disconnect invalidates it',
     () async {
