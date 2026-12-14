@@ -616,57 +616,60 @@ class _DiscoverPageState extends State<DiscoverPage>
     }
     await Future.wait([
       for (final kind in types)
-        for (final recent in [false, if (selected != null && search.isEmpty) true])
+        for (final recent in [
+          false,
+          if (selected != null && search.isEmpty) true,
+        ])
           () async {
-          if (!mounted || request != generation) return;
-          final key = '${kind.name}:$recent:$search';
-          if (!refresh && !append && cache.containsKey(key)) return;
-          try {
-            final sectionPage = append
-                ? (cachedPages[key] ?? 0) + 1
-                : currentPage;
-            final entries =
-                search.isNotEmpty &&
-                    (kind == MediaKind.film || kind == MediaKind.series)
-                ? await requestCatalog.search(
-                    kind,
-                    search,
-                    omdb: omdb,
-                    tmdb: tmdb,
-                    page: sectionPage,
-                  )
-                : await requestCatalog.popular(
-                    kind,
-                    tmdb: tmdb,
-                    rawg: rawg,
-                    recent: recent,
-                    query: search,
-                    page: sectionPage,
-                  );
             if (!mounted || request != generation) return;
-            setState(() {
-              final combined = [if (append) ...?cache[key], ...entries];
-              cache.remove(key);
-              cache[key] = uniqueCatalogWorks(combined);
-              cachedPages[key] = sectionPage;
-              while (cache.length > maxCachedSections) {
-                final oldest = cache.keys.first;
-                cache.remove(oldest);
-                cachedPages.remove(oldest);
-                errors.remove(oldest);
-              }
-              errors.remove(key);
-              loading.remove(key);
-            });
-          } catch (error) {
-            if (!mounted || request != generation) return;
-            setState(() {
-              loading.remove(key);
-              errors[key] = error is CatalogException
-                  ? error.message
-                  : 'Não foi possível carregar. Tente novamente.';
-            });
-          }
+            final key = '${kind.name}:$recent:$search';
+            if (!refresh && !append && cache.containsKey(key)) return;
+            try {
+              final sectionPage = append
+                  ? (cachedPages[key] ?? 0) + 1
+                  : currentPage;
+              final entries =
+                  search.isNotEmpty &&
+                      (kind == MediaKind.film || kind == MediaKind.series)
+                  ? await requestCatalog.search(
+                      kind,
+                      search,
+                      omdb: omdb,
+                      tmdb: tmdb,
+                      page: sectionPage,
+                    )
+                  : await requestCatalog.popular(
+                      kind,
+                      tmdb: tmdb,
+                      rawg: rawg,
+                      recent: recent,
+                      query: search,
+                      page: sectionPage,
+                    );
+              if (!mounted || request != generation) return;
+              setState(() {
+                final combined = [if (append) ...?cache[key], ...entries];
+                cache.remove(key);
+                cache[key] = uniqueCatalogWorks(combined);
+                cachedPages[key] = sectionPage;
+                while (cache.length > maxCachedSections) {
+                  final oldest = cache.keys.first;
+                  cache.remove(oldest);
+                  cachedPages.remove(oldest);
+                  errors.remove(oldest);
+                }
+                errors.remove(key);
+                loading.remove(key);
+              });
+            } catch (error) {
+              if (!mounted || request != generation) return;
+              setState(() {
+                loading.remove(key);
+                errors[key] = error is CatalogException
+                    ? error.message
+                    : 'Não foi possível carregar. Tente novamente.';
+              });
+            }
           }(),
     ]);
     if (mounted && request == generation) {

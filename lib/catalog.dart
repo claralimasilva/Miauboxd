@@ -414,8 +414,9 @@ class Catalog {
           ),
         )
         .toList();
-    if (entries.isEmpty)
+    if (entries.isEmpty) {
       throw const CatalogException('Catálogo de animes indisponível.');
+    }
     return entries;
   }
 
