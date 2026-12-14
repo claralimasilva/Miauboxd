@@ -940,7 +940,8 @@ class _LibraryScreenState extends State<LibraryScreen>
                 title: const Text('Editar obra'),
                 onTap: () => Navigator.pop(context, 'edit'),
               ),
-              if (item.kind == MediaKind.film && item.status == MediaStatus.completed)
+              if (item.kind == MediaKind.film &&
+                  item.status == MediaStatus.completed)
                 ListTile(
                   leading: const Icon(Icons.replay_rounded),
                   title: const Text('Registrar nova sessão de filme'),

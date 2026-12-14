@@ -141,12 +141,17 @@ class _StatisticsPageState extends State<StatisticsPage> {
               ButtonSegment(value: true, label: Text('Compacta')),
             ],
             selected: {compactRetrospective},
-            onSelectionChanged: busy ? null : (value) => setState(() => compactRetrospective = value.single),
+            onSelectionChanged: busy
+                ? null
+                : (value) =>
+                      setState(() => compactRetrospective = value.single),
           ),
           const SizedBox(height: 8),
           RepaintBoundary(
             key: boundary,
-            child: compactRetrospective ? CompactRetrospective(stats: stats) : RetrospectiveCard(stats: stats),
+            child: compactRetrospective
+                ? CompactRetrospective(stats: stats)
+                : RetrospectiveCard(stats: stats),
           ),
           const SizedBox(height: 8),
           FilledButton.icon(
@@ -154,8 +159,19 @@ class _StatisticsPageState extends State<StatisticsPage> {
             icon: const Icon(Icons.share_outlined),
             label: const Text('Compartilhar retrospectiva'),
           ),
-          DiaryInsightsPanel(insights: insights, year: year, month: month, annual: annual,
-            current: stats, previous: annual ? statistics.forPeriod(year - 1) : statistics.forPeriod(DateTime(year, month - 1).year, month: DateTime(year, month - 1).month)),
+          DiaryInsightsPanel(
+            insights: insights,
+            year: year,
+            month: month,
+            annual: annual,
+            current: stats,
+            previous: annual
+                ? statistics.forPeriod(year - 1)
+                : statistics.forPeriod(
+                    DateTime(year, month - 1).year,
+                    month: DateTime(year, month - 1).month,
+                  ),
+          ),
           if (widget.entries.any((entry) => entry.steamMinutes != null))
             Card(
               child: ListTile(

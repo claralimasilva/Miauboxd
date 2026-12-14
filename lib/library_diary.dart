@@ -238,8 +238,12 @@ extension _LibraryDiary on _LibraryScreenState {
                         value: 'edit',
                         child: Text('Detalhes da obra'),
                       ),
-                      if (item.kind == MediaKind.film && item.status == MediaStatus.completed)
-                        const PopupMenuItem(value: 'rewatch', child: Text('Registrar nova sessão de filme')),
+                      if (item.kind == MediaKind.film &&
+                          item.status == MediaStatus.completed)
+                        const PopupMenuItem(
+                          value: 'rewatch',
+                          child: Text('Registrar nova sessão de filme'),
+                        ),
                       if (item.source.isNotEmpty)
                         const PopupMenuItem(
                           value: 'metadata',

@@ -4,7 +4,12 @@ import 'package:miauboxd/library.dart';
 
 void main() {
   test('calendar deduplicates activities and measures streaks and genres', () {
-    final film = MediaEntry(id: 'f', title: 'Film', kind: MediaKind.film, genres: ['Drama']);
+    final film = MediaEntry(
+      id: 'f',
+      title: 'Film',
+      kind: MediaKind.film,
+      genres: ['Drama'],
+    );
     film.recordActivity(DateTime(2026, 12, 1, 12));
     film.recordActivity(DateTime(2026, 12, 2, 12));
     film.recordActivity(DateTime(2026, 12, 3, 12));
@@ -20,7 +25,12 @@ void main() {
   });
 
   test('rewatching an episode keeps original history', () {
-    final series = MediaEntry(id: 's', title: 'Series', kind: MediaKind.series, total: 1);
+    final series = MediaEntry(
+      id: 's',
+      title: 'Series',
+      kind: MediaKind.series,
+      total: 1,
+    );
     series.recordActivity(DateTime(2026, 12, 1));
     series.startRewatch();
     series.recordActivity(DateTime(2026, 12, 2));

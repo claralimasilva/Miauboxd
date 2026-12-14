@@ -13,9 +13,13 @@ class DiaryInsights {
     final seen = <String>{};
     for (final entry in entries) {
       for (final record in entry.history) {
-        final key = '${entry.id}|${record.at.toUtc().toIso8601String()}|${record.episode}|${record.label}';
+        final key =
+            '${entry.id}|${record.at.toUtc().toIso8601String()}|${record.episode}|${record.label}';
         if (!seen.add(key)) continue;
-        days.putIfAbsent(diaryDay(record.at), () => []).add((entry: entry, record: record));
+        days.putIfAbsent(diaryDay(record.at), () => []).add((
+          entry: entry,
+          record: record,
+        ));
       }
     }
   }
@@ -26,12 +30,15 @@ class DiaryInsights {
 
   int longestStreak({DateTime? now}) {
     final today = diaryDay(now ?? DateTime.now());
-    final ordered = days.keys.where((day) => !day.isAfter(today)).toList()..sort();
+    final ordered = days.keys.where((day) => !day.isAfter(today)).toList()
+      ..sort();
     var best = 0;
     var run = 0;
     DateTime? previous;
     for (final day in ordered) {
-      run = previous != null && day.difference(previous).inDays == 1 ? run + 1 : 1;
+      run = previous != null && day.difference(previous).inDays == 1
+          ? run + 1
+          : 1;
       if (run > best) best = run;
       previous = day;
     }
@@ -50,22 +57,35 @@ class DiaryInsights {
   }
 
   int busiestDay(int year, {int? month}) => days.entries
-      .where((row) => row.key.year == year && (month == null || row.key.month == month))
-      .fold<int>(0, (best, row) => row.value.length > best ? row.value.length : best);
+      .where(
+        (row) =>
+            row.key.year == year && (month == null || row.key.month == month),
+      )
+      .fold<int>(
+        0,
+        (best, row) => row.value.length > best ? row.value.length : best,
+      );
 
   Map<String, int> genres(int year, {int? month}) {
     final result = <String, int>{};
     for (final day in days.entries) {
-      if (day.key.year != year || (month != null && day.key.month != month)) continue;
+      if (day.key.year != year || (month != null && day.key.month != month))
+        continue;
       for (final event in day.value) {
-        for (final genre in event.entry.genres.map((value) => value.trim()).where((value) => value.isNotEmpty).toSet()) {
+        for (final genre
+            in event.entry.genres
+                .map((value) => value.trim())
+                .where((value) => value.isNotEmpty)
+                .toSet()) {
           result[genre] = (result[genre] ?? 0) + 1;
         }
       }
     }
-    return Map.fromEntries(result.entries.toList()..sort((a, b) {
-      final count = b.value.compareTo(a.value);
-      return count == 0 ? a.key.compareTo(b.key) : count;
-    }));
+    return Map.fromEntries(
+      result.entries.toList()..sort((a, b) {
+        final count = b.value.compareTo(a.value);
+        return count == 0 ? a.key.compareTo(b.key) : count;
+      }),
+    );
   }
 }
