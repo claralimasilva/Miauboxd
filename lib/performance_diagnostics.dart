@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 
 /// Bounded, session-local frame measurements. No per-frame UI updates.
 class PerformanceDiagnostics {
@@ -88,41 +89,40 @@ class PerformanceDiagnostics {
     return user == null || system == null ? null : user + system;
   }
 
-  static Future<double?> sampleCpu() async {
+  static const _channel = MethodChannel('com.clara.miauboxd/app');
+
+  static Future<Map<String, num>?> nativeMetrics() async {
     if (!Platform.isAndroid) return null;
     try {
-      final file = File('/proc/self/stat');
-      final cpu = File('/proc/stat');
-      Future<int?> totalTicks() async {
-        final fields = (await cpu.readAsLines()).first.trim().split(
-          RegExp(r'\s+'),
-        );
-        if (fields.first != 'cpu' || fields.length < 5) return null;
-        var total = 0;
-        for (final field in fields.skip(1).take(8)) {
-          final ticks = int.tryParse(field);
-          if (ticks == null) return null;
-          total += ticks;
-        }
-        return total;
-      }
-
-      final before = processTicks(await file.readAsString());
-      final totalBefore = await totalTicks();
-      await Future<void>.delayed(const Duration(milliseconds: 600));
-      final after = processTicks(await file.readAsString());
-      final totalAfter = await totalTicks();
-      if (before == null ||
-          after == null ||
-          totalBefore == null ||
-          totalAfter == null ||
-          totalAfter <= totalBefore ||
-          after < before) {
-        return null;
-      }
-      return 100 * (after - before) / (totalAfter - totalBefore);
+      final raw = await _channel.invokeMapMethod<String, dynamic>('processMetrics');
+      if (raw == null) return null;
+      return {
+        for (final row in raw.entries)
+          if (row.value is num) row.key: row.value as num,
+      };
     } catch (_) {
       return null;
     }
+  }
+
+  static double? cpuPercentage(Map<String, num> before, Map<String, num> after) {
+    final start = before['cpuMs'];
+    final end = after['cpuMs'];
+    final wallStart = before['elapsedMs'];
+    final wallEnd = after['elapsedMs'];
+    final cores = after['cores'];
+    if (start == null || end == null || wallStart == null ||
+        wallEnd == null || cores == null || cores <= 0 ||
+        end < start || wallEnd <= wallStart) return null;
+    return (100 * (end - start) / ((wallEnd - wallStart) * cores))
+        .clamp(0, 100).toDouble();
+  }
+
+  static Future<double?> sampleCpu() async {
+    final before = await nativeMetrics();
+    if (before == null) return null;
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    final after = await nativeMetrics();
+    return after == null ? null : cpuPercentage(before, after);
   }
 }
