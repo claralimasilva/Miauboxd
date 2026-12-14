@@ -29,9 +29,7 @@ class StatisticsPage extends StatefulWidget {
 
 class _StatisticsPageState extends State<StatisticsPage> {
   final boundary = GlobalKey();
-  late final StatisticsCache statistics = StatisticsCache(
-    widget.entries,
-  );
+  late final StatisticsCache statistics = StatisticsCache(widget.entries);
 
   int year = DateTime.now().year;
   int month = DateTime.now().month;

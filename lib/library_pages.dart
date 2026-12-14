@@ -51,9 +51,10 @@ extension _LibraryPages on _LibraryScreenState {
     ][tab];
     final index = libraryIndex;
     final historySource = tab == 3 && !favorites
-        ? index.candidates(kinds: selectedKinds).where(
-            (item) => matchesGamePlatform(item, platform),
-          ).toList()
+        ? index
+              .candidates(kinds: selectedKinds)
+              .where((item) => matchesGamePlatform(item, platform))
+              .toList()
         : const <MediaEntry>[];
     final historyCount = index.historyCount(historySource);
     final activity = diaryOpen.contains('history') && historyCount > 0
@@ -64,11 +65,13 @@ extension _LibraryPages on _LibraryScreenState {
         : index.candidates(
             kinds: selectedKinds,
             favorite: favorites,
-            status: favorites ? null : switch (tab) {
-              0 => MediaStatus.active,
-              2 => MediaStatus.planned,
-              _ => null,
-            },
+            status: favorites
+                ? null
+                : switch (tab) {
+                    0 => MediaStatus.active,
+                    2 => MediaStatus.planned,
+                    _ => null,
+                  },
           );
     final visible = candidates.where((item) {
       if (!matchesGamePlatform(item, platform)) return false;

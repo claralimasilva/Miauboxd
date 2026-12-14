@@ -36,9 +36,11 @@ class LibraryIndex {
         : kinds.length == 1
         ? byKind[kinds.single] ?? const <MediaEntry>[]
         : entries;
-    return source.where((entry) =>
-        (status == null || entry.status == status) &&
-        (kinds.isEmpty || kinds.contains(entry.kind)));
+    return source.where(
+      (entry) =>
+          (status == null || entry.status == status) &&
+          (kinds.isEmpty || kinds.contains(entry.kind)),
+    );
   }
 
   int historyCount(Iterable<MediaEntry> source) =>
@@ -49,9 +51,12 @@ class LibraryIndex {
   List<LibraryActivity> history(Iterable<MediaEntry> source) {
     final result = <LibraryActivity>[
       for (final item in source)
-        ..._history.putIfAbsent(item, () => [
-          for (final record in item.history) (item: item, record: record),
-        ]),
+        ..._history.putIfAbsent(
+          item,
+          () => [
+            for (final record in item.history) (item: item, record: record),
+          ],
+        ),
     ];
     result.sort((a, b) => b.record.at.compareTo(a.record.at));
     return result;

@@ -107,14 +107,16 @@ String durationLabel(int minutes) => '${minutes ~/ 60}h ${minutes % 60}min';
 class StatisticsCache {
   StatisticsCache(Iterable<MediaEntry> entries, {this.limit = 12})
     : entries = List.unmodifiable(
-        entries.map((entry) => MediaEntry(
-          id: entry.id,
-          title: entry.title,
-          kind: entry.kind,
-          rating: entry.rating,
-          history: entry.history,
-          playtimeSnapshots: entry.playtimeSnapshots,
-        )),
+        entries.map(
+          (entry) => MediaEntry(
+            id: entry.id,
+            title: entry.title,
+            kind: entry.kind,
+            rating: entry.rating,
+            history: entry.history,
+            playtimeSnapshots: entry.playtimeSnapshots,
+          ),
+        ),
       );
   final List<MediaEntry> entries;
   final int limit;
