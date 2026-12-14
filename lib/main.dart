@@ -38,6 +38,10 @@ import 'backup_panel.dart';
 
 part 'library_screen.dart';
 part 'library_cards.dart';
+part 'library_pages.dart';
+part 'library_diary.dart';
+part 'library_sync.dart';
+part 'library_game_actions.dart';
 part 'entry_dialogs.dart';
 part 'app_widgets.dart';
 part 'game_widgets.dart';
