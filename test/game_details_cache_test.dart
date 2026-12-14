@@ -49,6 +49,14 @@ void main() {
     await cache.load('steam', 'account', '42', () async => rows);
     expect(
       await cache.load('steam', 'account', '42', () async => null, force: true),
+      isNull,
+    );
+    final expired = GameDetailsCache(
+      prefs,
+      clock: () => DateTime.now().add(const Duration(hours: 7)),
+    );
+    expect(
+      await expired.load('steam', 'account', '42', () async => null),
       rows,
     );
     expect(
