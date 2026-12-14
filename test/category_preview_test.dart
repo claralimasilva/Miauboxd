@@ -24,10 +24,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final homeScroll = find.descendant(
-      of: find.byKey(const PageStorageKey<int>(0)),
-      matching: find.byType(Scrollable),
-    ).first;
+    final homeScroll = find
+        .descendant(
+          of: find.byKey(const PageStorageKey<int>(0)),
+          matching: find.byType(Scrollable),
+        )
+        .first;
     final more = find.byKey(const ValueKey('preview-0:works:film'));
     await tester.scrollUntilVisible(
       more,
