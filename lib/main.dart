@@ -34,6 +34,7 @@ import 'android_services_panel.dart';
 import 'backup_panel.dart';
 
 part 'library_screen.dart';
+part 'library_cards.dart';
 part 'entry_dialogs.dart';
 part 'app_widgets.dart';
 part 'game_widgets.dart';
