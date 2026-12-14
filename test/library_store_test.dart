@@ -99,23 +99,37 @@ void main() {
     );
     expect(await store.read(), hasLength(2));
   });
-  test('non-preloaded store replaces previous rows without resurrecting them', () async {
-    final a = MediaEntry(id: 'a', title: 'A', kind: MediaKind.film);
-    final b = MediaEntry(id: 'b', title: 'B', kind: MediaKind.film);
-    SharedPreferences.setMockInitialValues({'library_v1': encodeLibrary([a,b])});
-    final store = await LibraryStore.open(await SharedPreferences.getInstance(), factory: databaseFactoryFfi,path:inMemoryDatabasePath,preload:false);
-    addTearDown(store.close);
-    expect(await store.save([b]),isTrue);
-    expect((await store.read()).map((e)=>e.id),['b']);
-  });
-  test('queued reads observe earlier writes',() async {
+  test(
+    'non-preloaded store replaces previous rows without resurrecting them',
+    () async {
+      final a = MediaEntry(id: 'a', title: 'A', kind: MediaKind.film);
+      final b = MediaEntry(id: 'b', title: 'B', kind: MediaKind.film);
+      SharedPreferences.setMockInitialValues({
+        'library_v1': encodeLibrary([a, b]),
+      });
+      final store = await LibraryStore.open(
+        await SharedPreferences.getInstance(),
+        factory: databaseFactoryFfi,
+        path: inMemoryDatabasePath,
+        preload: false,
+      );
+      addTearDown(store.close);
+      expect(await store.save([b]), isTrue);
+      expect((await store.read()).map((e) => e.id), ['b']);
+    },
+  );
+  test('queued reads observe earlier writes', () async {
     SharedPreferences.setMockInitialValues({});
-    final store=await LibraryStore.open(await SharedPreferences.getInstance(),factory:databaseFactoryFfi,path:inMemoryDatabasePath);
+    final store = await LibraryStore.open(
+      await SharedPreferences.getInstance(),
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
     addTearDown(store.close);
-    final entry=MediaEntry(id:'a',title:'A',kind:MediaKind.film);
-    final write=store.save([entry]);
-    final read=store.read();
-    expect(await write,isTrue);
-    expect((await read).single.id,'a');
+    final entry = MediaEntry(id: 'a', title: 'A', kind: MediaKind.film);
+    final write = store.save([entry]);
+    final read = store.read();
+    expect(await write, isTrue);
+    expect((await read).single.id, 'a');
   });
 }

@@ -173,17 +173,29 @@ void main() {
   });
   test('authenticated requests never share public cache data', () async {
     SharedPreferences.setMockInitialValues({});
-    final prefs=await SharedPreferences.getInstance();
-    var calls=0;
-    final client=ApiCacheClient(MockClient((request) async {
-      calls++;
-      return http.Response(request.headers['authorization'] ?? 'public',200);
-    }),prefs);
+    final prefs = await SharedPreferences.getInstance();
+    var calls = 0;
+    final client = ApiCacheClient(
+      MockClient((request) async {
+        calls++;
+        return http.Response(request.headers['authorization'] ?? 'public', 200);
+      }),
+      prefs,
+    );
     addTearDown(client.close);
-    final uri=Uri.https('private.example','/profile');
-    expect((await client.get(uri,headers:{'Authorization':'Bearer a'})).body,'Bearer a');
-    expect((await client.get(uri,headers:{'Authorization':'Bearer b'})).body,'Bearer b');
-    expect(calls,2);
-    expect(prefs.getKeys().where((key)=>key.startsWith('api_cache_v1:')),isEmpty);
+    final uri = Uri.https('private.example', '/profile');
+    expect(
+      (await client.get(uri, headers: {'Authorization': 'Bearer a'})).body,
+      'Bearer a',
+    );
+    expect(
+      (await client.get(uri, headers: {'Authorization': 'Bearer b'})).body,
+      'Bearer b',
+    );
+    expect(calls, 2);
+    expect(
+      prefs.getKeys().where((key) => key.startsWith('api_cache_v1:')),
+      isEmpty,
+    );
   });
 }
