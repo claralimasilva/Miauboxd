@@ -100,7 +100,8 @@ Future<bool> testCatalogKey(
 }
 
 class CatalogSettings extends StatefulWidget {
-  const CatalogSettings({super.key});
+  const CatalogSettings({super.key, this.developerOnly = false});
+  final bool developerOnly;
   @override
   State<CatalogSettings> createState() => _CatalogSettingsState();
 }
@@ -256,6 +257,7 @@ class _CatalogSettingsState extends State<CatalogSettings> {
   Widget build(BuildContext context) => Card(
     child: Column(
       children: [
+        if (!widget.developerOnly) ...[
         if (testing != null) const LinearProgressIndicator(),
         ListTile(
           title: const Text('Chave OMDb'),
@@ -331,6 +333,8 @@ class _CatalogSettingsState extends State<CatalogSettings> {
           onTap: () => configure(context, 'tmdb', 'TMDB — chave API v3'),
         ),
         const IgdbSettings(),
+        ],
+        if (widget.developerOnly) ...[
         ListTile(
           title: const Text('Limites de consultas'),
           subtitle: const Text('Orçamento diário por provedor'),
@@ -341,6 +345,8 @@ class _CatalogSettingsState extends State<CatalogSettings> {
           subtitle: const Text('Latência, falhas e cache nesta sessão'),
           onTap: () => showApiDiagnostics(context),
         ),
+        ],
+        if (!widget.developerOnly)
         const ListTile(
           title: Text('Fontes do catálogo'),
           subtitle: Text(
