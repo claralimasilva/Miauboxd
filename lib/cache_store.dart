@@ -37,6 +37,7 @@ class CacheStore {
   // payloads in memory. HTTP responses are read directly from SQLite.
   static const memoryLimit = 128;
   final _episodes = <String, String>{};
+  int _episodeRevision = 0;
   String? episode(String key) {
     final value = _episodes.remove(key);
     if (value != null) _episodes[key] = value;
@@ -56,7 +57,9 @@ class CacheStore {
   Future<String?> episodeOnDisk(String key) async {
     final cached = episode(key);
     if (cached != null) return cached;
+    final revision = _episodeRevision;
     final raw = await read(key);
+    if (revision != _episodeRevision) return null;
     if (raw != null) _remember(key, raw);
     return raw;
   }
@@ -151,7 +154,9 @@ class CacheStore {
   Future<void> write(String key, String payload, {required int limit}) async {
     final ns = namespace(key);
     if (ns == null) return;
+    final revision = _episodeRevision;
     await db.transaction((txn) async {
+      if (ns != 'api_cache_v1:' && revision != _episodeRevision) return;
       await txn.insert('cache', {
         'key': key,
         'namespace': ns,
@@ -170,7 +175,9 @@ class CacheStore {
         for (final id in removed) {
           _episodes.remove(id);
         }
-        if (!removed.contains(key)) _remember(key, payload);
+        if (revision == _episodeRevision && !removed.contains(key)) {
+          _remember(key, payload);
+        }
       }
     });
   }
@@ -195,6 +202,8 @@ class CacheStore {
   }
 
   Future<void> clearEpisodes() async {
+    _episodeRevision++;
+    _episodes.clear();
     await db.delete(
       'cache',
       where: 'namespace IN (?, ?)',
