@@ -44,45 +44,51 @@ class SteamApi {
   }
 
   Future<List<MediaEntry>> recentlyPlayed() async {
-    final json = await request('/IPlayerService/GetRecentlyPlayedGames/v1/', {});
+    final json = await request(
+      '/IPlayerService/GetRecentlyPlayedGames/v1/',
+      {},
+    );
     final response = json['response'] as Map<String, dynamic>?;
-    if (response == null || response['total_count'] is! int || (response['total_count'] != 0 && response['games'] is! List)) {
+    if (response == null ||
+        response['total_count'] is! int ||
+        (response['total_count'] != 0 && response['games'] is! List)) {
       throw StateError('Jogos recentes indisponíveis.');
     }
-    if ((response['games'] as List? ?? []).length < (response['total_count'] as int)) {
+    if ((response['games'] as List? ?? []).length <
+        (response['total_count'] as int)) {
       return owned();
     }
     return _games(response);
   }
 
   List<MediaEntry> _games(Map<String, dynamic> response) => [
-      for (final row in (response['games'] as List? ?? []))
-        if (row is Map<String, dynamic> &&
-            row['appid'] is int &&
-            row['name'] is String)
-          MediaEntry(
-            id: 'steam:${row['appid']}',
-            title: row['name'] as String,
-            kind: MediaKind.game,
-            status: (row['playtime_forever'] as int? ?? 0) > 0
-                ? MediaStatus.active
-                : MediaStatus.planned,
-            source: 'Steam',
-            sourceUrl: 'https://store.steampowered.com/app/${row['appid']}/',
-            poster:
-                'https://cdn.cloudflare.steamstatic.com/steam/apps/${row['appid']}/library_600x900.jpg',
-            steamAppId: row['appid'] as int,
-            steamMinutes: row['playtime_forever'] as int?,
-            steamLastPlayed:
-                row['rtime_last_played'] is int &&
-                    (row['rtime_last_played'] as int) > 0
-                ? DateTime.fromMillisecondsSinceEpoch(
-                    (row['rtime_last_played'] as int) * 1000,
-                    isUtc: true,
-                  )
-                : null,
-          ),
-    ];
+    for (final row in (response['games'] as List? ?? []))
+      if (row is Map<String, dynamic> &&
+          row['appid'] is int &&
+          row['name'] is String)
+        MediaEntry(
+          id: 'steam:${row['appid']}',
+          title: row['name'] as String,
+          kind: MediaKind.game,
+          status: (row['playtime_forever'] as int? ?? 0) > 0
+              ? MediaStatus.active
+              : MediaStatus.planned,
+          source: 'Steam',
+          sourceUrl: 'https://store.steampowered.com/app/${row['appid']}/',
+          poster:
+              'https://cdn.cloudflare.steamstatic.com/steam/apps/${row['appid']}/library_600x900.jpg',
+          steamAppId: row['appid'] as int,
+          steamMinutes: row['playtime_forever'] as int?,
+          steamLastPlayed:
+              row['rtime_last_played'] is int &&
+                  (row['rtime_last_played'] as int) > 0
+              ? DateTime.fromMillisecondsSinceEpoch(
+                  (row['rtime_last_played'] as int) * 1000,
+                  isUtc: true,
+                )
+              : null,
+        ),
+  ];
 
   Future<List<({String name, bool unlocked, String description})>?>
   achievementDetails(int appId, {bool force = false}) async {

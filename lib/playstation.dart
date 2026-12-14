@@ -59,20 +59,30 @@ class PlayStationApi {
       if (data[key] is! List) {
         throw StateError('Resposta inesperada da PlayStation.');
       }
-      final pageRows = (data[key] as List).whereType<Map<String, dynamic>>().toList();
+      final pageRows = (data[key] as List)
+          .whereType<Map<String, dynamic>>()
+          .toList();
       rows.addAll(pageRows);
       if (since != null && updatedField != null) {
         for (final row in pageRows) {
           final value = row[updatedField];
           final date = value is String ? DateTime.tryParse(value) : null;
-          if (date == null || (previous != null && date.isAfter(previous))) { ordered = false; }
+          if (date == null || (previous != null && date.isAfter(previous))) {
+            ordered = false;
+          }
           if (date != null) previous = date;
         }
-        if (ordered && pageRows.isNotEmpty && previous != null && previous.isBefore(since) && pageRows.every((row) {
-          final value = row[updatedField];
-          final date = value is String ? DateTime.tryParse(value) : null;
-          return date != null && date.isBefore(since);
-        })) return rows;
+        if (ordered &&
+            pageRows.isNotEmpty &&
+            previous != null &&
+            previous.isBefore(since) &&
+            pageRows.every((row) {
+              final value = row[updatedField];
+              final date = value is String ? DateTime.tryParse(value) : null;
+              return date != null && date.isBefore(since);
+            })) {
+          return rows;
+        }
       }
       final next = data['nextOffset'];
       if (next is! int || next <= offset) return rows;
