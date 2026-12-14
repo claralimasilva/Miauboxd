@@ -341,9 +341,15 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
           preferredTitle(info?.synopsis, row.synopsis),
           minutes: info?.minutes ?? row.minutes,
           image: preferredTitle(info?.image, row.image),
+          synopsisSource: info?.synopsisSource ?? '',
         );
         if (info != null || row.synopsis.isNotEmpty) {
-          await cache.store(entry, number, merged);
+          final existing = cache.read(entry, number);
+          await cache.store(
+            entry,
+            number,
+            existing == null ? merged : mergeEpisode(existing, merged),
+          );
         }
         if (mounted) setState(() => episodeCache[number] = merged);
         return merged;
@@ -379,6 +385,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       entry,
       episode(row.absolute),
       initialEpisode: row.absolute,
+      prefs: widget.prefs,
       loadEpisode: episode,
       onWatched: (number, minutes, value) async {
         if (!mounted) return false;

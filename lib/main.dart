@@ -2225,6 +2225,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         item,
         load(),
         initialEpisode: initialEpisode,
+        prefs: widget.prefs,
         loadEpisode: (number) async {
           try {
             final key = item.kind == MediaKind.series

@@ -27,7 +27,7 @@ if mirror not in text:
         raise SystemExit(f"No mavenCentral() repositories found in {settings}")
     settings.write_text(text)
 PY
-python3 -c 'import PIL' || python3 -m pip install --user Pillow
+python3 -c 'import PIL' 2>/dev/null || python3 -m pip install --user Pillow
 python3 - <<'ASSETS'
 from pathlib import Path
 from PIL import Image, ImageOps, ImageDraw, ImageChops

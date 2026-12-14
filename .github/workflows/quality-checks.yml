@@ -1,11 +1,14 @@
 name: Flutter quality checks
 on:
   pull_request:
-    branches: [main]
+    branches: ['**']
   push:
     branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: quality-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
   format:
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref != 'main'
@@ -66,7 +69,10 @@ jobs:
         with:
           flutter-version: '3.50.3'
           cache: true
+      - uses: gradle/actions/setup-gradle@v4
+        if: matrix.check == 'apk'
       - run: bash scripts/bootstrap-android.sh
+        if: matrix.check == 'apk'
       - run: flutter pub get
       - name: Apply safe fixes to same-repository PR diagnostics
         if: needs.format.result == 'success'
@@ -78,8 +84,9 @@ jobs:
         if: matrix.check == 'analyze'
       - run: flutter test --coverage
         if: matrix.check == 'test'
-      - run: flutter build apk --debug
+      - name: Build debug APK (retry transient dependency failures)
         if: matrix.check == 'apk'
+        run: bash scripts/build-apk-retry.sh --debug
       - run: python3 scripts/verify-notification-audio.py build/app/outputs/flutter-apk/app-debug.apk
         if: matrix.check == 'apk'
       - uses: actions/upload-artifact@v4

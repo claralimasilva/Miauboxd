@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -221,5 +222,35 @@ void main() {
     await EpisodeCache.clear(prefs);
     expect(cache.read(entry, 1, stale: true), isNull);
     expect(prefs.getString('library_v1'), 'preserve');
+  });
+  test('MAL synopsis does not wait for Kitsu image', () async {
+    final gate = Completer<http.Response>();
+    final started = Completer<void>();
+    final catalog = Catalog(
+      MockClient((request) async {
+        if (request.url.host == 'kitsu.io') {
+          if (!started.isCompleted) started.complete();
+          return gate.future;
+        }
+        return http.Response(
+          '{"data":{"title":"First","synopsis":"Fast plot"}}',
+          200,
+        );
+      }),
+    );
+    final entry = MediaEntry(
+      id: 'mal:10',
+      title: 'Anime',
+      kind: MediaKind.anime,
+    );
+    final pending = nextEpisode(catalog, entry, episodeNumber: 1);
+    await started.future;
+    try {
+      final result = await pending.timeout(const Duration(seconds: 2));
+      expect(result?.synopsis, 'Fast plot');
+      expect(result?.synopsisSource, 'MAL (Jikan)');
+    } finally {
+      gate.complete(http.Response('{"data":[]}', 200));
+    }
   });
 }
