@@ -261,6 +261,12 @@ class MiauCloud {
     return (rows.single as Map)['revision'] as int;
   }
 
+  Future<void> deleteAccount(String password) async {
+    final h=await headers();
+    final response=await client.post(Uri.parse('$cloudUrl/functions/v1/delete-miau-account'),headers:h,body:jsonEncode({'confirm':'EXCLUIR CONTA MIAU','password':password})).timeout(const Duration(seconds:30));
+    if(response.statusCode!=200)throw const CloudFailure('Não foi possível excluir a conta. Confira sua senha e conexão.');
+    await signOut();
+  }
   Future<void> delete(int revision) async {
     final h = await headers();
     final response = await client
@@ -302,6 +308,7 @@ Future<void> recordCloudSync(
 ) async {
   await prefs.setInt(cloudRevisionKey(user), revision);
   await prefs.setString(cloudDigestKey(user), cloudDigest(payload));
+  await prefs.setString(cloudBaseKey(user),jsonEncode(payload));
 }
 
 bool cloudOperationBusy = false;
@@ -377,36 +384,75 @@ Object? canonicalCloudValue(Object? value) {
   return value;
 }
 
+String cloudBaseKey(String user) => 'miauboxd_cloud_base_$user';
+String cloudValue(Object? value) => jsonEncode(canonicalCloudValue(value));
+
 class CloudMergePlan {
-  const CloudMergePlan(this.local, this.remote);
-  final Map<String, dynamic> local, remote;
+  const CloudMergePlan(this.local,this.remote,{this.base});
+  final Map<String,dynamic> local,remote;
+  final Map<String,dynamic>? base;
   List<MediaEntry> get localEntries => validateCloudPayload(local);
   List<MediaEntry> get remoteEntries => validateCloudPayload(remote);
-  List<String> get conflicts {
-    final byId = {for (final e in localEntries) e.id: e};
-    return [
-      for (final e in remoteEntries)
-        if (byId.containsKey(e.id) &&
-            jsonEncode(canonicalCloudValue(byId[e.id]!.toJson())) !=
-                jsonEncode(canonicalCloudValue(e.toJson())))
-          e.id,
-    ];
+  Map<String,dynamic> rows(Map<String,dynamic>? payload,String group) {
+    if(payload==null)return {};
+    if(group=='works') return {for(final e in validateCloudPayload(payload))e.id:e.toJson()};
+    final prefs=payload['preferences'] as Map;
+    if(group=='miau_rewards_unlocked_v1')return Map<String,dynamic>.from(jsonDecode(prefs[group] as String? ?? '{}') as Map);
+    if(cloudListKeys.contains(group))return {for(final id in (prefs[group] as List? ?? [])) id as String:true};
+    return {for(final row in (jsonDecode(prefs[group] as String? ?? '[]') as List)) (row as Map)['id'] as String:row};
   }
-
-  Map<String, dynamic> resolve(
-    Set<String> preferRemote, {
-    required bool remotePreferences,
-  }) {
-    final entries = {for (final e in localEntries) e.id: e};
-    for (final e in remoteEntries) {
-      if (!entries.containsKey(e.id) || preferRemote.contains(e.id)) {
-        entries[e.id] = e;
+  static const groups=['works',...cloudStringKeys,...cloudListKeys];
+  String key(String group,String id)=>'$group/$id';
+  bool equal(Object? a,Object? b)=>cloudValue(a)==cloudValue(b);
+  List<String> get conflicts {
+    final result=<String>[];
+    for(final group in groups){
+      final l=rows(local,group),r=rows(remote,group),b=rows(base,group);
+      for(final id in {...l.keys,...r.keys,...b.keys}){
+        if(equal(l[id],r[id]))continue;
+        if(base==null && (l[id]==null||r[id]==null))continue;
+        if(base!=null && (equal(l[id],b[id])||equal(r[id],b[id])))continue;
+        result.add(group=='works'?id:key(group,id));
       }
     }
-    final result = <String, dynamic>{
-      'library': jsonDecode(LibraryBackup.encode(entries.values.toList())),
-      'preferences': (remotePreferences ? remote : local)['preferences'],
-    };
+    return result;
+  }
+  String label(String conflict){
+    for(final group in groups){
+      final prefix='$group/';
+      if(group!='works'&&!conflict.startsWith(prefix))continue;
+      final id=group=='works'?conflict:conflict.substring(prefix.length);
+      final l=rows(local,group),r=rows(remote,group);
+      if(!l.containsKey(id)&&!r.containsKey(id))continue;
+      final row=l[id]??r[id];
+      final title=row is Map?(row['title']??row['name']??id).toString():id;
+      final kind=group=='works'?'Obra':group=='media_collections_v1'?'Coleção':group=='miau_goals_v1'?'Meta ou desafio':'Registro';
+      return '$kind: $title${l[id]==null?' (excluído neste aparelho)':r[id]==null?' (excluído na nuvem)':''}';
+    }
+    return conflict;
+  }
+  Map<String,dynamic> resolve(Set<String> preferRemote,{required bool remotePreferences}){
+    final preferences=<String,dynamic>{};
+    final entries=<MediaEntry>[];
+    for(final group in groups){
+      final l=rows(local,group),r=rows(remote,group),b=rows(base,group);
+      final merged=<String,dynamic>{};
+      for(final id in {...l.keys,...r.keys,...b.keys}){
+        final a=l[id],z=r[id],old=b[id];
+        final Object? chosen;
+        if(equal(a,z)){chosen=a;}
+        else if(base!=null&&equal(a,old)){chosen=z;}
+        else if(base!=null&&equal(z,old)){chosen=a;}
+        else if(base==null&&(a==null||z==null)){chosen=a??z;}
+        else{chosen=preferRemote.contains(group=='works'?id:key(group,id))||(remotePreferences&&group!='works')?z:a;}
+        if(chosen!=null)merged[id]=chosen;
+      }
+      if(group=='works'){entries.addAll(merged.values.map((e)=>MediaEntry.fromJson(Map<String,dynamic>.from(e as Map))));}
+      else if(cloudListKeys.contains(group)){preferences[group]=merged.keys.toList();}
+      else if(group=='miau_rewards_unlocked_v1'){preferences[group]=jsonEncode(merged);}
+      else{preferences[group]=jsonEncode(merged.values.toList());}
+    }
+    final result=<String,dynamic>{'library':jsonDecode(LibraryBackup.encode(entries)),'preferences':preferences};
     validateCloudPayload(result);
     return result;
   }

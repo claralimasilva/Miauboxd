@@ -1,5 +1,8 @@
 # Novidades — Batch 45
 
+- Mesclagem por registro de obras, coleções, metas, medalhas e favoritos, com base comum para preservar exclusões.
+- Exclusão integral da Conta Miau com confirmação escrita e senha, preservando os dados locais.
+
 - Receba alterações da nuvem quando a biblioteca local não tiver mudanças pendentes; mescle obras de dispositivos diferentes escolhendo a versão em conflito.
 
 - Datas, calendários e seletores usam português do Brasil.

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -198,10 +199,11 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     if (remote == null) throw const CloudFailure('Não há backup na nuvem.');
     final prefs = await SharedPreferences.getInstance();
     final local = cloudPayload(widget.entries, prefs);
-    final plan = CloudMergePlan(local, remote.payload);
+    final savedBase = prefs.getString(cloudBaseKey(cloud.userId!));
+    final plan = CloudMergePlan(local, remote.payload,base:savedBase==null?null:jsonDecode(savedBase) as Map<String,dynamic>);
     final conflicts = plan.conflicts;
     final remoteIds = <String>{};
-    var remotePreferences = false;
+    
     if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
@@ -215,12 +217,12 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Text(
-                    'Obras exclusivas de cada aparelho serão mantidas. Escolha a versão de cada obra em conflito. Obras excluídas podem reaparecer.',
+                    'Escolha a versão de cada registro em conflito. Exclusões são respeitadas quando existe uma base de sincronização comum.',
                   ),
                   for (final id in conflicts)
                     SwitchListTile(
                       title: Text(
-                        plan.localEntries.firstWhere((e) => e.id == id).title,
+                        plan.label(id),
                       ),
                       subtitle: Text(
                         remoteIds.contains(id)
@@ -236,14 +238,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
                         }
                       }),
                     ),
-                  SwitchListTile(
-                    title: const Text(
-                      'Usar coleções, metas e medalhas da nuvem',
-                    ),
-                    value: remotePreferences,
-                    onChanged: (value) =>
-                        update(() => remotePreferences = value),
-                  ),
+
                 ],
               ),
             ),
@@ -270,7 +265,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     }
     final merged = plan.resolve(
       remoteIds,
-      remotePreferences: remotePreferences,
+      remotePreferences: false,
     );
     final revision = await cloud.upload(
       merged,
@@ -286,6 +281,26 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     if (mounted) setState(() => message = 'Bibliotecas mescladas.');
   }
 
+  Future<void> deleteAccount() async {
+    final password=TextEditingController();
+    final phrase=TextEditingController();
+    final accepted=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Excluir Conta Miau'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      const Text('A exclusão é permanente e remove a conta e os backups de TODOS os aplicativos Miau. Os dados locais permanecem neste aparelho. Para confirmar, digite EXCLUIR CONTA MIAU e sua senha.'),
+      TextField(controller:phrase,decoration:const InputDecoration(labelText:'Confirmação')),
+      TextField(controller:password,obscureText:true,decoration:const InputDecoration(labelText:'Senha')),
+    ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,phrase.text=='EXCLUIR CONTA MIAU'&&password.text.isNotEmpty),child:const Text('Excluir permanentemente'))]));
+    final secret=password.text;
+    password.dispose();phrase.dispose();
+    if(accepted!=true||!mounted)return;
+    final user=cloud.userId!;
+    await cloud.deleteAccount(secret);
+    final prefs=await SharedPreferences.getInstance();
+    await prefs.setBool(cloudAutoKey,false);
+    await prefs.remove(cloudRevisionKey(user));
+    await prefs.remove(cloudDigestKey(user));
+    await prefs.remove(cloudBaseKey(user));
+    if(mounted)setState((){automatic=false;message='Conta Miau excluída. Os dados locais foram preservados.';});
+  }
   Future<void> remove() async {
     final snapshot = await cloud.fetch();
     if (snapshot == null) throw const CloudFailure('Não há backup na nuvem.');
@@ -301,6 +316,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     await prefs.setBool(cloudAutoKey, false);
     await prefs.remove(cloudRevisionKey(cloud.userId!));
     await prefs.remove(cloudDigestKey(cloud.userId!));
+    await prefs.remove(cloudBaseKey(cloud.userId!));
     if (mounted) setState(() => automatic = false);
     if (mounted) setState(() => message = 'Backup da nuvem excluído.');
   }
@@ -362,6 +378,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
             title: const Text('Excluir backup da nuvem'),
             onTap: busy ? null : () => run(remove),
           ),
+          ListTile(leading: const Icon(Icons.person_remove_outlined), title: const Text('Excluir Conta Miau'), onTap: busy ? null : () => run(deleteAccount)),
           ListTile(
             title: const Text('Sair neste aparelho'),
             onTap: busy
