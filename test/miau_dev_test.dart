@@ -51,4 +51,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(allowed, isTrue);
   });
+  testWidgets('missing configuration is explained and access stays locked', (tester) async {
+    bool? allowed;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(body: TextButton(
+      onPressed: () async { allowed = await requestMiauDev(context, access: const MiauDevAccess(expectedHash: '')); },
+      child: const Text('Sobre'),
+    )))));
+    await tester.tap(find.text('Sobre'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('não está configurado'), findsOneWidget);
+    await tester.tap(find.text('Fechar'));
+    await tester.pumpAndSettle();
+    expect(allowed, isFalse);
+  });
 }
