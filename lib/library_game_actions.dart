@@ -38,8 +38,41 @@ extension _LibraryGameActions on _LibraryScreenState {
       }
     }
 
+    var trophyGames = item.playStation.values.toList();
+    if (trophyGames.any((game) => game.id.startsWith('played:')) &&
+        !trophyGames.any((game) => game.id.startsWith('trophy:'))) {
+      final client = http.Client();
+      try {
+        final token = await PsnSession.access(client);
+        if (token != null) {
+          final resolved = await PlayStationApi(
+            client,
+            token,
+          ).resolveEntryTrophies(item);
+          if (resolved.isNotEmpty && mounted) {
+            final index = items.indexWhere((entry) => entry.id == item.id);
+            if (index >= 0 && !savingProgress) {
+              final next = MediaEntry.fromJson(items[index].toJson());
+              for (final game in resolved) {
+                next.playStation[game.id] =
+                    next.playStation[game.id]?.merge(game) ?? game;
+              }
+              if (await writeEntry(index, next) && mounted) {
+                rebuild(() => items[index] = next);
+              }
+            }
+            trophyGames = [...trophyGames, ...resolved];
+          }
+        }
+      } catch (_) {
+        // Keep existing data; opening again retries the missing link.
+      } finally {
+        client.close();
+      }
+    }
+    if (!mounted) return;
     final trophies = {
-      for (final game in item.playStation.values)
+      for (final game in trophyGames)
         if (game.id.startsWith('trophy:')) game.id: loadTrophies(game),
     };
     final pending = item.steamAppId == null ? null : load();
@@ -54,7 +87,11 @@ extension _LibraryGameActions on _LibraryScreenState {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final game in item.playStation.values) ...[
+                if (trophyGames.isNotEmpty && trophies.isEmpty)
+                  const Text(
+                    'Troféus ainda não vinculados pela PSN. Verifique a conexão e tente novamente.',
+                  ),
+                for (final game in trophyGames) ...[
                   Text(
                     game.platform,
                     style: Theme.of(context).textTheme.titleMedium,
@@ -85,6 +122,11 @@ extension _LibraryGameActions on _LibraryScreenState {
                         if (rows == null) {
                           return const Text(
                             'Detalhes dos troféus indisponíveis.',
+                          );
+                        }
+                        if (rows.isEmpty) {
+                          return const Text(
+                            'Nenhum troféu retornado pela PSN.',
                           );
                         }
                         return AchievementRows(

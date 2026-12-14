@@ -134,6 +134,9 @@ class _MiauDevPageState extends State<MiauDevPage> {
   bool busy = false;
   Map<String, Object?>? latest;
   Map<String, dynamic>? previous;
+  List<Map<String, dynamic>> history = [];
+  String historyMetric = 'ram';
+  bool savingReference = false;
 
   @override
   void initState() {
@@ -145,9 +148,20 @@ class _MiauDevPageState extends State<MiauDevPage> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString('miau_benchmark_v1');
-      if (raw != null && mounted) {
-        final decoded = jsonDecode(raw) as Map<String, dynamic>;
-        setState(() => previous = decoded);
+      final decoded = raw == null
+          ? null
+          : jsonDecode(raw) as Map<String, dynamic>;
+      final saved = prefs.getString('miau_benchmark_history_v1');
+      final rows = saved == null
+          ? <Map<String, dynamic>>[?decoded]
+          : (jsonDecode(saved) as List)
+                .whereType<Map<String, dynamic>>()
+                .toList();
+      if (mounted) {
+        setState(() {
+          previous = decoded;
+          history = rows.reversed.take(30).toList().reversed.toList();
+        });
       }
     } catch (_) {
       /* Optional benchmark. */
@@ -156,10 +170,33 @@ class _MiauDevPageState extends State<MiauDevPage> {
 
   Future<void> saveBenchmark() async {
     final snapshot = latest;
-    if (snapshot == null) return;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('miau_benchmark_v1', jsonEncode(snapshot));
-    if (mounted) setState(() => previous = Map<String, dynamic>.from(snapshot));
+    if (snapshot == null || savingReference) return;
+    setState(() => savingReference = true);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final row = Map<String, dynamic>.from(snapshot);
+      final rows = [
+        ...history.where((item) => item['date'] != row['date']),
+        row,
+      ];
+      if (rows.length > 30) rows.removeRange(0, rows.length - 30);
+      await prefs.setString('miau_benchmark_history_v1', jsonEncode(rows));
+      await prefs.setString('miau_benchmark_v1', jsonEncode(row));
+      if (mounted) {
+        setState(() {
+          previous = row;
+          history = rows;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível salvar a medição.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => savingReference = false);
+    }
   }
 
   String comparison(String key, String unit) {
@@ -187,6 +224,8 @@ class _MiauDevPageState extends State<MiauDevPage> {
             );
       final rss = ProcessInfo.currentRss;
       final cpu = await PerformanceDiagnostics.sampleCpu();
+      final native = await PerformanceDiagnostics.nativeMetrics();
+      final images = PaintingBinding.instance.imageCache;
       final fps = PerformanceDiagnostics.estimatedFps;
       final version = await PackageInfo.fromPlatform();
       final metrics = ApiDiagnostics.metrics.values;
@@ -199,6 +238,14 @@ class _MiauDevPageState extends State<MiauDevPage> {
         'ram': rss / 1048576,
         'peakRam': ProcessInfo.maxRss / 1048576,
         'cpu': cpu,
+        'cpuMethod': 'androidProcessTimeNormalized',
+        'nativeMemory': native,
+        'imageCacheBytes': images.currentSizeBytes,
+        'imageCacheLimitBytes': images.maximumSizeBytes,
+        'imageCacheCount': images.currentSize,
+        'liveImages': images.liveImageCount,
+        'pendingImages': images.pendingImageCount,
+        'libraryCount': rows?.first['total'],
         'startup': PerformanceDiagnostics.startupMs,
         'database': PerformanceDiagnostics.databaseMs,
         'fpsEstimate': fps,
@@ -224,6 +271,23 @@ class _MiauDevPageState extends State<MiauDevPage> {
           'RAM do processo: ${(rss / 1048576).toStringAsFixed(1)} MiB',
           'Pico de RAM: ${(ProcessInfo.maxRss / 1048576).toStringAsFixed(1)} MiB',
           'CPU (fração da capacidade total): ${cpu == null ? 'indisponível' : '${cpu.toStringAsFixed(2)}%'}',
+          'Cache de imagens: ${(images.currentSizeBytes / 1048576).toStringAsFixed(1)} / ${(images.maximumSizeBytes / 1048576).toStringAsFixed(0)} MiB',
+          'Imagens em cache: ${images.currentSize} · vivas: ${images.liveImageCount} · pendentes: ${images.pendingImageCount}',
+          if (native != null) ...[
+            for (final row in const {
+              'pssKiB': 'PSS total',
+              'nativePssKiB': 'PSS nativa',
+              'dalvikPssKiB': 'PSS Java/ART',
+              'otherPssKiB': 'PSS outras',
+            }.entries)
+              if (native[row.key] != null)
+                '${row.value}: ${(native[row.key]! / 1024).toStringAsFixed(1)} MiB',
+            if (native['nativeHeapBytes'] != null)
+              'Heap nativo alocado: ${(native['nativeHeapBytes']! / 1048576).toStringAsFixed(1)} MiB',
+            if (native['javaHeapBytes'] != null)
+              'Heap Java usado: ${(native['javaHeapBytes']! / 1048576).toStringAsFixed(1)} MiB',
+          ],
+          'Heap Dart isolado: não disponível em release.',
           'Primeiro frame: ${PerformanceDiagnostics.startupMs ?? '—'} ms',
           'Leitura da biblioteca: ${PerformanceDiagnostics.databaseMs ?? '—'} ms',
           'FPS estimado em atividade: ${fps?.toStringAsFixed(1) ?? '—'}',
@@ -311,7 +375,9 @@ class _MiauDevPageState extends State<MiauDevPage> {
                   spacing: 8,
                   children: [
                     TextButton(
-                      onPressed: latest == null ? null : saveBenchmark,
+                      onPressed: latest == null || savingReference || busy
+                          ? null
+                          : saveBenchmark,
                       child: const Text('Salvar referência'),
                     ),
                     TextButton(
@@ -334,6 +400,54 @@ class _MiauDevPageState extends State<MiauDevPage> {
             ),
           ),
         ),
+        if (history.isNotEmpty)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Histórico de benchmarks',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  Text('${history.length}/30 medições locais'),
+                  DropdownButton<String>(
+                    value: historyMetric,
+                    items: const [
+                      DropdownMenuItem(value: 'ram', child: Text('RAM (MiB)')),
+                      DropdownMenuItem(
+                        value: 'startup',
+                        child: Text('Inicialização (ms)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'fpsEstimate',
+                        child: Text('FPS estimado'),
+                      ),
+                      DropdownMenuItem(value: 'p95', child: Text('P95 (ms)')),
+                      DropdownMenuItem(
+                        value: 'cacheRate',
+                        child: Text('Cache (%)'),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setState(() => historyMetric = value);
+                    },
+                  ),
+                  BenchmarkHistoryChart(rows: history, metric: historyMetric),
+                  TextButton(
+                    onPressed: () => Clipboard.setData(
+                      ClipboardData(text: jsonEncode(history)),
+                    ),
+                    child: const Text('Copiar histórico JSON'),
+                  ),
+                  const Text(
+                    'Compare sessões com a mesma carga. PSS, RSS e heaps não devem ser somados.',
+                  ),
+                ],
+              ),
+            ),
+          ),
         const CatalogSettings(developerOnly: true),
         Card(
           child: ListTile(
@@ -363,4 +477,47 @@ class _MiauDevPageState extends State<MiauDevPage> {
       ],
     ),
   );
+}
+
+class BenchmarkHistoryChart extends StatelessWidget {
+  const BenchmarkHistoryChart({
+    super.key,
+    required this.rows,
+    required this.metric,
+  });
+  final List<Map<String, dynamic>> rows;
+  final String metric;
+
+  @override
+  Widget build(BuildContext context) {
+    final valid = rows.where((row) => row[metric] is num).toList();
+    if (valid.isEmpty) return const Text('Sem medições para este indicador.');
+    final maxValue = valid
+        .map((row) => (row[metric] as num).toDouble())
+        .fold<double>(1, (a, b) => a > b ? a : b);
+    return Column(
+      children: [
+        for (final row in valid.reversed.take(10))
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                SizedBox(width: 76, child: Text('${row['version'] ?? '—'}')),
+                Expanded(
+                  child: LinearProgressIndicator(
+                    value: ((row[metric] as num) / maxValue)
+                        .clamp(0, 1)
+                        .toDouble(),
+                    minHeight: 8,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text((row[metric] as num).toStringAsFixed(1)),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 }

@@ -34,4 +34,22 @@ void main() {
     expect(PerformanceDiagnostics.startupMs, 123);
     PerformanceDiagnostics.startupMs = null;
   });
+
+  test('native CPU normalizes process time across available cores', () {
+    expect(
+      PerformanceDiagnostics.cpuPercentage(
+        {'cpuMs': 100, 'elapsedMs': 1000},
+        {'cpuMs': 300, 'elapsedMs': 1500, 'cores': 4},
+      ),
+      10,
+    );
+    expect(
+      PerformanceDiagnostics.cpuPercentage(
+        {'cpuMs': 100, 'elapsedMs': 1000},
+        {'cpuMs': 90, 'elapsedMs': 1500, 'cores': 4},
+      ),
+      isNull,
+    );
+    expect(PerformanceDiagnostics.cpuPercentage({}, {}), isNull);
+  });
 }
