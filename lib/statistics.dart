@@ -201,7 +201,8 @@ class StatisticsCache {
     var value = _periods.remove(key);
     if (value == null) {
       if (_indexedYear != year) _indexYear(year);
-      value = _yearPeriods.remove(month) ??
+      value =
+          _yearPeriods.remove(month) ??
           LibraryStatistics(entries, year, month: month);
     }
     _periods[key] = value;
