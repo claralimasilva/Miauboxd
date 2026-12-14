@@ -11,9 +11,19 @@ class ApiCacheClient extends http.BaseClient {
     this.prefs, {
     DateTime Function()? clock,
     this.background = false,
+    this.isCancelled,
+    this.closeInner = true,
   }) : clock = clock ?? DateTime.now;
   final http.Client inner;
   final bool background;
+  final bool Function()? isCancelled;
+  final bool closeInner;
+  bool _closed = false;
+  bool get cancelled => _closed || (isCancelled?.call() ?? false);
+  void _checkCancelled() {
+    if (cancelled) throw http.ClientException('Consulta cancelada');
+  }
+
   final SharedPreferences prefs;
   final DateTime Function() clock;
   bool usedStaleData = false;
@@ -168,6 +178,11 @@ class ApiCacheClient extends http.BaseClient {
     Map<String, dynamic>? stale,
   ) async {
     final host = request.url.host;
+    _checkCancelled();
+    await _queues
+        .putIfAbsent(host, () => RequestQueue(interval: intervalFor(host)))
+        .acquire(background: background, cancelled: () => cancelled);
+    _checkCancelled();
     final now = clock();
     final day = now.toUtc().toIso8601String().split('T').first;
     final countKey = 'api_budget_v1:$host';
@@ -186,14 +201,7 @@ class ApiCacheClient extends http.BaseClient {
     final countWrite = prefs.setInt(countKey, count + 1);
     await dayWrite;
     await countWrite;
-    await _queues
-        .putIfAbsent(host, () => RequestQueue(interval: intervalFor(host)))
-        .acquire(background: background);
-    if ((prefs.getInt(cooldownKey) ?? 0) > clock().millisecondsSinceEpoch) {
-      return stale != null
-          ? _cached(stale, stale: true)
-          : http.Response('', 429);
-    }
+    _checkCancelled();
     final timer = Stopwatch()..start();
     var failed = true;
     try {
@@ -224,6 +232,7 @@ class ApiCacheClient extends http.BaseClient {
       }
       return response;
     } catch (_) {
+      _checkCancelled();
       if (stale != null) return _cached(stale, stale: true);
       rethrow;
     } finally {
@@ -233,6 +242,7 @@ class ApiCacheClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    _checkCancelled();
     if (request is! http.Request ||
         (request.method != 'GET' &&
             !(request.method == 'POST' &&
@@ -241,6 +251,7 @@ class ApiCacheClient extends http.BaseClient {
     }
     final key = _key(request);
     final cached = await _readCache(key);
+    _checkCancelled();
     http.Response response;
     if (cached != null &&
         clock().millisecondsSinceEpoch >= (cached['time'] as int) &&
@@ -249,16 +260,23 @@ class ApiCacheClient extends http.BaseClient {
       response = _cached(cached);
       ApiDiagnostics.cache(request.url.host);
     } else {
+      // Cancellable sessions must not share a pending request with another generation.
+      final pendingKey = isCancelled == null
+          ? key
+          : '$key:${identityHashCode(this)}';
       final pending = _pending.putIfAbsent(
-        key,
+        pendingKey,
         () => _fetch(request, key, cached),
       );
       try {
         response = await pending;
       } finally {
-        if (identical(_pending[key], pending)) _pending.remove(key);
+        if (identical(_pending[pendingKey], pending)) {
+          _pending.remove(pendingKey);
+        }
       }
     }
+    _checkCancelled();
     if (response.headers['x-miau-stale'] == 'true') {
       usedStaleData = true;
       ApiDiagnostics.cache(request.url.host, stale: true);
@@ -272,5 +290,8 @@ class ApiCacheClient extends http.BaseClient {
   }
 
   @override
-  void close() => inner.close();
+  void close() {
+    _closed = true;
+    if (closeInner) inner.close();
+  }
 }
