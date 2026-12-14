@@ -1008,7 +1008,14 @@ class _LibraryScreenState extends State<LibraryScreen>
                 _tabTimer = null;
                 _tabTarget = null;
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  PerformanceDiagnostics.navigationMs[['Início', 'Descobrir', 'Lista', 'Diário', 'Ajustes'][value]] = timer.elapsedMilliseconds;
+                  PerformanceDiagnostics.navigationMs[[
+                        'Início',
+                        'Descobrir',
+                        'Lista',
+                        'Diário',
+                        'Ajustes',
+                      ][value]] =
+                      timer.elapsedMilliseconds;
                 });
               }
             },

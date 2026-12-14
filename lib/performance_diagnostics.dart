@@ -25,8 +25,12 @@ class PerformanceDiagnostics {
 
   static void record(List<FrameTiming> timings) {
     for (final frame in timings) {
-      final ms = math.max(frame.buildDuration.inMicroseconds,
-          frame.rasterDuration.inMicroseconds) / 1000;
+      final ms =
+          math.max(
+            frame.buildDuration.inMicroseconds,
+            frame.rasterDuration.inMicroseconds,
+          ) /
+          1000;
       frames++;
       if (ms > 1000 / refreshRate) slowFrames++;
       _frames.add(ms);
@@ -90,7 +94,9 @@ class PerformanceDiagnostics {
       final file = File('/proc/self/stat');
       final cpu = File('/proc/stat');
       Future<int?> totalTicks() async {
-        final fields = (await cpu.readAsLines()).first.trim().split(RegExp(r'\s+'));
+        final fields = (await cpu.readAsLines()).first.trim().split(
+          RegExp(r'\s+'),
+        );
         if (fields.first != 'cpu' || fields.length < 5) return null;
         var total = 0;
         for (final field in fields.skip(1).take(8)) {
@@ -100,13 +106,18 @@ class PerformanceDiagnostics {
         }
         return total;
       }
+
       final before = processTicks(await file.readAsString());
       final totalBefore = await totalTicks();
       await Future<void>.delayed(const Duration(milliseconds: 600));
       final after = processTicks(await file.readAsString());
       final totalAfter = await totalTicks();
-      if (before == null || after == null || totalBefore == null ||
-          totalAfter == null || totalAfter <= totalBefore || after < before) {
+      if (before == null ||
+          after == null ||
+          totalBefore == null ||
+          totalAfter == null ||
+          totalAfter <= totalBefore ||
+          after < before) {
         return null;
       }
       return 100 * (after - before) / (totalAfter - totalBefore);

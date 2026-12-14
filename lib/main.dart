@@ -65,9 +65,11 @@ Future<void> main() async {
     PerformanceDiagnostics.databaseMs = database.elapsedMilliseconds;
     unawaited(CacheStore.initialize(prefs));
     runApp(MiauboxdApp(prefs: prefs, store: store, initialEntries: entries));
-    unawaited(WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
-      PerformanceDiagnostics.startupMs = startup.elapsedMilliseconds;
-    }));
+    unawaited(
+      WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
+        PerformanceDiagnostics.startupMs = startup.elapsedMilliseconds;
+      }),
+    );
   } catch (_) {
     // Never open an empty library after a failed migration or database read.
     runApp(

@@ -149,7 +149,9 @@ class _MiauDevPageState extends State<MiauDevPage> {
         final decoded = jsonDecode(raw) as Map<String, dynamic>;
         setState(() => previous = decoded);
       }
-    } catch (_) { /* Optional benchmark. */ }
+    } catch (_) {
+      /* Optional benchmark. */
+    }
   }
 
   Future<void> saveBenchmark() async {
@@ -204,18 +206,21 @@ class _MiauDevPageState extends State<MiauDevPage> {
         'frameSamples': PerformanceDiagnostics.sampleCount,
         'frames': PerformanceDiagnostics.frames,
         'slowFrames': PerformanceDiagnostics.slowFrames,
-        'p95': PerformanceDiagnostics.sampleCount == 0 ? null : PerformanceDiagnostics.percentile(.95),
+        'p95': PerformanceDiagnostics.sampleCount == 0
+            ? null
+            : PerformanceDiagnostics.percentile(.95),
         'cacheRate': network + hits == 0 ? null : 100 * hits / (network + hits),
         'network': network,
         'cacheHits': hits,
         'failures': failures,
-        'navigation': Map<String, int>.from(PerformanceDiagnostics.navigationMs),
+        'navigation': Map<String, int>.from(
+          PerformanceDiagnostics.navigationMs,
+        ),
       };
       if (!mounted) return;
-      setState(
-        () {
-          latest = snapshot;
-          report = [
+      setState(() {
+        latest = snapshot;
+        report = [
           'RAM do processo: ${(rss / 1048576).toStringAsFixed(1)} MiB',
           'Pico de RAM: ${(ProcessInfo.maxRss / 1048576).toStringAsFixed(1)} MiB',
           'CPU (fração da capacidade total): ${cpu == null ? 'indisponível' : '${cpu.toStringAsFixed(2)}%'}',
@@ -235,8 +240,7 @@ class _MiauDevPageState extends State<MiauDevPage> {
             '${row['namespace']}: ${row['total']}',
           'Tempo da inspeção: ${timer.elapsedMilliseconds} ms',
         ].join('\n');
-        },
-      );
+      });
     } catch (_) {
       if (mounted) setState(() => report = 'Diagnóstico indisponível.');
     } finally {
@@ -287,11 +291,16 @@ class _MiauDevPageState extends State<MiauDevPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Benchmark entre versões', style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  'Benchmark entre versões',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
                 if (previous == null)
                   const Text('Salve uma medição de referência.')
                 else ...[
-                  Text('Referência: ${previous?['version']} · ${previous?['date']}'),
+                  Text(
+                    'Referência: ${previous?['version']} · ${previous?['date']}',
+                  ),
                   Text('RAM: ${comparison('ram', 'MiB')}'),
                   Text('Inicialização: ${comparison('startup', 'ms')}'),
                   Text('FPS estimado: ${comparison('fpsEstimate', 'fps')}'),
@@ -301,10 +310,24 @@ class _MiauDevPageState extends State<MiauDevPage> {
                 Wrap(
                   spacing: 8,
                   children: [
-                    TextButton(onPressed: latest == null ? null : saveBenchmark, child: const Text('Salvar referência')),
-                    TextButton(onPressed: latest == null ? null : () async {
-                      await Clipboard.setData(ClipboardData(text: const JsonEncoder.withIndent('  ').convert(latest)));
-                    }, child: const Text('Copiar JSON')),
+                    TextButton(
+                      onPressed: latest == null ? null : saveBenchmark,
+                      child: const Text('Salvar referência'),
+                    ),
+                    TextButton(
+                      onPressed: latest == null
+                          ? null
+                          : () async {
+                              await Clipboard.setData(
+                                ClipboardData(
+                                  text: const JsonEncoder.withIndent(
+                                    '  ',
+                                  ).convert(latest),
+                                ),
+                              );
+                            },
+                      child: const Text('Copiar JSON'),
+                    ),
                   ],
                 ),
               ],
@@ -316,17 +339,19 @@ class _MiauDevPageState extends State<MiauDevPage> {
           child: ListTile(
             title: const Text('Limpar métricas da sessão'),
             subtitle: const Text('Não altera a biblioteca nem as credenciais'),
-            onTap: busy ? null : () {
-              ApiDiagnostics.reset();
-              PerformanceDiagnostics.reset();
-              setState(() {
-                latest = null;
-                report = 'Toque em Atualizar para medir.';
-              });
-              ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(const SnackBar(content: Text('Métricas limpas.')));
-            },
+            onTap: busy
+                ? null
+                : () {
+                    ApiDiagnostics.reset();
+                    PerformanceDiagnostics.reset();
+                    setState(() {
+                      latest = null;
+                      report = 'Toque em Atualizar para medir.';
+                    });
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Métricas limpas.')),
+                    );
+                  },
           ),
         ),
         const Padding(

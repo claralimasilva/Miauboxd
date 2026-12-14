@@ -14,7 +14,8 @@ void main() {
   });
 
   test('process ticks parse names containing spaces and parentheses', () {
-    final stat = '123 (miau (worker)) S '
+    final stat =
+        '123 (miau (worker)) S '
         '1 2 3 4 5 6 7 8 9 10 120 30 0 0';
     expect(PerformanceDiagnostics.processTicks(stat), 150);
     expect(PerformanceDiagnostics.processTicks('invalid'), isNull);
