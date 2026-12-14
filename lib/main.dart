@@ -8,6 +8,7 @@ import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'library_store.dart';
 import 'igdb_panel.dart';
 import 'steam_page.dart';
 import 'steam.dart';
@@ -34,13 +35,22 @@ import 'backup_panel.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
-  runApp(MiauboxdApp(prefs: prefs));
+  try {
+    final store = await LibraryStore.open(prefs);
+    final entries = await store.read();
+    runApp(MiauboxdApp(prefs: prefs, store: store, initialEntries: entries));
+  } catch (_) {
+    // Never open an empty library after a failed migration or database read.
+    runApp(const MaterialApp(home: Scaffold(body: Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Não foi possível abrir a biblioteca. Seus dados anteriores foram preservados. Feche e abra o aplicativo para tentar novamente.'))))));
+  }
 }
 
 enum MiauPalette { original, neutral }
 
 class MiauboxdApp extends StatefulWidget {
-  const MiauboxdApp({super.key, required this.prefs});
+  const MiauboxdApp({super.key, required this.prefs, this.store, this.initialEntries});
+  final LibraryStore? store;
+  final List<MediaEntry>? initialEntries;
 
   final SharedPreferences prefs;
 
@@ -157,6 +167,8 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
     themeMode: mode,
     home: LibraryScreen(
       prefs: widget.prefs,
+      store: widget.store,
+      initialEntries: widget.initialEntries,
       themeMode: mode,
       onThemeChanged: changeTheme,
       palette: palette,
@@ -181,6 +193,8 @@ class LibraryScreen extends StatefulWidget {
   const LibraryScreen({
     super.key,
     required this.prefs,
+    this.store,
+    this.initialEntries,
     this.themeMode = ThemeMode.system,
     this.onThemeChanged,
     this.palette = MiauPalette.original,
@@ -188,6 +202,8 @@ class LibraryScreen extends StatefulWidget {
   });
 
   final SharedPreferences prefs;
+  final LibraryStore? store;
+  final List<MediaEntry>? initialEntries;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode>? onThemeChanged;
   final MiauPalette palette;
@@ -312,7 +328,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void initState() {
     super.initState();
-    final original = decodeLibrary(
+    final original = widget.initialEntries ?? decodeLibrary(
       widget.prefs.getString('library_v1') ?? '[]',
     );
     items = separateGameAccounts(original);
@@ -327,7 +343,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         });
       }
       if (items.length != original.length) {
-        widget.prefs.setString('library_v1', encodeLibrary(items));
+        writeLibrary(items);
       }
       calendar.schedule(items);
       refreshCalendar(force: true);
@@ -430,14 +446,18 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
+  Future<bool> writeLibrary(List<MediaEntry> next) async {
+    final store = widget.store;
+    // Existing widget tests can inject SharedPreferences without a platform DB.
+    if (store == null) return widget.prefs.setString(LibraryStore.legacyKey, encodeLibrary(next));
+    return store.save(next);
+  }
+
   Future<bool> saveSteamLibrary(List<MediaEntry> next) async {
     if (savingProgress || !mounted) return false;
     setState(() => savingProgress = true);
     try {
-      final ok = await widget.prefs.setString(
-        'library_v1',
-        encodeLibrary(next),
-      );
+      final ok = await writeLibrary(next);
       if (ok && mounted) {
         setState(() {
           items.clear();
@@ -452,7 +472,7 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   Future<void> save() async {
     setState(() {});
-    final ok = await widget.prefs.setString('library_v1', encodeLibrary(items));
+    final ok = await writeLibrary(items);
     if (ok && mounted) {
       await calendar.schedule(items);
       refreshCalendar(force: true);
@@ -558,7 +578,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       minutes: record.minutes,
     );
     final updated = [...items]..[index] = next;
-    if (await widget.prefs.setString('library_v1', encodeLibrary(updated))) {
+    if (await writeLibrary(updated)) {
       if (mounted) setState(() => items[index] = next);
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -634,7 +654,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       );
     }
     final updated = [...items]..[index] = next;
-    if (await widget.prefs.setString('library_v1', encodeLibrary(updated))) {
+    if (await writeLibrary(updated)) {
       if (mounted) setState(() => items[index] = next);
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -651,7 +671,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     setState(() => savingProgress = true);
     try {
       final updated = [...items]..[index] = next;
-      if (await widget.prefs.setString('library_v1', encodeLibrary(updated))) {
+      if (await writeLibrary(updated)) {
         if (mounted) setState(() => items[index] = next);
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -674,7 +694,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     final index = items.indexWhere((entry) => entry.id == next.id);
     if (index < 0) return;
     final updated = [...items]..[index] = next;
-    if (await widget.prefs.setString('library_v1', encodeLibrary(updated))) {
+    if (await writeLibrary(updated)) {
       if (mounted) {
         setState(() => items[index] = next);
         await calendar.schedule(items);
@@ -977,10 +997,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           entries: items,
           restore: (next) async {
             if (savingProgress) return false;
-            final ok = await widget.prefs.setString(
-              'library_v1',
-              encodeLibrary(next),
-            );
+            final ok = await writeLibrary(next);
             if (ok && mounted) {
               setState(() {
                 items.clear();
@@ -1706,7 +1723,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     setState(() => savingProgress = true);
     try {
       final updated = [...items]..[index] = next;
-      if (!await widget.prefs.setString('library_v1', encodeLibrary(updated))) {
+      if (!await writeLibrary(updated)) {
         throw StateError('Falha ao salvar');
       }
       if (!mounted) return;
@@ -1763,10 +1780,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                 final restored = [...items]..[position] = previous;
                 setState(() => savingProgress = true);
                 try {
-                  if (await widget.prefs.setString(
-                        'library_v1',
-                        encodeLibrary(restored),
-                      ) &&
+                  if (await writeLibrary(restored) &&
                       mounted) {
                     setState(() => items[position] = previous);
                     await calendar.schedule(items);
@@ -2185,7 +2199,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     setState(() => savingProgress = true);
     try {
       final updated = [...items]..[index] = next;
-      if (!await widget.prefs.setString('library_v1', encodeLibrary(updated))) {
+      if (!await writeLibrary(updated)) {
         return false;
       }
       if (!mounted) return true;
