@@ -90,7 +90,7 @@ class EpisodeCache {
   Future<void> store(MediaEntry entry, int number, EpisodeInfo info) async {
     final id = key(entry, number);
     try {
-      await CacheStore.active?.episodeOnDisk(id);
+      await (await CacheStore.ready())?.episodeOnDisk(id);
     } catch (_) {
       // Keep the newly fetched metadata even when disk read fails.
     }
@@ -114,7 +114,7 @@ class EpisodeCache {
       'image': merged.image,
       'synopsisSource': merged.synopsisSource,
     });
-    final store = CacheStore.active;
+    final store = await CacheStore.ready();
     if (store != null) {
       try {
         await store.write(id, payload, limit: 5000);
@@ -151,7 +151,7 @@ class EpisodeCache {
   ) async {
     final id = key(entry, number);
     try {
-      await CacheStore.active?.episodeOnDisk(id);
+      await (await CacheStore.ready())?.episodeOnDisk(id);
     } catch (_) {
       // Disk cache is optional.
     }
@@ -182,7 +182,7 @@ class EpisodeCache {
   }
 
   static Future<void> clear(SharedPreferences prefs) async {
-    await CacheStore.active?.clearEpisodes();
+    await (await CacheStore.ready())?.clearEpisodes();
     for (final key
         in prefs
             .getKeys()
