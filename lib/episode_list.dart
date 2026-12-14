@@ -380,8 +380,9 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       episode(row.absolute),
       initialEpisode: row.absolute,
       loadEpisode: episode,
-      onWatched: (number, minutes) async {
+      onWatched: (number, minutes, value) async {
         if (!mounted) return false;
+        if (entry.watchedEpisodes.contains(number) == value) return true;
         final target = cacheRows[number] ?? EpisodeRow(number, 1, number);
         await toggleEpisode(
           EpisodeRow(
@@ -391,7 +392,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
             minutes: minutes ?? target.minutes,
           ),
         );
-        return mounted && entry.watchedEpisodes.contains(number);
+        return mounted && entry.watchedEpisodes.contains(number) == value;
       },
       onFavorite: (number, value) async {
         if (!mounted) return false;
