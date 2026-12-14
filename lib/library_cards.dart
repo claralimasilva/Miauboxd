@@ -149,8 +149,7 @@ extension _LibraryCards on _LibraryScreenState {
                               : 'Neutro',
                         ),
                         selected: view.palette == palette,
-                        onSelected: (_) =>
-                            view.onPaletteChanged?.call(palette),
+                        onSelected: (_) => view.onPaletteChanged?.call(palette),
                       ),
                   ],
                 ),

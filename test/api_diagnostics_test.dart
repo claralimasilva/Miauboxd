@@ -18,7 +18,9 @@ void main() {
       prefs,
     );
     addTearDown(client.close);
-    final uri = Uri.https('diagnostics.example', '/catalog', {'key': 'private'});
+    final uri = Uri.https('diagnostics.example', '/catalog', {
+      'key': 'private',
+    });
     await client.get(uri);
     await client.get(uri);
     final metrics = ApiDiagnostics.metrics['diagnostics.example']!;
@@ -37,9 +39,10 @@ void main() {
     var now = DateTime.utc(2026, 12, 13);
     var calls = 0;
     final client = ApiCacheClient(
-      MockClient((_) async => ++calls == 1
-          ? http.Response('{}', 200)
-          : http.Response('', 503)),
+      MockClient(
+        (_) async =>
+            ++calls == 1 ? http.Response('{}', 200) : http.Response('', 503),
+      ),
       prefs,
       clock: () => now,
     );
