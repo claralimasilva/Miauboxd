@@ -235,6 +235,7 @@ extension _LibraryPages on _LibraryScreenState {
             return ok;
           },
         ),
+        AvailabilityCountryTile(prefs: view.prefs),
         const CatalogSettings(),
         Card(
           child: Column(
