@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -9,17 +10,24 @@ import 'api_cache.dart';
 import 'catalog.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
+import 'loading_skeleton.dart';
 
 class AvailabilityOffer {
-  const AvailabilityOffer(this.name, this.group, this.url);
+  const AvailabilityOffer(this.name, this.group, this.url, {this.logo = ''});
   final String name;
   final String group;
   final String url;
+  final String logo;
 }
 
 class WorkAvailability {
   WorkAvailability(this.client);
   final http.Client client;
+
+  static String providerLogo(Object? path) =>
+      path is String && path.startsWith('/') && !path.startsWith('//')
+          ? 'https://image.tmdb.org/t/p/w92$path'
+          : '';
 
   static bool validLink(String value) {
     final uri = Uri.tryParse(value);
@@ -166,18 +174,30 @@ class WorkAvailabilityPanel extends StatefulWidget {
 
 class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
   ApiCacheClient? client;
-  late final Future<List<AvailabilityOffer>> pending = load();
+  late Future<List<AvailabilityOffer>> pending = load();
+  String country = 'BR';
+
+  @override
+  void didUpdateWidget(covariant WorkAvailabilityPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.entry.id != widget.entry.id) {
+      client?.close();
+      pending = load();
+    }
+  }
 
   Future<List<AvailabilityOffer>> load() async {
+    final entry = widget.entry;
     final prefs = await SharedPreferences.getInstance();
-    if (!mounted) return [];
+    if (!mounted || entry.id != widget.entry.id) return [];
+    country = prefs.getString('availability_country') ?? 'BR';
     final transport = ApiCacheClient(http.Client(), prefs);
     client = transport;
     return WorkAvailability(transport).load(
-      widget.entry,
+      entry,
       tmdb: await storage.read(key: 'tmdb') ?? '',
       rawg: await storage.read(key: 'rawg') ?? '',
-      country: prefs.getString('availability_country') ?? 'BR',
+      country: country,
     );
   }
 
@@ -203,7 +223,7 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           if (snapshot.connectionState != ConnectionState.done)
-            const LinearProgressIndicator()
+            const AvailabilitySkeleton()
           else if (snapshot.hasError)
             const Text('Disponibilidade temporariamente indisponível.')
           else if (offers.isEmpty)
@@ -215,6 +235,18 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
               children: [
                 for (final offer in offers)
                   ActionChip(
+                    avatar: offer.logo.isEmpty
+                        ? Icon(game ? Icons.storefront_rounded : Icons.live_tv_rounded, size: 20)
+                        : ClipRRect(
+                            borderRadius: BorderRadius.circular(5),
+                            child: CachedNetworkImage(
+                              imageUrl: offer.logo,
+                              width: 26,
+                              height: 26,
+                              memCacheWidth: 80,
+                              errorWidget: (_, _, _) => const Icon(Icons.live_tv_rounded, size: 20),
+                            ),
+                          ),
                     label: Text('${offer.name} · ${offer.group}'),
                     onPressed: offer.url.isEmpty
                         ? null
@@ -232,7 +264,7 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
                 ? 'Lojas: RAWG e Steam. Não indica inclusão em assinaturas.'
                 : anime
                 ? 'AniList · disponibilidade regional não confirmada.'
-                : 'Disponibilidade regional via TMDB / JustWatch.',
+                : 'Disponibilidade em $country · TMDB / JustWatch.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 12),
@@ -240,4 +272,64 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
       );
     },
   );
+}
+
+class AvailabilitySkeleton extends StatelessWidget {
+  const AvailabilitySkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Semantics(
+    label: 'Carregando disponibilidade',
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        SkeletonBlock(width: 112, height: 36, radius: 18),
+        SkeletonBlock(width: 94, height: 36, radius: 18),
+        SkeletonBlock(width: 120, height: 36, radius: 18),
+      ],
+    ),
+  );
+}
+
+class AvailabilityCountryTile extends StatefulWidget {
+  const AvailabilityCountryTile({super.key, required this.prefs});
+  final SharedPreferences prefs;
+
+  @override
+  State<AvailabilityCountryTile> createState() => _AvailabilityCountryTileState();
+}
+
+class _AvailabilityCountryTileState extends State<AvailabilityCountryTile> {
+  static const countries = {
+    'BR': 'Brasil', 'PT': 'Portugal', 'US': 'Estados Unidos',
+    'EE': 'Estônia', 'GB': 'Reino Unido', 'ES': 'Espanha',
+    'FR': 'França', 'DE': 'Alemanha', 'CA': 'Canadá', 'JP': 'Japão',
+    'AR': 'Argentina', 'MX': 'México',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final stored = widget.prefs.getString('availability_country') ?? 'BR';
+    final country = countries.containsKey(stored) ? stored : 'BR';
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.public_rounded),
+        title: const Text('País de disponibilidade'),
+        subtitle: const Text('Catálogo regional de filmes e séries'),
+        trailing: DropdownButton<String>(
+          value: country,
+          items: [
+            for (final item in countries.entries)
+              DropdownMenuItem(value: item.key, child: Text(item.value)),
+          ],
+          onChanged: (value) async {
+            if (value == null) return;
+            await widget.prefs.setString('availability_country', value);
+            if (mounted) setState(() {});
+          },
+        ),
+      ),
+    );
+  }
 }
