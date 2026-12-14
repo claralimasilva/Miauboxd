@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:async';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -46,11 +47,7 @@ Future<void> main() async {
   try {
     final store = await LibraryStore.open(prefs);
     final entries = await store.read();
-    try {
-      CacheStore.active = await CacheStore.open(prefs);
-    } catch (_) {
-      /* Disposable cache must not prevent startup. */
-    }
+    unawaited(CacheStore.initialize(prefs));
     runApp(MiauboxdApp(prefs: prefs, store: store, initialEntries: entries));
   } catch (_) {
     // Never open an empty library after a failed migration or database read.
