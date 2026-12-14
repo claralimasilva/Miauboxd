@@ -197,39 +197,152 @@ class _BackupPanelState extends State<BackupPanel> {
   }
 
   Future<void> exportCsv() async {
-    final saved = await FilePicker.platform.saveFile(dialogTitle: 'Exportar biblioteca CSV', fileName: 'miauboxd-biblioteca.csv', type: FileType.custom, allowedExtensions: ['csv'], bytes: Uint8List.fromList(utf8.encode(exportLibraryCsv(widget.entries))));
-    if (saved != null && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('CSV exportado.')));
+    final saved = await FilePicker.platform.saveFile(
+      dialogTitle: 'Exportar biblioteca CSV',
+      fileName: 'miauboxd-biblioteca.csv',
+      type: FileType.custom,
+      allowedExtensions: ['csv'],
+      bytes: Uint8List.fromList(utf8.encode(exportLibraryCsv(widget.entries))),
+    );
+    if (saved != null && mounted)
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('CSV exportado.')));
   }
 
   Future<void> importPortable() async {
-    final choice = await showDialog<String>(context: context, builder: (context) => SimpleDialog(title: const Text('Importar de outro serviço'), children: [
-      for (final option in const {'miauboxdCsv':'Miauboxd CSV', 'letterboxd':'Letterboxd — filmes vistos, avaliações ou diário CSV', 'watchlist':'Letterboxd — lista para assistir CSV', 'trakt':'Trakt — JSON de histórico, notas ou lista', 'myAnimeList':'MyAnimeList — XML descompactado'}.entries)
-        SimpleDialogOption(onPressed: () => Navigator.pop(context, option.key), child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(option.value))),
-    ]));
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Importar de outro serviço'),
+        children: [
+          for (final option in const {
+            'miauboxdCsv': 'Miauboxd CSV',
+            'letterboxd':
+                'Letterboxd — filmes vistos, avaliações ou diário CSV',
+            'watchlist': 'Letterboxd — lista para assistir CSV',
+            'trakt': 'Trakt — JSON de histórico, notas ou lista',
+            'myAnimeList': 'MyAnimeList — XML descompactado',
+          }.entries)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, option.key),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(option.value),
+              ),
+            ),
+        ],
+      ),
+    );
     if (choice == null || !mounted) return;
-    final format = choice == 'watchlist' ? ImportFormat.letterboxd : ImportFormat.values.byName(choice);
-    final picked = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: [switch (format) {ImportFormat.trakt => 'json', ImportFormat.myAnimeList => 'xml', _ => 'csv'}], withData: true);
+    final format = choice == 'watchlist'
+        ? ImportFormat.letterboxd
+        : ImportFormat.values.byName(choice);
+    final picked = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: [
+        switch (format) {
+          ImportFormat.trakt => 'json',
+          ImportFormat.myAnimeList => 'xml',
+          _ => 'csv',
+        },
+      ],
+      withData: true,
+    );
     if (picked == null || !mounted) return;
     final file = picked.files.single;
-    if (file.size > 10 * 1024 * 1024 || file.bytes == null) throw const FormatException('Arquivo inválido.');
-    final preview = decodePortableLibrary(utf8.decode(file.bytes!), format, letterboxdList: choice == 'watchlist' ? 'watchlist' : 'watched');
-    final estimate = mergePortableLibrary(widget.entries, preview.entries, ConflictPolicy.keepLocal);
+    if (file.size > 10 * 1024 * 1024 || file.bytes == null)
+      throw const FormatException('Arquivo inválido.');
+    final preview = decodePortableLibrary(
+      utf8.decode(file.bytes!),
+      format,
+      letterboxdList: choice == 'watchlist' ? 'watchlist' : 'watched',
+    );
+    final estimate = mergePortableLibrary(
+      widget.entries,
+      preview.entries,
+      ConflictPolicy.keepLocal,
+    );
     if (!mounted) return;
     var policy = ConflictPolicy.keepLocal;
-    final confirmed = await showDialog<bool>(context: context, builder: (context) => StatefulBuilder(builder: (context, update) => AlertDialog(title: const Text('Prévia da importação'), content: SizedBox(width: 360, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('${estimate.added} novas obras · ${estimate.duplicates} duplicatas/conflitos · ${preview.skipped} ignorados'),
-      if (format == ImportFormat.trakt) const Text('Episódios individuais do Trakt não são convertidos sem mapeamento de temporada.'),
-      const SizedBox(height: 12),
-      for (final entry in preview.entries.take(10)) Text('• ${entry.title}'),
-      if (preview.entries.length > 10) Text('E mais ${preview.entries.length - 10} registros'),
-      const SizedBox(height: 12),
-      DropdownButton<ConflictPolicy>(isExpanded: true, value: policy, items: const [DropdownMenuItem(value: ConflictPolicy.keepLocal, child: Text('Preservar dados atuais')), DropdownMenuItem(value: ConflictPolicy.preferImported, child: Text('Preferir dados importados'))], onChanged: (value) { if (value != null) update(() => policy = value); }),
-      const Text('Credenciais e integrações existentes não serão substituídas.'),
-    ]))), actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')), FilledButton(onPressed: preview.entries.isEmpty ? null : () => Navigator.pop(context, true), child: const Text('Importar'))])));
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('Prévia da importação'),
+          content: SizedBox(
+            width: 360,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${estimate.added} novas obras · ${estimate.duplicates} duplicatas/conflitos · ${preview.skipped} ignorados',
+                  ),
+                  if (format == ImportFormat.trakt)
+                    const Text(
+                      'Episódios individuais do Trakt não são convertidos sem mapeamento de temporada.',
+                    ),
+                  const SizedBox(height: 12),
+                  for (final entry in preview.entries.take(10))
+                    Text('• ${entry.title}'),
+                  if (preview.entries.length > 10)
+                    Text('E mais ${preview.entries.length - 10} registros'),
+                  const SizedBox(height: 12),
+                  DropdownButton<ConflictPolicy>(
+                    isExpanded: true,
+                    value: policy,
+                    items: const [
+                      DropdownMenuItem(
+                        value: ConflictPolicy.keepLocal,
+                        child: Text('Preservar dados atuais'),
+                      ),
+                      DropdownMenuItem(
+                        value: ConflictPolicy.preferImported,
+                        child: Text('Preferir dados importados'),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) update(() => policy = value);
+                    },
+                  ),
+                  const Text(
+                    'Credenciais e integrações existentes não serão substituídas.',
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: preview.entries.isEmpty
+                  ? null
+                  : () => Navigator.pop(context, true),
+              child: const Text('Importar'),
+            ),
+          ],
+        ),
+      ),
+    );
     if (confirmed != true || !mounted) return;
-    final result = mergePortableLibrary(widget.entries, preview.entries, policy);
-    if (!await widget.restore(result.entries)) throw StateError('Falha ao salvar');
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Importação concluída: ${result.added} novas obras.')));
+    final result = mergePortableLibrary(
+      widget.entries,
+      preview.entries,
+      policy,
+    );
+    if (!await widget.restore(result.entries))
+      throw StateError('Falha ao salvar');
+    if (mounted)
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Importação concluída: ${result.added} novas obras.'),
+        ),
+      );
   }
 
   @override
@@ -248,8 +361,20 @@ class _BackupPanelState extends State<BackupPanel> {
           subtitle: const Text('Mesclar ou substituir biblioteca'),
           onTap: busy ? null : () => run(import),
         ),
-        ListTile(leading: const Icon(Icons.table_chart_outlined), title: const Text('Exportar CSV'), subtitle: const Text('Biblioteca sem credenciais'), onTap: busy ? null : () => run(exportCsv)),
-        ListTile(leading: const Icon(Icons.import_export_rounded), title: const Text('Importar de outros serviços'), subtitle: const Text('Letterboxd, Trakt, MyAnimeList ou Miauboxd CSV'), onTap: busy ? null : () => run(importPortable)),
+        ListTile(
+          leading: const Icon(Icons.table_chart_outlined),
+          title: const Text('Exportar CSV'),
+          subtitle: const Text('Biblioteca sem credenciais'),
+          onTap: busy ? null : () => run(exportCsv),
+        ),
+        ListTile(
+          leading: const Icon(Icons.import_export_rounded),
+          title: const Text('Importar de outros serviços'),
+          subtitle: const Text(
+            'Letterboxd, Trakt, MyAnimeList ou Miauboxd CSV',
+          ),
+          onTap: busy ? null : () => run(importPortable),
+        ),
         SwitchListTile(
           title: const Text('Incluir chaves e credenciais'),
           subtitle: const Text(
