@@ -526,7 +526,6 @@ class _DiscoverPageState extends State<DiscoverPage>
   Timer? debounce;
   ApiCacheClient? searchClient;
   static const maxCachedSections = 24;
-  static const maxCachedWorks = 200;
   final cachedPages = <String, int>{};
   final cache = <String, List<MediaEntry>>{};
   final errors = <String, String>{};
@@ -610,7 +609,7 @@ class _DiscoverPageState extends State<DiscoverPage>
           final key = '${kind.name}:$recent:$search';
           if (!refresh && !append && cache.containsKey(key)) continue;
           try {
-            final sectionPage = append ? (cachedPages[key] ?? 1) + 1 : currentPage;
+            final sectionPage = append ? (cachedPages[key] ?? 0) + 1 : currentPage;
             final entries =
                 search.isNotEmpty &&
                     (kind == MediaKind.film || kind == MediaKind.series)
@@ -633,7 +632,7 @@ class _DiscoverPageState extends State<DiscoverPage>
             setState(() {
               final combined = [if (append) ...?cache[key], ...entries];
               cache.remove(key);
-              cache[key] = uniqueCatalogWorks(combined).take(maxCachedWorks).toList();
+              cache[key] = uniqueCatalogWorks(combined);
               cachedPages[key] = sectionPage;
               while (cache.length > maxCachedSections) {
                 final oldest = cache.keys.first;
