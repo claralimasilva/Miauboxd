@@ -2110,7 +2110,12 @@ class _LibraryScreenState extends State<LibraryScreen>
     ),
   );
 
-  Future<bool> markOpenedEpisode(String id, int number, int? minutes, bool value) async {
+  Future<bool> markOpenedEpisode(
+    String id,
+    int number,
+    int? minutes,
+    bool value,
+  ) async {
     if (savingProgress) return false;
     final index = items.indexWhere((item) => item.id == id);
     if (index < 0) return false;
