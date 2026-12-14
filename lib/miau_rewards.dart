@@ -217,3 +217,13 @@ const personalChallengePresets = [
   MiauGoalPreset('Sete dias de diversão', RewardMetric.activeDays, 7, days: 14),
   MiauGoalPreset('Controle nas patas', RewardMetric.playedHours, 10, days: 30),
 ];
+
+const miauCompletedGoalsKey = 'miau_completed_goals_v1';
+Set<String> completedMiauGoalIds(SharedPreferences prefs) => (prefs.getStringList(miauCompletedGoalsKey) ?? []).toSet();
+Future<List<MiauGoal>> unlockMiauGoals(SharedPreferences prefs, Iterable<MediaEntry> entries) async {
+  final previous = completedMiauGoalIds(prefs);
+  final fresh = readMiauGoals(prefs).where((goal) => !previous.contains(goal.id) && goal.progress(entries) >= goal.target).toList();
+  if (fresh.isEmpty) return [];
+  if (!await prefs.setStringList(miauCompletedGoalsKey, [...previous, ...fresh.map((goal) => goal.id)])) return [];
+  return fresh;
+}

@@ -173,6 +173,7 @@ class MiauRewardsPage extends StatefulWidget {
 class _MiauRewardsPageState extends State<MiauRewardsPage> {
   Map<String, String> unlocked = {};
   List<MiauGoal> goals = [];
+  Set<String> completed = {};
   bool error = false;
   bool saving = false;
   @override
@@ -187,10 +188,12 @@ class _MiauRewardsPageState extends State<MiauRewardsPage> {
       await store.unlock(widget.entries);
       final rows = store.read();
       final saved = readMiauGoals(widget.prefs);
+      await unlockMiauGoals(widget.prefs, widget.entries);
       if (mounted) {
         setState(() {
           unlocked = rows;
           goals = saved;
+          completed = completedMiauGoalIds(widget.prefs);
         });
       }
     } catch (_) {
@@ -208,7 +211,8 @@ class _MiauRewardsPageState extends State<MiauRewardsPage> {
       )) {
         throw StateError('save');
       }
-      if (mounted) setState(() => goals = next);
+      final fresh = await unlockMiauGoals(widget.prefs, widget.entries);
+      if (mounted) { setState(() { goals = next; completed = completedMiauGoalIds(widget.prefs); }); if (fresh.isNotEmpty) await showMiauGoalPopup(context, fresh); }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -312,6 +316,7 @@ class _MiauRewardsPageState extends State<MiauRewardsPage> {
             for (final goal in goals.where((goal) => goal.annual == annual))
               Card(
                 child: ListTile(
+                  leading: MiauGoalCat(annual: goal.annual, size: 48),
                   title: Text(goal.title),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -319,6 +324,7 @@ class _MiauRewardsPageState extends State<MiauRewardsPage> {
                       Text(
                         '${rewardLabels[goal.metric]} · ${goal.progress(widget.entries)}/${goal.target}',
                       ),
+                      if (completed.contains(goal.id)) Text(goal.annual ? 'Meta concluída!' : 'Desafio concluído!'),
                       Text(
                         'Até ${MaterialLocalizations.of(context).formatCompactDate(goal.end.subtract(const Duration(days: 1)))}',
                       ),
@@ -329,7 +335,9 @@ class _MiauRewardsPageState extends State<MiauRewardsPage> {
                       ),
                     ],
                   ),
-                  trailing: IconButton(
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (completed.contains(goal.id)) IconButton(tooltip: 'Compartilhar conclusão', icon: const Icon(Icons.share_outlined), onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => _RewardShare(reward: MiauReward(goal.id, goal.title, goal.metric, goal.target), goal: goal)))),
+                    IconButton(
                     tooltip: 'Excluir meta',
                     icon: const Icon(Icons.delete_outline),
                     onPressed: saving
@@ -361,7 +369,7 @@ class _MiauRewardsPageState extends State<MiauRewardsPage> {
                               );
                             }
                           },
-                  ),
+                  ),]),
                 ),
               ),
           ],
@@ -487,8 +495,9 @@ class _GoalEditorState extends State<_GoalEditor> {
 }
 
 class _RewardShare extends StatefulWidget {
-  const _RewardShare({required this.reward});
+  const _RewardShare({required this.reward, this.goal});
   final MiauReward reward;
+  final MiauGoal? goal;
   @override
   State<_RewardShare> createState() => _RewardShareState();
 }
@@ -536,7 +545,7 @@ class _RewardShareState extends State<_RewardShare> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Compartilhar medalha')),
+    appBar: AppBar(title: Text(widget.goal == null ? 'Compartilhar medalha' : 'Compartilhar conclusão')),
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -549,7 +558,10 @@ class _RewardShareState extends State<_RewardShare> {
               children: [
                 Image.asset('assets/logo.png', height: 44),
                 const SizedBox(height: 16),
-                MiauMedal(reward: widget.reward, size: 160),
+                if (widget.goal == null) MiauMedal(reward: widget.reward, size: 160) else ...[
+                  MiauGoalCat(annual: widget.goal!.annual, size: 200),
+                  Text(widget.goal!.annual ? 'Meta concluída!' : 'Desafio concluído!', style: const TextStyle(color: Color(0xFF61374B), fontSize: 22)),
+                ],
                 Text(
                   widget.reward.title,
                   textAlign: TextAlign.center,
@@ -576,4 +588,23 @@ class _RewardShareState extends State<_RewardShare> {
       ],
     ),
   );
+}
+
+class MiauGoalCat extends StatelessWidget {
+  const MiauGoalCat({super.key, required this.annual, this.size = 80});
+  final bool annual;
+  final double size;
+  @override
+  Widget build(BuildContext context) => Image.asset(annual ? 'assets/miau_goal.png' : 'assets/miau_challenge.png', width:size, height:size, fit:BoxFit.contain, errorBuilder: (_, _, _) => Icon(annual ? Icons.checklist_rounded : Icons.flag_rounded, size:size * .7, color:const Color(0xFFC0447B)));
+}
+Future<void> showMiauGoalPopup(BuildContext context, List<MiauGoal> goals) async {
+  if (goals.isEmpty) return;
+  await showDialog<void>(context: context, builder: (context) => AlertDialog(title: const Text('Você conseguiu!'), content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+    for (final goal in goals) ...[
+      MiauGoalCat(annual: goal.annual, size: 120),
+      Text(goal.annual ? 'Meta concluída!' : 'Desafio concluído!'),
+      Text(goal.title, textAlign: TextAlign.center),
+      TextButton.icon(onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => _RewardShare(reward: MiauReward(goal.id, goal.title, goal.metric, goal.target), goal: goal))), icon: const Icon(Icons.share_outlined), label: const Text('Compartilhar')),
+    ],
+  ])), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fechar'))]));
 }

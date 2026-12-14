@@ -1,5 +1,8 @@
 # Novidades — Batch 44
 
+- Descobrir ganhou filtros compactos e recolhíveis; a consulta de assinaturas distribui resultados entre séries, filmes e animes e procura disponibilidade regional de animes no TMDB.
+- Metas e desafios concluídos têm aviso próprio e card compartilhável, com espaço para seus novos mascotes.
+
 - Widgets preservam as proporções originais das imagens e adaptam o layout de capas verticais; a engrenagem tem fundo arredondado.
 
 - Importe filmes do Letterboxd, registros de filmes e séries do Trakt e listas XML do MyAnimeList.

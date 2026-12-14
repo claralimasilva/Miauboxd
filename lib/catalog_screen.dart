@@ -548,6 +548,7 @@ class _DiscoverPageState extends State<DiscoverPage>
   static const labels = ['Séries', 'Filmes', 'Animes', 'Jogos'];
   String mode = 'popular';
   bool hideSpecials = false;
+  bool advancedFilters = false;
   Set<String> subscriptions = {};
   bool onlySubscriptions = false;
   bool checkingOffers = false;
@@ -632,7 +633,7 @@ class _DiscoverPageState extends State<DiscoverPage>
       final tmdb = await storage.read(key: 'tmdb') ?? '';
       if (!mounted || request != offerGeneration) return;
       final country = prefs.getString('availability_country') ?? 'BR';
-      final candidates = uniqueCatalogWorks(
+      final allCandidates = uniqueCatalogWorks(
         cache.entries
             .where((row) => row.key.endsWith(':$submitted'))
             .expand((row) => row.value)
@@ -642,7 +643,9 @@ class _DiscoverPageState extends State<DiscoverPage>
                   (category == null || entry.kind == category),
             )
             .toList(),
-      ).take(40).toList();
+      );
+      final groups = [for (final kind in MediaKind.values.where((kind) => kind != MediaKind.game)) allCandidates.where((entry) => entry.kind == kind).toList()];
+      final candidates = <MediaEntry>[for (var i = 0; i < 40; i++) for (final group in groups) if (i < group.length) group[i]].take(40).toList();
       final service = WorkAvailability(
         ApiCacheClient(client, prefs, closeInner: false),
       );
@@ -880,7 +883,7 @@ class _DiscoverPageState extends State<DiscoverPage>
         .where(
           (entry) =>
               (!hideSpecials || !isAnimeSpecial(entry)) &&
-              (!onlySubscriptions || confirmedOffers[entry.id] == true),
+              (!onlySubscriptions || entry.kind == MediaKind.game || confirmedOffers[entry.id] == true),
         )
         .toList();
     final entries = mode == 'recommended' && submitted.isEmpty
@@ -1037,103 +1040,34 @@ class _DiscoverPageState extends State<DiscoverPage>
               ),
             ),
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            children: [
-              ChoiceChip(
-                label: const Text('Todos'),
-                selected: category == null,
-                onSelected: (_) {
-                  setState(() {
-                    category = null;
-                    page = 1;
-                  });
-                  load();
-                },
-              ),
-              for (final kind in MediaKind.values)
-                ChoiceChip(
-                  label: Text(labels[kind.index]),
-                  selected: category == kind,
-                  onSelected: (_) {
-                    setState(() {
-                      category = kind;
-                      page = 1;
-                    });
-                    load();
-                  },
-                ),
-            ],
-          ),
-          if (submitted.isEmpty)
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final option in const {
-                  'popular': 'Populares',
-                  'trending': 'Em alta',
-                  'recent': 'Lançamentos',
-                  'recommended': 'Para você',
-                }.entries)
-                  ChoiceChip(
-                    label: Text(option.value),
-                    selected: mode == option.key,
-                    onSelected: (_) {
-                      setState(() {
-                        mode = option.key;
-                        page = 1;
-                      });
-                      load();
-                    },
-                  ),
-              ],
-            ),
-          Wrap(
-            spacing: 6,
-            children: [
-              ActionChip(
-                label: const Text('Meus streamings'),
-                avatar: const Icon(Icons.live_tv_rounded),
-                onPressed: configureSubscriptions,
-              ),
-              FilterChip(
-                label: const Text('Nas minhas assinaturas'),
-                selected: onlySubscriptions,
-                onSelected: checkingOffers
-                    ? null
-                    : (value) {
-                        if (value) {
-                          filterOffers();
-                        } else {
-                          setState(() {
-                            onlySubscriptions = false;
-                            offerGeneration++;
-                          });
-                        }
-                      },
-              ),
-              if (category == null || category == MediaKind.anime)
-                FilterChip(
-                  label: const Text('Ocultar OVAs e especiais'),
-                  selected: hideSpecials,
-                  onSelected: (value) async {
-                    setState(() => hideSpecials = value);
-                    final prefs = await SharedPreferences.getInstance();
-                    await prefs.setBool('discover_hide_specials', value);
-                  },
-                ),
-            ],
-          ),
+          const SizedBox(height: 6),
+          SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+            for (final kind in <MediaKind?>[null, ...MediaKind.values])
+              Padding(padding: const EdgeInsets.only(right: 6), child: ChoiceChip(
+                visualDensity: VisualDensity.compact, showCheckmark: false,
+                label: Text(kind == null ? 'Todos' : labels[kind.index]), selected: category == kind,
+                onSelected: (_) { setState(() { category = kind; page = 1; }); load(); },
+              )),
+          ])),
+          Row(children: [
+            if (submitted.isEmpty)
+              Expanded(child: DropdownButton<String>(isExpanded: true, value: mode,
+                items: [for (final option in const {'popular':'Populares','trending':'Em alta','recent':'Lançamentos','recommended':'Para você'}.entries) DropdownMenuItem(value: option.key, child: Text(option.value))],
+                onChanged: (value) { if (value != null) { setState(() { mode = value; page = 1; }); load(); } },
+              ))
+            else const Spacer(),
+            TextButton.icon(onPressed: () => setState(() => advancedFilters = !advancedFilters),
+              icon: const Icon(Icons.tune_rounded, size: 18), label: Text(onlySubscriptions || hideSpecials ? 'Filtros ativos' : 'Filtros')),
+          ]),
+          if (advancedFilters) Card(child: Column(children: [
+            ListTile(dense: true, title: const Text('Meus streamings'), subtitle: Text('${subscriptions.length} selecionados'), trailing: const Icon(Icons.settings_outlined), onTap: configureSubscriptions),
+            if (category != MediaKind.game) SwitchListTile(dense: true, title: const Text('Nas minhas assinaturas'), value: onlySubscriptions, onChanged: busy || checkingOffers ? null : (value) async { if (value) { await filterOffers(); } else { setState(() { onlySubscriptions = false; offerGeneration++; }); } }),
+            if (category == null || category == MediaKind.anime) SwitchListTile(dense: true, title: const Text('Ocultar OVAs e especiais'), value: hideSpecials, onChanged: (value) async { setState(() => hideSpecials = value); final prefs = await SharedPreferences.getInstance(); await prefs.setBool('discover_hide_specials', value); }),
+            if (onlySubscriptions) const Padding(padding: EdgeInsets.all(8), child: Text('Até 40 obras por consulta, distribuídas entre categorias. Disponibilidade regional pode variar. Jogos não são filtrados por streaming.', style: TextStyle(fontSize: 12))),
+          ])),
           if (checkingOffers) const LinearProgressIndicator(),
-          if (onlySubscriptions)
-            const Text(
-              'Até 40 obras consultadas por vez. Apenas ofertas identificadas; a disponibilidade regional de animes pode variar.',
-            ),
-          if (mode == 'recommended' && submitted.isEmpty)
-            const Text(
-              'Sugestões entre as obras carregadas, com base nos seus gêneros, avaliações e histórico.',
-            ),
+          if (mode == 'recommended' && submitted.isEmpty && advancedFilters)
+            const Text('Sugestões baseadas nos seus gêneros, avaliações e histórico.', style: TextStyle(fontSize: 12)),
           FutureBuilder<Catalog>(
             future: catalogFuture,
             builder: (context, snapshot) {
