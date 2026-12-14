@@ -19,6 +19,7 @@ class LibraryStore {
     SharedPreferences prefs, {
     DatabaseFactory? factory,
     String? path,
+    bool preload = true,
   }) async {
     final backend = factory ?? databaseFactory;
     final database = await backend.openDatabase(
@@ -81,7 +82,7 @@ class LibraryStore {
         }
         await txn.insert('metadata', {'key': migrationKey, 'value': '1'});
       });
-      await store.read();
+      if (preload) await store.read();
       return store;
     } catch (_) {
       await database.close();
