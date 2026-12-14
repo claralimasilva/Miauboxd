@@ -159,6 +159,40 @@ class LibraryStore {
     }
   }
 
+  /// Update a known existing entry without encoding unrelated works.
+  Future<bool> saveEntry(MediaEntry entry) async {
+    final id = entry.id;
+    final payload = jsonEncode(entry.toJson());
+    final kind = entry.kind.name;
+    final status = entry.status.name;
+    final favorite = entry.favorite ? 1 : 0;
+    final task = _tail.then((_) async {
+      final old = _saved[id];
+      if (old == null) throw StateError('Unknown library entry');
+      if (old.payload == payload) return;
+      final count = await db.update(
+        'library',
+        {
+          'payload': payload,
+          'kind': kind,
+          'status': status,
+          'favorite': favorite,
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      if (count != 1) throw StateError('Missing library entry');
+      _saved[id] = (position: old.position, payload: payload);
+    });
+    _tail = task.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    try {
+      await task;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> close() async {
     await _tail;
     await db.close();

@@ -46,4 +46,58 @@ void main() {
     expect(await store.read('api_cache_v1:a'), isNull);
     expect(await store.read('api_cache_v1:b'), isNotNull);
   });
+  test(
+    'episode LRU stays bounded and reloads evicted memory entries from disk',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        for (var i = 0; i <= CacheStore.memoryLimit; i++)
+          'episode_cache_v1:$i': '{"at":$i,"synopsis":"Plot"}',
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final store = await CacheStore.open(
+        prefs,
+        factory: databaseFactoryFfi,
+        path: inMemoryDatabasePath,
+      );
+      addTearDown(store.close);
+      expect(store.memorySize, CacheStore.memoryLimit);
+      expect(store.episode('episode_cache_v1:0'), isNull);
+      expect(await store.episodeOnDisk('episode_cache_v1:0'), isNotNull);
+      expect(store.memorySize, CacheStore.memoryLimit);
+      expect(store.episode('episode_cache_v1:0'), isNotNull);
+    },
+  );
+  test(
+    'prune removes old disposable records and preserves recent offline cache',
+    () async {
+      SharedPreferences.setMockInitialValues({'library_v1': 'personal'});
+      final prefs = await SharedPreferences.getInstance();
+      final store = await CacheStore.open(
+        prefs,
+        factory: databaseFactoryFfi,
+        path: inMemoryDatabasePath,
+      );
+      addTearDown(store.close);
+      final now = DateTime.utc(2026, 12, 13);
+      final old = now.subtract(const Duration(days: 91)).millisecondsSinceEpoch;
+      final recent = now
+          .subtract(const Duration(days: 31))
+          .millisecondsSinceEpoch;
+      await store.write(
+        'episode_cache_v1:old',
+        '{"at":$old,"synopsis":"old"}',
+        limit: 5000,
+      );
+      await store.write(
+        'episode_cache_v1:recent',
+        '{"at":$recent,"synopsis":"recent"}',
+        limit: 5000,
+      );
+      await store.prune(now: now);
+      expect(await store.read('episode_cache_v1:old'), isNull);
+      expect(store.episode('episode_cache_v1:old'), isNull);
+      expect(await store.read('episode_cache_v1:recent'), isNotNull);
+      expect(prefs.getString('library_v1'), 'personal');
+    },
+  );
 }

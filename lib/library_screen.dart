@@ -343,6 +343,15 @@ class _LibraryScreenState extends State<LibraryScreen>
     return store.save(next);
   }
 
+  Future<bool> writeEntry(int index, MediaEntry next) async {
+    if (index < 0 || index >= items.length || items[index].id != next.id) {
+      return false;
+    }
+    final store = widget.store;
+    if (store != null) return store.saveEntry(next);
+    return writeLibrary([...items]..[index] = next);
+  }
+
   Future<bool> saveSteamLibrary(List<MediaEntry> next) async {
     if (savingProgress || !mounted) return false;
     setState(() => savingProgress = true);
@@ -444,10 +453,9 @@ class _LibraryScreenState extends State<LibraryScreen>
           if (index < 0) {
             entry = enriched;
           } else if (!savingProgress) {
-            final updated = [...items]..[index] = enriched;
             savingProgress = true;
             try {
-              if (await writeLibrary(updated) && mounted) {
+              if (await writeEntry(index, enriched) && mounted) {
                 setState(() => items[index] = enriched);
                 entry = enriched;
               }
@@ -510,8 +518,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       record.label,
       minutes: record.minutes,
     );
-    final updated = [...items]..[index] = next;
-    if (await writeLibrary(updated)) {
+    if (await writeEntry(index, next)) {
       if (mounted) setState(() => items[index] = next);
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -586,8 +593,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         minutes: minutes == 0 ? null : minutes,
       );
     }
-    final updated = [...items]..[index] = next;
-    if (await writeLibrary(updated)) {
+    if (await writeEntry(index, next)) {
       if (mounted) setState(() => items[index] = next);
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -603,8 +609,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     final next = MediaEntry.fromJson(item.toJson())..favorite = !item.favorite;
     setState(() => savingProgress = true);
     try {
-      final updated = [...items]..[index] = next;
-      if (await writeLibrary(updated)) {
+      if (await writeEntry(index, next)) {
         if (mounted) setState(() => items[index] = next);
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -626,8 +631,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (next == null || !mounted) return;
     final index = items.indexWhere((entry) => entry.id == next.id);
     if (index < 0) return;
-    final updated = [...items]..[index] = next;
-    if (await writeLibrary(updated)) {
+    if (await writeEntry(index, next)) {
       if (mounted) {
         setState(() => items[index] = next);
         await calendar.schedule(items);
@@ -786,8 +790,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
     setState(() => savingProgress = true);
     try {
-      final updated = [...items]..[index] = next;
-      if (!await writeLibrary(updated)) {
+      if (!await writeEntry(index, next)) {
         throw StateError('Falha ao salvar');
       }
       if (!mounted) return;
@@ -841,10 +844,9 @@ class _LibraryScreenState extends State<LibraryScreen>
               onPressed: () async {
                 if (!mounted || savingProgress || !items.contains(next)) return;
                 final position = items.indexOf(next);
-                final restored = [...items]..[position] = previous;
                 setState(() => savingProgress = true);
                 try {
-                  if (await writeLibrary(restored) && mounted) {
+                  if (await writeEntry(position, previous) && mounted) {
                     setState(() => items[position] = previous);
                     await calendar.schedule(items);
                     refreshCalendar(force: true);
@@ -940,8 +942,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (!mounted || savingProgress) return false;
     setState(() => savingProgress = true);
     try {
-      final updated = [...items]..[index] = next;
-      if (!await writeLibrary(updated)) {
+      if (!await writeEntry(index, next)) {
         return false;
       }
       if (!mounted) return true;

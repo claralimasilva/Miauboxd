@@ -93,7 +93,7 @@ class ApiCacheClient extends http.BaseClient {
   Map<String, dynamic>? _read(String key) => _decode(prefs.getString(key));
 
   Future<Map<String, dynamic>?> _readCache(String key) async {
-    final store = CacheStore.active;
+    final store = await CacheStore.ready();
     if (store != null) {
       try {
         return _decode(await store.read(key));
@@ -123,7 +123,7 @@ class ApiCacheClient extends http.BaseClient {
       'time': clock().millisecondsSinceEpoch,
       'body': response.body,
     });
-    final store = CacheStore.active;
+    final store = await CacheStore.ready();
     if (store != null) {
       try {
         await store.write(key, payload, limit: limit);
