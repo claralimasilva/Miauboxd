@@ -74,7 +74,7 @@ Map<String, Object> homeWidgetSnapshot(
           {
             'id': item.id,
             'title': item.title,
-          'image': item.poster,
+            'image': item.poster,
             'detail': item.steamAchievements != null
                 ? '${item.steamUnlocked ?? 0}/${item.steamAchievements} conquistas'
                 : item.playStation.values
@@ -111,7 +111,9 @@ Future<void> publishHomeWidgets(
     final images = <String, EpisodeInfo>{};
     final cache = EpisodeCache(prefs);
     final disk = await CacheStore.ready();
-    for (final item in list.where((item) => item.episodic && item.status == MediaStatus.active)) {
+    for (final item in list.where(
+      (item) => item.episodic && item.status == MediaStatus.active,
+    )) {
       try {
         await disk?.episodeOnDisk(cache.key(item, item.nextUnwatched));
         final info = cache.read(item, item.nextUnwatched, stale: true);
