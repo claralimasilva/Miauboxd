@@ -14,8 +14,12 @@ import 'library.dart';
 import 'share_temp.dart';
 
 class CollectionsPage extends StatefulWidget {
-  const CollectionsPage({super.key, required this.prefs, required this.entries,
-    required this.onOpen});
+  const CollectionsPage({
+    super.key,
+    required this.prefs,
+    required this.entries,
+    required this.onOpen,
+  });
 
   final SharedPreferences prefs;
   final List<MediaEntry> Function() entries;
@@ -50,8 +54,11 @@ class _CollectionsPageState extends State<CollectionsPage> {
       }
       if (mounted) setState(() => collections = next);
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível salvar as coleções.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível salvar as coleções.')),
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -59,8 +66,11 @@ class _CollectionsPageState extends State<CollectionsPage> {
 
   Future<void> edit([MediaCollection? current]) async {
     final result = await Navigator.of(context).push<MediaCollection>(
-      MaterialPageRoute(builder: (_) => _CollectionEditor(
-        current: current, entries: widget.entries())));
+      MaterialPageRoute(
+        builder: (_) =>
+            _CollectionEditor(current: current, entries: widget.entries()),
+      ),
+    );
     if (!mounted || result == null) return;
     await save([
       for (final collection in collections)
@@ -70,15 +80,27 @@ class _CollectionsPageState extends State<CollectionsPage> {
   }
 
   Future<void> remove(MediaCollection collection) async {
-    final confirmed = await showDialog<bool>(context: context, builder: (context) =>
-      AlertDialog(title: const Text('Excluir coleção?'),
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Excluir coleção?'),
         content: const Text('As obras continuarão na sua biblioteca.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Excluir')),
-        ]));
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
     if (confirmed == true && mounted) {
-      await save(collections.where((item) => item.id != collection.id).toList());
+      await save(
+        collections.where((item) => item.id != collection.id).toList(),
+      );
     }
   }
 
@@ -87,36 +109,74 @@ class _CollectionsPageState extends State<CollectionsPage> {
     appBar: AppBar(title: const Text('Minhas coleções')),
     floatingActionButton: FloatingActionButton.extended(
       onPressed: busy || invalid ? null : () => edit(),
-      icon: const Icon(Icons.add), label: const Text('Nova coleção')),
-    body: invalid ? const Center(child: Text('Não foi possível ler as coleções. Os dados foram preservados.')) :
-      collections.isEmpty ? const Center(child: Text('Crie sua primeira coleção!')) :
-      ListView.builder(padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
-        itemCount: collections.length, itemBuilder: (_, index) {
-          final collection = collections[index];
-          final works = collection.works(widget.entries());
-          return Card(child: ExpansionTile(
-            leading: _CollectionCover(cover: collection.cover, size: 48),
-            title: Text(collection.title),
-            subtitle: Text('${works.length} obras${collection.franchise ? ' · Franquia' : ''}'),
-            children: [
-              if (collection.recommended) const ListTile(
-                title: Text('Ordem recomendada')),
-              for (final (i, work) in works.indexed)
-                ListTile(leading: Text('${i + 1}'), title: Text(work.title),
-                  onTap: busy ? null : () async {
-                    await widget.onOpen(work);
-                    if (mounted) setState(() {});
-                  }),
-              Wrap(children: [
-                TextButton(onPressed: busy ? null : () => edit(collection), child: const Text('Editar')),
-                TextButton(onPressed: busy ? null : () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => _CollectionShare(collection: collection, works: works))),
-                  child: const Text('Compartilhar')),
-                TextButton(onPressed: busy ? null : () => remove(collection), child: const Text('Excluir')),
-              ]),
-            ],
-          ));
-        }),
+      icon: const Icon(Icons.add),
+      label: const Text('Nova coleção'),
+    ),
+    body: invalid
+        ? const Center(
+            child: Text(
+              'Não foi possível ler as coleções. Os dados foram preservados.',
+            ),
+          )
+        : collections.isEmpty
+        ? const Center(child: Text('Crie sua primeira coleção!'))
+        : ListView.builder(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+            itemCount: collections.length,
+            itemBuilder: (_, index) {
+              final collection = collections[index];
+              final works = collection.works(widget.entries());
+              return Card(
+                child: ExpansionTile(
+                  leading: _CollectionCover(cover: collection.cover, size: 48),
+                  title: Text(collection.title),
+                  subtitle: Text(
+                    '${works.length} obras${collection.franchise ? ' · Franquia' : ''}',
+                  ),
+                  children: [
+                    if (collection.recommended)
+                      const ListTile(title: Text('Ordem recomendada')),
+                    for (final (i, work) in works.indexed)
+                      ListTile(
+                        leading: Text('${i + 1}'),
+                        title: Text(work.title),
+                        onTap: busy
+                            ? null
+                            : () async {
+                                await widget.onOpen(work);
+                                if (mounted) setState(() {});
+                              },
+                      ),
+                    Wrap(
+                      children: [
+                        TextButton(
+                          onPressed: busy ? null : () => edit(collection),
+                          child: const Text('Editar'),
+                        ),
+                        TextButton(
+                          onPressed: busy
+                              ? null
+                              : () => Navigator.of(context).push<void>(
+                                  MaterialPageRoute(
+                                    builder: (_) => _CollectionShare(
+                                      collection: collection,
+                                      works: works,
+                                    ),
+                                  ),
+                                ),
+                          child: const Text('Compartilhar'),
+                        ),
+                        TextButton(
+                          onPressed: busy ? null : () => remove(collection),
+                          child: const Text('Excluir'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
   );
 }
 
@@ -129,18 +189,25 @@ class _CollectionCover extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget fallback() => ColoredBox(
       color: Theme.of(context).colorScheme.primaryContainer,
-      child: const Center(child: Icon(Icons.collections_bookmark_outlined)));
+      child: const Center(child: Icon(Icons.collections_bookmark_outlined)),
+    );
     Widget image = fallback();
     if (cover.isNotEmpty) {
       try {
-        image = Image.memory(base64Decode(cover), fit: BoxFit.cover,
-          cacheWidth: 512, errorBuilder: (_, _, _) => fallback());
+        image = Image.memory(
+          base64Decode(cover),
+          fit: BoxFit.cover,
+          cacheWidth: 512,
+          errorBuilder: (_, _, _) => fallback(),
+        );
       } catch (_) {
         // A damaged image must not make the collection inaccessible.
       }
     }
-    return ClipRRect(borderRadius: BorderRadius.circular(12),
-      child: SizedBox(width: size, height: size, child: image));
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox(width: size, height: size, child: image),
+    );
   }
 }
 
@@ -179,16 +246,22 @@ class _CollectionEditorState extends State<_CollectionEditor> {
       }
       final bytes = await File(file.path!).readAsBytes();
       if (bytes.length > 5 * 1024 * 1024) throw const FormatException();
-      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 384,
-        allowUpscaling: false);
+      final codec = await ui.instantiateImageCodec(
+        bytes,
+        targetWidth: 384,
+        allowUpscaling: false,
+      );
       try {
         final frame = await codec.getNextFrame();
         try {
-          final data = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+          final data = await frame.image.toByteData(
+            format: ui.ImageByteFormat.png,
+          );
           if (data == null || data.lengthInBytes > 1024 * 1024) {
             throw const FormatException();
           }
-          if (mounted) setState(() => cover = base64Encode(data.buffer.asUint8List()));
+          if (mounted)
+            setState(() => cover = base64Encode(data.buffer.asUint8List()));
         } finally {
           frame.image.dispose();
         }
@@ -196,16 +269,26 @@ class _CollectionEditorState extends State<_CollectionEditor> {
         codec.dispose();
       }
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível usar a imagem. Escolha uma imagem menor.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Não foi possível usar a imagem. Escolha uma imagem menor.',
+            ),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => picking = false);
     }
   }
 
   Future<void> chooseWorks() async {
-    final result = await showDialog<Set<String>>(context: context, builder: (_) =>
-      _WorkPicker(entries: widget.entries, selected: ids.toSet()));
+    final result = await showDialog<Set<String>>(
+      context: context,
+      builder: (_) =>
+          _WorkPicker(entries: widget.entries, selected: ids.toSet()),
+    );
     if (result == null || !mounted) return;
     setState(() {
       ids.removeWhere((id) => !result.contains(id));
@@ -216,39 +299,82 @@ class _CollectionEditorState extends State<_CollectionEditor> {
   void save() {
     final name = title.text.trim();
     if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Informe um nome.')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Informe um nome.')));
       return;
     }
-    Navigator.pop(context, MediaCollection(
-      id: widget.current?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
-      title: name, cover: cover, franchise: franchise, recommended: recommended, ids: ids));
+    Navigator.pop(
+      context,
+      MediaCollection(
+        id:
+            widget.current?.id ??
+            DateTime.now().microsecondsSinceEpoch.toString(),
+        title: name,
+        cover: cover,
+        franchise: franchise,
+        recommended: recommended,
+        ids: ids,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final index = {for (final item in widget.entries) item.id: item};
     return Scaffold(
-      appBar: AppBar(title: const Text('Editar coleção'),
-        actions: [TextButton(onPressed: picking ? null : save, child: const Text('Salvar'))]),
+      appBar: AppBar(
+        title: const Text('Editar coleção'),
+        actions: [
+          TextButton(
+            onPressed: picking ? null : save,
+            child: const Text('Salvar'),
+          ),
+        ],
+      ),
       body: ReorderableListView.builder(
         padding: const EdgeInsets.all(12),
-        header: Column(children: [
-          _CollectionCover(cover: cover, size: 100),
-          Wrap(children: [
-            TextButton(onPressed: picking ? null : pickCover, child: const Text('Escolher capa')),
-            if (cover.isNotEmpty) TextButton(onPressed: picking ? null : () => setState(() => cover = ''),
-              child: const Text('Remover capa')),
-          ]),
-          TextField(controller: title, maxLength: 80,
-            decoration: const InputDecoration(labelText: 'Nome da coleção')),
-          SwitchListTile(title: const Text('Organizar como franquia'), value: franchise,
-            onChanged: (value) => setState(() => franchise = value)),
-          SwitchListTile(title: const Text('Ordem recomendada para assistir ou jogar'),
-            value: recommended, onChanged: (value) => setState(() => recommended = value)),
-          FilledButton.icon(onPressed: chooseWorks, icon: const Icon(Icons.add),
-            label: const Text('Adicionar ou remover obras')),
-          const ListTile(title: Text('Arraste para reorganizar')),
-        ]),
+        header: Column(
+          children: [
+            _CollectionCover(cover: cover, size: 100),
+            Wrap(
+              children: [
+                TextButton(
+                  onPressed: picking ? null : pickCover,
+                  child: const Text('Escolher capa'),
+                ),
+                if (cover.isNotEmpty)
+                  TextButton(
+                    onPressed: picking
+                        ? null
+                        : () => setState(() => cover = ''),
+                    child: const Text('Remover capa'),
+                  ),
+              ],
+            ),
+            TextField(
+              controller: title,
+              maxLength: 80,
+              decoration: const InputDecoration(labelText: 'Nome da coleção'),
+            ),
+            SwitchListTile(
+              title: const Text('Organizar como franquia'),
+              value: franchise,
+              onChanged: (value) => setState(() => franchise = value),
+            ),
+            SwitchListTile(
+              title: const Text('Ordem recomendada para assistir ou jogar'),
+              value: recommended,
+              onChanged: (value) => setState(() => recommended = value),
+            ),
+            FilledButton.icon(
+              onPressed: chooseWorks,
+              icon: const Icon(Icons.add),
+              label: const Text('Adicionar ou remover obras'),
+            ),
+            const ListTile(title: Text('Arraste para reorganizar')),
+          ],
+        ),
         itemCount: ids.length,
         onReorder: (from, to) => setState(() {
           if (to > from) to--;
@@ -256,11 +382,16 @@ class _CollectionEditorState extends State<_CollectionEditor> {
         }),
         itemBuilder: (_, i) {
           final id = ids[i];
-          return ListTile(key: ValueKey(id), leading: Text('${i + 1}'),
+          return ListTile(
+            key: ValueKey(id),
+            leading: Text('${i + 1}'),
             title: Text(index[id]?.title ?? 'Obra indisponível'),
-            trailing: IconButton(tooltip: 'Remover da coleção',
+            trailing: IconButton(
+              tooltip: 'Remover da coleção',
               icon: const Icon(Icons.close),
-              onPressed: () => setState(() => ids.remove(id))));
+              onPressed: () => setState(() => ids.remove(id)),
+            ),
+          );
         },
       ),
     );
@@ -282,25 +413,54 @@ class _WorkPickerState extends State<_WorkPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final visible = widget.entries.where((item) =>
-      item.title.toLowerCase().contains(query.toLowerCase())).toList();
-    return AlertDialog(title: const Text('Obras da coleção'),
-      content: SizedBox(width: 420, height: 360, child: Column(children: [
-        TextField(onChanged: (value) => setState(() => query = value),
-          decoration: const InputDecoration(labelText: 'Buscar obra')),
-        Expanded(child: ListView.builder(itemCount: visible.length,
-          itemBuilder: (_, i) {
-            final item = visible[i];
-            return CheckboxListTile(title: Text(item.title), subtitle: Text(item.kind.name),
-              value: selected.contains(item.id), onChanged: (value) => setState(() {
-                if (value == true) { selected.add(item.id); } else { selected.remove(item.id); }
-              }));
-          })),
-      ])),
+    final visible = widget.entries
+        .where((item) => item.title.toLowerCase().contains(query.toLowerCase()))
+        .toList();
+    return AlertDialog(
+      title: const Text('Obras da coleção'),
+      content: SizedBox(
+        width: 420,
+        height: 360,
+        child: Column(
+          children: [
+            TextField(
+              onChanged: (value) => setState(() => query = value),
+              decoration: const InputDecoration(labelText: 'Buscar obra'),
+            ),
+            Expanded(
+              child: ListView.builder(
+                itemCount: visible.length,
+                itemBuilder: (_, i) {
+                  final item = visible[i];
+                  return CheckboxListTile(
+                    title: Text(item.title),
+                    subtitle: Text(item.kind.name),
+                    value: selected.contains(item.id),
+                    onChanged: (value) => setState(() {
+                      if (value == true) {
+                        selected.add(item.id);
+                      } else {
+                        selected.remove(item.id);
+                      }
+                    }),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-        FilledButton(onPressed: () => Navigator.pop(context, selected), child: const Text('Confirmar')),
-      ]);
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, selected),
+          child: const Text('Confirmar'),
+        ),
+      ],
+    );
   }
 }
 
@@ -323,24 +483,35 @@ class _CollectionShareState extends State<_CollectionShare> {
     try {
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
-      final render = boundary.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (render == null || render.size.width <= 0) throw StateError('Card indisponível');
+      final render =
+          boundary.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (render == null || render.size.width <= 0)
+        throw StateError('Card indisponível');
       final image = await render.toImage(pixelRatio: 1080 / render.size.width);
       try {
         final data = await image.toByteData(format: ui.ImageByteFormat.png);
         if (data == null) throw StateError('Imagem indisponível');
         final directory = await getTemporaryDirectory();
         await pruneShareImages(directory);
-        final file = File('${directory.path}/miauboxd-${DateTime.now().microsecondsSinceEpoch}.png');
+        final file = File(
+          '${directory.path}/miauboxd-${DateTime.now().microsecondsSinceEpoch}.png',
+        );
         await file.writeAsBytes(data.buffer.asUint8List());
         if (!mounted) return;
-        await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'image/png')]));
+        await SharePlus.instance.share(
+          ShareParams(files: [XFile(file.path, mimeType: 'image/png')]),
+        );
       } finally {
         image.dispose();
       }
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível compartilhar o card.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Não foi possível compartilhar o card.'),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -349,31 +520,68 @@ class _CollectionShareState extends State<_CollectionShare> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Compartilhar coleção')),
-    body: ListView(padding: const EdgeInsets.all(16), children: [
-      Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 360),
-        child: RepaintBoundary(key: boundary, child: Container(
-          width: double.infinity, padding: const EdgeInsets.all(20),
-          color: const Color(0xFFFFE8F1),
-          child: DefaultTextStyle(style: const TextStyle(color: Color(0xFF56283E), fontFamily: 'Nunito', fontSize: 14),
-            child: Column(children: [
-              Image.asset('assets/logo.png', width: 150),
-              const SizedBox(height: 12),
-              _CollectionCover(cover: widget.collection.cover, size: 96),
-              Text(widget.collection.title, textAlign: TextAlign.center,
-                style: const TextStyle(fontFamily: 'Fredoka', fontSize: 24)),
-              Text('${widget.works.length} obras'),
-              if (widget.collection.recommended) const Text('Ordem recomendada'),
-              for (final (i, item) in widget.works.take(10).indexed)
-                Padding(padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Text('${i + 1}. ${item.title}', textAlign: TextAlign.center,
-                    maxLines: 2, overflow: TextOverflow.ellipsis)),
-              if (widget.works.length > 10) Text('+ ${widget.works.length - 10} obras'),
-            ]),
+    body: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: RepaintBoundary(
+              key: boundary,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(20),
+                color: const Color(0xFFFFE8F1),
+                child: DefaultTextStyle(
+                  style: const TextStyle(
+                    color: Color(0xFF56283E),
+                    fontFamily: 'Nunito',
+                    fontSize: 14,
+                  ),
+                  child: Column(
+                    children: [
+                      Image.asset('assets/logo.png', width: 150),
+                      const SizedBox(height: 12),
+                      _CollectionCover(
+                        cover: widget.collection.cover,
+                        size: 96,
+                      ),
+                      Text(
+                        widget.collection.title,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontFamily: 'Fredoka',
+                          fontSize: 24,
+                        ),
+                      ),
+                      Text('${widget.works.length} obras'),
+                      if (widget.collection.recommended)
+                        const Text('Ordem recomendada'),
+                      for (final (i, item) in widget.works.take(10).indexed)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          child: Text(
+                            '${i + 1}. ${item.title}',
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      if (widget.works.length > 10)
+                        Text('+ ${widget.works.length - 10} obras'),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
-        )),
-      )),
-      FilledButton.icon(onPressed: busy ? null : share,
-        icon: const Icon(Icons.share), label: const Text('Compartilhar imagem')),
-    ]),
+        ),
+        FilledButton.icon(
+          onPressed: busy ? null : share,
+          icon: const Icon(Icons.share),
+          label: const Text('Compartilhar imagem'),
+        ),
+      ],
+    ),
   );
 }
