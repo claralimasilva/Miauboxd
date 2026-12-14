@@ -831,10 +831,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         _ => false,
       };
     }).toList();
-    return ListView(
-      key: PageStorageKey<int>(tab),
-      padding: const EdgeInsets.all(16),
-      children: [
+    final header = <Widget>[
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -1253,14 +1250,29 @@ class _LibraryScreenState extends State<LibraryScreen>
               padding: EdgeInsets.all(24),
               child: Center(child: Text('Sua lista está vazia.')),
             ),
-          if (tab == 3)
-            ...diarySections(visible, selectedKind)
-          else if (selectedKind == null)
-            ...categorySections(visible, home: tab == 0)
-          else
-            for (final item in visible) entryCard(item, home: tab == 0),
         ],
+      ];
+    final builders = <Widget Function()>[
+      for (final widget in header) () => widget,
+      if (tab != 4) ...[
+        if (tab == 3)
+          for (final section in diarySections(visible, selectedKind)) () => section
+        else if (selectedKind == null)
+          for (final category in MediaKind.values)
+            if (visible.any((item) => item.kind == category)) ...[
+              () => sectionHeading(kinds[category.index], visible.where((item) => item.kind == category).length),
+              for (final item in visible.where((item) => item.kind == category))
+                () => KeyedSubtree(key: ValueKey(item.id), child: entryCard(item, home: tab == 0)),
+            ]
+        else
+          for (final item in visible) () => KeyedSubtree(key: ValueKey(item.id), child: entryCard(item, home: tab == 0)),
       ],
+    ];
+    return ListView.builder(
+      key: PageStorageKey<int>(tab),
+      padding: const EdgeInsets.all(16),
+      itemCount: builders.length,
+      itemBuilder: (_, index) => builders[index](),
     );
   }
 
