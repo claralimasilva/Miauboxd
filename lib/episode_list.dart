@@ -379,6 +379,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
     final cache = EpisodeCache(widget.prefs);
     final cached = cache.read(entry, number);
     if (cached != null) return Future.value(cached);
+    final generation = ApiCacheClient.episodeGeneration;
     return fetching.putIfAbsent(number, () async {
       try {
         if (row.synopsis.isNotEmpty && row.image.isNotEmpty) {
@@ -392,6 +393,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
             image: row.image,
           );
           await cache.store(entry, number, info);
+          if (generation != ApiCacheClient.episodeGeneration) return null;
           if (mounted) episodeCache[number] = info;
           return info;
         }
@@ -412,6 +414,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         } finally {
           backgroundClient?.close();
         }
+        if (generation != ApiCacheClient.episodeGeneration) return null;
         final merged = EpisodeInfo(
           info?.label ??
               (entry.kind == MediaKind.anime
