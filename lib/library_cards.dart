@@ -322,6 +322,58 @@ extension _LibraryCards on _LibraryScreenState {
             ),
         ],
       ),
-    ),    ),
+    ),
+    ),
   );
+}
+
+class _RevealCardBuilder extends StatefulWidget {
+  const _RevealCardBuilder({
+    super.key,
+    required this.notifier,
+    required this.id,
+    required this.builder,
+  });
+
+  final ValueNotifier<String?> notifier;
+  final String id;
+  final Widget Function(bool revealed) builder;
+
+  @override
+  State<_RevealCardBuilder> createState() => _RevealCardBuilderState();
+}
+
+class _RevealCardBuilderState extends State<_RevealCardBuilder> {
+  late bool revealed;
+
+  @override
+  void initState() {
+    super.initState();
+    revealed = widget.notifier.value == widget.id;
+    widget.notifier.addListener(changed);
+  }
+
+  @override
+  void didUpdateWidget(covariant _RevealCardBuilder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.notifier != widget.notifier) {
+      oldWidget.notifier.removeListener(changed);
+      widget.notifier.addListener(changed);
+    }
+    revealed = widget.notifier.value == widget.id;
+  }
+
+  void changed() {
+    final next = widget.notifier.value == widget.id;
+    if (next != revealed && mounted) setState(() => revealed = next);
+  }
+
+  @override
+  void dispose() {
+    widget.notifier.removeListener(changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(revealed);
 }
