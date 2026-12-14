@@ -950,10 +950,14 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                       top: 8,
                                       left: 8,
                                       child: IconButton.filledTonal(
-                                        style: entry.favoriteEpisodes.contains(number)
+                                        style:
+                                            entry.favoriteEpisodes.contains(
+                                              number,
+                                            )
                                             ? IconButton.styleFrom(
                                                 backgroundColor: colors.primary,
-                                                foregroundColor: colors.onPrimary,
+                                                foregroundColor:
+                                                    colors.onPrimary,
                                               )
                                             : null,
                                         tooltip:
