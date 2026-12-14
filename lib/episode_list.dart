@@ -287,14 +287,20 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
   final queue = <EpisodeRow>[];
 
   EpisodeRow enriched(EpisodeRow row) {
-    final info = episodeCache[row.absolute] ??
+    final info =
+        episodeCache[row.absolute] ??
         EpisodeCache(widget.prefs).read(entry, row.absolute, stale: true);
     if (info == null) return row;
-    return EpisodeRow(row.absolute, row.season, row.number,
+    return EpisodeRow(
+      row.absolute,
+      row.season,
+      row.number,
       title: preferredTitle(info.title, row.title),
       synopsis: preferredTitle(info.synopsis, row.synopsis),
-      date: row.date, minutes: info.minutes ?? row.minutes,
-      image: preferredTitle(info.image, row.image));
+      date: row.date,
+      minutes: info.minutes ?? row.minutes,
+      image: preferredTitle(info.image, row.image),
+    );
   }
 
   Future<EpisodeInfo?> episode(int number) {
@@ -305,21 +311,37 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
     return fetching.putIfAbsent(number, () async {
       try {
         if (row.synopsis.isNotEmpty && row.image.isNotEmpty) {
-          final info = EpisodeInfo(entry.kind == MediaKind.anime
-              ? 'Episódio $number' : 'T${row.season} · E${row.number}',
-              row.title, row.synopsis, minutes: row.minutes, image: row.image);
+          final info = EpisodeInfo(
+            entry.kind == MediaKind.anime
+                ? 'Episódio $number'
+                : 'T${row.season} · E${row.number}',
+            row.title,
+            row.synopsis,
+            minutes: row.minutes,
+            image: row.image,
+          );
           await cache.store(entry, number, info);
           return info;
         }
         final key = entry.kind == MediaKind.series
-            ? await storage.read(key: 'tmdb') ?? '' : '';
-        final info = await nextEpisode(Catalog(client), entry, tmdb: key, episodeNumber: number);
-        final merged = EpisodeInfo(info?.label ?? (entry.kind == MediaKind.anime
-            ? 'Episódio $number' : 'T${row.season} · E${row.number}'),
-            preferredTitle(info?.title, row.title),
-            preferredTitle(info?.synopsis, row.synopsis),
-            minutes: info?.minutes ?? row.minutes,
-            image: preferredTitle(info?.image, row.image));
+            ? await storage.read(key: 'tmdb') ?? ''
+            : '';
+        final info = await nextEpisode(
+          Catalog(client),
+          entry,
+          tmdb: key,
+          episodeNumber: number,
+        );
+        final merged = EpisodeInfo(
+          info?.label ??
+              (entry.kind == MediaKind.anime
+                  ? 'Episódio $number'
+                  : 'T${row.season} · E${row.number}'),
+          preferredTitle(info?.title, row.title),
+          preferredTitle(info?.synopsis, row.synopsis),
+          minutes: info?.minutes ?? row.minutes,
+          image: preferredTitle(info?.image, row.image),
+        );
         if (info != null || row.synopsis.isNotEmpty) {
           await cache.store(entry, number, merged);
         }
@@ -352,14 +374,23 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
   }
 
   Future<void> details(EpisodeRow row) async {
-    await openEpisodeDetails(context, entry, episode(row.absolute),
+    await openEpisodeDetails(
+      context,
+      entry,
+      episode(row.absolute),
       initialEpisode: row.absolute,
       loadEpisode: episode,
       onWatched: (number, minutes) async {
         if (!mounted) return false;
         final target = cacheRows[number] ?? EpisodeRow(number, 1, number);
-        await toggleEpisode(EpisodeRow(target.absolute, target.season, target.number,
-          minutes: minutes ?? target.minutes));
+        await toggleEpisode(
+          EpisodeRow(
+            target.absolute,
+            target.season,
+            target.number,
+            minutes: minutes ?? target.minutes,
+          ),
+        );
         return mounted && entry.watchedEpisodes.contains(number);
       },
       onFavorite: (number, value) async {
@@ -371,12 +402,25 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         if (!mounted) return false;
         final key = 'episode:$number';
         setState(() {
-          if (rating == 0) { entry.subRatings.remove(key); } else { entry.subRatings[key] = rating; }
-          if (review.isEmpty) { entry.subReviews.remove(key); } else { entry.subReviews[key] = review; }
-          if (emotion.isEmpty) { entry.subEmotions.remove(key); } else { entry.subEmotions[key] = emotion; }
+          if (rating == 0) {
+            entry.subRatings.remove(key);
+          } else {
+            entry.subRatings[key] = rating;
+          }
+          if (review.isEmpty) {
+            entry.subReviews.remove(key);
+          } else {
+            entry.subReviews[key] = review;
+          }
+          if (emotion.isEmpty) {
+            entry.subEmotions.remove(key);
+          } else {
+            entry.subEmotions[key] = emotion;
+          }
         });
         return true;
-      });
+      },
+    );
   }
 
   Widget episodeThumbnail(EpisodeRow row) {
@@ -617,10 +661,15 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
               if (entry.kind == MediaKind.anime)
                 for (var n = 1; n <= entry.total; n++) EpisodeRow(n, 1, n),
             ];
-        for (final row in rawRows) { cacheRows[row.absolute] = row; }
+        for (final row in rawRows) {
+          cacheRows[row.absolute] = row;
+        }
         final rows = rawRows.map(enriched).toList();
         if (rows.isNotEmpty) {
-          final current = rows.firstWhere((row) => row.absolute == entry.nextUnwatched, orElse: () => rows.last);
+          final current = rows.firstWhere(
+            (row) => row.absolute == entry.nextUnwatched,
+            orElse: () => rows.last,
+          );
           warmSeason(current.season, rawRows);
         }
         final seasons = rows.map((row) => row.season).toSet().toList()..sort();
@@ -638,7 +687,9 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
               const LinearProgressIndicator(),
             if (entry.kind == MediaKind.anime &&
                 rows.isNotEmpty &&
-                !warming && snapshot.connectionState == ConnectionState.done && rows.every((row) => row.title.isEmpty))
+                !warming &&
+                snapshot.connectionState == ConnectionState.done &&
+                rows.every((row) => row.title.isEmpty))
               const Text(
                 'Detalhes online indisponíveis por enquanto. Você pode marcar os episódios normalmente.',
               ),
@@ -654,7 +705,9 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
               Card(
                 child: ExpansionTile(
                   key: PageStorageKey('season-$season'),
-                  onExpansionChanged: (expanded) { if (expanded) warmSeason(season, rawRows); },
+                  onExpansionChanged: (expanded) {
+                    if (expanded) warmSeason(season, rawRows);
+                  },
                   title: Text(
                     entry.kind == MediaKind.anime
                         ? 'Episódios'

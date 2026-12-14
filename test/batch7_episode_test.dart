@@ -185,23 +185,36 @@ void main() {
     expect(info?.minutes, 24);
   });
   test('episode cache persists, expires and preserves offline data', () async {
-    SharedPreferences.setMockInitialValues({'library_v1':'preserve'});
+    SharedPreferences.setMockInitialValues({'library_v1': 'preserve'});
     final prefs = await SharedPreferences.getInstance();
     var now = DateTime(2026, 12, 13);
-    final entry = MediaEntry(id: 'mal:10', title: 'Anime', kind: MediaKind.anime);
+    final entry = MediaEntry(
+      id: 'mal:10',
+      title: 'Anime',
+      kind: MediaKind.anime,
+    );
     final cache = EpisodeCache(prefs, clock: () => now);
     var calls = 0;
     Future<EpisodeInfo?> fetch() async {
       calls++;
-      return const EpisodeInfo('Episódio 1', 'First', 'Plot', image: 'https://example.com/1.png');
+      return const EpisodeInfo(
+        'Episódio 1',
+        'First',
+        'Plot',
+        image: 'https://example.com/1.png',
+      );
     }
+
     await cache.load(entry, 1, fetch);
     final restarted = EpisodeCache(prefs, clock: () => now);
     expect((await restarted.load(entry, 1, fetch))?.synopsis, 'Plot');
     expect(calls, 1);
     now = now.add(const Duration(days: 31));
     expect(restarted.read(entry, 1), isNull);
-    expect((await restarted.load(entry, 1, () async => null))?.synopsis, 'Plot');
+    expect(
+      (await restarted.load(entry, 1, () async => null))?.synopsis,
+      'Plot',
+    );
     await cache.store(entry, 2, const EpisodeInfo('Episódio 2', 'Second', ''));
     now = now.add(const Duration(hours: 7));
     expect(cache.read(entry, 2), isNull);

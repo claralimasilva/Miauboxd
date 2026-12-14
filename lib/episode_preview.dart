@@ -44,12 +44,21 @@ class EpisodeCache {
       final raw = prefs.getString(key(entry, number));
       if (raw == null) return null;
       final row = jsonDecode(raw) as JsonMap;
-      final age = clock().difference(DateTime.fromMillisecondsSinceEpoch(row['at'] as int));
+      final age = clock().difference(
+        DateTime.fromMillisecondsSinceEpoch(row['at'] as int),
+      );
       final synopsis = row['synopsis'] as String;
-      final ttl = synopsis.isEmpty ? const Duration(hours: 6) : const Duration(days: 30);
+      final ttl = synopsis.isEmpty
+          ? const Duration(hours: 6)
+          : const Duration(days: 30);
       if (!stale && (age.isNegative || age >= ttl)) return null;
-      return EpisodeInfo(row['label'] as String, row['title'] as String, synopsis,
-        minutes: row['minutes'] as int?, image: row['image'] as String);
+      return EpisodeInfo(
+        row['label'] as String,
+        row['title'] as String,
+        synopsis,
+        minutes: row['minutes'] as int?,
+        image: row['image'] as String,
+      );
     } catch (_) {
       return null;
     }
@@ -58,26 +67,46 @@ class EpisodeCache {
   Future<void> store(MediaEntry entry, int number, EpisodeInfo info) async {
     final id = key(entry, number);
     final old = read(entry, number, stale: true);
-    final merged = EpisodeInfo(info.label, preferredTitle(info.title, old?.title),
+    final merged = EpisodeInfo(
+      info.label,
+      preferredTitle(info.title, old?.title),
       preferredTitle(info.synopsis, old?.synopsis),
       minutes: info.minutes ?? old?.minutes,
-      image: preferredTitle(info.image, old?.image));
+      image: preferredTitle(info.image, old?.image),
+    );
     final keys = prefs.getKeys().where((k) => k.startsWith(prefix)).toList();
     if (!keys.contains(id) && keys.length >= 5000) {
       int stamp(String k) {
-        try { return (jsonDecode(prefs.getString(k)!) as JsonMap)['at'] as int; }
-        catch (_) { return 0; }
+        try {
+          return (jsonDecode(prefs.getString(k)!) as JsonMap)['at'] as int;
+        } catch (_) {
+          return 0;
+        }
       }
-      keys.sort((a,b) => stamp(a).compareTo(stamp(b)));
-      while (keys.length >= 5000) { await prefs.remove(keys.removeAt(0)); }
+
+      keys.sort((a, b) => stamp(a).compareTo(stamp(b)));
+      while (keys.length >= 5000) {
+        await prefs.remove(keys.removeAt(0));
+      }
     }
-    await prefs.setString(id, jsonEncode({'at':clock().millisecondsSinceEpoch,
-      'label':merged.label,'title':merged.title,'synopsis':merged.synopsis,
-      'minutes':merged.minutes,'image':merged.image}));
+    await prefs.setString(
+      id,
+      jsonEncode({
+        'at': clock().millisecondsSinceEpoch,
+        'label': merged.label,
+        'title': merged.title,
+        'synopsis': merged.synopsis,
+        'minutes': merged.minutes,
+        'image': merged.image,
+      }),
+    );
   }
 
-  Future<EpisodeInfo?> load(MediaEntry entry, int number,
-      Future<EpisodeInfo?> Function() fetch) async {
+  Future<EpisodeInfo?> load(
+    MediaEntry entry,
+    int number,
+    Future<EpisodeInfo?> Function() fetch,
+  ) async {
     final cached = read(entry, number);
     if (cached != null) return cached;
     final id = key(entry, number);
@@ -93,12 +122,23 @@ class EpisodeCache {
       }
       return read(entry, number, stale: true);
     });
-    try { return await future; }
-    finally { if (identical(_pending[id], future)) _pending.remove(id); }
+    try {
+      return await future;
+    } finally {
+      if (identical(_pending[id], future)) _pending.remove(id);
+    }
   }
 
   static Future<void> clear(SharedPreferences prefs) async {
-    for (final key in prefs.getKeys().where((k) => k.startsWith(prefix) || k.startsWith(ApiCacheClient.episodePrefix)).toList()) {
+    for (final key
+        in prefs
+            .getKeys()
+            .where(
+              (k) =>
+                  k.startsWith(prefix) ||
+                  k.startsWith(ApiCacheClient.episodePrefix),
+            )
+            .toList()) {
       await prefs.remove(key);
     }
   }
@@ -111,18 +151,25 @@ Future<EpisodeInfo?> nextEpisode(
   int? episodeNumber,
 }) async {
   final client = catalog.client;
-  if (client is ApiCacheClient && entry.episodic &&
+  if (client is ApiCacheClient &&
+      entry.episodic &&
       (episodeNumber != null || entry.status != MediaStatus.completed)) {
     final number = episodeNumber ?? entry.nextUnwatched;
     if (number < 1 || (entry.total > 0 && number > entry.total)) return null;
-    return EpisodeCache(client.prefs).load(entry, number,
-      () => fetchEpisode(catalog, entry, tmdb: tmdb, episodeNumber: number));
+    return EpisodeCache(client.prefs).load(
+      entry,
+      number,
+      () => fetchEpisode(catalog, entry, tmdb: tmdb, episodeNumber: number),
+    );
   }
   return fetchEpisode(catalog, entry, tmdb: tmdb, episodeNumber: episodeNumber);
 }
 
-Future<EpisodeInfo?> fetchEpisode(Catalog catalog, MediaEntry entry, {
-  String tmdb = '', int? episodeNumber,
+Future<EpisodeInfo?> fetchEpisode(
+  Catalog catalog,
+  MediaEntry entry, {
+  String tmdb = '',
+  int? episodeNumber,
 }) async {
   if (!entry.episodic ||
       (episodeNumber == null && entry.status == MediaStatus.completed)) {
@@ -352,7 +399,9 @@ Future<EpisodeInfo?> fetchEpisode(Catalog catalog, MediaEntry entry, {
                   : null,
             );
           });
-    if ((primary?.synopsis.isNotEmpty ?? false) && (primary?.image.isNotEmpty ?? false)) return primary;
+    if ((primary?.synopsis.isNotEmpty ?? false) &&
+        (primary?.image.isNotEmpty ?? false))
+      return primary;
 
     // Kitsu exposes episode descriptions. Resolve the exact MAL mapping
     // instead of matching titles or assuming equivalent season numbering.
@@ -845,205 +894,222 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                 },
                 child: TweenAnimationBuilder<double>(
                   key: ValueKey(number),
-                  tween: Tween(begin: number == widget.number && loaded.length == 1 ? 0.0 : 1.0, end: 0.0),
-                  duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 250),
+                  tween: Tween(
+                    begin: number == widget.number && loaded.length == 1
+                        ? 0.0
+                        : 1.0,
+                    end: 0.0,
+                  ),
+                  duration: Duration(
+                    milliseconds: MediaQuery.disableAnimationsOf(context)
+                        ? 0
+                        : 250,
+                  ),
                   curve: Curves.easeOutCubic,
-                  builder: (context, offset, child) => ClipRect(child: FractionalTranslation(translation: Offset(offset * slideDirection, 0), child: child)),
+                  builder: (context, offset, child) => ClipRect(
+                    child: FractionalTranslation(
+                      translation: Offset(offset * slideDirection, 0),
+                      child: child,
+                    ),
+                  ),
                   child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (watched ||
-                          widget.onFavorite != null ||
-                          (episode?.image.startsWith('https://') ?? false)) ...[
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
-                          child: AspectRatio(
-                            aspectRatio: 16 / 9,
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                if (episode?.image.startsWith('https://') ??
-                                    false)
-                                  Image.network(
-                                    episode!.image,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, _, _) => const Icon(
-                                      Icons.image_not_supported_outlined,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (watched ||
+                            widget.onFavorite != null ||
+                            (episode?.image.startsWith('https://') ??
+                                false)) ...[
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: AspectRatio(
+                              aspectRatio: 16 / 9,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  if (episode?.image.startsWith('https://') ??
+                                      false)
+                                    Image.network(
+                                      episode!.image,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) => const Icon(
+                                        Icons.image_not_supported_outlined,
+                                      ),
+                                    )
+                                  else
+                                    ColoredBox(
+                                      color: colors.surfaceContainerHighest,
+                                      child: const Icon(Icons.movie_outlined),
                                     ),
-                                  )
-                                else
-                                  ColoredBox(
-                                    color: colors.surfaceContainerHighest,
-                                    child: const Icon(Icons.movie_outlined),
-                                  ),
-                                if (widget.onFavorite != null)
-                                  Positioned(
-                                    top: 8,
-                                    left: 8,
-                                    child: IconButton.filledTonal(
-                                      tooltip:
+                                  if (widget.onFavorite != null)
+                                    Positioned(
+                                      top: 8,
+                                      left: 8,
+                                      child: IconButton.filledTonal(
+                                        tooltip:
+                                            entry.favoriteEpisodes.contains(
+                                              number,
+                                            )
+                                            ? 'Remover episódio dos favoritos'
+                                            : 'Favoritar episódio',
+                                        onPressed: busy
+                                            ? null
+                                            : toggleEpisodeFavorite,
+                                        icon: Icon(
                                           entry.favoriteEpisodes.contains(
-                                            number,
-                                          )
-                                          ? 'Remover episódio dos favoritos'
-                                          : 'Favoritar episódio',
-                                      onPressed: busy
-                                          ? null
-                                          : toggleEpisodeFavorite,
-                                      icon: Icon(
-                                        entry.favoriteEpisodes.contains(number)
-                                            ? Icons.favorite_rounded
-                                            : Icons.favorite_border_rounded,
+                                                number,
+                                              )
+                                              ? Icons.favorite_rounded
+                                              : Icons.favorite_border_rounded,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                if (watched)
-                                  Positioned(
-                                    top: 8,
-                                    right: 8,
-                                    child: IconButton.filled(
-                                      tooltip:
-                                          'Compartilhar episódio assistido',
-                                      onPressed: busy ? null : shareEpisode,
-                                      icon: const Icon(Icons.share_rounded),
+                                  if (watched)
+                                    Positioned(
+                                      top: 8,
+                                      right: 8,
+                                      child: IconButton.filled(
+                                        tooltip:
+                                            'Compartilhar episódio assistido',
+                                        onPressed: busy ? null : shareEpisode,
+                                        icon: const Icon(Icons.share_rounded),
+                                      ),
                                     ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      Row(
-                        children: [
-                          if (widget.loadEpisode != null)
-                            IconButton(
-                              tooltip: 'Episódio anterior',
-                              onPressed: busy || !canPrevious
-                                  ? null
-                                  : () => navigate(-1),
-                              icon: const Icon(Icons.chevron_left_rounded),
-                            ),
-                          Expanded(
-                            child: Text(
-                              episode?.label ?? 'Episódio $number',
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                          ),
-                          if (widget.loadEpisode != null)
-                            IconButton(
-                              tooltip: 'Próximo episódio',
-                              onPressed: busy || !canNext
-                                  ? null
-                                  : () => navigate(1),
-                              icon: const Icon(Icons.chevron_right_rounded),
-                            ),
-                          if (widget.onWatched != null)
-                            IconButton(
-                              tooltip: watched
-                                  ? 'Assistido'
-                                  : 'Marcar assistido',
-                              onPressed: busy || watched
-                                  ? null
-                                  : () => mark(episode?.minutes),
-                              disabledColor: checkColor,
-                              color: checkColor,
-                              icon: Icon(
-                                watched
-                                    ? Icons.check_circle_rounded
-                                    : Icons.check_circle_outline_rounded,
-                                size: 32,
+                                ],
                               ),
                             ),
+                          ),
+                          const SizedBox(height: 12),
                         ],
-                      ),
-                      if (episode != null && episode.title.isNotEmpty)
+                        Row(
+                          children: [
+                            if (widget.loadEpisode != null)
+                              IconButton(
+                                tooltip: 'Episódio anterior',
+                                onPressed: busy || !canPrevious
+                                    ? null
+                                    : () => navigate(-1),
+                                icon: const Icon(Icons.chevron_left_rounded),
+                              ),
+                            Expanded(
+                              child: Text(
+                                episode?.label ?? 'Episódio $number',
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                            ),
+                            if (widget.loadEpisode != null)
+                              IconButton(
+                                tooltip: 'Próximo episódio',
+                                onPressed: busy || !canNext
+                                    ? null
+                                    : () => navigate(1),
+                                icon: const Icon(Icons.chevron_right_rounded),
+                              ),
+                            if (widget.onWatched != null)
+                              IconButton(
+                                tooltip: watched
+                                    ? 'Assistido'
+                                    : 'Marcar assistido',
+                                onPressed: busy || watched
+                                    ? null
+                                    : () => mark(episode?.minutes),
+                                disabledColor: checkColor,
+                                color: checkColor,
+                                icon: Icon(
+                                  watched
+                                      ? Icons.check_circle_rounded
+                                      : Icons.check_circle_outline_rounded,
+                                  size: 32,
+                                ),
+                              ),
+                          ],
+                        ),
+                        if (episode != null && episode.title.isNotEmpty)
+                          Text(
+                            episode.title,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        if (episode?.minutes != null)
+                          Text('Duração: ${episode!.minutes} min'),
+                        const SizedBox(height: 12),
                         Text(
-                          episode.title,
+                          'Sinopse do episódio',
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
-                      if (episode?.minutes != null)
-                        Text('Duração: ${episode!.minutes} min'),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Sinopse do episódio',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      if (snapshot.connectionState != ConnectionState.done)
-                        const LinearProgressIndicator()
-                      else
-                        Text(
-                          episode != null && episode.synopsis.isNotEmpty
-                              ? episode.synopsis
-                              : 'Sinopse deste episódio indisponível.',
-                        ),
-                      if (watched && widget.onReaction != null) ...[
-                        const Divider(height: 24),
-                        const Text('Como você se sentiu?'),
-                        EmotionPicker(
-                          selected: emotion,
-                          onChanged: (value) {
-                            if (!busy) {
-                              setState(() {
-                                emotion = value;
-                                dirty = true;
-                              });
-                            }
-                          },
-                        ),
-                        const SizedBox(height: 12),
-                        Center(
-                          child: RatingStars(
-                            rating: rating,
+                        if (snapshot.connectionState != ConnectionState.done)
+                          const LinearProgressIndicator()
+                        else
+                          Text(
+                            episode != null && episode.synopsis.isNotEmpty
+                                ? episode.synopsis
+                                : 'Sinopse deste episódio indisponível.',
+                          ),
+                        if (watched && widget.onReaction != null) ...[
+                          const Divider(height: 24),
+                          const Text('Como você se sentiu?'),
+                          EmotionPicker(
+                            selected: emotion,
                             onChanged: (value) {
                               if (!busy) {
                                 setState(() {
-                                  rating = value;
+                                  emotion = value;
                                   dirty = true;
                                 });
                               }
                             },
                           ),
-                        ),
-                        TextButton(
-                          onPressed: busy
-                              ? null
-                              : () => setState(() {
-                                  rating = 0;
-                                  dirty = true;
-                                }),
-                          child: const Text('Remover nota'),
-                        ),
-                        TextField(
-                          controller: review,
-                          enabled: !busy,
-                          maxLines: 3,
-                          onChanged: (_) => setState(() => dirty = true),
-                          decoration: const InputDecoration(
-                            labelText: 'Comentário (opcional)',
+                          const SizedBox(height: 12),
+                          Center(
+                            child: RatingStars(
+                              rating: rating,
+                              onChanged: (value) {
+                                if (!busy) {
+                                  setState(() {
+                                    rating = value;
+                                    dirty = true;
+                                  });
+                                }
+                              },
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: FilledButton(
-                            onPressed: busy || !dirty
+                          TextButton(
+                            onPressed: busy
                                 ? null
-                                : () async {
-                                    await saveReaction();
-                                  },
-                            child: const Text('Salvar avaliação'),
+                                : () => setState(() {
+                                    rating = 0;
+                                    dirty = true;
+                                  }),
+                            child: const Text('Remover nota'),
                           ),
-                        ),
+                          TextField(
+                            controller: review,
+                            enabled: !busy,
+                            maxLines: 3,
+                            onChanged: (_) => setState(() => dirty = true),
+                            decoration: const InputDecoration(
+                              labelText: 'Comentário (opcional)',
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: FilledButton(
+                              onPressed: busy || !dirty
+                                  ? null
+                                  : () async {
+                                      await saveReaction();
+                                    },
+                              child: const Text('Salvar avaliação'),
+                            ),
+                          ),
+                        ],
+                        if (busy) const LinearProgressIndicator(),
+                        if (error.isNotEmpty)
+                          Text(error, style: TextStyle(color: colors.error)),
                       ],
-                      if (busy) const LinearProgressIndicator(),
-                      if (error.isNotEmpty)
-                        Text(error, style: TextStyle(color: colors.error)),
-                    ],
+                    ),
                   ),
-                ),
                 ),
               );
             },

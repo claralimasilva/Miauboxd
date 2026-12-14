@@ -16,9 +16,11 @@ class ApiCacheClient extends http.BaseClient {
 
   bool _episodeRequest(http.Request request) {
     final path = request.url.path;
-    return path.contains('/episodes') || path.contains('/episode/') ||
-      path.contains('/episodebynumber') || path.contains('/season/') ||
-      (request.url.host == 'kitsu.io' && path.endsWith('/mappings'));
+    return path.contains('/episodes') ||
+        path.contains('/episode/') ||
+        path.contains('/episodebynumber') ||
+        path.contains('/season/') ||
+        (request.url.host == 'kitsu.io' && path.endsWith('/mappings'));
   }
 
   String _key(http.Request request) {
