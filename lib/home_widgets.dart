@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_updater.dart';
 import 'library.dart';
+import 'episode_preview.dart';
+import 'cache_store.dart';
 import 'releases.dart';
 
 const homeWidgetThemeKey = 'home_widget_theme';
@@ -15,6 +17,7 @@ Map<String, Object> homeWidgetSnapshot(
   Iterable<MediaEntry> entries,
   Iterable<EpisodeRelease> releases, {
   required String theme,
+  Map<String, EpisodeInfo> episodeImages = const {},
 }) {
   final items = entries.toList();
   final active = items
@@ -31,7 +34,10 @@ Map<String, Object> homeWidgetSnapshot(
         {
           'id': item.id,
           'title': item.title,
+          'image': item.poster,
           'detail': 'Episódio ${item.nextUnwatched}',
+          'episodeImage': episodeImages[item.id]?.image ?? '',
+          'episodeTitle': episodeImages[item.id]?.title ?? '',
         },
     ],
     'week': [
@@ -39,6 +45,7 @@ Map<String, Object> homeWidgetSnapshot(
         {
           'id': row.entryId,
           'title': row.title,
+          'image': items.firstWhere((item) => item.id == row.entryId).poster,
           'detail': row.episode,
           'at': row.at.millisecondsSinceEpoch,
         },
@@ -48,6 +55,7 @@ Map<String, Object> homeWidgetSnapshot(
         {
           'id': item.id,
           'title': item.title,
+          'image': item.poster,
           'detail': item.episodic
               ? '${item.progress}/${item.total > 0 ? item.total : "?"} episódios'
               : item.status == MediaStatus.completed
@@ -66,6 +74,7 @@ Map<String, Object> homeWidgetSnapshot(
           {
             'id': item.id,
             'title': item.title,
+            'image': item.poster,
             'detail': item.steamAchievements != null
                 ? '${item.steamUnlocked ?? 0}/${item.steamAchievements} conquistas'
                 : item.playStation.values
@@ -98,11 +107,27 @@ Future<void> publishHomeWidgets(
 ) async {
   if (!Platform.isAndroid) return;
   try {
+    final list = entries.toList();
+    final images = <String, EpisodeInfo>{};
+    final cache = EpisodeCache(prefs);
+    final disk = await CacheStore.ready();
+    for (final item in list.where(
+      (item) => item.episodic && item.status == MediaStatus.active,
+    )) {
+      try {
+        await disk?.episodeOnDisk(cache.key(item, item.nextUnwatched));
+        final info = cache.read(item, item.nextUnwatched, stale: true);
+        if (info != null) images[item.id] = info;
+      } catch (_) {
+        // A missing cached still falls back to the poster.
+      }
+    }
     await androidServices.invokeMethod<bool>('publishHomeWidgets', {
       'json': jsonEncode(
         homeWidgetSnapshot(
-          entries,
+          list,
           releases,
+          episodeImages: images,
           theme: prefs.getString(homeWidgetThemeKey) ?? 'rose',
         ),
       ),
@@ -151,7 +176,7 @@ class _HomeWidgetSettingsState extends State<HomeWidgetSettings> {
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const Text(
-            'Escolha o tema. Adicione os widgets pelo menu da tela inicial do Android.',
+            'Escolha o tema. Toque na engrenagem de cada widget na tela inicial para selecionar a obra.',
           ),
           Wrap(
             spacing: 8,

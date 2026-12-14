@@ -34,6 +34,7 @@ extension _LibraryPages on _LibraryScreenState {
             for (final number in item.favoriteEpisodes.toList()..sort())
               (item: item, number: number),
     ];
+    final preview = !favorites && selectedKinds.isEmpty;
     final game = selectedKind == MediaKind.game;
     final platform = game
         ? gamePlatformFilters[tab] ?? GamePlatformFilter.all
@@ -360,7 +361,10 @@ extension _LibraryPages on _LibraryScreenState {
               ChoiceChip(
                 label: const Text('Todos'),
                 selected: selectedKinds.isEmpty,
-                onSelected: (_) => rebuild(selectedKinds.clear),
+                onSelected: (_) => rebuild(() {
+                  selectedKinds.clear();
+                  resetCategoryPreviews(tab);
+                }),
               ),
             FilterChip(
               avatar: Icon(const UIconsRR().heart, size: 17),
@@ -381,6 +385,7 @@ extension _LibraryPages on _LibraryScreenState {
                   label: Text(kinds[value.index]),
                   selected: selectedKinds.contains(value),
                   onSelected: (checked) => rebuild(() {
+                    resetCategoryPreviews(tab);
                     if (checked) {
                       selectedKinds.add(value);
                     } else {
@@ -535,26 +540,18 @@ extension _LibraryPages on _LibraryScreenState {
                 () => diaryCategory(kinds[category.index], group.length),
               );
             }
-            final limit = diaryHistoryLimits[category] ?? 5;
+            final key = '3:history:${category.name}';
+            final limit = categoryPreviewLimit(key, group.length, preview);
             for (final event in group.take(limit)) {
               builders.add(() => activityCard(event.item, event.record));
             }
-            if (group.length > 5) {
-              builders.add(
-                () => TextButton(
-                  onPressed: () => rebuild(() {
-                    diaryHistoryLimits[category] = limit >= group.length
-                        ? 5
-                        : limit + 20;
-                  }),
-                  child: Text(limit >= group.length ? 'Ver menos' : 'Ver mais'),
-                ),
-              );
+            if (preview && group.length > 5) {
+              builders.add(() => categoryPreviewButton(key, group.length));
             }
           }
         }
       }
-      builders.addAll(diarySections(visible, selectedKind));
+      builders.addAll(diarySections(visible, selectedKind, preview: preview));
     } else if (tab != 4) {
       if (selectedKind == null) {
         for (final category in MediaKind.values) {
@@ -563,8 +560,13 @@ extension _LibraryPages on _LibraryScreenState {
           builders.add(
             () => sectionHeading(kinds[category.index], group.length),
           );
-          for (final item in group) {
+          final key = '$tab:works:${category.name}';
+          final limit = categoryPreviewLimit(key, group.length, preview);
+          for (final item in group.take(limit)) {
             addEntry(item);
+          }
+          if (preview && group.length > 5) {
+            builders.add(() => categoryPreviewButton(key, group.length));
           }
         }
       } else {

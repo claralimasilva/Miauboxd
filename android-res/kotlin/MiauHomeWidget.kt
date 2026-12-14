@@ -8,6 +8,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.BitmapFactory
+import android.graphics.Bitmap
+import android.util.TypedValue
+import java.net.URL
+import java.io.File
+import java.util.concurrent.Executors
+import android.app.Activity
+import android.app.AlertDialog
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -23,9 +31,45 @@ abstract class MiauHomeWidget : AppWidgetProvider() {
     abstract val heading: String
 
     companion object {
-        private fun prefs(context: Context) =
+        internal fun prefs(context: Context) =
             context.getSharedPreferences("miauboxd_home_widgets", Context.MODE_PRIVATE)
 
+        private val imageWorker = Executors.newSingleThreadExecutor()
+        private val loading = mutableSetOf<String>()
+        private fun imageFile(context: Context, url: String): File = File(context.cacheDir, "widget-" + java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { "%02x".format(it) } + ".png")
+        private fun fetchImage(context: Context, url: String) {
+            if (!url.startsWith("https://") || imageFile(context, url).exists()) return
+            synchronized(loading) { if (!loading.add(url)) return }
+            imageWorker.execute {
+                try {
+                    val connection = URL(url).openConnection()
+                    connection.connectTimeout = 5000
+                    connection.readTimeout = 5000
+                    val bytes = connection.getInputStream().use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            if (out.size() + count > 4 * 1024 * 1024) throw java.io.IOException("Image too large")
+                            out.write(buffer, 0, count)
+                        }
+                        out.toByteArray()
+                    }
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@execute
+                    var sample = 1
+                    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 640) sample *= 2
+                    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@execute
+                    try { imageFile(context, url).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+                    finally { bitmap.recycle() }
+                    context.cacheDir.listFiles()?.filter { it.name.startsWith("widget-") }?.sortedByDescending { it.lastModified() }?.drop(40)?.forEach { it.delete() }
+                    refreshAll(context)
+                } catch (_: Exception) { }
+                finally { synchronized(loading) { loading.remove(url) } }
+            }
+        }
         fun publish(context: Context, raw: String) {
             JSONObject(raw)
             prefs(context).edit().putString("snapshot", raw).apply()
@@ -80,7 +124,7 @@ abstract class MiauHomeWidget : AppWidgetProvider() {
             .filter { kind != "week" || it.optLong("at") in now..(now + 7L * 86400000L) }
         val saved = prefs(context).getString("selected:$id", "")
         val index = rows.indexOfFirst { it.optString("id") == saved }.coerceAtLeast(0)
-        val row = if (rows.isEmpty()) null else rows[Math.floorMod(index + step, rows.size)]
+        val row = if (rows.isEmpty()) null else if (!saved.isNullOrEmpty()) rows.firstOrNull { it.optString("id") == saved } else rows[index]
         if (row != null) prefs(context).edit().putString("selected:$id", row.optString("id")).apply()
 
         val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
@@ -92,32 +136,40 @@ abstract class MiauHomeWidget : AppWidgetProvider() {
             else -> if (dark) R.drawable.widget_rose_dark else R.drawable.widget_rose
         }
         val text = Color.parseColor(if (dark) "#FFF4F8" else "#432C39")
-        val views = RemoteViews(context.packageName, R.layout.miau_home_widget)
+        val options = manager.getAppWidgetOptions(id)
+        val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 40)
+        val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110)
+        val large = height >= 100
+        val views = RemoteViews(context.packageName, if (large) R.layout.miau_home_widget_large else R.layout.miau_home_widget)
         views.setInt(R.id.widget_root, "setBackgroundResource", background)
         for (view in intArrayOf(R.id.widget_heading, R.id.widget_title, R.id.widget_detail,
-            R.id.widget_previous, R.id.widget_next)) views.setTextColor(view, text)
+            R.id.widget_settings)) views.setTextColor(view, text)
         views.setTextViewText(R.id.widget_heading, heading)
         views.setTextViewText(R.id.widget_title, row?.optString("title") ?: "Sem obras")
         val detail = if (row == null) "Abra o Miauboxd" else if (kind == "week")
             row.optString("detail") + " · " + SimpleDateFormat("dd/MM", Locale.getDefault()).format(Date(row.optLong("at")))
-            else row.optString("detail")
+            else listOf(row.optString("detail"), row.optString("episodeTitle")).filter { it.isNotBlank() }.joinToString(" · ")
         views.setTextViewText(R.id.widget_detail, detail)
-        val options = manager.getAppWidgetOptions(id)
-        val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 40)
-        val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110)
-        views.setViewVisibility(R.id.widget_heading, if (height < 65) View.GONE else View.VISIBLE)
-        views.setViewVisibility(R.id.widget_cat, if (width < 180) View.GONE else View.VISIBLE)
-        views.setViewVisibility(R.id.widget_progress, if (height >= 85 && row?.has("percent") == true) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_heading, if (height < 55) View.GONE else View.VISIBLE)
+        views.setViewVisibility(R.id.widget_progress, if (row?.has("percent") == true && height >= 55) View.VISIBLE else View.GONE)
         views.setProgressBar(R.id.widget_progress, 100, row?.optInt("percent") ?: 0, false)
-        views.setViewVisibility(R.id.widget_previous, if (rows.size > 1 && width >= 180) View.VISIBLE else View.GONE)
-        views.setViewVisibility(R.id.widget_next, if (rows.size > 1) View.VISIBLE else View.GONE)
-        for ((button, direction) in listOf(R.id.widget_previous to -1, R.id.widget_next to 1)) {
-            val cycle = Intent(context, javaClass).setAction("com.clara.miauboxd.WIDGET_CYCLE")
-                .setData(Uri.parse("miauboxd://widget/$id/$direction"))
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra("step", direction)
-            views.setOnClickPendingIntent(button, PendingIntent.getBroadcast(context, 0, cycle,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, if (large) 18f else if (width < 150) 12f else 14f)
+        val art = row?.optString("episodeImage").orEmpty().ifBlank { row?.optString("image").orEmpty() }
+        views.setImageViewResource(R.id.widget_cat, R.drawable.ic_notification_large)
+        if (art.startsWith("https://")) {
+            val file = imageFile(context, art)
+            val bitmap = if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
+            if (bitmap != null) views.setImageViewBitmap(R.id.widget_cat, bitmap)
+            else fetchImage(context.applicationContext, art)
         }
+        val configure = Intent(context, WidgetChoiceActivity::class.java)
+            .setData(Uri.parse("miauboxd://widget/configure/$id"))
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra("kind", kind)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val configPending = PendingIntent.getActivity(context, 0, configure,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        views.setOnClickPendingIntent(R.id.widget_settings, configPending)
+        views.setOnClickPendingIntent(R.id.widget_cat, configPending)
         val open = Intent(context, MainActivity::class.java)
             .setAction("com.clara.miauboxd.OPEN_WIDGET")
             .setData(Uri.parse("miauboxd://widget/open/$id"))
@@ -125,7 +177,7 @@ abstract class MiauHomeWidget : AppWidgetProvider() {
         if (row != null) open.putExtra("releaseEntryId", row.optString("id"))
         val pending = PendingIntent.getActivity(context, 0, open,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        views.setOnClickPendingIntent(R.id.widget_content, pending)
+        views.setOnClickPendingIntent(R.id.widget_content, if (row == null) configPending else pending)
         manager.updateAppWidget(id, views)
     }
 }
@@ -145,4 +197,33 @@ class WorkProgressWidget : MiauHomeWidget() {
 class GameAchievementsWidget : MiauHomeWidget() {
     override val kind = "achievements"
     override val heading = "Conquistas"
+}
+
+class WidgetChoiceActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1)
+        val kind = intent.getStringExtra("kind") ?: ""
+        val manager = AppWidgetManager.getInstance(this)
+        val info = manager.getAppWidgetInfo(id)
+        if (info == null || info.provider.packageName != packageName) { finish(); return }
+        val prefs = MiauHomeWidget.prefs(this)
+        val array = try { JSONObject(prefs.getString("snapshot", "{}") ?: "{}").optJSONArray(kind) ?: JSONArray() } catch (_: Exception) { JSONArray() }
+        val now = System.currentTimeMillis()
+        val rows = (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+            .filter { kind != "week" || it.optLong("at") in now..(now + 7L * 86400000L) }
+        if (rows.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("Escolher obra").setMessage("Nenhuma obra disponível. Abra o Miauboxd para atualizar a biblioteca.")
+                .setPositiveButton("Fechar") { _, _ -> finish() }.setOnCancelListener { finish() }.show()
+            return
+        }
+        val selected = rows.indexOfFirst { it.optString("id") == prefs.getString("selected:$id", "") }
+        AlertDialog.Builder(this).setTitle("Escolher obra")
+            .setSingleChoiceItems(rows.map { it.optString("title") }.toTypedArray(), selected) { dialog, position ->
+                prefs.edit().putString("selected:$id", rows[position].optString("id")).apply()
+                MiauHomeWidget.refreshAll(this)
+                dialog.dismiss()
+                finish()
+            }.setNegativeButton("Cancelar") { _, _ -> finish() }.setOnCancelListener { finish() }.show()
+    }
 }

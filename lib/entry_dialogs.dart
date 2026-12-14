@@ -355,6 +355,8 @@ class _EntryDialogState extends State<EntryDialog> {
               externalIds: widget.entry?.externalIds ?? const [],
               history: widget.entry?.history,
               favorite: favorite,
+              gameHundredPercent: widget.entry?.gameHundredPercent ?? false,
+              gamePlatinum: widget.entry?.gamePlatinum ?? false,
               favoriteEpisodes: widget.entry?.favoriteEpisodes,
               playtimeSnapshots: widget.entry?.playtimeSnapshots,
               steamAppId: widget.entry?.steamAppId,

@@ -1,3 +1,17 @@
+# Novidades — Batch 41
+
+- Início, Lista e Diário mostram inicialmente cinco obras ou atividades por categoria na opção Todos. Use Ver mais para carregar outras cinco; ao selecionar categorias, veja a lista completa.
+
+- Widgets maiores aproveitam o espaço com imagens de episódios já disponíveis no cache ou capas das obras. Escolha a obra pela engrenagem, sem setas, e mantenha uma seleção diferente em cada widget.
+
+- Na Biblioteca, o coração indica favoritos, a estrela indica a nota e o alfinete fixa obras no Início. Obras sem avaliação não exibem nota zero.
+- Consulte a raridade global de conquistas Steam quando disponível. A sincronização PlayStation prioriza jogos já cadastrados e a atualização manual tenta vincular todas as listas de troféus.
+
+- Registre separadamente jogos zerados, completos em 100% e platinados.
+- Consulte o progresso de conquistas e troféus sem confundir com a conclusão da história.
+- Ordene conquistas por nome, obtenção ou raridade quando informada pela PlayStation.
+- A sincronização Steam mantém jogos com conquistas pendentes para a próxima consulta; a atualização manual não fica limitada aos cinco primeiros jogos.
+
 # Novidades — Batch 40
 
 - Consulte o calendário de atividades e o mapa anual de frequência nas estatísticas.

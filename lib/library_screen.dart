@@ -154,7 +154,26 @@ class _LibraryScreenState extends State<LibraryScreen>
   final favoriteTabs = <int>{};
   final favoriteCategories = <int, String>{};
   late final Set<String> diaryOpen;
-  final diaryHistoryLimits = <MediaKind, int>{};
+  final categoryPreviewLimits = <String, int>{};
+
+  int categoryPreviewLimit(String key, int total, bool preview) =>
+      preview ? (categoryPreviewLimits[key] ?? 5) : total;
+
+  Widget categoryPreviewButton(String key, int total) {
+    final limit = categoryPreviewLimits[key] ?? 5;
+    return TextButton(
+      key: ValueKey('preview-$key'),
+      onPressed: () => rebuild(() {
+        categoryPreviewLimits[key] = limit >= total ? 5 : limit + 5;
+      }),
+      child: Text(limit >= total ? 'Ver menos' : 'Ver mais'),
+    );
+  }
+
+  void resetCategoryPreviews(int page) {
+    categoryPreviewLimits.removeWhere((key, _) => key.startsWith('$page:'));
+  }
+
   final episodeRuntimes = <String, int>{};
   final revealedCard = ValueNotifier<String?>(null);
   String? get revealedId => revealedCard.value;

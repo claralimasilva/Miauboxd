@@ -1,6 +1,67 @@
 part of 'main.dart';
 
 extension _LibraryGameActions on _LibraryScreenState {
+  Future<void> editGameCompletion(String id) async {
+    if (savingProgress) return;
+    final item = items.firstWhere((entry) => entry.id == id);
+    var story = item.status == MediaStatus.completed;
+    var full = item.gameHundredPercent;
+    var platinum = item.gamePlatinum;
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('Conclusão do jogo'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CheckboxListTile(
+                title: const Text('Zerei a história'),
+                value: story,
+                onChanged: (value) => update(() => story = value ?? false),
+              ),
+              CheckboxListTile(
+                title: const Text('Completei 100% do jogo'),
+                value: full,
+                onChanged: (value) => update(() => full = value ?? false),
+              ),
+              CheckboxListTile(
+                title: const Text('Platinei (registro manual)'),
+                value: platinum,
+                onChanged: (value) => update(() => platinum = value ?? false),
+              ),
+              const Text(
+                'As conquistas sincronizadas são exibidas separadamente.',
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Salvar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || result != true || savingProgress) return;
+    final index = items.indexWhere((entry) => entry.id == id);
+    if (index < 0) return;
+    final next = MediaEntry.fromJson(items[index].toJson());
+    if (story && next.status != MediaStatus.completed) {
+      next.recordActivity(DateTime.now());
+    } else if (!story && next.status == MediaStatus.completed) {
+      next.status = MediaStatus.active;
+    }
+    next.gameHundredPercent = full;
+    next.gamePlatinum = platinum;
+    await persistOpenedEntry(index, next);
+  }
+
   Future<void> showGameAchievements(MediaEntry item) async {
     Future<List<({String name, bool unlocked, String description})>?>
     load() async {
@@ -14,7 +75,7 @@ extension _LibraryGameActions on _LibraryScreenState {
           key,
           id,
           cache: GameDetailsCache(widget.prefs),
-        ).achievementDetails(item.steamAppId!);
+        ).achievementDetails(item.steamAppId!, includeRarity: true);
       } finally {
         client.close();
       }
@@ -212,6 +273,12 @@ extension _LibraryGameActions on _LibraryScreenState {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  GameCompletionSummary(entry: item),
+                  TextButton.icon(
+                    onPressed: () => Navigator.pop(context, -4),
+                    icon: const Icon(Icons.flag_outlined),
+                    label: const Text('Editar conclusão do jogo'),
+                  ),
                   const Text('Tempo sincronizado (total da plataforma)'),
                   if (item.steamMinutes != null)
                     ListTile(
@@ -275,6 +342,10 @@ extension _LibraryGameActions on _LibraryScreenState {
         ),
       );
       if (!mounted || action == null) return;
+      if (action == -4) {
+        await editGameCompletion(item.id);
+        continue;
+      }
       if (action == -2) {
         await edit(item);
         return;
