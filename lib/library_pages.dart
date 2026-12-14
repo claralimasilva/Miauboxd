@@ -5,6 +5,7 @@ extension _LibraryPages on _LibraryScreenState {
     if (tab == 1) {
       return DiscoverPage(
         savedIds: libraryIndex.byId.keys.toSet(),
+        library: List.of(items),
         onSelect: (entry) async {
           final existing = items.where((item) => sameCatalogWork(item, entry));
           await edit(existing.isEmpty ? entry : existing.first);

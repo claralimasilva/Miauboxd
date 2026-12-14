@@ -87,6 +87,8 @@ class Catalog {
               source: 'TMDB',
               sourceUrl: 'https://www.themoviedb.org/$type/$id',
               externalRating: score(row['vote_average'], 'TMDB', 10),
+              genres: tmdbDiscoveryGenres(kind, row['genre_ids']),
+              releaseYear: cleanText(row['release_date'] ?? row['first_air_date']).split('-').first,
             );
           })
           .toList();
@@ -126,6 +128,8 @@ class Catalog {
             source: 'RAWG',
             sourceUrl: "https://rawg.io/games/${row['slug']}",
             externalRating: score(row['metacritic'], 'Metacritic', 100),
+            genres: (row['genres'] as List? ?? []).whereType<JsonMap>().map((genre) => cleanText(genre['name'])).where((name) => name.isNotEmpty).toList(),
+            releaseYear: cleanText(row['released']).split('-').first,
           ),
         )
         .toList();
@@ -377,6 +381,7 @@ class Catalog {
           source: 'Jikan / MyAnimeList',
           sourceUrl: cleanText(row['url']),
           externalRating: score(row['score'], 'MAL', 10),
+          genres: (row['genres'] as List? ?? []).whereType<JsonMap>().map((genre) => cleanText(genre['name'])).where((name) => name.isNotEmpty).toList(),
         );
       }).toList();
     }
@@ -411,7 +416,7 @@ class Catalog {
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode({
             'query':
-                'query(\$page:Int$declarations){Page(page:\$page,perPage:15){media(${arguments}type:ANIME,isAdult:false){id idMal title{romaji english} description episodes averageScore siteUrl coverImage{large}}}}',
+                'query(\$page:Int$declarations){Page(page:\$page,perPage:15){media(${arguments}type:ANIME,isAdult:false){id idMal title{romaji english} description episodes genres format seasonYear averageScore siteUrl coverImage{large}}}}',
             'variables': variables,
           }),
         )
@@ -438,6 +443,9 @@ class Catalog {
         source: 'AniList',
         sourceUrl: cleanText(row['siteUrl']),
         externalRating: score(row['averageScore'], 'AniList', 100),
+        genres: (row['genres'] as List? ?? []).whereType<String>().toList(),
+        releaseYear: row['seasonYear']?.toString() ?? '',
+        platforms: [if (row['format'] is String) row['format'] as String],
         externalIds: ['anilist:${row['id']}'],
       );
     }).toList();
@@ -741,4 +749,10 @@ class Catalog {
       platforms: platforms,
     );
   }
+}
+
+List<String> tmdbDiscoveryGenres(MediaKind kind, Object? raw) {
+  const common = {16: 'Animação', 35: 'Comédia', 80: 'Crime', 99: 'Documentário', 18: 'Drama', 10751: 'Família', 9648: 'Mistério', 37: 'Faroeste'};
+  final names = {...common, if (kind == MediaKind.film) ...{28: 'Ação', 12: 'Aventura', 14: 'Fantasia', 27: 'Terror', 10749: 'Romance', 878: 'Ficção científica', 53: 'Suspense', 36: 'História', 10402: 'Música', 10752: 'Guerra'} else ...{10759: 'Ação e aventura', 10765: 'Ficção científica e fantasia', 10768: 'Guerra e política', 10762: 'Infantil', 10763: 'Notícias', 10764: 'Reality', 10766: 'Novela', 10767: 'Talk show'}};
+  return raw is List ? raw.whereType<int>().where(names.containsKey).map((id) => names[id]!).toList() : [];
 }
