@@ -52,8 +52,7 @@ extension _LibraryPages on _LibraryScreenState {
     final index = libraryIndex;
     final historySource = tab == 3 && !favorites
         ? index
-              .candidates(kinds: selectedKinds)
-              .where((item) => matchesGamePlatform(item, platform))
+              .candidates(kinds: selectedKinds, platform: platform)
               .toList()
         : const <MediaEntry>[];
     final historyCount = index.historyCount(historySource);
@@ -65,6 +64,7 @@ extension _LibraryPages on _LibraryScreenState {
         : index.candidates(
             kinds: selectedKinds,
             favorite: favorites,
+            platform: platform,
             status: favorites
                 ? null
                 : switch (tab) {
@@ -74,7 +74,6 @@ extension _LibraryPages on _LibraryScreenState {
                   },
           );
     final visible = candidates.where((item) {
-      if (!matchesGamePlatform(item, platform)) return false;
       if (favorites) return favoriteCategory != 'Episódios';
       return switch (tab) {
         0 => item.status == MediaStatus.active,
