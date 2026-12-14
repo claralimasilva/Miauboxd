@@ -40,7 +40,22 @@ class SteamApi {
         'Biblioteca indisponível. Confira a privacidade do perfil.',
       );
     }
-    return [
+    return _games(response);
+  }
+
+  Future<List<MediaEntry>> recentlyPlayed() async {
+    final json = await request('/IPlayerService/GetRecentlyPlayedGames/v1/', {});
+    final response = json['response'] as Map<String, dynamic>?;
+    if (response == null || response['total_count'] is! int || (response['total_count'] != 0 && response['games'] is! List)) {
+      throw StateError('Jogos recentes indisponíveis.');
+    }
+    if ((response['games'] as List? ?? []).length < (response['total_count'] as int)) {
+      return owned();
+    }
+    return _games(response);
+  }
+
+  List<MediaEntry> _games(Map<String, dynamic> response) => [
       for (final row in (response['games'] as List? ?? []))
         if (row is Map<String, dynamic> &&
             row['appid'] is int &&
@@ -68,7 +83,6 @@ class SteamApi {
                 : null,
           ),
     ];
-  }
 
   Future<List<({String name, bool unlocked, String description})>?>
   achievementDetails(int appId, {bool force = false}) async {
