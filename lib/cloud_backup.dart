@@ -120,7 +120,7 @@ class MiauCloud {
   String? get email => (session?['user'] as Map?)?['email'] as String?;
   Future<void> readSession() async {
     final raw = await secure.read(key: sessionKey);
-    if (raw != null) session = jsonDecode(raw) as Map<String, dynamic>;
+    session = raw == null ? null : jsonDecode(raw) as Map<String, dynamic>;
   }
 
   Future<void> _save(Map<String, dynamic> data) async {
@@ -174,7 +174,7 @@ class MiauCloud {
   }
 
   Future<Map<String, String>> headers() async {
-    if (session == null) await readSession();
+    await readSession();
     if (session == null) throw const CloudFailure('Entre na sua conta.');
     if ((session!['local_expiry'] as num? ?? 0) <
         DateTime.now().millisecondsSinceEpoch + 60000) {

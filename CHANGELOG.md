@@ -1,5 +1,7 @@
 # Novidades — Batch 46
 
+- A Conta Miau reconhece a sessão já salva ao voltar aos ajustes e mostra o e-mail conectado, sem pedir login novamente durante uma sincronização.
+
 - Mais segurança no cache: consultas autenticadas não são compartilhadas entre contas.
 - Mais consistência na biblioteca: leituras e gravações seguem uma fila única, evitando dados antigos e registros reaparecendo em determinadas situações.
 

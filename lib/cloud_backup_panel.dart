@@ -22,22 +22,32 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
   final client = http.Client();
   late final cloud = MiauCloud(client);
   bool busy = false;
+  bool sessionReady = false;
   bool automatic = false;
   String autoStatus = '';
   String message = '';
   @override
   void initState() {
     super.initState();
-    run(() async {
+    loadSession();
+  }
+
+  Future<void> loadSession() async {
+    // Reading the persisted session must not be skipped while a backup is running.
+    if (mounted) setState(() { sessionReady = false; message = ''; });
+    try {
       await cloud.readSession();
       final prefs = await SharedPreferences.getInstance();
       if (mounted) {
         setState(() {
           automatic = prefs.getBool(cloudAutoKey) ?? false;
           autoStatus = prefs.getString(cloudStatusKey) ?? '';
+          sessionReady = true;
         });
       }
-    });
+    } catch (_) {
+      if (mounted) setState(() => message = 'Não foi possível verificar a conta. Tente novamente.');
+    }
   }
 
   @override
@@ -47,13 +57,18 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
   }
 
   Future<void> run(Future<void> Function() action) async {
-    if (busy || cloudOperationBusy) return;
+    if (busy) return;
+    if (cloudOperationBusy) {
+      setState(() => message = 'Sincronização em andamento. Tente novamente em instantes.');
+      return;
+    }
     cloudOperationBusy = true;
     setState(() {
       busy = true;
       message = '';
     });
     try {
+      await cloud.readSession();
       await action();
     } on CloudFailure catch (e) {
       if (mounted) setState(() => message = e.message);
@@ -90,6 +105,10 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       ) ==
       true;
   Future<void> login(bool create) async {
+    if (cloud.userId != null) {
+      if (mounted) setState(() => message = 'Você já está conectada à Conta Miau.');
+      return;
+    }
     final email = TextEditingController(), password = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
@@ -142,6 +161,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       }
     } else {
       await cloud.signIn(address, secret);
+      if (mounted) setState(() => message = 'Conta Miau conectada.');
     }
   }
 
@@ -370,11 +390,13 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
           leading: const Icon(Icons.cloud_outlined),
           title: const Text('Conta Miau e nuvem'),
           subtitle: Text(
-            cloud.email ?? 'Opcional · o aplicativo funciona offline',
+            !sessionReady ? 'Verificando conta…' : cloud.userId != null ? 'Conectado · ${cloud.email ?? "Conta Miau"}' : 'Opcional · o aplicativo funciona offline',
           ),
         ),
         if (busy) const LinearProgressIndicator(),
-        if (cloud.userId == null) ...[
+        if (!sessionReady) ...[
+          if (message.isEmpty) const LinearProgressIndicator() else ListTile(title: const Text('Tentar verificar conta novamente'), onTap: loadSession),
+        ] else if (cloud.userId == null) ...[
           ListTile(
             title: const Text('Entrar'),
             onTap: busy ? null : () => run(() => login(false)),
