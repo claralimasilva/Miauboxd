@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'library.dart';
+import 'share_temp.dart';
 import 'rating_stars.dart';
 import 'statistics.dart';
 
@@ -28,6 +29,10 @@ class StatisticsPage extends StatefulWidget {
 
 class _StatisticsPageState extends State<StatisticsPage> {
   final boundary = GlobalKey();
+  late final StatisticsCache statistics = StatisticsCache(
+    widget.entries.map((entry) => MediaEntry.fromJson(entry.toJson())),
+  );
+
   int year = DateTime.now().year;
   int month = DateTime.now().month;
   bool annual = false;
@@ -45,10 +50,16 @@ class _StatisticsPageState extends State<StatisticsPage> {
         throw StateError('Card indisponível');
       }
       final image = await render.toImage(pixelRatio: 1080 / render.size.width);
-      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
+      final bytes = await (() async {
+        try {
+          return await image.toByteData(format: ui.ImageByteFormat.png);
+        } finally {
+          image.dispose();
+        }
+      })();
       if (bytes == null) throw StateError('Imagem indisponível');
       final directory = await getTemporaryDirectory();
+      await pruneShareImages(directory);
       final file = File(
         '${directory.path}/miauboxd-retrospectiva-${DateTime.now().microsecondsSinceEpoch}.png',
       );
@@ -82,11 +93,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final stats = LibraryStatistics(
-      widget.entries,
-      year,
-      month: annual ? null : month,
-    );
+    final stats = statistics.forPeriod(year, month: annual ? null : month);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final bucketCount = annual ? 12 : DateTime(year, month + 1, 0).day;

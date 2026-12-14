@@ -57,8 +57,12 @@ extension _LibraryCards on _LibraryScreenState {
               !favorites &&
               matchesGamePlatform(item, platform))
             for (final record in item.history) (item: item, record: record),
-    ]..sort((a, b) => b.record.at.compareTo(a.record.at));
-    final visible = items.where((item) {
+    ];
+    if (diaryOpen.contains('history')) {
+      activity.sort((a, b) => b.record.at.compareTo(a.record.at));
+    }
+    final candidates = tab == 4 ? const <MediaEntry>[] : items;
+    final visible = candidates.where((item) {
       if (selectedKinds.isNotEmpty && !selectedKinds.contains(item.kind)) {
         return false;
       }

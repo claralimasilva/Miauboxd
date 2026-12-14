@@ -91,7 +91,7 @@ Future<EpisodeRelease?> upcomingRelease(
     final rows =
         await catalog.get(Uri.https('api.tvmaze.com', '/shows/$id/episodes'))
             as List;
-    final candidates = <EpisodeRelease>[];
+    EpisodeRelease? earliest;
     for (final raw in rows) {
       if (raw is! JsonMap) continue;
       final season = raw['season'];
@@ -106,10 +106,12 @@ Future<EpisodeRelease?> upcomingRelease(
           ? DateTime.tryParse(stamp)
           : releaseDate(cleanText(raw['airdate']), reminderHour);
       final release = make('T$season · E$number', at, exact);
-      if (release != null) candidates.add(release);
+      if (release != null &&
+          (earliest == null || release.at.isBefore(earliest.at))) {
+        earliest = release;
+      }
     }
-    candidates.sort((a, b) => a.at.compareTo(b.at));
-    return candidates.isEmpty ? null : candidates.first;
+    return earliest;
   }
   if (entry.id.startsWith('tmdb:tv:')) {
     if (tmdb.isEmpty) return null;
@@ -186,23 +188,31 @@ Future<List<EpisodeRelease>> fetchReleases(
   final catalog = Catalog(client);
   final old = {for (final release in previous) release.entryId: release};
   final result = <EpisodeRelease>[];
-  for (final entry in entries.where(
-    (entry) => entry.episodic && entry.status == MediaStatus.active,
-  )) {
-    try {
-      final release = await upcomingRelease(
-        catalog,
-        entry,
-        now: now,
-        tmdb: tmdb,
-        reminderHour: reminderHour,
-      );
-      if (release != null) result.add(release);
-    } catch (_) {
-      final cached = old[entry.id];
-      if (cached != null && cached.at.isAfter(now)) result.add(cached);
+  final active = entries
+      .where((entry) => entry.episodic && entry.status == MediaStatus.active)
+      .toList();
+  // Bound concurrency; the HTTP cache still enforces per-provider spacing.
+  var cursor = 0;
+  Future<void> worker() async {
+    while (cursor < active.length) {
+      final entry = active[cursor++];
+      try {
+        final release = await upcomingRelease(
+          catalog,
+          entry,
+          now: now,
+          tmdb: tmdb,
+          reminderHour: reminderHour,
+        );
+        if (release != null) result.add(release);
+      } catch (_) {
+        final cached = old[entry.id];
+        if (cached != null && cached.at.isAfter(now)) result.add(cached);
+      }
     }
   }
+
+  await Future.wait(List.generate(3, (_) => worker()));
   result.sort((a, b) => a.at.compareTo(b.at));
   return result;
 }

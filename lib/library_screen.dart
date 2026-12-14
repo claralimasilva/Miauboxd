@@ -41,7 +41,8 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   void refreshCalendar({bool force = false}) {
-    if (!Platform.isAndroid || !mounted || calendar.busy) return;
+    if (!Platform.isAndroid || !mounted) return;
+    if (calendar.busy && !force) return;
     final now = DateTime.now();
     if (force ||
         lastRefresh == null ||
