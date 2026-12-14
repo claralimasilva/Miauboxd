@@ -159,6 +159,7 @@ class WorkAvailability {
               cleanText(row['provider_name']),
               group.value,
               validLink(link) ? link : '',
+              logo: providerLogo(row['logo_path']),
             ),
     ];
   }
@@ -316,18 +317,24 @@ class _AvailabilityCountryTileState extends State<AvailabilityCountryTile> {
       child: ListTile(
         leading: const Icon(Icons.public_rounded),
         title: const Text('País de disponibilidade'),
-        subtitle: const Text('Catálogo regional de filmes e séries'),
-        trailing: DropdownButton<String>(
-          value: country,
-          items: [
-            for (final item in countries.entries)
-              DropdownMenuItem(value: item.key, child: Text(item.value)),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Catálogo regional de filmes e séries'),
+            DropdownButton<String>(
+              isExpanded: true,
+              value: country,
+              items: [
+                for (final item in countries.entries)
+                  DropdownMenuItem(value: item.key, child: Text(item.value)),
+              ],
+              onChanged: (value) async {
+                if (value == null) return;
+                await widget.prefs.setString('availability_country', value);
+                if (mounted) setState(() {});
+              },
+            ),
           ],
-          onChanged: (value) async {
-            if (value == null) return;
-            await widget.prefs.setString('availability_country', value);
-            if (mounted) setState(() {});
-          },
         ),
       ),
     );
