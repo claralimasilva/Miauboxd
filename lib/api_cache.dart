@@ -271,8 +271,9 @@ class ApiCacheClient extends http.BaseClient {
       try {
         response = await pending;
       } finally {
-        if (identical(_pending[pendingKey], pending))
+        if (identical(_pending[pendingKey], pending)) {
           _pending.remove(pendingKey);
+        }
       }
     }
     _checkCancelled();
