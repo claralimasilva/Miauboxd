@@ -102,8 +102,9 @@ class WorkAvailability {
                   .whereType<JsonMap>()
                   .where((row) => animeAvailabilityMatch(entry, row))
                   .toList();
-              if (matches.length == 1)
+              if (matches.length == 1) {
                 matchId = matches.single['id']?.toString();
+              }
             }
             if (matchId == null) continue;
             final linked = MediaEntry(
@@ -409,8 +410,9 @@ bool animeAvailabilityMatch(MediaEntry entry, JsonMap row) {
     row['title'],
     row['original_name'],
     row['original_title'],
-  ].any((value) => normalize(value) == title))
+  ].any((value) => normalize(value) == title)) {
     return false;
+  }
   if (!(row['genre_ids'] as List? ?? []).contains(16)) return false;
   final year = cleanText(
     row['first_air_date'] ?? row['release_date'],

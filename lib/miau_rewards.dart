@@ -237,7 +237,8 @@ Future<List<MiauGoal>> unlockMiauGoals(
   if (!await prefs.setStringList(miauCompletedGoalsKey, [
     ...previous,
     ...fresh.map((goal) => goal.id),
-  ]))
+  ])) {
     return [];
+  }
   return fresh;
 }
