@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_cache.dart';
+import 'cache_store.dart';
 import 'catalog.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
@@ -59,7 +60,8 @@ class EpisodeCache {
 
   EpisodeInfo? read(MediaEntry entry, int number, {bool stale = false}) {
     try {
-      final raw = prefs.getString(key(entry, number));
+      final store = CacheStore.active;
+      final raw = store == null ? prefs.getString(key(entry, number)) : store.episode(key(entry, number));
       if (raw == null) return null;
       final row = jsonDecode(raw) as JsonMap;
       final age = clock().difference(
@@ -96,6 +98,21 @@ class EpisodeCache {
           ? info.synopsisSource
           : old?.synopsisSource ?? '',
     );
+    final payload = jsonEncode({
+        'at': clock().millisecondsSinceEpoch,
+        'label': merged.label,
+        'title': merged.title,
+        'synopsis': merged.synopsis,
+        'minutes': merged.minutes,
+        'image': merged.image,
+        'synopsisSource': merged.synopsisSource,
+      });
+    final store = CacheStore.active;
+    if (store != null) {
+      try { await store.write(id, payload, limit: 5000); } catch (_) { return; }
+      updates.value++;
+      return;
+    }
     final keys = prefs.getKeys().where((k) => k.startsWith(prefix)).toList();
     if (!keys.contains(id) && keys.length >= 5000) {
       int stamp(String k) {
@@ -112,18 +129,7 @@ class EpisodeCache {
         await prefs.remove(keys.removeAt(0));
       }
     }
-    await prefs.setString(
-      id,
-      jsonEncode({
-        'at': clock().millisecondsSinceEpoch,
-        'label': merged.label,
-        'title': merged.title,
-        'synopsis': merged.synopsis,
-        'minutes': merged.minutes,
-        'image': merged.image,
-        'synopsisSource': merged.synopsisSource,
-      }),
-    );
+    await prefs.setString(id, payload);
     updates.value++;
   }
 
@@ -160,6 +166,7 @@ class EpisodeCache {
   }
 
   static Future<void> clear(SharedPreferences prefs) async {
+    await CacheStore.active?.clearEpisodes();
     for (final key
         in prefs
             .getKeys()
