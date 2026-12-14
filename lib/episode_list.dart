@@ -249,6 +249,59 @@ Future<List<EpisodeRow>> loadEpisodes(
   return rows;
 }
 
+class WorkDetailsHeader extends StatelessWidget {
+  const WorkDetailsHeader({super.key, required this.entry});
+
+  final MediaEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final poster = entry.poster;
+    final synopsis = cleanText(entry.synopsis);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (poster.startsWith('https://')) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: AspectRatio(
+              aspectRatio: 16 / 9,
+              child: CachedNetworkImage(
+                imageUrl: poster,
+                fit: BoxFit.cover,
+                alignment: Alignment.topCenter,
+                memCacheWidth: (MediaQuery.sizeOf(context).width *
+                        MediaQuery.devicePixelRatioOf(context))
+                    .clamp(1, 1280)
+                    .round(),
+                placeholder: (_, _) => const SkeletonBlock(height: 180),
+                errorWidget: (_, _, _) => ColoredBox(
+                  color: colors.surfaceContainerHighest,
+                  child: const Center(
+                    child: Icon(Icons.movie_outlined, size: 48),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+        Text(entry.title, style: theme.textTheme.headlineSmall),
+        const SizedBox(height: 8),
+        Text('Sinopse', style: theme.textTheme.titleMedium),
+        const SizedBox(height: 4),
+        Text(
+          synopsis.isEmpty ? 'Sinopse indisponível.' : synopsis,
+          style: theme.textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+}
+
 class EpisodeListPage extends StatefulWidget {
   const EpisodeListPage({super.key, required this.entry, required this.prefs});
 
@@ -706,10 +759,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
             return ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Text(
-                  entry.title,
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
+                WorkDetailsHeader(entry: entry),
                 const SizedBox(height: 12),
                 const EpisodeListSkeleton(),
               ],
@@ -718,11 +768,15 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         }
         if (snapshot.hasError &&
             (entry.kind != MediaKind.anime || entry.total <= 0)) {
-          return Center(
-            child: FilledButton(
-              onPressed: () => setState(() => pending = load()),
-              child: const Text('Tentar novamente'),
-            ),
+          return ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              WorkDetailsHeader(entry: entry),
+              FilledButton(
+                onPressed: () => setState(() => pending = load()),
+                child: const Text('Tentar novamente'),
+              ),
+            ],
           );
         }
         final rawRows =
@@ -742,10 +796,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         }
         final seasons = groups.keys.toList()..sort();
         final builders = <Widget Function()>[
-          () => Text(
-            entry.title,
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
+          () => WorkDetailsHeader(entry: entry),
           () => Text('${entry.progress} episódios assistidos'),
           () => OutlinedButton.icon(
             onPressed: rewatch,
