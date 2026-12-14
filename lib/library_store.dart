@@ -31,8 +31,6 @@ class LibraryStore {
           await db.execute('CREATE INDEX library_kind_status ON library(kind, status)');
           await db.execute('CREATE INDEX library_favorite ON library(favorite)');
           await db.execute('CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
-          await db.execute('CREATE TABLE cache (key TEXT PRIMARY KEY, namespace TEXT NOT NULL, stamp INTEGER NOT NULL, payload TEXT NOT NULL)');
-          await db.execute('CREATE INDEX cache_namespace_stamp ON cache(namespace, stamp)');
         },
       ),
     );
