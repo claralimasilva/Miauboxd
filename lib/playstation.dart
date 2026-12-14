@@ -132,15 +132,21 @@ class PlayStationApi {
   Future<Map<String, List<PlayStationGame>>> resolveTrophyLinks(
     Iterable<String> titleIds,
   ) async {
-    final ids = titleIds.where((id) =>
-        RegExp(r'^[A-Z]{4}[0-9]+(?:_[0-9]+)?$').hasMatch(id)).toSet().toList();
+    final ids = titleIds
+        .where((id) => RegExp(r'^[A-Z]{4}[0-9]+(?:_[0-9]+)?$').hasMatch(id))
+        .toSet()
+        .toList();
     final links = <String, List<PlayStationGame>>{};
     for (var start = 0; start < ids.length; start += 5) {
       final batch = ids.skip(start).take(5).toList();
-      final data = await request('/api/trophy/v1/users/me/titles/trophyTitles', 0,
-          query: {'npTitleIds': batch.join(',')});
+      final data = await request(
+        '/api/trophy/v1/users/me/titles/trophyTitles',
+        0,
+        query: {'npTitleIds': batch.join(',')},
+      );
       final titles = data['titles'];
-      if (titles is! List) throw StateError('Resposta inesperada dos vínculos PSN.');
+      if (titles is! List)
+        throw StateError('Resposta inesperada dos vínculos PSN.');
       for (final row in titles.whereType<Map<String, dynamic>>()) {
         final titleId = row['npTitleId'];
         if (titleId is! String || !batch.contains(titleId)) continue;
@@ -149,19 +155,28 @@ class PlayStationApi {
         for (final trophy in sets.whereType<Map<String, dynamic>>()) {
           final id = trophy['npCommunicationId'];
           final service = trophy['npServiceName'];
-          if (id is! String || !RegExp(r'^NPWR[0-9]+_[0-9]+$').hasMatch(id) ||
-              (service != 'trophy' && service != 'trophy2')) continue;
+          if (id is! String ||
+              !RegExp(r'^NPWR[0-9]+_[0-9]+$').hasMatch(id) ||
+              (service != 'trophy' && service != 'trophy2')) {
+            continue;
+          }
           final earned = trophy['earnedTrophies'];
-          final counts = earned is Map<String, dynamic> ? earned : const <String, dynamic>{};
-          links.putIfAbsent(titleId, () => []).add(PlayStationGame(
-            id: 'trophy:$id',
-            platform: service == 'trophy2' ? 'PS5' : 'PS4',
-            progress: trophy['progress'] as int?,
-            bronze: counts['bronze'] as int?,
-            silver: counts['silver'] as int?,
-            gold: counts['gold'] as int?,
-            platinum: counts['platinum'] as int?,
-          ));
+          final counts = earned is Map<String, dynamic>
+              ? earned
+              : const <String, dynamic>{};
+          links
+              .putIfAbsent(titleId, () => [])
+              .add(
+                PlayStationGame(
+                  id: 'trophy:$id',
+                  platform: service == 'trophy2' ? 'PS5' : 'PS4',
+                  progress: trophy['progress'] as int?,
+                  bronze: counts['bronze'] as int?,
+                  silver: counts['silver'] as int?,
+                  gold: counts['gold'] as int?,
+                  platinum: counts['platinum'] as int?,
+                ),
+              );
         }
       }
     }
@@ -170,7 +185,8 @@ class PlayStationApi {
 
   Future<List<PlayStationGame>> resolveEntryTrophies(MediaEntry entry) async {
     final links = await resolveTrophyLinks(
-      entry.playStation.values.where((game) => game.id.startsWith('played:'))
+      entry.playStation.values
+          .where((game) => game.id.startsWith('played:'))
           .map((game) => game.id.substring(7)),
     );
     return [for (final rows in links.values) ...rows];
@@ -278,9 +294,13 @@ class PlayStationApi {
     // Bound the additional work; older entries can resolve on opening details.
     final candidates = results[0].take(25).toList();
     try {
-      final mappings = await resolveTrophyLinks(candidates.expand((entry) =>
-          entry.playStation.keys.where((id) => id.startsWith('played:'))
-              .map((id) => id.substring(7))));
+      final mappings = await resolveTrophyLinks(
+        candidates.expand(
+          (entry) => entry.playStation.keys
+              .where((id) => id.startsWith('played:'))
+              .map((id) => id.substring(7)),
+        ),
+      );
       final summaries = {
         for (final entry in results[1])
           for (final game in entry.playStation.values) game.id: game,
@@ -288,7 +308,8 @@ class PlayStationApi {
       for (final entry in candidates) {
         for (final id in entry.playStation.keys.toList()) {
           if (!id.startsWith('played:')) continue;
-          for (final game in mappings[id.substring(7)] ?? const <PlayStationGame>[]) {
+          for (final game
+              in mappings[id.substring(7)] ?? const <PlayStationGame>[]) {
             entry.playStation[game.id] = game.merge(summaries[game.id] ?? game);
             linked.add(game.id);
           }
@@ -298,9 +319,13 @@ class PlayStationApi {
       // Keep the independent results even when mapping is unavailable.
       failures++;
     }
-    return (played: results[0], trophies: results[1].where(
-        (entry) => !entry.playStation.keys.any(linked.contains)).toList(),
-        partial: failures != 0);
+    return (
+      played: results[0],
+      trophies: results[1]
+          .where((entry) => !entry.playStation.keys.any(linked.contains))
+          .toList(),
+      partial: failures != 0,
+    );
   }
 
   Future<List<MediaEntry>> trophies({DateTime? since}) async {

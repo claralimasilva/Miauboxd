@@ -45,13 +45,17 @@ extension _LibraryGameActions on _LibraryScreenState {
       try {
         final token = await PsnSession.access(client);
         if (token != null) {
-          final resolved = await PlayStationApi(client, token).resolveEntryTrophies(item);
+          final resolved = await PlayStationApi(
+            client,
+            token,
+          ).resolveEntryTrophies(item);
           if (resolved.isNotEmpty && mounted) {
             final index = items.indexWhere((entry) => entry.id == item.id);
             if (index >= 0 && !savingProgress) {
               final next = MediaEntry.fromJson(items[index].toJson());
               for (final game in resolved) {
-                next.playStation[game.id] = next.playStation[game.id]?.merge(game) ?? game;
+                next.playStation[game.id] =
+                    next.playStation[game.id]?.merge(game) ?? game;
               }
               if (await writeEntry(index, next) && mounted) {
                 rebuild(() => items[index] = next);
@@ -84,7 +88,9 @@ extension _LibraryGameActions on _LibraryScreenState {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (trophyGames.isNotEmpty && trophies.isEmpty)
-                  const Text('Troféus ainda não vinculados pela PSN. Verifique a conexão e tente novamente.'),
+                  const Text(
+                    'Troféus ainda não vinculados pela PSN. Verifique a conexão e tente novamente.',
+                  ),
                 for (final game in trophyGames) ...[
                   Text(
                     game.platform,
@@ -118,7 +124,10 @@ extension _LibraryGameActions on _LibraryScreenState {
                             'Detalhes dos troféus indisponíveis.',
                           );
                         }
-                        if (rows.isEmpty) return const Text('Nenhum troféu retornado pela PSN.');
+                        if (rows.isEmpty)
+                          return const Text(
+                            'Nenhum troféu retornado pela PSN.',
+                          );
                         return AchievementRows(
                           rows: [
                             for (final row in rows)
