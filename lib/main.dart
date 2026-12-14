@@ -38,6 +38,8 @@ import 'rating_stars.dart';
 import 'android_services_panel.dart';
 import 'backup_panel.dart';
 
+export 'library_index.dart' show GamePlatformFilter, matchesGamePlatform;
+
 part 'library_screen.dart';
 part 'library_cards.dart';
 part 'library_pages.dart';
