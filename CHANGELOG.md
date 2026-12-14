@@ -1,3 +1,8 @@
+# Novidades — Batch 45
+
+- Conta Miau opcional: entre ou crie uma conta para guardar e restaurar uma cópia da biblioteca, coleções, metas e medalhas na nuvem.
+- Backups protegidos por usuário, com confirmação de substituição e controle de revisão para evitar sobrescritas simultâneas.
+
 # Novidades — Batch 44
 
 - Descobrir ganhou filtros compactos e recolhíveis; a consulta de assinaturas distribui resultados entre séries, filmes e animes e procura disponibilidade regional de animes no TMDB.
