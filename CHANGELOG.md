@@ -1,3 +1,9 @@
+# Novidades — Batch 44
+
+- Importe filmes do Letterboxd, registros de filmes e séries do Trakt e listas XML do MyAnimeList.
+- Exporte e importe a biblioteca Miauboxd em CSV sem incluir credenciais.
+- Confira uma prévia com novas obras, duplicatas e registros ignorados antes de importar; escolha preservar dados atuais ou preferir dados importados.
+
 # Novidades — Batch 43
 
 - Metas anuais e desafios pessoais agora oferecem seis sugestões prontas em cada seção, personalizáveis antes de salvar.
