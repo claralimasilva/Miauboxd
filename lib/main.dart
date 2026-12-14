@@ -46,7 +46,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
   try {
-    final store = await LibraryStore.open(prefs);
+    final store = await LibraryStore.open(prefs, preload: false);
     final entries = await store.read();
     unawaited(CacheStore.initialize(prefs));
     runApp(MiauboxdApp(prefs: prefs, store: store, initialEntries: entries));
