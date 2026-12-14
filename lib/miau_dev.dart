@@ -185,6 +185,7 @@ class _MiauDevPageState extends State<MiauDevPage> {
             );
       final rss = ProcessInfo.currentRss;
       final cpu = await PerformanceDiagnostics.sampleCpu();
+      final fps = PerformanceDiagnostics.estimatedFps;
       final version = await PackageInfo.fromPlatform();
       final metrics = ApiDiagnostics.metrics.values;
       final network = metrics.fold<int>(0, (sum, row) => sum + row.network);
@@ -198,6 +199,9 @@ class _MiauDevPageState extends State<MiauDevPage> {
         'cpu': cpu,
         'startup': PerformanceDiagnostics.startupMs,
         'database': PerformanceDiagnostics.databaseMs,
+        'fpsEstimate': fps,
+        'refreshRate': PerformanceDiagnostics.refreshRate,
+        'frameSamples': PerformanceDiagnostics.sampleCount,
         'frames': PerformanceDiagnostics.frames,
         'slowFrames': PerformanceDiagnostics.slowFrames,
         'p95': PerformanceDiagnostics.sampleCount == 0 ? null : PerformanceDiagnostics.percentile(.95),
@@ -217,6 +221,7 @@ class _MiauDevPageState extends State<MiauDevPage> {
           'CPU (fração da capacidade total): ${cpu == null ? 'indisponível' : '${cpu.toStringAsFixed(2)}%'}',
           'Primeiro frame: ${PerformanceDiagnostics.startupMs ?? '—'} ms',
           'Leitura da biblioteca: ${PerformanceDiagnostics.databaseMs ?? '—'} ms',
+          'FPS estimado em atividade: ${fps?.toStringAsFixed(1) ?? '—'}',
           'Frames medidos: ${PerformanceDiagnostics.frames}',
           'Frames lentos: ${PerformanceDiagnostics.slowFrames}',
           'P95 de build/raster: ${snapshot['p95'] == null ? '—' : PerformanceDiagnostics.percentile(.95).toStringAsFixed(2)} ms',
@@ -289,6 +294,7 @@ class _MiauDevPageState extends State<MiauDevPage> {
                   Text('Referência: ${previous?['version']} · ${previous?['date']}'),
                   Text('RAM: ${comparison('ram', 'MiB')}'),
                   Text('Inicialização: ${comparison('startup', 'ms')}'),
+                  Text('FPS estimado: ${comparison('fpsEstimate', 'fps')}'),
                   Text('P95: ${comparison('p95', 'ms')}'),
                   Text('Cache: ${comparison('cacheRate', 'p.p.')}'),
                 ],
@@ -310,7 +316,7 @@ class _MiauDevPageState extends State<MiauDevPage> {
           child: ListTile(
             title: const Text('Limpar métricas da sessão'),
             subtitle: const Text('Não altera a biblioteca nem as credenciais'),
-            onTap: () {
+            onTap: busy ? null : () {
               ApiDiagnostics.reset();
               PerformanceDiagnostics.reset();
               setState(() {
