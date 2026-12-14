@@ -275,8 +275,9 @@ extension _LibraryCards on _LibraryScreenState {
                                                 release.at.isAfter(now),
                                           )
                                           .firstOrNull;
-                                      if (release == null)
+                                      if (release == null) {
                                         return const SizedBox.shrink();
+                                      }
                                       return Text(
                                         'Estreia: ${releaseCountdown(release.at, now)}',
                                         maxLines: 1,
