@@ -55,6 +55,7 @@ class ApiCacheClient extends http.BaseClient {
     _failures.remove(host);
     _pausedUntil.remove(host);
   }
+
   static Duration intervalFor(String host) => switch (host) {
     'api.jikan.moe' => const Duration(milliseconds: 1000),
     'graphql.anilist.co' => const Duration(milliseconds: 1500),
@@ -280,8 +281,7 @@ class ApiCacheClient extends http.BaseClient {
             (decoded['Response'] == 'False' || decoded['errors'] != null)) {
           return response;
         }
-        if (!key.startsWith(episodePrefix) ||
-            generation == episodeGeneration) {
+        if (!key.startsWith(episodePrefix) || generation == episodeGeneration) {
           await _store(key, response);
         }
       } else if (stale != null &&
