@@ -278,12 +278,18 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
   @override
   void dispose() {
     client.close();
+    queue.clear();
+    for (final revision in revisions.values) { revision.dispose(); }
     super.dispose();
   }
 
   final cacheRows = <int, EpisodeRow>{};
   final fetching = <int, Future<EpisodeInfo?>>{};
-  final queuedSeasons = <int>{};
+  final expandedSeasons = <int>{};
+  final warmedEpisodes = <int>{};
+  final revisions = <int, ValueNotifier<int>>{};
+  ValueNotifier<int> episodeRevision(int number) => revisions.putIfAbsent(number, () => ValueNotifier<int>(0));
+  void notifyEpisode(int number) { if (mounted) { final revision = revisions[number]; if (revision != null) revision.value++; } }
   final episodeCache = <int, EpisodeInfo>{};
   bool warming = false;
   final queue = <EpisodeRow>[];
@@ -361,36 +367,36 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
             existing == null ? merged : mergeEpisode(existing, merged),
           );
         }
-        if (mounted) setState(() => episodeCache[number] = merged);
+        if (mounted) episodeCache[number] = merged;
         return merged;
       } catch (_) {
         return cache.read(entry, number, stale: true);
       } finally {
         fetching.remove(number);
+        notifyEpisode(number);
       }
     });
   }
 
-  void warmSeason(int season, List<EpisodeRow> rows) {
-    if (!queuedSeasons.add(season)) return;
-    final upcoming = rows.where((row) => row.season == season).toList();
-    upcoming.sort(
-      (a, b) => (a.absolute - entry.nextUnwatched).abs().compareTo(
-        (b.absolute - entry.nextUnwatched).abs(),
-      ),
-    );
-    queue.addAll(upcoming.take(12));
+  void warmVisible(EpisodeRow row) {
+    if (!mounted || !warmedEpisodes.add(row.absolute)) return;
+    if (row.synopsis.isNotEmpty && row.image.isNotEmpty) return;
+    if (queue.length >= 24) {
+      warmedEpisodes.remove(queue.removeAt(0).absolute);
+    }
+    queue.add(row);
     if (warming) return;
     warming = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         while (mounted && queue.isNotEmpty) {
-          final row = queue.removeAt(0);
-          await episode(row.absolute, background: true);
+          final next = queue.removeAt(0);
+          final result = episode(next.absolute, background: true);
+          notifyEpisode(next.absolute);
+          await result;
         }
       } finally {
         warming = false;
-        if (mounted) setState(() {});
       }
     });
   }
@@ -703,159 +709,124 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         for (final row in rawRows) {
           cacheRows[row.absolute] = row;
         }
-        final rows = rawRows.map(enriched).toList();
-        if (rows.isNotEmpty &&
-            snapshot.connectionState == ConnectionState.done) {
-          final current = rows.firstWhere(
-            (row) => row.absolute == entry.nextUnwatched,
-            orElse: () => rows.last,
-          );
-          warmSeason(current.season, rawRows);
+        final rows = rawRows;
+        final done = snapshot.connectionState == ConnectionState.done;
+        final groups = <int, List<EpisodeRow>>{};
+        for (final row in rows) {
+          (groups[row.season] ??= []).add(row);
         }
-        final seasons = rows.map((row) => row.season).toSet().toList()..sort();
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(entry.title, style: Theme.of(context).textTheme.headlineSmall),
-            Text('${entry.progress} episódios assistidos'),
-            OutlinedButton.icon(
-              onPressed: rewatch,
-              icon: const Icon(Icons.replay),
-              label: const Text('Reassistir'),
+        final seasons = groups.keys.toList()..sort();
+        final builders = <Widget Function()>[
+          () => Text(entry.title, style: Theme.of(context).textTheme.headlineSmall),
+          () => Text('${entry.progress} episódios assistidos'),
+          () => OutlinedButton.icon(onPressed: rewatch, icon: const Icon(Icons.replay), label: const Text('Reassistir')),
+          if (entry.kind == MediaKind.anime && rows.isNotEmpty && !warming && done && rows.every((row) => row.title.isEmpty) && episodeCache.isEmpty)
+            () => const Text('Detalhes online indisponíveis por enquanto. Você pode marcar os episódios normalmente.'),
+          if (rows.isEmpty) () => const Text('Não há episódios disponíveis no catálogo.'),
+          if (rows.isEmpty && entry.kind == MediaKind.anime)
+            () => OutlinedButton(onPressed: () => setState(() => pending = load()), child: const Text('Tentar novamente')),
+        ];
+        for (final season in seasons) {
+          final group = groups[season]!;
+          final watched = group.where((row) => entry.watchedEpisodes.contains(row.absolute)).length;
+          final expanded = expandedSeasons.contains(season);
+          builders.add(() => Card(
+            child: ListTile(
+              key: ValueKey('season-$season'),
+              title: Text(entry.kind == MediaKind.anime ? 'Episódios' : 'Temporada $season'),
+              subtitle: Text('$watched/${group.length} assistidos'),
+              trailing: Icon(expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded),
+              onTap: () => setState(() {
+                if (!expandedSeasons.remove(season)) expandedSeasons.add(season);
+              }),
             ),
-            if (entry.kind == MediaKind.anime &&
-                rows.isNotEmpty &&
-                !warming &&
-                snapshot.connectionState == ConnectionState.done &&
-                rows.every((row) => row.title.isEmpty))
-              const Text(
-                'Detalhes online indisponíveis por enquanto. Você pode marcar os episódios normalmente.',
-              ),
-            if (rows.isEmpty) ...[
-              const Text('Não há episódios disponíveis no catálogo.'),
-              if (entry.kind == MediaKind.anime)
-                OutlinedButton(
-                  onPressed: () => setState(() => pending = load()),
-                  child: const Text('Tentar novamente'),
-                ),
-            ],
-            for (final season in seasons)
-              Card(
-                child: ExpansionTile(
-                  key: PageStorageKey('season-$season'),
-                  onExpansionChanged: (expanded) {
-                    if (expanded) warmSeason(season, rawRows);
-                  },
-                  title: Text(
-                    entry.kind == MediaKind.anime
-                        ? 'Episódios'
-                        : 'Temporada $season',
-                  ),
-                  subtitle: Text(
-                    '${rows.where((row) => row.season == season && entry.watchedEpisodes.contains(row.absolute)).length}/${rows.where((row) => row.season == season).length} assistidos',
-                  ),
-                  children: [
-                    TextButton.icon(
-                      onPressed: () =>
-                          rate('season:$season', 'Avaliar temporada $season'),
-                      icon: const Icon(Icons.star_outline_rounded),
-                      label: Text(
-                        entry.subRatings.containsKey('season:$season')
-                            ? 'Temporada: ${entry.subRatings['season:$season']} ★'
-                            : 'Avaliar temporada',
+          ));
+          if (!expanded) continue;
+          builders.add(() => TextButton.icon(
+            onPressed: () => rate('season:$season', 'Avaliar temporada $season'),
+            icon: const Icon(Icons.star_outline_rounded),
+            label: Text(entry.subRatings.containsKey('season:$season') ? 'Temporada: ${entry.subRatings['season:$season']} ★' : 'Avaliar temporada'),
+          ));
+          if (watched < group.length) {
+            builders.add(() => TextButton(onPressed: () => mark(group), child: const Text('Marcar temporada inteira')));
+          }
+          if (done && watched > 0) {
+            builders.add(() => TextButton.icon(onPressed: () => unmarkSeason(season, rows), icon: const Icon(Icons.remove_done_rounded), label: const Text('Desmarcar temporada inteira')));
+          }
+          for (final raw in group) {
+            builders.add(() => _VisibleEpisode(
+              key: ValueKey('episode-${raw.absolute}'),
+              onVisible: done ? () => warmVisible(raw) : null,
+              child: ValueListenableBuilder<int>(
+                valueListenable: episodeRevision(raw.absolute),
+                builder: (context, _, child) {
+                  final row = enriched(raw);
+                  final loading = !done || fetching.containsKey(row.absolute);
+                  final watched = entry.watchedEpisodes.contains(row.absolute);
+                  return ListTile(
+                    leading: episodeThumbnail(row, loading: loading),
+                    title: Text('E${row.number} · ${row.title.isEmpty ? 'Episódio ${row.number}' : row.title}'),
+                    subtitle: row.title.isEmpty && loading ? const SynopsisSkeleton(compact: true) : Text([
+                      if (row.date.isNotEmpty) row.date,
+                      if (entry.subRatings.containsKey('episode:${row.absolute}')) '${entry.subRatings['episode:${row.absolute}']} ★',
+                    ].join(' · ')),
+                    onTap: () => details(row),
+                    onLongPress: () => episodeActions(row, rows),
+                    trailing: IconButton(
+                      tooltip: watched ? 'Marcar como não assistido' : 'Marcar como assistido',
+                      icon: AnimatedSwitcher(
+                        duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 180),
+                        child: Icon(watched ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, key: ValueKey(watched), color: Theme.of(context).colorScheme.primary),
                       ),
+                      onPressed: () => toggleEpisode(row),
                     ),
-                    if (rows.any(
-                      (row) =>
-                          row.season == season &&
-                          !entry.watchedEpisodes.contains(row.absolute),
-                    ))
-                      TextButton(
-                        onPressed: () => mark(
-                          rows.where((row) => row.season == season).toList(),
-                        ),
-                        child: const Text('Marcar temporada inteira'),
-                      ),
-                    if (snapshot.connectionState == ConnectionState.done &&
-                        rows.any(
-                          (row) =>
-                              row.season == season &&
-                              entry.watchedEpisodes.contains(row.absolute),
-                        ))
-                      TextButton.icon(
-                        onPressed: () => unmarkSeason(season, rows),
-                        icon: const Icon(Icons.remove_done_rounded),
-                        label: const Text('Desmarcar temporada inteira'),
-                      ),
-                    for (final row in rows.where((row) => row.season == season))
-                      ListTile(
-                        leading: episodeThumbnail(
-                          row,
-                          loading:
-                              snapshot.connectionState !=
-                                  ConnectionState.done ||
-                              ((warming ||
-                                      fetching.containsKey(row.absolute)) &&
-                                  !episodeCache.containsKey(row.absolute)),
-                        ),
-                        title: Text(
-                          'E${row.number} · ${row.title.isEmpty ? 'Episódio ${row.number}' : row.title}',
-                        ),
-                        subtitle:
-                            row.title.isEmpty &&
-                                (snapshot.connectionState !=
-                                        ConnectionState.done ||
-                                    ((warming ||
-                                            fetching.containsKey(
-                                              row.absolute,
-                                            )) &&
-                                        !episodeCache.containsKey(
-                                          row.absolute,
-                                        )))
-                            ? const SynopsisSkeleton(compact: true)
-                            : Text(
-                                [
-                                  if (row.date.isNotEmpty) row.date,
-                                  if (entry.subRatings.containsKey(
-                                    'episode:${row.absolute}',
-                                  ))
-                                    '${entry.subRatings['episode:${row.absolute}']} ★',
-                                ].join(' · '),
-                              ),
-                        onTap: () => details(row),
-                        onLongPress: () => episodeActions(row, rows),
-                        trailing: IconButton(
-                          tooltip: entry.watchedEpisodes.contains(row.absolute)
-                              ? 'Marcar como não assistido'
-                              : 'Marcar como assistido',
-                          icon: AnimatedSwitcher(
-                            duration: Duration(
-                              milliseconds:
-                                  MediaQuery.disableAnimationsOf(context)
-                                  ? 0
-                                  : 180,
-                            ),
-                            child: Icon(
-                              entry.watchedEpisodes.contains(row.absolute)
-                                  ? Icons.check_circle_rounded
-                                  : Icons.radio_button_unchecked_rounded,
-                              key: ValueKey(
-                                entry.watchedEpisodes.contains(row.absolute),
-                              ),
-                              color: Theme.of(context).colorScheme.primary,
-                            ),
-                          ),
-                          onPressed: () => toggleEpisode(row),
-                        ),
-                      ),
-                  ],
-                ),
+                  );
+                },
               ),
-          ],
+            ));
+          }
+        }
+        return ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: builders.length,
+          itemBuilder: (context, index) => builders[index](),
         );
       },
     ),
   );
+}
+
+/// Only instantiated for rows built by the viewport (including its cache extent).
+class _VisibleEpisode extends StatefulWidget {
+  const _VisibleEpisode({super.key, required this.onVisible, required this.child});
+  final VoidCallback? onVisible;
+  final Widget child;
+
+  @override
+  State<_VisibleEpisode> createState() => _VisibleEpisodeState();
+}
+
+class _VisibleEpisodeState extends State<_VisibleEpisode> {
+  void schedule() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onVisible?.call();
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    schedule();
+  }
+
+  @override
+  void didUpdateWidget(covariant _VisibleEpisode oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.onVisible == null && widget.onVisible != null) schedule();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class EpisodeRatingDialog extends StatefulWidget {
