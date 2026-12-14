@@ -99,10 +99,9 @@ class _PlayStationPageState extends State<PlayStationPage> {
         mergePlayStation(widget.entries, loaded, addNew: false),
       );
       if (!ok) throw StateError('save');
-      await widget.prefs.setInt(
-        'psn_last_sync',
-        DateTime.now().millisecondsSinceEpoch,
-      );
+      if (!partial) {
+        await widget.prefs.setInt('psn_last_sync', DateTime.now().millisecondsSinceEpoch);
+      }
       if (!mounted) return;
       setState(() {
         games = loaded;
