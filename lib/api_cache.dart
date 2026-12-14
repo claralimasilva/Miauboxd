@@ -152,7 +152,7 @@ class ApiCacheClient extends http.BaseClient {
         },
       );
 
-  Future<void> _store(String key, http.Response response) async {
+  Future<void> _store(String key, http.Response response, int generation) async {
     if (response.bodyBytes.length > 256 * 1024) return;
     final prefix = key.startsWith(episodePrefix) ? episodePrefix : _prefix;
     final limit = prefix == episodePrefix ? 5000 : 120;
@@ -161,6 +161,7 @@ class ApiCacheClient extends http.BaseClient {
       'body': response.body,
     });
     final store = await CacheStore.ready();
+    if (prefix == episodePrefix && generation != episodeGeneration) return;
     if (store != null) {
       try {
         await store.write(key, payload, limit: limit);
@@ -179,6 +180,7 @@ class ApiCacheClient extends http.BaseClient {
         await prefs.remove(keys.removeAt(0));
       }
     }
+    if (prefix == episodePrefix && generation != episodeGeneration) return;
     await prefs.setString(key, payload);
   }
 
@@ -282,7 +284,7 @@ class ApiCacheClient extends http.BaseClient {
           return response;
         }
         if (!key.startsWith(episodePrefix) || generation == episodeGeneration) {
-          await _store(key, response);
+          await _store(key, response, generation);
         }
       } else if (stale != null &&
           (response.statusCode == 429 || response.statusCode >= 500)) {
