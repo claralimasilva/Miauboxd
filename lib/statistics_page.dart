@@ -11,6 +11,8 @@ import 'library.dart';
 import 'share_temp.dart';
 import 'rating_stars.dart';
 import 'statistics.dart';
+import 'diary_insights.dart';
+import 'diary_insights_panel.dart';
 
 const statisticLabels = {
   MediaKind.series: 'Séries',
@@ -35,6 +37,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
   int month = DateTime.now().month;
   bool annual = false;
   bool busy = false;
+  bool compactRetrospective = false;
+  late final insights = DiaryInsights(widget.entries);
 
   Future<void> share() async {
     if (busy) return;
@@ -131,9 +135,18 @@ class _StatisticsPageState extends State<StatisticsPage> {
               ),
             ],
           ),
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('Detalhada')),
+              ButtonSegment(value: true, label: Text('Compacta')),
+            ],
+            selected: {compactRetrospective},
+            onSelectionChanged: busy ? null : (value) => setState(() => compactRetrospective = value.single),
+          ),
+          const SizedBox(height: 8),
           RepaintBoundary(
             key: boundary,
-            child: RetrospectiveCard(stats: stats),
+            child: compactRetrospective ? CompactRetrospective(stats: stats) : RetrospectiveCard(stats: stats),
           ),
           const SizedBox(height: 8),
           FilledButton.icon(
@@ -141,6 +154,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
             icon: const Icon(Icons.share_outlined),
             label: const Text('Compartilhar retrospectiva'),
           ),
+          DiaryInsightsPanel(insights: insights, year: year, month: month, annual: annual,
+            current: stats, previous: annual ? statistics.forPeriod(year - 1) : statistics.forPeriod(DateTime(year, month - 1).year, month: DateTime(year, month - 1).month)),
           if (widget.entries.any((entry) => entry.steamMinutes != null))
             Card(
               child: ListTile(
