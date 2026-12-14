@@ -148,4 +148,33 @@ void main() {
       expect(rows.last.description, isEmpty);
     },
   );
+
+  test('resolves trophy sets by exact title ID without matching game names', () async {
+    final api = PlayStationApi(
+      MockClient((request) async {
+        expect(request.url.path, '/api/trophy/v1/users/me/titles/trophyTitles');
+        expect(request.url.queryParameters['npTitleIds'], 'PPSA123_00');
+        return http.Response(jsonEncode({
+          'titles': [
+            {'npTitleId': 'PPSA123_00', 'trophyTitles': [
+              {'npCommunicationId': 'NPWR456_00', 'npServiceName': 'trophy2',
+               'progress': 50, 'earnedTrophies': {'bronze': 4}},
+            ]},
+            {'npTitleId': 'PPSA999_00', 'trophyTitles': [
+              {'npCommunicationId': 'NPWR999_00', 'npServiceName': 'trophy2'},
+            ]},
+          ],
+        }), 200);
+      }), 'test',
+    );
+    final game = MediaEntry(id: 'psn:played:PPSA123_00', title: 'Game',
+        kind: MediaKind.game, playStation: {
+          'played:PPSA123_00': const PlayStationGame(id: 'played:PPSA123_00',
+              platform: 'PS5', minutes: 60),
+        });
+    final links = await api.resolveEntryTrophies(game);
+    expect(links.single.id, 'trophy:NPWR456_00');
+    expect(links.single.bronze, 4);
+    expect(game.playStation.values.single.minutes, 60);
+  });
 }
