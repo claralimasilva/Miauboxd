@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_cache.dart';
+import 'api_diagnostics.dart';
 
 import 'catalog.dart';
 import 'library.dart';
@@ -333,6 +334,11 @@ class _CatalogSettingsState extends State<CatalogSettings> {
           title: const Text('Limites de consultas'),
           subtitle: const Text('Orçamento diário por provedor'),
           onTap: () => configureBudget(context),
+        ),
+        ListTile(
+          title: const Text('Diagnóstico das APIs'),
+          subtitle: const Text('Latência, falhas e cache nesta sessão'),
+          onTap: () => showApiDiagnostics(context),
         ),
         const ListTile(
           title: Text('Fontes do catálogo'),
