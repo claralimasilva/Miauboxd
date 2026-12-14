@@ -17,7 +17,7 @@ class LibraryStatistics {
         if (date.year != year || (month != null && date.month != month)) {
           continue;
         }
-        if (addDelta(entry, delta, seen)) included = true;
+        if (_addDelta(entry, delta, seen)) included = true;
       }
       if (included) addWork(entry);
     }
@@ -51,7 +51,7 @@ class LibraryStatistics {
     return true;
   }
 
-  bool addDelta(MediaEntry entry, _PlaytimeDelta delta, Set<String> seen) {
+  bool _addDelta(MediaEntry entry, _PlaytimeDelta delta, Set<String> seen) {
     final start = delta.before.at.toLocal();
     final date = delta.after.at.toLocal();
     if (start.year != date.year ||
@@ -180,7 +180,7 @@ class StatisticsCache {
         final date = delta.after.at.toLocal();
         if (date.year != year) continue;
         for (final month in <int?>[null, date.month]) {
-          if (stats(month).addDelta(entry, delta, keys(month))) {
+          if (stats(month)._addDelta(entry, delta, keys(month))) {
             included.add(month);
           }
         }
