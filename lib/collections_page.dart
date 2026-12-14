@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
+// Keep the same Material SDK import as the rest of the app.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path_provider/path_provider.dart';
@@ -377,8 +379,7 @@ class _CollectionEditorState extends State<_CollectionEditor> {
           ],
         ),
         itemCount: ids.length,
-        onReorder: (from, to) => setState(() {
-          if (to > from) to--;
+        onReorderItem: (from, to) => setState(() {
           ids.insert(to, ids.removeAt(from));
         }),
         itemBuilder: (_, i) {
