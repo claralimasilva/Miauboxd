@@ -47,7 +47,11 @@ class PlayStationApi {
     String path,
     String key, {
     Map<String, String> query = const {},
+    DateTime? since,
+    String? updatedField,
   }) async {
+    var ordered = true;
+    DateTime? previous;
     final rows = <Map<String, dynamic>>[];
     var offset = 0;
     for (var page = 0; page < 100; page++) {
@@ -55,7 +59,21 @@ class PlayStationApi {
       if (data[key] is! List) {
         throw StateError('Resposta inesperada da PlayStation.');
       }
-      rows.addAll((data[key] as List).whereType<Map<String, dynamic>>());
+      final pageRows = (data[key] as List).whereType<Map<String, dynamic>>().toList();
+      rows.addAll(pageRows);
+      if (since != null && updatedField != null) {
+        for (final row in pageRows) {
+          final value = row[updatedField];
+          final date = value is String ? DateTime.tryParse(value) : null;
+          if (date == null || (previous != null && date.isAfter(previous))) { ordered = false; }
+          if (date != null) previous = date;
+        }
+        if (ordered && pageRows.isNotEmpty && previous != null && previous.isBefore(since) && pageRows.every((row) {
+          final value = row[updatedField];
+          final date = value is String ? DateTime.tryParse(value) : null;
+          return date != null && date.isBefore(since);
+        })) return rows;
+      }
       final next = data['nextOffset'];
       if (next is! int || next <= offset) return rows;
       offset = next;
@@ -179,11 +197,11 @@ class PlayStationApi {
   }
 
   Future<({List<MediaEntry> played, List<MediaEntry> trophies, bool partial})>
-  syncLibrary() async {
+  syncLibrary({DateTime? since}) async {
     var partial = false;
     final results = await Future.wait([
       played(),
-      trophies().catchError((Object _) {
+      trophies(since: since).catchError((Object _) {
         partial = true;
         return <MediaEntry>[];
       }),
@@ -191,10 +209,12 @@ class PlayStationApi {
     return (played: results[0], trophies: results[1], partial: partial);
   }
 
-  Future<List<MediaEntry>> trophies() async {
+  Future<List<MediaEntry>> trophies({DateTime? since}) async {
     final rows = await pages(
       '/api/trophy/v1/users/me/trophyTitles',
       'trophyTitles',
+      since: since,
+      updatedField: 'lastUpdatedDateTime',
     );
     final result = <MediaEntry>[];
     for (final row in rows) {
