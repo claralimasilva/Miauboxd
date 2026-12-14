@@ -329,6 +329,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
             image: row.image,
           );
           await cache.store(entry, number, info);
+          if (mounted) episodeCache[number] = info;
           return info;
         }
         final key = entry.kind == MediaKind.series
@@ -380,6 +381,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
 
   void warmVisible(EpisodeRow row) {
     if (!mounted || !warmedEpisodes.add(row.absolute)) return;
+    if (!entry.id.startsWith('mal:') && !entry.id.startsWith('anilist:') && !entry.id.startsWith('tmdb:') && !entry.id.startsWith('tvmaze:')) return;
     if (row.synopsis.isNotEmpty && row.image.isNotEmpty) return;
     if (queue.length >= 24) {
       warmedEpisodes.remove(queue.removeAt(0).absolute);
