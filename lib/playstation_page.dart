@@ -100,7 +100,10 @@ class _PlayStationPageState extends State<PlayStationPage> {
       );
       if (!ok) throw StateError('save');
       if (!partial) {
-        await widget.prefs.setInt('psn_last_sync', DateTime.now().millisecondsSinceEpoch);
+        await widget.prefs.setInt(
+          'psn_last_sync',
+          DateTime.now().millisecondsSinceEpoch,
+        );
       }
       if (!mounted) return;
       setState(() {

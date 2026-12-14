@@ -35,7 +35,9 @@ class GameDetailsCache {
         final raw = prefs.getString(id);
         if (raw != null) {
           final data = jsonDecode(raw) as Map<String, dynamic>;
-          final age = clock().difference(DateTime.fromMillisecondsSinceEpoch(data['at'] as int));
+          final age = clock().difference(
+            DateTime.fromMillisecondsSinceEpoch(data['at'] as int),
+          );
           if (!age.isNegative && age < ttl) {
             return (data['rows'] as List).cast<Map<String, dynamic>>();
           }
@@ -52,15 +54,28 @@ class GameDetailsCache {
       final rows = await fetch();
       if (rows != null && generation == (_generations[provider] ?? 0)) {
         try {
-          await prefs.setString(id, jsonEncode({'at': clock().millisecondsSinceEpoch, 'rows': rows}));
-          final keys = prefs.getKeys().where((k) => k.startsWith('$prefix$provider:')).toList();
+          await prefs.setString(
+            id,
+            jsonEncode({'at': clock().millisecondsSinceEpoch, 'rows': rows}),
+          );
+          final keys = prefs
+              .getKeys()
+              .where((k) => k.startsWith('$prefix$provider:'))
+              .toList();
           if (keys.length > 200) {
             int stamp(String k) {
-              try { return (jsonDecode(prefs.getString(k)!) as Map)['at'] as int; } catch (_) { return 0; }
+              try {
+                return (jsonDecode(prefs.getString(k)!) as Map)['at'] as int;
+              } catch (_) {
+                return 0;
+              }
             }
+
             final times = {for (final k in keys) k: stamp(k)};
             keys.sort((a, b) => times[a]!.compareTo(times[b]!));
-            for (final old in keys.take(keys.length - 200)) { await prefs.remove(old); }
+            for (final old in keys.take(keys.length - 200)) {
+              await prefs.remove(old);
+            }
           }
         } catch (_) {
           // A cache write failure must not hide a successful network response.
@@ -69,14 +84,20 @@ class GameDetailsCache {
       return generation == (_generations[provider] ?? 0) ? rows : null;
     });
     _pending[pendingKey] = pending;
-    try { return await pending; } finally {
+    try {
+      return await pending;
+    } finally {
       if (identical(_pending[pendingKey], pending)) _pending.remove(pendingKey);
     }
   }
 
   static Future<void> clear(SharedPreferences prefs, String provider) async {
     _generations[provider] = (_generations[provider] ?? 0) + 1;
-    for (final key in prefs.getKeys().where((k) => k.startsWith('$prefix$provider:')).toList()) {
+    for (final key
+        in prefs
+            .getKeys()
+            .where((k) => k.startsWith('$prefix$provider:'))
+            .toList()) {
       await prefs.remove(key);
     }
   }

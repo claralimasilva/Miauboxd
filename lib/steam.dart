@@ -76,9 +76,25 @@ class SteamApi {
     if (store == null) return _achievementDetails(appId);
     final rows = await store.load('steam', steamId, '$appId', () async {
       final details = await _achievementDetails(appId);
-      return details?.map((row) => <String, dynamic>{'name': row.name, 'unlocked': row.unlocked, 'description': row.description}).toList();
+      return details
+          ?.map(
+            (row) => <String, dynamic>{
+              'name': row.name,
+              'unlocked': row.unlocked,
+              'description': row.description,
+            },
+          )
+          .toList();
     }, force: force);
-    return rows?.map((row) => (name: row['name'] as String, unlocked: row['unlocked'] as bool, description: row['description'] as String)).toList();
+    return rows
+        ?.map(
+          (row) => (
+            name: row['name'] as String,
+            unlocked: row['unlocked'] as bool,
+            description: row['description'] as String,
+          ),
+        )
+        .toList();
   }
 
   Future<List<({String name, bool unlocked, String description})>?>

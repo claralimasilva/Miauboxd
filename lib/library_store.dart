@@ -26,18 +26,32 @@ class LibraryStore {
       options: OpenDatabaseOptions(
         version: 1,
         onCreate: (db, _) async {
-          await db.execute('CREATE TABLE library (id TEXT PRIMARY KEY, position INTEGER NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL, favorite INTEGER NOT NULL, payload TEXT NOT NULL)');
-          await db.execute('CREATE INDEX library_position ON library(position)');
-          await db.execute('CREATE INDEX library_kind_status ON library(kind, status)');
-          await db.execute('CREATE INDEX library_favorite ON library(favorite)');
-          await db.execute('CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+          await db.execute(
+            'CREATE TABLE library (id TEXT PRIMARY KEY, position INTEGER NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL, favorite INTEGER NOT NULL, payload TEXT NOT NULL)',
+          );
+          await db.execute(
+            'CREATE INDEX library_position ON library(position)',
+          );
+          await db.execute(
+            'CREATE INDEX library_kind_status ON library(kind, status)',
+          );
+          await db.execute(
+            'CREATE INDEX library_favorite ON library(favorite)',
+          );
+          await db.execute(
+            'CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+          );
         },
       ),
     );
     final store = LibraryStore._(database);
     try {
       await database.transaction((txn) async {
-        final marker = await txn.query('metadata', where: 'key = ?', whereArgs: [migrationKey]);
+        final marker = await txn.query(
+          'metadata',
+          where: 'key = ?',
+          whereArgs: [migrationKey],
+        );
         if (marker.isNotEmpty) return;
         final raw = prefs.getString(legacyKey) ?? '[]';
         final entries = decodeLibrary(raw);
@@ -55,7 +69,13 @@ class LibraryStore {
         }
         await batch.commit(noResult: true);
         final restored = await txn.query('library', orderBy: 'position');
-        final verified = restored.map((row) => MediaEntry.fromJson(jsonDecode(row['payload'] as String) as Map<String, dynamic>)).toList();
+        final verified = restored
+            .map(
+              (row) => MediaEntry.fromJson(
+                jsonDecode(row['payload'] as String) as Map<String, dynamic>,
+              ),
+            )
+            .toList();
         if (encodeLibrary(verified) != encodeLibrary(entries)) {
           throw StateError('Library migration verification failed');
         }
@@ -80,10 +100,19 @@ class LibraryStore {
 
   Future<List<MediaEntry>> read() async {
     final rows = await db.query('library', orderBy: 'position');
-    final entries = rows.map((row) => MediaEntry.fromJson(jsonDecode(row['payload'] as String) as Map<String, dynamic>)).toList();
+    final entries = rows
+        .map(
+          (row) => MediaEntry.fromJson(
+            jsonDecode(row['payload'] as String) as Map<String, dynamic>,
+          ),
+        )
+        .toList();
     _saved = {
       for (final row in rows)
-        row['id'] as String: (position: row['position'] as int, payload: row['payload'] as String),
+        row['id'] as String: (
+          position: row['position'] as int,
+          payload: row['payload'] as String,
+        ),
     };
     return entries;
   }
@@ -93,19 +122,27 @@ class LibraryStore {
     final rows = [for (var i = 0; i < entries.length; i++) _row(entries[i], i)];
     final next = {
       for (final row in rows)
-        row['id'] as String: (position: row['position'] as int, payload: row['payload'] as String),
+        row['id'] as String: (
+          position: row['position'] as int,
+          payload: row['payload'] as String,
+        ),
     };
     if (next.length != rows.length) return false;
     final task = _tail.then((_) async {
       await db.transaction((txn) async {
         final batch = txn.batch();
         for (final id in _saved.keys) {
-          if (!next.containsKey(id)) batch.delete('library', where: 'id = ?', whereArgs: [id]);
+          if (!next.containsKey(id))
+            batch.delete('library', where: 'id = ?', whereArgs: [id]);
         }
         for (final row in rows) {
           final id = row['id'] as String;
           if (_saved[id] != next[id]) {
-            batch.insert('library', row, conflictAlgorithm: ConflictAlgorithm.replace);
+            batch.insert(
+              'library',
+              row,
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
           }
         }
         await batch.commit(noResult: true);
