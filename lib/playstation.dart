@@ -2,12 +2,14 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'library.dart';
+import 'game_details_cache.dart';
 
 // Dart adaptation of the read-only endpoints documented by psn-api
 // (https://github.com/achievements-app/psn-api, MIT).
 // No account password is collected. An existing authorization token is required.
 class PlayStationApi {
-  PlayStationApi(this.client, this.accessToken);
+  PlayStationApi(this.client, this.accessToken, {this.cache});
+  final GameDetailsCache? cache;
   final http.Client client;
   final String accessToken;
 
@@ -96,7 +98,43 @@ class PlayStationApi {
   }
 
   Future<List<({String name, String type, bool unlocked, String description})>>
-  trophyDetails(PlayStationGame game) async {
+  trophyDetails(PlayStationGame game, {bool force = false}) async {
+    final store = cache;
+    if (store == null) return _trophyDetails(game);
+    final rows = await store.load(
+      'psn',
+      accessToken,
+      '${game.platform}:${game.id}',
+      () async {
+        final details = await _trophyDetails(game);
+        return details
+            .map(
+              (row) => <String, dynamic>{
+                'name': row.name,
+                'type': row.type,
+                'unlocked': row.unlocked,
+                'description': row.description,
+              },
+            )
+            .toList();
+      },
+      force: force,
+    );
+    if (rows == null) throw StateError('Conta desconectada.');
+    return rows
+        .map(
+          (row) => (
+            name: row['name'] as String,
+            type: row['type'] as String,
+            unlocked: row['unlocked'] as bool,
+            description: row['description'] as String,
+          ),
+        )
+        .toList();
+  }
+
+  Future<List<({String name, String type, bool unlocked, String description})>>
+  _trophyDetails(PlayStationGame game) async {
     if (!game.id.startsWith('trophy:')) return [];
     final id = game.id.substring(7);
     if (!RegExp(r'^NPWR[0-9]+_[0-9]+$').hasMatch(id)) {
@@ -106,16 +144,20 @@ class PlayStationApi {
       'npServiceName': game.platform.contains('PS5') ? 'trophy2' : 'trophy',
     };
     const path = '/api/trophy/v1';
-    final definitions = await pages(
-      '$path/npCommunicationIds/$id/trophyGroups/all/trophies',
-      'trophies',
-      query: query,
-    );
-    final earned = await pages(
-      '$path/users/me/npCommunicationIds/$id/trophyGroups/all/trophies',
-      'trophies',
-      query: query,
-    );
+    final results = await Future.wait([
+      pages(
+        '$path/npCommunicationIds/$id/trophyGroups/all/trophies',
+        'trophies',
+        query: query,
+      ),
+      pages(
+        '$path/users/me/npCommunicationIds/$id/trophyGroups/all/trophies',
+        'trophies',
+        query: query,
+      ),
+    ]);
+    final definitions = results[0];
+    final earned = results[1];
     final states = {
       for (final row in earned) row['trophyId']: row['earned'] == true,
     };
@@ -134,6 +176,19 @@ class PlayStationApi {
             unlocked: states[row['trophyId']] == true,
           ),
     ];
+  }
+
+  Future<({List<MediaEntry> played, List<MediaEntry> trophies, bool partial})>
+  syncLibrary() async {
+    var partial = false;
+    final results = await Future.wait([
+      played(),
+      trophies().catchError((Object _) {
+        partial = true;
+        return <MediaEntry>[];
+      }),
+    ]);
+    return (played: results[0], trophies: results[1], partial: partial);
   }
 
   Future<List<MediaEntry>> trophies() async {
