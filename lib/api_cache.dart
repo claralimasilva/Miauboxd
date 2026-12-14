@@ -12,6 +12,14 @@ class ApiCacheClient extends http.BaseClient {
   static final _pending = <String, Future<http.Response>>{};
   static final _lastRequest = <String, DateTime>{};
   static const _prefix = 'api_cache_v1:';
+  static const episodePrefix = 'api_episode_v1:';
+
+  bool _episodeRequest(http.Request request) {
+    final path = request.url.path;
+    return path.contains('/episodes') || path.contains('/episode/') ||
+      path.contains('/episodebynumber') || path.contains('/season/') ||
+      (request.url.host == 'kitsu.io' && path.endsWith('/mappings'));
+  }
 
   String _key(http.Request request) {
     final query = Map<String, String>.from(request.url.queryParameters)
@@ -22,12 +30,13 @@ class ApiCacheClient extends http.BaseClient {
     for (final name in query.keys.toList()..sort()) {
       sorted[name] = query[name]!;
     }
-    return '$_prefix${request.method}:${request.url.replace(queryParameters: sorted)}:${request.method == 'POST' ? request.body : ''}';
+    return '${_episodeRequest(request) ? episodePrefix : _prefix}${request.method}:${request.url.replace(queryParameters: sorted)}:${request.method == 'POST' ? request.body : ''}';
   }
 
   Duration _ttl(http.Request request) {
     final path = request.url.path;
     final query = request.url.queryParameters;
+    if (_episodeRequest(request)) return const Duration(hours: 6);
     if (path.contains('search') ||
         query.keys.any(['q', 's', 'search', 'query'].contains) ||
         request.body.contains('"search"')) {
@@ -78,14 +87,16 @@ class ApiCacheClient extends http.BaseClient {
 
   Future<void> _store(String key, http.Response response) async {
     if (response.bodyBytes.length > 256 * 1024) return;
-    final keys = prefs.getKeys().where((k) => k.startsWith(_prefix)).toList();
+    final prefix = key.startsWith(episodePrefix) ? episodePrefix : _prefix;
+    final limit = prefix == episodePrefix ? 5000 : 120;
+    final keys = prefs.getKeys().where((k) => k.startsWith(prefix)).toList();
     keys.sort(
       (a, b) => ((_read(a)?['time'] as int?) ?? 0).compareTo(
         (_read(b)?['time'] as int?) ?? 0,
       ),
     );
     if (!keys.contains(key)) {
-      while (keys.length >= 120) {
+      while (keys.length >= limit) {
         await prefs.remove(keys.removeAt(0));
       }
     }
