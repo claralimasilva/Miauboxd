@@ -102,3 +102,23 @@ class LibraryStatistics {
 }
 
 String durationLabel(int minutes) => '${minutes ~/ 60}h ${minutes % 60}min';
+
+/// Bounded period cache for a snapshot of the library.
+class StatisticsCache {
+  StatisticsCache(Iterable<MediaEntry> entries, {this.limit = 12})
+    : entries = List.unmodifiable(entries);
+  final List<MediaEntry> entries;
+  final int limit;
+  final _periods = <(int, int?), LibraryStatistics>{};
+
+  LibraryStatistics forPeriod(int year, {int? month}) {
+    final key = (year, month);
+    final value = _periods.remove(key) ??
+        LibraryStatistics(entries, year, month: month);
+    _periods[key] = value;
+    while (_periods.length > limit && _periods.isNotEmpty) {
+      _periods.remove(_periods.keys.first);
+    }
+    return value;
+  }
+}
