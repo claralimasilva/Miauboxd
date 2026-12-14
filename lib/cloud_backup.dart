@@ -273,10 +273,11 @@ class MiauCloud {
           }),
         )
         .timeout(const Duration(seconds: 30));
-    if (response.statusCode != 200)
+    if (response.statusCode != 200) {
       throw const CloudFailure(
         'Não foi possível excluir a conta. Confira sua senha e conexão.',
       );
+    }
     await signOut();
   }
 
@@ -408,17 +409,20 @@ class CloudMergePlan {
   List<MediaEntry> get remoteEntries => validateCloudPayload(remote);
   Map<String, dynamic> rows(Map<String, dynamic>? payload, String group) {
     if (payload == null) return {};
-    if (group == 'works')
+    if (group == 'works') {
       return {for (final e in validateCloudPayload(payload)) e.id: e.toJson()};
+    }
     final prefs = payload['preferences'] as Map;
-    if (group == 'miau_rewards_unlocked_v1')
+    if (group == 'miau_rewards_unlocked_v1') {
       return Map<String, dynamic>.from(
         jsonDecode(prefs[group] as String? ?? '{}') as Map,
       );
-    if (cloudListKeys.contains(group))
+    }
+    if (cloudListKeys.contains(group)) {
       return {
         for (final id in (prefs[group] as List? ?? [])) id as String: true,
       };
+    }
     return {
       for (final row in (jsonDecode(prefs[group] as String? ?? '[]') as List))
         (row as Map)['id'] as String: row,
@@ -437,8 +441,9 @@ class CloudMergePlan {
       for (final id in {...l.keys, ...r.keys, ...b.keys}) {
         if (equal(l[id], r[id])) continue;
         if (base == null && (l[id] == null || r[id] == null)) continue;
-        if (base != null && (equal(l[id], b[id]) || equal(r[id], b[id])))
+        if (base != null && (equal(l[id], b[id]) || equal(r[id], b[id]))) {
           continue;
+        }
         result.add(group == 'works' ? id : key(group, id));
       }
     }

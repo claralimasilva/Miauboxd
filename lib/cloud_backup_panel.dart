@@ -333,11 +333,12 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     await prefs.remove(cloudRevisionKey(user));
     await prefs.remove(cloudDigestKey(user));
     await prefs.remove(cloudBaseKey(user));
-    if (mounted)
+    if (mounted) {
       setState(() {
         automatic = false;
         message = 'Conta Miau excluída. Os dados locais foram preservados.';
       });
+    }
   }
 
   Future<void> remove() async {
