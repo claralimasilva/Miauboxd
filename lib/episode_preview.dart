@@ -104,7 +104,8 @@ class EpisodeCache {
         }
       }
 
-      keys.sort((a, b) => stamp(a).compareTo(stamp(b)));
+      final timestamps = {for (final k in keys) k: stamp(k)};
+      keys.sort((a, b) => timestamps[a]!.compareTo(timestamps[b]!));
       while (keys.length >= 5000) {
         await prefs.remove(keys.removeAt(0));
       }
@@ -1034,6 +1035,14 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                       false)
                                     Image.network(
                                       episode!.image,
+                                      cacheWidth:
+                                          (420 *
+                                                  MediaQuery.devicePixelRatioOf(
+                                                    context,
+                                                  ))
+                                              .round()
+                                              .clamp(420, 1440)
+                                              .toInt(),
                                       fit: BoxFit.cover,
                                       errorBuilder: (_, _, _) => const Icon(
                                         Icons.image_not_supported_outlined,
