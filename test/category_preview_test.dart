@@ -24,17 +24,26 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final homeScroll = find.descendant(
+      of: find.byKey(const PageStorageKey<int>(0)),
+      matching: find.byType(Scrollable),
+    ).first;
     final more = find.byKey(const ValueKey('preview-0:works:film'));
     await tester.scrollUntilVisible(
       more,
       300,
       maxScrolls: 30,
-      scrollable: find.byType(Scrollable).last,
+      scrollable: homeScroll,
     );
     expect(find.text('Filme 7'), findsNothing);
     await tester.tap(more);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Filme 7'), 300, maxScrolls: 30);
+    await tester.scrollUntilVisible(
+      find.text('Filme 7'),
+      300,
+      maxScrolls: 30,
+      scrollable: homeScroll,
+    );
     expect(find.text('Filme 7'), findsOneWidget);
   });
 }
