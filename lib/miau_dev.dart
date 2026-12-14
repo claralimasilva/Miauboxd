@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_diagnostics.dart';
 import 'cache_store.dart';
@@ -90,8 +89,7 @@ class _DevPasswordDialogState extends State<_DevPasswordDialog> {
 }
 
 class MiauDevPage extends StatefulWidget {
-  const MiauDevPage({super.key, required this.prefs, this.store});
-  final SharedPreferences prefs;
+  const MiauDevPage({super.key, this.store});
   final LibraryStore? store;
   @override
   State<MiauDevPage> createState() => _MiauDevPageState();
