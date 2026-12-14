@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import '../lib/library.dart';
-import '../lib/library_query.dart';
+import 'package:miauboxd/library.dart';
+import 'package:miauboxd/library_query.dart';
 
 void main() {
   test('search combines metadata filters and excludes unknown durations', () {
