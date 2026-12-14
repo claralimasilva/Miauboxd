@@ -55,11 +55,8 @@ void main() {
     expect(runtime, 98);
   });
 
-  test('anime popularity falls back to AniList after Jikan failure', () async {
+  test('anime popularity uses AniList directly', () async {
     final client = MockClient((request) async {
-      if (request.url.host == 'api.jikan.moe') {
-        return http.Response('', 429);
-      }
       expect(request.url.host, 'graphql.anilist.co');
       expect(request.body, contains('POPULARITY_DESC'));
       return http.Response(
@@ -71,11 +68,9 @@ void main() {
     expect(result.single.id, 'mal:2');
     expect(result.single.source, 'AniList');
   });
-  test('anime search falls back after empty Jikan results', () async {
+  test('anime search uses AniList directly', () async {
     final client = MockClient((request) async {
-      if (request.url.host == 'api.jikan.moe') {
-        return http.Response('{"data":[]}', 200);
-      }
+      expect(request.url.host, 'graphql.anilist.co');
       expect(request.body, contains('Anime'));
       return http.Response(
         '{"data":{"Page":{"media":[{"id":1,"title":{"romaji":"Anime"}}]}}}',
