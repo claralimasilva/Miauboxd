@@ -2,9 +2,13 @@ part of 'main.dart';
 
 extension _LibraryCards on _LibraryScreenState {
   BuildContext get context => viewContext;
-  Widget entryCard(MediaEntry item, {bool home = false}) => TapRegion(
+  Widget entryCard(MediaEntry item, {bool home = false}) => _RevealCardBuilder(
+    key: ValueKey('reveal-${item.id}'),
+    notifier: revealedCard,
+    id: item.id,
+    builder: (revealed) => TapRegion(
     onTapOutside: (_) {
-      if (revealedId == item.id) rebuild(() => revealedId = null);
+      if (revealed) revealedId = null;
     },
     child: GestureDetector(
       key: ValueKey(item.id),
@@ -15,9 +19,9 @@ extension _LibraryCards on _LibraryScreenState {
         if (savingProgress) return;
         final velocity = details.primaryVelocity ?? 0;
         if (cardDrag < -48 || (cardDrag < -12 && velocity < -300)) {
-          rebuild(() => revealedId = item.id);
+          revealedId = item.id;
         } else if (cardDrag > 32 || (cardDrag > 12 && velocity > 300)) {
-          rebuild(() => revealedId = null);
+          revealedId = null;
         }
         cardDrag = 0;
       },
@@ -25,7 +29,7 @@ extension _LibraryCards on _LibraryScreenState {
         clipBehavior: Clip.hardEdge,
         alignment: Alignment.centerRight,
         children: [
-          if (revealedId == item.id)
+          if (revealed)
             IconButton(
               tooltip: 'Excluir obra',
               onPressed: savingProgress ? null : () => remove(item),
@@ -37,7 +41,7 @@ extension _LibraryCards on _LibraryScreenState {
             ),
           AnimatedSlide(
             curve: Curves.easeOutCubic,
-            offset: revealedId == item.id ? const Offset(-.20, 0) : Offset.zero,
+            offset: revealed ? const Offset(-.20, 0) : Offset.zero,
             duration: Duration(
               milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220,
             ),
@@ -48,8 +52,8 @@ extension _LibraryCards on _LibraryScreenState {
                 onTap: savingProgress
                     ? null
                     : () {
-                        if (revealedId == item.id) {
-                          rebuild(() => revealedId = null);
+                        if (revealed) {
+                          revealedId = null;
                         } else if (home &&
                             item.episodic &&
                             item.status == MediaStatus.active) {
@@ -255,24 +259,22 @@ extension _LibraryCards on _LibraryScreenState {
                               if (home &&
                                   item.episodic &&
                                   item.status == MediaStatus.active)
-                                for (final release
-                                    in calendar.releases
-                                        .where(
-                                          (release) =>
-                                              release.entryId == item.id &&
-                                              release.at.isAfter(
-                                                DateTime.now(),
-                                              ),
-                                        )
-                                        .take(1))
-                                  Text(
-                                    'Estreia: ${releaseCountdown(release.at, DateTime.now())}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.labelSmall,
-                                  ),
+                                ListenableBuilder(
+                                  listenable: calendar,
+                                  builder: (context, _) {
+                                    final now = DateTime.now();
+                                    final release = calendar.releases
+                                        .where((release) => release.entryId == item.id && release.at.isAfter(now))
+                                        .firstOrNull;
+                                    if (release == null) return const SizedBox.shrink();
+                                    return Text(
+                                      'Estreia: ${releaseCountdown(release.at, now)}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context).textTheme.labelSmall,
+                                    );
+                                  },
+                                ),
                             ],
                           ),
                         ),
@@ -320,6 +322,6 @@ extension _LibraryCards on _LibraryScreenState {
             ),
         ],
       ),
-    ),
+    ),    ),
   );
 }
