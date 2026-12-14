@@ -166,6 +166,16 @@ class ApiCacheClient extends http.BaseClient {
     return configured == null ? limit : configured.clamp(0, limit).toInt();
   }
 
+  bool _blocked(String host) {
+    final now = clock();
+    final day = now.toUtc().toIso8601String().split('T').first;
+    final count = prefs.getString('api_budget_day_v1:$host') == day
+        ? prefs.getInt('api_budget_v1:$host') ?? 0
+        : 0;
+    final cooldown = prefs.getInt('api_cooldown_v1:$host') ?? 0;
+    return count >= _budget(host) || cooldown > now.millisecondsSinceEpoch;
+  }
+
   Future<http.Response> _fetch(
     http.Request request,
     String key,
@@ -173,6 +183,11 @@ class ApiCacheClient extends http.BaseClient {
   ) async {
     final host = request.url.host;
     _checkCancelled();
+    if (_blocked(host)) {
+      return stale != null
+          ? _cached(stale, stale: true)
+          : http.Response('', 429);
+    }
     await _queues
         .putIfAbsent(host, () => RequestQueue(interval: intervalFor(host)))
         .acquire(background: background, cancelled: () => cancelled);
