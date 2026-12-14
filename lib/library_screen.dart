@@ -243,8 +243,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
       if (!mounted || savingProgress) return;
       if (await saveSteamLibrary(mergeSteam(items, games, addNew: false))) {
-        if (full)
+        if (full) {
           await widget.prefs.setInt(fullKey, now.millisecondsSinceEpoch);
+        }
         await widget.prefs.setInt(
           'steam_last_sync',
           DateTime.now().millisecondsSinceEpoch,
@@ -311,11 +312,12 @@ class _LibraryScreenState extends State<LibraryScreen>
             mergePlayStation(items, games, addNew: false),
           ) &&
           !result.partial) {
-        if (full)
+        if (full) {
           await widget.prefs.setInt(
             'psn_last_full_sync',
             now.millisecondsSinceEpoch,
           );
+        }
         await widget.prefs.setInt(
           'psn_last_sync',
           DateTime.now().millisecondsSinceEpoch,
