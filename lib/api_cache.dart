@@ -198,6 +198,7 @@ class ApiCacheClient extends http.BaseClient {
     final countWrite = prefs.setInt(countKey, count + 1);
     await dayWrite;
     await countWrite;
+    _checkCancelled();
     final timer = Stopwatch()..start();
     var failed = true;
     try {
@@ -228,6 +229,7 @@ class ApiCacheClient extends http.BaseClient {
       }
       return response;
     } catch (_) {
+      _checkCancelled();
       if (stale != null) return _cached(stale, stale: true);
       rethrow;
     } finally {
