@@ -7,19 +7,47 @@ extension _LibraryGameActions on _LibraryScreenState {
     var story = item.status == MediaStatus.completed;
     var full = item.gameHundredPercent;
     var platinum = item.gamePlatinum;
-    final result = await showDialog<bool>(context: context, builder: (context) => StatefulBuilder(
-      builder: (context, update) => AlertDialog(
-        title: const Text('Conclusão do jogo'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          CheckboxListTile(title: const Text('Zerei a história'), value: story, onChanged: (value) => update(() => story = value ?? false)),
-          CheckboxListTile(title: const Text('Completei 100% do jogo'), value: full, onChanged: (value) => update(() => full = value ?? false)),
-          CheckboxListTile(title: const Text('Platinei (registro manual)'), value: platinum, onChanged: (value) => update(() => platinum = value ?? false)),
-          const Text('As conquistas sincronizadas são exibidas separadamente.'),
-        ]),
-        actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Salvar'))],
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('Conclusão do jogo'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CheckboxListTile(
+                title: const Text('Zerei a história'),
+                value: story,
+                onChanged: (value) => update(() => story = value ?? false),
+              ),
+              CheckboxListTile(
+                title: const Text('Completei 100% do jogo'),
+                value: full,
+                onChanged: (value) => update(() => full = value ?? false),
+              ),
+              CheckboxListTile(
+                title: const Text('Platinei (registro manual)'),
+                value: platinum,
+                onChanged: (value) => update(() => platinum = value ?? false),
+              ),
+              const Text(
+                'As conquistas sincronizadas são exibidas separadamente.',
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Salvar'),
+            ),
+          ],
+        ),
       ),
-    ));
+    );
     if (!mounted || result != true || savingProgress) return;
     final index = items.indexWhere((entry) => entry.id == id);
     if (index < 0) return;
