@@ -8,7 +8,7 @@ on:
       - 'scripts/capture-screenshots.sh'
       - '.github/workflows/screenshots.yml'
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: screenshots-${{ github.ref }}
   cancel-in-progress: true
@@ -50,6 +50,41 @@ jobs:
           name: miauboxd-screenshots
           path: docs/screenshots/*.png
           if-no-files-found: error
+
+      - name: Commit verified screenshots and README
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          HEAD_BRANCH: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          tmp="$(mktemp -d)"
+          cp docs/screenshots/inicio*.png "$tmp/"
+          git fetch origin "$HEAD_BRANCH"
+          git checkout -B "$HEAD_BRANCH" "origin/$HEAD_BRANCH"
+          if [ "$(git rev-parse HEAD)" != "$HEAD_SHA" ]; then
+            echo "Branch changed; refusing to publish outdated captures."
+            exit 0
+          fi
+          cp "$tmp/"*.png docs/screenshots/
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path('README.md')
+          s = p.read_text()
+          table = '''| Tema | Modo claro | Modo escuro |
+          | :--- | :---: | :---: |
+          | Original | <img src="docs/screenshots/inicio-light.png" width="240" alt="Tema original claro"> | <img src="docs/screenshots/inicio-dark.png" width="240" alt="Tema original escuro"> |
+          | Neutro | <img src="docs/screenshots/inicio-light-neutral.png" width="240" alt="Tema neutro claro"> | <img src="docs/screenshots/inicio-dark-neutral.png" width="240" alt="Tema neutro escuro"> |'''
+          s = re.sub(r'<p align="center">\s*<img src="docs/screenshots/inicio-light.png".*?</p>', lambda _: table, s, flags=re.S)
+          p.write_text(s)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots/inicio*.png README.md
+          if ! git diff --cached --quiet; then
+            git commit -m "docs: atualiza capturas dos quatro temas"
+            git push origin "HEAD:$HEAD_BRANCH"
+          fi
 
       - uses: actions/upload-artifact@v4
         if: failure()
