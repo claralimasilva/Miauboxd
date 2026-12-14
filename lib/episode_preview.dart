@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 // ignore: deprecated_member_use
@@ -20,6 +21,7 @@ class EpisodeInfo {
     this.synopsis, {
     this.minutes,
     this.image = '',
+    this.synopsisSource = '',
   });
 
   final String label;
@@ -27,7 +29,17 @@ class EpisodeInfo {
   final String synopsis;
   final int? minutes;
   final String image;
+  final String synopsisSource;
 }
+
+// Keep the first available synopsis; later results enrich missing fields.
+EpisodeInfo mergeEpisode(EpisodeInfo first, EpisodeInfo next) => EpisodeInfo(
+  first.label, preferredTitle(first.title, next.title),
+  preferredTitle(first.synopsis, next.synopsis),
+  minutes: first.minutes ?? next.minutes,
+  image: preferredTitle(first.image, next.image),
+  synopsisSource: first.synopsis.isNotEmpty ? first.synopsisSource : next.synopsisSource,
+);
 
 class EpisodeCache {
   EpisodeCache(this.prefs, {DateTime Function()? clock})
@@ -36,6 +48,7 @@ class EpisodeCache {
   final DateTime Function() clock;
   static const prefix = 'episode_cache_v1:';
   static final _pending = <String, Future<EpisodeInfo?>>{};
+  static final updates = ValueNotifier<int>(0);
 
   String key(MediaEntry entry, int number) => '$prefix${entry.id}:$number';
 
@@ -58,6 +71,7 @@ class EpisodeCache {
         synopsis,
         minutes: row['minutes'] as int?,
         image: row['image'] as String,
+        synopsisSource: row['synopsisSource'] as String? ?? '',
       );
     } catch (_) {
       return null;
@@ -73,6 +87,7 @@ class EpisodeCache {
       preferredTitle(info.synopsis, old?.synopsis),
       minutes: info.minutes ?? old?.minutes,
       image: preferredTitle(info.image, old?.image),
+      synopsisSource: info.synopsis.isNotEmpty ? info.synopsisSource : old?.synopsisSource ?? '',
     );
     final keys = prefs.getKeys().where((k) => k.startsWith(prefix)).toList();
     if (!keys.contains(id) && keys.length >= 5000) {
@@ -98,8 +113,10 @@ class EpisodeCache {
         'synopsis': merged.synopsis,
         'minutes': merged.minutes,
         'image': merged.image,
+        'synopsisSource': merged.synopsisSource,
       }),
     );
+    updates.value++;
   }
 
   Future<EpisodeInfo?> load(
@@ -354,6 +371,7 @@ Future<EpisodeInfo?> fetchEpisode(
         aniId ??= int.tryParse(alias.split(':').last);
       }
     }
+    Future<int?> resolveMal() async {
     if (malId == null && aniId != null) {
       try {
         final response = await catalog.client
@@ -376,9 +394,12 @@ Future<EpisodeInfo?> fetchEpisode(
         // Keep the local entry if the mapping is unavailable.
       }
     }
-    if ((malId == null || malId <= 0) && aniId == null) return null;
-    final resolvedId = malId;
-    final primary = resolvedId == null || resolvedId <= 0
+    return malId;
+    }
+    final resolved = resolveMal();
+    Future<EpisodeInfo?> jikan() async {
+    final resolvedId = await resolved;
+    return resolvedId == null || resolvedId <= 0
         ? null
         : await attempt(() async {
             final data =
@@ -394,19 +415,17 @@ Future<EpisodeInfo?> fetchEpisode(
               'Episódio $number',
               cleanText(row['title']),
               cleanText(row['synopsis']),
+              synopsisSource: cleanText(row['synopsis']).isEmpty ? '' : 'MAL (Jikan)',
               minutes: row['duration'] is int && (row['duration'] as int) > 0
                   ? ((row['duration'] as int) / 60).round()
                   : null,
             );
           });
-    if ((primary?.synopsis.isNotEmpty ?? false) &&
-        (primary?.image.isNotEmpty ?? false)) {
-      return primary;
     }
-
     // Kitsu exposes episode descriptions. Resolve the exact MAL mapping
     // instead of matching titles or assuming equivalent season numbering.
-    final fallback = await attempt(() async {
+    Future<EpisodeInfo?> kitsu(int? resolvedId, int? anilistId) => attempt(() async {
+      if ((resolvedId == null || resolvedId <= 0) && anilistId == null) return null;
       final mapped =
           await catalog.get(
                 Uri.https('kitsu.io', '/api/edge/mappings', {
@@ -414,7 +433,7 @@ Future<EpisodeInfo?> fetchEpisode(
                       ? 'myanimelist/anime'
                       : 'anilist/anime',
                   'filter[externalId]':
-                      '${resolvedId != null && resolvedId > 0 ? resolvedId : aniId}',
+                      '${resolvedId != null && resolvedId > 0 ? resolvedId : anilistId}',
                   'include': 'item',
                 }),
               )
@@ -453,18 +472,43 @@ Future<EpisodeInfo?> fetchEpisode(
         'Episódio $number',
         cleanText(attrs['canonicalTitle']),
         preferredTitle(attrs['synopsis'], attrs['description']),
+        synopsisSource: preferredTitle(attrs['synopsis'], attrs['description']).isEmpty ? '' : 'Kitsu',
         minutes: attrs['length'] as int?,
         image: cleanText((attrs['thumbnail'] as JsonMap?)?['original']),
       );
     });
-    if (fallback == null) return primary;
-    return EpisodeInfo(
-      'Episódio $number',
-      preferredTitle(primary?.title, fallback.title),
-      preferredTitle(primary?.synopsis, fallback.synopsis),
-      minutes: primary?.minutes ?? fallback.minutes,
-      image: fallback.image,
-    );
+    Future<EpisodeInfo?> kitsuLookup() async {
+      // An AniList mapping can start without waiting for the MAL lookup.
+      if (malId == null && aniId != null) {
+        final direct = await kitsu(null, aniId);
+        if (direct != null) return direct;
+      }
+      return kitsu(await resolved, aniId);
+    }
+
+    // Both providers start independently. The first real synopsis is returned
+    // immediately. A late response enriches the persistent cache.
+    final ready = Completer<EpisodeInfo?>();
+    EpisodeInfo? combined;
+    var remaining = 2;
+    final client = catalog.client;
+    Future<void> receive(Future<EpisodeInfo?> request) async {
+      EpisodeInfo? result;
+      try { result = await request; } catch (_) {}
+      if (result != null) {
+        combined = combined == null ? result : mergeEpisode(combined!, result);
+        if (client is ApiCacheClient) {
+          try { await EpisodeCache(client.prefs).store(entry, number, combined!); } catch (_) {}
+        }
+      }
+      remaining--;
+      if (!ready.isCompleted && ((combined?.synopsis.isNotEmpty ?? false) || remaining == 0)) {
+        ready.complete(combined);
+      }
+    }
+    unawaited(receive(jikan()));
+    unawaited(receive(kitsuLookup()));
+    return ready.future;
   }
   return null;
 }
