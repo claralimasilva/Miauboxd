@@ -109,6 +109,20 @@ extension _LibraryPages on _LibraryScreenState {
         ],
       ),
       const SizedBox(height: 12),
+      if (tab == 2)
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => CollectionsPage(
+                prefs: view.prefs,
+                entries: () => List.of(items),
+                onOpen: (item) => edit(item),
+              ),
+            ),
+          ),
+          icon: const Icon(Icons.collections_bookmark_outlined),
+          label: const Text('Minhas coleções'),
+        ),
       if (tab == 3)
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).push<void>(

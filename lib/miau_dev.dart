@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import 'api_diagnostics.dart';
 import 'performance_diagnostics.dart';
+import 'benchmark_history.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter/services.dart';
@@ -137,6 +138,8 @@ class _MiauDevPageState extends State<MiauDevPage> {
   List<Map<String, dynamic>> history = [];
   String historyMetric = 'ram';
   bool savingReference = false;
+  bool restoringReference = true;
+  String? historyError;
 
   @override
   void initState() {
@@ -147,45 +150,40 @@ class _MiauDevPageState extends State<MiauDevPage> {
   Future<void> restoreBenchmark() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString('miau_benchmark_v1');
-      final decoded = raw == null
-          ? null
-          : jsonDecode(raw) as Map<String, dynamic>;
-      final saved = prefs.getString('miau_benchmark_history_v1');
-      final rows = saved == null
-          ? <Map<String, dynamic>>[?decoded]
-          : (jsonDecode(saved) as List)
-                .whereType<Map<String, dynamic>>()
-                .toList();
+      final rows = await BenchmarkHistory(prefs).read();
       if (mounted) {
         setState(() {
-          previous = decoded;
-          history = rows.reversed.take(30).toList().reversed.toList();
+          history = rows;
+          previous = rows.lastOrNull;
+          historyError = null;
         });
       }
     } catch (_) {
-      /* Optional benchmark. */
+      if (mounted) {
+        setState(
+          () => historyError =
+              'Não foi possível ler o histórico. Os dados foram preservados.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => restoringReference = false);
     }
   }
 
   Future<void> saveBenchmark() async {
     final snapshot = latest;
-    if (snapshot == null || savingReference) return;
+    if (snapshot == null || savingReference || restoringReference) return;
     setState(() => savingReference = true);
     try {
       final prefs = await SharedPreferences.getInstance();
-      final row = Map<String, dynamic>.from(snapshot);
-      final rows = [
-        ...history.where((item) => item['date'] != row['date']),
-        row,
-      ];
-      if (rows.length > 30) rows.removeRange(0, rows.length - 30);
-      await prefs.setString('miau_benchmark_history_v1', jsonEncode(rows));
-      await prefs.setString('miau_benchmark_v1', jsonEncode(row));
+      final rows = await BenchmarkHistory(
+        prefs,
+      ).append(Map<String, dynamic>.from(snapshot));
       if (mounted) {
         setState(() {
-          previous = row;
           history = rows;
+          previous = rows.lastOrNull;
+          historyError = null;
         });
       }
     } catch (_) {
@@ -234,6 +232,7 @@ class _MiauDevPageState extends State<MiauDevPage> {
       final failures = metrics.fold<int>(0, (sum, row) => sum + row.errors);
       final snapshot = <String, Object?>{
         'version': version.version,
+        'build': version.buildNumber,
         'date': DateTime.now().toIso8601String(),
         'ram': rss / 1048576,
         'peakRam': ProcessInfo.maxRss / 1048576,
@@ -359,6 +358,7 @@ class _MiauDevPageState extends State<MiauDevPage> {
                   'Benchmark entre versões',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
+                if (historyError != null) Text(historyError!),
                 if (previous == null)
                   const Text('Salve uma medição de referência.')
                 else ...[
@@ -375,7 +375,11 @@ class _MiauDevPageState extends State<MiauDevPage> {
                   spacing: 8,
                   children: [
                     TextButton(
-                      onPressed: latest == null || savingReference || busy
+                      onPressed:
+                          latest == null ||
+                              savingReference ||
+                              restoringReference ||
+                              busy
                           ? null
                           : saveBenchmark,
                       child: const Text('Salvar referência'),
@@ -411,7 +415,7 @@ class _MiauDevPageState extends State<MiauDevPage> {
                     'Histórico de benchmarks',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
-                  Text('${history.length}/30 medições locais'),
+                  Text('${history.length} medições locais · todas as versões'),
                   DropdownButton<String>(
                     value: historyMetric,
                     items: const [
@@ -497,12 +501,17 @@ class BenchmarkHistoryChart extends StatelessWidget {
         .fold<double>(1, (a, b) => a > b ? a : b);
     return Column(
       children: [
-        for (final row in valid.reversed.take(10))
+        for (final row in valid.reversed)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(
               children: [
-                SizedBox(width: 76, child: Text('${row['version'] ?? '—'}')),
+                SizedBox(
+                  width: 100,
+                  child: Text(
+                    '${row['version'] ?? '—'}\n${row['date']?.toString().split('T').first ?? ''}',
+                  ),
+                ),
                 Expanded(
                   child: LinearProgressIndicator(
                     value: ((row[metric] as num) / maxValue)
