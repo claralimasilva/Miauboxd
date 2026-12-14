@@ -15,6 +15,7 @@ import 'game_details_cache.dart';
 import 'library_store.dart';
 import 'cache_store.dart';
 import 'miau_dev.dart';
+import 'performance_diagnostics.dart';
 import 'igdb_panel.dart';
 import 'steam_page.dart';
 import 'steam.dart';
@@ -51,15 +52,22 @@ part 'app_widgets.dart';
 part 'game_widgets.dart';
 
 Future<void> main() async {
+  final startup = Stopwatch()..start();
   WidgetsFlutterBinding.ensureInitialized();
+  PerformanceDiagnostics.attach();
   // Bound decoded image retention; disk-backed posters remain available.
   PaintingBinding.instance.imageCache.maximumSizeBytes = 48 * 1024 * 1024;
   final prefs = await SharedPreferences.getInstance();
   try {
+    final database = Stopwatch()..start();
     final store = await LibraryStore.open(prefs, preload: false);
     final entries = await store.read();
+    PerformanceDiagnostics.databaseMs = database.elapsedMilliseconds;
     unawaited(CacheStore.initialize(prefs));
     runApp(MiauboxdApp(prefs: prefs, store: store, initialEntries: entries));
+    unawaited(WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
+      PerformanceDiagnostics.startupMs = startup.elapsedMilliseconds;
+    }));
   } catch (_) {
     // Never open an empty library after a failed migration or database read.
     runApp(
