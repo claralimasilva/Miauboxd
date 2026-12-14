@@ -52,20 +52,23 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
-      final card = find.byKey(const ValueKey('batch16-film'));
+      final card = find.byWidgetPredicate((widget) {
+        return widget is GestureDetector &&
+            widget.key == const ValueKey('batch16-film');
+      }).hitTestable();
       expect(card, findsOneWidget);
-      expect(find.byTooltip('Excluir obra'), findsNothing);
+      expect(find.byTooltip('Excluir obra').hitTestable(), findsNothing);
       await tester.drag(card, const Offset(-110, 0));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Excluir obra'), findsOneWidget);
+      expect(find.byTooltip('Excluir obra').hitTestable(), findsOneWidget);
       expect(decodeLibrary(prefs.getString('library_v1')!).length, 1);
-      await tester.tap(find.byTooltip('Excluir obra'));
+      await tester.tap(find.byTooltip('Excluir obra').hitTestable());
       await tester.pumpAndSettle();
       expect(find.text('Excluir obra?'), findsOneWidget);
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
       expect(card, findsOneWidget);
-      expect(find.byTooltip('Excluir obra'), findsNothing);
+      expect(find.byTooltip('Excluir obra').hitTestable(), findsNothing);
       expect(decodeLibrary(prefs.getString('library_v1')!).length, 1);
     },
   );
