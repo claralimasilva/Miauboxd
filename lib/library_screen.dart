@@ -219,6 +219,24 @@ class _LibraryScreenState extends State<LibraryScreen>
   bool syncingPlayStation = false;
   DateTime? psnAttempt;
 
+  bool rewardsBusy = false;
+  Future<void> checkMiauRewards(List<MediaEntry> entries) async {
+    if (rewardsBusy || !mounted) return;
+    rewardsBusy = true;
+    try {
+      final unlocked = await MiauRewardStore(widget.prefs).unlock(entries);
+      if (!mounted || unlocked.isEmpty) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        await showMiauRewardPopup(context, unlocked);
+      });
+    } catch (_) {
+      // Rewards must not interfere with library persistence.
+    } finally {
+      rewardsBusy = false;
+    }
+  }
+
   Future<bool> writeLibrary(List<MediaEntry> next) async {
     final store = widget.store;
     // Existing widget tests can inject SharedPreferences without a platform DB.
@@ -230,6 +248,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         : await store.save(next);
     if (ok) {
       await publishHomeWidgets(next, calendar.releases, widget.prefs);
+      if (mounted) unawaited(checkMiauRewards(next));
     }
     return ok;
   }
@@ -244,6 +263,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     final ok = await store.saveEntry(next);
     if (ok) {
       await publishHomeWidgets(updated, calendar.releases, widget.prefs);
+      if (mounted) unawaited(checkMiauRewards(updated));
     }
     return ok;
   }

@@ -1,3 +1,9 @@
+# Novidades — Batch 42
+
+- Conheça as medalhas Miauboxd no Diário: conquistas por obras concluídas, horas registradas, platinas e frequência de atividades.
+- Receba um aviso ao desbloquear medalhas e compartilhe cards com gatinhos.
+- Crie metas anuais e desafios pessoais, acompanhando seu progresso com os registros da biblioteca.
+
 # Novidades — Batch 41
 
 - Início, Lista e Diário mostram inicialmente cinco obras ou atividades por categoria na opção Todos. Use Ver mais para carregar outras cinco; ao selecionar categorias, veja a lista completa.

@@ -127,6 +127,17 @@ extension _LibraryPages on _LibraryScreenState {
       if (tab == 3)
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) =>
+                  MiauRewardsPage(entries: items, prefs: view.prefs),
+            ),
+          ),
+          icon: const Icon(Icons.emoji_events_outlined),
+          label: const Text('Conquistas Miauboxd'),
+        ),
+      if (tab == 3)
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push<void>(
             MaterialPageRoute(builder: (_) => StatisticsPage(entries: items)),
           ),
           icon: const Icon(Icons.bar_chart_rounded),

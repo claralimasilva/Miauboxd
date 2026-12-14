@@ -10,6 +10,8 @@ import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'miau_rewards.dart';
+import 'miau_rewards_page.dart';
 import 'game_completion.dart';
 import 'home_widgets.dart';
 import 'collections_page.dart';
