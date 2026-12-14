@@ -16,7 +16,11 @@ class CacheStore {
         try {
           final store = await open(prefs);
           active = store;
-          try { await store.prune(); } catch (_) { /* Cache maintenance is optional. */ }
+          try {
+            await store.prune();
+          } catch (_) {
+            /* Cache maintenance is optional. */
+          }
           return store;
         } catch (_) {
           return null;
@@ -174,9 +178,16 @@ class CacheStore {
 
   /// Preserve stale offline fallback for a generous retention window.
   Future<void> prune({DateTime? now}) async {
-    final cutoff = (now ?? DateTime.now()).subtract(const Duration(days: 90)).millisecondsSinceEpoch;
+    final cutoff = (now ?? DateTime.now())
+        .subtract(const Duration(days: 90))
+        .millisecondsSinceEpoch;
     await db.transaction((txn) async {
-      final expired = await txn.query('cache', columns: ['key'], where: 'namespace = ? AND stamp < ?', whereArgs: ['episode_cache_v1:', cutoff]);
+      final expired = await txn.query(
+        'cache',
+        columns: ['key'],
+        where: 'namespace = ? AND stamp < ?',
+        whereArgs: ['episode_cache_v1:', cutoff],
+      );
       await txn.delete('cache', where: 'stamp < ?', whereArgs: [cutoff]);
       for (final row in expired) {
         _episodes.remove(row['key'] as String);

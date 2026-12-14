@@ -344,8 +344,9 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   Future<bool> writeEntry(int index, MediaEntry next) async {
-    if (index < 0 || index >= items.length || items[index].id != next.id)
+    if (index < 0 || index >= items.length || items[index].id != next.id) {
       return false;
+    }
     final store = widget.store;
     if (store != null) return store.saveEntry(next);
     return writeLibrary([...items]..[index] = next);
