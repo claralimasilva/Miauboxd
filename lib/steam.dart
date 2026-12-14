@@ -97,8 +97,9 @@ class SteamApi {
     bool includeRarity = false,
   }) async {
     final store = cache;
-    if (store == null)
+    if (store == null) {
       return _achievementDetails(appId, includeRarity: includeRarity);
+    }
     final rows = await store.load(
       'steam',
       steamId,
