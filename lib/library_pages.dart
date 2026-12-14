@@ -145,20 +145,25 @@ extension _LibraryPages on _LibraryScreenState {
           label: const Text('Minhas estatísticas'),
         ),
       if (tab == 4) ...[
-        if (Platform.isAndroid)
-          HomeWidgetSettings(
-            prefs: view.prefs,
-            onChanged: () =>
-                publishHomeWidgets(items, calendar.releases, view.prefs),
-          ),
-        AndroidServicesPanel(
-          prefs: view.prefs,
-          active: false,
-          onNotificationsChanged: () async {
-            await calendar.schedule(items);
-            calendarChanged();
+        Card(child: ExpansionTile(maintainState: true, leading: const Icon(Icons.cloud_outlined), title: const Text('Conta e backup'), subtitle: const Text('Nuvem, importação e exportação'), children: [
+        BackupPanel(
+          entries: items,
+          restore: (next) async {
+            if (savingProgress) return false;
+            final ok = await writeLibrary(next);
+            if (ok && mounted) {
+              rebuild(() {
+                items.clear();
+                items.addAll(next);
+              });
+              await calendar.schedule(items);
+              refreshCalendar(force: true);
+            }
+            return ok;
           },
         ),
+        ])),
+        Card(child: ExpansionTile(maintainState: true, leading: const Icon(Icons.palette_outlined), title: const Text('Aparência'), subtitle: const Text('Cores e tema'), children: [
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -222,59 +227,28 @@ extension _LibraryPages on _LibraryScreenState {
             ),
           ),
         ),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.cleaning_services_outlined),
-            title: const Text('Limpar cache de episódios'),
-            subtitle: const Text('Preserva favoritos, avaliações e histórico'),
-            onTap: () async {
-              final confirmed = await showDialog<bool>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('Limpar cache de episódios?'),
-                  content: const Text(
-                    'Os detalhes serão consultados novamente quando necessário. Seus registros serão preservados.',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context, false),
-                      child: const Text('Cancelar'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(context, true),
-                      child: const Text('Limpar'),
-                    ),
-                  ],
-                ),
-              );
-              if (confirmed != true || !context.mounted) return;
-              await EpisodeCache.clear(view.prefs);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Cache de episódios limpo.')),
-                );
-              }
-            },
+        ])),
+        Card(child: ExpansionTile(maintainState: true, leading: const Icon(Icons.widgets_outlined), title: const Text('Widgets e notificações'), subtitle: const Text('Tela inicial e lembretes'), children: [
+        if (Platform.isAndroid)
+          HomeWidgetSettings(
+            prefs: view.prefs,
+            onChanged: () =>
+                publishHomeWidgets(items, calendar.releases, view.prefs),
           ),
-        ),
-        BackupPanel(
-          entries: items,
-          restore: (next) async {
-            if (savingProgress) return false;
-            final ok = await writeLibrary(next);
-            if (ok && mounted) {
-              rebuild(() {
-                items.clear();
-                items.addAll(next);
-              });
-              await calendar.schedule(items);
-              refreshCalendar(force: true);
-            }
-            return ok;
+        AndroidServicesPanel(
+          prefs: view.prefs,
+          active: false,
+          onNotificationsChanged: () async {
+            await calendar.schedule(items);
+            calendarChanged();
           },
         ),
+        ])),
+        Card(child: ExpansionTile(maintainState: true, leading: const Icon(Icons.live_tv_rounded), title: const Text('Catálogos e disponibilidade'), subtitle: const Text('Fontes, região e chaves'), children: [
         AvailabilityCountryTile(prefs: view.prefs),
         const CatalogSettings(),
+        ])),
+        Card(child: ExpansionTile(maintainState: true, leading: const Icon(Icons.sports_esports_outlined), title: const Text('Jogos e integrações'), subtitle: const Text('Steam e PlayStation'), children: [
         Card(
           child: Column(
             children: [
@@ -339,6 +313,43 @@ extension _LibraryPages on _LibraryScreenState {
             ),
           ),
         ),
+        ])),
+        Card(child: ExpansionTile(maintainState: true, leading: const Icon(Icons.info_outline), title: const Text('Sobre e manutenção'), subtitle: const Text('Versão, cache e créditos'), children: [
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.cleaning_services_outlined),
+            title: const Text('Limpar cache de episódios'),
+            subtitle: const Text('Preserva favoritos, avaliações e histórico'),
+            onTap: () async {
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('Limpar cache de episódios?'),
+                  content: const Text(
+                    'Os detalhes serão consultados novamente quando necessário. Seus registros serão preservados.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('Cancelar'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: const Text('Limpar'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirmed != true || !context.mounted) return;
+              await EpisodeCache.clear(view.prefs);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Cache de episódios limpo.')),
+                );
+              }
+            },
+          ),
+        ),
         Card(
           child: ListTile(
             leading: Image.asset('assets/icon.png', width: 48),
@@ -365,6 +376,7 @@ extension _LibraryPages on _LibraryScreenState {
             ),
           ),
         ),
+        ])),
       ] else ...[
         Wrap(
           spacing: 6,

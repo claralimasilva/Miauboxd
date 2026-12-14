@@ -1,5 +1,9 @@
 # Novidades — Batch 45
 
+- Datas, calendários e seletores usam português do Brasil.
+- Ajustes organizados em seis seções recolhíveis.
+- Backup automático opcional ao abrir o aplicativo e após alterações, sem sobrescrever uma revisão remota desconhecida.
+
 - Conta Miau opcional: entre ou crie uma conta para guardar e restaurar uma cópia da biblioteca, coleções, metas e medalhas na nuvem.
 - Backups protegidos por usuário, com confirmação de substituição e controle de revisão para evitar sobrescritas simultâneas.
 

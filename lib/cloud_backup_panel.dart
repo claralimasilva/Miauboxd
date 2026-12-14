@@ -20,11 +20,13 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
   final client = http.Client();
   late final cloud = MiauCloud(client);
   bool busy = false;
+  bool automatic = false;
+  String autoStatus = '';
   String message = '';
   @override
   void initState() {
     super.initState();
-    run(cloud.readSession);
+    run(() async { await cloud.readSession(); final prefs = await SharedPreferences.getInstance(); if (mounted) setState(() { automatic = prefs.getBool(cloudAutoKey) ?? false; autoStatus = prefs.getString(cloudStatusKey) ?? ''; }); });
   }
 
   @override
@@ -34,7 +36,8 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
   }
 
   Future<void> run(Future<void> Function() action) async {
-    if (busy) return;
+    if (busy || cloudOperationBusy) return;
+    cloudOperationBusy = true;
     setState(() {
       busy = true;
       message = '';
@@ -51,6 +54,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
         );
       }
     } finally {
+      cloudOperationBusy = false;
       if (mounted) setState(() => busy = false);
     }
   }
@@ -142,10 +146,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       return;
     }
     final prefs = await SharedPreferences.getInstance();
-    await cloud.upload(
-      cloudPayload(widget.entries, prefs),
-      expectedRevision: snapshot?.revision,
-    );
+    final payload = cloudPayload(widget.entries,prefs);
+    final revision = await cloud.upload(payload, expectedRevision: snapshot?.revision);
+    await recordCloudSync(prefs,cloud.userId!,revision,payload);
     if (mounted) setState(() => message = 'Backup enviado.');
   }
 
@@ -169,6 +172,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       snapshot.payload,
       await SharedPreferences.getInstance(),
     );
+    await recordCloudSync(await SharedPreferences.getInstance(),cloud.userId!,snapshot.revision,snapshot.payload);
     if (mounted) setState(() => message = 'Backup restaurado.');
   }
 
@@ -183,6 +187,11 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       return;
     }
     await cloud.delete(snapshot.revision);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(cloudAutoKey,false);
+    await prefs.remove(cloudRevisionKey(cloud.userId!));
+    await prefs.remove(cloudDigestKey(cloud.userId!));
+    if (mounted) setState(() => automatic = false);
     if (mounted) setState(() => message = 'Backup da nuvem excluído.');
   }
 
@@ -208,6 +217,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
             onTap: busy ? null : () => run(() => login(true)),
           ),
         ] else ...[
+          SwitchListTile(title: const Text('Backup automático'), subtitle: Text(autoStatus.isEmpty ? 'Ao abrir o app ou salvar alterações; requer primeiro backup manual.' : autoStatus), value: automatic, onChanged: busy ? null : (value) => run(() async { final prefs = await SharedPreferences.getInstance(); await prefs.setBool(cloudAutoKey,value); if(mounted) setState(() => automatic = value); })),
           ListTile(
             leading: const Icon(Icons.cloud_upload_outlined),
             title: const Text('Enviar backup'),
@@ -224,7 +234,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
           ),
           ListTile(
             title: const Text('Sair neste aparelho'),
-            onTap: busy ? null : () => run(cloud.signOut),
+            onTap: busy ? null : () => run(() async { await cloud.signOut(); final prefs = await SharedPreferences.getInstance(); await prefs.setBool(cloudAutoKey,false); if(mounted) setState(() => automatic=false); }),
           ),
         ],
         const Padding(

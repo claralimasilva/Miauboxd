@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -269,5 +270,52 @@ class MiauCloud {
         (jsonDecode(response.body) as List).isEmpty) {
       throw const CloudFailure('O backup mudou ou não pôde ser excluído.');
     }
+  }
+}
+
+const cloudAutoKey = 'miauboxd_cloud_auto_v1';
+const cloudStatusKey = 'miauboxd_cloud_status_v1';
+String cloudDigest(Map<String,dynamic> payload) {
+  final library = Map<String,dynamic>.from(payload['library'] as Map)..remove('exportedAt');
+  return sha256.convert(utf8.encode(jsonEncode({'library':library,'preferences':payload['preferences']}))).toString();
+}
+String cloudRevisionKey(String user) => 'miauboxd_cloud_revision_$user';
+String cloudDigestKey(String user) => 'miauboxd_cloud_digest_$user';
+Future<void> recordCloudSync(SharedPreferences prefs,String user,int revision,Map<String,dynamic> payload) async {
+  await prefs.setInt(cloudRevisionKey(user),revision);
+  await prefs.setString(cloudDigestKey(user),cloudDigest(payload));
+}
+bool cloudOperationBusy = false;
+Future<void> automaticCloudBackup(List<MediaEntry> entries,SharedPreferences prefs) async {
+  if (cloudOperationBusy || ! (prefs.getBool(cloudAutoKey) ?? false)) return;
+  cloudOperationBusy = true;
+  final client = http.Client();
+  try {
+    final cloud = MiauCloud(client);
+    await cloud.readSession();
+    final user = cloud.userId;
+    if (user == null) return;
+    final payload = cloudPayload(entries,prefs);
+    final localDigest = cloudDigest(payload);
+    final knownRevision = prefs.getInt(cloudRevisionKey(user));
+    final knownDigest = prefs.getString(cloudDigestKey(user));
+    final remote = await cloud.fetch();
+    if (remote?.revision != knownRevision || (remote != null && knownRevision == null)) {
+      await prefs.setString(cloudStatusKey,'Há alterações na nuvem. Abra Conta e backup para resolver.');
+      return;
+    }
+    if (remote == null && knownRevision == null) {
+      await prefs.setString(cloudStatusKey,'Envie o primeiro backup manualmente.');
+      return;
+    }
+    if (localDigest == knownDigest) return;
+    final revision = await cloud.upload(payload,expectedRevision:knownRevision);
+    await recordCloudSync(prefs,user,revision,payload);
+    await prefs.setString(cloudStatusKey,'Backup automático atualizado.');
+  } catch (_) {
+    await prefs.setString(cloudStatusKey,'Backup pendente. Tentaremos novamente quando abrir o app.');
+  } finally {
+    client.close();
+    cloudOperationBusy = false;
   }
 }
