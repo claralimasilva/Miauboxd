@@ -26,8 +26,8 @@ class WorkAvailability {
 
   static String providerLogo(Object? path) =>
       path is String && path.startsWith('/') && !path.startsWith('//')
-          ? 'https://image.tmdb.org/t/p/w92$path'
-          : '';
+      ? 'https://image.tmdb.org/t/p/w92$path'
+      : '';
 
   static bool validLink(String value) {
     final uri = Uri.tryParse(value);
@@ -69,8 +69,9 @@ class WorkAvailability {
           final url = cleanText(row['url']);
           if (!validLink(url)) continue;
           final host = Uri.parse(url).host;
-          if (offers.any((offer) => Uri.parse(offer.url).host == host))
+          if (offers.any((offer) => Uri.parse(offer.url).host == host)) {
             continue;
+          }
           offers.add(AvailabilityOffer(host, 'Loja', url));
         }
       }
@@ -91,8 +92,9 @@ class WorkAvailability {
           'variables': {'id': id},
         }),
       );
-      if (response.statusCode != 200)
+      if (response.statusCode != 200) {
         throw const CatalogException('Indisponível');
+      }
       final data = jsonDecode(response.body) as JsonMap;
       if (data['errors'] != null) throw const CatalogException('Indisponível');
       final rows =
@@ -237,7 +239,12 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
                 for (final offer in offers)
                   ActionChip(
                     avatar: offer.logo.isEmpty
-                        ? Icon(game ? Icons.storefront_rounded : Icons.live_tv_rounded, size: 20)
+                        ? Icon(
+                            game
+                                ? Icons.storefront_rounded
+                                : Icons.live_tv_rounded,
+                            size: 20,
+                          )
                         : ClipRRect(
                             borderRadius: BorderRadius.circular(5),
                             child: CachedNetworkImage(
@@ -245,7 +252,8 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
                               width: 26,
                               height: 26,
                               memCacheWidth: 80,
-                              errorWidget: (_, _, _) => const Icon(Icons.live_tv_rounded, size: 20),
+                              errorWidget: (_, _, _) =>
+                                  const Icon(Icons.live_tv_rounded, size: 20),
                             ),
                           ),
                     label: Text('${offer.name} · ${offer.group}'),
@@ -298,15 +306,24 @@ class AvailabilityCountryTile extends StatefulWidget {
   final SharedPreferences prefs;
 
   @override
-  State<AvailabilityCountryTile> createState() => _AvailabilityCountryTileState();
+  State<AvailabilityCountryTile> createState() =>
+      _AvailabilityCountryTileState();
 }
 
 class _AvailabilityCountryTileState extends State<AvailabilityCountryTile> {
   static const countries = {
-    'BR': 'Brasil', 'PT': 'Portugal', 'US': 'Estados Unidos',
-    'EE': 'Estônia', 'GB': 'Reino Unido', 'ES': 'Espanha',
-    'FR': 'França', 'DE': 'Alemanha', 'CA': 'Canadá', 'JP': 'Japão',
-    'AR': 'Argentina', 'MX': 'México',
+    'BR': 'Brasil',
+    'PT': 'Portugal',
+    'US': 'Estados Unidos',
+    'EE': 'Estônia',
+    'GB': 'Reino Unido',
+    'ES': 'Espanha',
+    'FR': 'França',
+    'DE': 'Alemanha',
+    'CA': 'Canadá',
+    'JP': 'Japão',
+    'AR': 'Argentina',
+    'MX': 'México',
   };
 
   @override
