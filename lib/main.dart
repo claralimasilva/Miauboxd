@@ -467,11 +467,12 @@ class _LibraryScreenState extends State<LibraryScreen>
   Future<bool> writeLibrary(List<MediaEntry> next) async {
     final store = widget.store;
     // Existing widget tests can inject SharedPreferences without a platform DB.
-    if (store == null)
+    if (store == null) {
       return widget.prefs.setString(
         LibraryStore.legacyKey,
         encodeLibrary(next),
       );
+    }
     return store.save(next);
   }
 
