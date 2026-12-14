@@ -49,18 +49,9 @@ class GameDetailsCache {
       // Invalid cache entries can be replaced by a successful request.
     }
     final generation = _generations[provider] ?? 0;
-    final pendingKey = '$id:$generation:$force';
-    final existing = _pending[pendingKey];
-    if (existing != null) return existing;
-    final pending = Future<List<Map<String, dynamic>>?>.sync(() async {
-      List<Map<String, dynamic>>? rows;
-      try {
-        rows = await fetch();
-      } catch (_) {
-        if (generation != (_generations[provider] ?? 0)) return null;
-        if (!force && stale != null) return stale;
-        rethrow;
-      }
+    final pendingKey = '$id:$generation';
+    final pending = _pending[pendingKey] ?? Future<List<Map<String, dynamic>>?>.sync(() async {
+      final rows = await fetch();
       if (rows != null && generation == (_generations[provider] ?? 0)) {
         try {
           await prefs.setString(
@@ -90,11 +81,17 @@ class GameDetailsCache {
           // A cache write failure must not hide a successful network response.
         }
       }
-      return generation == (_generations[provider] ?? 0) ? rows ?? (force ? null : stale) : null;
+      return generation == (_generations[provider] ?? 0) ? rows : null;
     });
     _pending[pendingKey] = pending;
     try {
-      return await pending;
+      final rows = await pending;
+      if (generation != (_generations[provider] ?? 0)) return null;
+      return rows ?? (force ? null : stale);
+    } catch (_) {
+      if (generation != (_generations[provider] ?? 0)) return null;
+      if (!force && stale != null) return stale;
+      rethrow;
     } finally {
       if (identical(_pending[pendingKey], pending)) _pending.remove(pendingKey);
     }
