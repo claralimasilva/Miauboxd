@@ -614,15 +614,13 @@ class _DiscoverPageState extends State<DiscoverPage>
     } catch (_) {
       /* Keyless providers remain available. */
     }
-    await Future.wait(
-      types.map((kind) async {
-        for (final recent in [
-          false,
-          if (selected != null && search.isEmpty) true,
-        ]) {
+    await Future.wait([
+      for (final kind in types)
+        for (final recent in [false, if (selected != null && search.isEmpty) true])
+          () async {
           if (!mounted || request != generation) return;
           final key = '${kind.name}:$recent:$search';
-          if (!refresh && !append && cache.containsKey(key)) continue;
+          if (!refresh && !append && cache.containsKey(key)) return;
           try {
             final sectionPage = append
                 ? (cachedPages[key] ?? 0) + 1
@@ -669,9 +667,8 @@ class _DiscoverPageState extends State<DiscoverPage>
                   : 'Não foi possível carregar. Tente novamente.';
             });
           }
-        }
-      }),
-    );
+          }(),
+    ]);
     if (mounted && request == generation) {
       setState(() {
         busy = false;
