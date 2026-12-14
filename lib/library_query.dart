@@ -31,21 +31,27 @@ List<MediaEntry> queryLibrary(
   LibrarySort sort = LibrarySort.title,
 }) {
   final term = query.trim().toLowerCase();
-  final result = entries.where((item) =>
-      item.title.toLowerCase().contains(term) &&
-      (genre == null || item.genres.contains(genre)) &&
-      (year == null || item.releaseYear == year) &&
-      (minimumRating == null || item.rating >= minimumRating) &&
-      (maximumMinutes == null ||
-          (item.runtimeMinutes != null &&
-              item.runtimeMinutes! > 0 &&
-              item.runtimeMinutes! <= maximumMinutes))).toList();
+  final result = entries
+      .where(
+        (item) =>
+            item.title.toLowerCase().contains(term) &&
+            (genre == null || item.genres.contains(genre)) &&
+            (year == null || item.releaseYear == year) &&
+            (minimumRating == null || item.rating >= minimumRating) &&
+            (maximumMinutes == null ||
+                (item.runtimeMinutes != null &&
+                    item.runtimeMinutes! > 0 &&
+                    item.runtimeMinutes! <= maximumMinutes)),
+      )
+      .toList();
   result.sort((a, b) {
     final comparison = switch (sort) {
       LibrarySort.title => 0,
       LibrarySort.rating => b.rating.compareTo(a.rating),
-      LibrarySort.activity => (lastLibraryActivity(b)?.millisecondsSinceEpoch ?? -1)
-          .compareTo(lastLibraryActivity(a)?.millisecondsSinceEpoch ?? -1),
+      LibrarySort.activity =>
+        (lastLibraryActivity(b)?.millisecondsSinceEpoch ?? -1).compareTo(
+          lastLibraryActivity(a)?.millisecondsSinceEpoch ?? -1,
+        ),
       LibrarySort.progress => libraryProgress(b).compareTo(libraryProgress(a)),
     };
     if (comparison != 0) return comparison;
