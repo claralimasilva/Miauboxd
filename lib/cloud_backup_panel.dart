@@ -44,11 +44,12 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     } on CloudFailure catch (e) {
       if (mounted) setState(() => message = e.message);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => message =
               'Não foi possível concluir. Seus dados locais foram preservados sempre que possível.',
         );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -112,16 +113,18 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     email.dispose();
     password.dispose();
     if (ok != true) return;
-    if (!address.contains('@') || secret.length < 8)
+    if (!address.contains('@') || secret.length < 8) {
       throw const CloudFailure(
         'Informe um e-mail válido e senha de pelo menos 8 caracteres.',
       );
+    }
     if (create) {
       final signed = await cloud.signUp(address, secret);
-      if (!signed && mounted)
+      if (!signed && mounted) {
         setState(
           () => message = 'Confirme o e-mail recebido e depois entre na conta.',
         );
+      }
     } else {
       await cloud.signIn(address, secret);
     }
@@ -135,8 +138,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       snapshot == null
           ? 'Uma cópia da biblioteca, metas, coleções e medalhas será guardada na sua conta.'
           : 'A cópia atual da nuvem será substituída pela biblioteca deste aparelho. Nenhuma credencial de API será enviada.',
-    ))
+    )) {
       return;
+    }
     final prefs = await SharedPreferences.getInstance();
     await cloud.upload(
       cloudPayload(widget.entries, prefs),
@@ -147,17 +151,20 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
 
   Future<void> restore() async {
     final snapshot = await cloud.fetch();
-    if (snapshot == null)
+    if (snapshot == null) {
       throw const CloudFailure('Ainda não há backup na nuvem.');
+    }
     final entries = validateCloudPayload(snapshot.payload);
     if (!mounted) return;
     if (!await confirm(
       'Restaurar da nuvem?',
       '${entries.length} obras encontradas. A biblioteca, coleções, metas e medalhas atuais serão substituídas. Exporte um backup local antes, se necessário.',
-    ))
+    )) {
       return;
-    if (!await widget.restore(entries))
+    }
+    if (!await widget.restore(entries)) {
       throw const CloudFailure('Não foi possível salvar a biblioteca.');
+    }
     await restoreCloudExtras(
       snapshot.payload,
       await SharedPreferences.getInstance(),
@@ -172,8 +179,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     if (!await confirm(
       'Excluir backup da nuvem?',
       'A cópia do Miauboxd será apagada da sua conta. Os dados deste aparelho e dos demais aplicativos Miau não serão excluídos.',
-    ))
+    )) {
       return;
+    }
     await cloud.delete(snapshot.revision);
     if (mounted) setState(() => message = 'Backup da nuvem excluído.');
   }

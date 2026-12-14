@@ -44,16 +44,18 @@ Map<String, dynamic> cloudPayload(
 };
 List<MediaEntry> validateCloudPayload(Map<String, dynamic> payload) {
   final library = payload['library'];
-  if (library is! Map || library.containsKey('credentials'))
+  if (library is! Map || library.containsKey('credentials')) {
     throw const FormatException('Backup inválido.');
+  }
   final entries = LibraryBackup.decode(jsonEncode(library));
   final extras = payload['preferences'];
   if (extras is! Map) throw const FormatException('Preferências inválidas.');
   for (final key in cloudStringKeys) {
     final value = extras[key];
     if (value == null) continue;
-    if (value is! String)
+    if (value is! String) {
       throw const FormatException('Preferências inválidas.');
+    }
     if (key == 'media_collections_v1') {
       decodeCollections(value);
     } else if (key == 'miau_goals_v1') {
@@ -62,14 +64,16 @@ List<MediaEntry> validateCloudPayload(Map<String, dynamic> payload) {
       }
     } else {
       final map = jsonDecode(value);
-      if (map is! Map || map.values.any((v) => v is! String))
+      if (map is! Map || map.values.any((v) => v is! String)) {
         throw const FormatException('Medalhas inválidas.');
+      }
     }
   }
   for (final key in cloudListKeys) {
     final value = extras[key];
-    if (value != null && (value is! List || value.any((v) => v is! String)))
+    if (value != null && (value is! List || value.any((v) => v is! String))) {
       throw const FormatException('Preferências inválidas.');
+    }
   }
   return entries;
 }
@@ -85,20 +89,22 @@ Future<void> restoreCloudExtras(
     final ok = value is String
         ? await prefs.setString(key, value)
         : await prefs.remove(key);
-    if (!ok)
+    if (!ok) {
       throw const CloudFailure(
         'Não foi possível restaurar todas as preferências.',
       );
+    }
   }
   for (final key in cloudListKeys) {
     final value = extras[key];
     final ok = value is List
         ? await prefs.setStringList(key, value.cast<String>())
         : await prefs.remove(key);
-    if (!ok)
+    if (!ok) {
       throw const CloudFailure(
         'Não foi possível restaurar todas as preferências.',
       );
+    }
   }
 }
 
@@ -117,8 +123,9 @@ class MiauCloud {
   }
 
   Future<void> _save(Map<String, dynamic> data) async {
-    if (data['access_token'] is! String || data['refresh_token'] is! String)
+    if (data['access_token'] is! String || data['refresh_token'] is! String) {
       throw const CloudFailure('Confirme seu e-mail antes de entrar.');
+    }
     data['local_expiry'] =
         DateTime.now().millisecondsSinceEpoch +
         ((data['expires_in'] as num? ?? 3600) * 1000).toInt();
@@ -138,10 +145,11 @@ class MiauCloud {
           body: jsonEncode(body),
         )
         .timeout(const Duration(seconds: 20));
-    if (response.statusCode < 200 || response.statusCode >= 300)
+    if (response.statusCode < 200 || response.statusCode >= 300) {
       throw const CloudFailure(
         'Não foi possível autenticar. Confira os dados ou a conexão.',
       );
+    }
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
@@ -198,8 +206,9 @@ class MiauCloud {
     final response = await client
         .get(_uri(), headers: h)
         .timeout(const Duration(seconds: 25));
-    if (response.statusCode != 200)
+    if (response.statusCode != 200) {
       throw const CloudFailure('Não foi possível consultar a nuvem.');
+    }
     final rows = jsonDecode(response.body) as List;
     if (rows.isEmpty) return null;
     final row = rows.single as Map;
@@ -234,17 +243,20 @@ class MiauCloud {
                 body: jsonEncode({'payload': payload}),
               )
               .timeout(const Duration(seconds: 30));
-    if (response.statusCode == 409)
+    if (response.statusCode == 409) {
       throw const CloudFailure(
         'Outro dispositivo alterou o backup. Consulte a nuvem novamente.',
       );
-    if (response.statusCode < 200 || response.statusCode >= 300)
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
       throw const CloudFailure('Não foi possível enviar o backup.');
+    }
     final rows = jsonDecode(response.body) as List;
-    if (rows.isEmpty)
+    if (rows.isEmpty) {
       throw const CloudFailure(
         'O backup mudou em outro dispositivo. Nenhum dado foi sobrescrito.',
       );
+    }
     return (rows.single as Map)['revision'] as int;
   }
 
@@ -254,7 +266,8 @@ class MiauCloud {
         .delete(_uri(revision: revision), headers: h)
         .timeout(const Duration(seconds: 20));
     if (response.statusCode != 200 ||
-        (jsonDecode(response.body) as List).isEmpty)
+        (jsonDecode(response.body) as List).isEmpty) {
       throw const CloudFailure('O backup mudou ou não pôde ser excluído.');
+    }
   }
 }
