@@ -476,6 +476,20 @@ extension _LibraryPages on _LibraryScreenState {
       );
     }
 
+    if (tab == 0) {
+      final pinned = items.where((item) => pinnedIds.contains(item.id)).toList();
+      if (pinned.isNotEmpty) {
+        builders.add(() => sectionHeading('Fixados', pinned.length));
+        for (final item in pinned) {
+          builders.add(() => ListTile(
+            leading: smallPoster(item),
+            title: Text(item.title),
+            trailing: const Icon(Icons.push_pin_rounded),
+            onTap: () => edit(item),
+          ));
+        }
+      }
+    }
     if (tab == 3) {
       if (historyCount > 0) {
         builders.add(
