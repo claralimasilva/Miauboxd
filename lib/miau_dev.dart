@@ -39,8 +39,15 @@ Future<bool> requestMiauDev(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Sobre o Miauboxd'),
-        content: const Text('O acesso de desenvolvimento não está configurado nesta versão. Verifique a configuração de build MIAU_DEV_PASSWORD_HASH e instale uma nova versão.'),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fechar'))],
+        content: const Text(
+          'O acesso de desenvolvimento não está configurado nesta versão. Verifique a configuração de build MIAU_DEV_PASSWORD_HASH e instale uma nova versão.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Fechar'),
+          ),
+        ],
       ),
     );
     return false;

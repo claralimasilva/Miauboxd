@@ -744,8 +744,7 @@ class _DiscoverPageState extends State<DiscoverPage>
           const Text('Nenhuma obra encontrada.'),
         if (entries.isEmpty &&
             !errors.containsKey(key) &&
-            (loading.contains(key) ||
-                !cache.containsKey(key)))
+            (loading.contains(key) || !cache.containsKey(key)))
           const DiscoverSkeleton(),
         if (entries.isNotEmpty && loading.contains(key))
           const Padding(
