@@ -225,7 +225,20 @@ class _LibraryScreenState extends State<LibraryScreen>
   void scheduleCloudBackup() {
     if (!(widget.prefs.getBool(cloudAutoKey) ?? false)) return;
     cloudTimer?.cancel();
-    cloudTimer = Timer(const Duration(seconds: 12), () { if (mounted) unawaited(automaticCloudBackup(List.of(items),widget.prefs)); });
+    cloudTimer = Timer(const Duration(seconds: 12), () { if (mounted) unawaited(automaticCloudBackup(List.of(items),widget.prefs,applyRemote:applyAutomaticCloud)); });
+  }
+  Future<bool> applyAutomaticCloud(Map<String,dynamic> payload,String expectedDigest) async {
+    if (!mounted || savingProgress || rewardsBusy || syncingSteam || syncingPlayStation || ModalRoute.of(context)?.isCurrent != true || cloudDigest(cloudPayload(items,widget.prefs)) != expectedDigest) return false;
+    final next = validateCloudPayload(payload);
+    setState(() => savingProgress = true);
+    try {
+      if (!await writeLibrary(next)) return false;
+      await restoreCloudExtras(payload,widget.prefs);
+      if (!mounted) return false;
+      setState(() { items.clear(); items.addAll(next); });
+      await calendar.schedule(items);
+      return true;
+    } finally { if(mounted) setState(() => savingProgress = false); }
   }
   bool rewardsBusy = false;
   Future<void> checkMiauRewards(List<MediaEntry> entries) async {

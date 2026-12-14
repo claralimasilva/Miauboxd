@@ -1,5 +1,7 @@
 # Novidades — Batch 45
 
+- Receba alterações da nuvem quando a biblioteca local não tiver mudanças pendentes; mescle obras de dispositivos diferentes escolhendo a versão em conflito.
+
 - Datas, calendários e seletores usam português do Brasil.
 - Ajustes organizados em seis seções recolhíveis.
 - Backup automático opcional ao abrir o aplicativo e após alterações, sem sobrescrever uma revisão remota desconhecida.

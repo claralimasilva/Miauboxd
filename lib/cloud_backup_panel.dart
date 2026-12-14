@@ -176,6 +176,30 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     if (mounted) setState(() => message = 'Backup restaurado.');
   }
 
+  Future<void> resolveConflicts() async {
+    final remote = await cloud.fetch();
+    if (remote == null) throw const CloudFailure('Não há backup na nuvem.');
+    final prefs = await SharedPreferences.getInstance();
+    final local = cloudPayload(widget.entries,prefs);
+    final plan = CloudMergePlan(local,remote.payload);
+    final conflicts = plan.conflicts;
+    final remoteIds = <String>{};
+    var remotePreferences = false;
+    if (!mounted) return;
+    final ok = await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,update)=>AlertDialog(title:const Text('Mesclar dispositivos'),content:SizedBox(width:420,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      const Text('Obras exclusivas de cada aparelho serão mantidas. Escolha a versão de cada obra em conflito. Obras excluídas podem reaparecer.'),
+      for(final id in conflicts) SwitchListTile(title:Text(plan.localEntries.firstWhere((e)=>e.id==id).title),subtitle:Text(remoteIds.contains(id)?'Versão da nuvem':'Versão deste aparelho'),value:remoteIds.contains(id),onChanged:(value)=>update((){if(value){remoteIds.add(id);}else{remoteIds.remove(id);}})),
+      SwitchListTile(title:const Text('Usar coleções, metas e medalhas da nuvem'),value:remotePreferences,onChanged:(value)=>update(()=>remotePreferences=value)),
+    ]))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Mesclar'))])));
+    if(ok!=true||!mounted)return;
+    if(cloudDigest(cloudPayload(widget.entries,prefs))!=cloudDigest(local)) throw const CloudFailure('A biblioteca mudou. Abra a mesclagem novamente.');
+    final merged=plan.resolve(remoteIds,remotePreferences:remotePreferences);
+    final revision=await cloud.upload(merged,expectedRevision:remote.revision);
+    if(!await widget.restore(validateCloudPayload(merged))) throw const CloudFailure('A cópia mesclada está na nuvem. Restaure para concluir.');
+    await restoreCloudExtras(merged,prefs);
+    await recordCloudSync(prefs,cloud.userId!,revision,merged);
+    if(mounted)setState(()=>message='Bibliotecas mescladas.');
+  }
   Future<void> remove() async {
     final snapshot = await cloud.fetch();
     if (snapshot == null) throw const CloudFailure('Não há backup na nuvem.');
@@ -228,6 +252,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
             title: const Text('Restaurar backup'),
             onTap: busy ? null : () => run(restore),
           ),
+          ListTile(leading: const Icon(Icons.merge_type), title: const Text('Mesclar dispositivos'), onTap: busy ? null : () => run(resolveConflicts)),
           ListTile(
             title: const Text('Excluir backup da nuvem'),
             onTap: busy ? null : () => run(remove),

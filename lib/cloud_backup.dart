@@ -277,7 +277,7 @@ const cloudAutoKey = 'miauboxd_cloud_auto_v1';
 const cloudStatusKey = 'miauboxd_cloud_status_v1';
 String cloudDigest(Map<String,dynamic> payload) {
   final library = Map<String,dynamic>.from(payload['library'] as Map)..remove('exportedAt');
-  return sha256.convert(utf8.encode(jsonEncode({'library':library,'preferences':payload['preferences']}))).toString();
+  return sha256.convert(utf8.encode(jsonEncode(canonicalCloudValue({'library':library,'preferences':payload['preferences']})))).toString();
 }
 String cloudRevisionKey(String user) => 'miauboxd_cloud_revision_$user';
 String cloudDigestKey(String user) => 'miauboxd_cloud_digest_$user';
@@ -286,7 +286,7 @@ Future<void> recordCloudSync(SharedPreferences prefs,String user,int revision,Ma
   await prefs.setString(cloudDigestKey(user),cloudDigest(payload));
 }
 bool cloudOperationBusy = false;
-Future<void> automaticCloudBackup(List<MediaEntry> entries,SharedPreferences prefs) async {
+Future<void> automaticCloudBackup(List<MediaEntry> entries,SharedPreferences prefs, {Future<bool> Function(Map<String,dynamic>,String)? applyRemote}) async {
   if (cloudOperationBusy || ! (prefs.getBool(cloudAutoKey) ?? false)) return;
   cloudOperationBusy = true;
   final client = http.Client();
@@ -300,6 +300,14 @@ Future<void> automaticCloudBackup(List<MediaEntry> entries,SharedPreferences pre
     final knownRevision = prefs.getInt(cloudRevisionKey(user));
     final knownDigest = prefs.getString(cloudDigestKey(user));
     final remote = await cloud.fetch();
+    if (remote != null && knownRevision != null && remote.revision != knownRevision && localDigest == knownDigest && applyRemote != null) {
+      validateCloudPayload(remote.payload);
+      if (await applyRemote(remote.payload,localDigest)) {
+        await recordCloudSync(prefs,user,remote.revision,remote.payload);
+        await prefs.setString(cloudStatusKey,'Alterações da nuvem recebidas.');
+        return;
+      }
+    }
     if (remote?.revision != knownRevision || (remote != null && knownRevision == null)) {
       await prefs.setString(cloudStatusKey,'Há alterações na nuvem. Abra Conta e backup para resolver.');
       return;
@@ -317,5 +325,33 @@ Future<void> automaticCloudBackup(List<MediaEntry> entries,SharedPreferences pre
   } finally {
     client.close();
     cloudOperationBusy = false;
+  }
+}
+
+Object? canonicalCloudValue(Object? value) {
+  if (value is Map) {
+    final keys = value.keys.cast<String>().toList()..sort();
+    return {for(final key in keys) key:canonicalCloudValue(value[key])};
+  }
+  if(value is List) return value.map(canonicalCloudValue).toList();
+  return value;
+}
+class CloudMergePlan {
+  const CloudMergePlan(this.local,this.remote);
+  final Map<String,dynamic> local,remote;
+  List<MediaEntry> get localEntries => validateCloudPayload(local);
+  List<MediaEntry> get remoteEntries => validateCloudPayload(remote);
+  List<String> get conflicts {
+    final byId={for(final e in localEntries)e.id:e};
+    return [for(final e in remoteEntries) if(byId.containsKey(e.id) && jsonEncode(canonicalCloudValue(byId[e.id]!.toJson()))!=jsonEncode(canonicalCloudValue(e.toJson()))) e.id];
+  }
+  Map<String,dynamic> resolve(Set<String> preferRemote,{required bool remotePreferences}) {
+    final entries={for(final e in localEntries)e.id:e};
+    for(final e in remoteEntries) {
+      if(!entries.containsKey(e.id)||preferRemote.contains(e.id)) entries[e.id]=e;
+    }
+    final result=<String,dynamic>{'library':jsonDecode(LibraryBackup.encode(entries.values.toList())), 'preferences':(remotePreferences?remote:local)['preferences']};
+    validateCloudPayload(result);
+    return result;
   }
 }
