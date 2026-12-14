@@ -309,7 +309,7 @@ extension _LibraryCards on _LibraryScreenState {
             onTap: () async {
               final allowed = await requestMiauDev(context);
               if (!allowed || !context.mounted) return;
-              await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => MiauDevPage(prefs: view.prefs, store: view.store)));
+              await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => MiauDevPage(store: view.store)));
             },
           ),
         ),
