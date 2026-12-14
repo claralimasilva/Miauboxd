@@ -9,6 +9,7 @@ import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'work_availability.dart';
 import 'game_details_cache.dart';
 import 'library_store.dart';
 import 'cache_store.dart';
@@ -38,6 +39,10 @@ import 'backup_panel.dart';
 
 part 'library_screen.dart';
 part 'library_cards.dart';
+part 'library_pages.dart';
+part 'library_diary.dart';
+part 'library_sync.dart';
+part 'library_game_actions.dart';
 part 'entry_dialogs.dart';
 part 'app_widgets.dart';
 part 'game_widgets.dart';

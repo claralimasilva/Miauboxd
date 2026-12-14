@@ -1,0 +1,360 @@
+import 'dart:convert';
+
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'api_cache.dart';
+import 'catalog.dart';
+import 'catalog_screen.dart';
+import 'library.dart';
+import 'loading_skeleton.dart';
+
+class AvailabilityOffer {
+  const AvailabilityOffer(this.name, this.group, this.url, {this.logo = ''});
+  final String name;
+  final String group;
+  final String url;
+  final String logo;
+}
+
+class WorkAvailability {
+  WorkAvailability(this.client);
+  final http.Client client;
+
+  static String providerLogo(Object? path) =>
+      path is String && path.startsWith('/') && !path.startsWith('//')
+      ? 'https://image.tmdb.org/t/p/w92$path'
+      : '';
+
+  static bool validLink(String value) {
+    final uri = Uri.tryParse(value);
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
+  }
+
+  Future<List<AvailabilityOffer>> load(
+    MediaEntry entry, {
+    String tmdb = '',
+    String rawg = '',
+    String country = 'BR',
+  }) async {
+    final catalog = Catalog(client);
+    final ids = [entry.id, ...entry.externalIds];
+    if (entry.kind == MediaKind.game) {
+      final offers = <AvailabilityOffer>[];
+      if (entry.steamAppId != null) {
+        offers.add(
+          AvailabilityOffer(
+            'Steam',
+            'Loja',
+            'https://store.steampowered.com/app/${entry.steamAppId}/',
+          ),
+        );
+      }
+      final raw = ids.where((id) => id.startsWith('rawg:')).firstOrNull;
+      if (raw != null && rawg.isNotEmpty) {
+        final data =
+            await catalog.get(
+                  Uri.https(
+                    'api.rawg.io',
+                    '/api/games/${raw.split(':').last}/stores',
+                    {'key': rawg},
+                  ),
+                )
+                as JsonMap;
+        for (final row
+            in (data['results'] as List? ?? []).whereType<JsonMap>()) {
+          final url = cleanText(row['url']);
+          if (!validLink(url)) continue;
+          final host = Uri.parse(url).host;
+          if (offers.any((offer) => Uri.parse(offer.url).host == host)) {
+            continue;
+          }
+          offers.add(AvailabilityOffer(host, 'Loja', url));
+        }
+      }
+      return offers;
+    }
+    if (entry.kind == MediaKind.anime) {
+      final ani = ids.where((id) => id.startsWith('anilist:')).firstOrNull;
+      final mal = ids.where((id) => id.startsWith('mal:')).firstOrNull;
+      final id = int.tryParse((ani ?? mal ?? '').split(':').last);
+      if (id == null) return [];
+      final field = ani != null ? 'id' : 'idMal';
+      final response = await client.post(
+        Uri.https('graphql.anilist.co', '/'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'query':
+              'query(\$id:Int){Media($field:\$id,type:ANIME){streamingEpisodes{site url}}}',
+          'variables': {'id': id},
+        }),
+      );
+      if (response.statusCode != 200) {
+        throw const CatalogException('Indisponível');
+      }
+      final data = jsonDecode(response.body) as JsonMap;
+      if (data['errors'] != null) throw const CatalogException('Indisponível');
+      final rows =
+          ((data['data'] as JsonMap?)?['Media']
+                  as JsonMap?)?['streamingEpisodes']
+              as List? ??
+          [];
+      final offers = <String, AvailabilityOffer>{};
+      for (final row in rows.whereType<JsonMap>()) {
+        final name = cleanText(row['site']);
+        final url = cleanText(row['url']);
+        if (name.isNotEmpty && validLink(url)) {
+          offers.putIfAbsent(
+            name,
+            () => AvailabilityOffer(name, 'Streaming', url),
+          );
+        }
+      }
+      return offers.values.toList();
+    }
+    if (tmdb.isEmpty) return [];
+    final type = entry.kind == MediaKind.film ? 'movie' : 'tv';
+    final exact = ids.where((id) => id.startsWith('tmdb:$type:')).firstOrNull;
+    String? id = exact?.split(':').last;
+    if (id == null) {
+      final imdb = ids.where((id) => id.startsWith('imdb:')).firstOrNull;
+      if (imdb == null) return [];
+      final data =
+          await catalog.get(
+                Uri.https(
+                  'api.themoviedb.org',
+                  '/3/find/${imdb.split(':').last}',
+                  {'api_key': tmdb, 'external_source': 'imdb_id'},
+                ),
+              )
+              as JsonMap;
+      final rows = data['${type}_results'] as List? ?? [];
+      if (rows.length != 1) return [];
+      id = '${(rows.single as JsonMap)['id']}';
+    }
+    final data =
+        await catalog.get(
+              Uri.https('api.themoviedb.org', '/3/$type/$id/watch/providers', {
+                'api_key': tmdb,
+              }),
+            )
+            as JsonMap;
+    final region = (data['results'] as JsonMap?)?[country] as JsonMap?;
+    if (region == null) return [];
+    final link = cleanText(region['link']);
+    const groups = {
+      'flatrate': 'Assinatura',
+      'free': 'Grátis',
+      'ads': 'Com anúncios',
+      'rent': 'Aluguel',
+      'buy': 'Compra',
+    };
+    return [
+      for (final group in groups.entries)
+        for (final row
+            in (region[group.key] as List? ?? []).whereType<JsonMap>())
+          if (cleanText(row['provider_name']).isNotEmpty)
+            AvailabilityOffer(
+              cleanText(row['provider_name']),
+              group.value,
+              validLink(link) ? link : '',
+              logo: providerLogo(row['logo_path']),
+            ),
+    ];
+  }
+}
+
+class WorkAvailabilityPanel extends StatefulWidget {
+  const WorkAvailabilityPanel({super.key, required this.entry});
+  final MediaEntry entry;
+
+  @override
+  State<WorkAvailabilityPanel> createState() => _WorkAvailabilityPanelState();
+}
+
+class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
+  ApiCacheClient? client;
+  late Future<List<AvailabilityOffer>> pending = load();
+  String country = 'BR';
+
+  @override
+  void didUpdateWidget(covariant WorkAvailabilityPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.entry.id != widget.entry.id) {
+      client?.close();
+      pending = load();
+    }
+  }
+
+  Future<List<AvailabilityOffer>> load() async {
+    final entry = widget.entry;
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted || entry.id != widget.entry.id) return [];
+    country = prefs.getString('availability_country') ?? 'BR';
+    final transport = ApiCacheClient(http.Client(), prefs);
+    client = transport;
+    return WorkAvailability(transport).load(
+      entry,
+      tmdb: await storage.read(key: 'tmdb') ?? '',
+      rawg: await storage.read(key: 'rawg') ?? '',
+      country: country,
+    );
+  }
+
+  @override
+  void dispose() {
+    client?.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<AvailabilityOffer>>(
+    future: pending,
+    builder: (context, snapshot) {
+      final game = widget.entry.kind == MediaKind.game;
+      final anime = widget.entry.kind == MediaKind.anime;
+      final offers = snapshot.data ?? const <AvailabilityOffer>[];
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: 12),
+          Text(
+            game ? 'Onde comprar ou jogar' : 'Onde assistir',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          if (snapshot.connectionState != ConnectionState.done)
+            const AvailabilitySkeleton()
+          else if (snapshot.hasError)
+            const Text('Disponibilidade temporariamente indisponível.')
+          else if (offers.isEmpty)
+            const Text('Nenhuma oferta confirmada pela fonte.')
+          else
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final offer in offers)
+                  ActionChip(
+                    avatar: offer.logo.isEmpty
+                        ? Icon(
+                            game
+                                ? Icons.storefront_rounded
+                                : Icons.live_tv_rounded,
+                            size: 20,
+                          )
+                        : ClipRRect(
+                            borderRadius: BorderRadius.circular(5),
+                            child: CachedNetworkImage(
+                              imageUrl: offer.logo,
+                              width: 26,
+                              height: 26,
+                              memCacheWidth: 80,
+                              errorWidget: (_, _, _) =>
+                                  const Icon(Icons.live_tv_rounded, size: 20),
+                            ),
+                          ),
+                    label: Text('${offer.name} · ${offer.group}'),
+                    onPressed: offer.url.isEmpty
+                        ? null
+                        : () {
+                            launchUrl(
+                              Uri.parse(offer.url),
+                              mode: LaunchMode.externalApplication,
+                            );
+                          },
+                  ),
+              ],
+            ),
+          Text(
+            game
+                ? 'Lojas: RAWG e Steam. Não indica inclusão em assinaturas.'
+                : anime
+                ? 'AniList · disponibilidade regional não confirmada.'
+                : 'Disponibilidade em $country · TMDB / JustWatch.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+        ],
+      );
+    },
+  );
+}
+
+class AvailabilitySkeleton extends StatelessWidget {
+  const AvailabilitySkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Carregando disponibilidade',
+    child: const Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        SkeletonBlock(width: 112, height: 36, radius: 18),
+        SkeletonBlock(width: 94, height: 36, radius: 18),
+        SkeletonBlock(width: 120, height: 36, radius: 18),
+      ],
+    ),
+  );
+}
+
+class AvailabilityCountryTile extends StatefulWidget {
+  const AvailabilityCountryTile({super.key, required this.prefs});
+  final SharedPreferences prefs;
+
+  @override
+  State<AvailabilityCountryTile> createState() =>
+      _AvailabilityCountryTileState();
+}
+
+class _AvailabilityCountryTileState extends State<AvailabilityCountryTile> {
+  static const countries = {
+    'BR': 'Brasil',
+    'PT': 'Portugal',
+    'US': 'Estados Unidos',
+    'EE': 'Estônia',
+    'GB': 'Reino Unido',
+    'ES': 'Espanha',
+    'FR': 'França',
+    'DE': 'Alemanha',
+    'CA': 'Canadá',
+    'JP': 'Japão',
+    'AR': 'Argentina',
+    'MX': 'México',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final stored = widget.prefs.getString('availability_country') ?? 'BR';
+    final country = countries.containsKey(stored) ? stored : 'BR';
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.public_rounded),
+        title: const Text('País de disponibilidade'),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Catálogo regional de filmes e séries'),
+            DropdownButton<String>(
+              isExpanded: true,
+              value: country,
+              items: [
+                for (final item in countries.entries)
+                  DropdownMenuItem(value: item.key, child: Text(item.value)),
+              ],
+              onChanged: (value) async {
+                if (value == null) return;
+                await widget.prefs.setString('availability_country', value);
+                if (mounted) setState(() {});
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

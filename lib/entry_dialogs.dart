@@ -229,6 +229,8 @@ class _EntryDialogState extends State<EntryDialog> {
                     decoration: const InputDecoration(labelText: 'Sinopse'),
                   ),
                 ],
+                if (widget.entry != null && imported)
+                  WorkAvailabilityPanel(entry: widget.entry!),
                 const SizedBox(height: 12),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
