@@ -79,10 +79,51 @@ class WorkAvailability {
       return offers;
     }
     if (entry.kind == MediaKind.anime) {
+      final regional = <AvailabilityOffer>[];
+      if (tmdb.isNotEmpty) {
+        try {
+          for (final type in ['tv', 'movie']) {
+            final exact = ids
+                .where((id) => id.startsWith('tmdb:$type:'))
+                .firstOrNull;
+            String? matchId = exact?.split(':').last;
+            if (matchId == null) {
+              final search =
+                  await catalog.get(
+                        Uri.https('api.themoviedb.org', '/3/search/$type', {
+                          'api_key': tmdb,
+                          'query': entry.title,
+                          'language': 'en-US',
+                          'include_adult': 'false',
+                        }),
+                      )
+                      as JsonMap;
+              final matches = (search['results'] as List? ?? [])
+                  .whereType<JsonMap>()
+                  .where((row) => animeAvailabilityMatch(entry, row))
+                  .toList();
+              if (matches.length == 1) {
+                matchId = matches.single['id']?.toString();
+              }
+            }
+            if (matchId == null) continue;
+            final linked = MediaEntry(
+              id: 'tmdb:$type:$matchId',
+              title: entry.title,
+              kind: type == 'tv' ? MediaKind.series : MediaKind.film,
+            );
+            regional.addAll(await load(linked, tmdb: tmdb, country: country));
+            break;
+          }
+        } catch (_) {
+          /* AniList can still provide non-regional offers. */
+        }
+      }
+      if (regional.isNotEmpty) return regional;
       final ani = ids.where((id) => id.startsWith('anilist:')).firstOrNull;
       final mal = ids.where((id) => id.startsWith('mal:')).firstOrNull;
       final id = int.tryParse((ani ?? mal ?? '').split(':').last);
-      if (id == null) return [];
+      if (id == null) return regional;
       final field = ani != null ? 'id' : 'idMal';
       final response = await client.post(
         Uri.https('graphql.anilist.co', '/'),
@@ -273,7 +314,7 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
             game
                 ? 'Lojas: RAWG e Steam. Não indica inclusão em assinaturas.'
                 : anime
-                ? 'AniList · disponibilidade regional não confirmada.'
+                ? 'TMDB / JustWatch quando identificado; AniList sem confirmação regional.'
                 : 'Disponibilidade em $country · TMDB / JustWatch.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
@@ -357,4 +398,24 @@ class _AvailabilityCountryTileState extends State<AvailabilityCountryTile> {
       ),
     );
   }
+}
+
+bool animeAvailabilityMatch(MediaEntry entry, JsonMap row) {
+  String normalize(Object? value) =>
+      cleanText(value).toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+  final title = normalize(entry.title);
+  if (title.isEmpty || row['adult'] == true) return false;
+  if (![
+    row['name'],
+    row['title'],
+    row['original_name'],
+    row['original_title'],
+  ].any((value) => normalize(value) == title)) {
+    return false;
+  }
+  if (!(row['genre_ids'] as List? ?? []).contains(16)) return false;
+  final year = cleanText(
+    row['first_air_date'] ?? row['release_date'],
+  ).split('-').first;
+  return entry.releaseYear.isNotEmpty && year == entry.releaseYear;
 }

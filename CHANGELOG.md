@@ -1,3 +1,14 @@
+# Novidades — Batch 44
+
+- Descobrir ganhou filtros compactos e recolhíveis; a consulta de assinaturas distribui resultados entre séries, filmes e animes e procura disponibilidade regional de animes no TMDB.
+- Metas e desafios concluídos têm aviso próprio e card compartilhável, com espaço para seus novos mascotes.
+
+- Widgets preservam as proporções originais das imagens e adaptam o layout de capas verticais; a engrenagem tem fundo arredondado.
+
+- Importe filmes do Letterboxd, registros de filmes e séries do Trakt e listas XML do MyAnimeList.
+- Exporte e importe a biblioteca Miauboxd em CSV sem incluir credenciais.
+- Confira uma prévia com novas obras, duplicatas e registros ignorados antes de importar; escolha preservar dados atuais ou preferir dados importados.
+
 # Novidades — Batch 43
 
 - Metas anuais e desafios pessoais agora oferecem seis sugestões prontas em cada seção, personalizáveis antes de salvar.

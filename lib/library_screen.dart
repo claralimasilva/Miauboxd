@@ -225,10 +225,14 @@ class _LibraryScreenState extends State<LibraryScreen>
     rewardsBusy = true;
     try {
       final unlocked = await MiauRewardStore(widget.prefs).unlock(entries);
-      if (!mounted || unlocked.isEmpty) return;
+      final completedGoals = await unlockMiauGoals(widget.prefs, entries);
+      if (!mounted || (unlocked.isEmpty && completedGoals.isEmpty)) return;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
-        await showMiauRewardPopup(context, unlocked);
+        if (unlocked.isNotEmpty) await showMiauRewardPopup(context, unlocked);
+        if (mounted && completedGoals.isNotEmpty) {
+          await showMiauGoalPopup(context, completedGoals);
+        }
       });
     } catch (_) {
       // Rewards must not interfere with library persistence.

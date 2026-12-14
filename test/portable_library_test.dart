@@ -1,0 +1,69 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:miauboxd/library.dart';
+import 'package:miauboxd/portable_library.dart';
+
+void main() {
+  test('CSV round trip preserves escaped text and progress', () {
+    final entry = MediaEntry(
+      id: 'a',
+      title: 'Filme, "teste"',
+      kind: MediaKind.film,
+      review: 'linha 1\nlinha 2',
+      rating: 4.5,
+    );
+    final restored = decodePortableLibrary(
+      exportLibraryCsv([entry]),
+      ImportFormat.miauboxdCsv,
+    ).entries.single;
+    expect(restored.toJson(), entry.toJson());
+  });
+  test('Letterboxd watchlist and watched files differ', () {
+    const csv =
+        'Name,Year,Rating,Letterboxd URI\nFilm,2020,4.5,https://boxd.it/abc';
+    final planned = decodePortableLibrary(
+      csv,
+      ImportFormat.letterboxd,
+      letterboxdList: 'watchlist',
+    ).entries.single;
+    final watched = decodePortableLibrary(
+      csv,
+      ImportFormat.letterboxd,
+    ).entries.single;
+    expect(planned.status, MediaStatus.planned);
+    expect(watched.status, MediaStatus.completed);
+    expect(watched.rating, 4.5);
+    expect(
+      mergePortableLibrary(
+        [planned],
+        [watched],
+        ConflictPolicy.keepLocal,
+      ).entries.single.status,
+      MediaStatus.planned,
+    );
+    expect(
+      mergePortableLibrary(
+        [planned],
+        [watched],
+        ConflictPolicy.preferImported,
+      ).entries.single.status,
+      MediaStatus.completed,
+    );
+  });
+  test('MAL XML preserves watched count and converts score', () {
+    final entry = decodePortableLibrary(
+      '<myanimelist><anime><series_animedb_id>2</series_animedb_id><series_title><![CDATA[A & B]]></series_title><series_episodes>12</series_episodes><my_watched_episodes>5</my_watched_episodes><my_status>Watching</my_status><my_score>8</my_score></anime></myanimelist>',
+      ImportFormat.myAnimeList,
+    ).entries.single;
+    expect(entry.title, 'A & B');
+    expect(entry.progress, 5);
+    expect(entry.rating, 4);
+  });
+  test('Trakt episode history does not invent absolute episode numbers', () {
+    final entry = decodePortableLibrary(
+      '[{"show":{"title":"Show","ids":{"tmdb":1}},"episode":{"season":2,"number":3},"watched_at":"2026-01-01T00:00:00Z"}]',
+      ImportFormat.trakt,
+    ).entries.single;
+    expect(entry.progress, 0);
+    expect(entry.status, MediaStatus.active);
+  });
+}
