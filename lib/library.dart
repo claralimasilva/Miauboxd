@@ -133,6 +133,8 @@ class MediaEntry {
     Set<int>? watchedEpisodes,
     Set<int>? favoriteEpisodes,
     this.favorite = false,
+    this.gameHundredPercent = false,
+    this.gamePlatinum = false,
     this.steamAppId,
     this.steamMinutes,
     this.steamUnlocked,
@@ -171,6 +173,8 @@ class MediaEntry {
   final Set<int> watchedEpisodes;
   final Set<int> favoriteEpisodes;
   bool favorite;
+  bool gameHundredPercent;
+  bool gamePlatinum;
   final Map<String, PlayStationGame> playStation;
   int? steamAppId;
   int? steamMinutes;
@@ -346,6 +350,8 @@ class MediaEntry {
     'playtimeSnapshots': playtimeSnapshots.map((row) => row.toJson()).toList(),
     'watchedEpisodes': watchedEpisodes.toList()..sort(),
     'favorite': favorite,
+    'gameHundredPercent': gameHundredPercent,
+    'gamePlatinum': gamePlatinum,
     'favoriteEpisodes': favoriteEpisodes.toList()..sort(),
     'playStation': playStation.map((id, game) => MapEntry(id, game.toJson())),
     'steamAppId': steamAppId,
@@ -381,6 +387,8 @@ class MediaEntry {
     platforms: (json['platforms'] as List? ?? []).whereType<String>().toList(),
     watchedEpisodes: (json['watchedEpisodes'] as List?)?.cast<int>().toSet(),
     favorite: json['favorite'] as bool? ?? false,
+    gameHundredPercent: json['gameHundredPercent'] == true,
+    gamePlatinum: json['gamePlatinum'] == true,
     favoriteEpisodes: (json['favoriteEpisodes'] as List? ?? [])
         .whereType<int>()
         .where((number) => number > 0)
@@ -493,6 +501,8 @@ List<MediaEntry> separateGameAccounts(List<MediaEntry> entries) {
       ..['subRatings'] = <String, dynamic>{}
       ..['subReviews'] = <String, dynamic>{}
       ..['subEmotions'] = <String, dynamic>{}
+      ..['gameHundredPercent'] = false
+      ..['gamePlatinum'] = false
       ..['favorite'] = false
       ..['status'] =
           (keepPs

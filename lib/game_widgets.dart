@@ -10,13 +10,21 @@ class AchievementRows extends StatefulWidget {
 
 class _AchievementRowsState extends State<AchievementRows> {
   bool? unlocked;
+  String order = 'original';
 
   @override
   Widget build(BuildContext context) {
     final count = widget.rows.where((row) => row.unlocked).length;
     final visible = widget.rows.where(
       (row) => unlocked == null || row.unlocked == unlocked,
-    );
+    ).toList();
+    if (order == 'name') {
+      visible.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    } else if (order == 'unlocked') {
+      visible.sort((a, b) => (b.unlocked ? 1 : 0).compareTo(a.unlocked ? 1 : 0));
+    } else if (order == 'rarity') {
+      visible.sort((a, b) => (achievementRarity(a.detail) ?? 101).compareTo(achievementRarity(b.detail) ?? 101));
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -50,13 +58,24 @@ class _AchievementRowsState extends State<AchievementRows> {
               ),
           ],
         ),
+        DropdownButton<String>(
+          value: order,
+          isExpanded: true,
+          items: const [
+            DropdownMenuItem(value: 'original', child: Text('Ordem original')),
+            DropdownMenuItem(value: 'name', child: Text('Nome')),
+            DropdownMenuItem(value: 'unlocked', child: Text('Obtidos primeiro')),
+            DropdownMenuItem(value: 'rarity', child: Text('Mais raros primeiro')),
+          ],
+          onChanged: (value) { if (value != null) setState(() => order = value); },
+        ),
         for (final row in visible)
           Card(
             elevation: 0,
             child: ListTile(
               leading: Icon(
                 row.unlocked
-                    ? Icons.check_circle_rounded
+                    ? Icons.emoji_events_rounded
                     : Icons.lock_outline_rounded,
                 color: row.unlocked
                     ? Theme.of(context).colorScheme.primary
@@ -180,4 +199,25 @@ class GamePlatformChips extends StatelessWidget {
         ),
     ],
   );
+}
+
+class GameCompletionSummary extends StatelessWidget {
+  const GameCompletionSummary({super.key, required this.entry});
+  final MediaEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final percent = gameAchievementPercent(entry);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(spacing: 6, runSpacing: 4, children: [
+        if (entry.status == MediaStatus.completed) const Chip(label: Text('Zerado')),
+        if (entry.gameHundredPercent) const Chip(label: Text('100% do jogo')),
+        if (entry.gamePlatinum || hasSyncedPlatinum(entry)) const Chip(label: Text('Platinado')),
+      ]),
+      if (percent != null) ...[
+        Text('Conquistas: $percent%'),
+        LinearProgressIndicator(value: percent / 100),
+      ],
+    ]);
+  }
 }

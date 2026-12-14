@@ -267,7 +267,11 @@ class PlayStationApi {
             description:
                 row['trophyHidden'] == true && states[row['trophyId']] != true
                 ? ''
-                : row['trophyDetail'] as String? ?? '',
+                : [
+                    row['trophyDetail'] as String? ?? '',
+                    if (row['trophyEarnedRate'] != null)
+                      'Raridade: ${row['trophyEarnedRate']}% dos jogadores',
+                  ].where((value) => value.isNotEmpty).join(' · '),
             type: row['trophyType'] as String? ?? '',
             unlocked: states[row['trophyId']] == true,
           ),

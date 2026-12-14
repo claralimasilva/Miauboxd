@@ -1,3 +1,10 @@
+# Novidades — Batch 41
+
+- Registre separadamente jogos zerados, completos em 100% e platinados.
+- Consulte o progresso de conquistas e troféus sem confundir com a conclusão da história.
+- Ordene conquistas por nome, obtenção ou raridade quando informada pela PlayStation.
+- A sincronização Steam mantém jogos com conquistas pendentes para a próxima consulta; a atualização manual não fica limitada aos cinco primeiros jogos.
+
 # Novidades — Batch 40
 
 - Consulte o calendário de atividades e o mapa anual de frequência nas estatísticas.

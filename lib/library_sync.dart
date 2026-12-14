@@ -38,21 +38,28 @@ extension _LibrarySync on _LibraryScreenState {
           force ||
           now.millisecondsSinceEpoch - fullAt >=
               const Duration(days: 7).inMilliseconds;
-      final games = full ? await api.owned() : await api.recentlyPlayed();
+      final games = full || (widget.prefs.getStringList('steam_achievement_pending') ?? []).isNotEmpty
+          ? await api.owned() : await api.recentlyPlayed();
       final tracked = {
         for (final item in items)
           if (item.steamAppId != null) item.steamAppId!: item,
       };
       var refreshed = 0;
+      final pending = (widget.prefs.getStringList('steam_achievement_pending') ?? []).toSet();
+      final nextPending = <String>{};
       var partialAchievements = false;
       for (final game in games) {
-        if (refreshed >= 5) break;
+
         final old = tracked[game.steamAppId];
         if (old == null) continue;
-        if (!force &&
+        if (!force && !pending.contains('${game.steamAppId}') &&
             game.steamMinutes == old.steamMinutes &&
             old.steamAchievements != null &&
             old.steamUnlocked != null) {
+          continue;
+        }
+        if (!force && refreshed >= 5) {
+          nextPending.add('${game.steamAppId}');
           continue;
         }
         refreshed++;
@@ -63,9 +70,11 @@ extension _LibrarySync on _LibraryScreenState {
             game.steamAchievements = details.total;
           } else {
             partialAchievements = true;
+            nextPending.add('${game.steamAppId}');
           }
         } catch (_) {
           partialAchievements = true;
+          nextPending.add('${game.steamAppId}');
           /* Keep previous achievements. */
         }
       }
@@ -77,6 +86,7 @@ extension _LibrarySync on _LibraryScreenState {
       }
       if (!mounted || savingProgress) return;
       if (await saveSteamLibrary(mergeSteam(items, games, addNew: false))) {
+        await widget.prefs.setStringList('steam_achievement_pending', nextPending.toList());
         if (!partialAchievements) {
           if (full) {
             await widget.prefs.setInt(fullKey, now.millisecondsSinceEpoch);
