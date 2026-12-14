@@ -8,6 +8,7 @@ import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'game_details_cache.dart';
 import 'library_store.dart';
 import 'igdb_panel.dart';
 import 'steam_page.dart';
@@ -419,12 +420,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       final token = await PsnSession.access(client);
       if (token == null || token.isEmpty) return;
       final api = PlayStationApi(client, token);
-      final games = await api.played();
-      try {
-        games.addAll(await api.trophies());
-      } catch (_) {
-        // Preserve previously synchronized trophies on partial failure.
-      }
+      final result = await api.syncLibrary();
+      final games = [...result.played, ...result.trophies];
       if (await PsnSession.access(client) != token ||
           !mounted ||
           savingProgress) {
@@ -2292,6 +2289,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           client,
           key,
           id,
+          cache: GameDetailsCache(widget.prefs),
         ).achievementDetails(item.steamAppId!);
       } finally {
         client.close();
@@ -2306,7 +2304,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       try {
         final token = await PsnSession.access(client);
         if (token == null) throw StateError('Conecte a conta PlayStation.');
-        return await PlayStationApi(client, token).trophyDetails(game);
+        return await PlayStationApi(client, token, cache: GameDetailsCache(widget.prefs)).trophyDetails(game);
       } finally {
         client.close();
       }
