@@ -11,6 +11,7 @@ import 'api_cache.dart';
 import 'catalog.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
+import 'loading_skeleton.dart';
 import 'emotions.dart';
 import 'rating_stars.dart';
 import 'share_card.dart';
@@ -691,7 +692,10 @@ class _EpisodePreviewState extends State<EpisodePreview> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              Text(
+              if (snapshot.connectionState != ConnectionState.done)
+                const SkeletonBlock(width: 120, height: 12)
+              else
+                Text(
                 episode?.title ?? '',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -1045,10 +1049,13 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                               .clamp(420, 1440)
                                               .toInt(),
                                       fit: BoxFit.cover,
+                                      placeholder: (_, _) => const SkeletonBlock(height: 120),
                                       errorWidget: (_, _, _) => const Icon(
                                         Icons.image_not_supported_outlined,
                                       ),
                                     )
+                                  else if (snapshot.connectionState != ConnectionState.done)
+                                    const SkeletonBlock(height: 120)
                                   else
                                     ColoredBox(
                                       color: colors.surfaceContainerHighest,
@@ -1161,7 +1168,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                         ),
                         if (snapshot.connectionState != ConnectionState.done &&
                             (episode?.synopsis.isEmpty ?? true))
-                          const LinearProgressIndicator()
+                          const SynopsisSkeleton()
                         else
                           Text(
                             episode != null && episode.synopsis.isNotEmpty
