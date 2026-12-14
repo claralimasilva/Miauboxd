@@ -4,7 +4,7 @@ extension _LibraryPages on _LibraryScreenState {
   Widget buildPage(BuildContext context, int tab) {
     if (tab == 1) {
       return DiscoverPage(
-        savedIds: items.map((item) => item.id).toSet(),
+        savedIds: libraryIndex.byId.keys.toSet(),
         onSelect: (entry) async {
           final existing = items.where((item) => sameCatalogWork(item, entry));
           await edit(existing.isEmpty ? entry : existing.first);
@@ -29,7 +29,7 @@ extension _LibraryPages on _LibraryScreenState {
     final favoriteEpisodes = <({MediaEntry item, int number})>[
       if (favorites &&
           (favoriteCategory == 'Todos' || favoriteCategory == 'Episódios'))
-        for (final item in items)
+        for (final item in libraryIndex.episodeFavorites)
           if (item.episodic)
             for (final number in item.favoriteEpisodes.toList()..sort())
               (item: item, number: number),
@@ -49,27 +49,32 @@ extension _LibraryPages on _LibraryScreenState {
       'Meu diário',
       'Ajustes',
     ][tab];
-    final activity = [
-      if (tab == 3 && !favorites)
-        for (final item in items)
-          if ((selectedKinds.isEmpty || selectedKinds.contains(item.kind)) &&
-              !favorites &&
-              matchesGamePlatform(item, platform))
-            for (final record in item.history) (item: item, record: record),
-    ];
-    if (diaryOpen.contains('history')) {
-      activity.sort((a, b) => b.record.at.compareTo(a.record.at));
-    }
-    final candidates = tab == 4 ? const <MediaEntry>[] : items;
+    final index = libraryIndex;
+    final historySource = tab == 3 && !favorites
+        ? index.candidates(kinds: selectedKinds).where(
+            (item) => matchesGamePlatform(item, platform),
+          ).toList()
+        : const <MediaEntry>[];
+    final historyCount = index.historyCount(historySource);
+    final activity = diaryOpen.contains('history') && historyCount > 0
+        ? index.history(historySource)
+        : const <LibraryActivity>[];
+    final candidates = tab == 4
+        ? const <MediaEntry>[]
+        : index.candidates(
+            kinds: selectedKinds,
+            favorite: favorites,
+            status: favorites ? null : switch (tab) {
+              0 => MediaStatus.active,
+              2 => MediaStatus.planned,
+              _ => null,
+            },
+          );
     final visible = candidates.where((item) {
-      if (selectedKinds.isNotEmpty && !selectedKinds.contains(item.kind)) {
-        return false;
-      }
       if (!matchesGamePlatform(item, platform)) return false;
-      if (favorites) return favoriteCategory != 'Episódios' && item.favorite;
+      if (favorites) return favoriteCategory != 'Episódios';
       return switch (tab) {
         0 => item.status == MediaStatus.active,
-        1 => item.title.toLowerCase().contains(query.toLowerCase()),
         2 => item.status == MediaStatus.planned,
         3 =>
           item.status == MediaStatus.completed ||
@@ -452,7 +457,7 @@ extension _LibraryPages on _LibraryScreenState {
         ],
         if (visible.isEmpty &&
             favoriteEpisodes.isEmpty &&
-            (tab != 3 || activity.isEmpty))
+            (tab != 3 || historyCount == 0))
           const Padding(
             padding: EdgeInsets.all(24),
             child: Center(child: Text('Sua lista está vazia.')),
@@ -472,13 +477,13 @@ extension _LibraryPages on _LibraryScreenState {
     }
 
     if (tab == 3) {
-      if (activity.isNotEmpty) {
+      if (historyCount > 0) {
         builders.add(
           () => diarySection(
             'history',
             'Histórico',
             Icons.history_rounded,
-            activity.length,
+            historyCount,
           ),
         );
         if (diaryOpen.contains('history')) {
