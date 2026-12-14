@@ -150,26 +150,6 @@ String lastSyncLabel(int? timestamp) {
   return 'Última sincronização: ${pad(date.day)}/${pad(date.month)}/${date.year} ${pad(date.hour)}:${pad(date.minute)}';
 }
 
-enum GamePlatformFilter { all, steam, playstation, unlinked }
-
-bool matchesGamePlatform(MediaEntry entry, GamePlatformFilter filter) {
-  if (filter == GamePlatformFilter.all) return true;
-  if (entry.kind != MediaKind.game) return false;
-  final steam =
-      entry.steamAppId != null ||
-      entry.steamMinutes != null ||
-      entry.source.toLowerCase() == 'steam';
-  final ps =
-      entry.playStation.isNotEmpty ||
-      entry.source.toLowerCase().contains('playstation');
-  return switch (filter) {
-    GamePlatformFilter.all => true,
-    GamePlatformFilter.steam => steam,
-    GamePlatformFilter.playstation => ps,
-    GamePlatformFilter.unlinked => !steam && !ps,
-  };
-}
-
 Color cardActionColor(Brightness brightness) =>
     brightness == Brightness.dark ? Colors.white : Colors.black87;
 
