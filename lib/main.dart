@@ -391,8 +391,10 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (!items.any((entry) => entry.steamAppId != null)) return;
     if (!force &&
         steamAttempt != null &&
-        DateTime.now().difference(steamAttempt!) < const Duration(minutes: 15))
+        DateTime.now().difference(steamAttempt!) <
+            const Duration(minutes: 15)) {
       return;
+    }
     steamAttempt = DateTime.now();
     syncingSteam = true;
     final client = http.Client();
@@ -441,8 +443,9 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (!items.any((entry) => entry.playStation.isNotEmpty)) return;
     if (!force &&
         psnAttempt != null &&
-        DateTime.now().difference(psnAttempt!) < const Duration(minutes: 15))
+        DateTime.now().difference(psnAttempt!) < const Duration(minutes: 15)) {
       return;
+    }
     psnAttempt = DateTime.now();
     syncingPlayStation = true;
     final client = http.Client();
@@ -477,11 +480,12 @@ class _LibraryScreenState extends State<LibraryScreen>
   Future<bool> writeLibrary(List<MediaEntry> next) async {
     final store = widget.store;
     // Existing widget tests can inject SharedPreferences without a platform DB.
-    if (store == null)
+    if (store == null) {
       return widget.prefs.setString(
         LibraryStore.legacyKey,
         encodeLibrary(next),
       );
+    }
     return store.save(next);
   }
 

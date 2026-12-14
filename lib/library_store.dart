@@ -132,8 +132,9 @@ class LibraryStore {
       await db.transaction((txn) async {
         final batch = txn.batch();
         for (final id in _saved.keys) {
-          if (!next.containsKey(id))
+          if (!next.containsKey(id)) {
             batch.delete('library', where: 'id = ?', whereArgs: [id]);
+          }
         }
         for (final row in rows) {
           final id = row['id'] as String;
