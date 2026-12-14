@@ -222,6 +222,7 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
     title: 'Miauboxd',
     locale: const Locale('pt', 'BR'),
     supportedLocales: const [Locale('pt', 'BR')],
+    // ignore: deprecated_member_use
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     debugShowCheckedModeBanner: false,
     theme: widget.theme(Brightness.light, palette: palette),
