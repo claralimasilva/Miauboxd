@@ -68,54 +68,84 @@ void main() {
     },
   );
 
-  test('platform buckets and revision checks follow replacements and mutations', () {
-    final steam = MediaEntry(id: 'steam:42', title: 'Steam', kind: MediaKind.game,
-        steamAppId: 42);
-    final ps = MediaEntry(id: 'psn:1', title: 'PS', kind: MediaKind.game,
-        source: 'PlayStation');
-    final manual = MediaEntry(id: 'custom', title: 'Manual', kind: MediaKind.game);
-    final entries = [steam, ps, manual];
-    final index = LibraryIndex(entries);
-    expect(index.candidates(platform: GamePlatformFilter.steam), [steam]);
-    expect(index.candidates(platform: GamePlatformFilter.playstation), [ps]);
-    expect(index.candidates(platform: GamePlatformFilter.unlinked), [manual]);
-    expect(index.matches(entries), isTrue);
-    manual.favorite = true;
-    expect(index.matches(entries), isFalse);
-    final updated = LibraryIndex(entries);
-    entries[0] = MediaEntry.fromJson(steam.toJson());
-    expect(updated.matches(entries), isFalse);
-  });
+  test(
+    'platform buckets and revision checks follow replacements and mutations',
+    () {
+      final steam = MediaEntry(
+        id: 'steam:42',
+        title: 'Steam',
+        kind: MediaKind.game,
+        steamAppId: 42,
+      );
+      final ps = MediaEntry(
+        id: 'psn:1',
+        title: 'PS',
+        kind: MediaKind.game,
+        source: 'PlayStation',
+      );
+      final manual = MediaEntry(
+        id: 'custom',
+        title: 'Manual',
+        kind: MediaKind.game,
+      );
+      final entries = [steam, ps, manual];
+      final index = LibraryIndex(entries);
+      expect(index.candidates(platform: GamePlatformFilter.steam), [steam]);
+      expect(index.candidates(platform: GamePlatformFilter.playstation), [ps]);
+      expect(index.candidates(platform: GamePlatformFilter.unlinked), [manual]);
+      expect(index.matches(entries), isTrue);
+      manual.favorite = true;
+      expect(index.matches(entries), isFalse);
+      final updated = LibraryIndex(entries);
+      entries[0] = MediaEntry.fromJson(steam.toJson());
+      expect(updated.matches(entries), isFalse);
+    },
+  );
 
-  test('annual and monthly aggregation match individual period calculations', () {
-    final film = MediaEntry(id: 'film', title: 'Film', kind: MediaKind.film,
-        rating: 5, history: [
+  test(
+    'annual and monthly aggregation match individual period calculations',
+    () {
+      final film = MediaEntry(
+        id: 'film',
+        title: 'Film',
+        kind: MediaKind.film,
+        rating: 5,
+        history: [
           ActivityRecord(DateTime(2026, 1, 1), null, 'Watched', minutes: 90),
           ActivityRecord(DateTime(2026, 2, 1), null, 'Watched', minutes: 90),
-        ]);
-    final game = MediaEntry(id: 'game', title: 'Game', kind: MediaKind.game,
-        rating: 4, playtimeSnapshots: [
+        ],
+      );
+      final game = MediaEntry(
+        id: 'game',
+        title: 'Game',
+        kind: MediaKind.game,
+        rating: 4,
+        playtimeSnapshots: [
           PlaytimeSnapshot('steam:42', DateTime(2025, 12, 30), 10),
           PlaytimeSnapshot('steam:42', DateTime(2026, 1, 1), 20),
           PlaytimeSnapshot('steam:42', DateTime(2026, 1, 2), 40),
           PlaytimeSnapshot('steam:42', DateTime(2026, 2, 1), 80),
-        ]);
-    final entries = [film, game];
-    final cache = StatisticsCache(entries);
-    for (final month in <int?>[null, 1, 2, 3]) {
-      final expected = LibraryStatistics(entries, 2026, month: month);
-      final actual = cache.forPeriod(2026, month: month);
-      expect(actual.activities, expected.activities);
-      expect(actual.works, expected.works);
-      expect(actual.frequency, expected.frequency);
-      expect(actual.watchedMinutes, expected.watchedMinutes);
-      expect(actual.syncedPlayedMinutes, expected.syncedPlayedMinutes);
-      expect(actual.unallocatedMinutes, expected.unallocatedMinutes);
-      expect(actual.syncedGames, expected.syncedGames);
-      expect(actual.ranked.map((entry) => entry.id),
-          expected.ranked.map((entry) => entry.id));
-    }
-    expect(cache.forPeriod(2026).syncedPlayedMinutes, 60);
-    expect(cache.forPeriod(2026, month: 2).unallocatedMinutes, 40);
-  });
+        ],
+      );
+      final entries = [film, game];
+      final cache = StatisticsCache(entries);
+      for (final month in <int?>[null, 1, 2, 3]) {
+        final expected = LibraryStatistics(entries, 2026, month: month);
+        final actual = cache.forPeriod(2026, month: month);
+        expect(actual.activities, expected.activities);
+        expect(actual.works, expected.works);
+        expect(actual.frequency, expected.frequency);
+        expect(actual.watchedMinutes, expected.watchedMinutes);
+        expect(actual.syncedPlayedMinutes, expected.syncedPlayedMinutes);
+        expect(actual.unallocatedMinutes, expected.unallocatedMinutes);
+        expect(actual.syncedGames, expected.syncedGames);
+        expect(
+          actual.ranked.map((entry) => entry.id),
+          expected.ranked.map((entry) => entry.id),
+        );
+      }
+      expect(cache.forPeriod(2026).syncedPlayedMinutes, 60);
+      expect(cache.forPeriod(2026, month: 2).unallocatedMinutes, 40);
+    },
+  );
 }

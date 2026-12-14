@@ -125,7 +125,12 @@ Iterable<_PlaytimeDelta> _playtimeDeltas(MediaEntry entry) sync* {
       final after = rows[i];
       final minutes = after.minutes - before.minutes;
       if (minutes > 0) {
-        yield (source: group.key, before: before, after: after, minutes: minutes);
+        yield (
+          source: group.key,
+          before: before,
+          after: after,
+          minutes: minutes,
+        );
       }
     }
   }
@@ -157,9 +162,8 @@ class StatisticsCache {
   void _indexYear(int year) {
     final periods = <int?, LibraryStatistics>{};
     final seen = <int?, Set<String>>{};
-    LibraryStatistics stats(int? month) => periods.putIfAbsent(
-      month, () => LibraryStatistics._empty(year, month),
-    );
+    LibraryStatistics stats(int? month) =>
+        periods.putIfAbsent(month, () => LibraryStatistics._empty(year, month));
     Set<String> keys(int? month) => seen.putIfAbsent(month, () => <String>{});
     for (final entry in entries) {
       final included = <int?>{};
