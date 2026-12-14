@@ -13,6 +13,7 @@ import 'loading_skeleton.dart';
 import 'emotions.dart';
 import 'rating_stars.dart';
 import 'episode_preview.dart';
+import 'work_availability.dart';
 
 class EpisodeRow {
   const EpisodeRow(
@@ -297,6 +298,7 @@ class WorkDetailsHeader extends StatelessWidget {
           synopsis.isEmpty ? 'Sinopse indisponível.' : synopsis,
           style: theme.textTheme.bodyMedium,
         ),
+        if (entry.source.isNotEmpty) WorkAvailabilityPanel(entry: entry),
         const SizedBox(height: 16),
       ],
     );
