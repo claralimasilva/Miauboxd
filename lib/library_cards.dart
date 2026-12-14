@@ -460,23 +460,38 @@ extension _LibraryCards on _LibraryScreenState {
 
     if (tab == 3) {
       if (activity.isNotEmpty) {
-        builders.add(() => diarySection('history', 'Histórico', Icons.history_rounded, activity.length));
+        builders.add(
+          () => diarySection(
+            'history',
+            'Histórico',
+            Icons.history_rounded,
+            activity.length,
+          ),
+        );
         if (diaryOpen.contains('history')) {
           for (final category in MediaKind.values) {
-            final group = activity.where((event) => event.item.kind == category).toList();
+            final group = activity
+                .where((event) => event.item.kind == category)
+                .toList();
             if (group.isEmpty) continue;
-            if (selectedKind == null) builders.add(() => diaryCategory(kinds[category.index], group.length));
+            if (selectedKind == null)
+              builders.add(
+                () => diaryCategory(kinds[category.index], group.length),
+              );
             final expanded = diaryHistoryExpanded.contains(category);
             for (final event in group.take(expanded ? group.length : 5)) {
               builders.add(() => activityCard(event.item, event.record));
             }
             if (group.length > 5) {
-              builders.add(() => TextButton(
-                onPressed: () => rebuild(() {
-                  if (!diaryHistoryExpanded.remove(category)) diaryHistoryExpanded.add(category);
-                }),
-                child: Text(expanded ? 'Ver menos' : 'Ver mais'),
-              ));
+              builders.add(
+                () => TextButton(
+                  onPressed: () => rebuild(() {
+                    if (!diaryHistoryExpanded.remove(category))
+                      diaryHistoryExpanded.add(category);
+                  }),
+                  child: Text(expanded ? 'Ver menos' : 'Ver mais'),
+                ),
+              );
             }
           }
         }
@@ -508,12 +523,7 @@ extension _LibraryCards on _LibraryScreenState {
     );
   }
 
-  Widget diarySection(
-    String id,
-    String title,
-    IconData icon,
-    int count,
-  ) {
+  Widget diarySection(String id, String title, IconData icon, int count) {
     final colors = Theme.of(context).colorScheme;
     final expanded = diaryOpen.contains(id);
     return Card(
@@ -793,39 +803,55 @@ extension _LibraryCards on _LibraryScreenState {
     ),
   );
 
-  List<Widget Function()> diarySections(List<MediaEntry> entries, MediaKind? selectedKind) {
+  List<Widget Function()> diarySections(
+    List<MediaEntry> entries,
+    MediaKind? selectedKind,
+  ) {
     final builders = <Widget Function()>[];
     for (final status in [
-      MediaStatus.completed, MediaStatus.paused, MediaStatus.dropped,
-      if (favoriteTabs.contains(3)) ...[MediaStatus.active, MediaStatus.planned],
+      MediaStatus.completed,
+      MediaStatus.paused,
+      MediaStatus.dropped,
+      if (favoriteTabs.contains(3)) ...[
+        MediaStatus.active,
+        MediaStatus.planned,
+      ],
     ]) {
       final group = entries.where((item) => item.status == status).toList();
       if (group.isEmpty) continue;
-      builders.add(() => diarySection(
-        status.name,
-        switch (status) {
-          MediaStatus.completed => 'Finalizadas',
-          MediaStatus.paused => 'Pausadas',
-          MediaStatus.dropped => 'Abandonadas',
-          MediaStatus.active => 'Em andamento',
-          MediaStatus.planned => 'Lista',
-        },
-        switch (status) {
-          MediaStatus.completed => Icons.check_circle_outline_rounded,
-          MediaStatus.paused => Icons.pause_circle_outline_rounded,
-          MediaStatus.dropped => Icons.remove_circle_outline_rounded,
-          MediaStatus.active => Icons.play_circle_outline_rounded,
-          MediaStatus.planned => Icons.favorite_border_rounded,
-        },
-        group.length,
-      ));
+      builders.add(
+        () => diarySection(
+          status.name,
+          switch (status) {
+            MediaStatus.completed => 'Finalizadas',
+            MediaStatus.paused => 'Pausadas',
+            MediaStatus.dropped => 'Abandonadas',
+            MediaStatus.active => 'Em andamento',
+            MediaStatus.planned => 'Lista',
+          },
+          switch (status) {
+            MediaStatus.completed => Icons.check_circle_outline_rounded,
+            MediaStatus.paused => Icons.pause_circle_outline_rounded,
+            MediaStatus.dropped => Icons.remove_circle_outline_rounded,
+            MediaStatus.active => Icons.play_circle_outline_rounded,
+            MediaStatus.planned => Icons.favorite_border_rounded,
+          },
+          group.length,
+        ),
+      );
       if (!diaryOpen.contains(status.name)) continue;
       for (final category in MediaKind.values) {
         final rows = group.where((item) => item.kind == category).toList();
         if (rows.isEmpty) continue;
-        if (selectedKind == null) builders.add(() => diaryCategory(kinds[category.index], rows.length));
+        if (selectedKind == null)
+          builders.add(() => diaryCategory(kinds[category.index], rows.length));
         for (final item in rows) {
-          builders.add(() => KeyedSubtree(key: ValueKey('diary-${item.id}'), child: compactDiaryEntry(item)));
+          builders.add(
+            () => KeyedSubtree(
+              key: ValueKey('diary-${item.id}'),
+              child: compactDiaryEntry(item),
+            ),
+          );
         }
       }
     }

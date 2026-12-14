@@ -8,7 +8,11 @@ class CacheStore {
   CacheStore._(this.db);
   final Database db;
   static CacheStore? active;
-  static const prefixes = ['api_cache_v1:', 'api_episode_v1:', 'episode_cache_v1:'];
+  static const prefixes = [
+    'api_cache_v1:',
+    'api_episode_v1:',
+    'episode_cache_v1:',
+  ];
 
   // Episode rendering needs synchronous reads; retain only decoded episode
   // payloads in memory. HTTP responses are read directly from SQLite.
@@ -27,14 +31,25 @@ class CacheStore {
     return (row['at'] ?? row['time']) as int;
   }
 
-  static Future<CacheStore> open(SharedPreferences prefs, {DatabaseFactory? factory, String? path}) async {
+  static Future<CacheStore> open(
+    SharedPreferences prefs, {
+    DatabaseFactory? factory,
+    String? path,
+  }) async {
     final backend = factory ?? databaseFactory;
     final db = await backend.openDatabase(
       path ?? '${await backend.getDatabasesPath()}/miauboxd-cache.db',
-      options: OpenDatabaseOptions(version: 1, onCreate: (db, _) async {
-        await db.execute('CREATE TABLE cache (key TEXT PRIMARY KEY, namespace TEXT NOT NULL, stamp INTEGER NOT NULL, payload TEXT NOT NULL)');
-        await db.execute('CREATE INDEX cache_namespace_stamp ON cache(namespace, stamp)');
-      }),
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (db, _) async {
+          await db.execute(
+            'CREATE TABLE cache (key TEXT PRIMARY KEY, namespace TEXT NOT NULL, stamp INTEGER NOT NULL, payload TEXT NOT NULL)',
+          );
+          await db.execute(
+            'CREATE INDEX cache_namespace_stamp ON cache(namespace, stamp)',
+          );
+        },
+      ),
     );
     final store = CacheStore._(db);
     try {
@@ -47,7 +62,12 @@ class CacheStore {
           final raw = prefs.getString(key);
           if (raw == null) continue;
           try {
-            batch.insert('cache', {'key': key, 'namespace': ns, 'stamp': stamp(raw), 'payload': raw}, conflictAlgorithm: ConflictAlgorithm.ignore);
+            batch.insert('cache', {
+              'key': key,
+              'namespace': ns,
+              'stamp': stamp(raw),
+              'payload': raw,
+            }, conflictAlgorithm: ConflictAlgorithm.ignore);
             migrated.add(key);
           } catch (_) {
             // Invalid disposable cache is ignored; personal data is untouched.
@@ -55,7 +75,11 @@ class CacheStore {
         }
         await batch.commit(noResult: true);
       });
-      final rows = await db.query('cache', where: 'namespace = ?', whereArgs: ['episode_cache_v1:']);
+      final rows = await db.query(
+        'cache',
+        where: 'namespace = ?',
+        whereArgs: ['episode_cache_v1:'],
+      );
       for (final row in rows) {
         store._episodes[row['key'] as String] = row['payload'] as String;
       }
@@ -70,7 +94,13 @@ class CacheStore {
   }
 
   Future<String?> read(String key) async {
-    final rows = await db.query('cache', columns: ['payload'], where: 'key = ?', whereArgs: [key], limit: 1);
+    final rows = await db.query(
+      'cache',
+      columns: ['payload'],
+      where: 'key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
     return rows.isEmpty ? null : rows.first['payload'] as String;
   }
 
@@ -78,10 +108,23 @@ class CacheStore {
     final ns = namespace(key);
     if (ns == null) return;
     await db.transaction((txn) async {
-      await txn.insert('cache', {'key': key, 'namespace': ns, 'stamp': stamp(payload), 'payload': payload}, conflictAlgorithm: ConflictAlgorithm.replace);
-      await txn.rawDelete('DELETE FROM cache WHERE namespace = ? AND key IN (SELECT key FROM cache WHERE namespace = ? ORDER BY stamp DESC, key DESC LIMIT -1 OFFSET ?)', [ns, ns, limit]);
+      await txn.insert('cache', {
+        'key': key,
+        'namespace': ns,
+        'stamp': stamp(payload),
+        'payload': payload,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      await txn.rawDelete(
+        'DELETE FROM cache WHERE namespace = ? AND key IN (SELECT key FROM cache WHERE namespace = ? ORDER BY stamp DESC, key DESC LIMIT -1 OFFSET ?)',
+        [ns, ns, limit],
+      );
       if (ns == 'episode_cache_v1:') {
-        final rows = await txn.query('cache', columns: ['key'], where: 'namespace = ?', whereArgs: [ns]);
+        final rows = await txn.query(
+          'cache',
+          columns: ['key'],
+          where: 'namespace = ?',
+          whereArgs: [ns],
+        );
         final retained = rows.map((r) => r['key'] as String).toSet();
         _episodes.removeWhere((k, _) => !retained.contains(k));
         if (retained.contains(key)) _episodes[key] = payload;
@@ -90,7 +133,11 @@ class CacheStore {
   }
 
   Future<void> clearEpisodes() async {
-    await db.delete('cache', where: 'namespace IN (?, ?)', whereArgs: ['episode_cache_v1:', 'api_episode_v1:']);
+    await db.delete(
+      'cache',
+      where: 'namespace IN (?, ?)',
+      whereArgs: ['episode_cache_v1:', 'api_episode_v1:'],
+    );
     _episodes.clear();
   }
 

@@ -328,16 +328,20 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         final key = entry.kind == MediaKind.series
             ? await storage.read(key: 'tmdb') ?? ''
             : '';
-        final backgroundClient = background ? ApiCacheClient(http.Client(), widget.prefs, background: true) : null;
+        final backgroundClient = background
+            ? ApiCacheClient(http.Client(), widget.prefs, background: true)
+            : null;
         EpisodeInfo? info;
         try {
           info = await nextEpisode(
-          Catalog(backgroundClient ?? client),
-          entry,
-          tmdb: key,
-          episodeNumber: number,
+            Catalog(backgroundClient ?? client),
+            entry,
+            tmdb: key,
+            episodeNumber: number,
           );
-        } finally { backgroundClient?.close(); }
+        } finally {
+          backgroundClient?.close();
+        }
         final merged = EpisodeInfo(
           info?.label ??
               (entry.kind == MediaKind.anime

@@ -61,7 +61,9 @@ class EpisodeCache {
   EpisodeInfo? read(MediaEntry entry, int number, {bool stale = false}) {
     try {
       final store = CacheStore.active;
-      final raw = store == null ? prefs.getString(key(entry, number)) : store.episode(key(entry, number));
+      final raw = store == null
+          ? prefs.getString(key(entry, number))
+          : store.episode(key(entry, number));
       if (raw == null) return null;
       final row = jsonDecode(raw) as JsonMap;
       final age = clock().difference(
@@ -99,17 +101,21 @@ class EpisodeCache {
           : old?.synopsisSource ?? '',
     );
     final payload = jsonEncode({
-        'at': clock().millisecondsSinceEpoch,
-        'label': merged.label,
-        'title': merged.title,
-        'synopsis': merged.synopsis,
-        'minutes': merged.minutes,
-        'image': merged.image,
-        'synopsisSource': merged.synopsisSource,
-      });
+      'at': clock().millisecondsSinceEpoch,
+      'label': merged.label,
+      'title': merged.title,
+      'synopsis': merged.synopsis,
+      'minutes': merged.minutes,
+      'image': merged.image,
+      'synopsisSource': merged.synopsisSource,
+    });
     final store = CacheStore.active;
     if (store != null) {
-      try { await store.write(id, payload, limit: 5000); } catch (_) { return; }
+      try {
+        await store.write(id, payload, limit: 5000);
+      } catch (_) {
+        return;
+      }
       updates.value++;
       return;
     }
@@ -383,7 +389,11 @@ Future<EpisodeInfo?> fetchEpisode(
   if (entry.kind == MediaKind.anime) {
     final originalClient = catalog.client;
     final ownedClient = originalClient is ApiCacheClient
-        ? ApiCacheClient(http.Client(), originalClient.prefs, background: originalClient.background)
+        ? ApiCacheClient(
+            http.Client(),
+            originalClient.prefs,
+            background: originalClient.background,
+          )
         : null;
     final animeCatalog = ownedClient == null ? catalog : Catalog(ownedClient);
     int? malId;

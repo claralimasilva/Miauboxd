@@ -6,8 +6,12 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiCacheClient extends http.BaseClient {
-  ApiCacheClient(this.inner, this.prefs, {DateTime Function()? clock, this.background = false})
-    : clock = clock ?? DateTime.now;
+  ApiCacheClient(
+    this.inner,
+    this.prefs, {
+    DateTime Function()? clock,
+    this.background = false,
+  }) : clock = clock ?? DateTime.now;
   final http.Client inner;
   final bool background;
   final SharedPreferences prefs;
@@ -91,7 +95,11 @@ class ApiCacheClient extends http.BaseClient {
   Future<Map<String, dynamic>?> _readCache(String key) async {
     final store = CacheStore.active;
     if (store != null) {
-      try { return _decode(await store.read(key)); } catch (_) { return null; }
+      try {
+        return _decode(await store.read(key));
+      } catch (_) {
+        return null;
+      }
     }
     return _read(key);
   }
@@ -111,10 +119,17 @@ class ApiCacheClient extends http.BaseClient {
     if (response.bodyBytes.length > 256 * 1024) return;
     final prefix = key.startsWith(episodePrefix) ? episodePrefix : _prefix;
     final limit = prefix == episodePrefix ? 5000 : 120;
-    final payload = jsonEncode({'time': clock().millisecondsSinceEpoch, 'body': response.body});
+    final payload = jsonEncode({
+      'time': clock().millisecondsSinceEpoch,
+      'body': response.body,
+    });
     final store = CacheStore.active;
     if (store != null) {
-      try { await store.write(key, payload, limit: limit); } catch (_) { /* Cache failures are non-fatal. */ }
+      try {
+        await store.write(key, payload, limit: limit);
+      } catch (_) {
+        /* Cache failures are non-fatal. */
+      }
       return;
     }
     final keys = prefs.getKeys().where((k) => k.startsWith(prefix)).toList();
@@ -171,7 +186,9 @@ class ApiCacheClient extends http.BaseClient {
     final countWrite = prefs.setInt(countKey, count + 1);
     await dayWrite;
     await countWrite;
-    await _queues.putIfAbsent(host, () => RequestQueue(interval: intervalFor(host))).acquire(background: background);
+    await _queues
+        .putIfAbsent(host, () => RequestQueue(interval: intervalFor(host)))
+        .acquire(background: background);
     if ((prefs.getInt(cooldownKey) ?? 0) > clock().millisecondsSinceEpoch) {
       return stale != null
           ? _cached(stale, stale: true)

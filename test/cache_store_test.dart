@@ -15,7 +15,11 @@ void main() {
       'episode_cache_v1:c': '{"at":3,"synopsis":"Plot"}',
     });
     final prefs = await SharedPreferences.getInstance();
-    final store = await CacheStore.open(prefs, factory: databaseFactoryFfi, path: inMemoryDatabasePath);
+    final store = await CacheStore.open(
+      prefs,
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
     addTearDown(store.close);
     expect(prefs.getString('library_v1'), 'personal');
     expect(prefs.containsKey('api_cache_v1:a'), isFalse);
@@ -31,7 +35,11 @@ void main() {
   test('evicts oldest entries independently per namespace', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    final store = await CacheStore.open(prefs, factory: databaseFactoryFfi, path: inMemoryDatabasePath);
+    final store = await CacheStore.open(
+      prefs,
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
     addTearDown(store.close);
     await store.write('api_cache_v1:a', '{"time":1,"body":"{}"}', limit: 1);
     await store.write('api_cache_v1:b', '{"time":2,"body":"{}"}', limit: 1);

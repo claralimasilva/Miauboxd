@@ -46,7 +46,11 @@ Future<void> main() async {
   try {
     final store = await LibraryStore.open(prefs);
     final entries = await store.read();
-    try { CacheStore.active = await CacheStore.open(prefs); } catch (_) { /* Disposable cache must not prevent startup. */ }
+    try {
+      CacheStore.active = await CacheStore.open(prefs);
+    } catch (_) {
+      /* Disposable cache must not prevent startup. */
+    }
     runApp(MiauboxdApp(prefs: prefs, store: store, initialEntries: entries));
   } catch (_) {
     // Never open an empty library after a failed migration or database read.
