@@ -31,7 +31,10 @@ class RequestQueue {
           final delay = interval - DateTime.now().difference(last);
           if (delay > Duration.zero) await Future<void>.delayed(delay);
         }
-        for (final item in _waiting.where((item) => item.cancelled?.call() ?? false).toList()) {
+        for (final item
+            in _waiting
+                .where((item) => item.cancelled?.call() ?? false)
+                .toList()) {
           _waiting.remove(item);
           item.ready.complete();
         }

@@ -23,6 +23,7 @@ class ApiCacheClient extends http.BaseClient {
   void _checkCancelled() {
     if (cancelled) throw http.ClientException('Consulta cancelada');
   }
+
   final SharedPreferences prefs;
   final DateTime Function() clock;
   bool usedStaleData = false;
@@ -178,7 +179,9 @@ class ApiCacheClient extends http.BaseClient {
   ) async {
     final host = request.url.host;
     _checkCancelled();
-    await _queues.putIfAbsent(host, () => RequestQueue(interval: intervalFor(host))).acquire(background: background, cancelled: () => cancelled);
+    await _queues
+        .putIfAbsent(host, () => RequestQueue(interval: intervalFor(host)))
+        .acquire(background: background, cancelled: () => cancelled);
     _checkCancelled();
     final now = clock();
     final day = now.toUtc().toIso8601String().split('T').first;
@@ -258,7 +261,9 @@ class ApiCacheClient extends http.BaseClient {
       ApiDiagnostics.cache(request.url.host);
     } else {
       // Cancellable sessions must not share a pending request with another generation.
-      final pendingKey = isCancelled == null ? key : '$key:${identityHashCode(this)}';
+      final pendingKey = isCancelled == null
+          ? key
+          : '$key:${identityHashCode(this)}';
       final pending = _pending.putIfAbsent(
         pendingKey,
         () => _fetch(request, key, cached),
@@ -266,7 +271,8 @@ class ApiCacheClient extends http.BaseClient {
       try {
         response = await pending;
       } finally {
-        if (identical(_pending[pendingKey], pending)) _pending.remove(pendingKey);
+        if (identical(_pending[pendingKey], pending))
+          _pending.remove(pendingKey);
       }
     }
     _checkCancelled();

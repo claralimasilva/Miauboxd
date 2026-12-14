@@ -399,8 +399,9 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
     if (!entry.id.startsWith('mal:') &&
         !entry.id.startsWith('anilist:') &&
         !entry.id.startsWith('tmdb:') &&
-        !entry.id.startsWith('tvmaze:'))
+        !entry.id.startsWith('tvmaze:')) {
       return;
+    }
     if (row.synopsis.isNotEmpty && row.image.isNotEmpty) return;
     if (queue.length >= 24) {
       final dropped = queue.removeAt(0);
@@ -790,8 +791,9 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                       : Icons.expand_more_rounded,
                 ),
                 onTap: () => setState(() {
-                  if (!expandedSeasons.remove(season))
+                  if (!expandedSeasons.remove(season)) {
                     expandedSeasons.add(season);
+                  }
                 }),
               ),
             ),
@@ -835,7 +837,10 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                   valueListenable: episodeRevision(raw.absolute),
                   builder: (context, _, child) {
                     final row = enriched(raw);
-                    final loading = !done || fetching.containsKey(row.absolute) || queue.any((queued) => queued.absolute == row.absolute);
+                    final loading =
+                        !done ||
+                        fetching.containsKey(row.absolute) ||
+                        queue.any((queued) => queued.absolute == row.absolute);
                     final watched = entry.watchedEpisodes.contains(
                       row.absolute,
                     );

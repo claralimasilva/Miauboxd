@@ -586,13 +586,22 @@ class _DiscoverPageState extends State<DiscoverPage>
     } else {
       final prefs = await SharedPreferences.getInstance();
       if (!mounted || request != generation) return;
-      final scoped = ApiCacheClient(client, prefs, closeInner: false, isCancelled: () => !mounted || request != generation);
+      final scoped = ApiCacheClient(
+        client,
+        prefs,
+        closeInner: false,
+        isCancelled: () => !mounted || request != generation,
+      );
       searchClient = scoped;
       requestCatalog = Catalog(scoped);
     }
     String tmdb = '', rawg = '', omdb = '';
     try {
-      final keys = await Future.wait([storage.read(key: 'tmdb'), storage.read(key: 'rawg'), storage.read(key: 'omdb')]);
+      final keys = await Future.wait([
+        storage.read(key: 'tmdb'),
+        storage.read(key: 'rawg'),
+        storage.read(key: 'omdb'),
+      ]);
       tmdb = keys[0] ?? '';
       rawg = keys[1] ?? '';
       omdb = keys[2] ?? '';
@@ -609,7 +618,9 @@ class _DiscoverPageState extends State<DiscoverPage>
           final key = '${kind.name}:$recent:$search';
           if (!refresh && !append && cache.containsKey(key)) continue;
           try {
-            final sectionPage = append ? (cachedPages[key] ?? 0) + 1 : currentPage;
+            final sectionPage = append
+                ? (cachedPages[key] ?? 0) + 1
+                : currentPage;
             final entries =
                 search.isNotEmpty &&
                     (kind == MediaKind.film || kind == MediaKind.series)
@@ -869,7 +880,8 @@ class _DiscoverPageState extends State<DiscoverPage>
             future: catalogFuture,
             builder: (context, snapshot) {
               final client = snapshot.data?.client;
-              if ((client is ApiCacheClient && client.usedStaleData) || (searchClient?.usedStaleData ?? false)) {
+              if ((client is ApiCacheClient && client.usedStaleData) ||
+                  (searchClient?.usedStaleData ?? false)) {
                 return const Text('Alguns dados podem estar desatualizados.');
               }
               return const SizedBox.shrink();
