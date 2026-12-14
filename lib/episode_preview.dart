@@ -29,11 +29,100 @@ class EpisodeInfo {
   final String image;
 }
 
+class EpisodeCache {
+  EpisodeCache(this.prefs, {DateTime Function()? clock})
+    : clock = clock ?? DateTime.now;
+  final SharedPreferences prefs;
+  final DateTime Function() clock;
+  static const prefix = 'episode_cache_v1:';
+  static final _pending = <String, Future<EpisodeInfo?>>{};
+
+  String key(MediaEntry entry, int number) => '$prefix${entry.id}:$number';
+
+  EpisodeInfo? read(MediaEntry entry, int number, {bool stale = false}) {
+    try {
+      final raw = prefs.getString(key(entry, number));
+      if (raw == null) return null;
+      final row = jsonDecode(raw) as JsonMap;
+      final age = clock().difference(DateTime.fromMillisecondsSinceEpoch(row['at'] as int));
+      final synopsis = row['synopsis'] as String;
+      final ttl = synopsis.isEmpty ? const Duration(hours: 6) : const Duration(days: 30);
+      if (!stale && (age.isNegative || age >= ttl)) return null;
+      return EpisodeInfo(row['label'] as String, row['title'] as String, synopsis,
+        minutes: row['minutes'] as int?, image: row['image'] as String);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> store(MediaEntry entry, int number, EpisodeInfo info) async {
+    final id = key(entry, number);
+    final old = read(entry, number, stale: true);
+    final merged = EpisodeInfo(info.label, preferredTitle(info.title, old?.title),
+      preferredTitle(info.synopsis, old?.synopsis),
+      minutes: info.minutes ?? old?.minutes,
+      image: preferredTitle(info.image, old?.image));
+    final keys = prefs.getKeys().where((k) => k.startsWith(prefix)).toList();
+    if (!keys.contains(id) && keys.length >= 5000) {
+      int stamp(String k) {
+        try { return (jsonDecode(prefs.getString(k)!) as JsonMap)['at'] as int; }
+        catch (_) { return 0; }
+      }
+      keys.sort((a,b) => stamp(a).compareTo(stamp(b)));
+      while (keys.length >= 5000) { await prefs.remove(keys.removeAt(0)); }
+    }
+    await prefs.setString(id, jsonEncode({'at':clock().millisecondsSinceEpoch,
+      'label':merged.label,'title':merged.title,'synopsis':merged.synopsis,
+      'minutes':merged.minutes,'image':merged.image}));
+  }
+
+  Future<EpisodeInfo?> load(MediaEntry entry, int number,
+      Future<EpisodeInfo?> Function() fetch) async {
+    final cached = read(entry, number);
+    if (cached != null) return cached;
+    final id = key(entry, number);
+    final future = _pending.putIfAbsent(id, () async {
+      try {
+        final info = await fetch();
+        if (info != null) {
+          await store(entry, number, info);
+          return read(entry, number, stale: true);
+        }
+      } catch (_) {
+        // Keep offline metadata; do not persist transport failures.
+      }
+      return read(entry, number, stale: true);
+    });
+    try { return await future; }
+    finally { if (identical(_pending[id], future)) _pending.remove(id); }
+  }
+
+  static Future<void> clear(SharedPreferences prefs) async {
+    for (final key in prefs.getKeys().where((k) => k.startsWith(prefix)).toList()) {
+      await prefs.remove(key);
+    }
+  }
+}
+
 Future<EpisodeInfo?> nextEpisode(
   Catalog catalog,
   MediaEntry entry, {
   String tmdb = '',
   int? episodeNumber,
+}) async {
+  final client = catalog.client;
+  if (client is ApiCacheClient && entry.episodic &&
+      (episodeNumber != null || entry.status != MediaStatus.completed)) {
+    final number = episodeNumber ?? entry.nextUnwatched;
+    if (number < 1 || (entry.total > 0 && number > entry.total)) return null;
+    return EpisodeCache(client.prefs).load(entry, number,
+      () => fetchEpisode(catalog, entry, tmdb: tmdb, episodeNumber: number));
+  }
+  return fetchEpisode(catalog, entry, tmdb: tmdb, episodeNumber: episodeNumber);
+}
+
+Future<EpisodeInfo?> fetchEpisode(Catalog catalog, MediaEntry entry, {
+  String tmdb = '', int? episodeNumber,
 }) async {
   if (!entry.episodic ||
       (episodeNumber == null && entry.status == MediaStatus.completed)) {
@@ -263,7 +352,7 @@ Future<EpisodeInfo?> nextEpisode(
                   : null,
             );
           });
-    if (primary?.synopsis.isNotEmpty ?? false) return primary;
+    if ((primary?.synopsis.isNotEmpty ?? false) && (primary?.image.isNotEmpty ?? false)) return primary;
 
     // Kitsu exposes episode descriptions. Resolve the exact MAL mapping
     // instead of matching titles or assuming equivalent season numbering.
@@ -322,7 +411,7 @@ Future<EpisodeInfo?> nextEpisode(
     return EpisodeInfo(
       'Episódio $number',
       preferredTitle(primary?.title, fallback.title),
-      fallback.synopsis,
+      preferredTitle(primary?.synopsis, fallback.synopsis),
       minutes: primary?.minutes ?? fallback.minutes,
       image: fallback.image,
     );
@@ -569,6 +658,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
     text: entry.subReviews['episode:$number'] ?? '',
   );
   double drag = 0;
+  int slideDirection = 1;
   bool get canPrevious => widget.loadEpisode != null && number > 1;
   bool get canNext =>
       widget.loadEpisode != null &&
@@ -581,6 +671,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
     if (busy || (direction < 0 ? !canPrevious : !canNext)) return;
     if (!await saveReaction() || !mounted) return;
     setState(() {
+      slideDirection = direction;
       number += direction;
       final target = number;
       pending = loaded.putIfAbsent(target, () async {
@@ -752,8 +843,13 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                 onHorizontalDragEnd: (_) {
                   if (drag.abs() >= 45) navigate(drag < 0 ? 1 : -1);
                 },
-                child: SingleChildScrollView(
+                child: TweenAnimationBuilder<double>(
                   key: ValueKey(number),
+                  tween: Tween(begin: number == widget.number && loaded.length == 1 ? 0.0 : 1.0, end: 0.0),
+                  duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 250),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, offset, child) => ClipRect(child: FractionalTranslation(translation: Offset(offset * slideDirection, 0), child: child)),
+                  child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -947,6 +1043,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                         Text(error, style: TextStyle(color: colors.error)),
                     ],
                   ),
+                ),
                 ),
               );
             },
