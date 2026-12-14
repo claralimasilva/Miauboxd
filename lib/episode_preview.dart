@@ -447,8 +447,9 @@ Future<EpisodeInfo?> fetchEpisode(
       int? resolvedId,
       int? anilistId,
     ) => attempt(() async {
-      if ((resolvedId == null || resolvedId <= 0) && anilistId == null)
+      if ((resolvedId == null || resolvedId <= 0) && anilistId == null) {
         return null;
+      }
       final mapped =
           await animeCatalog.get(
                 Uri.https('kitsu.io', '/api/edge/mappings', {
