@@ -1324,7 +1324,9 @@ class _LibraryScreenState extends State<LibraryScreen>
         for (final category in MediaKind.values) {
           final group = visible.where((item) => item.kind == category).toList();
           if (group.isEmpty) continue;
-          builders.add(() => sectionHeading(kinds[category.index], group.length));
+          builders.add(
+            () => sectionHeading(kinds[category.index], group.length),
+          );
           for (final item in group) {
             addEntry(item);
           }
