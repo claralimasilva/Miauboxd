@@ -1888,11 +1888,12 @@ class _LibraryScreenState extends State<LibraryScreen>
                                   entry: item,
                                   prefs: widget.prefs,
                                   onOpenDetails: () => manageEpisodes(item),
-                                  onWatched: (number, minutes) =>
+                                  onWatched: (number, minutes, value) =>
                                       markOpenedEpisode(
                                         item.id,
                                         number,
                                         minutes,
+                                        value,
                                       ),
                                   onFavorite: (number, value) =>
                                       saveEpisodeFavorite(
@@ -2109,20 +2110,20 @@ class _LibraryScreenState extends State<LibraryScreen>
     ),
   );
 
-  Future<bool> markOpenedEpisode(String id, int number, int? minutes) async {
+  Future<bool> markOpenedEpisode(String id, int number, int? minutes, bool value) async {
     if (savingProgress) return false;
     final index = items.indexWhere((item) => item.id == id);
     if (index < 0) return false;
     final current = items[index];
-    if (current.watchedEpisodes.contains(number)) return true;
+    if (current.watchedEpisodes.contains(number) == value) return true;
     final next = MediaEntry.fromJson(current.toJson());
     next.setEpisodeWatched(
       number,
-      true,
+      value,
       at: DateTime.now(),
       minutes: minutes ?? episodeRuntimes['$id:$number'],
     );
-    if (!next.watchedEpisodes.contains(number)) return false;
+    if (next.watchedEpisodes.contains(number) != value) return false;
     return persistOpenedEntry(index, next);
   }
 
@@ -2235,8 +2236,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           }
         },
         onOpenDetails: () => manageEpisodes(item),
-        onWatched: (number, minutes) =>
-            markOpenedEpisode(item.id, number, minutes),
+        onWatched: (number, minutes, value) =>
+            markOpenedEpisode(item.id, number, minutes, value),
         onFavorite: (number, value) =>
             saveEpisodeFavorite(item.id, number, value),
         onReaction: (number, rating, review, emotion) =>
