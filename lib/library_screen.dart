@@ -98,6 +98,8 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   late final List<MediaEntry> items;
+  LibraryIndex? _libraryIndex;
+  LibraryIndex get libraryIndex => _libraryIndex ??= LibraryIndex(items);
   int tab = 0;
   final pages = PageController();
   final searchController = TextEditingController();
@@ -966,6 +968,7 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   @override
   Widget build(BuildContext context) {
+    _libraryIndex = null;
     return Scaffold(
       appBar: AppBar(
         backgroundColor: widget.palette == MiauPalette.neutral
