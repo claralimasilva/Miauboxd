@@ -226,7 +226,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (!(widget.prefs.getBool(cloudAutoKey) ?? false)) return;
     cloudTimer?.cancel();
     cloudTimer = Timer(const Duration(seconds: 12), () {
-      if (mounted)
+      if (mounted) {
         unawaited(
           automaticCloudBackup(
             List.of(items),
@@ -234,6 +234,7 @@ class _LibraryScreenState extends State<LibraryScreen>
             applyRemote: applyAutomaticCloud,
           ),
         );
+      }
     });
   }
 
@@ -247,8 +248,9 @@ class _LibraryScreenState extends State<LibraryScreen>
         syncingSteam ||
         syncingPlayStation ||
         ModalRoute.of(context)?.isCurrent != true ||
-        cloudDigest(cloudPayload(items, widget.prefs)) != expectedDigest)
+        cloudDigest(cloudPayload(items, widget.prefs)) != expectedDigest) {
       return false;
+    }
     final next = validateCloudPayload(payload);
     setState(() => savingProgress = true);
     try {

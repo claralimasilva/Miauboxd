@@ -29,11 +29,12 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     run(() async {
       await cloud.readSession();
       final prefs = await SharedPreferences.getInstance();
-      if (mounted)
+      if (mounted) {
         setState(() {
           automatic = prefs.getBool(cloudAutoKey) ?? false;
           autoStatus = prefs.getString(cloudStatusKey) ?? '';
         });
+      }
     });
   }
 
@@ -261,10 +262,12 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       ),
     );
     if (ok != true || !mounted) return;
-    if (cloudDigest(cloudPayload(widget.entries, prefs)) != cloudDigest(local))
+    if (cloudDigest(cloudPayload(widget.entries, prefs)) !=
+        cloudDigest(local)) {
       throw const CloudFailure(
         'A biblioteca mudou. Abra a mesclagem novamente.',
       );
+    }
     final merged = plan.resolve(
       remoteIds,
       remotePreferences: remotePreferences,
@@ -273,10 +276,11 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       merged,
       expectedRevision: remote.revision,
     );
-    if (!await widget.restore(validateCloudPayload(merged)))
+    if (!await widget.restore(validateCloudPayload(merged))) {
       throw const CloudFailure(
         'A cópia mesclada está na nuvem. Restaure para concluir.',
       );
+    }
     await restoreCloudExtras(merged, prefs);
     await recordCloudSync(prefs, cloud.userId!, revision, merged);
     if (mounted) setState(() => message = 'Bibliotecas mescladas.');

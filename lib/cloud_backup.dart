@@ -399,8 +399,9 @@ class CloudMergePlan {
   }) {
     final entries = {for (final e in localEntries) e.id: e};
     for (final e in remoteEntries) {
-      if (!entries.containsKey(e.id) || preferRemote.contains(e.id))
+      if (!entries.containsKey(e.id) || preferRemote.contains(e.id)) {
         entries[e.id] = e;
+      }
     }
     final result = <String, dynamic>{
       'library': jsonDecode(LibraryBackup.encode(entries.values.toList())),
