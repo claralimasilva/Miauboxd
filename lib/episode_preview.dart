@@ -98,7 +98,7 @@ class EpisodeCache {
   }
 
   static Future<void> clear(SharedPreferences prefs) async {
-    for (final key in prefs.getKeys().where((k) => k.startsWith(prefix)).toList()) {
+    for (final key in prefs.getKeys().where((k) => k.startsWith(prefix) || k.startsWith(ApiCacheClient.episodePrefix)).toList()) {
       await prefs.remove(key);
     }
   }
