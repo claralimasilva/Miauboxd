@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 // ignore: deprecated_member_use
@@ -154,6 +153,7 @@ class EpisodeCache {
     Future<EpisodeInfo?> Function() fetch,
   ) async {
     final id = key(entry, number);
+    final generation = ApiCacheClient.episodeGeneration;
     try {
       await (await CacheStore.ready())?.episodeOnDisk(id);
     } catch (_) {
