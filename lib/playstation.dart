@@ -145,8 +145,9 @@ class PlayStationApi {
         query: {'npTitleIds': batch.join(',')},
       );
       final titles = data['titles'];
-      if (titles is! List)
+      if (titles is! List) {
         throw StateError('Resposta inesperada dos vínculos PSN.');
+      }
       for (final row in titles.whereType<Map<String, dynamic>>()) {
         final titleId = row['npTitleId'];
         if (titleId is! String || !batch.contains(titleId)) continue;

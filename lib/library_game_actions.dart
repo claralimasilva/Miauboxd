@@ -124,10 +124,11 @@ extension _LibraryGameActions on _LibraryScreenState {
                             'Detalhes dos troféus indisponíveis.',
                           );
                         }
-                        if (rows.isEmpty)
+                        if (rows.isEmpty) {
                           return const Text(
                             'Nenhum troféu retornado pela PSN.',
                           );
+                        }
                         return AchievementRows(
                           rows: [
                             for (final row in rows)
