@@ -51,7 +51,10 @@ class MediaPoster extends StatelessWidget {
       borderRadius: BorderRadius.circular(8),
       child: Image.network(
         url,
-        cacheWidth: (height * .7 * MediaQuery.devicePixelRatioOf(context)).round().clamp(1, 1440).toInt(),
+        cacheWidth: (height * .7 * MediaQuery.devicePixelRatioOf(context))
+            .round()
+            .clamp(1, 1440)
+            .toInt(),
         height: height,
         width: height * .7,
         fit: BoxFit.cover,

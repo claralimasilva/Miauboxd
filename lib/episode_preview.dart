@@ -1035,7 +1035,14 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                       false)
                                     Image.network(
                                       episode!.image,
-                                      cacheWidth: (420 * MediaQuery.devicePixelRatioOf(context)).round().clamp(420, 1440).toInt(),
+                                      cacheWidth:
+                                          (420 *
+                                                  MediaQuery.devicePixelRatioOf(
+                                                    context,
+                                                  ))
+                                              .round()
+                                              .clamp(420, 1440)
+                                              .toInt(),
                                       fit: BoxFit.cover,
                                       errorBuilder: (_, _, _) => const Icon(
                                         Icons.image_not_supported_outlined,

@@ -364,7 +364,11 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
   void warmSeason(int season, List<EpisodeRow> rows) {
     if (!queuedSeasons.add(season)) return;
     final upcoming = rows.where((row) => row.season == season).toList();
-    upcoming.sort((a, b) => (a.absolute - entry.nextUnwatched).abs().compareTo((b.absolute - entry.nextUnwatched).abs()));
+    upcoming.sort(
+      (a, b) => (a.absolute - entry.nextUnwatched).abs().compareTo(
+        (b.absolute - entry.nextUnwatched).abs(),
+      ),
+    );
     queue.addAll(upcoming);
     if (warming) return;
     warming = true;
@@ -445,7 +449,8 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         child: row.image.startsWith('https://')
             ? Image.network(
                 row.image,
-                cacheWidth: (100 * MediaQuery.devicePixelRatioOf(context)).round(),
+                cacheWidth: (100 * MediaQuery.devicePixelRatioOf(context))
+                    .round(),
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => fallback,
               )
@@ -676,7 +681,8 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
           cacheRows[row.absolute] = row;
         }
         final rows = rawRows.map(enriched).toList();
-        if (rows.isNotEmpty && snapshot.connectionState == ConnectionState.done) {
+        if (rows.isNotEmpty &&
+            snapshot.connectionState == ConnectionState.done) {
           final current = rows.firstWhere(
             (row) => row.absolute == entry.nextUnwatched,
             orElse: () => rows.last,

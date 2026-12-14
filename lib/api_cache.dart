@@ -93,7 +93,9 @@ class ApiCacheClient extends http.BaseClient {
     final limit = prefix == episodePrefix ? 5000 : 120;
     final keys = prefs.getKeys().where((k) => k.startsWith(prefix)).toList();
     if (!keys.contains(key) && keys.length >= limit) {
-      final timestamps = {for (final k in keys) k: (_read(k)?['time'] as int?) ?? 0};
+      final timestamps = {
+        for (final k in keys) k: (_read(k)?['time'] as int?) ?? 0,
+      };
       keys.sort((a, b) => timestamps[a]!.compareTo(timestamps[b]!));
       while (keys.length >= limit) {
         await prefs.remove(keys.removeAt(0));
