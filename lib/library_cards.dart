@@ -474,10 +474,11 @@ extension _LibraryCards on _LibraryScreenState {
                 .where((event) => event.item.kind == category)
                 .toList();
             if (group.isEmpty) continue;
-            if (selectedKind == null)
+            if (selectedKind == null) {
               builders.add(
                 () => diaryCategory(kinds[category.index], group.length),
               );
+            }
             final expanded = diaryHistoryExpanded.contains(category);
             for (final event in group.take(expanded ? group.length : 5)) {
               builders.add(() => activityCard(event.item, event.record));
@@ -486,8 +487,9 @@ extension _LibraryCards on _LibraryScreenState {
               builders.add(
                 () => TextButton(
                   onPressed: () => rebuild(() {
-                    if (!diaryHistoryExpanded.remove(category))
+                    if (!diaryHistoryExpanded.remove(category)) {
                       diaryHistoryExpanded.add(category);
+                    }
                   }),
                   child: Text(expanded ? 'Ver menos' : 'Ver mais'),
                 ),
@@ -843,8 +845,9 @@ extension _LibraryCards on _LibraryScreenState {
       for (final category in MediaKind.values) {
         final rows = group.where((item) => item.kind == category).toList();
         if (rows.isEmpty) continue;
-        if (selectedKind == null)
+        if (selectedKind == null) {
           builders.add(() => diaryCategory(kinds[category.index], rows.length));
+        }
         for (final item in rows) {
           builders.add(
             () => KeyedSubtree(
