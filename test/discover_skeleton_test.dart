@@ -35,7 +35,7 @@ void main() {
         MockClient((_) async {
           calls++;
           return http.Response(
-            '{"data":[{"mal_id":1,"title":"Cached Anime","episodes":12}]}',
+            '{"data":{"Page":{"media":[{"id":1,"idMal":1,"title":{"romaji":"Cached Anime"},"episodes":12}]}}}',
             200,
           );
         }),
@@ -80,7 +80,7 @@ void main() {
     final pending = Completer<http.Response>();
     final catalog = Catalog(
       MockClient((request) async {
-        if (request.url.host == 'api.jikan.moe') return pending.future;
+        if (request.url.host == 'graphql.anilist.co') return pending.future;
         return http.Response('{"results":[]}', 200);
       }),
     );
@@ -101,7 +101,7 @@ void main() {
     expect(find.byType(DiscoverSkeleton), findsWidgets);
     pending.complete(
       http.Response(
-        '{"data":[{"mal_id":1,"title":"Anime","episodes":12}]}',
+        '{"data":{"Page":{"media":[{"id":1,"idMal":1,"title":{"romaji":"Anime"},"episodes":12}]}}}',
         200,
       ),
     );
