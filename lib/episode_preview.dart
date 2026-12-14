@@ -400,8 +400,9 @@ Future<EpisodeInfo?> fetchEpisode(
             );
           });
     if ((primary?.synopsis.isNotEmpty ?? false) &&
-        (primary?.image.isNotEmpty ?? false))
+        (primary?.image.isNotEmpty ?? false)) {
       return primary;
+    }
 
     // Kitsu exposes episode descriptions. Resolve the exact MAL mapping
     // instead of matching titles or assuming equivalent season numbering.
