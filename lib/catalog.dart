@@ -629,27 +629,35 @@ class Catalog {
       final localized = cleanText(row['overview']);
       if (localized.isNotEmpty) synopsis = localized;
     } else if (entry.id.startsWith('imdb:')) {
-      final row =
-          await get(
-                Uri.https('www.omdbapi.com', '/', {
-                  'apikey': omdb,
-                  'i': id,
-                  'plot': 'full',
-                }),
-              )
-              as JsonMap;
-      if (row['Response'] == 'False') {
-        throw const CatalogException('Detalhes não disponíveis na OMDb.');
+      try {
+        if (omdb.isEmpty) {
+          throw const CatalogException('Configure a chave OMDb nos Ajustes.');
+        }
+        final row =
+            await get(
+                  Uri.https('www.omdbapi.com', '/', {
+                    'apikey': omdb,
+                    'i': id,
+                    'plot': 'full',
+                  }),
+                )
+                as JsonMap;
+        if (row['Response'] == 'False') {
+          throw const CatalogException('Detalhes não disponíveis na OMDb.');
+        }
+        synopsis = cleanText(row['Plot']);
+        year = preferredTitle(row['Year'], year);
+        runtime = parseRuntime(row['Runtime']) ?? runtime;
+        genres = cleanText(row['Genre'])
+            .split(',')
+            .map((value) => value.trim())
+            .where((value) => value.isNotEmpty)
+            .toList();
+        rating = score(num.tryParse(cleanText(row['imdbRating'])), 'IMDb', 10);
+      } catch (_) {
+        if (entry.kind != MediaKind.film) rethrow;
+        // A film can still obtain its duration through its TMDB mapping.
       }
-      synopsis = cleanText(row['Plot']);
-      year = preferredTitle(row['Year'], year);
-      runtime = parseRuntime(row['Runtime']) ?? runtime;
-      genres = cleanText(row['Genre'])
-          .split(',')
-          .map((value) => value.trim())
-          .where((value) => value.isNotEmpty)
-          .toList();
-      rating = score(num.tryParse(cleanText(row['imdbRating'])), 'IMDb', 10);
     } else if (entry.id.startsWith('rawg:')) {
       final row =
           await get(Uri.https('api.rawg.io', '/api/games/$id', {'key': rawg}))
