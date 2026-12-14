@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 import 'dart:async';
 
 // ignore: deprecated_member_use
@@ -10,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
 import 'library_index.dart';
+import 'library_query.dart';
 import 'work_availability.dart';
 import 'game_details_cache.dart';
 import 'library_store.dart';
@@ -44,6 +46,7 @@ export 'library_index.dart' show GamePlatformFilter, matchesGamePlatform;
 part 'library_screen.dart';
 part 'library_cards.dart';
 part 'library_pages.dart';
+part 'library_browser.dart';
 part 'library_diary.dart';
 part 'library_sync.dart';
 part 'library_game_actions.dart';

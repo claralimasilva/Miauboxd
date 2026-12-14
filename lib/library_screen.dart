@@ -105,6 +105,9 @@ class _LibraryScreenState extends State<LibraryScreen>
     return _libraryIndex = LibraryIndex(items);
   }
 
+  Set<String> get pinnedIds =>
+      (widget.prefs.getStringList('library_pinned_ids') ?? []).toSet();
+
   int tab = 0;
   final pages = PageController();
   final searchController = TextEditingController();
@@ -987,6 +990,14 @@ class _LibraryScreenState extends State<LibraryScreen>
             ? const Color(0xFF405E60)
             : const Color(0xFFC0447B),
         centerTitle: true,
+        actions: [
+          IconButton(
+            tooltip: 'Buscar na biblioteca',
+            color: Colors.white,
+            onPressed: openLibraryBrowser,
+            icon: const Icon(Icons.search_rounded),
+          ),
+        ],
         toolbarHeight: 76,
         title: Image.asset(
           'assets/logo.png',

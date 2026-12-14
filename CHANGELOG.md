@@ -1,3 +1,11 @@
+# Novidades — Batch 37
+
+- Encontre filmes, séries, animes e jogos da sua biblioteca pela lupa no cabeçalho.
+- Ordene as obras por título, nota, última atividade ou progresso e filtre por gênero, ano, avaliação e duração.
+- Alterne entre lista, grade de capas e cards compactos; recolha os filtros quando quiser.
+- Fixe obras no Início e selecione várias para favoritar, desfavoritar, fixar ou desafixar de uma vez.
+- Sorteie uma obra da sua lista de desejos, respeitando os filtros selecionados.
+
 # Novidades
 
 - Carregamento de sinopses, temporadas e episódios com espaços reservados no formato do conteúdo, nos temas claro e escuro.
