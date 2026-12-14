@@ -9,6 +9,7 @@ import 'api_cache.dart';
 import 'catalog.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
+import 'loading_skeleton.dart';
 import 'emotions.dart';
 import 'rating_stars.dart';
 import 'episode_preview.dart';
@@ -438,7 +439,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
     );
   }
 
-  Widget episodeThumbnail(EpisodeRow row) {
+  Widget episodeThumbnail(EpisodeRow row, {bool loading = false}) {
     final fallback = ColoredBox(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: const Center(child: Icon(Icons.movie_outlined)),
@@ -453,8 +454,11 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                 memCacheWidth: (100 * MediaQuery.devicePixelRatioOf(context))
                     .round(),
                 fit: BoxFit.cover,
+                placeholder: (_, _) => const SkeletonBlock(height: 56),
                 errorWidget: (_, _, _) => fallback,
               )
+            : loading
+            ? const SkeletonBlock(height: 56)
             : fallback,
       ),
     );
@@ -660,7 +664,17 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           if (entry.kind != MediaKind.anime || entry.total <= 0) {
-            return const Center(child: CircularProgressIndicator());
+            return ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text(
+                  entry.title,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 12),
+                const EpisodeListSkeleton(),
+              ],
+            );
           }
         }
         if (snapshot.hasError &&
@@ -701,8 +715,6 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
               icon: const Icon(Icons.replay),
               label: const Text('Reassistir'),
             ),
-            if (snapshot.connectionState != ConnectionState.done || warming)
-              const LinearProgressIndicator(),
             if (entry.kind == MediaKind.anime &&
                 rows.isNotEmpty &&
                 !warming &&
@@ -769,11 +781,21 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                       ),
                     for (final row in rows.where((row) => row.season == season))
                       ListTile(
-                        leading: episodeThumbnail(row),
+                        leading: episodeThumbnail(
+                          row,
+                          loading: snapshot.connectionState != ConnectionState.done ||
+                              ((warming || fetching.containsKey(row.absolute)) &&
+                                  !episodeCache.containsKey(row.absolute)),
+                        ),
                         title: Text(
                           'E${row.number} · ${row.title.isEmpty ? 'Episódio ${row.number}' : row.title}',
                         ),
-                        subtitle: Text(
+                        subtitle: row.title.isEmpty &&
+                                (snapshot.connectionState != ConnectionState.done ||
+                                    ((warming || fetching.containsKey(row.absolute)) &&
+                                        !episodeCache.containsKey(row.absolute)))
+                            ? const SynopsisSkeleton(compact: true)
+                            : Text(
                           [
                             if (row.date.isNotEmpty) row.date,
                             if (entry.subRatings.containsKey(
