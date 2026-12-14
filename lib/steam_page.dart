@@ -84,6 +84,10 @@ class _SteamPageState extends State<SteamPage> {
       final merged = mergeSteam(widget.entries, loaded, addNew: false);
       if (!await widget.save(merged)) throw StateError('save');
       await widget.prefs.setInt(
+        'steam_full_sync:${GameDetailsCache.fingerprint(steamId.text.trim())}',
+        DateTime.now().millisecondsSinceEpoch,
+      );
+      await widget.prefs.setInt(
         'steam_last_sync',
         DateTime.now().millisecondsSinceEpoch,
       );

@@ -75,6 +75,8 @@ class _PlayStationPageState extends State<PlayStationPage> {
         final auth = await PsnAuth(client).exchangeNpsso(input);
         if (!mounted) return;
         await GameDetailsCache.clear(widget.prefs, 'psn');
+        await widget.prefs.remove('psn_last_full_sync');
+        await widget.prefs.remove('psn_last_sync');
         await PsnSession.connect(auth);
         if (!mounted) return;
         setState(() {
@@ -100,6 +102,10 @@ class _PlayStationPageState extends State<PlayStationPage> {
       );
       if (!ok) throw StateError('save');
       if (!partial) {
+        await widget.prefs.setInt(
+          'psn_last_full_sync',
+          DateTime.now().millisecondsSinceEpoch,
+        );
         await widget.prefs.setInt(
           'psn_last_sync',
           DateTime.now().millisecondsSinceEpoch,
@@ -249,6 +255,7 @@ class _PlayStationPageState extends State<PlayStationPage> {
                 ? () async {
                     await PsnSession.disconnect();
                     await widget.prefs.remove('psn_last_sync');
+                    await widget.prefs.remove('psn_last_full_sync');
                     await GameDetailsCache.clear(widget.prefs, 'psn');
                     if (!mounted) return;
                     setState(() {

@@ -201,7 +201,40 @@ class _LibraryScreenState extends State<LibraryScreen>
       final key = await storage.read(key: 'steam_api_key');
       final id = await storage.read(key: 'steam_id');
       if (key == null || id == null) return;
-      final games = await SteamApi(client, key, id).owned();
+      final api = SteamApi(
+        client,
+        key,
+        id,
+        cache: GameDetailsCache(widget.prefs),
+      );
+      final now = DateTime.now();
+      final fullKey = 'steam_full_sync:${GameDetailsCache.fingerprint(id)}';
+      final fullAt = widget.prefs.getInt(fullKey) ?? 0;
+      final full =
+          force ||
+          now.millisecondsSinceEpoch - fullAt >=
+              const Duration(days: 7).inMilliseconds;
+      final games = full ? await api.owned() : await api.recentlyPlayed();
+      final tracked = {
+        for (final item in items)
+          if (item.steamAppId != null) item.steamAppId!: item,
+      };
+      var refreshed = 0;
+      for (final game in games) {
+        if (refreshed >= 5) break;
+        final old = tracked[game.steamAppId];
+        if (old == null || game.steamMinutes == old.steamMinutes) continue;
+        refreshed++;
+        try {
+          final details = await api.achievements(game.steamAppId!, force: true);
+          if (details != null) {
+            game.steamUnlocked = details.unlocked;
+            game.steamAchievements = details.total;
+          }
+        } catch (_) {
+          /* Keep previous achievements. */
+        }
+      }
       if (!mounted || savingProgress) return;
       // Do not apply a response from an account that was disconnected or changed.
       if (await storage.read(key: 'steam_api_key') != key ||
@@ -210,6 +243,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
       if (!mounted || savingProgress) return;
       if (await saveSteamLibrary(mergeSteam(items, games, addNew: false))) {
+        if (full) {
+          await widget.prefs.setInt(fullKey, now.millisecondsSinceEpoch);
+        }
         await widget.prefs.setInt(
           'steam_last_sync',
           DateTime.now().millisecondsSinceEpoch,
@@ -252,7 +288,20 @@ class _LibraryScreenState extends State<LibraryScreen>
       final token = await PsnSession.access(client);
       if (token == null || token.isEmpty) return;
       final api = PlayStationApi(client, token);
-      final result = await api.syncLibrary();
+      final now = DateTime.now();
+      final fullAt = widget.prefs.getInt('psn_last_full_sync') ?? 0;
+      final full =
+          force ||
+          last == 0 ||
+          now.millisecondsSinceEpoch - fullAt >=
+              const Duration(days: 7).inMilliseconds;
+      final result = await api.syncLibrary(
+        since: full
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(
+                last,
+              ).subtract(const Duration(hours: 24)),
+      );
       final games = [...result.played, ...result.trophies];
       if (await PsnSession.access(client) != token ||
           !mounted ||
@@ -263,6 +312,12 @@ class _LibraryScreenState extends State<LibraryScreen>
             mergePlayStation(items, games, addNew: false),
           ) &&
           !result.partial) {
+        if (full) {
+          await widget.prefs.setInt(
+            'psn_last_full_sync',
+            now.millisecondsSinceEpoch,
+          );
+        }
         await widget.prefs.setInt(
           'psn_last_sync',
           DateTime.now().millisecondsSinceEpoch,
