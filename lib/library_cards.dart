@@ -306,6 +306,11 @@ extension _LibraryCards on _LibraryScreenState {
             leading: Image.asset('assets/icon.png', width: 48),
             title: const Text('Sobre o Miauboxd'),
             subtitle: const AppVersion(),
+            onTap: () async {
+              final allowed = await requestMiauDev(context);
+              if (!allowed || !context.mounted) return;
+              await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => MiauDevPage(prefs: view.prefs, store: view.store)));
+            },
           ),
         ),
         Card(
