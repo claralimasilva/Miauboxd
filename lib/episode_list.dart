@@ -1,6 +1,7 @@
 import 'dart:convert';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -447,12 +448,12 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       child: SizedBox.square(
         dimension: 56,
         child: row.image.startsWith('https://')
-            ? Image.network(
-                row.image,
-                cacheWidth: (100 * MediaQuery.devicePixelRatioOf(context))
+            ? CachedNetworkImage(
+                imageUrl: row.image,
+                memCacheWidth: (100 * MediaQuery.devicePixelRatioOf(context))
                     .round(),
                 fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => fallback,
+                errorWidget: (_, _, _) => fallback,
               )
             : fallback,
       ),
