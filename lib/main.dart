@@ -940,6 +940,31 @@ class _LibraryScreenState extends State<LibraryScreen>
               ),
             ),
           ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.cleaning_services_outlined),
+              title: const Text('Limpar cache de episódios'),
+              subtitle: const Text('Preserva favoritos, avaliações e histórico'),
+              onTap: () async {
+                final confirmed = await showDialog<bool>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: const Text('Limpar cache de episódios?'),
+                    content: const Text('Os detalhes serão consultados novamente quando necessário. Seus registros serão preservados.'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+                      FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Limpar')),
+                    ],
+                  ),
+                );
+                if (confirmed != true || !context.mounted) return;
+                await EpisodeCache.clear(widget.prefs);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Cache de episódios limpo.')));
+                }
+              },
+            ),
+          ),
           BackupPanel(
             entries: items,
             restore: (next) async {
