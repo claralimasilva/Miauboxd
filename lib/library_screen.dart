@@ -1371,13 +1371,14 @@ class _LibraryScreenState extends State<LibraryScreen>
       ),
       body: Stack(
         children: [
-          PageView(
+          PageView.builder(
             controller: pages,
             onPageChanged: (value) => setState(() {
               tab = value;
               revealedId = null;
             }),
-            children: List.generate(5, (index) => buildPage(context, index)),
+            itemCount: 5,
+            itemBuilder: (context, index) => buildPage(context, index),
           ),
           Offstage(
             child: AndroidServicesPanel(prefs: widget.prefs, active: true),
