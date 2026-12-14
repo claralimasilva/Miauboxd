@@ -1,5 +1,9 @@
 # Novidades
 
+- Carregamento de sinopses, temporadas e episódios com espaços reservados no formato do conteúdo, nos temas claro e escuro.
+
+# Novidades
+
 - Veja apenas as novidades da versão disponível ao atualizar pelo aplicativo.
 - Recupere a duração de filmes pelo TMDB ou OMDb, inclusive ao abrir filmes já salvos, quando o catálogo disponibilizar a informação.
 
