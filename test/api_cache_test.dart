@@ -101,6 +101,27 @@ void main() {
     );
     expect(calls, 0);
   });
+  test('exhausted budget bypasses a busy provider queue', () async {
+    SharedPreferences.setMockInitialValues({
+      'api_budget_limit:queue.example': 1,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    var calls = 0;
+    final client = ApiCacheClient(
+      MockClient((_) async {
+        calls++;
+        return http.Response('{}', 200);
+      }),
+      prefs,
+    );
+    addTearDown(client.close);
+    await client.get(Uri.https('queue.example', '/first'));
+    final blocked = await client
+        .get(Uri.https('queue.example', '/second'))
+        .timeout(const Duration(milliseconds: 500));
+    expect(blocked.statusCode, 429);
+    expect(calls, 1);
+  });
   test('malformed cache entry is replaced by a valid response', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
