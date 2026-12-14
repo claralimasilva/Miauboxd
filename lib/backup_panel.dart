@@ -9,6 +9,7 @@ import 'library.dart';
 import 'catalog_screen.dart';
 import 'library_backup.dart';
 import 'portable_library.dart';
+import 'cloud_backup_panel.dart';
 
 class BackupPanel extends StatefulWidget {
   const BackupPanel({super.key, required this.entries, required this.restore});
@@ -353,6 +354,7 @@ class _BackupPanelState extends State<BackupPanel> {
   Widget build(BuildContext context) => Card(
     child: Column(
       children: [
+        CloudBackupPanel(entries: widget.entries, restore: widget.restore),
         ListTile(
           leading: const Icon(Icons.file_upload_rounded),
           title: const Text('Exportar backup'),

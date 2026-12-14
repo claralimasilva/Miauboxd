@@ -145,224 +145,291 @@ extension _LibraryPages on _LibraryScreenState {
           label: const Text('Minhas estatísticas'),
         ),
       if (tab == 4) ...[
-        if (Platform.isAndroid)
-          HomeWidgetSettings(
-            prefs: view.prefs,
-            onChanged: () =>
-                publishHomeWidgets(items, calendar.releases, view.prefs),
-          ),
-        AndroidServicesPanel(
-          prefs: view.prefs,
-          active: false,
-          onNotificationsChanged: () async {
-            await calendar.schedule(items);
-            calendarChanged();
-          },
-        ),
         Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Aparência',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 8),
-                const Text('Estilo de cores'),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final palette in MiauPalette.values)
-                      ChoiceChip(
-                        avatar: CircleAvatar(
-                          backgroundColor: palette == MiauPalette.original
-                              ? const Color(0xFFC0447B)
-                              : const Color(0xFF527A78),
-                          radius: 9,
-                        ),
-                        label: Text(
-                          palette == MiauPalette.original
-                              ? 'Original'
-                              : 'Neutro',
-                        ),
-                        selected: view.palette == palette,
-                        onSelected: (_) => view.onPaletteChanged?.call(palette),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                const Text('Modo de exibição'),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final mode in ThemeMode.values)
-                      ChoiceChip(
-                        label: Text(switch (mode) {
-                          ThemeMode.system => 'Automático',
-                          ThemeMode.light => 'Claro',
-                          ThemeMode.dark => 'Escuro',
-                        }),
-                        avatar: Icon(switch (mode) {
-                          ThemeMode.system => Icons.brightness_auto_rounded,
-                          ThemeMode.light => Icons.light_mode_rounded,
-                          ThemeMode.dark => Icons.dark_mode_rounded,
-                        }),
-                        selected: view.themeMode == mode,
-                        onSelected: (_) => view.onThemeChanged?.call(mode),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.cleaning_services_outlined),
-            title: const Text('Limpar cache de episódios'),
-            subtitle: const Text('Preserva favoritos, avaliações e histórico'),
-            onTap: () async {
-              final confirmed = await showDialog<bool>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('Limpar cache de episódios?'),
-                  content: const Text(
-                    'Os detalhes serão consultados novamente quando necessário. Seus registros serão preservados.',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context, false),
-                      child: const Text('Cancelar'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(context, true),
-                      child: const Text('Limpar'),
-                    ),
-                  ],
-                ),
-              );
-              if (confirmed != true || !context.mounted) return;
-              await EpisodeCache.clear(view.prefs);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Cache de episódios limpo.')),
-                );
-              }
-            },
-          ),
-        ),
-        BackupPanel(
-          entries: items,
-          restore: (next) async {
-            if (savingProgress) return false;
-            final ok = await writeLibrary(next);
-            if (ok && mounted) {
-              rebuild(() {
-                items.clear();
-                items.addAll(next);
-              });
-              await calendar.schedule(items);
-              refreshCalendar(force: true);
-            }
-            return ok;
-          },
-        ),
-        AvailabilityCountryTile(prefs: view.prefs),
-        const CatalogSettings(),
-        Card(
-          child: Column(
+          child: ExpansionTile(
+            maintainState: true,
+            leading: const Icon(Icons.cloud_outlined),
+            title: const Text('Conta e backup'),
+            subtitle: const Text('Nuvem, importação e exportação'),
             children: [
-              for (final provider in ['Steam', 'PlayStation'])
-                ListTile(
-                  leading: const Icon(Icons.sync_rounded),
-                  title: Text('Sincronizar $provider agora'),
-                  subtitle: Text(
-                    lastSyncLabel(
-                      view.prefs.getInt(
-                        provider == 'Steam'
-                            ? 'steam_last_sync'
-                            : 'psn_last_sync',
-                      ),
-                    ),
-                  ),
-                  onTap: syncingSteam || syncingPlayStation
-                      ? null
-                      : () async {
-                          if (provider == 'Steam') {
-                            await syncSteamOnOpen(force: true);
-                          } else {
-                            await syncPlayStationOnOpen(force: true);
-                          }
-                          if (mounted) rebuild(() {});
-                        },
-                ),
+              BackupPanel(
+                entries: items,
+                restore: (next) async {
+                  if (savingProgress) return false;
+                  final ok = await writeLibrary(next);
+                  if (ok && mounted) {
+                    rebuild(() {
+                      items.clear();
+                      items.addAll(next);
+                    });
+                    await calendar.schedule(items);
+                    refreshCalendar(force: true);
+                  }
+                  return ok;
+                },
+              ),
             ],
           ),
         ),
         Card(
-          child: ListTile(
-            leading: const Icon(Icons.sports_esports_outlined),
-            title: const Text('Integração Steam'),
-            subtitle: const Text('Biblioteca, horas e conquistas'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => SteamPage(
-                  entries: items,
-                  prefs: view.prefs,
-                  save: saveSteamLibrary,
+          child: ExpansionTile(
+            maintainState: true,
+            leading: const Icon(Icons.palette_outlined),
+            title: const Text('Aparência'),
+            subtitle: const Text('Cores e tema'),
+            children: [
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Aparência',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      const Text('Estilo de cores'),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final palette in MiauPalette.values)
+                            ChoiceChip(
+                              avatar: CircleAvatar(
+                                backgroundColor: palette == MiauPalette.original
+                                    ? const Color(0xFFC0447B)
+                                    : const Color(0xFF527A78),
+                                radius: 9,
+                              ),
+                              label: Text(
+                                palette == MiauPalette.original
+                                    ? 'Original'
+                                    : 'Neutro',
+                              ),
+                              selected: view.palette == palette,
+                              onSelected: (_) =>
+                                  view.onPaletteChanged?.call(palette),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      const Text('Modo de exibição'),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final mode in ThemeMode.values)
+                            ChoiceChip(
+                              label: Text(switch (mode) {
+                                ThemeMode.system => 'Automático',
+                                ThemeMode.light => 'Claro',
+                                ThemeMode.dark => 'Escuro',
+                              }),
+                              avatar: Icon(switch (mode) {
+                                ThemeMode.system =>
+                                  Icons.brightness_auto_rounded,
+                                ThemeMode.light => Icons.light_mode_rounded,
+                                ThemeMode.dark => Icons.dark_mode_rounded,
+                              }),
+                              selected: view.themeMode == mode,
+                              onSelected: (_) =>
+                                  view.onThemeChanged?.call(mode),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
         ),
         Card(
-          child: ListTile(
-            leading: const Icon(Icons.sports_esports_outlined),
-            title: const Text('Integração PlayStation'),
-            subtitle: const Text('PS4, PS5, horas e troféus'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => PlayStationPage(
-                  entries: items,
+          child: ExpansionTile(
+            maintainState: true,
+            leading: const Icon(Icons.widgets_outlined),
+            title: const Text('Widgets e notificações'),
+            subtitle: const Text('Tela inicial e lembretes'),
+            children: [
+              if (Platform.isAndroid)
+                HomeWidgetSettings(
                   prefs: view.prefs,
-                  save: saveSteamLibrary,
+                  onChanged: () =>
+                      publishHomeWidgets(items, calendar.releases, view.prefs),
+                ),
+              AndroidServicesPanel(
+                prefs: view.prefs,
+                active: false,
+                onNotificationsChanged: () async {
+                  await calendar.schedule(items);
+                  calendarChanged();
+                },
+              ),
+            ],
+          ),
+        ),
+        Card(
+          child: ExpansionTile(
+            maintainState: true,
+            leading: const Icon(Icons.live_tv_rounded),
+            title: const Text('Catálogos e disponibilidade'),
+            subtitle: const Text('Fontes, região e chaves'),
+            children: [
+              AvailabilityCountryTile(prefs: view.prefs),
+              const CatalogSettings(),
+            ],
+          ),
+        ),
+        Card(
+          child: ExpansionTile(
+            maintainState: true,
+            leading: const Icon(Icons.sports_esports_outlined),
+            title: const Text('Jogos e integrações'),
+            subtitle: const Text('Steam e PlayStation'),
+            children: [
+              Card(
+                child: Column(
+                  children: [
+                    for (final provider in ['Steam', 'PlayStation'])
+                      ListTile(
+                        leading: const Icon(Icons.sync_rounded),
+                        title: Text('Sincronizar $provider agora'),
+                        subtitle: Text(
+                          lastSyncLabel(
+                            view.prefs.getInt(
+                              provider == 'Steam'
+                                  ? 'steam_last_sync'
+                                  : 'psn_last_sync',
+                            ),
+                          ),
+                        ),
+                        onTap: syncingSteam || syncingPlayStation
+                            ? null
+                            : () async {
+                                if (provider == 'Steam') {
+                                  await syncSteamOnOpen(force: true);
+                                } else {
+                                  await syncPlayStationOnOpen(force: true);
+                                }
+                                if (mounted) rebuild(() {});
+                              },
+                      ),
+                  ],
                 ),
               ),
-            ),
-          ),
-        ),
-        Card(
-          child: ListTile(
-            leading: Image.asset('assets/icon.png', width: 48),
-            title: const Text('Sobre o Miauboxd'),
-            subtitle: const AppVersion(),
-            onTap: () async {
-              final allowed = await requestMiauDev(context);
-              if (!allowed || !context.mounted) return;
-              await Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => MiauDevPage(store: view.store),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.sports_esports_outlined),
+                  title: const Text('Integração Steam'),
+                  subtitle: const Text('Biblioteca, horas e conquistas'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => SteamPage(
+                        entries: items,
+                        prefs: view.prefs,
+                        save: saveSteamLibrary,
+                      ),
+                    ),
+                  ),
                 ),
-              );
-            },
+              ),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.sports_esports_outlined),
+                  title: const Text('Integração PlayStation'),
+                  subtitle: const Text('PS4, PS5, horas e troféus'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => PlayStationPage(
+                        entries: items,
+                        prefs: view.prefs,
+                        save: saveSteamLibrary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         Card(
-          child: ListTile(
-            title: const Text('Ícones por Flaticon'),
-            subtitle: const Text('UIcons Regular Rounded'),
-            onTap: () => launchUrl(
-              Uri.https('www.flaticon.com', '/uicons'),
-              mode: LaunchMode.externalApplication,
-            ),
+          child: ExpansionTile(
+            maintainState: true,
+            leading: const Icon(Icons.info_outline),
+            title: const Text('Sobre e manutenção'),
+            subtitle: const Text('Versão, cache e créditos'),
+            children: [
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.cleaning_services_outlined),
+                  title: const Text('Limpar cache de episódios'),
+                  subtitle: const Text(
+                    'Preserva favoritos, avaliações e histórico',
+                  ),
+                  onTap: () async {
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        title: const Text('Limpar cache de episódios?'),
+                        content: const Text(
+                          'Os detalhes serão consultados novamente quando necessário. Seus registros serão preservados.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context, false),
+                            child: const Text('Cancelar'),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(context, true),
+                            child: const Text('Limpar'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirmed != true || !context.mounted) return;
+                    await EpisodeCache.clear(view.prefs);
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Cache de episódios limpo.'),
+                        ),
+                      );
+                    }
+                  },
+                ),
+              ),
+              Card(
+                child: ListTile(
+                  leading: Image.asset('assets/icon.png', width: 48),
+                  title: const Text('Sobre o Miauboxd'),
+                  subtitle: const AppVersion(),
+                  onTap: () async {
+                    final allowed = await requestMiauDev(context);
+                    if (!allowed || !context.mounted) return;
+                    await Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => MiauDevPage(store: view.store),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              Card(
+                child: ListTile(
+                  title: const Text('Ícones por Flaticon'),
+                  subtitle: const Text('UIcons Regular Rounded'),
+                  onTap: () => launchUrl(
+                    Uri.https('www.flaticon.com', '/uicons'),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ] else ...[

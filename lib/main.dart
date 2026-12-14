@@ -4,6 +4,8 @@ import 'dart:async';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'cloud_backup.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
@@ -218,6 +220,10 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Miauboxd',
+    locale: const Locale('pt', 'BR'),
+    supportedLocales: const [Locale('pt', 'BR')],
+    // ignore: deprecated_member_use
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
     debugShowCheckedModeBanner: false,
     theme: widget.theme(Brightness.light, palette: palette),
     darkTheme: widget.theme(Brightness.dark, palette: palette),

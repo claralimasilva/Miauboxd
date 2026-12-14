@@ -1,3 +1,17 @@
+# Novidades — Batch 45
+
+- Mesclagem por registro de obras, coleções, metas, medalhas e favoritos, com base comum para preservar exclusões.
+- Exclusão integral da Conta Miau com confirmação escrita e senha, preservando os dados locais.
+
+- Receba alterações da nuvem quando a biblioteca local não tiver mudanças pendentes; mescle obras de dispositivos diferentes escolhendo a versão em conflito.
+
+- Datas, calendários e seletores usam português do Brasil.
+- Ajustes organizados em seis seções recolhíveis.
+- Backup automático opcional ao abrir o aplicativo e após alterações, sem sobrescrever uma revisão remota desconhecida.
+
+- Conta Miau opcional: entre ou crie uma conta para guardar e restaurar uma cópia da biblioteca, coleções, metas e medalhas na nuvem.
+- Backups protegidos por usuário, com confirmação de substituição e controle de revisão para evitar sobrescritas simultâneas.
+
 # Novidades — Batch 44
 
 - Descobrir ganhou filtros compactos e recolhíveis; a consulta de assinaturas distribui resultados entre séries, filmes e animes e procura disponibilidade regional de animes no TMDB.

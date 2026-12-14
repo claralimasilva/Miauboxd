@@ -19,6 +19,12 @@ void main() {
     );
     await tester.tap(find.widgetWithText(NavigationDestination, 'Ajustes'));
     await tester.pumpAndSettle();
+    final appearance = find.widgetWithText(ExpansionTile, 'Aparência');
+    expect(find.widgetWithText(ChoiceChip, 'Claro'), findsNothing);
+    await tester.ensureVisible(appearance);
+    await tester.pumpAndSettle();
+    await tester.tap(appearance);
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Claro'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'Claro'));
@@ -158,6 +164,18 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
     await tester.tap(find.text('Ajustes'));
+    await tester.pumpAndSettle();
+    final about = find.widgetWithText(ExpansionTile, 'Sobre e manutenção');
+    await tester.scrollUntilVisible(
+      about,
+      150,
+      scrollable: find.descendant(
+        of: find.byKey(const PageStorageKey<int>(4)),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(about);
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('Sobre o Miauboxd'),
