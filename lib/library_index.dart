@@ -24,6 +24,7 @@ class LibraryIndex {
   LibraryIndex(Iterable<MediaEntry> entries)
     : entries = List.unmodifiable(entries) {
     for (final entry in this.entries) {
+      _signatures.add(signature(entry));
       byId[entry.id] = entry;
       byKind.putIfAbsent(entry.kind, () => []).add(entry);
       byStatus.putIfAbsent(entry.status, () => []).add(entry);
@@ -40,6 +41,22 @@ class LibraryIndex {
   }
 
   final List<MediaEntry> entries;
+  final _signatures = <Object>[];
+
+  static Object signature(MediaEntry entry) => (
+    entry.status, entry.favorite, entry.favoriteEpisodes.length,
+    entry.steamAppId, entry.steamMinutes, entry.playStation.isNotEmpty,
+    entry.history.length,
+  );
+
+  bool matches(List<MediaEntry> next) {
+    if (next.length != entries.length) return false;
+    for (var i = 0; i < next.length; i++) {
+      if (!identical(next[i], entries[i]) ||
+          signature(next[i]) != _signatures[i]) return false;
+    }
+    return true;
+  }
   final byId = <String, MediaEntry>{};
   final byKind = <MediaKind, List<MediaEntry>>{};
   final byStatus = <MediaStatus, List<MediaEntry>>{};
