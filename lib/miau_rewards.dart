@@ -4,7 +4,17 @@ import 'library.dart';
 import 'diary_insights.dart';
 import 'game_completion.dart';
 
-enum RewardMetric { films, series, anime, games, works, watchedHours, playedHours, platinum, activeDays }
+enum RewardMetric {
+  films,
+  series,
+  anime,
+  games,
+  works,
+  watchedHours,
+  playedHours,
+  platinum,
+  activeDays,
+}
 
 const rewardLabels = {
   RewardMetric.films: 'Filmes concluídos',
@@ -45,18 +55,32 @@ const miauRewards = [
   MiauReward('days100', 'Companhia de todo dia', RewardMetric.activeDays, 100),
 ];
 
-Map<RewardMetric, int> rewardProgress(Iterable<MediaEntry> entries, {DateTime? from, DateTime? through}) {
+Map<RewardMetric, int> rewardProgress(
+  Iterable<MediaEntry> entries, {
+  DateTime? from,
+  DateTime? through,
+}) {
   final list = entries.toList();
   final result = {for (final metric in RewardMetric.values) metric: 0};
   final days = <DateTime>{};
   var watched = 0;
   var played = 0;
-  bool inPeriod(DateTime at) => (from == null || !at.isBefore(from)) && (through == null || at.isBefore(through));
+  bool inPeriod(DateTime at) =>
+      (from == null || !at.isBefore(from)) &&
+      (through == null || at.isBefore(through));
   for (final entry in list) {
-    final records = entry.history.where((record) => inPeriod(record.at)).toList();
-    final completed = entry.status == MediaStatus.completed && (from == null && through == null || records.any((record) =>
-        entry.episodic ? entry.total > 0 && record.episode == entry.total :
-        record.label == 'Filme assistido' || record.label == 'Jogo concluído'));
+    final records = entry.history
+        .where((record) => inPeriod(record.at))
+        .toList();
+    final completed =
+        entry.status == MediaStatus.completed &&
+        (from == null && through == null ||
+            records.any(
+              (record) => entry.episodic
+                  ? entry.total > 0 && record.episode == entry.total
+                  : record.label == 'Filme assistido' ||
+                        record.label == 'Jogo concluído',
+            ));
     if (completed) {
       final metric = switch (entry.kind) {
         MediaKind.film => RewardMetric.films,
@@ -67,16 +91,24 @@ Map<RewardMetric, int> rewardProgress(Iterable<MediaEntry> entries, {DateTime? f
       result[metric] = result[metric]! + 1;
       result[RewardMetric.works] = result[RewardMetric.works]! + 1;
     }
-    if (from == null && through == null && entry.kind == MediaKind.game && (entry.gamePlatinum || hasSyncedPlatinum(entry))) {
+    if (from == null &&
+        through == null &&
+        entry.kind == MediaKind.game &&
+        (entry.gamePlatinum || hasSyncedPlatinum(entry))) {
       result[RewardMetric.platinum] = result[RewardMetric.platinum]! + 1;
     }
     final seen = <String>{};
     for (final record in records) {
-      if (!seen.add('${record.at.toUtc()}|${record.episode}|${record.label}')) continue;
+      if (!seen.add('${record.at.toUtc()}|${record.episode}|${record.label}'))
+        continue;
       days.add(diaryDay(record.at));
       final minutes = record.minutes ?? 0;
       if (minutes <= 0) continue;
-      if (entry.kind == MediaKind.game) { played += minutes; } else { watched += minutes; }
+      if (entry.kind == MediaKind.game) {
+        played += minutes;
+      } else {
+        watched += minutes;
+      }
     }
   }
   result[RewardMetric.watchedHours] = watched ~/ 60;
@@ -93,20 +125,37 @@ class MiauRewardStore {
     final raw = prefs.getString(key);
     return raw == null ? {} : Map<String, String>.from(jsonDecode(raw) as Map);
   }
+
   Future<List<MiauReward>> unlock(Iterable<MediaEntry> entries) async {
     final previous = read();
     final progress = rewardProgress(entries);
-    final fresh = miauRewards.where((reward) => !previous.containsKey(reward.id) && progress[reward.metric]! >= reward.target).toList();
+    final fresh = miauRewards
+        .where(
+          (reward) =>
+              !previous.containsKey(reward.id) &&
+              progress[reward.metric]! >= reward.target,
+        )
+        .toList();
     if (fresh.isEmpty) return [];
     final now = DateTime.now().toUtc().toIso8601String();
-    for (final reward in fresh) { previous[reward.id] = now; }
+    for (final reward in fresh) {
+      previous[reward.id] = now;
+    }
     if (!await prefs.setString(key, jsonEncode(previous))) return [];
     return fresh;
   }
 }
 
 class MiauGoal {
-  const MiauGoal({required this.id, required this.title, required this.metric, required this.target, required this.start, required this.end, required this.annual});
+  const MiauGoal({
+    required this.id,
+    required this.title,
+    required this.metric,
+    required this.target,
+    required this.start,
+    required this.end,
+    required this.annual,
+  });
   final String id;
   final String title;
   final RewardMetric metric;
@@ -114,10 +163,30 @@ class MiauGoal {
   final DateTime start;
   final DateTime end;
   final bool annual;
-  Map<String, Object> toJson() => {'id': id, 'title': title, 'metric': metric.name, 'target': target, 'start': start.toIso8601String(), 'end': end.toIso8601String(), 'annual': annual};
-  factory MiauGoal.fromJson(Map<String, dynamic> row) => MiauGoal(id: row['id'] as String, title: row['title'] as String, metric: RewardMetric.values.byName(row['metric'] as String), target: row['target'] as int, start: DateTime.parse(row['start'] as String), end: DateTime.parse(row['end'] as String), annual: row['annual'] == true);
-  int progress(Iterable<MediaEntry> entries) => rewardProgress(entries, from: start, through: end)[metric]!;
+  Map<String, Object> toJson() => {
+    'id': id,
+    'title': title,
+    'metric': metric.name,
+    'target': target,
+    'start': start.toIso8601String(),
+    'end': end.toIso8601String(),
+    'annual': annual,
+  };
+  factory MiauGoal.fromJson(Map<String, dynamic> row) => MiauGoal(
+    id: row['id'] as String,
+    title: row['title'] as String,
+    metric: RewardMetric.values.byName(row['metric'] as String),
+    target: row['target'] as int,
+    start: DateTime.parse(row['start'] as String),
+    end: DateTime.parse(row['end'] as String),
+    annual: row['annual'] == true,
+  );
+  int progress(Iterable<MediaEntry> entries) =>
+      rewardProgress(entries, from: start, through: end)[metric]!;
 }
 
 const miauGoalsKey = 'miau_goals_v1';
-List<MiauGoal> readMiauGoals(SharedPreferences prefs) => (jsonDecode(prefs.getString(miauGoalsKey) ?? '[]') as List).map((row) => MiauGoal.fromJson(row as Map<String, dynamic>)).toList();
+List<MiauGoal> readMiauGoals(SharedPreferences prefs) =>
+    (jsonDecode(prefs.getString(miauGoalsKey) ?? '[]') as List)
+        .map((row) => MiauGoal.fromJson(row as Map<String, dynamic>))
+        .toList();

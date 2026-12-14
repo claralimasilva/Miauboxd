@@ -12,7 +12,12 @@ import 'miau_rewards.dart';
 import 'share_temp.dart';
 
 class MiauMedal extends StatelessWidget {
-  const MiauMedal({super.key, required this.reward, this.unlocked = true, this.size = 88});
+  const MiauMedal({
+    super.key,
+    required this.reward,
+    this.unlocked = true,
+    this.size = 88,
+  });
   final MiauReward reward;
   final bool unlocked;
   final double size;
@@ -24,7 +29,24 @@ class MiauMedal extends StatelessWidget {
       RewardMetric.anime => const Color(0xFFE5D2FA),
       _ => const Color(0xFFFFD4E4),
     };
-    return Opacity(opacity: unlocked ? 1 : .4, child: SizedBox(width: size, height: size, child: CustomPaint(painter: _MedalPainter(color), child: Align(alignment: const Alignment(0, .72), child: Icon(unlocked ? Icons.star_rounded : Icons.lock_outline, size: size * .21, color: const Color(0xFF805335))))));
+    return Opacity(
+      opacity: unlocked ? 1 : .4,
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: CustomPaint(
+          painter: _MedalPainter(color),
+          child: Align(
+            alignment: const Alignment(0, .72),
+            child: Icon(
+              unlocked ? Icons.star_rounded : Icons.lock_outline,
+              size: size * .21,
+              color: const Color(0xFF805335),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -36,50 +58,118 @@ class _MedalPainter extends CustomPainter {
     canvas.save();
     canvas.scale(size.width / 100, size.height / 100);
     final fill = Paint()..color = color;
-    final line = Paint()..color = const Color(0xFF9D657C)..style = PaintingStyle.stroke..strokeWidth = 2.5..strokeCap = StrokeCap.round;
+    final line = Paint()
+      ..color = const Color(0xFF9D657C)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5
+      ..strokeCap = StrokeCap.round;
     canvas.drawCircle(const Offset(50, 46), 43, fill);
     canvas.drawCircle(const Offset(50, 46), 40, line);
-    final ribbon = Path()..moveTo(29, 73)..lineTo(23, 98)..lineTo(43, 89)..lineTo(50, 98)..lineTo(57, 89)..lineTo(77, 98)..lineTo(71, 73)..close();
+    final ribbon = Path()
+      ..moveTo(29, 73)
+      ..lineTo(23, 98)
+      ..lineTo(43, 89)
+      ..lineTo(50, 98)
+      ..lineTo(57, 89)
+      ..lineTo(77, 98)
+      ..lineTo(71, 73)
+      ..close();
     canvas.drawPath(ribbon, Paint()..color = const Color(0xFFE5A4BD));
-    final head = Path()..moveTo(25, 37)..lineTo(24, 17)..quadraticBezierTo(26, 12, 40, 29)..quadraticBezierTo(50, 25, 60, 29)..quadraticBezierTo(74, 12, 76, 17)..lineTo(75, 37)..quadraticBezierTo(90, 66, 50, 68)..quadraticBezierTo(10, 66, 25, 37)..close();
+    final head = Path()
+      ..moveTo(25, 37)
+      ..lineTo(24, 17)
+      ..quadraticBezierTo(26, 12, 40, 29)
+      ..quadraticBezierTo(50, 25, 60, 29)
+      ..quadraticBezierTo(74, 12, 76, 17)
+      ..lineTo(75, 37)
+      ..quadraticBezierTo(90, 66, 50, 68)
+      ..quadraticBezierTo(10, 66, 25, 37)
+      ..close();
     canvas.drawPath(head, Paint()..color = const Color(0xFFFFF8F4));
     canvas.drawPath(head, line);
     for (final x in [36.0, 64.0]) {
-      canvas.drawArc(Rect.fromCenter(center: Offset(x, 45), width: 10, height: 9), 3.14, 3.14, false, line);
-      canvas.drawOval(Rect.fromCenter(center: Offset(x, 53), width: 8, height: 5), Paint()..color = const Color(0xFFF4B0C3));
+      canvas.drawArc(
+        Rect.fromCenter(center: Offset(x, 45), width: 10, height: 9),
+        3.14,
+        3.14,
+        false,
+        line,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(x, 53), width: 8, height: 5),
+        Paint()..color = const Color(0xFFF4B0C3),
+      );
     }
-    canvas.drawCircle(const Offset(50, 51), 2, Paint()..color = const Color(0xFF9D657C));
+    canvas.drawCircle(
+      const Offset(50, 51),
+      2,
+      Paint()..color = const Color(0xFF9D657C),
+    );
     canvas.drawArc(const Rect.fromLTWH(42, 52, 8, 7), 0, 3.14, false, line);
     canvas.drawArc(const Rect.fromLTWH(50, 52, 8, 7), 0, 3.14, false, line);
     canvas.restore();
   }
+
   @override
-  bool shouldRepaint(covariant _MedalPainter oldDelegate) => color != oldDelegate.color;
+  bool shouldRepaint(covariant _MedalPainter oldDelegate) =>
+      color != oldDelegate.color;
 }
 
-Future<void> showMiauRewardPopup(BuildContext context, List<MiauReward> rewards) async {
+Future<void> showMiauRewardPopup(
+  BuildContext context,
+  List<MiauReward> rewards,
+) async {
   if (rewards.isEmpty) return;
-  await showDialog<void>(context: context, builder: (context) => AlertDialog(
-    title: const Text('Conquista desbloqueada!'),
-    content: SizedBox(width: 340, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-      for (final reward in rewards) ...[
-        MiauMedal(reward: reward),
-        Text(reward.title, textAlign: TextAlign.center),
-        Text('${reward.target} · ${rewardLabels[reward.metric]}'),
-        TextButton.icon(onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => _RewardShare(reward: reward))), icon: const Icon(Icons.share_outlined), label: const Text('Compartilhar medalha')),
+  await showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Conquista desbloqueada!'),
+      content: SizedBox(
+        width: 340,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final reward in rewards) ...[
+                MiauMedal(reward: reward),
+                Text(reward.title, textAlign: TextAlign.center),
+                Text('${reward.target} · ${rewardLabels[reward.metric]}'),
+                TextButton.icon(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => _RewardShare(reward: reward),
+                    ),
+                  ),
+                  icon: const Icon(Icons.share_outlined),
+                  label: const Text('Compartilhar medalha'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Fechar'),
+        ),
       ],
-    ]))),
-    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fechar'))],
-  ));
+    ),
+  );
 }
 
 class MiauRewardsPage extends StatefulWidget {
-  const MiauRewardsPage({super.key, required this.entries, required this.prefs});
+  const MiauRewardsPage({
+    super.key,
+    required this.entries,
+    required this.prefs,
+  });
   final List<MediaEntry> entries;
   final SharedPreferences prefs;
   @override
   State<MiauRewardsPage> createState() => _MiauRewardsPageState();
 }
+
 class _MiauRewardsPageState extends State<MiauRewardsPage> {
   Map<String, String> unlocked = {};
   List<MiauGoal> goals = [];
@@ -90,56 +180,171 @@ class _MiauRewardsPageState extends State<MiauRewardsPage> {
     super.initState();
     load();
   }
+
   Future<void> load() async {
     try {
       final store = MiauRewardStore(widget.prefs);
       await store.unlock(widget.entries);
       final rows = store.read();
       final saved = readMiauGoals(widget.prefs);
-      if (mounted) setState(() { unlocked = rows; goals = saved; });
-    } catch (_) { if (mounted) setState(() => error = true); }
+      if (mounted)
+        setState(() {
+          unlocked = rows;
+          goals = saved;
+        });
+    } catch (_) {
+      if (mounted) setState(() => error = true);
+    }
   }
+
   Future<void> save(List<MiauGoal> next) async {
     if (saving || error) return;
     setState(() => saving = true);
     try {
-      if (!await widget.prefs.setString(miauGoalsKey, jsonEncode(next.map((goal) => goal.toJson()).toList()))) throw StateError('save');
+      if (!await widget.prefs.setString(
+        miauGoalsKey,
+        jsonEncode(next.map((goal) => goal.toJson()).toList()),
+      ))
+        throw StateError('save');
       if (mounted) setState(() => goals = next);
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Não foi possível salvar a meta.')));
-    } finally { if (mounted) setState(() => saving = false); }
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível salvar a meta.')),
+        );
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
   }
+
   Future<void> add(bool annual) async {
-    final goal = await showDialog<MiauGoal>(context: context, builder: (_) => _GoalEditor(annual: annual));
+    final goal = await showDialog<MiauGoal>(
+      context: context,
+      builder: (_) => _GoalEditor(annual: annual),
+    );
     if (mounted && goal != null) await save([...goals, goal]);
   }
+
   @override
   Widget build(BuildContext context) {
     final progress = rewardProgress(widget.entries);
-    return Scaffold(appBar: AppBar(title: const Text('Conquistas Miauboxd')), body: ListView(padding: const EdgeInsets.all(16), children: [
-      if (error) const Text('Não foi possível ler os dados. Os registros foram preservados.'),
-      Text('${unlocked.length}/${miauRewards.length} medalhas', style: Theme.of(context).textTheme.headlineSmall),
-      for (final reward in miauRewards)
-        Card(child: ListTile(leading: MiauMedal(reward: reward, unlocked: unlocked.containsKey(reward.id), size: 60),
-          title: Text(reward.title), subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${rewardLabels[reward.metric]} · ${progress[reward.metric]}/${reward.target}'),
-            LinearProgressIndicator(value: (progress[reward.metric]! / reward.target).clamp(0.0, 1.0).toDouble()),
-          ]), trailing: unlocked.containsKey(reward.id) ? IconButton(tooltip: 'Compartilhar medalha', icon: const Icon(Icons.share_outlined), onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => _RewardShare(reward: reward)))) : const Icon(Icons.lock_outline))),
-      for (final annual in [true, false]) ...[
-        const SizedBox(height: 20),
-        Text(annual ? 'Metas anuais' : 'Desafios pessoais', style: Theme.of(context).textTheme.titleLarge),
-        OutlinedButton.icon(onPressed: saving || error ? null : () => add(annual), icon: const Icon(Icons.add), label: Text(annual ? 'Nova meta anual' : 'Novo desafio')),
-        for (final goal in goals.where((goal) => goal.annual == annual))
-          Card(child: ListTile(title: Text(goal.title), subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${rewardLabels[goal.metric]} · ${goal.progress(widget.entries)}/${goal.target}'),
-            Text('Até ${MaterialLocalizations.of(context).formatCompactDate(goal.end.subtract(const Duration(days: 1)))}'),
-            LinearProgressIndicator(value: (goal.progress(widget.entries) / goal.target).clamp(0.0, 1.0).toDouble()),
-          ]), trailing: IconButton(tooltip: 'Excluir meta', icon: const Icon(Icons.delete_outline), onPressed: saving ? null : () async {
-            final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(title: const Text('Excluir meta?'), actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Excluir'))]));
-            if (mounted && confirmed == true) await save(goals.where((item) => item.id != goal.id).toList());
-          }))),
-      ],
-    ]));
+    return Scaffold(
+      appBar: AppBar(title: const Text('Conquistas Miauboxd')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (error)
+            const Text(
+              'Não foi possível ler os dados. Os registros foram preservados.',
+            ),
+          Text(
+            '${unlocked.length}/${miauRewards.length} medalhas',
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          for (final reward in miauRewards)
+            Card(
+              child: ListTile(
+                leading: MiauMedal(
+                  reward: reward,
+                  unlocked: unlocked.containsKey(reward.id),
+                  size: 60,
+                ),
+                title: Text(reward.title),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${rewardLabels[reward.metric]} · ${progress[reward.metric]}/${reward.target}',
+                    ),
+                    LinearProgressIndicator(
+                      value: (progress[reward.metric]! / reward.target)
+                          .clamp(0.0, 1.0)
+                          .toDouble(),
+                    ),
+                  ],
+                ),
+                trailing: unlocked.containsKey(reward.id)
+                    ? IconButton(
+                        tooltip: 'Compartilhar medalha',
+                        icon: const Icon(Icons.share_outlined),
+                        onPressed: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => _RewardShare(reward: reward),
+                          ),
+                        ),
+                      )
+                    : const Icon(Icons.lock_outline),
+              ),
+            ),
+          for (final annual in [true, false]) ...[
+            const SizedBox(height: 20),
+            Text(
+              annual ? 'Metas anuais' : 'Desafios pessoais',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            OutlinedButton.icon(
+              onPressed: saving || error ? null : () => add(annual),
+              icon: const Icon(Icons.add),
+              label: Text(annual ? 'Nova meta anual' : 'Novo desafio'),
+            ),
+            for (final goal in goals.where((goal) => goal.annual == annual))
+              Card(
+                child: ListTile(
+                  title: Text(goal.title),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${rewardLabels[goal.metric]} · ${goal.progress(widget.entries)}/${goal.target}',
+                      ),
+                      Text(
+                        'Até ${MaterialLocalizations.of(context).formatCompactDate(goal.end.subtract(const Duration(days: 1)))}',
+                      ),
+                      LinearProgressIndicator(
+                        value: (goal.progress(widget.entries) / goal.target)
+                            .clamp(0.0, 1.0)
+                            .toDouble(),
+                      ),
+                    ],
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Excluir meta',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: saving
+                        ? null
+                        : () async {
+                            final confirmed = await showDialog<bool>(
+                              context: context,
+                              builder: (context) => AlertDialog(
+                                title: const Text('Excluir meta?'),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(context, false),
+                                    child: const Text('Cancelar'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () =>
+                                        Navigator.pop(context, true),
+                                    child: const Text('Excluir'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (mounted && confirmed == true)
+                              await save(
+                                goals
+                                    .where((item) => item.id != goal.id)
+                                    .toList(),
+                              );
+                          },
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
   }
 }
 
@@ -149,6 +354,7 @@ class _GoalEditor extends StatefulWidget {
   @override
   State<_GoalEditor> createState() => _GoalEditorState();
 }
+
 class _GoalEditorState extends State<_GoalEditor> {
   final title = TextEditingController();
   final target = TextEditingController(text: '10');
@@ -156,22 +362,102 @@ class _GoalEditorState extends State<_GoalEditor> {
   RewardMetric metric = RewardMetric.works;
   int days = 30;
   @override
-  void dispose() { title.dispose(); target.dispose(); super.dispose(); }
+  void dispose() {
+    title.dispose();
+    target.dispose();
+    super.dispose();
+  }
+
   @override
-  Widget build(BuildContext context) => AlertDialog(title: Text(widget.annual ? 'Meta anual' : 'Desafio pessoal'),
-    content: Form(key: form, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-      TextFormField(controller: title, decoration: const InputDecoration(labelText: 'Nome'), validator: (value) => value == null || value.trim().isEmpty ? 'Informe um nome' : null),
-      DropdownButton<RewardMetric>(isExpanded: true, value: metric, items: [for (final option in RewardMetric.values.where((value) => value != RewardMetric.platinum)) DropdownMenuItem(value: option, child: Text(rewardLabels[option]!))], onChanged: (value) { if (value != null) setState(() => metric = value); }),
-      TextFormField(controller: target, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Quantidade'), validator: (value) => (int.tryParse(value ?? '') ?? 0) <= 0 ? 'Informe uma quantidade positiva' : null),
-      if (!widget.annual) DropdownButton<int>(value: days, items: [for (final option in [7, 14, 30, 60, 90]) DropdownMenuItem(value: option, child: Text('$option dias'))], onChanged: (value) { if (value != null) setState(() => days = value); }),
-    ]))),
-    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')), FilledButton(onPressed: () {
-      if (!form.currentState!.validate()) return;
-      final now = DateTime.now();
-      final start = widget.annual ? DateTime(now.year) : DateTime(now.year, now.month, now.day);
-      final end = widget.annual ? DateTime(now.year + 1) : DateTime(now.year, now.month, now.day + days);
-      Navigator.pop(context, MiauGoal(id: now.microsecondsSinceEpoch.toString(), title: title.text.trim(), metric: metric, target: int.parse(target.text), start: start, end: end, annual: widget.annual));
-    }, child: const Text('Salvar'))]);
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.annual ? 'Meta anual' : 'Desafio pessoal'),
+    content: Form(
+      key: form,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              controller: title,
+              decoration: const InputDecoration(labelText: 'Nome'),
+              validator: (value) => value == null || value.trim().isEmpty
+                  ? 'Informe um nome'
+                  : null,
+            ),
+            DropdownButton<RewardMetric>(
+              isExpanded: true,
+              value: metric,
+              items: [
+                for (final option in RewardMetric.values.where(
+                  (value) => value != RewardMetric.platinum,
+                ))
+                  DropdownMenuItem(
+                    value: option,
+                    child: Text(rewardLabels[option]!),
+                  ),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => metric = value);
+              },
+            ),
+            TextFormField(
+              controller: target,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Quantidade'),
+              validator: (value) => (int.tryParse(value ?? '') ?? 0) <= 0
+                  ? 'Informe uma quantidade positiva'
+                  : null,
+            ),
+            if (!widget.annual)
+              DropdownButton<int>(
+                value: days,
+                items: [
+                  for (final option in [7, 14, 30, 60, 90])
+                    DropdownMenuItem(
+                      value: option,
+                      child: Text('$option dias'),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => days = value);
+                },
+              ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancelar'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (!form.currentState!.validate()) return;
+          final now = DateTime.now();
+          final start = widget.annual
+              ? DateTime(now.year)
+              : DateTime(now.year, now.month, now.day);
+          final end = widget.annual
+              ? DateTime(now.year + 1)
+              : DateTime(now.year, now.month, now.day + days);
+          Navigator.pop(
+            context,
+            MiauGoal(
+              id: now.microsecondsSinceEpoch.toString(),
+              title: title.text.trim(),
+              metric: metric,
+              target: int.parse(target.text),
+              start: start,
+              end: end,
+              annual: widget.annual,
+            ),
+          );
+        },
+        child: const Text('Salvar'),
+      ),
+    ],
+  );
 }
 
 class _RewardShare extends StatefulWidget {
@@ -180,6 +466,7 @@ class _RewardShare extends StatefulWidget {
   @override
   State<_RewardShare> createState() => _RewardShareState();
 }
+
 class _RewardShareState extends State<_RewardShare> {
   final boundary = GlobalKey();
   bool busy = false;
@@ -189,7 +476,8 @@ class _RewardShareState extends State<_RewardShare> {
     try {
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
-      final render = boundary.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      final render =
+          boundary.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       if (render == null || render.size.width <= 0) throw StateError('card');
       final image = await render.toImage(pixelRatio: 1080 / render.size.width);
       try {
@@ -197,22 +485,67 @@ class _RewardShareState extends State<_RewardShare> {
         if (bytes == null) throw StateError('image');
         final directory = await getTemporaryDirectory();
         await pruneShareImages(directory);
-        final file = File('${directory.path}/miauboxd-medalha-${DateTime.now().microsecondsSinceEpoch}.png');
+        final file = File(
+          '${directory.path}/miauboxd-medalha-${DateTime.now().microsecondsSinceEpoch}.png',
+        );
         await file.writeAsBytes(bytes.buffer.asUint8List());
-        if (mounted) await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'image/png')]));
-      } finally { image.dispose(); }
-    } catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Não foi possível compartilhar.'))); }
-    finally { if (mounted) setState(() => busy = false); }
+        if (mounted)
+          await SharePlus.instance.share(
+            ShareParams(files: [XFile(file.path, mimeType: 'image/png')]),
+          );
+      } finally {
+        image.dispose();
+      }
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível compartilhar.')),
+        );
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
   }
+
   @override
-  Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('Compartilhar medalha')), body: ListView(padding: const EdgeInsets.all(16), children: [
-    RepaintBoundary(key: boundary, child: Container(color: const Color(0xFFFFE6F0), padding: const EdgeInsets.all(24), child: Column(children: [
-      Image.asset('assets/logo.png', height: 44),
-      const SizedBox(height: 16),
-      MiauMedal(reward: widget.reward, size: 160),
-      Text(widget.reward.title, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF61374B), fontFamily: 'Fredoka', fontSize: 28)),
-      Text('${widget.reward.target} · ${rewardLabels[widget.reward.metric]}', textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF61374B))),
-    ]))),
-    FilledButton.icon(onPressed: busy ? null : share, icon: const Icon(Icons.share), label: const Text('Compartilhar imagem')),
-  ]));
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Compartilhar medalha')),
+    body: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        RepaintBoundary(
+          key: boundary,
+          child: Container(
+            color: const Color(0xFFFFE6F0),
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              children: [
+                Image.asset('assets/logo.png', height: 44),
+                const SizedBox(height: 16),
+                MiauMedal(reward: widget.reward, size: 160),
+                Text(
+                  widget.reward.title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Color(0xFF61374B),
+                    fontFamily: 'Fredoka',
+                    fontSize: 28,
+                  ),
+                ),
+                Text(
+                  '${widget.reward.target} · ${rewardLabels[widget.reward.metric]}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Color(0xFF61374B)),
+                ),
+              ],
+            ),
+          ),
+        ),
+        FilledButton.icon(
+          onPressed: busy ? null : share,
+          icon: const Icon(Icons.share),
+          label: const Text('Compartilhar imagem'),
+        ),
+      ],
+    ),
+  );
 }
