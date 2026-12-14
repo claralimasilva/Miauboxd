@@ -17,6 +17,8 @@ class ReleaseCalendarController extends ChangeNotifier {
   final SharedPreferences prefs;
   bool busy = false;
   bool disposed = false;
+  http.Client? _refreshClient;
+  List<MediaEntry>? _queuedEntries;
   List<EpisodeRelease> releases = [];
   bool get enabled => prefs.getBool('notifications_enabled') ?? true;
   int get hour => prefs.getInt('release_reminder_hour') ?? 18;
@@ -56,10 +58,20 @@ class ReleaseCalendarController extends ChangeNotifier {
   }
 
   Future<void> refresh(List<MediaEntry> entries) async {
-    if (busy || disposed) return;
+    if (disposed) return;
+    if (busy) {
+      _queuedEntries = entries;
+      return;
+    }
     busy = true;
     notifyListeners();
-    final client = ApiCacheClient(http.Client(), prefs);
+    final client = ApiCacheClient(
+      http.Client(),
+      prefs,
+      background: true,
+      isCancelled: () => disposed,
+    );
+    _refreshClient = client;
     try {
       String tmdb = '';
       try {
@@ -92,8 +104,14 @@ class ReleaseCalendarController extends ChangeNotifier {
       if (!disposed) await schedule(entries);
     } finally {
       client.close();
+      _refreshClient = null;
       busy = false;
-      if (!disposed) notifyListeners();
+      if (!disposed) {
+        notifyListeners();
+        final queued = _queuedEntries;
+        _queuedEntries = null;
+        if (queued != null) await refresh(queued);
+      }
     }
   }
 
@@ -139,6 +157,8 @@ class ReleaseCalendarController extends ChangeNotifier {
   @override
   void dispose() {
     disposed = true;
+    _queuedEntries = null;
+    _refreshClient?.close();
     super.dispose();
   }
 }

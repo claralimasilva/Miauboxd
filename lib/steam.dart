@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'library.dart';
+import 'game_details_cache.dart';
 
 class SteamApi {
-  SteamApi(this.client, this.key, this.steamId);
+  SteamApi(this.client, this.key, this.steamId, {this.cache});
+  final GameDetailsCache? cache;
   final http.Client client;
   final String key;
   final String steamId;
@@ -38,38 +40,85 @@ class SteamApi {
         'Biblioteca indisponível. Confira a privacidade do perfil.',
       );
     }
-    return [
-      for (final row in (response['games'] as List? ?? []))
-        if (row is Map<String, dynamic> &&
-            row['appid'] is int &&
-            row['name'] is String)
-          MediaEntry(
-            id: 'steam:${row['appid']}',
-            title: row['name'] as String,
-            kind: MediaKind.game,
-            status: (row['playtime_forever'] as int? ?? 0) > 0
-                ? MediaStatus.active
-                : MediaStatus.planned,
-            source: 'Steam',
-            sourceUrl: 'https://store.steampowered.com/app/${row['appid']}/',
-            poster:
-                'https://cdn.cloudflare.steamstatic.com/steam/apps/${row['appid']}/library_600x900.jpg',
-            steamAppId: row['appid'] as int,
-            steamMinutes: row['playtime_forever'] as int?,
-            steamLastPlayed:
-                row['rtime_last_played'] is int &&
-                    (row['rtime_last_played'] as int) > 0
-                ? DateTime.fromMillisecondsSinceEpoch(
-                    (row['rtime_last_played'] as int) * 1000,
-                    isUtc: true,
-                  )
-                : null,
+    return _games(response);
+  }
+
+  Future<List<MediaEntry>> recentlyPlayed() async {
+    final json = await request(
+      '/IPlayerService/GetRecentlyPlayedGames/v1/',
+      {},
+    );
+    final response = json['response'] as Map<String, dynamic>?;
+    if (response == null ||
+        response['total_count'] is! int ||
+        (response['total_count'] != 0 && response['games'] is! List)) {
+      throw StateError('Jogos recentes indisponíveis.');
+    }
+    if ((response['games'] as List? ?? []).length <
+        (response['total_count'] as int)) {
+      return owned();
+    }
+    return _games(response);
+  }
+
+  List<MediaEntry> _games(Map<String, dynamic> response) => [
+    for (final row in (response['games'] as List? ?? []))
+      if (row is Map<String, dynamic> &&
+          row['appid'] is int &&
+          row['name'] is String)
+        MediaEntry(
+          id: 'steam:${row['appid']}',
+          title: row['name'] as String,
+          kind: MediaKind.game,
+          status: (row['playtime_forever'] as int? ?? 0) > 0
+              ? MediaStatus.active
+              : MediaStatus.planned,
+          source: 'Steam',
+          sourceUrl: 'https://store.steampowered.com/app/${row['appid']}/',
+          poster:
+              'https://cdn.cloudflare.steamstatic.com/steam/apps/${row['appid']}/library_600x900.jpg',
+          steamAppId: row['appid'] as int,
+          steamMinutes: row['playtime_forever'] as int?,
+          steamLastPlayed:
+              row['rtime_last_played'] is int &&
+                  (row['rtime_last_played'] as int) > 0
+              ? DateTime.fromMillisecondsSinceEpoch(
+                  (row['rtime_last_played'] as int) * 1000,
+                  isUtc: true,
+                )
+              : null,
+        ),
+  ];
+
+  Future<List<({String name, bool unlocked, String description})>?>
+  achievementDetails(int appId, {bool force = false}) async {
+    final store = cache;
+    if (store == null) return _achievementDetails(appId);
+    final rows = await store.load('steam', steamId, '$appId', () async {
+      final details = await _achievementDetails(appId);
+      return details
+          ?.map(
+            (row) => <String, dynamic>{
+              'name': row.name,
+              'unlocked': row.unlocked,
+              'description': row.description,
+            },
+          )
+          .toList();
+    }, force: force);
+    return rows
+        ?.map(
+          (row) => (
+            name: row['name'] as String,
+            unlocked: row['unlocked'] as bool,
+            description: row['description'] as String,
           ),
-    ];
+        )
+        .toList();
   }
 
   Future<List<({String name, bool unlocked, String description})>?>
-  achievementDetails(int appId) async {
+  _achievementDetails(int appId) async {
     final json = await request('/ISteamUserStats/GetPlayerAchievements/v1/', {
       'appid': '$appId',
       'l': 'brazilian',
@@ -122,8 +171,11 @@ class SteamApi {
     ];
   }
 
-  Future<({int unlocked, int total})?> achievements(int appId) async {
-    final rows = await achievementDetails(appId);
+  Future<({int unlocked, int total})?> achievements(
+    int appId, {
+    bool force = false,
+  }) async {
+    final rows = await achievementDetails(appId, force: force);
     if (rows == null) return null;
     return (
       unlocked: rows.where((row) => row.unlocked).length,

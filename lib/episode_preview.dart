@@ -3,13 +3,16 @@ import 'dart:convert';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_cache.dart';
+import 'cache_store.dart';
 import 'catalog.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
+import 'loading_skeleton.dart';
 import 'emotions.dart';
 import 'rating_stars.dart';
 import 'share_card.dart';
@@ -57,7 +60,10 @@ class EpisodeCache {
 
   EpisodeInfo? read(MediaEntry entry, int number, {bool stale = false}) {
     try {
-      final raw = prefs.getString(key(entry, number));
+      final store = CacheStore.active;
+      final raw = store == null
+          ? prefs.getString(key(entry, number))
+          : store.episode(key(entry, number));
       if (raw == null) return null;
       final row = jsonDecode(raw) as JsonMap;
       final age = clock().difference(
@@ -83,6 +89,11 @@ class EpisodeCache {
 
   Future<void> store(MediaEntry entry, int number, EpisodeInfo info) async {
     final id = key(entry, number);
+    try {
+      await (await CacheStore.ready())?.episodeOnDisk(id);
+    } catch (_) {
+      // Keep the newly fetched metadata even when disk read fails.
+    }
     final old = read(entry, number, stale: true);
     final merged = EpisodeInfo(
       info.label,
@@ -94,6 +105,25 @@ class EpisodeCache {
           ? info.synopsisSource
           : old?.synopsisSource ?? '',
     );
+    final payload = jsonEncode({
+      'at': clock().millisecondsSinceEpoch,
+      'label': merged.label,
+      'title': merged.title,
+      'synopsis': merged.synopsis,
+      'minutes': merged.minutes,
+      'image': merged.image,
+      'synopsisSource': merged.synopsisSource,
+    });
+    final store = await CacheStore.ready();
+    if (store != null) {
+      try {
+        await store.write(id, payload, limit: 5000);
+      } catch (_) {
+        return;
+      }
+      updates.value++;
+      return;
+    }
     final keys = prefs.getKeys().where((k) => k.startsWith(prefix)).toList();
     if (!keys.contains(id) && keys.length >= 5000) {
       int stamp(String k) {
@@ -110,18 +140,7 @@ class EpisodeCache {
         await prefs.remove(keys.removeAt(0));
       }
     }
-    await prefs.setString(
-      id,
-      jsonEncode({
-        'at': clock().millisecondsSinceEpoch,
-        'label': merged.label,
-        'title': merged.title,
-        'synopsis': merged.synopsis,
-        'minutes': merged.minutes,
-        'image': merged.image,
-        'synopsisSource': merged.synopsisSource,
-      }),
-    );
+    await prefs.setString(id, payload);
     updates.value++;
   }
 
@@ -130,9 +149,14 @@ class EpisodeCache {
     int number,
     Future<EpisodeInfo?> Function() fetch,
   ) async {
+    final id = key(entry, number);
+    try {
+      await (await CacheStore.ready())?.episodeOnDisk(id);
+    } catch (_) {
+      // Disk cache is optional.
+    }
     final cached = read(entry, number);
     if (cached != null) return cached;
-    final id = key(entry, number);
     final future = _pending.putIfAbsent(id, () async {
       try {
         final info = await fetch();
@@ -158,6 +182,7 @@ class EpisodeCache {
   }
 
   static Future<void> clear(SharedPreferences prefs) async {
+    await (await CacheStore.ready())?.clearEpisodes();
     for (final key
         in prefs
             .getKeys()
@@ -374,7 +399,11 @@ Future<EpisodeInfo?> fetchEpisode(
   if (entry.kind == MediaKind.anime) {
     final originalClient = catalog.client;
     final ownedClient = originalClient is ApiCacheClient
-        ? ApiCacheClient(http.Client(), originalClient.prefs)
+        ? ApiCacheClient(
+            http.Client(),
+            originalClient.prefs,
+            background: originalClient.background,
+          )
         : null;
     final animeCatalog = ownedClient == null ? catalog : Catalog(ownedClient);
     int? malId;
@@ -690,12 +719,15 @@ class _EpisodePreviewState extends State<EpisodePreview> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              Text(
-                episode?.title ?? '',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+              if (snapshot.connectionState != ConnectionState.done)
+                const SkeletonBlock(width: 120, height: 12)
+              else
+                Text(
+                  episode?.title ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
             ],
           ),
         ),
@@ -1033,9 +1065,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                 children: [
                                   if (episode?.image.startsWith('https://') ??
                                       false)
-                                    Image.network(
-                                      episode!.image,
-                                      cacheWidth:
+                                    CachedNetworkImage(
+                                      imageUrl: episode!.image,
+                                      memCacheWidth:
                                           (420 *
                                                   MediaQuery.devicePixelRatioOf(
                                                     context,
@@ -1044,10 +1076,15 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                               .clamp(420, 1440)
                                               .toInt(),
                                       fit: BoxFit.cover,
-                                      errorBuilder: (_, _, _) => const Icon(
+                                      placeholder: (_, _) =>
+                                          const SkeletonBlock(height: 120),
+                                      errorWidget: (_, _, _) => const Icon(
                                         Icons.image_not_supported_outlined,
                                       ),
                                     )
+                                  else if (snapshot.connectionState !=
+                                      ConnectionState.done)
+                                    const SkeletonBlock(height: 120)
                                   else
                                     ColoredBox(
                                       color: colors.surfaceContainerHighest,
@@ -1160,7 +1197,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                         ),
                         if (snapshot.connectionState != ConnectionState.done &&
                             (episode?.synopsis.isEmpty ?? true))
-                          const LinearProgressIndicator()
+                          const SynopsisSkeleton()
                         else
                           Text(
                             episode != null && episode.synopsis.isNotEmpty

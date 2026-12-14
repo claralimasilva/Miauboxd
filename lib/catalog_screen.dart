@@ -1,11 +1,14 @@
+import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_cache.dart';
+import 'api_diagnostics.dart';
 
 import 'catalog.dart';
 import 'library.dart';
@@ -49,16 +52,16 @@ class MediaPoster extends StatelessWidget {
     if (!url.startsWith('https://')) return fallback;
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
-      child: Image.network(
-        url,
-        cacheWidth: (height * .7 * MediaQuery.devicePixelRatioOf(context))
+      child: CachedNetworkImage(
+        imageUrl: url,
+        memCacheWidth: (height * .7 * MediaQuery.devicePixelRatioOf(context))
             .round()
             .clamp(1, 1440)
             .toInt(),
         height: height,
         width: height * .7,
         fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => fallback,
+        errorWidget: (_, _, _) => fallback,
       ),
     );
   }
@@ -97,7 +100,8 @@ Future<bool> testCatalogKey(
 }
 
 class CatalogSettings extends StatefulWidget {
-  const CatalogSettings({super.key});
+  const CatalogSettings({super.key, this.developerOnly = false});
+  final bool developerOnly;
   @override
   State<CatalogSettings> createState() => _CatalogSettingsState();
 }
@@ -253,92 +257,102 @@ class _CatalogSettingsState extends State<CatalogSettings> {
   Widget build(BuildContext context) => Card(
     child: Column(
       children: [
-        if (testing != null) const LinearProgressIndicator(),
-        ListTile(
-          title: const Text('Chave OMDb'),
-          subtitle: keyStatus('omdb'),
-          onTap: () => configure(context, 'omdb', 'OMDb'),
-        ),
-        ListTile(
-          title: const Text('Chave RAWG'),
-          subtitle: keyStatus('rawg'),
-          onTap: () => configure(context, 'rawg', 'RAWG'),
-        ),
-        ListTile(
-          leading: const Icon(Icons.help_outline_rounded),
-          title: const Text('Como conseguir as chaves'),
-          subtitle: const Text('Instruções para OMDb, RAWG e TMDB'),
-          onTap: () => showDialog<void>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: const Text('Configurar catálogos'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'OMDb: solicite uma chave, confirme o e-mail e copie a chave recebida. Volte aos Ajustes, toque em Chave OMDb, cole e salve.',
-                    ),
-                    TextButton(
-                      onPressed: () => launchUrl(
-                        Uri.https('www.omdbapi.com', '/apikey.aspx'),
-                        mode: LaunchMode.externalApplication,
+        if (!widget.developerOnly) ...[
+          if (testing != null) const LinearProgressIndicator(),
+          ListTile(
+            title: const Text('Chave OMDb'),
+            subtitle: keyStatus('omdb'),
+            onTap: () => configure(context, 'omdb', 'OMDb'),
+          ),
+          ListTile(
+            title: const Text('Chave RAWG'),
+            subtitle: keyStatus('rawg'),
+            onTap: () => configure(context, 'rawg', 'RAWG'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.help_outline_rounded),
+            title: const Text('Como conseguir as chaves'),
+            subtitle: const Text('Instruções para OMDb, RAWG e TMDB'),
+            onTap: () => showDialog<void>(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: const Text('Configurar catálogos'),
+                content: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'OMDb: solicite uma chave, confirme o e-mail e copie a chave recebida. Volte aos Ajustes, toque em Chave OMDb, cole e salve.',
                       ),
-                      child: const Text('Obter chave OMDb'),
-                    ),
-                    const Text(
-                      'RAWG: crie uma conta, acesse a área da API, copie sua chave e salve em Chave RAWG nos Ajustes.',
-                    ),
-                    TextButton(
-                      onPressed: () => launchUrl(
-                        Uri.https('rawg.io', '/apidocs'),
-                        mode: LaunchMode.externalApplication,
+                      TextButton(
+                        onPressed: () => launchUrl(
+                          Uri.https('www.omdbapi.com', '/apikey.aspx'),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        child: const Text('Obter chave OMDb'),
                       ),
-                      child: const Text('Obter chave RAWG'),
-                    ),
-                    const Text(
-                      'TMDB: crie uma conta, solicite a chave API v3 e cole em Chave TMDB nos Ajustes.',
-                    ),
-                    TextButton(
-                      onPressed: () => launchUrl(
-                        Uri.https('www.themoviedb.org', '/settings/api'),
-                        mode: LaunchMode.externalApplication,
+                      const Text(
+                        'RAWG: crie uma conta, acesse a área da API, copie sua chave e salve em Chave RAWG nos Ajustes.',
                       ),
-                      child: const Text('Obter chave TMDB'),
-                    ),
-                    const Text(
-                      'TVmaze, Jikan e AniList não precisam de chave.',
-                    ),
-                  ],
+                      TextButton(
+                        onPressed: () => launchUrl(
+                          Uri.https('rawg.io', '/apidocs'),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        child: const Text('Obter chave RAWG'),
+                      ),
+                      const Text(
+                        'TMDB: crie uma conta, solicite a chave API v3 e cole em Chave TMDB nos Ajustes.',
+                      ),
+                      TextButton(
+                        onPressed: () => launchUrl(
+                          Uri.https('www.themoviedb.org', '/settings/api'),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        child: const Text('Obter chave TMDB'),
+                      ),
+                      const Text(
+                        'TVmaze, Jikan e AniList não precisam de chave.',
+                      ),
+                    ],
+                  ),
                 ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Fechar'),
+                  ),
+                ],
               ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Fechar'),
-                ),
-              ],
             ),
           ),
-        ),
-        ListTile(
-          title: const Text('Chave TMDB'),
-          subtitle: keyStatus('tmdb'),
-          onTap: () => configure(context, 'tmdb', 'TMDB — chave API v3'),
-        ),
-        const IgdbSettings(),
-        ListTile(
-          title: const Text('Limites de consultas'),
-          subtitle: const Text('Orçamento diário por provedor'),
-          onTap: () => configureBudget(context),
-        ),
-        const ListTile(
-          title: Text('Fontes do catálogo'),
-          subtitle: Text(
-            'OMDb / IMDb, TMDB, TVmaze, Jikan / MyAnimeList, AniList e RAWG',
+          ListTile(
+            title: const Text('Chave TMDB'),
+            subtitle: keyStatus('tmdb'),
+            onTap: () => configure(context, 'tmdb', 'TMDB — chave API v3'),
           ),
-        ),
+          const IgdbSettings(),
+        ],
+        if (widget.developerOnly) ...[
+          ListTile(
+            title: const Text('Limites de consultas'),
+            subtitle: const Text('Orçamento diário por provedor'),
+            onTap: () => configureBudget(context),
+          ),
+          ListTile(
+            title: const Text('Diagnóstico das APIs'),
+            subtitle: const Text('Latência, falhas e cache nesta sessão'),
+            onTap: () => showApiDiagnostics(context),
+          ),
+        ],
+        if (!widget.developerOnly)
+          const ListTile(
+            title: Text('Fontes do catálogo'),
+            subtitle: Text(
+              'OMDb / IMDb, TMDB, TVmaze, Jikan / MyAnimeList, AniList e RAWG',
+            ),
+          ),
       ],
     ),
   );
@@ -515,6 +529,10 @@ class _DiscoverPageState extends State<DiscoverPage>
         )
       : Future.value(widget.catalogOverride!);
   final query = TextEditingController();
+  Timer? debounce;
+  ApiCacheClient? searchClient;
+  static const maxCachedSections = 24;
+  final cachedPages = <String, int>{};
   final cache = <String, List<MediaEntry>>{};
   final errors = <String, String>{};
   MediaKind? category;
@@ -535,6 +553,9 @@ class _DiscoverPageState extends State<DiscoverPage>
 
   @override
   void dispose() {
+    debounce?.cancel();
+    generation++;
+    searchClient?.close();
     client.close();
     query.dispose();
     super.dispose();
@@ -542,6 +563,8 @@ class _DiscoverPageState extends State<DiscoverPage>
 
   Future<void> load({bool refresh = false, bool append = false}) async {
     final request = ++generation;
+    searchClient?.close();
+    searchClient = null;
     final selected = category;
     final search = submitted;
     final currentPage = page;
@@ -549,10 +572,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     setState(() {
       busy = true;
       loading.clear();
-      if (refresh) {
-        cache.clear();
-        errors.clear();
-      }
+
       for (final kind in types) {
         for (final recent in [
           false,
@@ -566,11 +586,31 @@ class _DiscoverPageState extends State<DiscoverPage>
         }
       }
     });
+    Catalog requestCatalog;
+    if (widget.catalogOverride != null) {
+      requestCatalog = widget.catalogOverride!;
+    } else {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted || request != generation) return;
+      final scoped = ApiCacheClient(
+        client,
+        prefs,
+        closeInner: false,
+        isCancelled: () => !mounted || request != generation,
+      );
+      searchClient = scoped;
+      requestCatalog = Catalog(scoped);
+    }
     String tmdb = '', rawg = '', omdb = '';
     try {
-      tmdb = await storage.read(key: 'tmdb') ?? '';
-      rawg = await storage.read(key: 'rawg') ?? '';
-      omdb = await storage.read(key: 'omdb') ?? '';
+      final keys = await Future.wait([
+        storage.read(key: 'tmdb'),
+        storage.read(key: 'rawg'),
+        storage.read(key: 'omdb'),
+      ]);
+      tmdb = keys[0] ?? '';
+      rawg = keys[1] ?? '';
+      omdb = keys[2] ?? '';
     } catch (_) {
       /* Keyless providers remain available. */
     }
@@ -584,28 +624,39 @@ class _DiscoverPageState extends State<DiscoverPage>
           final key = '${kind.name}:$recent:$search';
           if (!refresh && !append && cache.containsKey(key)) continue;
           try {
+            final sectionPage = append
+                ? (cachedPages[key] ?? 0) + 1
+                : currentPage;
             final entries =
                 search.isNotEmpty &&
                     (kind == MediaKind.film || kind == MediaKind.series)
-                ? await (await catalogFuture).search(
+                ? await requestCatalog.search(
                     kind,
                     search,
                     omdb: omdb,
                     tmdb: tmdb,
-                    page: currentPage,
+                    page: sectionPage,
                   )
-                : await (await catalogFuture).popular(
+                : await requestCatalog.popular(
                     kind,
                     tmdb: tmdb,
                     rawg: rawg,
                     recent: recent,
                     query: search,
-                    page: currentPage,
+                    page: sectionPage,
                   );
             if (!mounted || request != generation) return;
             setState(() {
               final combined = [if (append) ...?cache[key], ...entries];
+              cache.remove(key);
               cache[key] = uniqueCatalogWorks(combined);
+              cachedPages[key] = sectionPage;
+              while (cache.length > maxCachedSections) {
+                final oldest = cache.keys.first;
+                cache.remove(oldest);
+                cachedPages.remove(oldest);
+                errors.remove(oldest);
+              }
               errors.remove(key);
               loading.remove(key);
             });
@@ -629,14 +680,22 @@ class _DiscoverPageState extends State<DiscoverPage>
     }
   }
 
+  void scheduleSearch(String value) {
+    debounce?.cancel();
+    if (value.trim().isNotEmpty && value.trim().length < 3) return;
+    debounce = Timer(const Duration(milliseconds: 450), search);
+  }
+
   void search() {
+    debounce?.cancel();
     final value = query.text.trim();
     if (value.isNotEmpty && value.length < 3) return;
+    if (submitted == value && !busy) return;
     setState(() {
       submitted = value;
       page = 1;
     });
-    load(refresh: true);
+    load();
   }
 
   Future<void> select(MediaEntry entry) async {
@@ -764,6 +823,7 @@ class _DiscoverPageState extends State<DiscoverPage>
           const SizedBox(height: 12),
           TextField(
             controller: query,
+            onChanged: scheduleSearch,
             onSubmitted: (_) => search(),
             decoration: InputDecoration(
               labelText: 'Buscar obras online',
@@ -773,6 +833,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                   IconButton(
                     tooltip: 'Limpar pesquisa',
                     onPressed: () {
+                      debounce?.cancel();
                       query.clear();
                       setState(() {
                         submitted = '';
@@ -825,7 +886,8 @@ class _DiscoverPageState extends State<DiscoverPage>
             future: catalogFuture,
             builder: (context, snapshot) {
               final client = snapshot.data?.client;
-              if (client is ApiCacheClient && client.usedStaleData) {
+              if ((client is ApiCacheClient && client.usedStaleData) ||
+                  (searchClient?.usedStaleData ?? false)) {
                 return const Text('Alguns dados podem estar desatualizados.');
               }
               return const SizedBox.shrink();

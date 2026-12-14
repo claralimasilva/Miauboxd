@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'catalog_screen.dart';
 import 'library.dart';
+import 'game_details_cache.dart';
 import 'steam.dart';
 
 class SteamPage extends StatefulWidget {
@@ -82,6 +83,10 @@ class _SteamPageState extends State<SteamPage> {
       await storage.write(key: 'steam_id', value: steamId.text.trim());
       final merged = mergeSteam(widget.entries, loaded, addNew: false);
       if (!await widget.save(merged)) throw StateError('save');
+      await widget.prefs.setInt(
+        'steam_full_sync:${GameDetailsCache.fingerprint(steamId.text.trim())}',
+        DateTime.now().millisecondsSinceEpoch,
+      );
       await widget.prefs.setInt(
         'steam_last_sync',
         DateTime.now().millisecondsSinceEpoch,
@@ -179,7 +184,8 @@ class _SteamPageState extends State<SteamPage> {
         client,
         key.text.trim(),
         steamId.text.trim(),
-      ).achievements(game.steamAppId!);
+        cache: GameDetailsCache(widget.prefs),
+      ).achievements(game.steamAppId!, force: true);
       if (!mounted) return;
       if (result == null) {
         setState(() => message = 'Conquistas indisponíveis para este jogo.');
@@ -327,6 +333,7 @@ class _SteamPageState extends State<SteamPage> {
                     await storage.delete(key: 'steam_api_key');
                     await storage.delete(key: 'steam_id');
                     await widget.prefs.remove('steam_last_sync');
+                    await GameDetailsCache.clear(widget.prefs, 'steam');
                     if (!mounted) return;
                     setState(() {
                       key.clear();

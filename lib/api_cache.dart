@@ -1,16 +1,41 @@
 import 'dart:convert';
+import 'api_diagnostics.dart';
+import 'cache_store.dart';
+import 'request_queue.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiCacheClient extends http.BaseClient {
-  ApiCacheClient(this.inner, this.prefs, {DateTime Function()? clock})
-    : clock = clock ?? DateTime.now;
+  ApiCacheClient(
+    this.inner,
+    this.prefs, {
+    DateTime Function()? clock,
+    this.background = false,
+    this.isCancelled,
+    this.closeInner = true,
+  }) : clock = clock ?? DateTime.now;
   final http.Client inner;
+  final bool background;
+  final bool Function()? isCancelled;
+  final bool closeInner;
+  bool _closed = false;
+  bool get cancelled => _closed || (isCancelled?.call() ?? false);
+  void _checkCancelled() {
+    if (cancelled) throw http.ClientException('Consulta cancelada');
+  }
+
   final SharedPreferences prefs;
   final DateTime Function() clock;
   bool usedStaleData = false;
   static final _pending = <String, Future<http.Response>>{};
-  static final _lastRequest = <String, DateTime>{};
+  static final _queues = <String, RequestQueue>{};
+  static Duration intervalFor(String host) => switch (host) {
+    'api.jikan.moe' => const Duration(milliseconds: 1000),
+    'graphql.anilist.co' => const Duration(milliseconds: 1500),
+    'api.themoviedb.org' => const Duration(milliseconds: 500),
+    'api.tvmaze.com' => const Duration(milliseconds: 500),
+    _ => const Duration(seconds: 1),
+  };
   static const _prefix = 'api_cache_v1:';
   static const episodePrefix = 'api_episode_v1:';
 
@@ -60,9 +85,8 @@ class ApiCacheClient extends http.BaseClient {
     return const Duration(days: 7);
   }
 
-  Map<String, dynamic>? _read(String key) {
+  Map<String, dynamic>? _decode(String? value) {
     try {
-      final value = prefs.getString(key);
       if (value == null) return null;
       final decoded = jsonDecode(value);
       if (decoded is! Map<String, dynamic> ||
@@ -74,6 +98,20 @@ class ApiCacheClient extends http.BaseClient {
     } catch (_) {
       return null;
     }
+  }
+
+  Map<String, dynamic>? _read(String key) => _decode(prefs.getString(key));
+
+  Future<Map<String, dynamic>?> _readCache(String key) async {
+    final store = await CacheStore.ready();
+    if (store != null) {
+      try {
+        return _decode(await store.read(key));
+      } catch (_) {
+        return null;
+      }
+    }
+    return _read(key);
   }
 
   http.Response _cached(Map<String, dynamic> value, {bool stale = false}) =>
@@ -91,6 +129,19 @@ class ApiCacheClient extends http.BaseClient {
     if (response.bodyBytes.length > 256 * 1024) return;
     final prefix = key.startsWith(episodePrefix) ? episodePrefix : _prefix;
     final limit = prefix == episodePrefix ? 5000 : 120;
+    final payload = jsonEncode({
+      'time': clock().millisecondsSinceEpoch,
+      'body': response.body,
+    });
+    final store = await CacheStore.ready();
+    if (store != null) {
+      try {
+        await store.write(key, payload, limit: limit);
+      } catch (_) {
+        /* Cache failures are non-fatal. */
+      }
+      return;
+    }
     final keys = prefs.getKeys().where((k) => k.startsWith(prefix)).toList();
     if (!keys.contains(key) && keys.length >= limit) {
       final timestamps = {
@@ -127,6 +178,11 @@ class ApiCacheClient extends http.BaseClient {
     Map<String, dynamic>? stale,
   ) async {
     final host = request.url.host;
+    _checkCancelled();
+    await _queues
+        .putIfAbsent(host, () => RequestQueue(interval: intervalFor(host)))
+        .acquire(background: background, cancelled: () => cancelled);
+    _checkCancelled();
     final now = clock();
     final day = now.toUtc().toIso8601String().split('T').first;
     final countKey = 'api_budget_v1:$host';
@@ -145,26 +201,14 @@ class ApiCacheClient extends http.BaseClient {
     final countWrite = prefs.setInt(countKey, count + 1);
     await dayWrite;
     await countWrite;
-    final previous = _lastRequest[host];
-    final scheduled =
-        previous == null ||
-            now.isAfter(previous.add(const Duration(seconds: 1)))
-        ? now
-        : previous.add(const Duration(seconds: 1));
-    _lastRequest[host] = scheduled;
-    final delay = scheduled.difference(now);
-    if (delay > Duration.zero) {
-      await Future<void>.delayed(delay);
-    }
-    if ((prefs.getInt(cooldownKey) ?? 0) > clock().millisecondsSinceEpoch) {
-      return stale != null
-          ? _cached(stale, stale: true)
-          : http.Response('', 429);
-    }
+    _checkCancelled();
+    final timer = Stopwatch()..start();
+    var failed = true;
     try {
       final response = await http.Response.fromStream(
         await inner.send(request).timeout(const Duration(seconds: 15)),
       ).timeout(const Duration(seconds: 15));
+      failed = response.statusCode >= 400;
       if (response.statusCode == 429) {
         final seconds =
             int.tryParse(response.headers['retry-after'] ?? '') ?? 60;
@@ -188,13 +232,17 @@ class ApiCacheClient extends http.BaseClient {
       }
       return response;
     } catch (_) {
+      _checkCancelled();
       if (stale != null) return _cached(stale, stale: true);
       rethrow;
+    } finally {
+      ApiDiagnostics.network(host, timer.elapsed, failed: failed);
     }
   }
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    _checkCancelled();
     if (request is! http.Request ||
         (request.method != 'GET' &&
             !(request.method == 'POST' &&
@@ -202,25 +250,37 @@ class ApiCacheClient extends http.BaseClient {
       return inner.send(request);
     }
     final key = _key(request);
-    final cached = _read(key);
+    final cached = await _readCache(key);
+    _checkCancelled();
     http.Response response;
     if (cached != null &&
         clock().millisecondsSinceEpoch >= (cached['time'] as int) &&
         clock().millisecondsSinceEpoch - (cached['time'] as int) <
             _ttl(request).inMilliseconds) {
       response = _cached(cached);
+      ApiDiagnostics.cache(request.url.host);
     } else {
+      // Cancellable sessions must not share a pending request with another generation.
+      final pendingKey = isCancelled == null
+          ? key
+          : '$key:${identityHashCode(this)}';
       final pending = _pending.putIfAbsent(
-        key,
+        pendingKey,
         () => _fetch(request, key, cached),
       );
       try {
         response = await pending;
       } finally {
-        if (identical(_pending[key], pending)) _pending.remove(key);
+        if (identical(_pending[pendingKey], pending)) {
+          _pending.remove(pendingKey);
+        }
       }
     }
-    if (response.headers['x-miau-stale'] == 'true') usedStaleData = true;
+    _checkCancelled();
+    if (response.headers['x-miau-stale'] == 'true') {
+      usedStaleData = true;
+      ApiDiagnostics.cache(request.url.host, stale: true);
+    }
     return http.StreamedResponse(
       Stream.value(response.bodyBytes),
       response.statusCode,
@@ -230,5 +290,8 @@ class ApiCacheClient extends http.BaseClient {
   }
 
   @override
-  void close() => inner.close();
+  void close() {
+    _closed = true;
+    if (closeInner) inner.close();
+  }
 }

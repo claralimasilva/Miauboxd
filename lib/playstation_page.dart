@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'catalog_screen.dart';
 import 'library.dart';
+import 'game_details_cache.dart';
 import 'playstation.dart';
 import 'psn_auth.dart';
 import 'psn_session.dart';
@@ -73,6 +74,9 @@ class _PlayStationPageState extends State<PlayStationPage> {
       if (input.isNotEmpty) {
         final auth = await PsnAuth(client).exchangeNpsso(input);
         if (!mounted) return;
+        await GameDetailsCache.clear(widget.prefs, 'psn');
+        await widget.prefs.remove('psn_last_full_sync');
+        await widget.prefs.remove('psn_last_sync');
         await PsnSession.connect(auth);
         if (!mounted) return;
         setState(() {
@@ -85,14 +89,10 @@ class _PlayStationPageState extends State<PlayStationPage> {
         throw StateError('Autorização indisponível');
       }
       final api = PlayStationApi(client, access);
-      final played = await api.played();
-      List<MediaEntry> trophies = [];
-      bool partial = false;
-      try {
-        trophies = await api.trophies();
-      } catch (_) {
-        partial = true;
-      }
+      final result = await api.syncLibrary();
+      final played = result.played;
+      final trophies = result.trophies;
+      final partial = result.partial;
       if (!mounted) return;
       final loaded = [...played, ...trophies];
       if (await PsnSession.access(client) != access) return;
@@ -101,10 +101,16 @@ class _PlayStationPageState extends State<PlayStationPage> {
         mergePlayStation(widget.entries, loaded, addNew: false),
       );
       if (!ok) throw StateError('save');
-      await widget.prefs.setInt(
-        'psn_last_sync',
-        DateTime.now().millisecondsSinceEpoch,
-      );
+      if (!partial) {
+        await widget.prefs.setInt(
+          'psn_last_full_sync',
+          DateTime.now().millisecondsSinceEpoch,
+        );
+        await widget.prefs.setInt(
+          'psn_last_sync',
+          DateTime.now().millisecondsSinceEpoch,
+        );
+      }
       if (!mounted) return;
       setState(() {
         games = loaded;
@@ -249,6 +255,8 @@ class _PlayStationPageState extends State<PlayStationPage> {
                 ? () async {
                     await PsnSession.disconnect();
                     await widget.prefs.remove('psn_last_sync');
+                    await widget.prefs.remove('psn_last_full_sync');
+                    await GameDetailsCache.clear(widget.prefs, 'psn');
                     if (!mounted) return;
                     setState(() {
                       token.clear();

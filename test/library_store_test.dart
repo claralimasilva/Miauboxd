@@ -1,0 +1,102 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'package:miauboxd/library.dart';
+import 'package:miauboxd/library_store.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  sqfliteFfiInit();
+
+  test(
+    'migration preserves complete entries and never reimports deleted data',
+    () async {
+      final entry = MediaEntry(
+        id: 'mal:12',
+        title: 'Anime',
+        kind: MediaKind.anime,
+        total: 12,
+        favorite: true,
+        favoriteEpisodes: {2},
+        subRatings: {'episode:2': 4.5},
+        subReviews: {'episode:2': 'Review'},
+        subEmotions: {'episode:2': 'happy'},
+      )..setEpisodeWatched(2, true, at: DateTime.utc(2026, 1, 1), minutes: 24);
+      final game = MediaEntry(
+        id: 'steam:1',
+        title: 'Game',
+        kind: MediaKind.game,
+        steamAppId: 1,
+        steamMinutes: 120,
+      );
+      final raw = encodeLibrary([entry, game]);
+      SharedPreferences.setMockInitialValues({'library_v1': raw});
+      final prefs = await SharedPreferences.getInstance();
+      final store = await LibraryStore.open(
+        prefs,
+        factory: databaseFactoryFfi,
+        path: inMemoryDatabasePath,
+      );
+      addTearDown(store.close);
+      expect(encodeLibrary(await store.read()), raw);
+      entry.favorite = false;
+      expect(await store.save([entry, game]), isTrue);
+      expect((await store.read()).first.favorite, isFalse);
+      expect(await store.save([game]), isTrue);
+      expect((await store.read()).single.id, 'steam:1');
+      expect(await store.save([]), isTrue);
+      expect(await store.read(), isEmpty);
+      expect(prefs.getString('library_v1'), raw);
+      expect(
+        await store.db.query(
+          'metadata',
+          where: 'key = ?',
+          whereArgs: [LibraryStore.migrationKey],
+        ),
+        hasLength(1),
+      );
+    },
+  );
+
+  test('invalid legacy data is not replaced by an empty library', () async {
+    SharedPreferences.setMockInitialValues({'library_v1': 'invalid'});
+    final prefs = await SharedPreferences.getInstance();
+    await expectLater(
+      LibraryStore.open(
+        prefs,
+        factory: databaseFactoryFfi,
+        path: inMemoryDatabasePath,
+      ),
+      throwsA(isA<FormatException>()),
+    );
+    expect(prefs.getString('library_v1'), 'invalid');
+  });
+  test('individual save preserves other rows and ordering', () async {
+    final a = MediaEntry(id: 'a', title: 'A', kind: MediaKind.film);
+    final b = MediaEntry(id: 'b', title: 'B', kind: MediaKind.game);
+    SharedPreferences.setMockInitialValues({
+      'library_v1': encodeLibrary([a, b]),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final store = await LibraryStore.open(
+      prefs,
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    addTearDown(store.close);
+    a.favorite = true;
+    expect(await store.saveEntry(a), isTrue);
+    final rows = await store.read();
+    expect(rows.map((row) => row.id), ['a', 'b']);
+    expect(rows.first.favorite, isTrue);
+    expect(rows.last.toJson(), b.toJson());
+    expect(
+      await store.saveEntry(
+        MediaEntry(id: 'missing', title: 'Missing', kind: MediaKind.film),
+      ),
+      isFalse,
+    );
+    expect(await store.read(), hasLength(2));
+  });
+}
