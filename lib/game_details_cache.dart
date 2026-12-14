@@ -32,22 +32,24 @@ class GameDetailsCache {
     final id = key(provider, account, game);
     List<Map<String, dynamic>>? stale;
     try {
-        final raw = prefs.getString(id);
-        if (raw != null) {
-          final data = jsonDecode(raw) as Map<String, dynamic>;
-          final age = clock().difference(
-            DateTime.fromMillisecondsSinceEpoch(data['at'] as int),
-          );
-          if (!age.isNegative) {
-            stale = (data['rows'] as List).cast<Map<String, dynamic>>();
-            if (!force && age < ttl) return stale;
-          }
+      final raw = prefs.getString(id);
+      if (raw != null) {
+        final data = jsonDecode(raw) as Map<String, dynamic>;
+        final age = clock().difference(
+          DateTime.fromMillisecondsSinceEpoch(data['at'] as int),
+        );
+        if (!age.isNegative) {
+          stale = (data['rows'] as List)
+              .map((row) => Map<String, dynamic>.from(row as Map))
+              .toList();
+          if (!force && age < ttl) return stale;
         }
-      } catch (_) {
-        // Invalid cache entries can be replaced by a successful request.
       }
+    } catch (_) {
+      // Invalid cache entries can be replaced by a successful request.
+    }
     final generation = _generations[provider] ?? 0;
-    final pendingKey = '$id:$generation';
+    final pendingKey = '$id:$generation:$force';
     final existing = _pending[pendingKey];
     if (existing != null) return existing;
     final pending = Future<List<Map<String, dynamic>>?>.sync(() async {
@@ -56,7 +58,7 @@ class GameDetailsCache {
         rows = await fetch();
       } catch (_) {
         if (generation != (_generations[provider] ?? 0)) return null;
-        if (stale != null) return stale;
+        if (!force && stale != null) return stale;
         rethrow;
       }
       if (rows != null && generation == (_generations[provider] ?? 0)) {
@@ -88,7 +90,7 @@ class GameDetailsCache {
           // A cache write failure must not hide a successful network response.
         }
       }
-      return generation == (_generations[provider] ?? 0) ? rows ?? stale : null;
+      return generation == (_generations[provider] ?? 0) ? rows ?? (force ? null : stale) : null;
     });
     _pending[pendingKey] = pending;
     try {
