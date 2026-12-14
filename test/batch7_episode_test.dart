@@ -223,17 +223,19 @@ void main() {
     expect(cache.read(entry, 1, stale: true), isNull);
     expect(prefs.getString('library_v1'), 'preserve');
   });
-  test('MAL synopsis does not wait for Kitsu image', () async {
-    final gate = Completer<http.Response>();
-    final started = Completer<void>();
+  test('Jikan is not contacted when Kitsu supplies a synopsis', () async {
+    final hosts = <String>[];
     final catalog = Catalog(
       MockClient((request) async {
-        if (request.url.host == 'kitsu.io') {
-          if (!started.isCompleted) started.complete();
-          return gate.future;
+        hosts.add(request.url.host);
+        if (request.url.path.endsWith('/mappings')) {
+          return http.Response(
+            '{"data":[{"relationships":{"item":{"data":{"type":"anime","id":"20"}}}}]}',
+            200,
+          );
         }
         return http.Response(
-          '{"data":{"title":"First","synopsis":"Fast plot"}}',
+          '{"data":[{"attributes":{"number":1,"synopsis":"Plot"}}]}',
           200,
         );
       }),
@@ -243,14 +245,30 @@ void main() {
       title: 'Anime',
       kind: MediaKind.anime,
     );
-    final pending = nextEpisode(catalog, entry, episodeNumber: 1);
+    final result = await nextEpisode(catalog, entry, episodeNumber: 1);
+    expect(result?.synopsisSource, 'Kitsu');
+    expect(hosts, ['kitsu.io', 'kitsu.io']);
+  });
+
+  test('clearing cache invalidates a pending episode fetch', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final cache = EpisodeCache(prefs);
+    final entry = MediaEntry(
+      id: 'mal:10',
+      title: 'Anime',
+      kind: MediaKind.anime,
+    );
+    final gate = Completer<EpisodeInfo?>();
+    final started = Completer<void>();
+    final pending = cache.load(entry, 1, () {
+      started.complete();
+      return gate.future;
+    });
     await started.future;
-    try {
-      final result = await pending.timeout(const Duration(seconds: 2));
-      expect(result?.synopsis, 'Fast plot');
-      expect(result?.synopsisSource, 'MAL (Jikan)');
-    } finally {
-      gate.complete(http.Response('{"data":[]}', 200));
-    }
+    await EpisodeCache.clear(prefs);
+    gate.complete(const EpisodeInfo('Episode 1', 'Title', 'Plot'));
+    expect(await pending, isNull);
+    expect(cache.read(entry, 1, stale: true), isNull);
   });
 }

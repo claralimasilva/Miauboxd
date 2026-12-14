@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 // ignore: deprecated_member_use
@@ -89,11 +88,13 @@ class EpisodeCache {
 
   Future<void> store(MediaEntry entry, int number, EpisodeInfo info) async {
     final id = key(entry, number);
+    final generation = ApiCacheClient.episodeGeneration;
     try {
       await (await CacheStore.ready())?.episodeOnDisk(id);
     } catch (_) {
       // Keep the newly fetched metadata even when disk read fails.
     }
+    if (generation != ApiCacheClient.episodeGeneration) return;
     final old = read(entry, number, stale: true);
     final merged = EpisodeInfo(
       info.label,
@@ -115,6 +116,7 @@ class EpisodeCache {
       'synopsisSource': merged.synopsisSource,
     });
     final store = await CacheStore.ready();
+    if (generation != ApiCacheClient.episodeGeneration) return;
     if (store != null) {
       try {
         await store.write(id, payload, limit: 5000);
@@ -140,6 +142,7 @@ class EpisodeCache {
         await prefs.remove(keys.removeAt(0));
       }
     }
+    if (generation != ApiCacheClient.episodeGeneration) return;
     await prefs.setString(id, payload);
     updates.value++;
   }
@@ -150,6 +153,7 @@ class EpisodeCache {
     Future<EpisodeInfo?> Function() fetch,
   ) async {
     final id = key(entry, number);
+    final generation = ApiCacheClient.episodeGeneration;
     try {
       await (await CacheStore.ready())?.episodeOnDisk(id);
     } catch (_) {
@@ -157,9 +161,12 @@ class EpisodeCache {
     }
     final cached = read(entry, number);
     if (cached != null) return cached;
-    final future = _pending.putIfAbsent(id, () async {
+    if (generation != ApiCacheClient.episodeGeneration) return null;
+    final pendingKey = '$id:$generation';
+    final future = _pending.putIfAbsent(pendingKey, () async {
       try {
         final info = await fetch();
+        if (generation != ApiCacheClient.episodeGeneration) return null;
         if (info != null) {
           final existing = read(entry, number);
           await store(
@@ -172,16 +179,19 @@ class EpisodeCache {
       } catch (_) {
         // Keep offline metadata; do not persist transport failures.
       }
-      return read(entry, number, stale: true);
+      return generation == ApiCacheClient.episodeGeneration
+          ? read(entry, number, stale: true)
+          : null;
     });
     try {
       return await future;
     } finally {
-      if (identical(_pending[id], future)) _pending.remove(id);
+      if (identical(_pending[pendingKey], future)) _pending.remove(pendingKey);
     }
   }
 
   static Future<void> clear(SharedPreferences prefs) async {
+    ApiCacheClient.episodeGeneration++;
     await (await CacheStore.ready())?.clearEpisodes();
     for (final key
         in prefs
@@ -543,36 +553,19 @@ Future<EpisodeInfo?> fetchEpisode(
       return kitsu(await resolved, aniId);
     }
 
-    // Both providers start independently. The first real synopsis is returned
-    // immediately. A late response enriches the persistent cache.
-    final ready = Completer<EpisodeInfo?>();
-    EpisodeInfo? combined;
-    var remaining = 2;
-    final client = catalog.client;
-    Future<void> receive(Future<EpisodeInfo?> request) async {
-      EpisodeInfo? result;
-      try {
-        result = await request;
-      } catch (_) {}
-      if (result != null) {
-        combined = combined == null ? result : mergeEpisode(combined!, result);
-        if (client is ApiCacheClient) {
-          try {
-            await EpisodeCache(client.prefs).store(entry, number, combined!);
-          } catch (_) {}
-        }
-      }
-      remaining--;
-      if (remaining == 0) ownedClient?.close();
-      if (!ready.isCompleted &&
-          ((combined?.synopsis.isNotEmpty ?? false) || remaining == 0)) {
-        ready.complete(combined);
-      }
+    // Prefer Kitsu's exact episode mapping. Jikan supplies missing metadata.
+    try {
+      final primary = await kitsuLookup().timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => null,
+      );
+      if (primary != null && primary.synopsis.isNotEmpty) return primary;
+      final fallback = await jikan();
+      if (primary == null) return fallback;
+      return fallback == null ? primary : mergeEpisode(primary, fallback);
+    } finally {
+      ownedClient?.close();
     }
-
-    unawaited(receive(jikan()));
-    unawaited(receive(kitsuLookup()));
-    return ready.future;
   }
   return null;
 }

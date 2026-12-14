@@ -116,7 +116,7 @@ class _PlayStationPageState extends State<PlayStationPage> {
         games = loaded;
         selected.clear();
         message = partial
-            ? 'Horas atualizadas. Troféus indisponíveis nesta consulta.'
+            ? 'Sincronização parcial. Os dados anteriores foram preservados.'
             : 'Jogos e listas de troféus carregados. Associe as listas de troféus ao jogo correspondente para evitar duplicatas.';
       });
     } catch (_) {

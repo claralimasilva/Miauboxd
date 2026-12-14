@@ -29,6 +29,33 @@ class ApiCacheClient extends http.BaseClient {
   bool usedStaleData = false;
   static final _pending = <String, Future<http.Response>>{};
   static final _queues = <String, RequestQueue>{};
+  static final _failures = <String, int>{};
+  static final _pausedUntil = <String, DateTime>{};
+  static int episodeGeneration = 0;
+
+  bool _paused(String host) {
+    final until = _pausedUntil[host];
+    if (until == null) return false;
+    if (clock().isBefore(until)) return true;
+    _pausedUntil.remove(host);
+    _failures.remove(host);
+    return false;
+  }
+
+  void _recordFailure(String host) {
+    if (_paused(host)) return;
+    final count = (_failures[host] ?? 0) + 1;
+    _failures[host] = count;
+    if (count >= 3) {
+      _pausedUntil[host] = clock().add(const Duration(minutes: 2));
+    }
+  }
+
+  void _recordSuccess(String host) {
+    _failures.remove(host);
+    _pausedUntil.remove(host);
+  }
+
   static Duration intervalFor(String host) => switch (host) {
     'api.jikan.moe' => const Duration(milliseconds: 1000),
     'graphql.anilist.co' => const Duration(milliseconds: 1500),
@@ -125,7 +152,11 @@ class ApiCacheClient extends http.BaseClient {
         },
       );
 
-  Future<void> _store(String key, http.Response response) async {
+  Future<void> _store(
+    String key,
+    http.Response response,
+    int generation,
+  ) async {
     if (response.bodyBytes.length > 256 * 1024) return;
     final prefix = key.startsWith(episodePrefix) ? episodePrefix : _prefix;
     final limit = prefix == episodePrefix ? 5000 : 120;
@@ -134,6 +165,7 @@ class ApiCacheClient extends http.BaseClient {
       'body': response.body,
     });
     final store = await CacheStore.ready();
+    if (prefix == episodePrefix && generation != episodeGeneration) return;
     if (store != null) {
       try {
         await store.write(key, payload, limit: limit);
@@ -152,6 +184,7 @@ class ApiCacheClient extends http.BaseClient {
         await prefs.remove(keys.removeAt(0));
       }
     }
+    if (prefix == episodePrefix && generation != episodeGeneration) return;
     await prefs.setString(key, payload);
   }
 
@@ -166,17 +199,47 @@ class ApiCacheClient extends http.BaseClient {
     return configured == null ? limit : configured.clamp(0, limit).toInt();
   }
 
+  static Duration _networkTimeout(String host) => host == 'api.jikan.moe'
+      ? const Duration(seconds: 4)
+      : const Duration(seconds: 15);
+
+  bool _blocked(String host) {
+    final now = clock();
+    final day = now.toUtc().toIso8601String().split('T').first;
+    final count = prefs.getString('api_budget_day_v1:$host') == day
+        ? prefs.getInt('api_budget_v1:$host') ?? 0
+        : 0;
+    final cooldown = prefs.getInt('api_cooldown_v1:$host') ?? 0;
+    return count >= _budget(host) || cooldown > now.millisecondsSinceEpoch;
+  }
+
   Future<http.Response> _fetch(
     http.Request request,
     String key,
     Map<String, dynamic>? stale,
+    int generation,
   ) async {
     final host = request.url.host;
     _checkCancelled();
+    if (_paused(host)) {
+      return stale != null
+          ? _cached(stale, stale: true)
+          : http.Response('', 503);
+    }
+    if (_blocked(host)) {
+      return stale != null
+          ? _cached(stale, stale: true)
+          : http.Response('', 429);
+    }
     await _queues
         .putIfAbsent(host, () => RequestQueue(interval: intervalFor(host)))
         .acquire(background: background, cancelled: () => cancelled);
     _checkCancelled();
+    if (_paused(host)) {
+      return stale != null
+          ? _cached(stale, stale: true)
+          : http.Response('', 503);
+    }
     final now = clock();
     final day = now.toUtc().toIso8601String().split('T').first;
     final countKey = 'api_budget_v1:$host';
@@ -200,9 +263,14 @@ class ApiCacheClient extends http.BaseClient {
     var failed = true;
     try {
       final response = await http.Response.fromStream(
-        await inner.send(request).timeout(const Duration(seconds: 15)),
-      ).timeout(const Duration(seconds: 15));
+        await inner.send(request).timeout(_networkTimeout(host)),
+      ).timeout(_networkTimeout(host));
       failed = response.statusCode >= 400;
+      if (response.statusCode >= 500) {
+        _recordFailure(host);
+      } else if (!failed) {
+        _recordSuccess(host);
+      }
       if (response.statusCode == 429) {
         final seconds =
             int.tryParse(response.headers['retry-after'] ?? '') ?? 60;
@@ -219,7 +287,9 @@ class ApiCacheClient extends http.BaseClient {
             (decoded['Response'] == 'False' || decoded['errors'] != null)) {
           return response;
         }
-        await _store(key, response);
+        if (!key.startsWith(episodePrefix) || generation == episodeGeneration) {
+          await _store(key, response, generation);
+        }
       } else if (stale != null &&
           (response.statusCode == 429 || response.statusCode >= 500)) {
         return _cached(stale, stale: true);
@@ -227,6 +297,7 @@ class ApiCacheClient extends http.BaseClient {
       return response;
     } catch (_) {
       _checkCancelled();
+      _recordFailure(host);
       if (stale != null) return _cached(stale, stale: true);
       rethrow;
     } finally {
@@ -244,6 +315,7 @@ class ApiCacheClient extends http.BaseClient {
       return inner.send(request);
     }
     final key = _key(request);
+    final generation = episodeGeneration;
     final cached = await _readCache(key);
     _checkCancelled();
     http.Response response;
@@ -255,12 +327,15 @@ class ApiCacheClient extends http.BaseClient {
       ApiDiagnostics.cache(request.url.host);
     } else {
       // Cancellable sessions must not share a pending request with another generation.
+      final scopedKey = key.startsWith(episodePrefix)
+          ? '$key:$generation'
+          : key;
       final pendingKey = isCancelled == null
-          ? key
-          : '$key:${identityHashCode(this)}';
+          ? scopedKey
+          : '$scopedKey:${identityHashCode(this)}';
       final pending = _pending.putIfAbsent(
         pendingKey,
-        () => _fetch(request, key, cached),
+        () => _fetch(request, key, cached, generation),
       );
       try {
         response = await pending;

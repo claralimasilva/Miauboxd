@@ -30,62 +30,74 @@ class GameDetailsCache {
     bool force = false,
   }) async {
     final id = key(provider, account, game);
-    if (!force) {
-      try {
-        final raw = prefs.getString(id);
-        if (raw != null) {
-          final data = jsonDecode(raw) as Map<String, dynamic>;
-          final age = clock().difference(
-            DateTime.fromMillisecondsSinceEpoch(data['at'] as int),
-          );
-          if (!age.isNegative && age < ttl) {
-            return (data['rows'] as List).cast<Map<String, dynamic>>();
-          }
+    List<Map<String, dynamic>>? stale;
+    try {
+      final raw = prefs.getString(id);
+      if (raw != null) {
+        final data = jsonDecode(raw) as Map<String, dynamic>;
+        final age = clock().difference(
+          DateTime.fromMillisecondsSinceEpoch(data['at'] as int),
+        );
+        if (!age.isNegative) {
+          stale = (data['rows'] as List)
+              .map((row) => Map<String, dynamic>.from(row as Map))
+              .toList();
+          if (!force && age < ttl) return stale;
         }
-      } catch (_) {
-        // Invalid cache entries can be replaced by a successful request.
       }
+    } catch (_) {
+      // Invalid cache entries can be replaced by a successful request.
     }
     final generation = _generations[provider] ?? 0;
     final pendingKey = '$id:$generation';
-    final existing = _pending[pendingKey];
-    if (existing != null) return existing;
-    final pending = Future<List<Map<String, dynamic>>?>.sync(() async {
-      final rows = await fetch();
-      if (rows != null && generation == (_generations[provider] ?? 0)) {
-        try {
-          await prefs.setString(
-            id,
-            jsonEncode({'at': clock().millisecondsSinceEpoch, 'rows': rows}),
-          );
-          final keys = prefs
-              .getKeys()
-              .where((k) => k.startsWith('$prefix$provider:'))
-              .toList();
-          if (keys.length > 200) {
-            int stamp(String k) {
-              try {
-                return (jsonDecode(prefs.getString(k)!) as Map)['at'] as int;
-              } catch (_) {
-                return 0;
-              }
-            }
+    final pending =
+        _pending[pendingKey] ??
+        Future<List<Map<String, dynamic>>?>.sync(() async {
+          final rows = await fetch();
+          if (rows != null && generation == (_generations[provider] ?? 0)) {
+            try {
+              await prefs.setString(
+                id,
+                jsonEncode({
+                  'at': clock().millisecondsSinceEpoch,
+                  'rows': rows,
+                }),
+              );
+              final keys = prefs
+                  .getKeys()
+                  .where((k) => k.startsWith('$prefix$provider:'))
+                  .toList();
+              if (keys.length > 200) {
+                int stamp(String k) {
+                  try {
+                    return (jsonDecode(prefs.getString(k)!) as Map)['at']
+                        as int;
+                  } catch (_) {
+                    return 0;
+                  }
+                }
 
-            final times = {for (final k in keys) k: stamp(k)};
-            keys.sort((a, b) => times[a]!.compareTo(times[b]!));
-            for (final old in keys.take(keys.length - 200)) {
-              await prefs.remove(old);
+                final times = {for (final k in keys) k: stamp(k)};
+                keys.sort((a, b) => times[a]!.compareTo(times[b]!));
+                for (final old in keys.take(keys.length - 200)) {
+                  await prefs.remove(old);
+                }
+              }
+            } catch (_) {
+              // A cache write failure must not hide a successful network response.
             }
           }
-        } catch (_) {
-          // A cache write failure must not hide a successful network response.
-        }
-      }
-      return generation == (_generations[provider] ?? 0) ? rows : null;
-    });
+          return generation == (_generations[provider] ?? 0) ? rows : null;
+        });
     _pending[pendingKey] = pending;
     try {
-      return await pending;
+      final rows = await pending;
+      if (generation != (_generations[provider] ?? 0)) return null;
+      return rows ?? (force ? null : stale);
+    } catch (_) {
+      if (generation != (_generations[provider] ?? 0)) return null;
+      if (!force && stale != null) return stale;
+      rethrow;
     } finally {
       if (identical(_pending[pendingKey], pending)) _pending.remove(pendingKey);
     }

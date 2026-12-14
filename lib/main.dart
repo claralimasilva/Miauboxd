@@ -44,6 +44,8 @@ part 'game_widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Bound decoded image retention; disk-backed posters remain available.
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 48 * 1024 * 1024;
   final prefs = await SharedPreferences.getInstance();
   try {
     final store = await LibraryStore.open(prefs, preload: false);

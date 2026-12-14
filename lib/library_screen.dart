@@ -221,18 +221,28 @@ class _LibraryScreenState extends State<LibraryScreen>
           if (item.steamAppId != null) item.steamAppId!: item,
       };
       var refreshed = 0;
+      var partialAchievements = false;
       for (final game in games) {
         if (refreshed >= 5) break;
         final old = tracked[game.steamAppId];
-        if (old == null || game.steamMinutes == old.steamMinutes) continue;
+        if (old == null) continue;
+        if (!force &&
+            game.steamMinutes == old.steamMinutes &&
+            old.steamAchievements != null &&
+            old.steamUnlocked != null) {
+          continue;
+        }
         refreshed++;
         try {
           final details = await api.achievements(game.steamAppId!, force: true);
           if (details != null) {
             game.steamUnlocked = details.unlocked;
             game.steamAchievements = details.total;
+          } else {
+            partialAchievements = true;
           }
         } catch (_) {
+          partialAchievements = true;
           /* Keep previous achievements. */
         }
       }
@@ -244,13 +254,15 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
       if (!mounted || savingProgress) return;
       if (await saveSteamLibrary(mergeSteam(items, games, addNew: false))) {
-        if (full) {
-          await widget.prefs.setInt(fullKey, now.millisecondsSinceEpoch);
+        if (!partialAchievements) {
+          if (full) {
+            await widget.prefs.setInt(fullKey, now.millisecondsSinceEpoch);
+          }
+          await widget.prefs.setInt(
+            'steam_last_sync',
+            DateTime.now().millisecondsSinceEpoch,
+          );
         }
-        await widget.prefs.setInt(
-          'steam_last_sync',
-          DateTime.now().millisecondsSinceEpoch,
-        );
       }
     } catch (_) {
       // Keep previously synchronized data and never expose credentials.
