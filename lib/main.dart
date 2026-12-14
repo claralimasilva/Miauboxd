@@ -41,14 +41,32 @@ Future<void> main() async {
     runApp(MiauboxdApp(prefs: prefs, store: store, initialEntries: entries));
   } catch (_) {
     // Never open an empty library after a failed migration or database read.
-    runApp(const MaterialApp(home: Scaffold(body: Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Não foi possível abrir a biblioteca. Seus dados anteriores foram preservados. Feche e abra o aplicativo para tentar novamente.'))))));
+    runApp(
+      const MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'Não foi possível abrir a biblioteca. Seus dados anteriores foram preservados. Feche e abra o aplicativo para tentar novamente.',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
 enum MiauPalette { original, neutral }
 
 class MiauboxdApp extends StatefulWidget {
-  const MiauboxdApp({super.key, required this.prefs, this.store, this.initialEntries});
+  const MiauboxdApp({
+    super.key,
+    required this.prefs,
+    this.store,
+    this.initialEntries,
+  });
   final LibraryStore? store;
   final List<MediaEntry>? initialEntries;
 
@@ -328,9 +346,9 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void initState() {
     super.initState();
-    final original = widget.initialEntries ?? decodeLibrary(
-      widget.prefs.getString('library_v1') ?? '[]',
-    );
+    final original =
+        widget.initialEntries ??
+        decodeLibrary(widget.prefs.getString('library_v1') ?? '[]');
     items = separateGameAccounts(original);
     calendar = ReleaseCalendarController(widget.prefs)..restore();
     calendar.addListener(calendarChanged);
@@ -449,7 +467,11 @@ class _LibraryScreenState extends State<LibraryScreen>
   Future<bool> writeLibrary(List<MediaEntry> next) async {
     final store = widget.store;
     // Existing widget tests can inject SharedPreferences without a platform DB.
-    if (store == null) return widget.prefs.setString(LibraryStore.legacyKey, encodeLibrary(next));
+    if (store == null)
+      return widget.prefs.setString(
+        LibraryStore.legacyKey,
+        encodeLibrary(next),
+      );
     return store.save(next);
   }
 
@@ -1780,8 +1802,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                 final restored = [...items]..[position] = previous;
                 setState(() => savingProgress = true);
                 try {
-                  if (await writeLibrary(restored) &&
-                      mounted) {
+                  if (await writeLibrary(restored) && mounted) {
                     setState(() => items[position] = previous);
                     await calendar.schedule(items);
                     refreshCalendar(force: true);
