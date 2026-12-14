@@ -152,13 +152,7 @@ class ApiCacheClient extends http.BaseClient {
         await prefs.remove(keys.removeAt(0));
       }
     }
-    await prefs.setString(
-      key,
-      jsonEncode({
-        'time': clock().millisecondsSinceEpoch,
-        'body': response.body,
-      }),
-    );
+    await prefs.setString(key, payload);
   }
 
   int _budget(String host) {
