@@ -106,9 +106,13 @@ extension _LibraryDiary on _LibraryScreenState {
     onLongPress: () => editActivity(item, record),
   );
 
-  Widget compactDiaryEntry(MediaEntry item) => TapRegion(
+  Widget compactDiaryEntry(MediaEntry item) => _RevealCardBuilder(
+    key: ValueKey('reveal-${item.id}'),
+    notifier: revealedCard,
+    id: item.id,
+    builder: (revealed) => TapRegion(
     onTapOutside: (_) {
-      if (revealedId == item.id) rebuild(() => revealedId = null);
+      if (revealed) revealedId = null;
     },
     child: GestureDetector(
       key: ValueKey('diary-${item.id}'),
@@ -119,9 +123,9 @@ extension _LibraryDiary on _LibraryScreenState {
         if (savingProgress) return;
         final velocity = details.primaryVelocity ?? 0;
         if (cardDrag < -48 || (cardDrag < -12 && velocity < -300)) {
-          rebuild(() => revealedId = item.id);
+          revealedId = item.id;
         } else if (cardDrag > 32 || (cardDrag > 12 && velocity > 300)) {
-          rebuild(() => revealedId = null);
+          revealedId = null;
         }
         cardDrag = 0;
       },
@@ -129,7 +133,7 @@ extension _LibraryDiary on _LibraryScreenState {
         clipBehavior: Clip.hardEdge,
         alignment: Alignment.centerRight,
         children: [
-          if (revealedId == item.id)
+          if (revealed)
             IconButton(
               tooltip: 'Excluir obra',
               onPressed: savingProgress ? null : () => remove(item),
@@ -141,7 +145,7 @@ extension _LibraryDiary on _LibraryScreenState {
             ),
           AnimatedSlide(
             curve: Curves.easeOutCubic,
-            offset: revealedId == item.id ? const Offset(-.20, 0) : Offset.zero,
+            offset: revealed ? const Offset(-.20, 0) : Offset.zero,
             duration: Duration(
               milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220,
             ),
@@ -193,8 +197,8 @@ extension _LibraryDiary on _LibraryScreenState {
                 ),
                 onTap: () {
                   if (savingProgress) return;
-                  if (revealedId == item.id) {
-                    rebuild(() => revealedId = null);
+                  if (revealed) {
+                    revealedId = null;
                   } else {
                     if (item.kind == MediaKind.game) {
                       openGameTime(item.id);
@@ -270,7 +274,7 @@ extension _LibraryDiary on _LibraryScreenState {
           ),
         ],
       ),
-    ),
+    ),    ),
   );
 
   Widget sectionHeading(String label, int count) => Padding(
