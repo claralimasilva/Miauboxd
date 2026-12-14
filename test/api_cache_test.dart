@@ -122,6 +122,30 @@ void main() {
     expect(blocked.statusCode, 429);
     expect(calls, 1);
   });
+  test('provider circuit opens after three consecutive failures', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    var now = DateTime.utc(2041, 1, 1);
+    var calls = 0;
+    final client = ApiCacheClient(
+      MockClient((_) async {
+        calls++;
+        return http.Response('{}', calls <= 3 ? 503 : 200);
+      }),
+      prefs,
+      clock: () => now,
+    );
+    addTearDown(client.close);
+    final uri = Uri.https('breaker.example', '/data');
+    for (var i = 0; i < 3; i++) {
+      expect((await client.get(uri)).statusCode, 503);
+    }
+    expect((await client.get(uri)).statusCode, 503);
+    expect(calls, 3);
+    now = now.add(const Duration(minutes: 3));
+    expect((await client.get(uri)).statusCode, 200);
+    expect(calls, 4);
+  });
   test('malformed cache entry is replaced by a valid response', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
