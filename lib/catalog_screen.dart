@@ -745,8 +745,13 @@ class _DiscoverPageState extends State<DiscoverPage>
         if (entries.isEmpty &&
             !errors.containsKey(key) &&
             (loading.contains(key) ||
-                (busy && loading.isEmpty && !cache.containsKey(key))))
+                !cache.containsKey(key)))
           const DiscoverSkeleton(),
+        if (entries.isNotEmpty && loading.contains(key))
+          const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text('Atualizando…', style: TextStyle(fontSize: 12)),
+          ),
         if (entries.isNotEmpty)
           SizedBox(
             height: 230,
@@ -881,7 +886,6 @@ class _DiscoverPageState extends State<DiscoverPage>
                 ),
             ],
           ),
-          if (busy) const LinearProgressIndicator(),
           FutureBuilder<Catalog>(
             future: catalogFuture,
             builder: (context, snapshot) {
