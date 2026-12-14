@@ -131,7 +131,8 @@ class EpisodeCache {
       try {
         final info = await fetch();
         if (info != null) {
-          await store(entry, number, info);
+          final existing = read(entry, number);
+          await store(entry, number, existing == null ? info : mergeEpisode(existing, info));
           return read(entry, number, stale: true);
         }
       } catch (_) {
@@ -361,6 +362,11 @@ Future<EpisodeInfo?> fetchEpisode(
   }
 
   if (entry.kind == MediaKind.anime) {
+    final originalClient = catalog.client;
+    final ownedClient = originalClient is ApiCacheClient
+        ? ApiCacheClient(http.Client(), originalClient.prefs)
+        : null;
+    final animeCatalog = ownedClient == null ? catalog : Catalog(ownedClient);
     int? malId;
     int? aniId;
     for (final alias in [entry.id, ...entry.externalIds]) {
@@ -374,7 +380,7 @@ Future<EpisodeInfo?> fetchEpisode(
     Future<int?> resolveMal() async {
     if (malId == null && aniId != null) {
       try {
-        final response = await catalog.client
+        final response = await animeCatalog.client
             .post(
               Uri.https('graphql.anilist.co', '/'),
               headers: {'Content-Type': 'application/json'},
@@ -403,7 +409,7 @@ Future<EpisodeInfo?> fetchEpisode(
         ? null
         : await attempt(() async {
             final data =
-                await catalog.get(
+                await animeCatalog.get(
                       Uri.https(
                         'api.jikan.moe',
                         '/v4/anime/$resolvedId/episodes/$number',
@@ -427,7 +433,7 @@ Future<EpisodeInfo?> fetchEpisode(
     Future<EpisodeInfo?> kitsu(int? resolvedId, int? anilistId) => attempt(() async {
       if ((resolvedId == null || resolvedId <= 0) && anilistId == null) return null;
       final mapped =
-          await catalog.get(
+          await animeCatalog.get(
                 Uri.https('kitsu.io', '/api/edge/mappings', {
                   'filter[externalSite]': resolvedId != null && resolvedId > 0
                       ? 'myanimelist/anime'
@@ -453,7 +459,7 @@ Future<EpisodeInfo?> fetchEpisode(
       if (matches.length != 1) return null;
       final kitsuId = matches.single;
       final payload =
-          await catalog.get(
+          await animeCatalog.get(
                 Uri.https('kitsu.io', '/api/edge/episodes', {
                   'filter[mediaId]': kitsuId,
                   'filter[mediaType]': 'Anime',
@@ -502,6 +508,7 @@ Future<EpisodeInfo?> fetchEpisode(
         }
       }
       remaining--;
+      if (remaining == 0) ownedClient?.close();
       if (!ready.isCompleted && ((combined?.synopsis.isNotEmpty ?? false) || remaining == 0)) {
         ready.complete(combined);
       }
@@ -588,6 +595,7 @@ class _EpisodePreviewState extends State<EpisodePreview> {
       context,
       widget.entry,
       pending,
+      prefs: widget.prefs,
       loadEpisode: (number) async {
         final key = widget.entry.kind == MediaKind.series
             ? await storage.read(key: 'tmdb') ?? ''
@@ -674,6 +682,7 @@ Future<void> openEpisodeDetails(
   Future<EpisodeInfo?> future, {
   Future<EpisodeInfo?> Function(int)? loadEpisode,
   int? initialEpisode,
+  SharedPreferences? prefs,
   VoidCallback? onOpenDetails,
   Future<bool> Function(int episode, int? minutes, bool value)? onWatched,
   Future<bool> Function(int episode, bool value)? onFavorite,
@@ -699,6 +708,7 @@ Future<void> openEpisodeDetails(
       entry: entry,
       number: number,
       future: future,
+      prefs: prefs,
       loadEpisode: loadEpisode,
       canOpenDetails: onOpenDetails != null,
       onWatched: onWatched,
@@ -715,6 +725,7 @@ class EpisodeDetailsCard extends StatefulWidget {
     required this.entry,
     required this.number,
     required this.future,
+    this.prefs,
     this.loadEpisode,
     this.canOpenDetails = false,
     this.onWatched,
@@ -724,6 +735,7 @@ class EpisodeDetailsCard extends StatefulWidget {
   final MediaEntry entry;
   final int number;
   final Future<EpisodeInfo?> future;
+  final SharedPreferences? prefs;
   final Future<EpisodeInfo?> Function(int)? loadEpisode;
   final bool canOpenDetails;
   final Future<bool> Function(int episode, int? minutes, bool value)? onWatched;
@@ -830,10 +842,16 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
   void initState() {
     super.initState();
     loaded[number] = pending;
+    if (widget.prefs != null) EpisodeCache.updates.addListener(cacheChanged);
+  }
+
+  void cacheChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    EpisodeCache.updates.removeListener(cacheChanged);
     review.dispose();
     super.dispose();
   }
@@ -929,9 +947,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
           child: FutureBuilder<EpisodeInfo?>(
             future: pending,
             builder: (context, snapshot) {
-              final episode = snapshot.connectionState == ConnectionState.done
-                  ? snapshot.data
-                  : null;
+              final cached = widget.prefs == null ? null : EpisodeCache(widget.prefs!).read(entry, number, stale: true);
+              final result = snapshot.connectionState == ConnectionState.done ? snapshot.data : null;
+              final episode = cached == null ? result : result == null ? cached : mergeEpisode(cached, result);
               return GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onHorizontalDragStart: (_) => drag = 0,
@@ -1094,7 +1112,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                           'Sinopse do episódio',
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
-                        if (snapshot.connectionState != ConnectionState.done)
+                        if (snapshot.connectionState != ConnectionState.done && (episode?.synopsis.isEmpty ?? true))
                           const LinearProgressIndicator()
                         else
                           Text(
@@ -1102,6 +1120,8 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                 ? episode.synopsis
                                 : 'Sinopse deste episódio indisponível.',
                           ),
+                        if (episode != null && episode.synopsis.isNotEmpty && episode.synopsisSource.isNotEmpty)
+                          Text('Fonte da sinopse: ${episode.synopsisSource}', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
                         if (watched && widget.onReaction != null) ...[
                           const Divider(height: 24),
                           const Text('Como você se sentiu?'),
