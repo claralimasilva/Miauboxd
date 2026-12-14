@@ -166,6 +166,10 @@ class ApiCacheClient extends http.BaseClient {
     return configured == null ? limit : configured.clamp(0, limit).toInt();
   }
 
+  static Duration _networkTimeout(String host) => host == 'api.jikan.moe'
+      ? const Duration(seconds: 4)
+      : const Duration(seconds: 15);
+
   bool _blocked(String host) {
     final now = clock();
     final day = now.toUtc().toIso8601String().split('T').first;
@@ -215,8 +219,8 @@ class ApiCacheClient extends http.BaseClient {
     var failed = true;
     try {
       final response = await http.Response.fromStream(
-        await inner.send(request).timeout(const Duration(seconds: 15)),
-      ).timeout(const Duration(seconds: 15));
+        await inner.send(request).timeout(_networkTimeout(host)),
+      ).timeout(_networkTimeout(host));
       failed = response.statusCode >= 400;
       if (response.statusCode == 429) {
         final seconds =
