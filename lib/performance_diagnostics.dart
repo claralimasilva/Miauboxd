@@ -94,7 +94,9 @@ class PerformanceDiagnostics {
   static Future<Map<String, num>?> nativeMetrics() async {
     if (!Platform.isAndroid) return null;
     try {
-      final raw = await _channel.invokeMapMethod<String, dynamic>('processMetrics');
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'processMetrics',
+      );
       if (raw == null) return null;
       return {
         for (final row in raw.entries)
@@ -105,17 +107,28 @@ class PerformanceDiagnostics {
     }
   }
 
-  static double? cpuPercentage(Map<String, num> before, Map<String, num> after) {
+  static double? cpuPercentage(
+    Map<String, num> before,
+    Map<String, num> after,
+  ) {
     final start = before['cpuMs'];
     final end = after['cpuMs'];
     final wallStart = before['elapsedMs'];
     final wallEnd = after['elapsedMs'];
     final cores = after['cores'];
-    if (start == null || end == null || wallStart == null ||
-        wallEnd == null || cores == null || cores <= 0 ||
-        end < start || wallEnd <= wallStart) return null;
+    if (start == null ||
+        end == null ||
+        wallStart == null ||
+        wallEnd == null ||
+        cores == null ||
+        cores <= 0 ||
+        end < start ||
+        wallEnd <= wallStart) {
+      return null;
+    }
     return (100 * (end - start) / ((wallEnd - wallStart) * cores))
-        .clamp(0, 100).toDouble();
+        .clamp(0, 100)
+        .toDouble();
   }
 
   static Future<double?> sampleCpu() async {

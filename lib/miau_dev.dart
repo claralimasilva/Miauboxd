@@ -148,15 +148,21 @@ class _MiauDevPageState extends State<MiauDevPage> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString('miau_benchmark_v1');
-      final decoded = raw == null ? null : jsonDecode(raw) as Map<String, dynamic>;
+      final decoded = raw == null
+          ? null
+          : jsonDecode(raw) as Map<String, dynamic>;
       final saved = prefs.getString('miau_benchmark_history_v1');
       final rows = saved == null
           ? <Map<String, dynamic>>[if (decoded != null) decoded]
-          : (jsonDecode(saved) as List).whereType<Map<String, dynamic>>().toList();
-      if (mounted) setState(() {
-        previous = decoded;
-        history = rows.reversed.take(30).toList().reversed.toList();
-      });
+          : (jsonDecode(saved) as List)
+                .whereType<Map<String, dynamic>>()
+                .toList();
+      if (mounted) {
+        setState(() {
+          previous = decoded;
+          history = rows.reversed.take(30).toList().reversed.toList();
+        });
+      }
     } catch (_) {
       /* Optional benchmark. */
     }
@@ -169,18 +175,25 @@ class _MiauDevPageState extends State<MiauDevPage> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final row = Map<String, dynamic>.from(snapshot);
-      final rows = [...history.where((item) => item['date'] != row['date']), row];
+      final rows = [
+        ...history.where((item) => item['date'] != row['date']),
+        row,
+      ];
       if (rows.length > 30) rows.removeRange(0, rows.length - 30);
       await prefs.setString('miau_benchmark_history_v1', jsonEncode(rows));
       await prefs.setString('miau_benchmark_v1', jsonEncode(row));
-      if (mounted) setState(() {
-        previous = row;
-        history = rows;
-      });
+      if (mounted) {
+        setState(() {
+          previous = row;
+          history = rows;
+        });
+      }
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível salvar a medição.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível salvar a medição.')),
+        );
+      }
     } finally {
       if (mounted) setState(() => savingReference = false);
     }
@@ -261,7 +274,12 @@ class _MiauDevPageState extends State<MiauDevPage> {
           'Cache de imagens: ${(images.currentSizeBytes / 1048576).toStringAsFixed(1)} / ${(images.maximumSizeBytes / 1048576).toStringAsFixed(0)} MiB',
           'Imagens em cache: ${images.currentSize} · vivas: ${images.liveImageCount} · pendentes: ${images.pendingImageCount}',
           if (native != null) ...[
-            for (final row in const {'pssKiB': 'PSS total', 'nativePssKiB': 'PSS nativa', 'dalvikPssKiB': 'PSS Java/ART', 'otherPssKiB': 'PSS outras'}.entries)
+            for (final row in const {
+              'pssKiB': 'PSS total',
+              'nativePssKiB': 'PSS nativa',
+              'dalvikPssKiB': 'PSS Java/ART',
+              'otherPssKiB': 'PSS outras',
+            }.entries)
               if (native[row.key] != null)
                 '${row.value}: ${(native[row.key]! / 1024).toStringAsFixed(1)} MiB',
             if (native['nativeHeapBytes'] != null)
@@ -357,7 +375,9 @@ class _MiauDevPageState extends State<MiauDevPage> {
                   spacing: 8,
                   children: [
                     TextButton(
-                      onPressed: latest == null || savingReference || busy ? null : saveBenchmark,
+                      onPressed: latest == null || savingReference || busy
+                          ? null
+                          : saveBenchmark,
                       child: const Text('Salvar referência'),
                     ),
                     TextButton(
@@ -387,16 +407,28 @@ class _MiauDevPageState extends State<MiauDevPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Histórico de benchmarks', style: Theme.of(context).textTheme.titleMedium),
+                  Text(
+                    'Histórico de benchmarks',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                   Text('${history.length}/30 medições locais'),
                   DropdownButton<String>(
                     value: historyMetric,
                     items: const [
                       DropdownMenuItem(value: 'ram', child: Text('RAM (MiB)')),
-                      DropdownMenuItem(value: 'startup', child: Text('Inicialização (ms)')),
-                      DropdownMenuItem(value: 'fpsEstimate', child: Text('FPS estimado')),
+                      DropdownMenuItem(
+                        value: 'startup',
+                        child: Text('Inicialização (ms)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'fpsEstimate',
+                        child: Text('FPS estimado'),
+                      ),
                       DropdownMenuItem(value: 'p95', child: Text('P95 (ms)')),
-                      DropdownMenuItem(value: 'cacheRate', child: Text('Cache (%)')),
+                      DropdownMenuItem(
+                        value: 'cacheRate',
+                        child: Text('Cache (%)'),
+                      ),
                     ],
                     onChanged: (value) {
                       if (value != null) setState(() => historyMetric = value);
@@ -404,10 +436,14 @@ class _MiauDevPageState extends State<MiauDevPage> {
                   ),
                   BenchmarkHistoryChart(rows: history, metric: historyMetric),
                   TextButton(
-                    onPressed: () => Clipboard.setData(ClipboardData(text: jsonEncode(history))),
+                    onPressed: () => Clipboard.setData(
+                      ClipboardData(text: jsonEncode(history)),
+                    ),
                     child: const Text('Copiar histórico JSON'),
                   ),
-                  const Text('Compare sessões com a mesma carga. PSS, RSS e heaps não devem ser somados.'),
+                  const Text(
+                    'Compare sessões com a mesma carga. PSS, RSS e heaps não devem ser somados.',
+                  ),
                 ],
               ),
             ),
@@ -444,7 +480,11 @@ class _MiauDevPageState extends State<MiauDevPage> {
 }
 
 class BenchmarkHistoryChart extends StatelessWidget {
-  const BenchmarkHistoryChart({super.key, required this.rows, required this.metric});
+  const BenchmarkHistoryChart({
+    super.key,
+    required this.rows,
+    required this.metric,
+  });
   final List<Map<String, dynamic>> rows;
   final String metric;
 
@@ -452,7 +492,8 @@ class BenchmarkHistoryChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final valid = rows.where((row) => row[metric] is num).toList();
     if (valid.isEmpty) return const Text('Sem medições para este indicador.');
-    final maxValue = valid.map((row) => (row[metric] as num).toDouble())
+    final maxValue = valid
+        .map((row) => (row[metric] as num).toDouble())
         .fold<double>(1, (a, b) => a > b ? a : b);
     return Column(
       children: [
@@ -462,11 +503,15 @@ class BenchmarkHistoryChart extends StatelessWidget {
             child: Row(
               children: [
                 SizedBox(width: 76, child: Text('${row['version'] ?? '—'}')),
-                Expanded(child: LinearProgressIndicator(
-                  value: ((row[metric] as num) / maxValue).clamp(0, 1).toDouble(),
-                  minHeight: 8,
-                  borderRadius: BorderRadius.circular(4),
-                )),
+                Expanded(
+                  child: LinearProgressIndicator(
+                    value: ((row[metric] as num) / maxValue)
+                        .clamp(0, 1)
+                        .toDouble(),
+                    minHeight: 8,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
                 const SizedBox(width: 8),
                 Text((row[metric] as num).toStringAsFixed(1)),
               ],
