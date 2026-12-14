@@ -30,7 +30,7 @@ class StatisticsPage extends StatefulWidget {
 class _StatisticsPageState extends State<StatisticsPage> {
   final boundary = GlobalKey();
   late final StatisticsCache statistics = StatisticsCache(
-    widget.entries.map((entry) => MediaEntry.fromJson(entry.toJson())),
+    widget.entries,
   );
 
   int year = DateTime.now().year;
