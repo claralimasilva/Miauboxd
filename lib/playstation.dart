@@ -85,7 +85,10 @@ class PlayStationApi {
         }
       }
       final next = data['nextOffset'];
-      if (next is! int || next <= offset) return rows;
+      if (next == null) return rows;
+      if (next is! int || next <= offset) {
+        throw StateError('Paginação inválida da PlayStation.');
+      }
       offset = next;
     }
     throw StateError('Limite de páginas atingido.');
@@ -208,15 +211,22 @@ class PlayStationApi {
 
   Future<({List<MediaEntry> played, List<MediaEntry> trophies, bool partial})>
   syncLibrary({DateTime? since}) async {
-    var partial = false;
+    var failures = 0;
+    Future<List<MediaEntry>> recover(Future<List<MediaEntry>> work) async {
+      try {
+        return await work;
+      } catch (_) {
+        failures++;
+        return [];
+      }
+    }
+
     final results = await Future.wait([
-      played(),
-      trophies(since: since).catchError((Object _) {
-        partial = true;
-        return <MediaEntry>[];
-      }),
+      recover(played()),
+      recover(trophies(since: since)),
     ]);
-    return (played: results[0], trophies: results[1], partial: partial);
+    if (failures == 2) throw StateError('PlayStation indisponível.');
+    return (played: results[0], trophies: results[1], partial: failures != 0);
   }
 
   Future<List<MediaEntry>> trophies({DateTime? since}) async {
