@@ -1,5 +1,7 @@
 # Novidades — Batch 43
 
+- Metas anuais e desafios pessoais agora oferecem seis sugestões prontas em cada seção, personalizáveis antes de salvar.
+
 - Veja filmes e séries em alta na semana pelo TMDB e animes em tendência pelo AniList; jogos exibem lançamentos recentes populares, não um ranking semanal.
 - Formatos de anime também são identificados pelo Jikan, e detalhes incompletos podem ser complementados pelo AniList ou pelo catálogo internacional TMDB.
 

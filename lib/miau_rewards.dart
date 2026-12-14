@@ -191,3 +191,29 @@ List<MiauGoal> readMiauGoals(SharedPreferences prefs) =>
     (jsonDecode(prefs.getString(miauGoalsKey) ?? '[]') as List)
         .map((row) => MiauGoal.fromJson(row as Map<String, dynamic>))
         .toList();
+
+class MiauGoalPreset {
+  const MiauGoalPreset(this.title, this.metric, this.target, {this.days = 30});
+  final String title;
+  final RewardMetric metric;
+  final int target;
+  final int days;
+}
+
+const annualGoalPresets = [
+  MiauGoalPreset('Ano de cinema', RewardMetric.films, 50),
+  MiauGoalPreset('Maratonista de séries', RewardMetric.series, 12),
+  MiauGoalPreset('Ano otaku', RewardMetric.anime, 12),
+  MiauGoalPreset('Ano gamer', RewardMetric.games, 10),
+  MiauGoalPreset('100 horas de histórias', RewardMetric.watchedHours, 100),
+  MiauGoalPreset('Um ano de aventuras', RewardMetric.works, 30),
+];
+
+const personalChallengePresets = [
+  MiauGoalPreset('Semana de cinema', RewardMetric.films, 3, days: 7),
+  MiauGoalPreset('Quinzena de séries', RewardMetric.series, 1, days: 14),
+  MiauGoalPreset('Maratona otaku', RewardMetric.anime, 2, days: 30),
+  MiauGoalPreset('Zerando a lista', RewardMetric.games, 2, days: 30),
+  MiauGoalPreset('Sete dias de diversão', RewardMetric.activeDays, 7, days: 14),
+  MiauGoalPreset('Controle nas patas', RewardMetric.playedHours, 10, days: 30),
+];
