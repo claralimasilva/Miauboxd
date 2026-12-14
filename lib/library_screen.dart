@@ -173,6 +173,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   void resetCategoryPreviews(int page) {
     categoryPreviewLimits.removeWhere((key, _) => key.startsWith('$page:'));
   }
+
   final episodeRuntimes = <String, int>{};
   final revealedCard = ValueNotifier<String?>(null);
   String? get revealedId => revealedCard.value;

@@ -6,9 +6,7 @@ import 'package:miauboxd/library.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('home category preview expands on demand', (
-    tester,
-  ) async {
+  testWidgets('home category preview expands on demand', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final entries = [
@@ -21,11 +19,18 @@ void main() {
         ),
     ];
     await tester.pumpWidget(
-      MaterialApp(home: LibraryScreen(prefs: prefs, initialEntries: entries)),
+      MaterialApp(
+        home: LibraryScreen(prefs: prefs, initialEntries: entries),
+      ),
     );
     await tester.pumpAndSettle();
     final more = find.byKey(const ValueKey('preview-0:works:film'));
-    await tester.scrollUntilVisible(more, 300, maxScrolls: 30, scrollable: find.byType(Scrollable).last);
+    await tester.scrollUntilVisible(
+      more,
+      300,
+      maxScrolls: 30,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(find.text('Filme 7'), findsNothing);
     await tester.tap(more);
     await tester.pumpAndSettle();
