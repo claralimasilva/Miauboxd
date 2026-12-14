@@ -675,8 +675,9 @@ class _DiscoverPageState extends State<DiscoverPage>
     } catch (_) {
       /* Keep unverified results excluded. */
     } finally {
-      if (mounted && request == offerGeneration)
+      if (mounted && request == offerGeneration) {
         setState(() => checkingOffers = false);
+      }
     }
   }
 
