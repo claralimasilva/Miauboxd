@@ -1,5 +1,10 @@
 # Novidades
 
+- Veja apenas as novidades da versão disponível ao atualizar pelo aplicativo.
+- Recupere a duração de filmes pelo TMDB ou OMDb, inclusive ao abrir filmes já salvos, quando o catálogo disponibilizar a informação.
+
+# Novidades
+
 - Deslize no popup de episódio do Início para navegar entre episódios anteriores e seguintes, assistidos ou não.
 - Compartilhe episódios assistidos pelo botão sobre a imagem, inclusive quando não houver data registrada.
 

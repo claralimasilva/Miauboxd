@@ -5,6 +5,56 @@ import 'package:miauboxd/catalog.dart';
 import 'package:miauboxd/library.dart';
 
 void main() {
+  test('IMDb film runtime falls back to exact TMDB movie ID', () async {
+    final catalog = Catalog(
+      MockClient((request) async {
+        if (request.url.host == 'www.omdbapi.com') {
+          return http.Response(
+            '{"Response":"False","Error":"Unavailable"}',
+            200,
+          );
+        }
+        if (request.url.path == '/3/find/tt123') {
+          expect(request.url.queryParameters['external_source'], 'imdb_id');
+          return http.Response('{"movie_results":[{"id":42}]}', 200);
+        }
+        expect(request.url.path, '/3/movie/42');
+        return http.Response('{"runtime":125}', 200);
+      }),
+    );
+    final details = await catalog.details(
+      MediaEntry(id: 'imdb:tt123', title: 'Film', kind: MediaKind.film),
+      tmdb: 'test',
+      omdb: 'test',
+    );
+    expect(details.runtimeMinutes, 125);
+  });
+
+  test('film runtime never treats unknown or zero duration as valid', () {
+    expect(Catalog.parseRuntime('N/A'), isNull);
+    expect(Catalog.parseRuntime(0), isNull);
+    expect(Catalog.parseRuntime('125 min'), 125);
+  });
+
+  test('TMDB runtime can use alternate language and OMDb fallback', () async {
+    final catalog = Catalog(
+      MockClient((request) async {
+        if (request.url.host == 'api.themoviedb.org') {
+          expect(request.url.path, '/3/movie/42');
+          return http.Response('{"runtime":0,"imdb_id":"tt123"}', 200);
+        }
+        expect(request.url.queryParameters['i'], 'tt123');
+        return http.Response('{"Runtime":"98 min"}', 200);
+      }),
+    );
+    final runtime = await catalog.filmRuntime(
+      MediaEntry(id: 'tmdb:movie:42', title: 'Film', kind: MediaKind.film),
+      tmdb: 'test',
+      omdb: 'test',
+    );
+    expect(runtime, 98);
+  });
+
   test('anime popularity falls back to AniList after Jikan failure', () async {
     final client = MockClient((request) async {
       if (request.url.host == 'api.jikan.moe') {
