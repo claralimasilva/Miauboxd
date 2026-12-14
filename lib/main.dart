@@ -10,6 +10,7 @@ import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'collections_page.dart';
 import 'library_index.dart';
 import 'library_query.dart';
 import 'work_availability.dart';

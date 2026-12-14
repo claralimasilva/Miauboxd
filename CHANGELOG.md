@@ -1,3 +1,10 @@
+# Novidades — Batch 38
+
+- Crie coleções de filmes, séries, animes e jogos na aba Lista, com capas personalizadas.
+- Organize franquias e escolha a ordem das obras para assistir ou jogar.
+- Adicione, remova e reorganize obras sem alterar a biblioteca original.
+- Compartilhe cards ilustrados das suas coleções.
+
 # Novidades — Batch 37
 
 - Encontre filmes, séries, animes e jogos da sua biblioteca pela lupa no cabeçalho.
