@@ -10,14 +10,14 @@ void main() {
     () async {
       SharedPreferences.setMockInitialValues({
         BenchmarkHistory.referenceKey:
-            '{"version":"1.0.1","date":"2026-12-01T10:00:00","ram":100}',
+            '{"version":"1.0.1","date":"2026-12-01T00:00:00Z","ram":100}',
       });
       final prefs = await SharedPreferences.getInstance();
       final store = BenchmarkHistory(prefs);
       for (var i = 2; i <= 35; i++) {
         await store.append({
           'version': '1.0.$i',
-          'date': DateTime.utc(2026, 12, 1, i).toIso8601String(),
+          'date': DateTime.utc(2026, 12, 2, i).toIso8601String(),
           'ram': 100 + i,
         });
       }
