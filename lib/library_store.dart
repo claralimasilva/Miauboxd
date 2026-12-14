@@ -170,9 +170,17 @@ class LibraryStore {
       final old = _saved[id];
       if (old == null) throw StateError('Unknown library entry');
       if (old.payload == payload) return;
-      final count = await db.update('library', {
-        'payload': payload, 'kind': kind, 'status': status, 'favorite': favorite,
-      }, where: 'id = ?', whereArgs: [id]);
+      final count = await db.update(
+        'library',
+        {
+          'payload': payload,
+          'kind': kind,
+          'status': status,
+          'favorite': favorite,
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
       if (count != 1) throw StateError('Missing library entry');
       _saved[id] = (position: old.position, payload: payload);
     });

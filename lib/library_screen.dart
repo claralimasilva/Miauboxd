@@ -243,8 +243,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
       if (!mounted || savingProgress) return;
       if (await saveSteamLibrary(mergeSteam(items, games, addNew: false))) {
-        if (full)
+        if (full) {
           await widget.prefs.setInt(fullKey, now.millisecondsSinceEpoch);
+        }
         await widget.prefs.setInt(
           'steam_last_sync',
           DateTime.now().millisecondsSinceEpoch,
@@ -311,11 +312,12 @@ class _LibraryScreenState extends State<LibraryScreen>
             mergePlayStation(items, games, addNew: false),
           ) &&
           !result.partial) {
-        if (full)
+        if (full) {
           await widget.prefs.setInt(
             'psn_last_full_sync',
             now.millisecondsSinceEpoch,
           );
+        }
         await widget.prefs.setInt(
           'psn_last_sync',
           DateTime.now().millisecondsSinceEpoch,
@@ -342,7 +344,8 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   Future<bool> writeEntry(int index, MediaEntry next) async {
-    if (index < 0 || index >= items.length || items[index].id != next.id) return false;
+    if (index < 0 || index >= items.length || items[index].id != next.id)
+      return false;
     final store = widget.store;
     if (store != null) return store.saveEntry(next);
     return writeLibrary([...items]..[index] = next);
@@ -449,7 +452,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           if (index < 0) {
             entry = enriched;
           } else if (!savingProgress) {
-                        savingProgress = true;
+            savingProgress = true;
             try {
               if (await writeEntry(index, enriched) && mounted) {
                 setState(() => items[index] = enriched);
@@ -840,7 +843,7 @@ class _LibraryScreenState extends State<LibraryScreen>
               onPressed: () async {
                 if (!mounted || savingProgress || !items.contains(next)) return;
                 final position = items.indexOf(next);
-                                setState(() => savingProgress = true);
+                setState(() => savingProgress = true);
                 try {
                   if (await writeEntry(position, previous) && mounted) {
                     setState(() => items[position] = previous);
