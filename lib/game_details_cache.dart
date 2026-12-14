@@ -30,28 +30,35 @@ class GameDetailsCache {
     bool force = false,
   }) async {
     final id = key(provider, account, game);
-    if (!force) {
-      try {
+    List<Map<String, dynamic>>? stale;
+    try {
         final raw = prefs.getString(id);
         if (raw != null) {
           final data = jsonDecode(raw) as Map<String, dynamic>;
           final age = clock().difference(
             DateTime.fromMillisecondsSinceEpoch(data['at'] as int),
           );
-          if (!age.isNegative && age < ttl) {
-            return (data['rows'] as List).cast<Map<String, dynamic>>();
+          if (!age.isNegative) {
+            stale = (data['rows'] as List).cast<Map<String, dynamic>>();
+            if (!force && age < ttl) return stale;
           }
         }
       } catch (_) {
         // Invalid cache entries can be replaced by a successful request.
       }
-    }
     final generation = _generations[provider] ?? 0;
     final pendingKey = '$id:$generation';
     final existing = _pending[pendingKey];
     if (existing != null) return existing;
     final pending = Future<List<Map<String, dynamic>>?>.sync(() async {
-      final rows = await fetch();
+      List<Map<String, dynamic>>? rows;
+      try {
+        rows = await fetch();
+      } catch (_) {
+        if (generation != (_generations[provider] ?? 0)) return null;
+        if (stale != null) return stale;
+        rethrow;
+      }
       if (rows != null && generation == (_generations[provider] ?? 0)) {
         try {
           await prefs.setString(
@@ -81,7 +88,7 @@ class GameDetailsCache {
           // A cache write failure must not hide a successful network response.
         }
       }
-      return generation == (_generations[provider] ?? 0) ? rows : null;
+      return generation == (_generations[provider] ?? 0) ? rows ?? stale : null;
     });
     _pending[pendingKey] = pending;
     try {
