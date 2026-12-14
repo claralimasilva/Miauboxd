@@ -383,7 +383,7 @@ Future<EpisodeInfo?> fetchEpisode(
   if (entry.kind == MediaKind.anime) {
     final originalClient = catalog.client;
     final ownedClient = originalClient is ApiCacheClient
-        ? ApiCacheClient(http.Client(), originalClient.prefs)
+        ? ApiCacheClient(http.Client(), originalClient.prefs, background: originalClient.background)
         : null;
     final animeCatalog = ownedClient == null ? catalog : Catalog(ownedClient);
     int? malId;
