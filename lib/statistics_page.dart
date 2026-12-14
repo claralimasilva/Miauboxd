@@ -29,7 +29,9 @@ class StatisticsPage extends StatefulWidget {
 
 class _StatisticsPageState extends State<StatisticsPage> {
   final boundary = GlobalKey();
-  late final StatisticsCache statistics = StatisticsCache(widget.entries.map((entry) => MediaEntry.fromJson(entry.toJson())));
+  late final StatisticsCache statistics = StatisticsCache(
+    widget.entries.map((entry) => MediaEntry.fromJson(entry.toJson())),
+  );
 
   int year = DateTime.now().year;
   int month = DateTime.now().month;
@@ -49,8 +51,11 @@ class _StatisticsPageState extends State<StatisticsPage> {
       }
       final image = await render.toImage(pixelRatio: 1080 / render.size.width);
       final bytes = await (() async {
-        try { return await image.toByteData(format: ui.ImageByteFormat.png); }
-        finally { image.dispose(); }
+        try {
+          return await image.toByteData(format: ui.ImageByteFormat.png);
+        } finally {
+          image.dispose();
+        }
       })();
       if (bytes == null) throw StateError('Imagem indisponível');
       final directory = await getTemporaryDirectory();

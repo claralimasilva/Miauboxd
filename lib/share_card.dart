@@ -142,8 +142,11 @@ class _ShareCardPageState extends State<ShareCardPage> {
       }
       final image = await render.toImage(pixelRatio: 1080 / render.size.width);
       final bytes = await (() async {
-        try { return await image.toByteData(format: ui.ImageByteFormat.png); }
-        finally { image.dispose(); }
+        try {
+          return await image.toByteData(format: ui.ImageByteFormat.png);
+        } finally {
+          image.dispose();
+        }
       })();
       if (bytes == null) throw StateError('Imagem indisponível');
       final directory = await getTemporaryDirectory();

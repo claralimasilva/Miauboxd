@@ -65,7 +65,12 @@ class ReleaseCalendarController extends ChangeNotifier {
     }
     busy = true;
     notifyListeners();
-    final client = ApiCacheClient(http.Client(), prefs, background: true, isCancelled: () => disposed);
+    final client = ApiCacheClient(
+      http.Client(),
+      prefs,
+      background: true,
+      isCancelled: () => disposed,
+    );
     _refreshClient = client;
     try {
       String tmdb = '';

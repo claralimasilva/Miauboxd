@@ -113,8 +113,8 @@ class StatisticsCache {
 
   LibraryStatistics forPeriod(int year, {int? month}) {
     final key = (year, month);
-    final value = _periods.remove(key) ??
-        LibraryStatistics(entries, year, month: month);
+    final value =
+        _periods.remove(key) ?? LibraryStatistics(entries, year, month: month);
     _periods[key] = value;
     while (_periods.length > limit && _periods.isNotEmpty) {
       _periods.remove(_periods.keys.first);

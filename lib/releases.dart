@@ -106,7 +106,9 @@ Future<EpisodeRelease?> upcomingRelease(
           ? DateTime.tryParse(stamp)
           : releaseDate(cleanText(raw['airdate']), reminderHour);
       final release = make('T$season · E$number', at, exact);
-      if (release != null && (earliest == null || release.at.isBefore(earliest.at))) earliest = release;
+      if (release != null &&
+          (earliest == null || release.at.isBefore(earliest.at)))
+        earliest = release;
     }
     return earliest;
   }
@@ -185,14 +187,22 @@ Future<List<EpisodeRelease>> fetchReleases(
   final catalog = Catalog(client);
   final old = {for (final release in previous) release.entryId: release};
   final result = <EpisodeRelease>[];
-  final active = entries.where((entry) => entry.episodic && entry.status == MediaStatus.active).toList();
+  final active = entries
+      .where((entry) => entry.episodic && entry.status == MediaStatus.active)
+      .toList();
   // Bound concurrency; the HTTP cache still enforces per-provider spacing.
   var cursor = 0;
   Future<void> worker() async {
     while (cursor < active.length) {
       final entry = active[cursor++];
       try {
-        final release = await upcomingRelease(catalog, entry, now: now, tmdb: tmdb, reminderHour: reminderHour);
+        final release = await upcomingRelease(
+          catalog,
+          entry,
+          now: now,
+          tmdb: tmdb,
+          reminderHour: reminderHour,
+        );
         if (release != null) result.add(release);
       } catch (_) {
         final cached = old[entry.id];
@@ -200,6 +210,7 @@ Future<List<EpisodeRelease>> fetchReleases(
       }
     }
   }
+
   await Future.wait(List.generate(3, (_) => worker()));
   result.sort((a, b) => a.at.compareTo(b.at));
   return result;

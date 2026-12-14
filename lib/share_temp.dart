@@ -5,9 +5,11 @@ Future<void> pruneShareImages(Directory directory, {DateTime? now}) async {
   final pattern = RegExp(r'^miauboxd-(?:retrospectiva-)?[0-9]+[.]png$');
   try {
     await for (final entity in directory.list(followLinks: false)) {
-      if (entity is! File || !pattern.hasMatch(entity.uri.pathSegments.last)) continue;
+      if (entity is! File || !pattern.hasMatch(entity.uri.pathSegments.last))
+        continue;
       try {
-        if ((await entity.lastModified()).isBefore(cutoff)) await entity.delete();
+        if ((await entity.lastModified()).isBefore(cutoff))
+          await entity.delete();
       } catch (_) {
         // Temporary cleanup must not block sharing.
       }
