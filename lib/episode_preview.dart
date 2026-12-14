@@ -696,11 +696,11 @@ class _EpisodePreviewState extends State<EpisodePreview> {
                 const SkeletonBlock(width: 120, height: 12)
               else
                 Text(
-                episode?.title ?? '',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+                  episode?.title ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
             ],
           ),
         ),
@@ -1049,12 +1049,14 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                               .clamp(420, 1440)
                                               .toInt(),
                                       fit: BoxFit.cover,
-                                      placeholder: (_, _) => const SkeletonBlock(height: 120),
+                                      placeholder: (_, _) =>
+                                          const SkeletonBlock(height: 120),
                                       errorWidget: (_, _, _) => const Icon(
                                         Icons.image_not_supported_outlined,
                                       ),
                                     )
-                                  else if (snapshot.connectionState != ConnectionState.done)
+                                  else if (snapshot.connectionState !=
+                                      ConnectionState.done)
                                     const SkeletonBlock(height: 120)
                                   else
                                     ColoredBox(

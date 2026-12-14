@@ -783,27 +783,37 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                       ListTile(
                         leading: episodeThumbnail(
                           row,
-                          loading: snapshot.connectionState != ConnectionState.done ||
-                              ((warming || fetching.containsKey(row.absolute)) &&
+                          loading:
+                              snapshot.connectionState !=
+                                  ConnectionState.done ||
+                              ((warming ||
+                                      fetching.containsKey(row.absolute)) &&
                                   !episodeCache.containsKey(row.absolute)),
                         ),
                         title: Text(
                           'E${row.number} · ${row.title.isEmpty ? 'Episódio ${row.number}' : row.title}',
                         ),
-                        subtitle: row.title.isEmpty &&
-                                (snapshot.connectionState != ConnectionState.done ||
-                                    ((warming || fetching.containsKey(row.absolute)) &&
-                                        !episodeCache.containsKey(row.absolute)))
+                        subtitle:
+                            row.title.isEmpty &&
+                                (snapshot.connectionState !=
+                                        ConnectionState.done ||
+                                    ((warming ||
+                                            fetching.containsKey(
+                                              row.absolute,
+                                            )) &&
+                                        !episodeCache.containsKey(
+                                          row.absolute,
+                                        )))
                             ? const SynopsisSkeleton(compact: true)
                             : Text(
-                          [
-                            if (row.date.isNotEmpty) row.date,
-                            if (entry.subRatings.containsKey(
-                              'episode:${row.absolute}',
-                            ))
-                              '${entry.subRatings['episode:${row.absolute}']} ★',
-                          ].join(' · '),
-                        ),
+                                [
+                                  if (row.date.isNotEmpty) row.date,
+                                  if (entry.subRatings.containsKey(
+                                    'episode:${row.absolute}',
+                                  ))
+                                    '${entry.subRatings['episode:${row.absolute}']} ★',
+                                ].join(' · '),
+                              ),
                         onTap: () => details(row),
                         onLongPress: () => episodeActions(row, rows),
                         trailing: IconButton(

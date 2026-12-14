@@ -36,9 +36,10 @@ class SynopsisSkeleton extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final fraction in (compact
-            ? const [.85, .55]
-            : const [1.0, .96, 1.0, .78, .48])) ...[
+        for (final fraction
+            in (compact
+                ? const [.85, .55]
+                : const [1.0, .96, 1.0, .78, .48])) ...[
           FractionallySizedBox(
             widthFactor: fraction,
             child: const SkeletonBlock(height: 12, radius: 6),

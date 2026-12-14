@@ -19,10 +19,7 @@ void main() {
               padding: EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SynopsisSkeleton(),
-                  EpisodeListSkeleton(),
-                ],
+                children: [SynopsisSkeleton(), EpisodeListSkeleton()],
               ),
             ),
           ),
