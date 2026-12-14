@@ -91,11 +91,11 @@ class SteamApi {
   ];
 
   Future<List<({String name, bool unlocked, String description})>?>
-  achievementDetails(int appId, {bool force = false}) async {
+  achievementDetails(int appId, {bool force = false, bool includeRarity = false}) async {
     final store = cache;
-    if (store == null) return _achievementDetails(appId);
-    final rows = await store.load('steam', steamId, '$appId', () async {
-      final details = await _achievementDetails(appId);
+    if (store == null) return _achievementDetails(appId, includeRarity: includeRarity);
+    final rows = await store.load('steam', steamId, includeRarity ? '$appId:rarity' : '$appId', () async {
+      final details = await _achievementDetails(appId, includeRarity: includeRarity);
       return details
           ?.map(
             (row) => <String, dynamic>{
@@ -118,7 +118,7 @@ class SteamApi {
   }
 
   Future<List<({String name, bool unlocked, String description})>?>
-  _achievementDetails(int appId) async {
+  _achievementDetails(int appId, {bool includeRarity = false}) async {
     final json = await request('/ISteamUserStats/GetPlayerAchievements/v1/', {
       'appid': '$appId',
       'l': 'brazilian',
@@ -152,6 +152,16 @@ class SteamApi {
         // Player progress remains available if schema lookup fails.
       }
     }
+    final rarity = <String, double>{};
+    if (includeRarity) {
+      try {
+        final global = await request('/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/', {'gameid': '$appId'});
+        final percentages = global['achievementpercentages'] as Map<String, dynamic>?;
+        rarity.addAll(steamAchievementPercentages(percentages?['achievements']));
+      } catch (_) {
+        // Global statistics are optional; preserve personal achievements.
+      }
+    }
     return [
       for (final row in rows)
         (
@@ -161,11 +171,13 @@ class SteamApi {
                       row['apiname'] ??
                       'Conquista')
                   .toString(),
-          description:
+          description: [
               ((row['description']?.toString().trim() ?? '').isNotEmpty
                       ? row['description']
-                      : definitions[row['apiname']]?['description'] ?? '')
-                  .toString(),
+                      : definitions[row['apiname']]?['description'] ?? '').toString(),
+              if (rarity.containsKey(row['apiname']))
+                'Raridade: ${rarity[row['apiname']]!.toStringAsFixed(1)}% dos jogadores',
+            ].where((value) => value.isNotEmpty).join(' · '),
           unlocked: row['achieved'] == 1,
         ),
     ];
@@ -219,6 +231,19 @@ List<MediaEntry> mergeSteam(
       if (game.steamMinutes != null) {
         entry.capturePlaytime(syncedAt ?? DateTime.now());
       }
+    }
+  }
+  return result;
+}
+
+Map<String, double> steamAchievementPercentages(Object? raw) {
+  final result = <String, double>{};
+  if (raw is! List) return result;
+  for (final row in raw.whereType<Map<String, dynamic>>()) {
+    final name = row['name'];
+    final percent = double.tryParse('${row['percent']}');
+    if (name is String && percent != null && percent.isFinite && percent >= 0 && percent <= 100) {
+      result[name] = percent;
     }
   }
   return result;

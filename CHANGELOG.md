@@ -1,5 +1,8 @@
 # Novidades — Batch 41
 
+- Na Biblioteca, o coração indica favoritos, a estrela indica a nota e o alfinete fixa obras no Início. Obras sem avaliação não exibem nota zero.
+- Consulte a raridade global de conquistas Steam quando disponível. A sincronização PlayStation prioriza jogos já cadastrados e a atualização manual tenta vincular todas as listas de troféus.
+
 - Registre separadamente jogos zerados, completos em 100% e platinados.
 - Consulte o progresso de conquistas e troféus sem confundir com a conclusão da história.
 - Ordene conquistas por nome, obtenção ou raridade quando informada pela PlayStation.

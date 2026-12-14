@@ -75,7 +75,7 @@ extension _LibraryGameActions on _LibraryScreenState {
           key,
           id,
           cache: GameDetailsCache(widget.prefs),
-        ).achievementDetails(item.steamAppId!);
+        ).achievementDetails(item.steamAppId!, includeRarity: true);
       } finally {
         client.close();
       }
