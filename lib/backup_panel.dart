@@ -204,10 +204,11 @@ class _BackupPanelState extends State<BackupPanel> {
       allowedExtensions: ['csv'],
       bytes: Uint8List.fromList(utf8.encode(exportLibraryCsv(widget.entries))),
     );
-    if (saved != null && mounted)
+    if (saved != null && mounted) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('CSV exportado.')));
+    }
   }
 
   Future<void> importPortable() async {
@@ -251,8 +252,9 @@ class _BackupPanelState extends State<BackupPanel> {
     );
     if (picked == null || !mounted) return;
     final file = picked.files.single;
-    if (file.size > 10 * 1024 * 1024 || file.bytes == null)
+    if (file.size > 10 * 1024 * 1024 || file.bytes == null) {
       throw const FormatException('Arquivo inválido.');
+    }
     final preview = decodePortableLibrary(
       utf8.decode(file.bytes!),
       format,
@@ -335,14 +337,16 @@ class _BackupPanelState extends State<BackupPanel> {
       preview.entries,
       policy,
     );
-    if (!await widget.restore(result.entries))
+    if (!await widget.restore(result.entries)) {
       throw StateError('Falha ao salvar');
-    if (mounted)
+    }
+    if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Importação concluída: ${result.added} novas obras.'),
         ),
       );
+    }
   }
 
   @override

@@ -103,8 +103,9 @@ String _xmlText(String raw, String tag) {
         caseSensitive: false,
       ).firstMatch(raw)?.group(1)?.trim() ??
       '';
-  if (value.startsWith('<![CDATA[') && value.endsWith(']]>'))
+  if (value.startsWith('<![CDATA[') && value.endsWith(']]>')) {
     return value.substring(9, value.length - 3);
+  }
   return value
       .replaceAll('&lt;', '<')
       .replaceAll('&gt;', '>')
@@ -124,13 +125,15 @@ ImportPreview decodePortableLibrary(
   ImportFormat format, {
   String letterboxdList = 'watched',
 }) {
-  if (raw.length > 10 * 1024 * 1024)
+  if (raw.length > 10 * 1024 * 1024) {
     throw const FormatException('Arquivo muito grande.');
+  }
   final entries = <MediaEntry>[];
   var skipped = 0;
   if (format == ImportFormat.myAnimeList) {
-    if (!raw.contains('<myanimelist'))
+    if (!raw.contains('<myanimelist')) {
       throw const FormatException('XML MyAnimeList não reconhecido.');
+    }
     for (final match in RegExp(r'<anime>([\s\S]*?)</anime>').allMatches(raw)) {
       final row = match.group(1)!;
       final title = _xmlText(row, 'series_title');
@@ -173,8 +176,9 @@ ImportPreview decodePortableLibrary(
               data['watchlist'] ??
               data['ratings'])
         : null;
-    if (rows is! List)
+    if (rows is! List) {
       throw const FormatException('JSON Trakt não reconhecido.');
+    }
     for (final value in rows) {
       if (value is! Map) {
         skipped++;
@@ -236,8 +240,9 @@ ImportPreview decodePortableLibrary(
     if (rows.isEmpty) throw const FormatException('CSV vazio.');
     final headers = rows.first.map(_normalized).toList();
     final required = format == ImportFormat.letterboxd ? 'name' : 'record_json';
-    if (!headers.contains(required))
+    if (!headers.contains(required)) {
       throw const FormatException('Cabeçalho incompatível.');
+    }
     for (final row in rows.skip(1)) {
       String get(String name) {
         final index = headers.indexOf(name);
@@ -256,8 +261,9 @@ ImportPreview decodePortableLibrary(
               !entry.rating.isFinite ||
               entry.rating < 0 ||
               entry.rating > 5 ||
-              (entry.total > 0 && entry.progress > entry.total))
+              (entry.total > 0 && entry.progress > entry.total)) {
             throw const FormatException('Obra inválida.');
+          }
           entries.add(entry);
         } else {
           final title = get('name').trim();
