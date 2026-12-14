@@ -37,20 +37,32 @@ class WorkAvailability {
     if (entry.kind == MediaKind.game) {
       final offers = <AvailabilityOffer>[];
       if (entry.steamAppId != null) {
-        offers.add(AvailabilityOffer('Steam', 'Loja',
-            'https://store.steampowered.com/app/${entry.steamAppId}/'));
+        offers.add(
+          AvailabilityOffer(
+            'Steam',
+            'Loja',
+            'https://store.steampowered.com/app/${entry.steamAppId}/',
+          ),
+        );
       }
       final raw = ids.where((id) => id.startsWith('rawg:')).firstOrNull;
       if (raw != null && rawg.isNotEmpty) {
-        final data = await catalog.get(Uri.https(
-          'api.rawg.io', '/api/games/${raw.split(':').last}/stores',
-          {'key': rawg},
-        )) as JsonMap;
-        for (final row in (data['results'] as List? ?? []).whereType<JsonMap>()) {
+        final data =
+            await catalog.get(
+                  Uri.https(
+                    'api.rawg.io',
+                    '/api/games/${raw.split(':').last}/stores',
+                    {'key': rawg},
+                  ),
+                )
+                as JsonMap;
+        for (final row
+            in (data['results'] as List? ?? []).whereType<JsonMap>()) {
           final url = cleanText(row['url']);
           if (!validLink(url)) continue;
           final host = Uri.parse(url).host;
-          if (offers.any((offer) => Uri.parse(offer.url).host == host)) continue;
+          if (offers.any((offer) => Uri.parse(offer.url).host == host))
+            continue;
           offers.add(AvailabilityOffer(host, 'Loja', url));
         }
       }
@@ -66,20 +78,29 @@ class WorkAvailability {
         Uri.https('graphql.anilist.co', '/'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
-          'query': 'query(\$id:Int){Media($field:\$id,type:ANIME){streamingEpisodes{site url}}}',
+          'query':
+              'query(\$id:Int){Media($field:\$id,type:ANIME){streamingEpisodes{site url}}}',
           'variables': {'id': id},
         }),
       );
-      if (response.statusCode != 200) throw const CatalogException('Indisponível');
+      if (response.statusCode != 200)
+        throw const CatalogException('Indisponível');
       final data = jsonDecode(response.body) as JsonMap;
       if (data['errors'] != null) throw const CatalogException('Indisponível');
-      final rows = ((data['data'] as JsonMap?)?['Media'] as JsonMap?)?['streamingEpisodes'] as List? ?? [];
+      final rows =
+          ((data['data'] as JsonMap?)?['Media']
+                  as JsonMap?)?['streamingEpisodes']
+              as List? ??
+          [];
       final offers = <String, AvailabilityOffer>{};
       for (final row in rows.whereType<JsonMap>()) {
         final name = cleanText(row['site']);
         final url = cleanText(row['url']);
         if (name.isNotEmpty && validLink(url)) {
-          offers.putIfAbsent(name, () => AvailabilityOffer(name, 'Streaming', url));
+          offers.putIfAbsent(
+            name,
+            () => AvailabilityOffer(name, 'Streaming', url),
+          );
         }
       }
       return offers.values.toList();
@@ -91,28 +112,46 @@ class WorkAvailability {
     if (id == null) {
       final imdb = ids.where((id) => id.startsWith('imdb:')).firstOrNull;
       if (imdb == null) return [];
-      final data = await catalog.get(Uri.https(
-        'api.themoviedb.org', '/3/find/${imdb.split(':').last}',
-        {'api_key': tmdb, 'external_source': 'imdb_id'},
-      )) as JsonMap;
+      final data =
+          await catalog.get(
+                Uri.https(
+                  'api.themoviedb.org',
+                  '/3/find/${imdb.split(':').last}',
+                  {'api_key': tmdb, 'external_source': 'imdb_id'},
+                ),
+              )
+              as JsonMap;
       final rows = data['${type}_results'] as List? ?? [];
       if (rows.length != 1) return [];
       id = '${(rows.single as JsonMap)['id']}';
     }
-    final data = await catalog.get(Uri.https(
-      'api.themoviedb.org', '/3/$type/$id/watch/providers',
-      {'api_key': tmdb},
-    )) as JsonMap;
+    final data =
+        await catalog.get(
+              Uri.https('api.themoviedb.org', '/3/$type/$id/watch/providers', {
+                'api_key': tmdb,
+              }),
+            )
+            as JsonMap;
     final region = (data['results'] as JsonMap?)?[country] as JsonMap?;
     if (region == null) return [];
     final link = cleanText(region['link']);
-    const groups = {'flatrate':'Assinatura','free':'Grátis','ads':'Com anúncios','rent':'Aluguel','buy':'Compra'};
+    const groups = {
+      'flatrate': 'Assinatura',
+      'free': 'Grátis',
+      'ads': 'Com anúncios',
+      'rent': 'Aluguel',
+      'buy': 'Compra',
+    };
     return [
       for (final group in groups.entries)
-        for (final row in (region[group.key] as List? ?? []).whereType<JsonMap>())
+        for (final row
+            in (region[group.key] as List? ?? []).whereType<JsonMap>())
           if (cleanText(row['provider_name']).isNotEmpty)
-            AvailabilityOffer(cleanText(row['provider_name']), group.value,
-                validLink(link) ? link : ''),
+            AvailabilityOffer(
+              cleanText(row['provider_name']),
+              group.value,
+              validLink(link) ? link : '',
+            ),
     ];
   }
 }
@@ -159,8 +198,10 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: 12),
-          Text(game ? 'Onde comprar ou jogar' : 'Onde assistir',
-              style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            game ? 'Onde comprar ou jogar' : 'Onde assistir',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           if (snapshot.connectionState != ConnectionState.done)
             const LinearProgressIndicator()
           else if (snapshot.hasError)
@@ -175,16 +216,25 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
                 for (final offer in offers)
                   ActionChip(
                     label: Text('${offer.name} · ${offer.group}'),
-                    onPressed: offer.url.isEmpty ? null : () {
-                      launchUrl(Uri.parse(offer.url), mode: LaunchMode.externalApplication);
-                    },
+                    onPressed: offer.url.isEmpty
+                        ? null
+                        : () {
+                            launchUrl(
+                              Uri.parse(offer.url),
+                              mode: LaunchMode.externalApplication,
+                            );
+                          },
                   ),
               ],
             ),
-          Text(game ? 'Lojas: RAWG e Steam. Não indica inclusão em assinaturas.'
-              : anime ? 'AniList · disponibilidade regional não confirmada.'
-              : 'Disponibilidade regional via TMDB / JustWatch.',
-              style: Theme.of(context).textTheme.bodySmall),
+          Text(
+            game
+                ? 'Lojas: RAWG e Steam. Não indica inclusão em assinaturas.'
+                : anime
+                ? 'AniList · disponibilidade regional não confirmada.'
+                : 'Disponibilidade regional via TMDB / JustWatch.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
           const SizedBox(height: 12),
         ],
       );
