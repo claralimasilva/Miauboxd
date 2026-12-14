@@ -38,6 +38,22 @@ class MainActivity : FlutterActivity() {
         releaseChannel?.setMethodCallHandler { call, result ->
                 try {
                     when (call.method) {
+                        "processMetrics" -> {
+                            val memory = android.os.Debug.MemoryInfo()
+                            android.os.Debug.getMemoryInfo(memory)
+                            val runtime = Runtime.getRuntime()
+                            result.success(mapOf(
+                                "cpuMs" to android.os.Process.getElapsedCpuTime(),
+                                "elapsedMs" to android.os.SystemClock.elapsedRealtime(),
+                                "cores" to runtime.availableProcessors(),
+                                "pssKiB" to memory.totalPss,
+                                "nativePssKiB" to memory.nativePss,
+                                "dalvikPssKiB" to memory.dalvikPss,
+                                "otherPssKiB" to memory.otherPss,
+                                "nativeHeapBytes" to android.os.Debug.getNativeHeapAllocatedSize(),
+                                "javaHeapBytes" to (runtime.totalMemory() - runtime.freeMemory())
+                            ))
+                        }
                         "verifyApk" -> {
                             val path = call.argument<String>("path")
                             result.success(path != null && verifyApk(path))
