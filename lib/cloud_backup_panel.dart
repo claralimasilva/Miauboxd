@@ -34,11 +34,12 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
 
   Future<void> loadSession() async {
     // Reading the persisted session must not be skipped while a backup is running.
-    if (mounted)
+    if (mounted) {
       setState(() {
         sessionReady = false;
         message = '';
       });
+    }
     try {
       await cloud.readSession();
       final prefs = await SharedPreferences.getInstance();
@@ -50,11 +51,12 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
         });
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () =>
               message = 'Não foi possível verificar a conta. Tente novamente.',
         );
+      }
     }
   }
 
@@ -117,8 +119,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       true;
   Future<void> login(bool create) async {
     if (cloud.userId != null) {
-      if (mounted)
+      if (mounted) {
         setState(() => message = 'Você já está conectada à Conta Miau.');
+      }
       return;
     }
     final email = TextEditingController(), password = TextEditingController();
