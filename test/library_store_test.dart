@@ -72,4 +72,20 @@ void main() {
     );
     expect(prefs.getString('library_v1'), 'invalid');
   });
+  test('individual save preserves other rows and ordering', () async {
+    final a = MediaEntry(id: 'a', title: 'A', kind: MediaKind.film);
+    final b = MediaEntry(id: 'b', title: 'B', kind: MediaKind.game);
+    SharedPreferences.setMockInitialValues({'library_v1': encodeLibrary([a,b])});
+    final prefs = await SharedPreferences.getInstance();
+    final store = await LibraryStore.open(prefs, factory: databaseFactoryFfi, path: inMemoryDatabasePath);
+    addTearDown(store.close);
+    a.favorite = true;
+    expect(await store.saveEntry(a), isTrue);
+    final rows = await store.read();
+    expect(rows.map((row) => row.id), ['a','b']);
+    expect(rows.first.favorite, isTrue);
+    expect(rows.last.toJson(), b.toJson());
+    expect(await store.saveEntry(MediaEntry(id: 'missing', title: 'Missing', kind: MediaKind.film)), isFalse);
+    expect(await store.read(), hasLength(2));
+  });
 }
