@@ -150,7 +150,7 @@ class LibraryStore {
       });
       _saved = next;
     });
-    _tail = task.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    _tail = task.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     try {
       await task;
       return true;
