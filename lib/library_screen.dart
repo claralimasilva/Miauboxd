@@ -26,6 +26,9 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen>
     with WidgetsBindingObserver {
+  LibraryScreen get view => widget;
+  BuildContext get viewContext => context;
+
   void rebuild(VoidCallback change) {
     if (mounted) setState(change);
   }
