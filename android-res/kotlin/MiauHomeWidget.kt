@@ -140,7 +140,18 @@ abstract class MiauHomeWidget : AppWidgetProvider() {
         val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 40)
         val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110)
         val large = height >= 100
-        val views = RemoteViews(context.packageName, if (large) R.layout.miau_home_widget_large else R.layout.miau_home_widget)
+        val art = row?.optString("episodeImage").orEmpty().ifBlank { row?.optString("image").orEmpty() }
+        val bitmap = if (art.startsWith("https://")) {
+            val file = imageFile(context, art)
+            if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
+        } else null
+        val portrait = bitmap != null && bitmap.height > bitmap.width
+        val layout = when {
+            large && portrait && width >= 180 -> R.layout.miau_home_widget_portrait
+            large -> R.layout.miau_home_widget_large
+            else -> R.layout.miau_home_widget
+        }
+        val views = RemoteViews(context.packageName, layout)
         views.setInt(R.id.widget_root, "setBackgroundResource", background)
         for (view in intArrayOf(R.id.widget_heading, R.id.widget_title, R.id.widget_detail,
             R.id.widget_settings)) views.setTextColor(view, text)
@@ -154,14 +165,10 @@ abstract class MiauHomeWidget : AppWidgetProvider() {
         views.setViewVisibility(R.id.widget_progress, if (row?.has("percent") == true && height >= 55) View.VISIBLE else View.GONE)
         views.setProgressBar(R.id.widget_progress, 100, row?.optInt("percent") ?: 0, false)
         views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, if (large) 18f else if (width < 150) 12f else 14f)
-        val art = row?.optString("episodeImage").orEmpty().ifBlank { row?.optString("image").orEmpty() }
         views.setImageViewResource(R.id.widget_cat, R.drawable.ic_notification_large)
-        if (art.startsWith("https://")) {
-            val file = imageFile(context, art)
-            val bitmap = if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
-            if (bitmap != null) views.setImageViewBitmap(R.id.widget_cat, bitmap)
-            else fetchImage(context.applicationContext, art)
-        }
+        if (bitmap != null) views.setImageViewBitmap(R.id.widget_cat, bitmap)
+        else if (art.startsWith("https://")) fetchImage(context.applicationContext, art)
+        views.setInt(R.id.widget_settings, "setBackgroundResource", if (dark) R.drawable.widget_settings_dark else R.drawable.widget_settings_light)
         val configure = Intent(context, WidgetChoiceActivity::class.java)
             .setData(Uri.parse("miauboxd://widget/configure/$id"))
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra("kind", kind)
