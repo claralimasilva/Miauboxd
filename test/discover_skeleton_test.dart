@@ -71,4 +71,40 @@ void main() {
       catalog.client.close();
     },
   );
+  testWidgets('slow anime section does not show a global progress bar', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({'tmdb': 'test', 'rawg': 'test'});
+    final pending = Completer<http.Response>();
+    final catalog = Catalog(
+      MockClient((request) async {
+        if (request.url.host == 'api.jikan.moe') return pending.future;
+        return http.Response('{"results":[]}', 200);
+      }),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DiscoverPage(
+            catalogOverride: catalog,
+            savedIds: const {},
+            onSelect: (_) async {},
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.byType(DiscoverSkeleton), findsWidgets);
+    pending.complete(
+      http.Response(
+        '{"data":[{"mal_id":1,"title":"Anime","episodes":12}]}',
+        200,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    catalog.client.close();
+  });
 }

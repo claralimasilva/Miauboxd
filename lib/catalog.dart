@@ -94,45 +94,15 @@ class Catalog {
     if (kind == MediaKind.anime) {
       if (query.isNotEmpty) return search(kind, query, page: page);
       try {
-        final data =
-            await get(
-                  Uri.https(
-                    'api.jikan.moe',
-                    recent ? '/v4/seasons/now' : '/v4/top/anime',
-                    {
-                      'page': '$page',
-                      'limit': '15',
-                      'sfw': 'true',
-                      if (!recent) 'filter': 'bypopularity',
-                    },
-                  ),
-                )
-                as JsonMap;
-        final entries = (data['data'] as List)
-            .cast<JsonMap>()
-            .map(
-              (row) => MediaEntry(
-                id: "mal:${row['mal_id']}",
-                title: cleanText(row['title']),
-                kind: kind,
-                synopsis: cleanText(row['synopsis']),
-                total: row['episodes'] as int? ?? 0,
-                poster: cleanText(
-                  ((row['images'] as JsonMap?)?['jpg']
-                      as JsonMap?)?['image_url'],
-                ),
-                source: 'Jikan / MyAnimeList',
-                sourceUrl: cleanText(row['url']),
-                externalRating: score(row['score'], 'MAL', 10),
-              ),
-            )
-            .toList();
-        if (entries.isNotEmpty) return entries;
+        return await animePopularityJikan(
+          page,
+          recent: recent,
+        ).timeout(const Duration(seconds: 4));
       } catch (_) {
-        // Use the independent AniList provider if Jikan is unavailable.
+        return animeFallback('', page, recent: recent);
       }
-      return animeFallback('', page, recent: recent);
     }
+
     if (rawg.isEmpty) {
       throw const CatalogException('Configure a chave RAWG nos Ajustes.');
     }
@@ -406,6 +376,48 @@ class Catalog {
     } catch (_) {
       return [];
     }
+  }
+
+  Future<List<MediaEntry>> animePopularityJikan(
+    int page, {
+    required bool recent,
+  }) async {
+    final data =
+        await get(
+              Uri.https(
+                'api.jikan.moe',
+                recent ? '/v4/seasons/now' : '/v4/top/anime',
+                {
+                  'page': '$page',
+                  'limit': '15',
+                  'sfw': 'true',
+                  if (!recent) 'filter': 'bypopularity',
+                },
+              ),
+            )
+            as JsonMap;
+    final entries = (data['data'] as List)
+        .cast<JsonMap>()
+        .map(
+          (row) => MediaEntry(
+            id: "mal:${row['mal_id']}",
+            title: cleanText(row['title']),
+            kind: MediaKind.anime,
+            synopsis: cleanText(row['synopsis']),
+            total: row['episodes'] as int? ?? 0,
+            poster: cleanText(
+              ((row['images'] as JsonMap?)?['jpg'] as JsonMap?)?['image_url'],
+            ),
+            source: 'Jikan / MyAnimeList',
+            sourceUrl: cleanText(row['url']),
+            externalRating: score(row['score'], 'MAL', 10),
+          ),
+        )
+        .toList();
+    if (entries.isEmpty) {
+      throw const CatalogException('Catálogo de animes indisponível.');
+    }
+    return entries;
   }
 
   Future<List<MediaEntry>> animeFallback(
