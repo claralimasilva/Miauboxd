@@ -9,7 +9,6 @@ import 'catalog.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
 import 'emotions.dart';
-import 'share_card.dart';
 import 'rating_stars.dart';
 import 'episode_preview.dart';
 
@@ -280,119 +279,149 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
     super.dispose();
   }
 
-  Future<void> details(EpisodeRow row) async {
-    var synopsis = row.synopsis;
-    var minutes = row.minutes;
-    var title = row.title;
-    var image = row.image;
-    if (entry.kind == MediaKind.anime && synopsis.isEmpty) {
-      final details = await nextEpisode(
-        Catalog(client),
-        entry,
-        episodeNumber: row.absolute,
-      );
-      if (details != null) {
-        synopsis = details.synopsis;
-        minutes = details.minutes ?? minutes;
-        title = preferredTitle(title, details.title);
-        image = preferredTitle(image, details.image);
-      }
-    }
-    if (!mounted) return;
-    final action = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title.isEmpty ? 'Episódio ${row.number}' : title),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (image.startsWith('https://'))
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: Image.network(
-                      image,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) =>
-                          const Icon(Icons.movie_outlined),
-                    ),
-                  ),
-                ),
-              Row(
-                children: [
-                  Expanded(child: Text('Episódio ${row.number}')),
-                  IconButton.filledTonal(
-                    tooltip: entry.watchedEpisodes.contains(row.absolute)
-                        ? 'Desmarcar assistido'
-                        : 'Marcar assistido',
-                    onPressed: () => Navigator.pop(context, 'watched'),
-                    icon: Icon(
-                      entry.watchedEpisodes.contains(row.absolute)
-                          ? Icons.check_circle
-                          : Icons.circle_outlined,
-                    ),
-                  ),
-                ],
-              ),
-              if (row.date.isNotEmpty) Text('Lançamento: ${row.date}'),
-              if (minutes != null) Text('Duração: $minutes min'),
-              Text(synopsis.isEmpty ? 'Sinopse indisponível.' : synopsis),
-              const SizedBox(height: 12),
-              if (emotionLabels.containsKey(
-                entry.subEmotions['episode:${row.absolute}'],
-              ))
-                EmotionCat(
-                  emotion: entry.subEmotions['episode:${row.absolute}']!,
-                ),
-              if ((entry.subReviews['episode:${row.absolute}'] ?? '')
-                  .isNotEmpty)
-                Text(entry.subReviews['episode:${row.absolute}']!),
-              OutlinedButton.icon(
-                onPressed: () => Navigator.pop(context, 'rate'),
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text('Avaliar e comentar'),
-              ),
-              if (entry.watchedEpisodes.contains(row.absolute))
-                TextButton.icon(
-                  onPressed: () => Navigator.pop(context, 'share'),
-                  icon: const Icon(Icons.share_outlined),
-                  label: const Text('Compartilhar episódio'),
-                ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Fechar'),
-          ),
-        ],
-      ),
+  final cacheRows = <int, EpisodeRow>{};
+  final fetching = <int, Future<EpisodeInfo?>>{};
+  final queuedSeasons = <int>{};
+  final episodeCache = <int, EpisodeInfo>{};
+  bool warming = false;
+  final queue = <EpisodeRow>[];
+
+  EpisodeRow enriched(EpisodeRow row) {
+    final info =
+        episodeCache[row.absolute] ??
+        EpisodeCache(widget.prefs).read(entry, row.absolute, stale: true);
+    if (info == null) return row;
+    return EpisodeRow(
+      row.absolute,
+      row.season,
+      row.number,
+      title: preferredTitle(info.title, row.title),
+      synopsis: preferredTitle(info.synopsis, row.synopsis),
+      date: row.date,
+      minutes: info.minutes ?? row.minutes,
+      image: preferredTitle(info.image, row.image),
     );
-    if (!mounted) return;
-    if (action == 'watched') {
-      await toggleEpisode(row);
-      if (mounted) await details(row);
-    } else if (action == 'rate') {
-      await rate('episode:${row.absolute}', 'Avaliar episódio ${row.number}');
-      if (mounted) await details(row);
-    } else if (action == 'share') {
-      final records = entry.history
-          .where((record) => record.episode == row.absolute)
-          .toList();
-      if (records.isNotEmpty) {
-        await openShareCard(context, entry, record: records.last);
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Este episódio não possui registro com data.'),
+  }
+
+  Future<EpisodeInfo?> episode(int number) {
+    final row = cacheRows[number] ?? EpisodeRow(number, 1, number);
+    final cache = EpisodeCache(widget.prefs);
+    final cached = cache.read(entry, number);
+    if (cached != null) return Future.value(cached);
+    return fetching.putIfAbsent(number, () async {
+      try {
+        if (row.synopsis.isNotEmpty && row.image.isNotEmpty) {
+          final info = EpisodeInfo(
+            entry.kind == MediaKind.anime
+                ? 'Episódio $number'
+                : 'T${row.season} · E${row.number}',
+            row.title,
+            row.synopsis,
+            minutes: row.minutes,
+            image: row.image,
+          );
+          await cache.store(entry, number, info);
+          return info;
+        }
+        final key = entry.kind == MediaKind.series
+            ? await storage.read(key: 'tmdb') ?? ''
+            : '';
+        final info = await nextEpisode(
+          Catalog(client),
+          entry,
+          tmdb: key,
+          episodeNumber: number,
+        );
+        final merged = EpisodeInfo(
+          info?.label ??
+              (entry.kind == MediaKind.anime
+                  ? 'Episódio $number'
+                  : 'T${row.season} · E${row.number}'),
+          preferredTitle(info?.title, row.title),
+          preferredTitle(info?.synopsis, row.synopsis),
+          minutes: info?.minutes ?? row.minutes,
+          image: preferredTitle(info?.image, row.image),
+        );
+        if (info != null || row.synopsis.isNotEmpty) {
+          await cache.store(entry, number, merged);
+        }
+        if (mounted) setState(() => episodeCache[number] = merged);
+        return merged;
+      } catch (_) {
+        return cache.read(entry, number, stale: true);
+      } finally {
+        fetching.remove(number);
+      }
+    });
+  }
+
+  void warmSeason(int season, List<EpisodeRow> rows) {
+    if (!queuedSeasons.add(season)) return;
+    queue.addAll(rows.where((row) => row.season == season));
+    if (warming) return;
+    warming = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        while (mounted && queue.isNotEmpty) {
+          final row = queue.removeAt(0);
+          await episode(row.absolute);
+        }
+      } finally {
+        warming = false;
+        if (mounted) setState(() {});
+      }
+    });
+  }
+
+  Future<void> details(EpisodeRow row) async {
+    await openEpisodeDetails(
+      context,
+      entry,
+      episode(row.absolute),
+      initialEpisode: row.absolute,
+      loadEpisode: episode,
+      onWatched: (number, minutes, value) async {
+        if (!mounted) return false;
+        if (entry.watchedEpisodes.contains(number) == value) return true;
+        final target = cacheRows[number] ?? EpisodeRow(number, 1, number);
+        await toggleEpisode(
+          EpisodeRow(
+            target.absolute,
+            target.season,
+            target.number,
+            minutes: minutes ?? target.minutes,
           ),
         );
-      }
-    }
+        return mounted && entry.watchedEpisodes.contains(number) == value;
+      },
+      onFavorite: (number, value) async {
+        if (!mounted) return false;
+        setState(() => entry.setEpisodeFavorite(number, value));
+        return true;
+      },
+      onReaction: (number, rating, review, emotion) async {
+        if (!mounted) return false;
+        final key = 'episode:$number';
+        setState(() {
+          if (rating == 0) {
+            entry.subRatings.remove(key);
+          } else {
+            entry.subRatings[key] = rating;
+          }
+          if (review.isEmpty) {
+            entry.subReviews.remove(key);
+          } else {
+            entry.subReviews[key] = review;
+          }
+          if (emotion.isEmpty) {
+            entry.subEmotions.remove(key);
+          } else {
+            entry.subEmotions[key] = emotion;
+          }
+        });
+        return true;
+      },
+    );
   }
 
   Widget episodeThumbnail(EpisodeRow row) {
@@ -627,12 +656,23 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
             ),
           );
         }
-        final rows =
+        final rawRows =
             snapshot.data ??
             [
               if (entry.kind == MediaKind.anime)
                 for (var n = 1; n <= entry.total; n++) EpisodeRow(n, 1, n),
             ];
+        for (final row in rawRows) {
+          cacheRows[row.absolute] = row;
+        }
+        final rows = rawRows.map(enriched).toList();
+        if (rows.isNotEmpty) {
+          final current = rows.firstWhere(
+            (row) => row.absolute == entry.nextUnwatched,
+            orElse: () => rows.last,
+          );
+          warmSeason(current.season, rawRows);
+        }
         final seasons = rows.map((row) => row.season).toSet().toList()..sort();
         return ListView(
           padding: const EdgeInsets.all(16),
@@ -644,10 +684,12 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
               icon: const Icon(Icons.replay),
               label: const Text('Reassistir'),
             ),
-            if (snapshot.connectionState != ConnectionState.done)
+            if (snapshot.connectionState != ConnectionState.done || warming)
               const LinearProgressIndicator(),
             if (entry.kind == MediaKind.anime &&
                 rows.isNotEmpty &&
+                !warming &&
+                snapshot.connectionState == ConnectionState.done &&
                 rows.every((row) => row.title.isEmpty))
               const Text(
                 'Detalhes online indisponíveis por enquanto. Você pode marcar os episódios normalmente.',
@@ -664,6 +706,9 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
               Card(
                 child: ExpansionTile(
                   key: PageStorageKey('season-$season'),
+                  onExpansionChanged: (expanded) {
+                    if (expanded) warmSeason(season, rawRows);
+                  },
                   title: Text(
                     entry.kind == MediaKind.anime
                         ? 'Episódios'
