@@ -1,3 +1,9 @@
+# Novidades — Batch 48
+
+- Ajustes com ciclo de vida e estado de rolagem isolados, painéis mais compactos e menos reconstruções de configuração.
+- Teste das chaves distingue credenciais recusadas, limite de consultas, conexão e indisponibilidade.
+- Botão Tentar novamente nos erros de pesquisa, detalhes, Descobrir e disponibilidade.
+
 # Novidades — Batch 47
 
 - Novas obras começam sem status escolhido; detalhes de obras cadastradas permitem exclusão com confirmação e Desfazer. Favorito passa para um coração sobre a capa.
