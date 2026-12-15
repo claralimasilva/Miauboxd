@@ -3,6 +3,16 @@ import 'package:flutter/material.dart';
 
 import 'library.dart';
 
+/// Category illustrations are bundled with the other assets at the root.
+String? emptyLibraryArtwork(MediaKind? kind, {bool favorites = false}) =>
+    favorites ? null : switch (kind) {
+      MediaKind.series => 'assets/empty_series.png',
+      MediaKind.film => 'assets/empty_films.png',
+      MediaKind.anime => 'assets/empty_anime.png',
+      MediaKind.game => 'assets/empty_games.png',
+      null => null,
+    };
+
 class MiauEmptyLibrary extends StatelessWidget {
   const MiauEmptyLibrary({
     super.key,
@@ -34,12 +44,8 @@ class MiauEmptyLibrary extends StatelessWidget {
       MediaKind.game => 'jogos',
       null => 'obras',
     };
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Semantics(
+    final artwork = emptyLibraryArtwork(kind, favorites: favorites);
+    final fallback = Semantics(
             excludeSemantics: true,
             child: Stack(
               alignment: Alignment.center,
@@ -67,7 +73,24 @@ class MiauEmptyLibrary extends StatelessWidget {
                 ),
               ],
             ),
-          ),
+          );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (artwork != null)
+            Image.asset(
+              artwork,
+              width: 156,
+              height: 156,
+              fit: BoxFit.contain,
+              cacheWidth: 512,
+              excludeFromSemantics: true,
+              errorBuilder: (_, _, _) => fallback,
+            )
+          else
+            fallback,
           const SizedBox(height: 12),
           Text(
             'Sua lista está vazia.',
