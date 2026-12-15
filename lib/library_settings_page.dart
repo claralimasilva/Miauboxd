@@ -55,16 +55,10 @@ extension _LibrarySettingsPage on _LibraryScreenState {
                       for (final palette in MiauPalette.values)
                         ChoiceChip(
                           avatar: CircleAvatar(
-                            backgroundColor: palette == MiauPalette.original
-                                ? const Color(0xFFC0447B)
-                                : const Color(0xFF527A78),
+                            backgroundColor: Color(palette.seed),
                             radius: 9,
                           ),
-                          label: Text(
-                            palette == MiauPalette.original
-                                ? 'Original'
-                                : 'Neutro',
-                          ),
+                          label: Text(palette.label),
                           selected: view.palette == palette,
                           onSelected: (_) =>
                               view.onPaletteChanged?.call(palette),
