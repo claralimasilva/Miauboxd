@@ -14,6 +14,8 @@ class LibraryStore {
   static const migrationKey = 'library_migrated_v1';
   Map<String, ({int position, String payload})> _saved = {};
   bool _loaded = false;
+  int _revision = 0;
+  int get revision => _revision;
   Future<void> _tail = Future.value();
 
   static Future<LibraryStore> open(
@@ -154,6 +156,34 @@ class LibraryStore {
     _appendActivity(batch, entry, start: prefix);
   }
 
+  /// Positions refer to the canonical history, preserving exact timestamps.
+  Future<Map<String, List<int>>> activityPositions(
+    DateTime start,
+    DateTime end, {
+    required int expectedRevision,
+  }) {
+    final task = _tail.then((_) async {
+      if (revision != expectedRevision) {
+        throw StateError('Library changed after statistics snapshot');
+      }
+      final rows = await db.query(
+        'library_activity',
+        columns: ['entry_id', 'position'],
+        where: 'at_ms >= ? AND at_ms < ?',
+        whereArgs: [start.millisecondsSinceEpoch, end.millisecondsSinceEpoch],
+        orderBy: 'entry_id, position',
+      );
+      final positions = <String, List<int>>{};
+      for (final row in rows) {
+        positions.putIfAbsent(row['entry_id'] as String, () => [])
+            .add(row['position'] as int);
+      }
+      return positions;
+    });
+    _tail = task.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return task;
+  }
+
   Future<int> activityCount(DateTime start, DateTime end) {
     final task = _tail.then((_) async {
       final rows = await db.rawQuery(
@@ -244,6 +274,7 @@ class LibraryStore {
         await batch.commit(noResult: true);
       });
       _saved = next;
+      _revision++;
     });
     _tail = task.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     try {
@@ -288,6 +319,7 @@ class LibraryStore {
         await batch.commit(noResult: true);
       });
       _saved[id] = (position: old.position, payload: payload);
+      _revision++;
     });
     _tail = task.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     try {
