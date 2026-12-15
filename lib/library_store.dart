@@ -222,6 +222,25 @@ class LibraryStore {
     }
   }
 
+  /// Read-only checks, serialized with writes for a consistent snapshot.
+  Future<Map<String, Object?>> inspectHealth() {
+    final task = _tail.then((_) async {
+      final integrity = await db.rawQuery('PRAGMA quick_check(1)');
+      final violations = await db.rawQuery('PRAGMA foreign_key_check');
+      final count = await db.rawQuery('SELECT COUNT(*) AS total FROM library');
+      final activities = await db.rawQuery('SELECT COUNT(*) AS total FROM library_activity');
+      return <String, Object?>{
+        'schema': await db.getVersion(),
+        'integrityOk': integrity.length == 1 && integrity.single.values.single == 'ok',
+        'foreignKeyViolations': violations.length,
+        'works': count.single['total'],
+        'activities': activities.single['total'],
+      };
+    });
+    _tail = task.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return task;
+  }
+
   Future<void> close() async {
     await _tail;
     await db.close();
