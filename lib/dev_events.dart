@@ -21,9 +21,13 @@ class DevEvents {
   static String classify(Object error) {
     final message = error.toString().toLowerCase();
     if (message.contains('pagestorage') || message.contains('scrolloffset') ||
-        message.contains('scrollposition')) return 'Estado de rolagem';
+        message.contains('scrollposition')) {
+      return 'Estado de rolagem';
+    }
     if (message.contains('setstate() called after dispose') ||
-        message.contains('deactivated widget')) return 'Ciclo de vida de widget';
+        message.contains('deactivated widget')) {
+      return 'Ciclo de vida de widget';
+    }
     if (message.contains('overflow') || message.contains('renderflex')) {
       return 'Layout';
     }
@@ -65,7 +69,9 @@ class DevEvents {
     dispatcher.onError = (error, stack) {
       try {
         recordAsync(error);
-      } catch (_) {}
+      } catch (_) {
+        // Keep the prior dispatcher behavior even if diagnostics fail.
+      }
       return previous?.call(error, stack) ?? false;
     };
   }
