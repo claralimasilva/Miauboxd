@@ -7,6 +7,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/library_store.dart';
+import 'package:miauboxd/statistics.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -212,4 +213,43 @@ void main() {
       1,
     );
   });
+  test('indexed statistics match canonical history and reject stale revisions', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await LibraryStore.open(
+      await SharedPreferences.getInstance(),
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    addTearDown(store.close);
+    final entry = MediaEntry(
+      id: 'series:1',
+      title: 'Series',
+      kind: MediaKind.series,
+      rating: 4.5,
+      history: [
+        ActivityRecord(DateTime(2025, 12, 31), 1, 'Assistido', minutes: 20),
+        ActivityRecord(DateTime(2026, 1, 1), 2, 'Assistido', minutes: 25),
+        ActivityRecord(DateTime(2026, 1, 1), 2, 'Assistido', minutes: 25),
+      ],
+    );
+    expect(await store.save([entry]), isTrue);
+    final revision = store.revision;
+    final positions = await store.activityPositions(
+      DateTime(2026), DateTime(2027), expectedRevision: revision,
+    );
+    final indexed = StatisticsCache([entry], historyPositions: positions)
+        .forPeriod(2026);
+    final canonical = StatisticsCache([entry]).forPeriod(2026);
+    expect(indexed.activities, canonical.activities);
+    expect(indexed.watchedMinutes, canonical.watchedMinutes);
+    expect(indexed.frequency, canonical.frequency);
+    expect(indexed.ranked.map((row) => row.id), canonical.ranked.map((row) => row.id));
+    entry.favorite = true;
+    expect(await store.saveEntry(entry), isTrue);
+    await expectLater(
+      store.activityPositions(DateTime(2026), DateTime(2027), expectedRevision: revision),
+      throwsStateError,
+    );
+  });
+
 }
