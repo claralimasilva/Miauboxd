@@ -124,7 +124,12 @@ class MiauStatusSelector extends StatelessWidget {
 }
 
 class EntryDialog extends StatefulWidget {
-  const EntryDialog({super.key, required this.kind, this.entry, this.prefs});
+  const EntryDialog({
+    super.key,
+    required this.kind,
+    this.entry,
+    this.prefs,
+  });
 
   final MediaKind kind;
   final MediaEntry? entry;
@@ -316,37 +321,37 @@ class _EntryDialogState extends State<EntryDialog> {
                   ),
                 ],
                 if (status != MediaStatus.planned) ...[
-                const SizedBox(height: 12),
-                Text(
-                  'Minha avaliação: ${rating == 0 ? 'Sem nota' : rating}',
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Center(
-                  child: RatingStars(
-                    rating: rating,
-                    onChanged: (value) => setState(() => rating = value),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Minha avaliação: ${rating == 0 ? 'Sem nota' : rating}',
+                    textAlign: TextAlign.center,
                   ),
-                ),
-                SliderTheme(
-                  data: SliderTheme.of(
-                    context,
-                  ).copyWith(showValueIndicator: ShowValueIndicator.never),
-                  child: Slider(
-                    value: rating,
-                    max: 5,
-                    divisions: 10,
-                    onChanged: (value) => setState(() => rating = value),
+                  const SizedBox(height: 8),
+                  Center(
+                    child: RatingStars(
+                      rating: rating,
+                      onChanged: (value) => setState(() => rating = value),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: review,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Resenha (opcional)',
+                  SliderTheme(
+                    data: SliderTheme.of(
+                      context,
+                    ).copyWith(showValueIndicator: ShowValueIndicator.never),
+                    child: Slider(
+                      value: rating,
+                      max: 5,
+                      divisions: 10,
+                      onChanged: (value) => setState(() => rating = value),
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: review,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: 'Resenha (opcional)',
+                    ),
+                  ),
                 ],
               ],
             ),
