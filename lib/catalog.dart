@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -29,14 +30,25 @@ class Catalog {
   final http.Client client;
 
   Future<dynamic> get(Uri uri) async {
-    final response = await client.get(uri).timeout(const Duration(seconds: 15));
-    if (response.statusCode == 429) {
-      throw const CatalogException('Limite de consultas. Tente mais tarde.');
+    try {
+      final response = await client.get(uri).timeout(const Duration(seconds: 15));
+      if (response.statusCode == 429) {
+        throw const CatalogException('Limite de consultas. Tente mais tarde.');
+      }
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        throw const CatalogException('Verifique a chave da API nos Ajustes.');
+      }
+      if (response.statusCode != 200) {
+        throw const CatalogException('Catálogo temporariamente indisponível.');
+      }
+      return jsonDecode(response.body);
+    } on TimeoutException {
+      throw const CatalogException('A consulta demorou demais. Tente novamente.');
+    } on http.ClientException {
+      throw const CatalogException('Não foi possível conectar ao catálogo.');
+    } on FormatException {
+      throw const CatalogException('O catálogo retornou dados inválidos.');
     }
-    if (response.statusCode != 200) {
-      throw const CatalogException('Catálogo temporariamente indisponível.');
-    }
-    return jsonDecode(response.body);
   }
 
   Future<List<MediaEntry>> trending(
