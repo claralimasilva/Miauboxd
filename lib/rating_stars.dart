@@ -54,8 +54,12 @@ class RatingStars extends StatelessWidget {
       slider: true,
       label: 'Avaliação',
       value: label,
-      increasedValue: rating < 5 ? describe((rating + .5).clamp(0.0, 5.0).toDouble()) : null,
-      decreasedValue: rating > 0 ? describe((rating - .5).clamp(0.0, 5.0).toDouble()) : null,
+      increasedValue: rating < 5
+          ? describe((rating + .5).clamp(0.0, 5.0).toDouble())
+          : null,
+      decreasedValue: rating > 0
+          ? describe((rating - .5).clamp(0.0, 5.0).toDouble())
+          : null,
       onIncrease: rating < 5
           ? () => change((rating + .5).clamp(0.0, 5.0).toDouble())
           : null,

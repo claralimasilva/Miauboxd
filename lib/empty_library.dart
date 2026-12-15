@@ -5,13 +5,15 @@ import 'library.dart';
 
 /// Category illustrations are bundled with the other assets at the root.
 String? emptyLibraryArtwork(MediaKind? kind, {bool favorites = false}) =>
-    favorites ? null : switch (kind) {
-      MediaKind.series => 'assets/empty_series.png',
-      MediaKind.film => 'assets/empty_films.png',
-      MediaKind.anime => 'assets/empty_anime.png',
-      MediaKind.game => 'assets/empty_games.png',
-      null => null,
-    };
+    favorites
+    ? null
+    : switch (kind) {
+        MediaKind.series => 'assets/empty_series.png',
+        MediaKind.film => 'assets/empty_films.png',
+        MediaKind.anime => 'assets/empty_anime.png',
+        MediaKind.game => 'assets/empty_games.png',
+        null => null,
+      };
 
 class MiauEmptyLibrary extends StatelessWidget {
   const MiauEmptyLibrary({
@@ -46,34 +48,34 @@ class MiauEmptyLibrary extends StatelessWidget {
     };
     final artwork = emptyLibraryArtwork(kind, favorites: favorites);
     final fallback = Semantics(
-            excludeSemantics: true,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Container(
-                  width: 108,
-                  height: 108,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: colors.primaryContainer,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Image.asset('assets/icon.png', fit: BoxFit.contain),
-                  ),
-                ),
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: CircleAvatar(
-                    backgroundColor: colors.secondaryContainer,
-                    foregroundColor: colors.onSecondaryContainer,
-                    child: Icon(icon),
-                  ),
-                ),
-              ],
+      excludeSemantics: true,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Container(
+            width: 108,
+            height: 108,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: colors.primaryContainer,
             ),
-          );
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Image.asset('assets/icon.png', fit: BoxFit.contain),
+            ),
+          ),
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: CircleAvatar(
+              backgroundColor: colors.secondaryContainer,
+              foregroundColor: colors.onSecondaryContainer,
+              child: Icon(icon),
+            ),
+          ),
+        ],
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
       child: Column(
