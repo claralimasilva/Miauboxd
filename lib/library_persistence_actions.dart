@@ -68,7 +68,10 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     }
   }
 
-  Future<bool> writeLibrary(List<MediaEntry> next, {bool evaluateRewards = true}) async {
+  Future<bool> writeLibrary(
+    List<MediaEntry> next, {
+    bool evaluateRewards = true,
+  }) async {
     final ok = await repository.save(next);
     if (ok) {
       await publishHomeWidgets(next, calendar.releases, view.prefs);
@@ -144,7 +147,8 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     final added = next.any((entry) => !previousIds.contains(entry.id));
     rebuild(() => savingProgress = true);
     try {
-      if (!await writeLibrary(next, evaluateRewards: evaluateRewards && added)) return false;
+      if (!await writeLibrary(next, evaluateRewards: evaluateRewards && added))
+        return false;
       if (!mounted) return true;
       rebuild(() {
         items
@@ -167,7 +171,10 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
                       encodeLibrary(items) != expected) {
                     return;
                   }
-                  await commitCollectionChange(previous, evaluateRewards: false);
+                  await commitCollectionChange(
+                    previous,
+                    evaluateRewards: false,
+                  );
                 },
               ),
             ),
