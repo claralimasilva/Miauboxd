@@ -1,5 +1,7 @@
 # Novidades — Batch 48
 
+- Mensagens de erro consistentes nos catálogos, Conta Miau, Steam, PlayStation, atualizações, backups e biblioteca. Diferencia conexão, tempo de espera, autorização, limite de consultas, dados inválidos e falha de armazenamento, sem exibir detalhes sensíveis.
+
 - Miau Dev com indicadores resumidos de desempenho, comparação com referências selecionáveis, verificação de integridade do SQLite e histórico local de falhas por aba, com relatório JSON sem credenciais ou dados de obras.
 
 - Avisos de exclusão e Desfazer desaparecem automaticamente após o tempo definido, com botão de fechar.
