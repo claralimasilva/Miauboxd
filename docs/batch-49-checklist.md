@@ -5,6 +5,7 @@
 ## Checklist de acompanhamento
 Revisar implementação existente antes de alterar código. Itens abaixo são candidatos à auditoria, não confirmação de ausência.
 
+- [ ] **Prioridade alta — #105:** corrigir a detecção de novos releases e o download/instalação de APK pelo botão Verificar atualizações nos Ajustes; validar atualização real no Android sem sair do aplicativo.
 - [ ] Batch 32: disponibilidade regional, PS Plus e Game Pass; verificar fontes e limitações.
 - [ ] Batches 33/35/36: benchmarks de RAM, CPU, inicialização, cache e navegação em aparelho.
 - [ ] Batch 39: widgets, tamanhos, launcher e atualização de estado.
