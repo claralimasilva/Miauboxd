@@ -88,6 +88,7 @@ class ShareCardPage extends StatefulWidget {
 class _ShareCardPageState extends State<ShareCardPage> {
   final boundary = GlobalKey();
   bool story = false;
+  bool useAppColors = false;
   bool rating = true;
   bool review = false;
   bool emotion = true;
@@ -208,6 +209,7 @@ class _ShareCardPageState extends State<ShareCardPage> {
                       record: widget.record,
                       episodeNumber: widget.episodeNumber,
                       story: story,
+                      useAppColors: useAppColors,
                       showRating: rating,
                       showReview: review,
                       showEmotion: emotion,
@@ -223,6 +225,12 @@ class _ShareCardPageState extends State<ShareCardPage> {
               ),
             ),
           ),
+        ),
+        SwitchListTile(
+          title: const Text('Usar cores do aplicativo'),
+          subtitle: const Text('Personaliza o card sem alterar o formato de exportação.'),
+          value: useAppColors,
+          onChanged: busy ? null : (value) => setState(() => useAppColors = value),
         ),
         if (emotionLabels.containsKey(
           widget
@@ -320,6 +328,7 @@ class ShareCardArtwork extends StatelessWidget {
     this.record,
     this.episodeNumber,
     this.story = false,
+    this.useAppColors = false,
     this.showRating = true,
     this.showReview = false,
     this.showEmotion = true,
@@ -335,6 +344,7 @@ class ShareCardArtwork extends StatelessWidget {
   final ActivityRecord? record;
   final int? episodeNumber;
   final bool story;
+  final bool useAppColors;
   final bool showRating;
   final bool showReview;
   final bool showEmotion;
@@ -361,21 +371,25 @@ class ShareCardArtwork extends StatelessWidget {
     final dateLabel = date == null
         ? ''
         : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+    final colors = Theme.of(context).colorScheme;
+    final start = useAppColors ? colors.primaryContainer : const Color(0xFFFFC9E0);
+    final end = useAppColors ? colors.surfaceContainerHigh : const Color(0xFFFFE5F0);
+    final ink = useAppColors ? colors.onPrimaryContainer : const Color(0xFF68304E);
     return Container(
       width: 360,
       height: story ? 640 : 360,
       padding: const EdgeInsets.all(20),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFFFFC9E0), Color(0xFFFFE5F0)],
+          colors: [start, end],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
       ),
       child: DefaultTextStyle(
-        style: const TextStyle(
+        style: TextStyle(
           fontFamily: 'Nunito',
-          color: Color(0xFF68304E),
+          color: ink,
           fontSize: 14,
         ),
         child: Column(
