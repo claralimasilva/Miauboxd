@@ -68,23 +68,10 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
     if (index < 0 || !items[index].watchedEpisodes.contains(number)) {
       return false;
     }
-    final next = MediaEntry.fromJson(items[index].toJson());
-    final key = 'episode:$number';
-    if (rating == 0) {
-      next.subRatings.remove(key);
-    } else {
-      next.subRatings[key] = rating;
-    }
-    if (review.isEmpty) {
-      next.subReviews.remove(key);
-    } else {
-      next.subReviews[key] = review;
-    }
-    if (emotion.isEmpty) {
-      next.subEmotions.remove(key);
-    } else {
-      next.subEmotions[key] = emotion;
-    }
+    final next = LibraryMutations.episodeReaction(
+      items[index], number, rating, review, emotion,
+    );
+    if (next == null) return false;
     return persistOpenedEntry(index, next);
   }
 
