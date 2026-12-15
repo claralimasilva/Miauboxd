@@ -15,6 +15,7 @@ import 'loading_skeleton.dart';
 import 'emotions.dart';
 import 'rating_stars.dart';
 import 'share_card.dart';
+import 'experience_preferences.dart';
 
 class EpisodeInfo {
   const EpisodeInfo(
@@ -671,6 +672,7 @@ class _EpisodePreviewState extends State<EpisodePreview> {
       final episode = snapshot.connectionState == ConnectionState.done
           ? snapshot.data
           : null;
+      final hidden = hideEpisodeSpoilers(widget.prefs, widget.entry.watchedEpisodes.contains(widget.entry.nextUnwatched));
       return InkWell(
         borderRadius: BorderRadius.circular(10),
         onTap: showEpisode,
@@ -712,7 +714,9 @@ class _EpisodePreviewState extends State<EpisodePreview> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              if (snapshot.connectionState != ConnectionState.done)
+              if (hidden)
+                const Text('Detalhes protegidos contra spoilers')
+              else if (snapshot.connectionState != ConnectionState.done)
                 const SkeletonBlock(width: 120, height: 12)
               else
                 Text(
@@ -982,6 +986,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final hidden = hideEpisodeSpoilers(widget.prefs, watched);
     final reacted =
         emotion.isNotEmpty || rating > 0 || review.text.trim().isNotEmpty;
     final checkColor = !watched
@@ -1056,7 +1061,12 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                               child: Stack(
                                 fit: StackFit.expand,
                                 children: [
-                                  if (episode?.image.startsWith('https://') ??
+                                  if (hidden)
+                                    ColoredBox(
+                                      color: colors.surfaceContainerHighest,
+                                      child: const Center(child: Icon(Icons.visibility_off_outlined, size: 36)),
+                                    )
+                                  else if (episode?.image.startsWith('https://') ??
                                       false)
                                     CachedNetworkImage(
                                       imageUrl: episode!.image,
@@ -1176,7 +1186,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                               ),
                           ],
                         ),
-                        if (episode != null && episode.title.isNotEmpty)
+                        if (!hidden && episode != null && episode.title.isNotEmpty)
                           Text(
                             episode.title,
                             style: Theme.of(context).textTheme.titleMedium,
@@ -1188,7 +1198,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                           'Sinopse do episódio',
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
-                        if (snapshot.connectionState != ConnectionState.done &&
+                        if (hidden)
+                          const Text('Sinopse protegida até marcar o episódio como assistido.')
+                        else if (snapshot.connectionState != ConnectionState.done &&
                             (episode?.synopsis.isEmpty ?? true))
                           const SynopsisSkeleton()
                         else
@@ -1197,7 +1209,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                 ? episode.synopsis
                                 : 'Sinopse deste episódio indisponível.',
                           ),
-                        if (episode != null &&
+                        if (!hidden && episode != null &&
                             episode.synopsis.isNotEmpty &&
                             episode.synopsisSource.isNotEmpty)
                           Text(
