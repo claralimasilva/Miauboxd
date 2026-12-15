@@ -452,6 +452,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       builder: (context) => EntryDialog(
         kind: entry?.kind ?? customKind ?? (singleCategory(tab) ?? kind),
         entry: entry,
+        prefs: widget.prefs,
       ),
     );
     if (result == null || !mounted) return;
