@@ -110,6 +110,15 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
     }
   }
 
+  MediaEntry? readEpisodeEntry(String id) =>
+      items.where((entry) => entry.id == id).firstOrNull;
+
+  Future<bool> restoreEpisodeEntry(MediaEntry previous) async {
+    final index = items.indexWhere((entry) => entry.id == previous.id);
+    if (index < 0) return false;
+    return persistOpenedEntry(index, previous);
+  }
+
   Future<void> openHomeEpisode(MediaEntry item, {int? initialEpisode}) async {
     final client = ApiCacheClient(http.Client(), view.prefs);
     Future<EpisodeInfo?> load() async {
@@ -155,6 +164,8 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
             return null;
           }
         },
+        readCurrent: () => readEpisodeEntry(item.id),
+        restoreSnapshot: restoreEpisodeEntry,
         onOpenDetails: () => manageEpisodes(item),
         onWatched: (number, minutes, value) =>
             markOpenedEpisode(item.id, number, minutes, value),
