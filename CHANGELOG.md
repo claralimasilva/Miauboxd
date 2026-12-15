@@ -1,5 +1,7 @@
 # Novidades — Batch 48
 
+- Lembretes personalizados por obra: dias da semana e horário, edição e remoção, som Miau e abertura da obra ao tocar. Respeitam as notificações gerais e são suspensos ao concluir ou abandonar uma obra.
+
 - Mensagens de erro consistentes nos catálogos, Conta Miau, Steam, PlayStation, atualizações, backups e biblioteca. Diferencia conexão, tempo de espera, autorização, limite de consultas, dados inválidos e falha de armazenamento, sem exibir detalhes sensíveis.
 
 - Miau Dev com indicadores resumidos de desempenho, comparação com referências selecionáveis, verificação de integridade do SQLite e histórico local de falhas por aba, com relatório JSON sem credenciais ou dados de obras.
