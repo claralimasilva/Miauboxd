@@ -119,8 +119,9 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.store == null)
+    if (widget.store == null) {
       return buildStatistics(context, fallbackStatistics);
+    }
     if (indexedYear != year) {
       indexedYear = year;
       indexedStatistics = loadStatistics(year);
