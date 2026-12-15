@@ -279,10 +279,7 @@ extension _LibraryPages on _LibraryScreenState {
         if (visible.isEmpty &&
             favoriteEpisodes.isEmpty &&
             (tab != 3 || historyCount == 0))
-          const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(child: Text('Sua lista está vazia.')),
-          ),
+          MiauEmptyLibrary(kind: selectedKind, tab: tab, favorites: favorites),
       ],
     ];
     final builders = <Widget Function()>[
