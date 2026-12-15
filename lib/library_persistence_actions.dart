@@ -147,8 +147,12 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     final added = next.any((entry) => !previousIds.contains(entry.id));
     rebuild(() => savingProgress = true);
     try {
-      if (!await writeLibrary(next, evaluateRewards: evaluateRewards && added))
+      if (!await writeLibrary(
+        next,
+        evaluateRewards: evaluateRewards && added,
+      )) {
         return false;
+      }
       if (!mounted) return true;
       rebuild(() {
         items
