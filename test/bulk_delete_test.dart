@@ -95,6 +95,8 @@ void main() {
     expect(decodeLibrary(prefs.getString('library_v1')!).map((e) => e.id), [
       'c',
     ]);
+    expect(find.text('Conquista desbloqueada!'), findsNothing);
+    expect(find.text('Desfazer').hitTestable(), findsOneWidget);
     await tester.tap(find.text('Desfazer'));
     await tester.pumpAndSettle();
     expect(decodeLibrary(prefs.getString('library_v1')!).map((e) => e.id), [
@@ -102,6 +104,7 @@ void main() {
       'b',
       'c',
     ]);
+    expect(find.text('Conquista desbloqueada!'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
