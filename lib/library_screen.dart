@@ -297,15 +297,20 @@ class _LibraryScreenState extends State<LibraryScreen>
                   ),
             builder: (_) => dialog,
           );
-    if (result == null || !mounted) return;
+    if (result == null || !mounted || savingProgress) return;
     final index = items.indexWhere((item) => item.id == result.id);
+    bool saved;
     if (index < 0) {
       if (items.any((item) => sameCatalogWork(item, result))) return;
-      items.add(result);
+      saved = await commitCollectionChange([...items, result], undoMessage: 'Obra adicionada');
     } else {
-      items[index] = result;
+      saved = await persistOpenedEntry(index, result, undoMessage: 'Alterações salvas');
     }
-    await save();
+    if (!saved && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível salvar os dados.')),
+      );
+    }
   }
 
   @override
