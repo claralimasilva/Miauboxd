@@ -1,5 +1,9 @@
 # Novidades — Batch 46
 
+- Índice relacional de atividades com migração SQLite v2, preservando os backups JSON; alterações de histórico são gravadas na mesma transação.
+- Registros de horas e preparação dos widgets evitam buscas repetidas; capas exibem espaço reservado durante o carregamento.
+- Mensagens de erro do catálogo mais claras e compactação sem perda das imagens PNG no build Android.
+
 - A Conta Miau reconhece a sessão já salva ao voltar aos ajustes e mostra o e-mail conectado, sem pedir login novamente durante uma sincronização.
 
 - Mais segurança no cache: consultas autenticadas não são compartilhadas entre contas.
