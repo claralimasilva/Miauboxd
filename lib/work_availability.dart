@@ -306,8 +306,7 @@ class CompactAvailabilityOffers extends StatefulWidget {
       _CompactAvailabilityOffersState();
 }
 
-class _CompactAvailabilityOffersState
-    extends State<CompactAvailabilityOffers> {
+class _CompactAvailabilityOffersState extends State<CompactAvailabilityOffers> {
   bool expanded = false;
 
   @override

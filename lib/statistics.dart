@@ -144,24 +144,24 @@ class StatisticsCache {
     Iterable<MediaEntry> entries, {
     this.limit = 12,
     Map<String, List<int>>? historyPositions,
-  })
-    : entries = List.unmodifiable(
-        entries.map(
-          (entry) => MediaEntry(
-            id: entry.id,
-            title: entry.title,
-            kind: entry.kind,
-            rating: entry.rating,
-            history: historyPositions == null
-                ? entry.history
-                : [
-                    for (final position in historyPositions[entry.id] ?? const <int>[])
-                      entry.history[position],
-                  ],
-            playtimeSnapshots: entry.playtimeSnapshots,
-          ),
-        ),
-      );
+  }) : entries = List.unmodifiable(
+         entries.map(
+           (entry) => MediaEntry(
+             id: entry.id,
+             title: entry.title,
+             kind: entry.kind,
+             rating: entry.rating,
+             history: historyPositions == null
+                 ? entry.history
+                 : [
+                     for (final position
+                         in historyPositions[entry.id] ?? const <int>[])
+                       entry.history[position],
+                   ],
+             playtimeSnapshots: entry.playtimeSnapshots,
+           ),
+         ),
+       );
   final List<MediaEntry> entries;
   final int limit;
   final _periods = <(int, int?), LibraryStatistics>{};

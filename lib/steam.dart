@@ -15,7 +15,8 @@ class SteamApi {
     String path,
     Map<String, String> query,
   ) async {
-    final response = await IntegrationHttp(client, const Duration(seconds: 15)).get(
+    final response = await IntegrationHttp(client, const Duration(seconds: 15))
+        .get(
           Uri.https('api.steampowered.com', path, {
             'key': key,
             'steamid': steamId,

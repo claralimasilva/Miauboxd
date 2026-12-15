@@ -19,7 +19,8 @@ class PlayStationApi {
     int offset, {
     Map<String, String> query = const {},
   }) async {
-    final response = await IntegrationHttp(client, const Duration(seconds: 15)).get(
+    final response = await IntegrationHttp(client, const Duration(seconds: 15))
+        .get(
           Uri.https('m.np.playstation.com', path, {
             'limit': '100',
             'offset': '$offset',

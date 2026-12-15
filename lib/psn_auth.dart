@@ -51,7 +51,10 @@ class PsnAuth {
       }),
     )..followRedirects = false;
     request.headers['Cookie'] = 'npsso=$npsso';
-    final response = await IntegrationHttp(client, const Duration(seconds: 15)).send(request);
+    final response = await IntegrationHttp(
+      client,
+      const Duration(seconds: 15),
+    ).send(request);
     await response.stream.drain<void>();
     final location = Uri.tryParse(response.headers['location'] ?? '');
     final code = location?.queryParameters['code'];
@@ -84,8 +87,14 @@ class PsnAuth {
       ..headers['Authorization'] =
           'Basic MDk1MTUxNTktNzIzNy00MzcwLTliNDAtMzgwNmU2N2MwODkxOnVjUGprYTV0bnRCMktxc1A='
       ..bodyFields = {...fields, 'token_format': 'jwt'};
-    final streamed = await IntegrationHttp(client, const Duration(seconds: 15)).send(request);
-    final response = await IntegrationHttp(client, const Duration(seconds: 15)).read(streamed);
+    final streamed = await IntegrationHttp(
+      client,
+      const Duration(seconds: 15),
+    ).send(request);
+    final response = await IntegrationHttp(
+      client,
+      const Duration(seconds: 15),
+    ).read(streamed);
     if (response.statusCode != 200) {
       throw StateError('Autorização PSN indisponível. Reconecte a conta.');
     }

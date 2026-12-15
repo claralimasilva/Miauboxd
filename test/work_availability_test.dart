@@ -54,21 +54,27 @@ void main() {
     );
     expect(offers.single.url, 'https://store.steampowered.com/app/42/');
   });
-  testWidgets('offers group by type and expand without losing providers', (tester) async {
-    await tester.pumpWidget(const MaterialApp(
-      home: Scaffold(
-        body: SizedBox(
-          width: 320,
-          child: CompactAvailabilityOffers(offers: [
-            AvailabilityOffer('Netflix', 'Assinatura', ''),
-            AvailabilityOffer('Amazon Prime Video', 'Assinatura', ''),
-            AvailabilityOffer('Globoplay', 'Assinatura', ''),
-            AvailabilityOffer('Claro tv+', 'Assinatura', ''),
-            AvailabilityOffer('Amazon Video', 'Compra', ''),
-          ]),
+  testWidgets('offers group by type and expand without losing providers', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 320,
+            child: CompactAvailabilityOffers(
+              offers: [
+                AvailabilityOffer('Netflix', 'Assinatura', ''),
+                AvailabilityOffer('Amazon Prime Video', 'Assinatura', ''),
+                AvailabilityOffer('Globoplay', 'Assinatura', ''),
+                AvailabilityOffer('Claro tv+', 'Assinatura', ''),
+                AvailabilityOffer('Amazon Video', 'Compra', ''),
+              ],
+            ),
+          ),
         ),
       ),
-    ));
+    );
     expect(find.text('Assinatura'), findsOneWidget);
     expect(find.text('Prime Video'), findsOneWidget);
     expect(find.text('Compra'), findsNothing);
@@ -81,5 +87,4 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Compra'), findsNothing);
   });
-
 }

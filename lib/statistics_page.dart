@@ -33,7 +33,9 @@ class StatisticsPage extends StatefulWidget {
 
 class _StatisticsPageState extends State<StatisticsPage> {
   final boundary = GlobalKey();
-  late final StatisticsCache fallbackStatistics = StatisticsCache(widget.entries);
+  late final StatisticsCache fallbackStatistics = StatisticsCache(
+    widget.entries,
+  );
   late final int? snapshotRevision = widget.store?.revision;
   int? indexedYear;
   Future<StatisticsCache>? indexedStatistics;
@@ -117,7 +119,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.store == null) return buildStatistics(context, fallbackStatistics);
+    if (widget.store == null)
+      return buildStatistics(context, fallbackStatistics);
     if (indexedYear != year) {
       indexedYear = year;
       indexedStatistics = loadStatistics(year);

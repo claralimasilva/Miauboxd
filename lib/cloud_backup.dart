@@ -140,7 +140,8 @@ class MiauCloud {
     Map<String, dynamic> body, {
     Map<String, String>? query,
   }) async {
-    final response = await IntegrationHttp(client, const Duration(seconds: 20)).post(
+    final response = await IntegrationHttp(client, const Duration(seconds: 20))
+        .post(
           Uri.parse('$cloudUrl/auth/v1/$path').replace(queryParameters: query),
           headers: {'apikey': cloudKey, 'Content-Type': 'application/json'},
           body: jsonEncode(body),
@@ -203,7 +204,10 @@ class MiauCloud {
       );
   Future<CloudSnapshot?> fetch() async {
     final h = await headers();
-    final response = await IntegrationHttp(client, const Duration(seconds: 25)).get(_uri(), headers: h);
+    final response = await IntegrationHttp(
+      client,
+      const Duration(seconds: 25),
+    ).get(_uri(), headers: h);
     if (response.statusCode != 200) {
       throw const CloudFailure('Não foi possível consultar a nuvem.');
     }
@@ -224,19 +228,19 @@ class MiauCloud {
     final h = await headers();
     final response = expectedRevision == null
         ? await IntegrationHttp(client, const Duration(seconds: 30)).post(
-                Uri.parse('$cloudUrl/rest/v1/miau_backups'),
-                headers: h,
-                body: jsonEncode({
-                  'user_id': userId,
-                  'app_id': cloudApp,
-                  'payload': payload,
-                }),
-              )
+            Uri.parse('$cloudUrl/rest/v1/miau_backups'),
+            headers: h,
+            body: jsonEncode({
+              'user_id': userId,
+              'app_id': cloudApp,
+              'payload': payload,
+            }),
+          )
         : await IntegrationHttp(client, const Duration(seconds: 30)).patch(
-                _uri(revision: expectedRevision),
-                headers: h,
-                body: jsonEncode({'payload': payload}),
-              );
+            _uri(revision: expectedRevision),
+            headers: h,
+            body: jsonEncode({'payload': payload}),
+          );
     if (response.statusCode == 409) {
       throw const CloudFailure(
         'Outro dispositivo alterou o backup. Consulte a nuvem novamente.',
@@ -256,7 +260,8 @@ class MiauCloud {
 
   Future<void> deleteAccount(String password) async {
     final h = await headers();
-    final response = await IntegrationHttp(client, const Duration(seconds: 30)).post(
+    final response = await IntegrationHttp(client, const Duration(seconds: 30))
+        .post(
           Uri.parse('$cloudUrl/functions/v1/delete-miau-account'),
           headers: h,
           body: jsonEncode({
@@ -274,7 +279,10 @@ class MiauCloud {
 
   Future<void> delete(int revision) async {
     final h = await headers();
-    final response = await IntegrationHttp(client, const Duration(seconds: 20)).delete(_uri(revision: revision), headers: h);
+    final response = await IntegrationHttp(
+      client,
+      const Duration(seconds: 20),
+    ).delete(_uri(revision: revision), headers: h);
     if (response.statusCode != 200 ||
         (jsonDecode(response.body) as List).isEmpty) {
       throw const CloudFailure('O backup mudou ou não pôde ser excluído.');

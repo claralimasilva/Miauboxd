@@ -62,5 +62,4 @@ class LibraryActivityIndex {
     );
     _appendActivity(batch, entry, start: prefix);
   }
-
 }

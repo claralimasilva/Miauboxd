@@ -119,7 +119,8 @@ class LibraryStore {
       );
       final positions = <String, List<int>>{};
       for (final row in rows) {
-        positions.putIfAbsent(row['entry_id'] as String, () => [])
+        positions
+            .putIfAbsent(row['entry_id'] as String, () => [])
             .add(row['position'] as int);
       }
       return positions;

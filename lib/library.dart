@@ -235,7 +235,8 @@ class MediaEntry {
 
   Map<String, Object?> toJson() => _encodeMediaEntry(this);
 
-  factory MediaEntry.fromJson(Map<String, dynamic> json) => _decodeMediaEntry(json);
+  factory MediaEntry.fromJson(Map<String, dynamic> json) =>
+      _decodeMediaEntry(json);
 }
 
 String encodeLibrary(List<MediaEntry> items) =>

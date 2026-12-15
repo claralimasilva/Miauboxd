@@ -116,7 +116,8 @@ class IgdbClient {
     if (id.isEmpty || secret.isEmpty) {
       throw StateError('Configure a IGDB nos Ajustes.');
     }
-    final response = await IntegrationHttp(client, const Duration(seconds: 15)).post(
+    final response = await IntegrationHttp(client, const Duration(seconds: 15))
+        .post(
           Uri.https('id.twitch.tv', '/oauth2/token'),
           body: {
             'client_id': id,
@@ -145,7 +146,8 @@ class IgdbClient {
   }) async {
     final id = await storage.read(key: clientIdKey) ?? '';
     final token = await _token();
-    final response = await IntegrationHttp(client, const Duration(seconds: 15)).post(
+    final response = await IntegrationHttp(client, const Duration(seconds: 15))
+        .post(
           Uri.https('api.igdb.com', '/v4/$endpoint'),
           headers: {
             'Client-ID': id,
