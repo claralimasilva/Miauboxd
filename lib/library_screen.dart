@@ -223,7 +223,11 @@ class _LibraryScreenState extends State<LibraryScreen>
   Timer? cloudTimer;
   bool rewardsBusy = false;
 
-  Future<void> edit([MediaEntry? entry, MediaKind? customKind]) async {
+  Future<void> edit([
+    MediaEntry? entry,
+    MediaKind? customKind,
+    String? heroTag,
+  ]) async {
     if (savingProgress) return;
     final film = entry;
     if (film != null &&
@@ -267,23 +271,94 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
     if (!mounted || savingProgress) return;
 
-    final result = await showDialog<MediaEntry>(
-      context: context,
-      builder: (context) => EntryDialog(
-        kind: entry?.kind ?? customKind ?? (singleCategory(tab) ?? kind),
-        entry: entry,
-        prefs: widget.prefs,
-      ),
+    // Online search results carry a default status but are not library entries.
+    final savedEntry = entry == null
+        ? null
+        : items.where((item) => item.id == entry!.id).firstOrNull;
+    if (savedEntry != null) entry = savedEntry;
+    final deletionSnapshot = savedEntry == null
+        ? null
+        : encodeLibrary([savedEntry]);
+    var deleteRequested = false;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final animateCover = heroTag != null && entry != null && !reduceMotion;
+    final dialog = EntryDialog(
+      kind: entry?.kind ?? customKind ?? (singleCategory(tab) ?? kind),
+      entry: entry,
+      prefs: widget.prefs,
+      heroTag: animateCover ? heroTag : null,
+      isSaved: savedEntry != null,
+      onDelete: savedEntry == null ? null : () => deleteRequested = true,
     );
-    if (result == null || !mounted) return;
+    final result = animateCover
+        ? await Navigator.of(context).push<MediaEntry>(
+            PageRouteBuilder<MediaEntry>(
+              pageBuilder: (_, _, _) => Scaffold(
+                body: SafeArea(child: Center(child: dialog)),
+              ),
+              transitionDuration: const Duration(milliseconds: 320),
+              reverseTransitionDuration: const Duration(milliseconds: 240),
+              transitionsBuilder: (_, animation, _, child) =>
+                  FadeTransition(opacity: animation, child: child),
+            ),
+          )
+        : await showDialog<MediaEntry>(
+            context: context,
+            animationStyle: reduceMotion
+                ? AnimationStyle.noAnimation
+                : const AnimationStyle(
+                    duration: Duration(milliseconds: 220),
+                    reverseDuration: Duration(milliseconds: 160),
+                  ),
+            builder: (_) => dialog,
+          );
+    if (!mounted) return;
+    if (deleteRequested && savedEntry != null) {
+      final current = items
+          .where((item) => item.id == savedEntry.id)
+          .firstOrNull;
+      if (savingProgress ||
+          current == null ||
+          encodeLibrary([current]) != deletionSnapshot) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('A obra mudou. Abra os detalhes novamente.'),
+          ),
+        );
+        return;
+      }
+      final deleted = await commitCollectionChange(
+        items.where((item) => item.id != current.id).toList(),
+        undoMessage: 'Obra excluída',
+      );
+      if (!deleted && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível excluir a obra.')),
+        );
+      }
+      return;
+    }
+    if (result == null || savingProgress) return;
     final index = items.indexWhere((item) => item.id == result.id);
+    bool saved;
     if (index < 0) {
       if (items.any((item) => sameCatalogWork(item, result))) return;
-      items.add(result);
+      saved = await commitCollectionChange([
+        ...items,
+        result,
+      ], undoMessage: 'Obra adicionada');
     } else {
-      items[index] = result;
+      saved = await persistOpenedEntry(
+        index,
+        result,
+        undoMessage: 'Alterações salvas',
+      );
     }
-    await save();
+    if (!saved && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível salvar os dados.')),
+      );
+    }
   }
 
   @override
@@ -291,9 +366,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     PerformanceDiagnostics.refreshRate = View.of(context).display.refreshRate;
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: widget.palette == MiauPalette.neutral
-            ? const Color(0xFF405E60)
-            : const Color(0xFFC0447B),
+        backgroundColor: Color(widget.palette.header),
         centerTitle: true,
         actions: [
           IconButton(

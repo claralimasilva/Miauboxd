@@ -15,6 +15,7 @@ import 'loading_skeleton.dart';
 import 'emotions.dart';
 import 'rating_stars.dart';
 import 'share_card.dart';
+import 'experience_preferences.dart';
 
 class EpisodeInfo {
   const EpisodeInfo(
@@ -580,10 +581,14 @@ class EpisodePreview extends StatefulWidget {
     this.onWatched,
     this.onReaction,
     this.onFavorite,
+    this.readCurrent,
+    this.restoreSnapshot,
   });
 
   final MediaEntry entry;
   final SharedPreferences prefs;
+  final MediaEntry? Function()? readCurrent;
+  final Future<bool> Function(MediaEntry)? restoreSnapshot;
   final void Function(int number, int minutes)? onRuntime;
   final VoidCallback? onOpenDetails;
   final Future<bool> Function(int episode, int? minutes, bool value)? onWatched;
@@ -661,6 +666,8 @@ class _EpisodePreviewState extends State<EpisodePreview> {
       onWatched: widget.onWatched,
       onReaction: widget.onReaction,
       onFavorite: widget.onFavorite,
+      readCurrent: widget.readCurrent,
+      restoreSnapshot: widget.restoreSnapshot,
     );
   }
 
@@ -671,6 +678,10 @@ class _EpisodePreviewState extends State<EpisodePreview> {
       final episode = snapshot.connectionState == ConnectionState.done
           ? snapshot.data
           : null;
+      final hidden = hideEpisodeSpoilers(
+        widget.prefs,
+        widget.entry.watchedEpisodes.contains(widget.entry.nextUnwatched),
+      );
       return InkWell(
         borderRadius: BorderRadius.circular(10),
         onTap: showEpisode,
@@ -712,7 +723,9 @@ class _EpisodePreviewState extends State<EpisodePreview> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              if (snapshot.connectionState != ConnectionState.done)
+              if (hidden)
+                const Text('Detalhes protegidos contra spoilers')
+              else if (snapshot.connectionState != ConnectionState.done)
                 const SkeletonBlock(width: 120, height: 12)
               else
                 Text(
@@ -737,6 +750,8 @@ Future<void> openEpisodeDetails(
   int? initialEpisode,
   SharedPreferences? prefs,
   VoidCallback? onOpenDetails,
+  MediaEntry? Function()? readCurrent,
+  Future<bool> Function(MediaEntry)? restoreSnapshot,
   Future<bool> Function(int episode, int? minutes, bool value)? onWatched,
   Future<bool> Function(int episode, bool value)? onFavorite,
   Future<bool> Function(
@@ -748,6 +763,9 @@ Future<void> openEpisodeDetails(
   onReaction,
 }) async {
   final number = initialEpisode ?? entry.nextUnwatched;
+  final undo = readCurrent == null || restoreSnapshot == null
+      ? null
+      : EpisodeUndoSession(readCurrent, restoreSnapshot);
   final details = await showDialog<String>(
     context: context,
     animationStyle: MediaQuery.disableAnimationsOf(context)
@@ -764,9 +782,24 @@ Future<void> openEpisodeDetails(
       prefs: prefs,
       loadEpisode: loadEpisode,
       canOpenDetails: onOpenDetails != null,
-      onWatched: onWatched,
-      onReaction: onReaction,
-      onFavorite: onFavorite,
+      onWatched: onWatched == null
+          ? null
+          : (number, minutes, value) => undo == null
+                ? onWatched(number, minutes, value)
+                : undo.record(() => onWatched(number, minutes, value)),
+      onReaction: onReaction == null
+          ? null
+          : (number, rating, review, emotion) => undo == null
+                ? onReaction(number, rating, review, emotion)
+                : undo.record(
+                    () => onReaction(number, rating, review, emotion),
+                  ),
+      onFavorite: onFavorite == null
+          ? null
+          : (number, value) => undo == null
+                ? onFavorite(number, value)
+                : undo.record(() => onFavorite(number, value)),
+      undo: undo,
     ),
   );
   if (context.mounted && details == 'details') onOpenDetails?.call();
@@ -784,6 +817,7 @@ class EpisodeDetailsCard extends StatefulWidget {
     this.onWatched,
     this.onReaction,
     this.onFavorite,
+    this.undo,
   });
   final MediaEntry entry;
   final int number;
@@ -791,6 +825,7 @@ class EpisodeDetailsCard extends StatefulWidget {
   final SharedPreferences? prefs;
   final Future<EpisodeInfo?> Function(int)? loadEpisode;
   final bool canOpenDetails;
+  final EpisodeUndoSession? undo;
   final Future<bool> Function(int episode, int? minutes, bool value)? onWatched;
   final Future<bool> Function(int episode, bool value)? onFavorite;
   final Future<bool> Function(
@@ -806,7 +841,7 @@ class EpisodeDetailsCard extends StatefulWidget {
 }
 
 class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
-  late final entry = MediaEntry.fromJson(widget.entry.toJson());
+  late MediaEntry entry = MediaEntry.fromJson(widget.entry.toJson());
   late int number = widget.number;
   late Future<EpisodeInfo?> pending = widget.future;
   final loaded = <int, Future<EpisodeInfo?>>{};
@@ -909,6 +944,34 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
     super.dispose();
   }
 
+  Future<void> undoChange() async {
+    if (busy || dirty || widget.undo == null) return;
+    setState(() => busy = true);
+    try {
+      final restored = await widget.undo!.undo();
+      if (!mounted) return;
+      setState(() {
+        if (restored == null) {
+          error = 'Não foi possível desfazer esta alteração.';
+          return;
+        }
+        entry = restored;
+        watched = entry.watchedEpisodes.contains(number);
+        final key = 'episode:$number';
+        emotion = entry.subEmotions[key] ?? '';
+        rating = entry.subRatings[key] ?? 0;
+        review.text = entry.subReviews[key] ?? '';
+        error = '';
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => error = 'Não foi possível desfazer esta alteração.');
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> mark(int? minutes) async {
     if (busy || widget.onWatched == null) return;
     if (!await saveReaction() || !mounted) return;
@@ -982,6 +1045,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final hidden = hideEpisodeSpoilers(widget.prefs, watched);
     final reacted =
         emotion.isNotEmpty || rating > 0 || review.text.trim().isNotEmpty;
     final checkColor = !watched
@@ -1056,7 +1120,19 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                               child: Stack(
                                 fit: StackFit.expand,
                                 children: [
-                                  if (episode?.image.startsWith('https://') ??
+                                  if (hidden)
+                                    ColoredBox(
+                                      color: colors.surfaceContainerHighest,
+                                      child: const Center(
+                                        child: Icon(
+                                          Icons.visibility_off_outlined,
+                                          size: 36,
+                                        ),
+                                      ),
+                                    )
+                                  else if (episode?.image.startsWith(
+                                        'https://',
+                                      ) ??
                                       false)
                                     CachedNetworkImage(
                                       imageUrl: episode!.image,
@@ -1176,7 +1252,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                               ),
                           ],
                         ),
-                        if (episode != null && episode.title.isNotEmpty)
+                        if (!hidden &&
+                            episode != null &&
+                            episode.title.isNotEmpty)
                           Text(
                             episode.title,
                             style: Theme.of(context).textTheme.titleMedium,
@@ -1188,7 +1266,12 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                           'Sinopse do episódio',
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
-                        if (snapshot.connectionState != ConnectionState.done &&
+                        if (hidden)
+                          const Text(
+                            'Sinopse protegida até marcar o episódio como assistido.',
+                          )
+                        else if (snapshot.connectionState !=
+                                ConnectionState.done &&
                             (episode?.synopsis.isEmpty ?? true))
                           const SynopsisSkeleton()
                         else
@@ -1197,7 +1280,8 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                 ? episode.synopsis
                                 : 'Sinopse deste episódio indisponível.',
                           ),
-                        if (episode != null &&
+                        if (!hidden &&
+                            episode != null &&
                             episode.synopsis.isNotEmpty &&
                             episode.synopsisSource.isNotEmpty)
                           Text(
@@ -1276,6 +1360,11 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
           ),
         ),
         actions: [
+          if (widget.undo?.available == true)
+            TextButton(
+              onPressed: busy || dirty ? null : undoChange,
+              child: const Text('Desfazer'),
+            ),
           if (widget.canOpenDetails)
             TextButton(
               onPressed: busy

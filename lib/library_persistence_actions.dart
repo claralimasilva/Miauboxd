@@ -68,12 +68,15 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     }
   }
 
-  Future<bool> writeLibrary(List<MediaEntry> next) async {
+  Future<bool> writeLibrary(
+    List<MediaEntry> next, {
+    bool evaluateRewards = true,
+  }) async {
     final ok = await repository.save(next);
     if (ok) {
       await publishHomeWidgets(next, calendar.releases, view.prefs);
       if (mounted) {
-        unawaited(checkMiauRewards(next));
+        if (evaluateRewards) unawaited(checkMiauRewards(next));
         scheduleCloudBackup();
       }
     }
@@ -94,6 +97,103 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       }
     }
     return ok;
+  }
+
+  /// Undo only the exact version that was committed, not subsequent edits.
+  void offerEntryUndo(
+    MediaEntry previous,
+    MediaEntry committed,
+    String message,
+  ) {
+    if (!mounted || encodeLibrary([previous]) == encodeLibrary([committed])) {
+      return;
+    }
+    final expected = encodeLibrary([committed]);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          duration: const Duration(seconds: 6),
+          action: SnackBarAction(
+            label: 'Desfazer',
+            onPressed: () async {
+              if (!mounted || savingProgress) return;
+              final position = items.indexWhere(
+                (item) => item.id == committed.id,
+              );
+              if (position < 0 ||
+                  encodeLibrary([items[position]]) != expected) {
+                return;
+              }
+              await persistOpenedEntry(position, previous);
+            },
+          ),
+        ),
+      );
+  }
+
+  Future<bool> commitCollectionChange(
+    List<MediaEntry> next, {
+    String? undoMessage,
+    bool evaluateRewards = true,
+  }) async {
+    if (!mounted || savingProgress) return false;
+    final previous = decodeLibrary(encodeLibrary(items));
+    final expected = encodeLibrary(next);
+    // Removing works cannot earn a new reward. Do not interrupt the undo
+    // window with a reward dialog for an unrelated, previously saved work.
+    final previousIds = previous.map((entry) => entry.id).toSet();
+    final added = next.any((entry) => !previousIds.contains(entry.id));
+    rebuild(() => savingProgress = true);
+    try {
+      if (!await writeLibrary(
+        next,
+        evaluateRewards: evaluateRewards && added,
+      )) {
+        return false;
+      }
+      if (!mounted) return true;
+      rebuild(() {
+        items
+          ..clear()
+          ..addAll(next);
+      });
+      if (undoMessage != null) {
+        unawaited(miauHaptic(view.prefs));
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(undoMessage),
+              duration: const Duration(seconds: 6),
+              action: SnackBarAction(
+                label: 'Desfazer',
+                onPressed: () async {
+                  if (!mounted ||
+                      savingProgress ||
+                      encodeLibrary(items) != expected) {
+                    return;
+                  }
+                  await commitCollectionChange(
+                    previous,
+                    evaluateRewards: false,
+                  );
+                },
+              ),
+            ),
+          );
+      }
+      try {
+        await calendar.schedule(items);
+        refreshCalendar(force: true);
+      } catch (_) {
+        // Notification scheduling must not invalidate a successful write.
+      }
+      return true;
+    } finally {
+      if (mounted) rebuild(() => savingProgress = false);
+    }
   }
 
   Future<bool> saveSteamLibrary(List<MediaEntry> next) async {

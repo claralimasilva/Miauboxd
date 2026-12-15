@@ -1,6 +1,46 @@
 part of 'main.dart';
 
 extension _LibraryWorkActions on _LibraryScreenState {
+  Future<void> deleteWorksInBulk(List<MediaEntry> candidates) async {
+    if (!mounted || savingProgress || candidates.isEmpty) return;
+    final snapshot = decodeLibrary(encodeLibrary(candidates));
+    final selected = await Navigator.of(context).push<Set<String>>(
+      MaterialPageRoute(builder: (_) => BulkDeletePage(entries: snapshot)),
+    );
+    if (!mounted || selected == null || selected.isEmpty) return;
+
+    final expected = {
+      for (final entry in snapshot)
+        if (selected.contains(entry.id)) entry.id: encodeLibrary([entry]),
+    };
+    final current = {
+      for (final entry in items)
+        if (selected.contains(entry.id)) entry.id: encodeLibrary([entry]),
+    };
+    if (savingProgress ||
+        expected.length != selected.length ||
+        current.length != expected.length ||
+        expected.entries.any((entry) => current[entry.key] != entry.value)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('A biblioteca mudou. Selecione as obras novamente.'),
+        ),
+      );
+      return;
+    }
+    final next = items.where((entry) => !selected.contains(entry.id)).toList();
+    final count = selected.length;
+    final saved = await commitCollectionChange(
+      next,
+      undoMessage: count == 1 ? 'Obra excluída' : '$count obras excluídas',
+    );
+    if (!saved && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível excluir as obras.')),
+      );
+    }
+  }
+
   Future<void> refreshMetadata(MediaEntry item) async {
     if (savingProgress) return;
     final client = ApiCacheClient(http.Client(), view.prefs);
@@ -35,17 +75,15 @@ extension _LibraryWorkActions on _LibraryScreenState {
     final index = items.indexOf(item);
     if (index < 0) return;
     final next = MediaEntry.fromJson(item.toJson())..favorite = !item.favorite;
-    rebuild(() => savingProgress = true);
-    try {
-      if (await writeEntry(index, next)) {
-        if (mounted) rebuild(() => items[index] = next);
-      } else if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Não foi possível salvar o favorito.')),
-        );
-      }
-    } finally {
-      if (mounted) rebuild(() => savingProgress = false);
+    final saved = await persistOpenedEntry(
+      index,
+      next,
+      undoMessage: 'Favorito atualizado',
+    );
+    if (!saved && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível salvar o favorito.')),
+      );
     }
   }
 
@@ -115,9 +153,16 @@ extension _LibraryWorkActions on _LibraryScreenState {
     );
     if (!mounted) return;
     rebuild(() => revealedId = null);
-    if (confirmed != true) return;
-    items.remove(item);
-    await save();
+    if (confirmed != true || savingProgress || !items.contains(item)) return;
+    final saved = await commitCollectionChange(
+      [...items]..remove(item),
+      undoMessage: 'Obra excluída',
+    );
+    if (!saved && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível excluir a obra.')),
+      );
+    }
   }
 
   Future<void> showWorkActions(MediaEntry item) async {

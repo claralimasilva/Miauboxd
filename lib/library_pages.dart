@@ -86,6 +86,14 @@ extension _LibraryPages on _LibraryScreenState {
         _ => false,
       };
     }).toList();
+    // History may contain active works too. Select distinct works, not
+    // individual activity rows, and respect the current category filters.
+    final bulkCandidates = <String, MediaEntry>{
+      for (final item in visible) item.id: item,
+      if (tab == 3 && !favorites)
+        for (final item in historySource)
+          if (item.history.isNotEmpty) item.id: item,
+    }.values.toList();
     final header = <Widget>[
       Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -98,6 +106,14 @@ extension _LibraryPages on _LibraryScreenState {
               style: Theme.of(context).textTheme.headlineSmall,
             ),
           ),
+          if ((tab == 2 || tab == 3) && bulkCandidates.isNotEmpty)
+            IconButton(
+              tooltip: 'Selecionar obras',
+              onPressed: savingProgress
+                  ? null
+                  : () => deleteWorksInBulk(bulkCandidates),
+              icon: const Icon(Icons.checklist_rounded),
+            ),
           if (tab == 0)
             Flexible(
               child: Align(
@@ -279,10 +295,7 @@ extension _LibraryPages on _LibraryScreenState {
         if (visible.isEmpty &&
             favoriteEpisodes.isEmpty &&
             (tab != 3 || historyCount == 0))
-          const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(child: Text('Sua lista está vazia.')),
-          ),
+          MiauEmptyLibrary(kind: selectedKind, tab: tab, favorites: favorites),
       ],
     ];
     final builders = <Widget Function()>[
@@ -292,7 +305,7 @@ extension _LibraryPages on _LibraryScreenState {
       builders.add(
         () => KeyedSubtree(
           key: ValueKey('library-row-${item.id}'),
-          child: entryCard(item, home: tab == 0),
+          child: entryCard(item, home: tab == 0, heroScope: tab),
         ),
       );
     }

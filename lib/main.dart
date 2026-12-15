@@ -50,6 +50,9 @@ import 'rating_stars.dart';
 import 'android_services_panel.dart';
 import 'backup_panel.dart';
 import 'onboarding.dart';
+import 'experience_preferences.dart';
+import 'empty_library.dart';
+import 'bulk_delete_page.dart';
 
 export 'library_index.dart' show GamePlatformFilter, matchesGamePlatform;
 
@@ -114,7 +117,39 @@ Future<void> main() async {
   }
 }
 
-enum MiauPalette { original, neutral }
+enum MiauPalette {
+  original(
+    'Original',
+    0xFFC0447B,
+    0xFFFFF3F7,
+    0xFF191419,
+    0xFF302630,
+    0xFFC0447B,
+  ),
+  neutral('Neutro', 0xFF527A78, 0xFFF3F6F5, 0xFF151B1C, 0xFF253031, 0xFF405E60),
+  lavender(
+    'Lavanda',
+    0xFF8163B4,
+    0xFFF4EEFF,
+    0xFF1B1623,
+    0xFF30283D,
+    0xFF7656A6,
+  ),
+  matcha('Matcha', 0xFF64834D, 0xFFF1F6E9, 0xFF171C14, 0xFF293323, 0xFF4F6D3C),
+  peach('Pêssego', 0xFFBC795A, 0xFFFFF2E8, 0xFF221813, 0xFF3A2A22, 0xFF995B40),
+  sky('Céu', 0xFF527FAF, 0xFFEEF6FF, 0xFF141D27, 0xFF253445, 0xFF406A96);
+
+  const MiauPalette(
+    this.label,
+    this.seed,
+    this.light,
+    this.dark,
+    this.darkCard,
+    this.header,
+  );
+  final String label;
+  final int seed, light, dark, darkCard, header;
+}
 
 class MiauboxdApp extends StatefulWidget {
   const MiauboxdApp({
@@ -137,25 +172,22 @@ class MiauboxdApp extends StatefulWidget {
     Brightness brightness, {
     MiauPalette palette = MiauPalette.original,
   }) {
-    final neutral = palette == MiauPalette.neutral;
     final base = ThemeData(
       colorScheme: ColorScheme.fromSeed(
-        seedColor: neutral ? const Color(0xFF527A78) : const Color(0xFFC0447B),
+        seedColor: Color(palette.seed),
         brightness: brightness,
       ),
       scaffoldBackgroundColor: brightness == Brightness.light
-          ? (neutral ? const Color(0xFFF3F6F5) : const Color(0xFFFFF3F7))
-          : (neutral ? const Color(0xFF151B1C) : const Color(0xFF191419)),
+          ? Color(palette.light)
+          : Color(palette.dark),
       useMaterial3: true,
       fontFamily: 'Nunito',
       cardTheme: CardThemeData(
         color: brightness == Brightness.light
             ? Colors.white
-            : (neutral ? const Color(0xFF253031) : const Color(0xFF302630)),
+            : Color(palette.darkCard),
         surfaceTintColor: Colors.transparent,
-        shadowColor:
-            (neutral ? const Color(0xFF233D3D) : const Color(0xFF482638))
-                .withValues(alpha: .12),
+        shadowColor: Color(palette.seed).withValues(alpha: .12),
         elevation: 1,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),

@@ -13,6 +13,7 @@ import 'loading_skeleton.dart';
 import 'emotions.dart';
 import 'rating_stars.dart';
 import 'episode_preview.dart';
+import 'experience_preferences.dart';
 import 'work_availability.dart';
 
 class EpisodeRow {
@@ -316,7 +317,7 @@ class EpisodeListPage extends StatefulWidget {
 }
 
 class _EpisodeListPageState extends State<EpisodeListPage> {
-  late final entry = MediaEntry.fromJson(widget.entry.toJson());
+  late MediaEntry entry = MediaEntry.fromJson(widget.entry.toJson());
   late final client = ApiCacheClient(http.Client(), widget.prefs);
   late Future<List<EpisodeRow>> pending = load();
 
@@ -493,6 +494,12 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       initialEpisode: row.absolute,
       prefs: widget.prefs,
       loadEpisode: episode,
+      readCurrent: () => entry,
+      restoreSnapshot: (previous) async {
+        if (!mounted) return false;
+        setState(() => entry = previous);
+        return true;
+      },
       onWatched: (number, minutes, value) async {
         if (!mounted) return false;
         if (entry.watchedEpisodes.contains(number) == value) return true;
@@ -510,7 +517,8 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       onFavorite: (number, value) async {
         if (!mounted) return false;
         setState(() => entry.setEpisodeFavorite(number, value));
-        return true;
+        await miauHaptic(widget.prefs);
+        return entry.favoriteEpisodes.contains(number) == value;
       },
       onReaction: (number, rating, review, emotion) async {
         if (!mounted) return false;
@@ -532,6 +540,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
             entry.subEmotions[key] = emotion;
           }
         });
+        await miauHaptic(widget.prefs);
         return true;
       },
     );
@@ -609,6 +618,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
           ),
         );
     if (!mounted || result == null) return;
+    final previous = MediaEntry.fromJson(entry.toJson());
     setState(() {
       if (result.emotion.isEmpty) {
         entry.subEmotions.remove(key);
@@ -626,6 +636,8 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         entry.subReviews[key] = result.review;
       }
     });
+    miauHaptic(widget.prefs);
+    offerProgressUndo(previous);
   }
 
   Future<void> rewatch() async {
@@ -648,7 +660,31 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         ],
       ),
     );
-    if (confirmed == true && mounted) setState(entry.startRewatch);
+    if (confirmed == true && mounted) {
+      final previous = MediaEntry.fromJson(entry.toJson());
+      setState(entry.startRewatch);
+      miauHaptic(widget.prefs);
+      offerProgressUndo(previous);
+    }
+  }
+
+  void offerProgressUndo(MediaEntry previous) {
+    final after = encodeLibrary([entry]);
+    if (after == encodeLibrary([previous])) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('Progresso atualizado'),
+          action: SnackBarAction(
+            label: 'Desfazer',
+            onPressed: () {
+              if (!mounted || encodeLibrary([entry]) != after) return;
+              setState(() => entry = previous);
+            },
+          ),
+        ),
+      );
   }
 
   Future<void> toggleEpisode(EpisodeRow row) async {
@@ -688,6 +724,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       includePrevious = choice;
     }
     if (!mounted) return;
+    final previous = MediaEntry.fromJson(entry.toJson());
     setState(() {
       if (entry.total > 0 && row.absolute > entry.total) {
         entry.total = row.absolute;
@@ -702,9 +739,12 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         minutes: row.minutes,
       );
     });
+    await miauHaptic(widget.prefs);
+    if (mounted) offerProgressUndo(previous);
   }
 
   void mark(List<EpisodeRow> rows) {
+    final previous = MediaEntry.fromJson(entry.toJson());
     setState(() {
       if (rows.isNotEmpty &&
           rows.last.absolute > entry.total &&
@@ -713,6 +753,8 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       }
       entry.markEpisodes(rows.map((row) => row.absolute));
     });
+    miauHaptic(widget.prefs);
+    offerProgressUndo(previous);
   }
 
   Future<void> unmarkSeason(int season, List<EpisodeRow> rows) async {
@@ -742,7 +784,10 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       ),
     );
     if (confirmed == true && mounted) {
+      final previous = MediaEntry.fromJson(entry.toJson());
       setState(() => entry.unmarkEpisodes(numbers));
+      miauHaptic(widget.prefs);
+      offerProgressUndo(previous);
     }
   }
 
@@ -914,12 +959,18 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                     final watched = entry.watchedEpisodes.contains(
                       row.absolute,
                     );
+                    final hidden = hideEpisodeSpoilers(widget.prefs, watched);
                     return ListTile(
-                      leading: episodeThumbnail(row, loading: loading),
+                      leading: hidden
+                          ? const SizedBox.square(
+                              dimension: 56,
+                              child: Icon(Icons.visibility_off_outlined),
+                            )
+                          : episodeThumbnail(row, loading: loading),
                       title: Text(
-                        'E${row.number} · ${row.title.isEmpty ? 'Episódio ${row.number}' : row.title}',
+                        'E${row.number} · ${hidden || row.title.isEmpty ? 'Episódio ${row.number}' : row.title}',
                       ),
-                      subtitle: row.title.isEmpty && loading
+                      subtitle: !hidden && row.title.isEmpty && loading
                           ? const SynopsisSkeleton(compact: true)
                           : Text(
                               [

@@ -1,0 +1,143 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:miauboxd/bulk_delete_page.dart';
+import 'package:miauboxd/library.dart';
+import 'package:miauboxd/main.dart';
+
+void main() {
+  testWidgets(
+    'bulk selection preserves checked items across searches and requires confirmation',
+    (tester) async {
+      Set<String>? result;
+      final entries = [
+        MediaEntry(id: 'a', title: 'Alpha', kind: MediaKind.film),
+        MediaEntry(id: 'b', title: 'Beta', kind: MediaKind.series),
+        MediaEntry(id: 'c', title: 'Gamma', kind: MediaKind.game),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  result = await Navigator.push<Set<String>>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => BulkDeletePage(entries: entries),
+                    ),
+                  );
+                },
+                child: const Text('Abrir'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Abrir'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Alpha'));
+      await tester.enterText(find.byType(TextField), 'Beta');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Selecionar todas as exibidas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Excluir (2)'), findsOneWidget);
+      await tester.tap(find.text('Excluir (2)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Excluir 2 obras?'), findsOneWidget);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(result, isNull);
+      expect(find.text('Excluir (2)'), findsOneWidget);
+      await tester.tap(find.text('Excluir (2)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
+      await tester.pumpAndSettle();
+      expect(result, {'a', 'b'});
+      expect(entries, hasLength(3));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('List bulk delete persists once and undo restores the works', (
+    tester,
+  ) async {
+    final entries = [
+      MediaEntry(id: 'a', title: 'Alpha', kind: MediaKind.film),
+      MediaEntry(id: 'b', title: 'Beta', kind: MediaKind.series),
+      MediaEntry(
+        id: 'c',
+        title: 'Gamma',
+        kind: MediaKind.film,
+        status: MediaStatus.completed,
+      ),
+    ];
+    SharedPreferences.setMockInitialValues({
+      'library_v1': encodeLibrary(entries),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(MiauboxdApp(prefs: prefs));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Lista'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Selecionar obras'));
+    await tester.pumpAndSettle();
+    expect(find.text('Alpha'), findsOneWidget);
+    expect(find.text('Beta'), findsOneWidget);
+    expect(find.text('Gamma'), findsNothing);
+    await tester.tap(find.text('Selecionar todas as exibidas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Excluir (2)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
+    await tester.pumpAndSettle();
+    expect(decodeLibrary(prefs.getString('library_v1')!).map((e) => e.id), [
+      'c',
+    ]);
+    expect(find.text('Conquista desbloqueada!'), findsNothing);
+    expect(find.text('Desfazer').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Desfazer'));
+    await tester.pumpAndSettle();
+    expect(decodeLibrary(prefs.getString('library_v1')!).map((e) => e.id), [
+      'a',
+      'b',
+      'c',
+    ]);
+    expect(find.text('Conquista desbloqueada!'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Diary selection includes each work once even with repeated activities',
+    (tester) async {
+      final entry = MediaEntry(
+        id: 'a',
+        title: 'Alpha',
+        kind: MediaKind.film,
+        status: MediaStatus.completed,
+        history: [
+          ActivityRecord(DateTime(2026, 12, 1), null, 'Assistido'),
+          ActivityRecord(DateTime(2026, 12, 2), null, 'Assistido'),
+        ],
+      );
+      final entries = [
+        entry,
+        MediaEntry(id: 'b', title: 'Beta', kind: MediaKind.game),
+      ];
+      SharedPreferences.setMockInitialValues({
+        'library_v1': encodeLibrary(entries),
+      });
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(MiauboxdApp(prefs: prefs));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Diário'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Selecionar obras'));
+      await tester.pumpAndSettle();
+      expect(find.text('Alpha'), findsOneWidget);
+      expect(find.text('Beta'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

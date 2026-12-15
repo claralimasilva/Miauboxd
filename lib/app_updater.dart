@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -83,23 +84,132 @@ class ReleaseUpdate {
   }
 }
 
+class UpdateCheckException implements Exception {
+  const UpdateCheckException(this.message);
+  final String message;
+}
+
 class AppUpdater {
-  Future<ReleaseUpdate?> check() async {
-    final response = await http
-        .get(
-          Uri.https(
-            'api.github.com',
-            '/repos/claralimasilva/Miauboxd/releases/latest',
-          ),
-          headers: {'Accept': 'application/vnd.github+json'},
-        )
-        .timeout(const Duration(seconds: 15));
-    if (response.statusCode != 200) {
-      throw const HttpException('Não foi possível consultar a atualização.');
+  static const _repo = '/claralimasilva/Miauboxd';
+  static const _headers = {
+    'Accept': 'application/vnd.github+json',
+    'User-Agent': 'Miauboxd-Android',
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
+
+  /// Use GitHub's public release redirect if its API is unavailable or limited.
+  /// Never install a release without its pinned APK, checksum and signature.
+  Future<ReleaseUpdate?> check({
+    http.Client? client,
+    String? installedVersion,
+  }) async {
+    final transport = client ?? http.Client();
+    try {
+      final installed =
+          installedVersion ?? (await PackageInfo.fromPlatform()).version;
+      try {
+        final response = await transport
+            .get(
+              Uri.https('api.github.com', '/repos$_repo/releases/latest'),
+              headers: _headers,
+            )
+            .timeout(const Duration(seconds: 15));
+        if (response.statusCode == 200) {
+          return ReleaseUpdate.parse(
+            jsonDecode(response.body) as Map<String, dynamic>,
+            installed,
+          );
+        }
+        throw HttpException('GitHub HTTP ${response.statusCode}');
+      } catch (_) {
+        return await _checkPublicRelease(transport, installed);
+      }
+    } on UpdateCheckException {
+      rethrow;
+    } on TimeoutException {
+      throw const UpdateCheckException(
+        'A consulta demorou demais. Verifique sua conexão e tente novamente.',
+      );
+    } on SocketException {
+      throw const UpdateCheckException(
+        'Não foi possível conectar ao GitHub. Verifique sua internet.',
+      );
+    } on http.ClientException {
+      throw const UpdateCheckException(
+        'Não foi possível conectar ao GitHub. Verifique sua internet.',
+      );
+    } catch (_) {
+      throw const UpdateCheckException(
+        'Não foi possível consultar as versões no GitHub. Tente novamente.',
+      );
+    } finally {
+      if (client == null) transport.close();
     }
-    return ReleaseUpdate.parse(
-      jsonDecode(response.body) as Map<String, dynamic>,
-      (await PackageInfo.fromPlatform()).version,
+  }
+
+  Future<http.StreamedResponse> _withoutRedirect(
+    http.Client client,
+    String method,
+    Uri uri,
+  ) {
+    final request = http.Request(method, uri)
+      ..followRedirects = false
+      ..headers['User-Agent'] = 'Miauboxd-Android';
+    return client.send(request).timeout(const Duration(seconds: 15));
+  }
+
+  bool _redirect(int status) =>
+      const [301, 302, 303, 307, 308].contains(status);
+
+  Future<ReleaseUpdate?> _checkPublicRelease(
+    http.Client client,
+    String installed,
+  ) async {
+    final latest = Uri.https('github.com', '$_repo/releases/latest');
+    final response = await _withoutRedirect(client, 'GET', latest);
+    final location = response.headers['location'];
+    await response.stream.drain<void>().timeout(const Duration(seconds: 15));
+    if (!_redirect(response.statusCode) || location == null) {
+      throw UpdateCheckException(
+        'Consulta ao GitHub indisponível (HTTP ${response.statusCode}). Tente novamente.',
+      );
+    }
+    final target = latest.resolve(location);
+    final prefix = '$_repo/releases/tag/';
+    if (target.scheme != 'https' ||
+        target.host != 'github.com' ||
+        !target.path.startsWith(prefix)) {
+      throw const UpdateCheckException('Endereço da versão não reconhecido.');
+    }
+    final tag = target.path.substring(prefix.length);
+    final version = tag.replaceFirst(RegExp(r'^v'), '');
+    if (!RegExp(r'^\d+\.\d+\.\d+$').hasMatch(version)) {
+      throw const UpdateCheckException('Versão publicada não reconhecida.');
+    }
+    if (compareVersions(version, installed) <= 0) return null;
+    final apk = Uri.https(
+      'github.com',
+      '$_repo/releases/download/$tag/miauboxd.apk',
+    );
+    final checksum = Uri.https(
+      'github.com',
+      '$_repo/releases/download/$tag/miauboxd.apk.sha256',
+    );
+    // Verify that both assets are available before offering the update.
+    for (final uri in [apk, checksum]) {
+      final asset = await _withoutRedirect(client, 'HEAD', uri);
+      await asset.stream.drain<void>().timeout(const Duration(seconds: 15));
+      if (asset.statusCode != 200 && !_redirect(asset.statusCode)) {
+        throw const UpdateCheckException(
+          'A nova versão ainda não possui todos os arquivos. Tente novamente mais tarde.',
+        );
+      }
+    }
+    return ReleaseUpdate(
+      version,
+      'Consulte as novidades nas Releases do GitHub.',
+      apk,
+      checksum,
     );
   }
 

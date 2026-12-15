@@ -11,13 +11,12 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
     if (next == null || !mounted) return;
     final index = items.indexWhere((entry) => entry.id == next.id);
     if (index < 0) return;
-    if (await writeEntry(index, next)) {
-      if (mounted) {
-        rebuild(() => items[index] = next);
-        await calendar.schedule(items);
-        refreshCalendar(force: true);
-      }
-    } else if (mounted) {
+    if (!await persistOpenedEntry(
+          index,
+          next,
+          undoMessage: 'Episódios salvos',
+        ) &&
+        mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Não foi possível salvar os episódios.')),
       );
@@ -43,7 +42,7 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
       minutes: minutes ?? episodeRuntimes['$id:$number'],
     );
     if (next.watchedEpisodes.contains(number) != value) return false;
-    return persistOpenedEntry(index, next);
+    return persistOpenedEntry(index, next, undoMessage: 'Progresso atualizado');
   }
 
   Future<bool> saveEpisodeFavorite(String id, int number, bool value) async {
@@ -53,7 +52,7 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
     final next = MediaEntry.fromJson(items[index].toJson());
     next.setEpisodeFavorite(number, value);
     if (next.favoriteEpisodes.contains(number) != value) return false;
-    return persistOpenedEntry(index, next);
+    return persistOpenedEntry(index, next, undoMessage: 'Favorito atualizado');
   }
 
   Future<bool> saveEpisodeReaction(
@@ -76,10 +75,14 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
       emotion,
     );
     if (next == null) return false;
-    return persistOpenedEntry(index, next);
+    return persistOpenedEntry(index, next, undoMessage: 'Avaliação salva');
   }
 
-  Future<bool> persistOpenedEntry(int index, MediaEntry next) async {
+  Future<bool> persistOpenedEntry(
+    int index,
+    MediaEntry next, {
+    String? undoMessage,
+  }) async {
     if (!mounted || savingProgress) return false;
     rebuild(() => savingProgress = true);
     try {
@@ -89,6 +92,10 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
       if (!mounted) return true;
       final previous = items[index];
       rebuild(() => items[index] = next);
+      if (undoMessage != null) {
+        unawaited(miauHaptic(view.prefs));
+        offerEntryUndo(previous, next, undoMessage);
+      }
       try {
         if (next.episodic &&
             (previous.status != next.status ||
@@ -104,6 +111,15 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
     } finally {
       if (mounted) rebuild(() => savingProgress = false);
     }
+  }
+
+  MediaEntry? readEpisodeEntry(String id) =>
+      items.where((entry) => entry.id == id).firstOrNull;
+
+  Future<bool> restoreEpisodeEntry(MediaEntry previous) async {
+    final index = items.indexWhere((entry) => entry.id == previous.id);
+    if (index < 0) return false;
+    return persistOpenedEntry(index, previous);
   }
 
   Future<void> openHomeEpisode(MediaEntry item, {int? initialEpisode}) async {
@@ -151,6 +167,8 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
             return null;
           }
         },
+        readCurrent: () => readEpisodeEntry(item.id),
+        restoreSnapshot: restoreEpisodeEntry,
         onOpenDetails: () => manageEpisodes(item),
         onWatched: (number, minutes, value) =>
             markOpenedEpisode(item.id, number, minutes, value),

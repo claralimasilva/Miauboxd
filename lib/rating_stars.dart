@@ -17,28 +17,74 @@ class RatingStars extends StatelessWidget {
   final ValueChanged<double>? onChanged;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: List.generate(5, (index) {
+  Widget build(BuildContext context) {
+    final change = onChanged;
+    Widget star(int index) {
       final fraction = starFraction(rating, index);
-      return GestureDetector(
-        onTapUp: onChanged == null
-            ? null
-            : (event) => onChanged!(
-                index + (event.localPosition.dx < size / 2 ? .5 : 1),
-              ),
-        child: SizedBox(
-          width: size,
-          height: size,
-          child: Opacity(
-            opacity: fraction == 0 ? .25 : 1,
-            child: Image.asset(
-              fraction == .5 ? 'assets/star_half.png' : 'assets/star.png',
-              fit: BoxFit.contain,
-            ),
+      return SizedBox(
+        width: size,
+        height: size,
+        child: Opacity(
+          opacity: fraction == 0 ? .25 : 1,
+          child: Image.asset(
+            fraction == .5 ? 'assets/star_half.png' : 'assets/star.png',
+            fit: BoxFit.contain,
+            excludeFromSemantics: true,
           ),
         ),
       );
-    }),
-  );
+    }
+
+    String describe(double value) =>
+        '${value.toStringAsFixed(value % 1 == 0 ? 0 : 1).replaceAll('.', ',')} de 5 estrelas';
+    final label = describe(rating);
+    if (change == null) {
+      return Semantics(
+        label: label,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: List.generate(5, star),
+        ),
+      );
+    }
+
+    final target = size < 48 ? 48.0 : size;
+    return Semantics(
+      container: true,
+      slider: true,
+      label: 'Avaliação',
+      value: label,
+      increasedValue: rating < 5
+          ? describe((rating + .5).clamp(0.0, 5.0).toDouble())
+          : null,
+      decreasedValue: rating > 0
+          ? describe((rating - .5).clamp(0.0, 5.0).toDouble())
+          : null,
+      onIncrease: rating < 5
+          ? () => change((rating + .5).clamp(0.0, 5.0).toDouble())
+          : null,
+      onDecrease: rating > 0
+          ? () => change((rating - .5).clamp(0.0, 5.0).toDouble())
+          : null,
+      child: ExcludeSemantics(
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          children: List.generate(
+            5,
+            (index) => GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (event) => change(
+                index + (event.localPosition.dx < target / 2 ? .5 : 1),
+              ),
+              child: SizedBox(
+                width: target,
+                height: target,
+                child: Center(child: star(index)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

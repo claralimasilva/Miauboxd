@@ -1,3 +1,22 @@
+# Novidades — Batch 47
+
+- Novas obras começam sem status escolhido; detalhes de obras cadastradas permitem exclusão com confirmação e Desfazer. Favorito passa para um coração sobre a capa.
+
+- Exclusão em lote de obras na Lista e no Diário, com busca, seleção de todas as exibidas, confirmação e Desfazer.
+- Ilustrações específicas de gatinhos nas telas vazias de séries, filmes, animes e jogos.
+
+- Verificação de atualizações com rota alternativa oficial do GitHub e mensagens de erro mais específicas, preservando checksum e assinatura do APK.
+
+- A capa da biblioteca faz uma transição Hero até os detalhes, respeitando a preferência de redução de movimento.
+- Desfazer disponível em favoritos, edição, exclusão, diário, jogos e detalhes de episódios, com proteção contra alterações mais recentes.
+- Estrelas de avaliação com área de toque de 48 dp, ajuste de meia estrela por leitor de tela e rótulos acessíveis nas capas.
+- Corrigida a persistência dos painéis de Ajustes ao alternar o tema.
+
+- Quatro novos temas: Lavanda, Matcha, Pêssego e Céu, com modos claro e escuro.
+- Modo antisspoiler opcional para episódios não assistidos e feedback tátil configurável.
+- Desfazer alterações de progresso na tela de temporadas, estados vazios por categoria e cards mais compactos.
+- Cards compartilháveis podem usar as cores do aplicativo; transições respeitam a redução de movimento.
+
 # Novidades — Batch 46
 
 - Organização interna: regras de progresso, atividades, horas e identidade separadas da interface; repositório de biblioteca, migrações, ações e Ajustes em módulos dedicados, mantendo os dados e backups compatíveis.
