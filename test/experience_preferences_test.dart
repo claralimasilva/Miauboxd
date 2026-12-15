@@ -1,6 +1,8 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
+import 'package:miauboxd/rating_stars.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/main.dart';
 import 'package:miauboxd/experience_preferences.dart';
@@ -66,4 +68,91 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+  test('episode undo restores exact history and rejects newer changes', () async {
+    var entry = MediaEntry(id: 'a', title: 'Series', kind: MediaKind.series, total: 3);
+    final undo = EpisodeUndoSession(() => entry, (previous) async {
+      entry = previous;
+      return true;
+    });
+    await undo.record(() async {
+      entry.setEpisodeWatched(1, true, at: DateTime.utc(2026));
+      return true;
+    });
+    expect(undo.available, isTrue);
+    expect(entry.history, hasLength(1));
+    expect(await undo.undo(), isNotNull);
+    expect(entry.history, isEmpty);
+    expect(entry.watchedEpisodes, isEmpty);
+    await undo.record(() async {
+      entry.setEpisodeWatched(1, true);
+      return true;
+    });
+    entry.favorite = true;
+    expect(await undo.undo(), isNull);
+    expect(entry.favorite, isTrue);
+    expect(entry.watchedEpisodes, {1});
+  });
+
+  test('haptic preference suppresses the platform call when disabled', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    var calls = 0;
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') calls++;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await miauHaptic(prefs);
+    expect(calls, 1);
+    await prefs.setBool(hapticFeedbackKey, false);
+    await miauHaptic(prefs);
+    expect(calls, 1);
+  });
+
+  testWidgets('interactive stars have 48 pixel targets and allow half stars', (tester) async {
+    var selected = 0.0;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: Center(child: RatingStars(
+        rating: 0,
+        onChanged: (value) => selected = value,
+      ))),
+    ));
+    final targets = find.descendant(of: find.byType(RatingStars), matching: find.byType(GestureDetector));
+    expect(targets, findsNWidgets(5));
+    final box = tester.getRect(targets.first);
+    expect(box.width, greaterThanOrEqualTo(48));
+    expect(box.height, greaterThanOrEqualTo(48));
+    await tester.tapAt(box.topLeft + const Offset(8, 24));
+    expect(selected, .5);
+  });
+
+  testWidgets('library cover opens a matching Hero on a page route', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(MiauboxdApp(
+      prefs: prefs,
+      initialEntries: [MediaEntry(
+        id: 'hero-film',
+        title: 'Filme Hero',
+        kind: MediaKind.film,
+        status: MediaStatus.active,
+      )],
+    ));
+    await tester.pumpAndSettle();
+    final cover = find.byWidgetPredicate((widget) =>
+        widget is Hero && widget.tag == 'library-cover:0:hero-film');
+    expect(cover, findsOneWidget);
+    await tester.tap(cover);
+    await tester.pumpAndSettle();
+    expect(find.byType(EntryDialog), findsOneWidget);
+    expect(cover, findsOneWidget);
+    final context = tester.element(find.byType(EntryDialog));
+    expect(ModalRoute.of(context), isA<PageRoute<MediaEntry>>());
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(find.byType(EntryDialog), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
 }
