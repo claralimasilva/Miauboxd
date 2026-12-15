@@ -10,8 +10,9 @@ class DevEvents {
   static bool _attached = false;
   static String _area = 'Inicialização';
 
-  static List<Map<String, String>> get events =>
-      List.unmodifiable(_events.map((row) => Map<String, String>.unmodifiable(row)));
+  static List<Map<String, String>> get events => List.unmodifiable(
+    _events.map((row) => Map<String, String>.unmodifiable(row)),
+  );
 
   static void setTab(int tab) {
     const names = ['Início', 'Descobrir', 'Lista', 'Diário', 'Ajustes'];
@@ -20,7 +21,8 @@ class DevEvents {
 
   static String classify(Object error) {
     final message = error.toString().toLowerCase();
-    if (message.contains('pagestorage') || message.contains('scrolloffset') ||
+    if (message.contains('pagestorage') ||
+        message.contains('scrolloffset') ||
         message.contains('scrollposition')) {
       return 'Estado de rolagem';
     }

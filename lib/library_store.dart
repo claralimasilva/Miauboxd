@@ -228,10 +228,13 @@ class LibraryStore {
       final integrity = await db.rawQuery('PRAGMA quick_check(1)');
       final violations = await db.rawQuery('PRAGMA foreign_key_check');
       final count = await db.rawQuery('SELECT COUNT(*) AS total FROM library');
-      final activities = await db.rawQuery('SELECT COUNT(*) AS total FROM library_activity');
+      final activities = await db.rawQuery(
+        'SELECT COUNT(*) AS total FROM library_activity',
+      );
       return <String, Object?>{
         'schema': await db.getVersion(),
-        'integrityOk': integrity.length == 1 && integrity.single.values.single == 'ok',
+        'integrityOk':
+            integrity.length == 1 && integrity.single.values.single == 'ok',
         'foreignKeyViolations': violations.length,
         'works': count.single['total'],
         'activities': activities.single['total'],

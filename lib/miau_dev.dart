@@ -220,10 +220,12 @@ class _MiauDevPageState extends State<MiauDevPage> {
       final result = await store.inspectHealth();
       if (mounted) setState(() => databaseHealth = result);
     } catch (_) {
-      if (mounted) setState(() {
-        databaseHealth = null;
-        databaseFailed = true;
-      });
+      if (mounted) {
+        setState(() {
+          databaseHealth = null;
+          databaseFailed = true;
+        });
+      }
     } finally {
       if (mounted) setState(() => checkingDatabase = false);
     }
@@ -248,16 +250,22 @@ class _MiauDevPageState extends State<MiauDevPage> {
 
   Future<void> copyReport() async {
     try {
-      await Clipboard.setData(ClipboardData(
-        text: const JsonEncoder.withIndent('  ').convert(diagnosticReport()),
-      ));
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Relatório de diagnóstico copiado.')),
+      await Clipboard.setData(
+        ClipboardData(
+          text: const JsonEncoder.withIndent('  ').convert(diagnosticReport()),
+        ),
       );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Relatório de diagnóstico copiado.')),
+        );
+      }
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível copiar o relatório.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível copiar o relatório.')),
+        );
+      }
     }
   }
 
@@ -267,6 +275,7 @@ class _MiauDevPageState extends State<MiauDevPage> {
       final raw = snapshot?[key];
       return raw is num ? '${raw.toStringAsFixed(1)} $unit' : '—';
     }
+
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -291,8 +300,14 @@ class _MiauDevPageState extends State<MiauDevPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(metric.$1, style: Theme.of(context).textTheme.labelMedium),
-                    Text(value(metric.$2, metric.$3), style: Theme.of(context).textTheme.titleLarge),
+                    Text(
+                      metric.$1,
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                    Text(
+                      value(metric.$2, metric.$3),
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
                   ],
                 ),
               ),
@@ -438,7 +453,12 @@ class _MiauDevPageState extends State<MiauDevPage> {
                 if (busy) const LinearProgressIndicator(),
                 ExpansionTile(
                   title: const Text('Detalhes da medição'),
-                  children: [Padding(padding: const EdgeInsets.all(8), child: SelectableText(report))],
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: SelectableText(report),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 FilledButton.icon(
@@ -468,10 +488,16 @@ class _MiauDevPageState extends State<MiauDevPage> {
                     isExpanded: true,
                     value: history.contains(previous) ? previous : null,
                     hint: const Text('Escolher referência'),
-                    items: [for (final row in history.reversed) DropdownMenuItem(
-                      value: row,
-                      child: Text('${row['version']} · ${row['date'].toString().replaceFirst('T', ' ').split('.').first}', overflow: TextOverflow.ellipsis),
-                    )],
+                    items: [
+                      for (final row in history.reversed)
+                        DropdownMenuItem(
+                          value: row,
+                          child: Text(
+                            '${row['version']} · ${row['date'].toString().replaceFirst('T', ' ').split('.').first}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
                     onChanged: (row) => setState(() => previous = row),
                   ),
                   Text('RAM: ${comparison('ram', 'MiB')}'),
@@ -564,12 +590,21 @@ class _MiauDevPageState extends State<MiauDevPage> {
         Card(
           child: ExpansionTile(
             title: const Text('Integridade do SQLite'),
-            subtitle: Text(databaseHealth == null ? 'Verificação somente leitura' :
-              databaseHealth!['integrityOk'] == true && databaseHealth!['foreignKeyViolations'] == 0
-                  ? 'Nenhum problema detectado' : 'Verifique os resultados'),
+            subtitle: Text(
+              databaseHealth == null
+                  ? 'Verificação somente leitura'
+                  : databaseHealth!['integrityOk'] == true &&
+                        databaseHealth!['foreignKeyViolations'] == 0
+                  ? 'Nenhum problema detectado'
+                  : 'Verifique os resultados',
+            ),
             children: [
-              if (widget.store == null) const ListTile(title: Text('SQLite indisponível nesta sessão')),
-              if (databaseFailed) const ListTile(title: Text('Falha na inspeção. Tente novamente.')),
+              if (widget.store == null)
+                const ListTile(title: Text('SQLite indisponível nesta sessão')),
+              if (databaseFailed)
+                const ListTile(
+                  title: Text('Falha na inspeção. Tente novamente.'),
+                ),
               if (databaseHealth != null)
                 for (final pair in const {
                   'schema': 'Versão do banco',
@@ -584,9 +619,13 @@ class _MiauDevPageState extends State<MiauDevPage> {
                     trailing: Text('${databaseHealth![pair.key]}'),
                   ),
               TextButton.icon(
-                onPressed: checkingDatabase || widget.store == null ? null : checkDatabase,
+                onPressed: checkingDatabase || widget.store == null
+                    ? null
+                    : checkDatabase,
                 icon: const Icon(Icons.fact_check_outlined),
-                label: Text(checkingDatabase ? 'Verificando…' : 'Verificar integridade'),
+                label: Text(
+                  checkingDatabase ? 'Verificando…' : 'Verificar integridade',
+                ),
               ),
             ],
           ),
@@ -596,7 +635,8 @@ class _MiauDevPageState extends State<MiauDevPage> {
             title: const Text('Falhas da sessão'),
             subtitle: Text('${DevEvents.events.length} registros locais'),
             children: [
-              if (DevEvents.events.isEmpty) const ListTile(title: Text('Nenhuma falha registrada.')),
+              if (DevEvents.events.isEmpty)
+                const ListTile(title: Text('Nenhuma falha registrada.')),
               for (final event in DevEvents.events.reversed)
                 ListTile(
                   dense: true,
@@ -605,8 +645,14 @@ class _MiauDevPageState extends State<MiauDevPage> {
                 ),
               Wrap(
                 children: [
-                  TextButton(onPressed: () => setState(() {}), child: const Text('Atualizar registros')),
-                  TextButton(onPressed: () => setState(DevEvents.clear), child: const Text('Limpar registros')),
+                  TextButton(
+                    onPressed: () => setState(() {}),
+                    child: const Text('Atualizar registros'),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(DevEvents.clear),
+                    child: const Text('Limpar registros'),
+                  ),
                 ],
               ),
             ],
@@ -617,7 +663,9 @@ class _MiauDevPageState extends State<MiauDevPage> {
           child: ListTile(
             leading: const Icon(Icons.copy_all_rounded),
             title: const Text('Copiar relatório de diagnóstico'),
-            subtitle: const Text('Desempenho, APIs, SQLite e falhas; sem credenciais ou obras.'),
+            subtitle: const Text(
+              'Desempenho, APIs, SQLite e falhas; sem credenciais ou obras.',
+            ),
             onTap: copyReport,
           ),
         ),

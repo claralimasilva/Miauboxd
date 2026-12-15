@@ -84,7 +84,9 @@ void main() {
     DevEvents.clear();
     addTearDown(DevEvents.clear);
     DevEvents.setTab(4);
-    DevEvents.recordFlutter(StateError('PageStorage secret-token user@example.test'));
+    DevEvents.recordFlutter(
+      StateError('PageStorage secret-token user@example.test'),
+    );
     final event = DevEvents.events.single;
     expect(event['area'], 'Ajustes');
     expect(event['category'], 'Estado de rolagem');
@@ -99,5 +101,4 @@ void main() {
     DevEvents.clear();
     expect(DevEvents.events, isEmpty);
   });
-
 }
