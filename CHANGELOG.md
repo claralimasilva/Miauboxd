@@ -1,5 +1,7 @@
 # Novidades — Batch 46
 
+- Organização interna: regras de progresso, atividades, horas e identidade separadas da interface; repositório de biblioteca, migrações, ações e Ajustes em módulos dedicados, mantendo os dados e backups compatíveis.
+
 - Tutorial inicial em cinco telas deslizáveis, com configuração das APIs, streamings, plataformas e Conta Miau opcional. Reabra em Ajustes → Sobre e manutenção.
 - Onde assistir prioriza as assinaturas selecionadas; as demais ofertas ficam em Ver mais. Selecione os streamings também nos Ajustes.
 
