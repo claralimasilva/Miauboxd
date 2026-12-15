@@ -271,6 +271,13 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
     if (!mounted || savingProgress) return;
 
+    // Online search results carry a default status but are not library entries.
+    final savedEntry = entry == null
+        ? null
+        : items.where((item) => item.id == entry!.id).firstOrNull;
+    if (savedEntry != null) entry = savedEntry;
+    final deletionSnapshot = savedEntry == null ? null : encodeLibrary([savedEntry]);
+    var deleteRequested = false;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final animateCover = heroTag != null && entry != null && !reduceMotion;
     final dialog = EntryDialog(
@@ -278,6 +285,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       entry: entry,
       prefs: widget.prefs,
       heroTag: animateCover ? heroTag : null,
+      isSaved: savedEntry != null,
+      onDelete: savedEntry == null ? null : () => deleteRequested = true,
     );
     final result = animateCover
         ? await Navigator.of(context).push<MediaEntry>(
@@ -301,7 +310,27 @@ class _LibraryScreenState extends State<LibraryScreen>
                   ),
             builder: (_) => dialog,
           );
-    if (result == null || !mounted || savingProgress) return;
+    if (!mounted) return;
+    if (deleteRequested && savedEntry != null) {
+      final current = items.where((item) => item.id == savedEntry.id).firstOrNull;
+      if (savingProgress || current == null || encodeLibrary([current]) != deletionSnapshot) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('A obra mudou. Abra os detalhes novamente.')),
+        );
+        return;
+      }
+      final deleted = await commitCollectionChange(
+        items.where((item) => item.id != current.id).toList(),
+        undoMessage: 'Obra excluída',
+      );
+      if (!deleted && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível excluir a obra.')),
+        );
+      }
+      return;
+    }
+    if (result == null || savingProgress) return;
     final index = items.indexWhere((item) => item.id == result.id);
     bool saved;
     if (index < 0) {
