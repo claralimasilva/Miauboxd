@@ -114,6 +114,8 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       ..showSnackBar(
         SnackBar(
           content: Text(message),
+          persist: false,
+          showCloseIcon: true,
           duration: const Duration(seconds: 6),
           action: SnackBarAction(
             label: 'Desfazer',
@@ -166,6 +168,8 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
           ..showSnackBar(
             SnackBar(
               content: Text(undoMessage),
+              persist: false,
+              showCloseIcon: true,
               duration: const Duration(seconds: 6),
               action: SnackBarAction(
                 label: 'Desfazer',
