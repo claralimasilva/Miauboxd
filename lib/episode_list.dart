@@ -652,6 +652,34 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
     if (confirmed == true && mounted) setState(entry.startRewatch);
   }
 
+  void offerProgressUndo(MediaEntry previous) {
+    final after = encodeLibrary([entry]);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('Progresso atualizado'),
+          action: SnackBarAction(
+            label: 'Desfazer',
+            onPressed: () {
+              if (!mounted || encodeLibrary([entry]) != after) return;
+              setState(() {
+                entry.watchedEpisodes
+                  ..clear()
+                  ..addAll(previous.watchedEpisodes);
+                entry.history
+                  ..clear()
+                  ..addAll(previous.history);
+                entry.total = previous.total;
+                entry.progress = previous.progress;
+                entry.status = previous.status;
+              });
+            },
+          ),
+        ),
+      );
+  }
+
   Future<void> toggleEpisode(EpisodeRow row) async {
     final watched = entry.watchedEpisodes.contains(row.absolute);
     final missing = watched
@@ -689,6 +717,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       includePrevious = choice;
     }
     if (!mounted) return;
+    final previous = MediaEntry.fromJson(entry.toJson());
     setState(() {
       if (entry.total > 0 && row.absolute > entry.total) {
         entry.total = row.absolute;
@@ -703,9 +732,12 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         minutes: row.minutes,
       );
     });
+    await miauHaptic(widget.prefs);
+    if (mounted) offerProgressUndo(previous);
   }
 
   void mark(List<EpisodeRow> rows) {
+    final previous = MediaEntry.fromJson(entry.toJson());
     setState(() {
       if (rows.isNotEmpty &&
           rows.last.absolute > entry.total &&
@@ -714,6 +746,8 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       }
       entry.markEpisodes(rows.map((row) => row.absolute));
     });
+    miauHaptic(widget.prefs);
+    offerProgressUndo(previous);
   }
 
   Future<void> unmarkSeason(int season, List<EpisodeRow> rows) async {
@@ -743,7 +777,10 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       ),
     );
     if (confirmed == true && mounted) {
+      final previous = MediaEntry.fromJson(entry.toJson());
       setState(() => entry.unmarkEpisodes(numbers));
+      miauHaptic(widget.prefs);
+      offerProgressUndo(previous);
     }
   }
 
