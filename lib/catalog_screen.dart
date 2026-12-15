@@ -1,3 +1,4 @@
+import 'app_failure.dart';
 import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -248,12 +249,12 @@ class _CatalogSettingsState extends State<CatalogSettings> {
           CatalogKeyResult.empty => 'Informe uma chave.',
           CatalogKeyResult.rejected => 'O serviço recusou a chave.',
           CatalogKeyResult.rateLimited =>
-            'Limite de consultas atingido. Tente mais tarde.',
+            AppFailure.message(FailureKind.rateLimited),
           CatalogKeyResult.timeout =>
-            'A consulta demorou demais. Tente novamente.',
+            AppFailure.message(FailureKind.timeout),
           CatalogKeyResult.connection =>
-            'Não foi possível conectar. Confira a internet.',
-          _ => 'Serviço temporariamente indisponível ou resposta inválida.',
+            AppFailure.message(FailureKind.connection),
+          _ => AppFailure.message(FailureKind.unavailable),
         };
         message += ' A chave anterior foi preservada.';
       }
@@ -505,10 +506,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
           retry = () => search(requestedPage);
         });
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(() {
-          message = 'Não foi possível consultar o catálogo.';
+          message = AppFailure.describe(error, fallback: FailureKind.unavailable);
           retry = () => search(requestedPage);
         });
       }
@@ -532,10 +533,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
         tmdb: await storage.read(key: 'tmdb') ?? '',
       );
       if (mounted) Navigator.pop(context, result);
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(() {
-          message = 'Detalhes indisponíveis. Tente novamente.';
+          message = error is CatalogException ? error.message : AppFailure.describe(error, fallback: FailureKind.unavailable);
           retry = () => select(entry);
         });
       }
@@ -951,7 +952,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                 loading.remove(key);
                 errors[key] = error is CatalogException
                     ? error.message
-                    : 'Não foi possível carregar. Tente novamente.';
+                    : AppFailure.describe(error, fallback: FailureKind.unavailable);
               });
             }
           }(),
