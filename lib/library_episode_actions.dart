@@ -69,7 +69,11 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
       return false;
     }
     final next = LibraryMutations.episodeReaction(
-      items[index], number, rating, review, emotion,
+      items[index],
+      number,
+      rating,
+      review,
+      emotion,
     );
     if (next == null) return false;
     return persistOpenedEntry(index, next);

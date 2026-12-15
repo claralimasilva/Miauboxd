@@ -33,5 +33,4 @@ extension _MediaPlaytime on MediaEntry {
       capture('${game.platform}:${game.id}', game.minutes);
     }
   }
-
 }

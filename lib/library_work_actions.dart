@@ -12,7 +12,10 @@ extension _LibraryWorkActions on _LibraryScreenState {
         tmdb: await storage.read(key: 'tmdb') ?? '',
       );
       if (!mounted || !items.contains(item)) return;
-      items[items.indexOf(item)] = LibraryMutations.mergeMetadata(item, details);
+      items[items.indexOf(item)] = LibraryMutations.mergeMetadata(
+        item,
+        details,
+      );
       await save();
     } catch (_) {
       if (mounted) {

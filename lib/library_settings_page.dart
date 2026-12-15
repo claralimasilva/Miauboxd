@@ -86,14 +86,12 @@ extension _LibrarySettingsPage on _LibraryScreenState {
                             ThemeMode.dark => 'Escuro',
                           }),
                           avatar: Icon(switch (mode) {
-                            ThemeMode.system =>
-                              Icons.brightness_auto_rounded,
+                            ThemeMode.system => Icons.brightness_auto_rounded,
                             ThemeMode.light => Icons.light_mode_rounded,
                             ThemeMode.dark => Icons.dark_mode_rounded,
                           }),
                           selected: view.themeMode == mode,
-                          onSelected: (_) =>
-                              view.onThemeChanged?.call(mode),
+                          onSelected: (_) => view.onThemeChanged?.call(mode),
                         ),
                     ],
                   ),
@@ -265,9 +263,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
                 await EpisodeCache.clear(view.prefs);
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Cache de episódios limpo.'),
-                    ),
+                    const SnackBar(content: Text('Cache de episódios limpo.')),
                   );
                 }
               },

@@ -15,7 +15,9 @@ class LibraryMutations {
       'externalIds',
     ]) {
       final value = updated[key];
-      if (value != null && value != '' && (value is! List || value.isNotEmpty)) {
+      if (value != null &&
+          value != '' &&
+          (value is! List || value.isNotEmpty)) {
         data[key] = value;
       }
     }

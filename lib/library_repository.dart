@@ -12,7 +12,8 @@ class LibraryRepository {
   final LibraryStore? store;
 
   List<MediaEntry> initialEntries(List<MediaEntry>? snapshot) =>
-      snapshot ?? decodeLibrary(prefs.getString(LibraryStore.legacyKey) ?? '[]');
+      snapshot ??
+      decodeLibrary(prefs.getString(LibraryStore.legacyKey) ?? '[]');
 
   Future<bool> save(List<MediaEntry> entries) =>
       store?.save(entries) ??

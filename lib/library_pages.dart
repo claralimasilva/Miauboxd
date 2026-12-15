@@ -147,7 +147,9 @@ extension _LibraryPages on _LibraryScreenState {
           icon: const Icon(Icons.bar_chart_rounded),
           label: const Text('Minhas estatísticas'),
         ),
-      if (tab == 4) ...settingsSections(context) else ...[
+      if (tab == 4)
+        ...settingsSections(context)
+      else ...[
         Wrap(
           spacing: 6,
           children: [

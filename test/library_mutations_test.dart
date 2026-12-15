@@ -38,17 +38,26 @@ void main() {
 
   test('timed activity and episode reactions do not mutate original entry', () {
     final original = MediaEntry(
-      id: 'anime:1', title: 'Anime', kind: MediaKind.anime, total: 1,
+      id: 'anime:1',
+      title: 'Anime',
+      kind: MediaKind.anime,
+      total: 1,
     );
     expect(LibraryMutations.episodeReaction(original, 1, 4, '', ''), isNull);
     final completed = LibraryMutations.recordActivity(
-      original, DateTime.utc(2026), minutes: 24,
+      original,
+      DateTime.utc(2026),
+      minutes: 24,
     );
     expect(completed.status, MediaStatus.completed);
     expect(completed.progress, 1);
     expect(completed.history.single.minutes, 24);
     final reacted = LibraryMutations.episodeReaction(
-      completed, 1, 4.5, 'Review', 'happy',
+      completed,
+      1,
+      4.5,
+      'Review',
+      'happy',
     )!;
     expect(reacted.subRatings['episode:1'], 4.5);
     expect(reacted.subReviews['episode:1'], 'Review');
@@ -58,20 +67,25 @@ void main() {
     expect(original.status, MediaStatus.planned);
   });
 
-  test('repository preserves unrelated works and rejects mismatched IDs', () async {
-    final a = MediaEntry(id: 'a', title: 'A', kind: MediaKind.film);
-    final b = MediaEntry(id: 'b', title: 'B', kind: MediaKind.game);
-    SharedPreferences.setMockInitialValues({
-      LibraryStore.legacyKey: encodeLibrary([a, b]),
-    });
-    final repository = LibraryRepository(await SharedPreferences.getInstance());
-    final entries = repository.initialEntries(null);
-    final next = MediaEntry.fromJson(a.toJson())..favorite = true;
-    expect(await repository.saveEntry(entries, 1, next), isFalse);
-    expect(await repository.saveEntry(entries, 0, next), isTrue);
-    final saved = repository.initialEntries(null);
-    expect(saved.first.favorite, isTrue);
-    expect(saved.last.toJson(), b.toJson());
-    expect(entries.first.favorite, isFalse);
-  });
+  test(
+    'repository preserves unrelated works and rejects mismatched IDs',
+    () async {
+      final a = MediaEntry(id: 'a', title: 'A', kind: MediaKind.film);
+      final b = MediaEntry(id: 'b', title: 'B', kind: MediaKind.game);
+      SharedPreferences.setMockInitialValues({
+        LibraryStore.legacyKey: encodeLibrary([a, b]),
+      });
+      final repository = LibraryRepository(
+        await SharedPreferences.getInstance(),
+      );
+      final entries = repository.initialEntries(null);
+      final next = MediaEntry.fromJson(a.toJson())..favorite = true;
+      expect(await repository.saveEntry(entries, 1, next), isFalse);
+      expect(await repository.saveEntry(entries, 0, next), isTrue);
+      final saved = repository.initialEntries(null);
+      expect(saved.first.favorite, isTrue);
+      expect(saved.last.toJson(), b.toJson());
+      expect(entries.first.favorite, isFalse);
+    },
+  );
 }

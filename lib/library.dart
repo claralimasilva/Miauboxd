@@ -102,10 +102,14 @@ class MediaEntry {
       _MediaEpisodeProgress(this).setEpisodeFavorite(number, value);
   void syncEpisodeProgress() =>
       _MediaEpisodeProgress(this).syncEpisodeProgress();
-  void setEpisodeWatched(int number, bool watched, {DateTime? at, int? minutes}) =>
-      _MediaEpisodeProgress(this).setEpisodeWatched(
-        number, watched, at: at, minutes: minutes,
-      );
+  void setEpisodeWatched(
+    int number,
+    bool watched, {
+    DateTime? at,
+    int? minutes,
+  }) => _MediaEpisodeProgress(
+    this,
+  ).setEpisodeWatched(number, watched, at: at, minutes: minutes);
   void markEpisodes(Iterable<int> numbers) =>
       _MediaEpisodeProgress(this).markEpisodes(numbers);
   void unmarkEpisodes(Iterable<int> numbers) =>
@@ -128,4 +132,3 @@ String encodeLibrary(List<MediaEntry> items) =>
 List<MediaEntry> decodeLibrary(String raw) => (jsonDecode(raw) as List<dynamic>)
     .map((item) => MediaEntry.fromJson(item as Map<String, dynamic>))
     .toList();
-

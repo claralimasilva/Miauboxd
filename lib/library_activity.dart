@@ -37,5 +37,4 @@ extension _MediaActivity on MediaEntry {
       );
     }
   }
-
 }

@@ -74,5 +74,4 @@ extension _MediaEpisodeProgress on MediaEntry {
     watchedEpisodes.clear();
     syncEpisodeProgress();
   }
-
 }
