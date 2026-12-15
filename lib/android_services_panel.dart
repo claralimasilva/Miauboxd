@@ -12,9 +12,13 @@ class AndroidServicesPanel extends StatefulWidget {
     required this.prefs,
     required this.active,
     this.onNotificationsChanged,
+    this.showUpdates = true,
+    this.showNotifications = true,
   });
   final SharedPreferences prefs;
   final bool active;
+  final bool showUpdates;
+  final bool showNotifications;
   final Future<void> Function()? onNotificationsChanged;
 
   @override
@@ -112,6 +116,7 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
   Widget build(BuildContext context) => Card(
     child: Column(
       children: [
+        if (widget.showUpdates)
         ListTile(
           leading: const Icon(Icons.system_update_rounded),
           title: const Text('Verificar atualizações'),
@@ -125,6 +130,7 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
                 )
               : const Icon(Icons.chevron_right_rounded),
         ),
+        if (widget.showNotifications) ...[
         SwitchListTile(
           secondary: const Icon(Icons.notifications_rounded),
           title: const Text('Notificações'),
@@ -177,6 +183,7 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
                 }
               : null,
         ),
+        ],
       ],
     ),
   );
