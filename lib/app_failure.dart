@@ -45,6 +45,8 @@ class AppFailure implements Exception {
     return fallback;
   }
 
+  static const storageMessage = 'Não foi possível salvar os dados. Confira o armazenamento e tente novamente.';
+
   static String message(FailureKind kind) => switch (kind) {
     FailureKind.connection => 'Não foi possível conectar. Verifique sua internet e tente novamente.',
     FailureKind.timeout => 'A consulta demorou demais. Tente novamente.',
@@ -55,7 +57,7 @@ class AppFailure implements Exception {
     FailureKind.unavailable => 'Serviço temporariamente indisponível. Tente novamente mais tarde.',
     FailureKind.invalidData => 'O serviço retornou dados inválidos. Tente novamente.',
     FailureKind.invalidFile => 'Arquivo inválido ou incompatível. Confira o formato e tente novamente.',
-    FailureKind.storage => 'Não foi possível salvar os dados. Confira o armazenamento e tente novamente.',
+    FailureKind.storage => storageMessage,
     FailureKind.conflict => 'Os dados mudaram. Atualize a consulta antes de tentar novamente.',
     FailureKind.unknown => 'Não foi possível concluir a operação. Tente novamente.',
   };
