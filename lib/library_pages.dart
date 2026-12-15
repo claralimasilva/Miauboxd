@@ -157,6 +157,14 @@ extension _LibraryPages on _LibraryScreenState {
       if (tab == 3)
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(builder: (_) => PersonalProfilePage(entries: List.of(items), prefs: view.prefs)),
+          ),
+          icon: const Icon(Icons.person_outline_rounded),
+          label: const Text('Meu perfil'),
+        ),
+      if (tab == 3)
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push<void>(
             MaterialPageRoute(
               builder: (_) => StatisticsPage(entries: items, store: view.store),
             ),
