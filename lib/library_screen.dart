@@ -333,7 +333,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       );
       if (!deleted && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Não foi possível excluir a obra.')),
+          const SnackBar(content: Text(AppFailure.storageMessage)),
         );
       }
       return;
@@ -356,7 +356,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
     if (!saved && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível salvar os dados.')),
+        const SnackBar(content: Text(AppFailure.storageMessage)),
       );
     }
   }
