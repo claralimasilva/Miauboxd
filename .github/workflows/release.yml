@@ -9,6 +9,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  pages: write
+  id-token: write
 concurrency:
   group: miauboxd-release
   cancel-in-progress: false
@@ -65,10 +67,32 @@ jobs:
           "$verifier" verify --print-certs miauboxd.apk
           python3 scripts/verify-notification-audio.py miauboxd.apk
           sha256sum miauboxd.apk > miauboxd.apk.sha256
+      - name: Test manifest generator
+        run: python3 -m unittest discover -s scripts -p 'test_android_version_manifest.py'
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="v1.0.$GITHUB_RUN_NUMBER"
           python3 scripts/release-notes.py "$tag" > "$RUNNER_TEMP/release-notes.md"
-          gh release create "$tag" miauboxd.apk miauboxd.apk.sha256 --target "$GITHUB_SHA" --title "$tag" --notes-file "$RUNNER_TEMP/release-notes.md"
+          python3 scripts/android_version_manifest.py --tag "$tag" --notes "$RUNNER_TEMP/release-notes.md" --apk miauboxd.apk --checksum miauboxd.apk.sha256 --output version.json
+          gh release create "$tag" miauboxd.apk miauboxd.apk.sha256 version.json --target "$GITHUB_SHA" --title "$tag" --notes-file "$RUNNER_TEMP/release-notes.md" --draft
+          gh release edit "$tag" --draft=false --latest
+      - name: Prepare Pages manifest
+        run: |
+          mkdir -p pages
+          cp version.json pages/version.json
+          touch pages/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages
+  pages:
+    needs: release
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Android manifest
+        id: deployment
+        uses: actions/deploy-pages@v4
