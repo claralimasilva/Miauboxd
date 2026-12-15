@@ -27,6 +27,7 @@ import 'library_mutations.dart';
 import 'cache_store.dart';
 import 'miau_dev.dart';
 import 'dev_events.dart';
+import 'app_failure.dart';
 import 'performance_diagnostics.dart';
 import 'igdb_panel.dart';
 import 'steam_page.dart';
