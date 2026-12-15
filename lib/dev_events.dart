@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/foundation.dart';
 
 /// Bounded in-memory diagnostics. Never records raw errors, stack traces,
