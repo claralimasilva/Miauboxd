@@ -99,6 +99,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     );
   }
 
+  late final repository = LibraryRepository(widget.prefs, store: widget.store);
   late final List<MediaEntry> items;
   LibraryIndex? _libraryIndex;
   LibraryIndex get libraryIndex {
@@ -188,9 +189,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void initState() {
     super.initState();
-    final original =
-        widget.initialEntries ??
-        decodeLibrary(widget.prefs.getString('library_v1') ?? '[]');
+    final original = repository.initialEntries(widget.initialEntries);
     items = separateGameAccounts(original);
     calendar = ReleaseCalendarController(widget.prefs)..restore();
     WidgetsBinding.instance.addObserver(this);
@@ -291,14 +290,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   Future<bool> writeLibrary(List<MediaEntry> next) async {
-    final store = widget.store;
-    // Existing widget tests can inject SharedPreferences without a platform DB.
-    final ok = store == null
-        ? await widget.prefs.setString(
-            LibraryStore.legacyKey,
-            encodeLibrary(next),
-          )
-        : await store.save(next);
+    final ok = await repository.save(next);
     if (ok) {
       await publishHomeWidgets(next, calendar.releases, widget.prefs);
       if (mounted) {
@@ -313,10 +305,8 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (index < 0 || index >= items.length || items[index].id != next.id) {
       return false;
     }
-    final store = widget.store;
     final updated = [...items]..[index] = next;
-    if (store == null) return writeLibrary(updated);
-    final ok = await store.saveEntry(next);
+    final ok = await repository.saveEntry(items, index, next);
     if (ok) {
       await publishHomeWidgets(updated, calendar.releases, widget.prefs);
       if (mounted) {
