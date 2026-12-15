@@ -1,5 +1,8 @@
 # Novidades — Batch 46
 
+- Tutorial inicial em cinco telas deslizáveis, com configuração das APIs, streamings, plataformas e Conta Miau opcional. Reabra em Ajustes → Sobre e manutenção.
+- Onde assistir prioriza as assinaturas selecionadas; as demais ofertas ficam em Ver mais. Selecione os streamings também nos Ajustes.
+
 - Onde assistir: serviços agrupados pelo tipo de acesso, nomes mais curtos e expansão das demais ofertas.
 - Estatísticas consultam o índice de atividades do SQLite por ano, preservando o cálculo anterior como fallback; integrações privadas compartilham uma camada de transporte sem cache público.
 
