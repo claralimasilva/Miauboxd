@@ -223,7 +223,6 @@ extension _LibraryActivityActions on _LibraryScreenState {
             persist: false,
             showCloseIcon: true,
             duration: const Duration(seconds: 5),
-            persist: false,
             content: Row(
               children: [
                 Expanded(
