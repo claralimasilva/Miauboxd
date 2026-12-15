@@ -1,3 +1,4 @@
+import 'app_failure.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -100,7 +101,7 @@ class _PlayStationPageState extends State<PlayStationPage> {
       final ok = await widget.save(
         mergePlayStation(widget.entries, loaded, addNew: false),
       );
-      if (!ok) throw StateError('save');
+      if (!ok) throw const AppFailure(FailureKind.storage);
       if (!partial) {
         await widget.prefs.setInt(
           'psn_last_full_sync',
@@ -119,11 +120,11 @@ class _PlayStationPageState extends State<PlayStationPage> {
             ? 'Sincronização parcial. Os dados anteriores foram preservados.'
             : 'Jogos e listas de troféus carregados. Associe as listas de troféus ao jogo correspondente para evitar duplicatas.';
       });
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(
           () => message =
-              'Não foi possível conectar. A autorização pode ter expirado; confira também a privacidade da conta.',
+              AppFailure.classify(error) == FailureKind.unknown ? 'Não foi possível conectar. A autorização pode ter expirado; confira também a privacidade da conta.' : AppFailure.describe(error),
         );
       }
     } finally {
@@ -144,7 +145,7 @@ class _PlayStationPageState extends State<PlayStationPage> {
       );
       if (mounted) {
         setState(() {
-          message = ok ? 'Jogos importados.' : 'Não foi possível salvar.';
+          message = ok ? 'Jogos importados.' : AppFailure.message(FailureKind.storage);
           if (ok) selected.clear();
         });
       }
@@ -196,7 +197,7 @@ class _PlayStationPageState extends State<PlayStationPage> {
     final ok = await widget.save(copy);
     if (mounted) {
       setState(() {
-        message = ok ? 'Dados associados.' : 'Não foi possível salvar.';
+        message = ok ? 'Dados associados.' : AppFailure.message(FailureKind.storage);
         if (ok) selected.remove(game.id);
       });
     }
