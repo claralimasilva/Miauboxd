@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'api_cache.dart';
 import 'catalog.dart';
 import 'catalog_screen.dart';
+import 'discover_preferences.dart';
 import 'library.dart';
 import 'loading_skeleton.dart';
 
@@ -221,6 +222,7 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
   ApiCacheClient? client;
   late Future<List<AvailabilityOffer>> pending = load();
   String country = 'BR';
+  Set<String> subscriptions = {};
 
   @override
   void didUpdateWidget(covariant WorkAvailabilityPanel oldWidget) {
@@ -236,6 +238,7 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted || entry.id != widget.entry.id) return [];
     country = prefs.getString('availability_country') ?? 'BR';
+    subscriptions = (prefs.getStringList(discoverSubscriptionsKey) ?? []).toSet();
     final transport = ApiCacheClient(http.Client(), prefs);
     client = transport;
     return WorkAvailability(transport).load(
@@ -274,7 +277,11 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
           else if (offers.isEmpty)
             const Text('Nenhuma oferta confirmada pela fonte.')
           else
-            CompactAvailabilityOffers(offers: offers, game: game),
+            CompactAvailabilityOffers(
+              offers: offers,
+              game: game,
+              subscriptions: subscriptions,
+            ),
           Text(
             game
                 ? 'Lojas: RAWG e Steam. Não indica inclusão em assinaturas.'
@@ -296,10 +303,12 @@ class CompactAvailabilityOffers extends StatefulWidget {
     super.key,
     required this.offers,
     this.game = false,
+    this.subscriptions = const {},
   });
 
   final List<AvailabilityOffer> offers;
   final bool game;
+  final Set<String> subscriptions;
 
   @override
   State<CompactAvailabilityOffers> createState() =>
@@ -311,15 +320,24 @@ class _CompactAvailabilityOffersState extends State<CompactAvailabilityOffers> {
 
   @override
   Widget build(BuildContext context) {
+    final personalized = !widget.game && widget.subscriptions.isNotEmpty;
+    final preferred = personalized
+        ? widget.offers.where((offer) => isPreferredStreamingOffer(offer, widget.subscriptions)).toList()
+        : widget.offers.take(4).toList();
+    final other = widget.offers.where((offer) => !preferred.contains(offer)).toList();
     final groups = <String, List<AvailabilityOffer>>{};
-    for (final offer in widget.offers) {
+    for (final offer in [...preferred, ...other]) {
       groups.putIfAbsent(offer.group, () => []).add(offer);
     }
     final theme = Theme.of(context);
-    final visible = expanded ? widget.offers : widget.offers.take(4).toList();
+    final visible = expanded ? [...preferred, ...other] : preferred;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (personalized && preferred.isEmpty)
+          const Text('Nenhuma oferta encontrada nos seus streamings.'),
+        if (personalized && preferred.isNotEmpty)
+          Text('Meus streamings', style: theme.textTheme.labelSmall),
         for (final group in groups.entries)
           if (group.value.any(visible.contains)) ...[
             const SizedBox(height: 4),
@@ -372,14 +390,16 @@ class _CompactAvailabilityOffersState extends State<CompactAvailabilityOffers> {
               ],
             ),
           ],
-        if (widget.offers.length > 4)
+        if (other.isNotEmpty)
           TextButton.icon(
             onPressed: () => setState(() => expanded = !expanded),
             icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
             label: Text(
               expanded
                   ? 'Ver menos'
-                  : 'Mais ${widget.offers.length - 4} opções',
+                  : personalized
+                      ? 'Ver mais (${other.length})'
+                      : 'Mais ${other.length} opções',
             ),
           ),
       ],
