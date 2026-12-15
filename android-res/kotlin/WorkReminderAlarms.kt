@@ -35,11 +35,14 @@ object WorkReminderAlarms {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     @Synchronized
-    fun replace(context: Context, raw: String) {
+    fun replace(context: Context, raw: String, force: Boolean = false) {
         val next = JSONArray(raw)
         val previous = rows(context)
         val nextIds = (0 until next.length()).map { next.getJSONObject(it).getString("id") }.toSet()
-        if (prefs(context).getString("rows", "[]") == next.toString()) return
+        if (prefs(context).getString("rows", "[]") == next.toString()) {
+            if (force) restore(context)
+            return
+        }
         for (row in previous) {
             val id = row.getString("id")
             alarm(context).cancel(pending(context, id, 0))
