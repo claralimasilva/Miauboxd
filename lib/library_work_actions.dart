@@ -109,9 +109,16 @@ extension _LibraryWorkActions on _LibraryScreenState {
     );
     if (!mounted) return;
     rebuild(() => revealedId = null);
-    if (confirmed != true) return;
-    items.remove(item);
-    await save();
+    if (confirmed != true || savingProgress || !items.contains(item)) return;
+    final saved = await commitCollectionChange(
+      [...items]..remove(item),
+      undoMessage: 'Obra excluída',
+    );
+    if (!saved && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível excluir a obra.')),
+      );
+    }
   }
 
   Future<void> showWorkActions(MediaEntry item) async {
