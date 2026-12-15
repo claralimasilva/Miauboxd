@@ -220,6 +220,8 @@ extension _LibraryActivityActions on _LibraryScreenState {
         ..clearSnackBars()
         ..showSnackBar(
           SnackBar(
+            persist: false,
+            showCloseIcon: true,
             duration: const Duration(seconds: 5),
             persist: false,
             content: Row(
