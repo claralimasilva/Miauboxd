@@ -124,12 +124,7 @@ class MiauStatusSelector extends StatelessWidget {
 }
 
 class EntryDialog extends StatefulWidget {
-  const EntryDialog({
-    super.key,
-    required this.kind,
-    this.entry,
-    this.prefs,
-  });
+  const EntryDialog({super.key, required this.kind, this.entry, this.prefs});
 
   final MediaKind kind;
   final MediaEntry? entry;
@@ -283,7 +278,9 @@ class _EntryDialogState extends State<EntryDialog> {
                     }
                   }),
                 ),
-                if (episodic && currentEntry != null && widget.prefs != null) ...[
+                if (episodic &&
+                    currentEntry != null &&
+                    widget.prefs != null) ...[
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
                     onPressed: openEpisodes,
