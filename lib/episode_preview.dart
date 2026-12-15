@@ -782,15 +782,23 @@ Future<void> openEpisodeDetails(
       prefs: prefs,
       loadEpisode: loadEpisode,
       canOpenDetails: onOpenDetails != null,
-      onWatched: onWatched == null ? null : (number, minutes, value) => undo == null
-          ? onWatched(number, minutes, value)
-          : undo.record(() => onWatched(number, minutes, value)),
-      onReaction: onReaction == null ? null : (number, rating, review, emotion) => undo == null
-          ? onReaction(number, rating, review, emotion)
-          : undo.record(() => onReaction(number, rating, review, emotion)),
-      onFavorite: onFavorite == null ? null : (number, value) => undo == null
-          ? onFavorite(number, value)
-          : undo.record(() => onFavorite(number, value)),
+      onWatched: onWatched == null
+          ? null
+          : (number, minutes, value) => undo == null
+                ? onWatched(number, minutes, value)
+                : undo.record(() => onWatched(number, minutes, value)),
+      onReaction: onReaction == null
+          ? null
+          : (number, rating, review, emotion) => undo == null
+                ? onReaction(number, rating, review, emotion)
+                : undo.record(
+                    () => onReaction(number, rating, review, emotion),
+                  ),
+      onFavorite: onFavorite == null
+          ? null
+          : (number, value) => undo == null
+                ? onFavorite(number, value)
+                : undo.record(() => onFavorite(number, value)),
       undo: undo,
     ),
   );
@@ -956,7 +964,8 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
         error = '';
       });
     } catch (_) {
-      if (mounted) setState(() => error = 'Não foi possível desfazer esta alteração.');
+      if (mounted)
+        setState(() => error = 'Não foi possível desfazer esta alteração.');
     } finally {
       if (mounted) setState(() => busy = false);
     }

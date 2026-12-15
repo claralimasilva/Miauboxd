@@ -223,7 +223,11 @@ class _LibraryScreenState extends State<LibraryScreen>
   Timer? cloudTimer;
   bool rewardsBusy = false;
 
-  Future<void> edit([MediaEntry? entry, MediaKind? customKind, String? heroTag]) async {
+  Future<void> edit([
+    MediaEntry? entry,
+    MediaKind? customKind,
+    String? heroTag,
+  ]) async {
     if (savingProgress) return;
     final film = entry;
     if (film != null &&
@@ -302,9 +306,16 @@ class _LibraryScreenState extends State<LibraryScreen>
     bool saved;
     if (index < 0) {
       if (items.any((item) => sameCatalogWork(item, result))) return;
-      saved = await commitCollectionChange([...items, result], undoMessage: 'Obra adicionada');
+      saved = await commitCollectionChange([
+        ...items,
+        result,
+      ], undoMessage: 'Obra adicionada');
     } else {
-      saved = await persistOpenedEntry(index, result, undoMessage: 'Alterações salvas');
+      saved = await persistOpenedEntry(
+        index,
+        result,
+        undoMessage: 'Alterações salvas',
+      );
     }
     if (!saved && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

@@ -35,7 +35,11 @@ extension _LibraryWorkActions on _LibraryScreenState {
     final index = items.indexOf(item);
     if (index < 0) return;
     final next = MediaEntry.fromJson(item.toJson())..favorite = !item.favorite;
-    final saved = await persistOpenedEntry(index, next, undoMessage: 'Favorito atualizado');
+    final saved = await persistOpenedEntry(
+      index,
+      next,
+      undoMessage: 'Favorito atualizado',
+    );
     if (!saved && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Não foi possível salvar o favorito.')),

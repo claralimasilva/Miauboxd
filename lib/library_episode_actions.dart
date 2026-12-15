@@ -11,7 +11,12 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
     if (next == null || !mounted) return;
     final index = items.indexWhere((entry) => entry.id == next.id);
     if (index < 0) return;
-    if (!await persistOpenedEntry(index, next, undoMessage: 'Episódios salvos') && mounted) {
+    if (!await persistOpenedEntry(
+          index,
+          next,
+          undoMessage: 'Episódios salvos',
+        ) &&
+        mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Não foi possível salvar os episódios.')),
       );
@@ -73,7 +78,11 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
     return persistOpenedEntry(index, next, undoMessage: 'Avaliação salva');
   }
 
-  Future<bool> persistOpenedEntry(int index, MediaEntry next, {String? undoMessage}) async {
+  Future<bool> persistOpenedEntry(
+    int index,
+    MediaEntry next, {
+    String? undoMessage,
+  }) async {
     if (!mounted || savingProgress) return false;
     rebuild(() => savingProgress = true);
     try {

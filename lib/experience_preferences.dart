@@ -30,10 +30,14 @@ class EpisodeUndoSession {
 
   Future<bool> record(Future<bool> Function() action) async {
     final current = read();
-    final before = current == null ? null : MediaEntry.fromJson(current.toJson());
+    final before = current == null
+        ? null
+        : MediaEntry.fromJson(current.toJson());
     final success = await action();
     final after = read();
-    if (success && before != null && after != null &&
+    if (success &&
+        before != null &&
+        after != null &&
         encodeLibrary([before]) != encodeLibrary([after])) {
       _previous = before;
       _expected = encodeLibrary([after]);
@@ -44,7 +48,8 @@ class EpisodeUndoSession {
   Future<MediaEntry?> undo() async {
     final previous = _previous;
     final current = read();
-    if (previous == null || current == null ||
+    if (previous == null ||
+        current == null ||
         encodeLibrary([current]) != _expected) {
       _previous = null;
       return null;

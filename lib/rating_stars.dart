@@ -35,7 +35,8 @@ class RatingStars extends StatelessWidget {
       );
     }
 
-    final label = '${rating.toStringAsFixed(rating % 1 == 0 ? 0 : 1).replaceAll('.', ',')} de 5 estrelas';
+    final label =
+        '${rating.toStringAsFixed(rating % 1 == 0 ? 0 : 1).replaceAll('.', ',')} de 5 estrelas';
     if (change == null) {
       return Semantics(
         label: label,
@@ -52,20 +53,29 @@ class RatingStars extends StatelessWidget {
       slider: true,
       label: 'Avaliação',
       value: label,
-      onIncrease: rating < 5 ? () => change((rating + .5).clamp(0.0, 5.0).toDouble()) : null,
-      onDecrease: rating > 0 ? () => change((rating - .5).clamp(0.0, 5.0).toDouble()) : null,
+      onIncrease: rating < 5
+          ? () => change((rating + .5).clamp(0.0, 5.0).toDouble())
+          : null,
+      onDecrease: rating > 0
+          ? () => change((rating - .5).clamp(0.0, 5.0).toDouble())
+          : null,
       child: ExcludeSemantics(
         child: Wrap(
           alignment: WrapAlignment.center,
-          children: List.generate(5, (index) => GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapUp: (event) => change(index + (event.localPosition.dx < target / 2 ? .5 : 1)),
-            child: SizedBox(
-              width: target,
-              height: target,
-              child: Center(child: star(index)),
+          children: List.generate(
+            5,
+            (index) => GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (event) => change(
+                index + (event.localPosition.dx < target / 2 ? .5 : 1),
+              ),
+              child: SizedBox(
+                width: target,
+                height: target,
+                child: Center(child: star(index)),
+              ),
             ),
-          )),
+          ),
         ),
       ),
     );

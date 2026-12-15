@@ -124,7 +124,13 @@ class MiauStatusSelector extends StatelessWidget {
 }
 
 class EntryDialog extends StatefulWidget {
-  const EntryDialog({super.key, required this.kind, this.entry, this.prefs, this.heroTag});
+  const EntryDialog({
+    super.key,
+    required this.kind,
+    this.entry,
+    this.prefs,
+    this.heroTag,
+  });
 
   final MediaKind kind;
   final MediaEntry? entry;
@@ -205,10 +211,18 @@ class _EntryDialogState extends State<EntryDialog> {
                 if (currentEntry != null) ...[
                   Center(
                     child: widget.heroTag == null
-                        ? MediaPoster(url: currentEntry!.poster, height: 180, kind: widget.kind)
+                        ? MediaPoster(
+                            url: currentEntry!.poster,
+                            height: 180,
+                            kind: widget.kind,
+                          )
                         : Hero(
                             tag: widget.heroTag!,
-                            child: MediaPoster(url: currentEntry!.poster, height: 180, kind: widget.kind),
+                            child: MediaPoster(
+                              url: currentEntry!.poster,
+                              height: 180,
+                              kind: widget.kind,
+                            ),
                           ),
                   ),
                   Text(currentEntry!.externalRating),

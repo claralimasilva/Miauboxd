@@ -2,7 +2,11 @@ part of 'main.dart';
 
 extension _LibraryCards on _LibraryScreenState {
   BuildContext get context => viewContext;
-  Widget entryCard(MediaEntry item, {bool home = false, required int heroScope}) => _RevealCardBuilder(
+  Widget entryCard(
+    MediaEntry item, {
+    bool home = false,
+    required int heroScope,
+  }) => _RevealCardBuilder(
     key: ValueKey('reveal-${item.id}'),
     notifier: revealedCard,
     id: item.id,
@@ -61,7 +65,11 @@ extension _LibraryCards on _LibraryScreenState {
                           } else if (item.kind == MediaKind.game) {
                             openGameTime(item.id);
                           } else {
-                            edit(item, null, 'library-cover:$heroScope:${item.id}');
+                            edit(
+                              item,
+                              null,
+                              'library-cover:$heroScope:${item.id}',
+                            );
                           }
                         },
                   onLongPress: savingProgress
@@ -79,9 +87,17 @@ extension _LibraryCards on _LibraryScreenState {
                             button: true,
                             enabled: !savingProgress,
                             child: InkWell(
-                              onTap: savingProgress ? null : () => edit(item, null, 'library-cover:$heroScope:${item.id}'),
+                              onTap: savingProgress
+                                  ? null
+                                  : () => edit(
+                                      item,
+                                      null,
+                                      'library-cover:$heroScope:${item.id}',
+                                    ),
                               child: HeroMode(
-                                enabled: heroScope == tab && !MediaQuery.disableAnimationsOf(context),
+                                enabled:
+                                    heroScope == tab &&
+                                    !MediaQuery.disableAnimationsOf(context),
                                 child: Hero(
                                   tag: 'library-cover:$heroScope:${item.id}',
                                   child: MediaPoster(
@@ -120,7 +136,8 @@ extension _LibraryCards on _LibraryScreenState {
                                     key: ValueKey(item.id),
                                     entry: item,
                                     prefs: view.prefs,
-                                    readCurrent: () => readEpisodeEntry(item.id),
+                                    readCurrent: () =>
+                                        readEpisodeEntry(item.id),
                                     restoreSnapshot: restoreEpisodeEntry,
                                     onOpenDetails: () => manageEpisodes(item),
                                     onWatched: (number, minutes, value) =>
