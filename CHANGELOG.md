@@ -1,3 +1,10 @@
+# Novidades — Batch 47
+
+- Quatro novos temas: Lavanda, Matcha, Pêssego e Céu, com modos claro e escuro.
+- Modo antisspoiler opcional para episódios não assistidos e feedback tátil configurável.
+- Desfazer alterações de progresso na tela de temporadas, estados vazios por categoria e cards mais compactos.
+- Cards compartilháveis podem usar as cores do aplicativo; transições respeitam a redução de movimento.
+
 # Novidades — Batch 46
 
 - Organização interna: regras de progresso, atividades, horas e identidade separadas da interface; repositório de biblioteca, migrações, ações e Ajustes em módulos dedicados, mantendo os dados e backups compatíveis.
