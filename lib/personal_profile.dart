@@ -33,26 +33,25 @@ class _PersonalProfilePageState extends State<PersonalProfilePage> {
   bool busy = false;
 
   Future<void> editName() async {
-    final controller = TextEditingController(text: name);
+    var draft = name;
     final value = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Nome de exibição'),
-        content: TextField(
-          controller: controller,
+        content: TextFormField(
+          initialValue: name,
+          onChanged: (value) => draft = value,
           maxLength: 40,
           textInputAction: TextInputAction.done,
           decoration: const InputDecoration(hintText: 'Nome ou apelido'),
-          onSubmitted: (value) => Navigator.pop(context, value.trim()),
+          onFieldSubmitted: (value) => Navigator.pop(context, value.trim()),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('Salvar')),
+          FilledButton(onPressed: () => Navigator.pop(context, draft.trim()), child: const Text('Salvar')),
         ],
       ),
     );
-    // The dialog may still be animating out when its result arrives.
-    WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
     if (!mounted || value == null) return;
     try {
       if (!await widget.prefs.setString(profileNameKey, value)) throw StateError('save');
@@ -68,6 +67,8 @@ class _PersonalProfilePageState extends State<PersonalProfilePage> {
     if (busy) return;
     setState(() => busy = true);
     try {
+      final preview = boundary.currentContext;
+      if (preview != null) await Scrollable.ensureVisible(preview);
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
       final render = boundary.currentContext?.findRenderObject() as RenderRepaintBoundary?;
