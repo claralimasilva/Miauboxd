@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -157,6 +160,56 @@ void main() {
     expect(encodeLibrary(await store.read()), encodeLibrary([entry]));
     expect(await store.save([]), isTrue);
     expect(await store.activityCount(start, DateTime.utc(2027)), 0);
+  });
+
+  test('upgrading schema v1 preserves existing history and metadata', () async {
+    final directory = await Directory.systemTemp.createTemp('miau_migration_');
+    addTearDown(() => directory.delete(recursive: true));
+    final path = '${directory.path}/library.db';
+    final entry = MediaEntry(
+      id: 'game:1',
+      title: 'Game',
+      kind: MediaKind.game,
+      history: [
+        ActivityRecord(DateTime.utc(2026), null, 'Jogou', minutes: 60),
+      ],
+    );
+    final old = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (db, _) async {
+          await db.execute(
+            'CREATE TABLE library (id TEXT PRIMARY KEY, position INTEGER NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL, favorite INTEGER NOT NULL, payload TEXT NOT NULL)',
+          );
+          await db.execute(
+            'CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+          );
+        },
+      ),
+    );
+    await old.insert('library', {
+      'id': entry.id,
+      'position': 0,
+      'kind': entry.kind.name,
+      'status': entry.status.name,
+      'favorite': 0,
+      'payload': jsonEncode(entry.toJson()),
+    });
+    await old.insert('metadata', {
+      'key': LibraryStore.migrationKey,
+      'value': '1',
+    });
+    await old.close();
+    SharedPreferences.setMockInitialValues({});
+    final store = await LibraryStore.open(
+      await SharedPreferences.getInstance(),
+      factory: databaseFactoryFfi,
+      path: path,
+    );
+    addTearDown(store.close);
+    expect(encodeLibrary(await store.read()), encodeLibrary([entry]));
+    expect(await store.activityCount(DateTime.utc(2026), DateTime.utc(2027)), 1);
   });
 
 }
