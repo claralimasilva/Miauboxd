@@ -22,6 +22,7 @@ import 'library_query.dart';
 import 'work_availability.dart';
 import 'game_details_cache.dart';
 import 'library_store.dart';
+import 'library_repository.dart';
 import 'cache_store.dart';
 import 'miau_dev.dart';
 import 'performance_diagnostics.dart';
