@@ -52,6 +52,7 @@ import 'backup_panel.dart';
 import 'onboarding.dart';
 import 'experience_preferences.dart';
 import 'empty_library.dart';
+import 'bulk_delete_page.dart';
 
 export 'library_index.dart' show GamePlatformFilter, matchesGamePlatform;
 
