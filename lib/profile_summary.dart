@@ -24,8 +24,9 @@ class ProfileSummary {
           record.at.toUtc(),
           record.episode,
           record.label,
-        )))
+        ))) {
           continue;
+        }
         if (entry.episodic && record.episode != null) episodes++;
         final minutes = record.minutes ?? 0;
         if (minutes <= 0) continue;

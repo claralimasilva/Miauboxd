@@ -64,8 +64,9 @@ class _PersonalProfilePageState extends State<PersonalProfilePage> {
     );
     if (!mounted || value == null) return;
     try {
-      if (!await widget.prefs.setString(profileNameKey, value))
+      if (!await widget.prefs.setString(profileNameKey, value)) {
         throw StateError('save');
+      }
       if (mounted) setState(() => name = value);
     } catch (_) {
       if (mounted) {
