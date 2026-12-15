@@ -122,7 +122,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2 obras excluídas'), findsNothing);
     expect(find.text('Desfazer'), findsNothing);
-    expect(decodeLibrary(prefs.getString('library_v1')!).map((e) => e.id), ['c']);
+    expect(decodeLibrary(prefs.getString('library_v1')!).map((e) => e.id), [
+      'c',
+    ]);
     expect(tester.takeException(), isNull);
   });
 

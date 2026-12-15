@@ -117,72 +117,72 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
     child: Column(
       children: [
         if (widget.showUpdates)
-        ListTile(
-          leading: const Icon(Icons.system_update_rounded),
-          title: const Text('Verificar atualizações'),
-          subtitle: const Text('Baixe novas versões pelo aplicativo'),
-          onTap: checking ? null : () => check(),
-          trailing: checking
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.chevron_right_rounded),
-        ),
+          ListTile(
+            leading: const Icon(Icons.system_update_rounded),
+            title: const Text('Verificar atualizações'),
+            subtitle: const Text('Baixe novas versões pelo aplicativo'),
+            onTap: checking ? null : () => check(),
+            trailing: checking
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.chevron_right_rounded),
+          ),
         if (widget.showNotifications) ...[
-        SwitchListTile(
-          secondary: const Icon(Icons.notifications_rounded),
-          title: const Text('Notificações'),
-          value: enabled,
-          onChanged: (value) async {
-            await widget.prefs.setBool('notifications_enabled', value);
-            if (!mounted) return;
-            setState(() {});
-            if (value && !await requestPermission()) {
-              await message(
-                'Permita notificações nas configurações do Android.',
-              );
-            }
-            await widget.onNotificationsChanged?.call();
-          },
-        ),
-        ListTile(
-          leading: const Icon(Icons.settings_outlined),
-          title: const Text('Permissões de notificações'),
-          subtitle: const Text('Abrir configurações do Android'),
-          onTap: () async {
-            try {
-              await androidServices.invokeMethod<bool>(
-                'openNotificationSettings',
-              );
-            } catch (_) {
-              await message('Não foi possível abrir as configurações.');
-            }
-          },
-        ),
-        ListTile(
-          leading: const Icon(Icons.volume_up_rounded),
-          title: const Text('Testar notificação'),
-          enabled: enabled,
-          onTap: enabled
-              ? () async {
-                  try {
-                    if (!await requestPermission() ||
-                        await androidServices.invokeMethod<bool>(
-                              'testNotification',
-                            ) !=
-                            true) {
-                      await message(
-                        'Permita notificações nas configurações do Android.',
-                      );
+          SwitchListTile(
+            secondary: const Icon(Icons.notifications_rounded),
+            title: const Text('Notificações'),
+            value: enabled,
+            onChanged: (value) async {
+              await widget.prefs.setBool('notifications_enabled', value);
+              if (!mounted) return;
+              setState(() {});
+              if (value && !await requestPermission()) {
+                await message(
+                  'Permita notificações nas configurações do Android.',
+                );
+              }
+              await widget.onNotificationsChanged?.call();
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.settings_outlined),
+            title: const Text('Permissões de notificações'),
+            subtitle: const Text('Abrir configurações do Android'),
+            onTap: () async {
+              try {
+                await androidServices.invokeMethod<bool>(
+                  'openNotificationSettings',
+                );
+              } catch (_) {
+                await message('Não foi possível abrir as configurações.');
+              }
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.volume_up_rounded),
+            title: const Text('Testar notificação'),
+            enabled: enabled,
+            onTap: enabled
+                ? () async {
+                    try {
+                      if (!await requestPermission() ||
+                          await androidServices.invokeMethod<bool>(
+                                'testNotification',
+                              ) !=
+                              true) {
+                        await message(
+                          'Permita notificações nas configurações do Android.',
+                        );
+                      }
+                    } catch (_) {
+                      await message('Não foi possível enviar a notificação.');
                     }
-                  } catch (_) {
-                    await message('Não foi possível enviar a notificação.');
                   }
-                }
-              : null,
-        ),
+                : null,
+          ),
         ],
       ],
     ),

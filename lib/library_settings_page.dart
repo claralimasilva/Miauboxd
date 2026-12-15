@@ -316,9 +316,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           ListTile(
             leading: const Icon(Icons.cleaning_services_outlined),
             title: const Text('Limpar cache de episódios'),
-            subtitle: const Text(
-              'Preserva favoritos, avaliações e histórico',
-            ),
+            subtitle: const Text('Preserva favoritos, avaliações e histórico'),
             onTap: () async {
               final confirmed = await showDialog<bool>(
                 context: context,
