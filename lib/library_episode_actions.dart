@@ -43,9 +43,7 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
       minutes: minutes ?? episodeRuntimes['$id:$number'],
     );
     if (next.watchedEpisodes.contains(number) != value) return false;
-    final saved = await persistOpenedEntry(index, next);
-    if (saved) await miauHaptic(view.prefs);
-    return saved;
+    return persistOpenedEntry(index, next, undoMessage: 'Progresso atualizado');
   }
 
   Future<bool> saveEpisodeFavorite(String id, int number, bool value) async {
@@ -55,7 +53,7 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
     final next = MediaEntry.fromJson(items[index].toJson());
     next.setEpisodeFavorite(number, value);
     if (next.favoriteEpisodes.contains(number) != value) return false;
-    return persistOpenedEntry(index, next);
+    return persistOpenedEntry(index, next, undoMessage: 'Favorito atualizado');
   }
 
   Future<bool> saveEpisodeReaction(
@@ -78,12 +76,10 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
       emotion,
     );
     if (next == null) return false;
-    final saved = await persistOpenedEntry(index, next);
-    if (saved) await miauHaptic(view.prefs);
-    return saved;
+    return persistOpenedEntry(index, next, undoMessage: 'Avaliação salva');
   }
 
-  Future<bool> persistOpenedEntry(int index, MediaEntry next) async {
+  Future<bool> persistOpenedEntry(int index, MediaEntry next, {String? undoMessage}) async {
     if (!mounted || savingProgress) return false;
     rebuild(() => savingProgress = true);
     try {
@@ -93,6 +89,10 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
       if (!mounted) return true;
       final previous = items[index];
       rebuild(() => items[index] = next);
+      if (undoMessage != null) {
+        unawaited(miauHaptic(view.prefs));
+        offerEntryUndo(previous, next, undoMessage);
+      }
       try {
         if (next.episodic &&
             (previous.status != next.status ||
