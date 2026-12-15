@@ -46,6 +46,15 @@ void main() {
     },
   );
 
+  test('each media category selects its own illustration', () {
+    expect(emptyLibraryArtwork(MediaKind.series), 'assets/empty_series.png');
+    expect(emptyLibraryArtwork(MediaKind.film), 'assets/empty_films.png');
+    expect(emptyLibraryArtwork(MediaKind.anime), 'assets/empty_anime.png');
+    expect(emptyLibraryArtwork(MediaKind.game), 'assets/empty_games.png');
+    expect(emptyLibraryArtwork(null), isNull);
+    expect(emptyLibraryArtwork(MediaKind.game, favorites: true), isNull);
+  });
+
   testWidgets('empty state remains readable at large text scale', (
     tester,
   ) async {
