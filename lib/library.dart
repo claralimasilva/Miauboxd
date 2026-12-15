@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 part 'library_records.dart';
+part 'library_codec.dart';
 
 enum MediaKind { series, film, anime, game }
 
@@ -232,99 +233,9 @@ class MediaEntry {
     }
   }
 
-  Map<String, Object?> toJson() => {
-    'id': id,
-    'title': title,
-    'kind': kind.name,
-    'synopsis': synopsis,
-    'status': status.name,
-    'total': total,
-    'progress': progress,
-    'rating': rating,
-    'review': review,
-    'poster': poster,
-    'externalRating': externalRating,
-    'source': source,
-    'sourceUrl': sourceUrl,
-    'externalIds': externalIds,
-    'releaseYear': releaseYear,
-    'runtimeMinutes': runtimeMinutes,
-    'genres': genres,
-    'platforms': platforms,
-    'history': history.map((record) => record.toJson()).toList(),
-    'playtimeSnapshots': playtimeSnapshots.map((row) => row.toJson()).toList(),
-    'watchedEpisodes': watchedEpisodes.toList()..sort(),
-    'favorite': favorite,
-    'gameHundredPercent': gameHundredPercent,
-    'gamePlatinum': gamePlatinum,
-    'favoriteEpisodes': favoriteEpisodes.toList()..sort(),
-    'playStation': playStation.map((id, game) => MapEntry(id, game.toJson())),
-    'steamAppId': steamAppId,
-    'steamMinutes': steamMinutes,
-    'steamUnlocked': steamUnlocked,
-    'steamAchievements': steamAchievements,
-    'steamLastPlayed': steamLastPlayed?.toUtc().toIso8601String(),
-    'subRatings': subRatings,
-    'subReviews': subReviews,
-    'subEmotions': subEmotions,
-  };
+  Map<String, Object?> toJson() => _encodeMediaEntry(this);
 
-  factory MediaEntry.fromJson(Map<String, dynamic> json) => MediaEntry(
-    id: json['id'] as String,
-    title: json['title'] as String,
-    kind: MediaKind.values.byName(json['kind'] as String),
-    synopsis: json['synopsis'] as String,
-    status: MediaStatus.values.byName(json['status'] as String),
-    total: json['total'] as int,
-    progress: json['progress'] as int,
-    rating: (json['rating'] as num).toDouble(),
-    review: json['review'] as String,
-    poster: json['poster'] as String? ?? '',
-    externalRating: json['externalRating'] as String? ?? '',
-    source: json['source'] as String? ?? '',
-    sourceUrl: json['sourceUrl'] as String? ?? '',
-    externalIds: (json['externalIds'] as List? ?? [])
-        .whereType<String>()
-        .toList(),
-    releaseYear: json['releaseYear'] as String? ?? '',
-    runtimeMinutes: json['runtimeMinutes'] as int?,
-    genres: (json['genres'] as List? ?? []).whereType<String>().toList(),
-    platforms: (json['platforms'] as List? ?? []).whereType<String>().toList(),
-    watchedEpisodes: (json['watchedEpisodes'] as List?)?.cast<int>().toSet(),
-    favorite: json['favorite'] as bool? ?? false,
-    gameHundredPercent: json['gameHundredPercent'] == true,
-    gamePlatinum: json['gamePlatinum'] == true,
-    favoriteEpisodes: (json['favoriteEpisodes'] as List? ?? [])
-        .whereType<int>()
-        .where((number) => number > 0)
-        .toSet(),
-    playStation: (json['playStation'] as Map<String, dynamic>?)?.map(
-      (id, value) =>
-          MapEntry(id, PlayStationGame.fromJson(value as Map<String, dynamic>)),
-    ),
-    steamAppId: json['steamAppId'] as int?,
-    steamMinutes: json['steamMinutes'] as int?,
-    steamUnlocked: json['steamUnlocked'] as int?,
-    steamAchievements: json['steamAchievements'] as int?,
-    steamLastPlayed: DateTime.tryParse(
-      json['steamLastPlayed'] as String? ?? '',
-    ),
-    subRatings: (json['subRatings'] as Map<String, dynamic>?)?.map(
-      (key, value) => MapEntry(key, (value as num).toDouble()),
-    ),
-    subReviews: (json['subReviews'] as Map<String, dynamic>?)
-        ?.cast<String, String>(),
-    subEmotions: (json['subEmotions'] as Map<String, dynamic>?)
-        ?.cast<String, String>(),
-    playtimeSnapshots: (json['playtimeSnapshots'] as List? ?? [])
-        .map((row) => PlaytimeSnapshot.fromJson(row as Map<String, dynamic>))
-        .toList(),
-    history: (json['history'] as List? ?? [])
-        .map(
-          (record) => ActivityRecord.fromJson(record as Map<String, dynamic>),
-        )
-        .toList(),
-  );
+  factory MediaEntry.fromJson(Map<String, dynamic> json) => _decodeMediaEntry(json);
 }
 
 String encodeLibrary(List<MediaEntry> items) =>
