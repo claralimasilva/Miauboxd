@@ -33,11 +33,12 @@ List<Map<String, Object?>> reminderRows(List<MediaEntry> entries, {required bool
         },
 ];
 
-Future<bool> syncWorkReminders(List<MediaEntry> entries, SharedPreferences prefs) async {
+Future<bool> syncWorkReminders(List<MediaEntry> entries, SharedPreferences prefs, {bool force = false}) async {
   if (!Platform.isAndroid) return true;
   try {
     return await androidServices.invokeMethod<bool>('scheduleWorkReminders', {
       'json': jsonEncode(reminderRows(entries, enabled: prefs.getBool('notifications_enabled') ?? true)),
+      'force': force,
     }) ?? false;
   } catch (_) {
     return false;
