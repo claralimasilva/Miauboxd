@@ -13,7 +13,7 @@ Organize séries, filmes, animes e jogos em um só lugar, com a identidade visua
 3. Abra o APK e autorize a instalação dessa fonte no Android, se solicitado.
 4. Nas próximas versões, use Ajustes → Verificar atualizações. Preserve a assinatura original para atualizar sem desinstalar.
 
-O arquivo `miauboxd.apk.sha256` permite verificar a integridade do download.
+O arquivo `miauboxd.apk.sha256` permite verificar a integridade do download. O atualizador Android consulta `version.json` no [GitHub Pages](https://claralimasilva.github.io/Miauboxd/version.json) e no [asset da release estável](https://github.com/claralimasilva/Miauboxd/releases/latest/download/version.json), sem token ou API REST pública. O APK é validado por SHA-256 e assinatura antes de abrir o instalador. Consulte [CI e publicação](docs/ci.md) para ativar Pages. Se a versão instalada ainda usar a API antiga, baixe o primeiro APK com o novo atualizador manualmente, sem desinstalar.
 
 ## Funcionalidades
 
