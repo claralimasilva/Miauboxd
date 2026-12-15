@@ -102,8 +102,9 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     MediaEntry committed,
     String message,
   ) {
-    if (!mounted || encodeLibrary([previous]) == encodeLibrary([committed]))
+    if (!mounted || encodeLibrary([previous]) == encodeLibrary([committed])) {
       return;
+    }
     final expected = encodeLibrary([committed]);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -118,8 +119,10 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
               final position = items.indexWhere(
                 (item) => item.id == committed.id,
               );
-              if (position < 0 || encodeLibrary([items[position]]) != expected)
+              if (position < 0 ||
+                  encodeLibrary([items[position]]) != expected) {
                 return;
+              }
               await persistOpenedEntry(position, previous);
             },
           ),
@@ -156,8 +159,9 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
                 onPressed: () async {
                   if (!mounted ||
                       savingProgress ||
-                      encodeLibrary(items) != expected)
+                      encodeLibrary(items) != expected) {
                     return;
+                  }
                   await commitCollectionChange(previous);
                 },
               ),

@@ -32,8 +32,9 @@ extension _LibraryActivityActions on _LibraryScreenState {
     if (!mounted ||
         savingProgress ||
         index >= items.length ||
-        !identical(items[index], item))
+        !identical(items[index], item)) {
       return;
+    }
     if (!await persistOpenedEntry(index, next, undoMessage: 'Data corrigida') &&
         mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -111,8 +112,9 @@ extension _LibraryActivityActions on _LibraryScreenState {
     if (!mounted ||
         savingProgress ||
         index >= items.length ||
-        !identical(items[index], item))
+        !identical(items[index], item)) {
       return;
+    }
     if (!await persistOpenedEntry(
           index,
           next,

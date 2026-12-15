@@ -964,8 +964,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
         error = '';
       });
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => error = 'Não foi possível desfazer esta alteração.');
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
