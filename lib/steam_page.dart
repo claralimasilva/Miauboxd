@@ -83,8 +83,9 @@ class _SteamPageState extends State<SteamPage> {
       await storage.write(key: 'steam_api_key', value: key.text.trim());
       await storage.write(key: 'steam_id', value: steamId.text.trim());
       final merged = mergeSteam(widget.entries, loaded, addNew: false);
-      if (!await widget.save(merged))
+      if (!await widget.save(merged)) {
         throw const AppFailure(FailureKind.storage);
+      }
       await widget.prefs.setInt(
         'steam_full_sync:${GameDetailsCache.fingerprint(steamId.text.trim())}',
         DateTime.now().millisecondsSinceEpoch,
