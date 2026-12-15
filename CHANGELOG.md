@@ -1,5 +1,7 @@
 # Novidades — Batch 47
 
+- Verificação de atualizações com rota alternativa oficial do GitHub e mensagens de erro mais específicas, preservando checksum e assinatura do APK.
+
 - A capa da biblioteca faz uma transição Hero até os detalhes, respeitando a preferência de redução de movimento.
 - Desfazer disponível em favoritos, edição, exclusão, diário, jogos e detalhes de episódios, com proteção contra alterações mais recentes.
 - Estrelas de avaliação com área de toque de 48 dp, ajuste de meia estrela por leitor de tela e rótulos acessíveis nas capas.
