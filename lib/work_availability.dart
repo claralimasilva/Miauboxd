@@ -283,8 +283,7 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
               icon: const Icon(Icons.refresh_rounded),
               label: const Text('Tentar novamente'),
             ),
-          ]
-          else if (offers.isEmpty)
+          ] else if (offers.isEmpty)
             const Text('Nenhuma oferta confirmada pela fonte.')
           else
             CompactAvailabilityOffers(

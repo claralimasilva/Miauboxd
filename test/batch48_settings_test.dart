@@ -8,7 +8,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
-  testWidgets('settings retain expansion state through repeated tab changes', (tester) async {
+  testWidgets('settings retain expansion state through repeated tab changes', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
@@ -18,6 +20,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     }
+
     await go('Ajustes');
     final appearance = find.widgetWithText(ExpansionTile, 'Aparência');
     await tester.ensureVisible(appearance);
@@ -40,20 +43,35 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test('catalog key validation distinguishes rate limit, invalid key and invalid response', () async {
-    Future<CatalogKeyResult> check(int code, String body, {String provider = 'tmdb'}) async {
-      final client = MockClient((_) async => http.Response(body, code));
-      try {
-        return await validateCatalogKey(client, provider, 'test');
-      } finally {
-        client.close();
+  test(
+    'catalog key validation distinguishes rate limit, invalid key and invalid response',
+    () async {
+      Future<CatalogKeyResult> check(
+        int code,
+        String body, {
+        String provider = 'tmdb',
+      }) async {
+        final client = MockClient((_) async => http.Response(body, code));
+        try {
+          return await validateCatalogKey(client, provider, 'test');
+        } finally {
+          client.close();
+        }
       }
-    }
-    expect(await check(429, ''), CatalogKeyResult.rateLimited);
-    expect(await check(401, ''), CatalogKeyResult.rejected);
-    expect(await check(503, ''), CatalogKeyResult.unavailable);
-    expect(await check(200, '<html>'), CatalogKeyResult.unavailable);
-    expect(await check(200, '{"images":{}}'), CatalogKeyResult.valid);
-    expect(await check(200, '{"Response":"False","Error":"Request limit reached!"}', provider: 'omdb'), CatalogKeyResult.rateLimited);
-  });
+
+      expect(await check(429, ''), CatalogKeyResult.rateLimited);
+      expect(await check(401, ''), CatalogKeyResult.rejected);
+      expect(await check(503, ''), CatalogKeyResult.unavailable);
+      expect(await check(200, '<html>'), CatalogKeyResult.unavailable);
+      expect(await check(200, '{"images":{}}'), CatalogKeyResult.valid);
+      expect(
+        await check(
+          200,
+          '{"Response":"False","Error":"Request limit reached!"}',
+          provider: 'omdb',
+        ),
+        CatalogKeyResult.rateLimited,
+      );
+    },
+  );
 }

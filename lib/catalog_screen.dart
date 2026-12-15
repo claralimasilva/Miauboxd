@@ -73,9 +73,21 @@ class MediaPoster extends StatelessWidget {
   }
 }
 
-enum CatalogKeyResult { valid, empty, rejected, rateLimited, unavailable, timeout, connection }
+enum CatalogKeyResult {
+  valid,
+  empty,
+  rejected,
+  rateLimited,
+  unavailable,
+  timeout,
+  connection,
+}
 
-Future<bool> testCatalogKey(http.Client client, String provider, String key) async =>
+Future<bool> testCatalogKey(
+  http.Client client,
+  String provider,
+  String key,
+) async =>
     await validateCatalogKey(client, provider, key) == CatalogKeyResult.valid;
 
 Future<CatalogKeyResult> validateCatalogKey(
@@ -110,7 +122,9 @@ Future<CatalogKeyResult> validateCatalogKey(
     if (provider == 'omdb' && data['Response'] == 'False') {
       final error = '${data['Error']}'.toLowerCase();
       if (error.contains('limit')) return CatalogKeyResult.rateLimited;
-      return error.contains('key') ? CatalogKeyResult.rejected : CatalogKeyResult.unavailable;
+      return error.contains('key')
+          ? CatalogKeyResult.rejected
+          : CatalogKeyResult.unavailable;
     }
     final valid = switch (provider) {
       'omdb' => data['Response'] == 'True',
@@ -126,7 +140,6 @@ Future<CatalogKeyResult> validateCatalogKey(
   } catch (_) {
     return CatalogKeyResult.unavailable;
   }
-
 }
 
 class CatalogSettings extends StatefulWidget {
@@ -161,7 +174,14 @@ class _CatalogSettingsState extends State<CatalogSettings> {
     try {
       previous = await storage.read(key: key) ?? '';
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content: Text('Não foi possível acessar as chaves salvas. Tente novamente.')));
+      if (mounted)
+        ScaffoldMessenger.of(this.context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Não foi possível acessar as chaves salvas. Tente novamente.',
+            ),
+          ),
+        );
       return;
     }
     final controller = TextEditingController(text: previous);
@@ -202,7 +222,14 @@ class _CatalogSettingsState extends State<CatalogSettings> {
         await storage.delete(key: key);
         if (mounted) setState(() => statuses.remove(key));
       } catch (_) {
-        if (mounted) ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content: Text('Não foi possível remover a chave. Tente novamente.')));
+        if (mounted)
+          ScaffoldMessenger.of(this.context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Não foi possível remover a chave. Tente novamente.',
+              ),
+            ),
+          );
       }
       return;
     }
@@ -218,9 +245,12 @@ class _CatalogSettingsState extends State<CatalogSettings> {
         message = switch (result) {
           CatalogKeyResult.empty => 'Informe uma chave.',
           CatalogKeyResult.rejected => 'O serviço recusou a chave.',
-          CatalogKeyResult.rateLimited => 'Limite de consultas atingido. Tente mais tarde.',
-          CatalogKeyResult.timeout => 'A consulta demorou demais. Tente novamente.',
-          CatalogKeyResult.connection => 'Não foi possível conectar. Confira a internet.',
+          CatalogKeyResult.rateLimited =>
+            'Limite de consultas atingido. Tente mais tarde.',
+          CatalogKeyResult.timeout =>
+            'A consulta demorou demais. Tente novamente.',
+          CatalogKeyResult.connection =>
+            'Não foi possível conectar. Confira a internet.',
           _ => 'Serviço temporariamente indisponível ou resposta inválida.',
         };
         message += ' A chave anterior foi preservada.';
@@ -467,10 +497,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
         message = found.isEmpty ? 'Nenhum resultado.' : '';
       });
     } on CatalogException catch (error) {
-      if (mounted) setState(() {
-        message = error.message;
-        retry = () => search(requestedPage);
-      });
+      if (mounted) {
+        setState(() {
+          message = error.message;
+          retry = () => search(requestedPage);
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
