@@ -11,7 +11,9 @@ class CloudBackupPanel extends StatefulWidget {
     super.key,
     required this.entries,
     required this.restore,
+    this.accountOnly = false,
   });
+  final bool accountOnly;
   final List<MediaEntry> entries;
   final Future<bool> Function(List<MediaEntry>) restore;
   @override
@@ -430,7 +432,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
             title: const Text('Criar conta'),
             onTap: busy ? null : () => run(() => login(true)),
           ),
-        ] else ...[
+        ] else if (!widget.accountOnly) ...[
           SwitchListTile(
             title: const Text('Backup automático'),
             subtitle: Text(
