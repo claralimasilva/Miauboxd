@@ -1,11 +1,57 @@
 part of 'main.dart';
 
+/// Settings have their own storage namespace and remain mounted when changing
+/// tabs, preventing scroll/expansion restoration from crossing page boundaries.
+class _SettingsTab extends StatefulWidget {
+  const _SettingsTab({required this.sections});
+  final List<Widget> Function(BuildContext) sections;
+
+  @override
+  State<_SettingsTab> createState() => _SettingsTabState();
+}
+
+class _SettingsTabState extends State<_SettingsTab>
+    with AutomaticKeepAliveClientMixin<_SettingsTab> {
+  final bucket = PageStorageBucket();
+  final scroll = ScrollController(keepScrollOffset: false);
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return PageStorage(
+      bucket: bucket,
+      child: Builder(
+        builder: (context) => ListView(
+          controller: scroll,
+          primary: false,
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text('Ajustes', style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 12),
+            ...widget.sections(context),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 extension _LibrarySettingsPage on _LibraryScreenState {
   List<Widget> settingsSections(BuildContext context) => [
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-account'),
         maintainState: true,
+        dense: true,
         leading: const Icon(Icons.cloud_outlined),
         title: const Text('Conta e backup'),
         subtitle: const Text('Nuvem, importação e exportação'),
@@ -33,6 +79,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-appearance'),
         maintainState: true,
+        dense: true,
         leading: const Icon(Icons.palette_outlined),
         title: const Text('Aparência'),
         subtitle: const Text('Cores e tema'),
@@ -43,11 +90,6 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'Aparência',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 8),
                   const Text('Estilo de cores'),
                   const SizedBox(height: 8),
                   Wrap(
@@ -67,9 +109,9 @@ extension _LibrarySettingsPage on _LibraryScreenState {
                         ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 8),
                   const Text('Modo de exibição'),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 6),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -101,6 +143,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-experience'),
+        dense: true,
         leading: const Icon(Icons.visibility_off_outlined),
         title: const Text('Experiência e privacidade'),
         subtitle: const Text('Antisspoiler e feedback tátil'),
@@ -134,6 +177,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-notifications'),
         maintainState: true,
+        dense: true,
         leading: const Icon(Icons.widgets_outlined),
         title: const Text('Widgets e notificações'),
         subtitle: const Text('Tela inicial e lembretes'),
@@ -159,6 +203,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-catalog'),
         maintainState: true,
+        dense: true,
         leading: const Icon(Icons.live_tv_rounded),
         title: const Text('Catálogos e disponibilidade'),
         subtitle: const Text('Fontes, região e chaves'),
@@ -173,6 +218,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-games'),
         maintainState: true,
+        dense: true,
         leading: const Icon(Icons.sports_esports_outlined),
         title: const Text('Jogos e integrações'),
         subtitle: const Text('Steam e PlayStation'),
@@ -248,6 +294,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-about'),
         maintainState: true,
+        dense: true,
         leading: const Icon(Icons.info_outline),
         title: const Text('Sobre e manutenção'),
         subtitle: const Text('Versão, cache e créditos'),
