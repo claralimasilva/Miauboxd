@@ -59,7 +59,7 @@ extension _LibraryGameActions on _LibraryScreenState {
     }
     next.gameHundredPercent = full;
     next.gamePlatinum = platinum;
-    await persistOpenedEntry(index, next);
+    await persistOpenedEntry(index, next, undoMessage: 'Conclusão atualizada');
   }
 
   Future<void> showGameAchievements(MediaEntry item) async {
@@ -371,7 +371,7 @@ extension _LibraryGameActions on _LibraryScreenState {
         if (next.status == MediaStatus.planned) {
           next.status = MediaStatus.active;
         }
-        await persistOpenedEntry(currentIndex, next);
+        await persistOpenedEntry(currentIndex, next, undoMessage: 'Registro de jogo atualizado');
         continue;
       }
       final confirmed = await showDialog<bool>(
@@ -406,7 +406,7 @@ extension _LibraryGameActions on _LibraryScreenState {
       );
       if (position >= 0) {
         next.history.removeAt(position);
-        await persistOpenedEntry(currentIndex, next);
+        await persistOpenedEntry(currentIndex, next, undoMessage: 'Registro de jogo atualizado');
       }
     }
   }
