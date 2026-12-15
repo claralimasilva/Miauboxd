@@ -1,3 +1,4 @@
+import 'app_failure.dart';
 import 'dart:convert';
 import 'integration_http.dart';
 import 'package:crypto/crypto.dart';
@@ -147,9 +148,7 @@ class MiauCloud {
           body: jsonEncode(body),
         );
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw const CloudFailure(
-        'Não foi possível autenticar. Confira os dados ou a conexão.',
-      );
+      throw CloudFailure(AppFailure.message(response.statusCode == 400 || response.statusCode == 422 ? FailureKind.authentication : AppFailure.fromStatus(response.statusCode, account: true)));
     }
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
@@ -209,7 +208,7 @@ class MiauCloud {
       const Duration(seconds: 25),
     ).get(_uri(), headers: h);
     if (response.statusCode != 200) {
-      throw const CloudFailure('Não foi possível consultar a nuvem.');
+      throw CloudFailure(AppFailure.message(AppFailure.fromStatus(response.statusCode, account: true)));
     }
     final rows = jsonDecode(response.body) as List;
     if (rows.isEmpty) return null;
@@ -247,7 +246,7 @@ class MiauCloud {
       );
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw const CloudFailure('Não foi possível enviar o backup.');
+      throw CloudFailure(AppFailure.message(AppFailure.fromStatus(response.statusCode, account: true)));
     }
     final rows = jsonDecode(response.body) as List;
     if (rows.isEmpty) {
