@@ -84,7 +84,7 @@ class MainActivity : FlutterActivity() {
                         }
                         "testNotification" -> result.success(testNotification())
                         "scheduleWorkReminders" -> {
-                            WorkReminderAlarms.replace(this, call.argument<String>("json") ?: "[]")
+                            WorkReminderAlarms.replace(this, call.argument<String>("json") ?: "[]", call.argument<Boolean>("force") ?: false)
                             result.success(true)
                         }
                         "scheduleReleases" -> {
