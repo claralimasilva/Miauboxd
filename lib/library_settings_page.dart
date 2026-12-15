@@ -31,6 +31,7 @@ class _SettingsTabState extends State<_SettingsTab>
       bucket: bucket,
       child: Builder(
         builder: (context) => ListView(
+          key: const ValueKey('settings-scroll'),
           controller: scroll,
           primary: false,
           padding: const EdgeInsets.all(16),
