@@ -193,11 +193,18 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               onChanged: () =>
                   publishHomeWidgets(items, calendar.releases, view.prefs),
             ),
+          ListTile(
+            leading: const Icon(Icons.notifications_active_outlined),
+            title: const Text('Lembretes por obra'),
+            subtitle: Text('${items.where((item) => item.reminder != null).length} configurados'),
+            onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => WorkRemindersPage(entries: items, onOpen: (entry) => edit(entry)))),
+          ),
           AndroidServicesPanel(
             prefs: view.prefs,
             active: false,
             showUpdates: false,
             onNotificationsChanged: () async {
+              await syncWorkReminders(items, view.prefs);
               await calendar.schedule(items);
               calendarChanged();
             },
