@@ -140,7 +140,11 @@ String durationLabel(int minutes) => '${minutes ~/ 60}h ${minutes % 60}min';
 
 /// Bounded period cache for a snapshot of the library.
 class StatisticsCache {
-  StatisticsCache(Iterable<MediaEntry> entries, {this.limit = 12})
+  StatisticsCache(
+    Iterable<MediaEntry> entries, {
+    this.limit = 12,
+    Map<String, List<int>>? historyPositions,
+  })
     : entries = List.unmodifiable(
         entries.map(
           (entry) => MediaEntry(
@@ -148,7 +152,12 @@ class StatisticsCache {
             title: entry.title,
             kind: entry.kind,
             rating: entry.rating,
-            history: entry.history,
+            history: historyPositions == null
+                ? entry.history
+                : [
+                    for (final position in historyPositions[entry.id] ?? const <int>[])
+                      entry.history[position],
+                  ],
             playtimeSnapshots: entry.playtimeSnapshots,
           ),
         ),
