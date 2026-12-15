@@ -1,5 +1,7 @@
 # Novidades — Batch 48
 
+- Miau Dev com indicadores resumidos de desempenho, comparação com referências selecionáveis, verificação de integridade do SQLite e histórico local de falhas por aba, com relatório JSON sem credenciais ou dados de obras.
+
 - Avisos de exclusão e Desfazer desaparecem automaticamente após o tempo definido, com botão de fechar.
 - Verificar atualizações fica acessível diretamente nos Ajustes, separado das notificações; menos cartões internos nas integrações e manutenção.
 
