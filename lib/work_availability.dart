@@ -273,8 +273,17 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
           ),
           if (snapshot.connectionState != ConnectionState.done)
             const AvailabilitySkeleton()
-          else if (snapshot.hasError)
-            const Text('Disponibilidade temporariamente indisponível.')
+          else if (snapshot.hasError) ...[
+            const Text('Disponibilidade temporariamente indisponível.'),
+            TextButton.icon(
+              onPressed: () => setState(() {
+                client?.close();
+                pending = load();
+              }),
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Tentar novamente'),
+            ),
+          ]
           else if (offers.isEmpty)
             const Text('Nenhuma oferta confirmada pela fonte.')
           else
