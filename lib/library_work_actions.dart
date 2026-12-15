@@ -36,7 +36,7 @@ extension _LibraryWorkActions on _LibraryScreenState {
     );
     if (!saved && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível excluir as obras.')),
+        const SnackBar(content: Text(AppFailure.storageMessage)),
       );
     }
   }
@@ -82,7 +82,7 @@ extension _LibraryWorkActions on _LibraryScreenState {
     );
     if (!saved && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível salvar o favorito.')),
+        const SnackBar(content: Text(AppFailure.storageMessage)),
       );
     }
   }
@@ -160,7 +160,7 @@ extension _LibraryWorkActions on _LibraryScreenState {
     );
     if (!saved && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível excluir a obra.')),
+        const SnackBar(content: Text(AppFailure.storageMessage)),
       );
     }
   }
