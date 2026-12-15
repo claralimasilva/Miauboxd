@@ -117,8 +117,8 @@ class LibraryStore {
     await batch.commit(noResult: true);
   }
 
-  static void _appendActivity(Batch batch, MediaEntry entry) {
-    for (var i = 0; i < entry.history.length; i++) {
+  static void _appendActivity(Batch batch, MediaEntry entry, {int start = 0}) {
+    for (var i = start; i < entry.history.length; i++) {
       final record = entry.history[i];
       batch.insert('library_activity', {
         'entry_id': entry.id,
@@ -131,13 +131,26 @@ class LibraryStore {
     }
   }
 
-  void _indexActivity(Batch batch, MediaEntry entry) {
+  void _indexActivity(Batch batch, MediaEntry entry, {String? oldPayload}) {
+    final oldHistory = oldPayload == null
+        ? const <dynamic>[]
+        : (jsonDecode(oldPayload) as Map<String, dynamic>)['history'] as List? ??
+              const <dynamic>[];
+    var prefix = 0;
+    while (prefix < oldHistory.length && prefix < entry.history.length) {
+      if (jsonEncode(oldHistory[prefix]) !=
+          jsonEncode(entry.history[prefix].toJson())) {
+        break;
+      }
+      prefix++;
+    }
+    if (prefix == oldHistory.length && prefix == entry.history.length) return;
     batch.delete(
       'library_activity',
-      where: 'entry_id = ?',
-      whereArgs: [entry.id],
+      where: 'entry_id = ? AND position >= ?',
+      whereArgs: [entry.id, prefix],
     );
-    _appendActivity(batch, entry);
+    _appendActivity(batch, entry, start: prefix);
   }
 
   Future<int> activityCount(DateTime start, DateTime end) {
@@ -210,15 +223,21 @@ class LibraryStore {
         for (final row in rows) {
           final id = row['id'] as String;
           if (_saved[id] != next[id]) {
-            batch.insert(
-              'library',
-              row,
-              conflictAlgorithm: ConflictAlgorithm.replace,
-            );
-            _indexActivity(
-              batch,
-              MediaEntry.fromJson(jsonDecode(row['payload'] as String) as Map<String, dynamic>),
-            );
+            final old = _saved[id];
+            if (old == null) {
+              batch.insert('library', row);
+            } else {
+              batch.update('library', row, where: 'id = ?', whereArgs: [id]);
+            }
+            if (old?.payload != row['payload']) {
+              _indexActivity(
+                batch,
+                MediaEntry.fromJson(
+                  jsonDecode(row['payload'] as String) as Map<String, dynamic>,
+                ),
+                oldPayload: old?.payload,
+              );
+            }
           }
         }
         await batch.commit(noResult: true);
@@ -247,24 +266,25 @@ class LibraryStore {
       if (old == null) throw StateError('Unknown library entry');
       if (old.payload == payload) return;
       await db.transaction((txn) async {
-      final count = await txn.update(
-        'library',
-        {
-          'payload': payload,
-          'kind': kind,
-          'status': status,
-          'favorite': favorite,
-        },
-        where: 'id = ?',
-        whereArgs: [id],
-      );
-      if (count != 1) throw StateError('Missing library entry');
-      final batch = txn.batch();
-      _indexActivity(
-        batch,
-        MediaEntry.fromJson(jsonDecode(payload) as Map<String, dynamic>),
-      );
-      await batch.commit(noResult: true);
+        final count = await txn.update(
+          'library',
+          {
+            'payload': payload,
+            'kind': kind,
+            'status': status,
+            'favorite': favorite,
+          },
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+        if (count != 1) throw StateError('Missing library entry');
+        final batch = txn.batch();
+        _indexActivity(
+          batch,
+          MediaEntry.fromJson(jsonDecode(payload) as Map<String, dynamic>),
+          oldPayload: old.payload,
+        );
+        await batch.commit(noResult: true);
       });
       _saved[id] = (position: old.position, payload: payload);
     });
