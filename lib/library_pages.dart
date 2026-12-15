@@ -4,6 +4,7 @@ extension _LibraryPages on _LibraryScreenState {
   Widget buildPage(BuildContext context, int tab) {
     if (tab == 1) {
       return DiscoverPage(
+        active: this.tab == 1,
         savedIds: libraryIndex.byId.keys.toSet(),
         library: List.of(items),
         onSelect: (entry) async {
