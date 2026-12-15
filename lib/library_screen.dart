@@ -77,7 +77,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      unawaited(syncWorkReminders(items, widget.prefs));
+      if (!savingProgress) unawaited(syncWorkReminders(items, widget.prefs, force: true));
       unawaited(publishHomeWidgets(items, calendar.releases, widget.prefs));
       refreshCalendar();
       scheduleCloudBackup();
@@ -204,7 +204,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (items.length != original.length) {
         writeLibrary(items);
       }
-      unawaited(syncWorkReminders(items, widget.prefs));
+      if (!savingProgress) unawaited(syncWorkReminders(items, widget.prefs, force: true));
       calendar.schedule(items);
       refreshCalendar(force: true);
       syncSteamOnOpen();
