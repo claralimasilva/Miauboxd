@@ -96,8 +96,14 @@ void main() {
         isNull,
       );
       await tester.tap(find.widgetWithText(FilterChip, 'Seg'));
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilterChip, 'Qua'));
-      await tester.tap(find.widgetWithText(FilledButton, 'Aplicar'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Seg')).selected, isTrue);
+      expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Qua')).selected, isTrue);
+      final apply = find.widgetWithText(FilledButton, 'Aplicar');
+      expect(tester.widget<FilledButton>(apply).onPressed, isNotNull);
+      await tester.tap(apply);
       await tester.pumpAndSettle();
       expect(reminder!.weekdays, {1, 3});
       expect(find.text('Seg, Qua · 19:00'), findsOneWidget);
