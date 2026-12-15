@@ -517,11 +517,13 @@ class DiscoverPage extends StatefulWidget {
     required this.savedIds,
     this.catalogOverride,
     this.library = const [],
+    this.active = true,
   });
   final Future<void> Function(MediaEntry) onSelect;
   final Set<String> savedIds;
   final Catalog? catalogOverride;
   final List<MediaEntry> library;
+  final bool active;
   @override
   State<DiscoverPage> createState() => _DiscoverPageState();
 }
@@ -559,12 +561,24 @@ class _DiscoverPageState extends State<DiscoverPage>
   int offerGeneration = 0;
   final confirmedOffers = <String, bool>{};
 
+  @override
+  void didUpdateWidget(covariant DiscoverPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) readPreferences();
+  }
+
   Future<void> readPreferences() async {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
+    final next = (prefs.getStringList(discoverSubscriptionsKey) ?? []).toSet();
     setState(() {
-      subscriptions = (prefs.getStringList(discoverSubscriptionsKey) ?? [])
-          .toSet();
+      if (next.length != subscriptions.length || !next.containsAll(subscriptions)) {
+        subscriptions = next;
+        confirmedOffers.clear();
+        onlySubscriptions = false;
+        offerGeneration++;
+        checkingOffers = false;
+      }
       hideSpecials = prefs.getBool('discover_hide_specials') ?? false;
     });
   }
