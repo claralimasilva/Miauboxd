@@ -77,6 +77,8 @@ void main() {
     expect(find.widgetWithText(TextField, 'Título'), findsNothing);
     expect(find.widgetWithText(TextField, 'Sinopse'), findsNothing);
     expect(find.byType(MiauStatusSelector), findsOneWidget);
+    expect(find.byType(RatingStars), findsNothing);
+    expect(find.widgetWithText(TextField, 'Resenha (opcional)'), findsNothing);
   });
 
   testWidgets('entry dialog uses available width and centers stars', (
@@ -91,7 +93,17 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: MiauboxdApp(prefs: prefs).theme(Brightness.light),
-        home: const Scaffold(body: EntryDialog(kind: MediaKind.series)),
+        home: Scaffold(
+          body: EntryDialog(
+            kind: MediaKind.series,
+            entry: MediaEntry(
+              id: 'custom',
+              title: 'Série',
+              kind: MediaKind.series,
+              status: MediaStatus.active,
+            ),
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
