@@ -47,14 +47,17 @@ String _provider(String value) => value
     .replaceAll('plus', '')
     .replaceAll('amazon', '')
     .replaceAll('hbo', '');
+bool isPreferredStreamingOffer(
+  AvailabilityOffer offer,
+  Set<String> subscriptions,
+) =>
+    (offer.group == 'Assinatura' || offer.group == 'Streaming') &&
+    subscriptions.any((name) => _provider(name) == _provider(offer.name));
+
 bool matchesDiscoverSubscriptions(
   List<AvailabilityOffer> offers,
   Set<String> subscriptions,
-) => offers.any(
-  (offer) =>
-      (offer.group == 'Assinatura' || offer.group == 'Streaming') &&
-      subscriptions.any((name) => _provider(name) == _provider(offer.name)),
-);
+) => offers.any((offer) => isPreferredStreamingOffer(offer, subscriptions));
 List<MediaEntry> recommendDiscover(
   Iterable<MediaEntry> candidates,
   Iterable<MediaEntry> library,
