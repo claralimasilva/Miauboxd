@@ -2,6 +2,10 @@ import 'dart:convert';
 
 part 'library_records.dart';
 part 'library_codec.dart';
+part 'library_playtime.dart';
+part 'library_episode_progress.dart';
+part 'library_activity.dart';
+part 'library_identity.dart';
 
 enum MediaKind { series, film, anime, game }
 
@@ -89,149 +93,28 @@ class MediaEntry {
   double rating;
   String review;
 
-  int get manualGameMinutes => kind != MediaKind.game
-      ? 0
-      : history.fold(0, (sum, record) => sum + (record.minutes ?? 0));
+  int get manualGameMinutes => _MediaPlaytime(this).manualGameMinutes;
+  void capturePlaytime(DateTime at) => _MediaPlaytime(this).capturePlaytime(at);
 
-  void capturePlaytime(DateTime at) {
-    if (kind != MediaKind.game) return;
-    // Index the last record for each source once instead of scanning the
-    // entire playtime history separately for every linked platform.
-    final latest = <String, PlaytimeSnapshot>{
-      for (final row in playtimeSnapshots) row.source: row,
-    };
-    void capture(String source, int? minutes) {
-      if (minutes == null || minutes < 0) return;
-      final previous = latest[source];
-      if (previous != null && !at.isAfter(previous.at)) return;
-      if (previous != null &&
-          previous.minutes == minutes &&
-          previous.at.toLocal().year == at.toLocal().year &&
-          previous.at.toLocal().month == at.toLocal().month &&
-          previous.at.toLocal().day == at.toLocal().day) {
-        return;
-      }
-      final snapshot = PlaytimeSnapshot(source, at, minutes);
-      playtimeSnapshots.add(snapshot);
-      latest[source] = snapshot;
-    }
-
-    if (steamAppId != null) capture('Steam:$steamAppId', steamMinutes);
-    for (final game in playStation.values) {
-      capture('${game.platform}:${game.id}', game.minutes);
-    }
-  }
-
-  bool get episodic => kind == MediaKind.series || kind == MediaKind.anime;
-
-  int get nextUnwatched {
-    var number = 1;
-    while (watchedEpisodes.contains(number)) {
-      number++;
-    }
-    return number;
-  }
-
-  void setEpisodeFavorite(int number, bool value) {
-    if (!episodic || number < 1) return;
-    if (value) {
-      if (total > 0 && number > total) return;
-      favoriteEpisodes.add(number);
-    } else {
-      favoriteEpisodes.remove(number);
-    }
-  }
-
-  void syncEpisodeProgress() {
-    progress = watchedEpisodes.length;
-    status = total > 0 && progress >= total
-        ? MediaStatus.completed
-        : MediaStatus.active;
-  }
-
-  void setEpisodeWatched(
-    int number,
-    bool watched, {
-    DateTime? at,
-    int? minutes,
-  }) {
-    if (!episodic || number < 1 || (total > 0 && number > total)) return;
-    if (watched) {
-      if (watchedEpisodes.add(number) && at != null) {
-        history.add(
-          ActivityRecord(
-            at,
-            number,
-            history.any((record) => record.episode == number)
-                ? 'Episódio $number reassistido'
-                : 'Episódio $number assistido',
-            minutes: minutes != null && minutes > 0 ? minutes : null,
-          ),
-        );
-      }
-    } else {
-      watchedEpisodes.remove(number);
-    }
-    syncEpisodeProgress();
-  }
-
-  void markEpisodes(Iterable<int> numbers) {
-    for (final number in numbers) {
-      setEpisodeWatched(number, true);
-    }
-  }
-
-  /// Clear only the selected episodes, preserving historical activity and feedback.
-  void unmarkEpisodes(Iterable<int> numbers) {
-    if (!episodic) return;
-    final changed = numbers.toSet().intersection(watchedEpisodes);
-    if (changed.isEmpty) return;
-    watchedEpisodes.removeAll(changed);
-    syncEpisodeProgress();
-  }
-
-  void startRewatch() {
-    if (!episodic) return;
-    watchedEpisodes.clear();
-    syncEpisodeProgress();
-  }
-
-  void advance() {
-    if (status == MediaStatus.completed) return;
-    if (episodic) {
-      setEpisodeWatched(nextUnwatched, true);
-    } else {
-      status = MediaStatus.completed;
-    }
-  }
-
-  void recordActivity(DateTime at, {bool gameSession = false}) {
-    if (gameSession &&
-        kind == MediaKind.game &&
-        status != MediaStatus.completed) {
-      status = MediaStatus.active;
-      history.add(ActivityRecord(at, null, 'Jogou'));
-      return;
-    }
-    if (status == MediaStatus.completed) {
-      if (kind == MediaKind.film) {
-        history.add(ActivityRecord(at, null, 'Filme reassistido'));
-      }
-      return;
-    }
-    if (episodic) {
-      setEpisodeWatched(nextUnwatched, true, at: at);
-    } else {
-      advance();
-      history.add(
-        ActivityRecord(
-          at,
-          null,
-          kind == MediaKind.game ? 'Jogo concluído' : 'Filme assistido',
-        ),
+  bool get episodic => _MediaEpisodeProgress(this).episodic;
+  int get nextUnwatched => _MediaEpisodeProgress(this).nextUnwatched;
+  void setEpisodeFavorite(int number, bool value) =>
+      _MediaEpisodeProgress(this).setEpisodeFavorite(number, value);
+  void syncEpisodeProgress() =>
+      _MediaEpisodeProgress(this).syncEpisodeProgress();
+  void setEpisodeWatched(int number, bool watched, {DateTime? at, int? minutes}) =>
+      _MediaEpisodeProgress(this).setEpisodeWatched(
+        number, watched, at: at, minutes: minutes,
       );
-    }
-  }
+  void markEpisodes(Iterable<int> numbers) =>
+      _MediaEpisodeProgress(this).markEpisodes(numbers);
+  void unmarkEpisodes(Iterable<int> numbers) =>
+      _MediaEpisodeProgress(this).unmarkEpisodes(numbers);
+  void startRewatch() => _MediaEpisodeProgress(this).startRewatch();
+
+  void advance() => _MediaActivity(this).advance();
+  void recordActivity(DateTime at, {bool gameSession = false}) =>
+      _MediaActivity(this).recordActivity(at, gameSession: gameSession);
 
   Map<String, Object?> toJson() => _encodeMediaEntry(this);
 
@@ -246,91 +129,3 @@ List<MediaEntry> decodeLibrary(String raw) => (jsonDecode(raw) as List<dynamic>)
     .map((item) => MediaEntry.fromJson(item as Map<String, dynamic>))
     .toList();
 
-bool sameCatalogWork(MediaEntry a, MediaEntry b) {
-  if (a.kind != b.kind) return false;
-  if (a.kind == MediaKind.game &&
-      ((a.steamAppId != null && b.playStation.isNotEmpty) ||
-          (b.steamAppId != null && a.playStation.isNotEmpty))) {
-    return false;
-  }
-  final ids = {a.id, ...a.externalIds};
-  return ids.contains(b.id) || b.externalIds.any(ids.contains);
-}
-
-List<MediaEntry> uniqueCatalogWorks(Iterable<MediaEntry> entries) {
-  final result = <MediaEntry>[];
-  for (final entry in entries) {
-    if (!result.any((other) => sameCatalogWork(other, entry))) {
-      result.add(entry);
-    }
-  }
-  return result;
-}
-
-/// Preserve unclassified personal history on the original record only.
-List<MediaEntry> separateGameAccounts(List<MediaEntry> entries) {
-  final result = <MediaEntry>[];
-  final occupied = entries.map((entry) => entry.id).toSet();
-  for (final entry in entries) {
-    if (entry.kind != MediaKind.game ||
-        entry.steamAppId == null ||
-        entry.playStation.isEmpty) {
-      result.add(MediaEntry.fromJson(entry.toJson()));
-      continue;
-    }
-    final keepPs = entry.id.startsWith('psn:') || entry.source == 'PlayStation';
-    final steamId = entry.steamAppId!;
-    final psId = entry.playStation.keys.first;
-    final steam = entry.toJson()
-      ..['playtimeSnapshots'] = entry.playtimeSnapshots
-          .where((row) => row.source.startsWith('Steam:'))
-          .map((row) => row.toJson())
-          .toList()
-      ..['playStation'] = <String, dynamic>{}
-      ..['source'] = 'Steam'
-      ..['sourceUrl'] = 'https://store.steampowered.com/app/$steamId/';
-    final ps = entry.toJson()
-      ..['playtimeSnapshots'] = entry.playtimeSnapshots
-          .where((row) => !row.source.startsWith('Steam:'))
-          .map((row) => row.toJson())
-          .toList()
-      ..['steamAppId'] = null
-      ..['steamMinutes'] = null
-      ..['steamUnlocked'] = null
-      ..['steamAchievements'] = null
-      ..['steamLastPlayed'] = null
-      ..['source'] = 'PlayStation'
-      ..['sourceUrl'] = '';
-    final original = keepPs ? ps : steam;
-    final separated = keepPs ? steam : ps;
-    final base = keepPs ? 'steam:$steamId' : 'psn:$psId';
-    var id = base;
-    var suffix = 1;
-    while (occupied.contains(id)) {
-      id = '$base:separated:${suffix++}';
-    }
-    occupied.add(id);
-    separated
-      ..['id'] = id
-      ..['history'] = []
-      ..['rating'] = 0
-      ..['review'] = ''
-      ..['subRatings'] = <String, dynamic>{}
-      ..['subReviews'] = <String, dynamic>{}
-      ..['subEmotions'] = <String, dynamic>{}
-      ..['gameHundredPercent'] = false
-      ..['gamePlatinum'] = false
-      ..['favorite'] = false
-      ..['status'] =
-          (keepPs
-              ? (entry.steamMinutes ?? 0) > 0
-              : entry.playStation.values.any(
-                  (game) => (game.minutes ?? 0) > 0 || (game.progress ?? 0) > 0,
-                ))
-          ? 'active'
-          : 'planned';
-    result.add(MediaEntry.fromJson(original));
-    result.add(MediaEntry.fromJson(separated));
-  }
-  return result;
-}
