@@ -238,7 +238,8 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted || entry.id != widget.entry.id) return [];
     country = prefs.getString('availability_country') ?? 'BR';
-    subscriptions = (prefs.getStringList(discoverSubscriptionsKey) ?? []).toSet();
+    subscriptions = (prefs.getStringList(discoverSubscriptionsKey) ?? [])
+        .toSet();
     final transport = ApiCacheClient(http.Client(), prefs);
     client = transport;
     return WorkAvailability(transport).load(
@@ -322,9 +323,16 @@ class _CompactAvailabilityOffersState extends State<CompactAvailabilityOffers> {
   Widget build(BuildContext context) {
     final personalized = !widget.game && widget.subscriptions.isNotEmpty;
     final preferred = personalized
-        ? widget.offers.where((offer) => isPreferredStreamingOffer(offer, widget.subscriptions)).toList()
+        ? widget.offers
+              .where(
+                (offer) =>
+                    isPreferredStreamingOffer(offer, widget.subscriptions),
+              )
+              .toList()
         : widget.offers.take(4).toList();
-    final other = widget.offers.where((offer) => !preferred.contains(offer)).toList();
+    final other = widget.offers
+        .where((offer) => !preferred.contains(offer))
+        .toList();
     final groups = <String, List<AvailabilityOffer>>{};
     for (final offer in [...preferred, ...other]) {
       groups.putIfAbsent(offer.group, () => []).add(offer);
@@ -398,8 +406,8 @@ class _CompactAvailabilityOffersState extends State<CompactAvailabilityOffers> {
               expanded
                   ? 'Ver menos'
                   : personalized
-                      ? 'Ver mais (${other.length})'
-                      : 'Mais ${other.length} opções',
+                  ? 'Ver mais (${other.length})'
+                  : 'Mais ${other.length} opções',
             ),
           ),
       ],

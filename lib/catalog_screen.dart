@@ -572,7 +572,8 @@ class _DiscoverPageState extends State<DiscoverPage>
     if (!mounted) return;
     final next = (prefs.getStringList(discoverSubscriptionsKey) ?? []).toSet();
     setState(() {
-      if (next.length != subscriptions.length || !next.containsAll(subscriptions)) {
+      if (next.length != subscriptions.length ||
+          !next.containsAll(subscriptions)) {
         subscriptions = next;
         confirmedOffers.clear();
         onlySubscriptions = false;

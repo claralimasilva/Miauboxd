@@ -48,7 +48,9 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
     } else {
       setState(() => finishing = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível salvar. Tente novamente.')),
+        const SnackBar(
+          content: Text('Não foi possível salvar. Tente novamente.'),
+        ),
       );
     }
   }
@@ -60,11 +62,13 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(
-            child: Icon(icon, size: 64, color: theme.colorScheme.primary),
-          ),
+          Center(child: Icon(icon, size: 64, color: theme.colorScheme.primary)),
           const SizedBox(height: 20),
-          Text(title, textAlign: TextAlign.center, style: theme.textTheme.headlineMedium),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.headlineMedium,
+          ),
           const SizedBox(height: 12),
           Text(body, textAlign: TextAlign.center),
           const SizedBox(height: 16),
@@ -95,7 +99,9 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                           child: Container(
                             height: 5,
                             decoration: BoxDecoration(
-                              color: i <= page ? colors.primary : colors.surfaceContainerHighest,
+                              color: i <= page
+                                  ? colors.primary
+                                  : colors.surfaceContainerHighest,
                               borderRadius: BorderRadius.circular(8),
                             ),
                           ),
@@ -110,27 +116,45 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                 controller: controller,
                 onPageChanged: (value) => setState(() => page = value),
                 children: [
-                  slide(Icons.pets_rounded, 'Boas-vindas ao Miauboxd!',
+                  slide(
+                    Icons.pets_rounded,
+                    'Boas-vindas ao Miauboxd!',
                     'Seu diário de filmes, séries, animes e jogos. Organize o que quer ver, acompanhe episódios e registre suas avaliações.',
                     [
-                      Image.asset('assets/logo.png', height: 110, fit: BoxFit.contain),
+                      Image.asset(
+                        'assets/logo.png',
+                        height: 110,
+                        fit: BoxFit.contain,
+                      ),
                     ],
                   ),
-                  slide(Icons.key_rounded, 'Configure os catálogos',
+                  slide(
+                    Icons.key_rounded,
+                    'Configure os catálogos',
                     'Para filmes e séries, configure a chave TMDB e, se quiser, OMDb para notas IMDb. Para jogos, use RAWG. TVmaze, Jikan e AniList não precisam de chave. Toque em Como conseguir as chaves para abrir os sites e siga as instruções. Você pode configurar agora ou depois.',
                     [const CatalogSettings()],
                   ),
-                  slide(Icons.live_tv_rounded, 'Seus streamings',
+                  slide(
+                    Icons.live_tv_rounded,
+                    'Seus streamings',
                     'Selecione os serviços que você assina. Eles terão prioridade em Onde assistir; as outras opções ficam em Ver mais.',
                     [StreamingPreferencesTile(prefs: widget.prefs)],
                   ),
-                  slide(Icons.sports_esports_rounded, 'Conecte suas plataformas',
+                  slide(
+                    Icons.sports_esports_rounded,
+                    'Conecte suas plataformas',
                     'Se quiser importar jogos, horas e conquistas, abra Ajustes → Jogos e integrações. Na Steam, informe sua chave da API e seu SteamID64. Na PlayStation, use a autorização NPSSO da sua própria conta. Essas integrações são opcionais.',
                     const [
-                      ListTile(leading: Icon(Icons.videogame_asset_outlined), title: Text('Steam e PlayStation'), subtitle: Text('Instruções e conexão nos Ajustes')),
+                      ListTile(
+                        leading: Icon(Icons.videogame_asset_outlined),
+                        title: Text('Steam e PlayStation'),
+                        subtitle: Text('Instruções e conexão nos Ajustes'),
+                      ),
                     ],
                   ),
-                  slide(Icons.cloud_outlined, 'Quer criar sua Conta Miau?',
+                  slide(
+                    Icons.cloud_outlined,
+                    'Quer criar sua Conta Miau?',
                     'Guarde uma cópia da sua biblioteca na nuvem e use a mesma Conta Miau nos outros aplicativos Miau. É opcional: você pode entrar, criar uma conta ou continuar sem ela. Para restaurar um backup, abra Ajustes → Conta e backup.',
                     [
                       CloudBackupPanel(
@@ -174,18 +198,22 @@ class StreamingPreferencesTile extends StatefulWidget {
   final SharedPreferences prefs;
 
   @override
-  State<StreamingPreferencesTile> createState() => _StreamingPreferencesTileState();
+  State<StreamingPreferencesTile> createState() =>
+      _StreamingPreferencesTileState();
 }
 
 class _StreamingPreferencesTileState extends State<StreamingPreferencesTile> {
   @override
   Widget build(BuildContext context) {
-    final current = (widget.prefs.getStringList(discoverSubscriptionsKey) ?? []).toSet();
+    final current = (widget.prefs.getStringList(discoverSubscriptionsKey) ?? [])
+        .toSet();
     return Card(
       child: ListTile(
         leading: const Icon(Icons.live_tv_rounded),
         title: const Text('Meus streamings'),
-        subtitle: Text(current.isEmpty ? 'Nenhum selecionado' : current.join(', ')),
+        subtitle: Text(
+          current.isEmpty ? 'Nenhum selecionado' : current.join(', '),
+        ),
         trailing: const Icon(Icons.chevron_right_rounded),
         onTap: () async {
           final selected = {...current};
@@ -214,14 +242,23 @@ class _StreamingPreferencesTileState extends State<StreamingPreferencesTile> {
                   ),
                 ),
                 actions: [
-                  TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-                  FilledButton(onPressed: () => Navigator.pop(context, selected), child: const Text('Salvar')),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Cancelar'),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(context, selected),
+                    child: const Text('Salvar'),
+                  ),
                 ],
               ),
             ),
           );
           if (!mounted || result == null) return;
-          await widget.prefs.setStringList(discoverSubscriptionsKey, result.toList());
+          await widget.prefs.setStringList(
+            discoverSubscriptionsKey,
+            result.toList(),
+          );
           if (mounted) setState(() {});
         },
       ),

@@ -75,7 +75,14 @@ Future<void> main() async {
     final entries = await store.read();
     PerformanceDiagnostics.databaseMs = database.elapsedMilliseconds;
     unawaited(CacheStore.initialize(prefs));
-    runApp(MiauboxdApp(prefs: prefs, store: store, initialEntries: entries, enableOnboarding: true));
+    runApp(
+      MiauboxdApp(
+        prefs: prefs,
+        store: store,
+        initialEntries: entries,
+        enableOnboarding: true,
+      ),
+    );
     unawaited(
       WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
         PerformanceDiagnostics.startupMs = startup.elapsedMilliseconds;
@@ -200,7 +207,8 @@ class MiauboxdApp extends StatefulWidget {
 }
 
 class _MiauboxdAppState extends State<MiauboxdApp> {
-  late bool showOnboarding = widget.enableOnboarding &&
+  late bool showOnboarding =
+      widget.enableOnboarding &&
       !(widget.prefs.getBool(onboardingKey) ?? false);
   late ThemeMode mode = ThemeMode.values.firstWhere(
     (value) => value.name == widget.prefs.getString('theme_mode'),
@@ -239,14 +247,14 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
             onFinished: () => setState(() => showOnboarding = false),
           )
         : LibraryScreen(
-      prefs: widget.prefs,
-      store: widget.store,
-      initialEntries: widget.initialEntries,
-      themeMode: mode,
-      onThemeChanged: changeTheme,
-      palette: palette,
-      onPaletteChanged: changePalette,
-    ),
+            prefs: widget.prefs,
+            store: widget.store,
+            initialEntries: widget.initialEntries,
+            themeMode: mode,
+            onThemeChanged: changeTheme,
+            palette: palette,
+            onPaletteChanged: changePalette,
+          ),
   );
 }
 
