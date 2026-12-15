@@ -106,7 +106,12 @@ class ReleaseReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
-            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> ReleaseAlarms.restore(context)
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> {
+                try { ReleaseAlarms.restore(context) } finally { WorkReminderAlarms.restore(context) }
+            }
+            WorkReminderAlarms.ACTION -> intent.data?.lastPathSegment?.let {
+                WorkReminderAlarms.deliver(context, it, intent.getLongExtra("at", 0))
+            }
             "com.clara.miauboxd.RELEASE" -> intent.data?.lastPathSegment?.let { ReleaseAlarms.deliver(context, it) }
         }
     }
