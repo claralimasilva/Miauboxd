@@ -1,5 +1,8 @@
 # Novidades — Batch 46
 
+- Onde assistir: serviços agrupados pelo tipo de acesso, nomes mais curtos e expansão das demais ofertas.
+- Estatísticas consultam o índice de atividades do SQLite por ano, preservando o cálculo anterior como fallback; integrações privadas compartilham uma camada de transporte sem cache público.
+
 - Índice relacional de atividades com migração SQLite v2, preservando os backups JSON; alterações de histórico são gravadas na mesma transação.
 - Registros de horas e preparação dos widgets evitam buscas repetidas; capas exibem espaço reservado durante o carregamento.
 - Mensagens de erro do catálogo mais claras e compactação sem perda das imagens PNG no build Android.
