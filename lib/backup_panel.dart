@@ -1,3 +1,4 @@
+import 'app_failure.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -29,14 +30,12 @@ class _BackupPanelState extends State<BackupPanel> {
     setState(() => busy = true);
     try {
       await operation();
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Não foi possível concluir. Confira o arquivo e tente novamente.',
-            ),
-          ),
+          SnackBar(content: Text(error is FormatException
+              ? AppFailure.message(FailureKind.invalidFile)
+              : AppFailure.describe(error))),
         );
       }
     } finally {
@@ -156,7 +155,7 @@ class _BackupPanelState extends State<BackupPanel> {
         ? LibraryBackup.merge(widget.entries, entries)
         : entries;
     if (!await widget.restore(next)) {
-      throw StateError('Falha ao salvar');
+      throw const AppFailure(FailureKind.storage);
     }
     if (!mounted) return;
     if (credentials.isNotEmpty) {
