@@ -4,7 +4,12 @@ import 'package:flutter/material.dart';
 import 'library.dart';
 
 class MiauEmptyLibrary extends StatelessWidget {
-  const MiauEmptyLibrary({super.key, this.kind, required this.tab, this.favorites = false});
+  const MiauEmptyLibrary({
+    super.key,
+    this.kind,
+    required this.tab,
+    this.favorites = false,
+  });
 
   final MediaKind? kind;
   final int tab;
@@ -13,13 +18,15 @@ class MiauEmptyLibrary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final icon = favorites ? Icons.favorite_outline : switch (kind) {
-      MediaKind.series => Icons.tv_rounded,
-      MediaKind.film => Icons.movie_outlined,
-      MediaKind.anime => Icons.auto_awesome_outlined,
-      MediaKind.game => Icons.sports_esports_outlined,
-      null => Icons.video_library_outlined,
-    };
+    final icon = favorites
+        ? Icons.favorite_outline
+        : switch (kind) {
+            MediaKind.series => Icons.tv_rounded,
+            MediaKind.film => Icons.movie_outlined,
+            MediaKind.anime => Icons.auto_awesome_outlined,
+            MediaKind.game => Icons.sports_esports_outlined,
+            null => Icons.video_library_outlined,
+          };
     final category = switch (kind) {
       MediaKind.series => 'séries',
       MediaKind.film => 'filmes',
@@ -62,14 +69,18 @@ class MiauEmptyLibrary extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Text('Sua lista está vazia.', style: Theme.of(context).textTheme.titleMedium, textAlign: TextAlign.center),
+          Text(
+            'Sua lista está vazia.',
+            style: Theme.of(context).textTheme.titleMedium,
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 6),
           Text(
             favorites
                 ? 'Favorite suas obras e episódios para encontrá-los aqui.'
                 : tab == 3
-                    ? 'Suas atividades de $category aparecerão aqui.'
-                    : 'Encontre $category em Descobrir e adicione à sua lista.',
+                ? 'Suas atividades de $category aparecerão aqui.'
+                : 'Encontre $category em Descobrir e adicione à sua lista.',
             textAlign: TextAlign.center,
             style: TextStyle(color: colors.onSurfaceVariant),
           ),

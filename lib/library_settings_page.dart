@@ -104,7 +104,9 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         children: [
           SwitchListTile(
             title: const Text('Modo antisspoiler'),
-            subtitle: const Text('Oculta títulos, imagens e sinopses de episódios não assistidos.'),
+            subtitle: const Text(
+              'Oculta títulos, imagens e sinopses de episódios não assistidos.',
+            ),
             value: view.prefs.getBool(spoilerProtectionKey) ?? false,
             onChanged: (value) async {
               await view.prefs.setBool(spoilerProtectionKey, value);
@@ -113,7 +115,9 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           ),
           SwitchListTile(
             title: const Text('Feedback tátil'),
-            subtitle: const Text('Vibração sutil ao registrar progresso e avaliações.'),
+            subtitle: const Text(
+              'Vibração sutil ao registrar progresso e avaliações.',
+            ),
             value: view.prefs.getBool(hapticFeedbackKey) ?? true,
             onChanged: (value) async {
               await view.prefs.setBool(hapticFeedbackKey, value);

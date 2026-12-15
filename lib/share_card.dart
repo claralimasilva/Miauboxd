@@ -228,9 +228,13 @@ class _ShareCardPageState extends State<ShareCardPage> {
         ),
         SwitchListTile(
           title: const Text('Usar cores do aplicativo'),
-          subtitle: const Text('Personaliza o card sem alterar o formato de exportação.'),
+          subtitle: const Text(
+            'Personaliza o card sem alterar o formato de exportação.',
+          ),
           value: useAppColors,
-          onChanged: busy ? null : (value) => setState(() => useAppColors = value),
+          onChanged: busy
+              ? null
+              : (value) => setState(() => useAppColors = value),
         ),
         if (emotionLabels.containsKey(
           widget
@@ -372,9 +376,15 @@ class ShareCardArtwork extends StatelessWidget {
         ? ''
         : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
     final colors = Theme.of(context).colorScheme;
-    final start = useAppColors ? colors.primaryContainer : const Color(0xFFFFC9E0);
-    final end = useAppColors ? colors.surfaceContainerHigh : const Color(0xFFFFE5F0);
-    final ink = useAppColors ? colors.onPrimaryContainer : const Color(0xFF68304E);
+    final start = useAppColors
+        ? colors.primaryContainer
+        : const Color(0xFFFFC9E0);
+    final end = useAppColors
+        ? colors.surfaceContainerHigh
+        : const Color(0xFFFFE5F0);
+    final ink = useAppColors
+        ? colors.onPrimaryContainer
+        : const Color(0xFF68304E);
     return Container(
       width: 360,
       height: story ? 640 : 360,
@@ -387,11 +397,7 @@ class ShareCardArtwork extends StatelessWidget {
         ),
       ),
       child: DefaultTextStyle(
-        style: TextStyle(
-          fontFamily: 'Nunito',
-          color: ink,
-          fontSize: 14,
-        ),
+        style: TextStyle(fontFamily: 'Nunito', color: ink, fontSize: 14),
         child: Column(
           children: [
             Text(

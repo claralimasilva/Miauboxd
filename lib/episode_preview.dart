@@ -672,7 +672,10 @@ class _EpisodePreviewState extends State<EpisodePreview> {
       final episode = snapshot.connectionState == ConnectionState.done
           ? snapshot.data
           : null;
-      final hidden = hideEpisodeSpoilers(widget.prefs, widget.entry.watchedEpisodes.contains(widget.entry.nextUnwatched));
+      final hidden = hideEpisodeSpoilers(
+        widget.prefs,
+        widget.entry.watchedEpisodes.contains(widget.entry.nextUnwatched),
+      );
       return InkWell(
         borderRadius: BorderRadius.circular(10),
         onTap: showEpisode,
@@ -1064,9 +1067,16 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                   if (hidden)
                                     ColoredBox(
                                       color: colors.surfaceContainerHighest,
-                                      child: const Center(child: Icon(Icons.visibility_off_outlined, size: 36)),
+                                      child: const Center(
+                                        child: Icon(
+                                          Icons.visibility_off_outlined,
+                                          size: 36,
+                                        ),
+                                      ),
                                     )
-                                  else if (episode?.image.startsWith('https://') ??
+                                  else if (episode?.image.startsWith(
+                                        'https://',
+                                      ) ??
                                       false)
                                     CachedNetworkImage(
                                       imageUrl: episode!.image,
@@ -1186,7 +1196,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                               ),
                           ],
                         ),
-                        if (!hidden && episode != null && episode.title.isNotEmpty)
+                        if (!hidden &&
+                            episode != null &&
+                            episode.title.isNotEmpty)
                           Text(
                             episode.title,
                             style: Theme.of(context).textTheme.titleMedium,
@@ -1199,8 +1211,11 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         if (hidden)
-                          const Text('Sinopse protegida até marcar o episódio como assistido.')
-                        else if (snapshot.connectionState != ConnectionState.done &&
+                          const Text(
+                            'Sinopse protegida até marcar o episódio como assistido.',
+                          )
+                        else if (snapshot.connectionState !=
+                                ConnectionState.done &&
                             (episode?.synopsis.isEmpty ?? true))
                           const SynopsisSkeleton()
                         else
@@ -1209,7 +1224,8 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                 ? episode.synopsis
                                 : 'Sinopse deste episódio indisponível.',
                           ),
-                        if (!hidden && episode != null &&
+                        if (!hidden &&
+                            episode != null &&
                             episode.synopsis.isNotEmpty &&
                             episode.synopsisSource.isNotEmpty)
                           Text(

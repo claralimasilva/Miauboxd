@@ -955,7 +955,10 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                     final hidden = hideEpisodeSpoilers(widget.prefs, watched);
                     return ListTile(
                       leading: hidden
-                          ? const SizedBox.square(dimension: 56, child: Icon(Icons.visibility_off_outlined))
+                          ? const SizedBox.square(
+                              dimension: 56,
+                              child: Icon(Icons.visibility_off_outlined),
+                            )
                           : episodeThumbnail(row, loading: loading),
                       title: Text(
                         'E${row.number} · ${hidden || row.title.isEmpty ? 'Episódio ${row.number}' : row.title}',
