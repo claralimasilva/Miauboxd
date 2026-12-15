@@ -27,68 +27,6 @@ extension _LibraryWorkActions on _LibraryScreenState {
     }
   }
 
-  Future<void> edit([MediaEntry? entry, MediaKind? customKind]) async {
-    if (savingProgress) return;
-    final film = entry;
-    if (film != null &&
-        film.kind == MediaKind.film &&
-        film.source.isNotEmpty &&
-        (film.runtimeMinutes ?? 0) <= 0) {
-      final client = ApiCacheClient(http.Client(), view.prefs);
-      try {
-        final runtime = await Catalog(client).filmRuntime(
-          film,
-          tmdb: await storage.read(key: 'tmdb') ?? '',
-          omdb: await storage.read(key: 'omdb') ?? '',
-        );
-        if (!mounted) return;
-        if (runtime != null) {
-          final index = items.indexWhere((item) => item.id == film.id);
-          final current = index < 0 ? film : items[index];
-          final enriched = MediaEntry.fromJson({
-            ...current.toJson(),
-            'runtimeMinutes': runtime,
-          });
-          if (index < 0) {
-            entry = enriched;
-          } else if (!savingProgress) {
-            savingProgress = true;
-            try {
-              if (await writeEntry(index, enriched) && mounted) {
-                rebuild(() => items[index] = enriched);
-                entry = enriched;
-              }
-            } finally {
-              if (mounted) rebuild(() => savingProgress = false);
-            }
-          }
-        }
-      } catch (_) {
-        // Keep the existing film usable even if metadata is unavailable.
-      } finally {
-        client.close();
-      }
-    }
-    if (!mounted || savingProgress) return;
-
-    final result = await showDialog<MediaEntry>(
-      context: context,
-      builder: (context) => EntryDialog(
-        kind: entry?.kind ?? customKind ?? (singleCategory(tab) ?? kind),
-        entry: entry,
-      ),
-    );
-    if (result == null || !mounted) return;
-    final index = items.indexWhere((item) => item.id == result.id);
-    if (index < 0) {
-      if (items.any((item) => sameCatalogWork(item, result))) return;
-      items.add(result);
-    } else {
-      items[index] = result;
-    }
-    await save();
-  }
-
   Future<void> toggleFavorite(MediaEntry item) async {
     if (savingProgress) return;
     final index = items.indexOf(item);
