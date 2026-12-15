@@ -134,7 +134,8 @@ class LibraryStore {
   void _indexActivity(Batch batch, MediaEntry entry, {String? oldPayload}) {
     final oldHistory = oldPayload == null
         ? const <dynamic>[]
-        : (jsonDecode(oldPayload) as Map<String, dynamic>)['history'] as List? ??
+        : (jsonDecode(oldPayload) as Map<String, dynamic>)['history']
+                  as List? ??
               const <dynamic>[];
     var prefix = 0;
     while (prefix < oldHistory.length && prefix < entry.history.length) {

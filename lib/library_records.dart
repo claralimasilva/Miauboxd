@@ -103,4 +103,3 @@ class PlaytimeSnapshot {
         json['minutes'] as int,
       );
 }
-

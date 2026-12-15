@@ -170,9 +170,7 @@ void main() {
       id: 'game:1',
       title: 'Game',
       kind: MediaKind.game,
-      history: [
-        ActivityRecord(DateTime.utc(2026), null, 'Jogou', minutes: 60),
-      ],
+      history: [ActivityRecord(DateTime.utc(2026), null, 'Jogou', minutes: 60)],
     );
     final old = await databaseFactoryFfi.openDatabase(
       path,
@@ -209,7 +207,9 @@ void main() {
     );
     addTearDown(store.close);
     expect(encodeLibrary(await store.read()), encodeLibrary([entry]));
-    expect(await store.activityCount(DateTime.utc(2026), DateTime.utc(2027)), 1);
+    expect(
+      await store.activityCount(DateTime.utc(2026), DateTime.utc(2027)),
+      1,
+    );
   });
-
 }

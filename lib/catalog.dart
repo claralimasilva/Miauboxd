@@ -31,7 +31,9 @@ class Catalog {
 
   Future<dynamic> get(Uri uri) async {
     try {
-      final response = await client.get(uri).timeout(const Duration(seconds: 15));
+      final response = await client
+          .get(uri)
+          .timeout(const Duration(seconds: 15));
       if (response.statusCode == 429) {
         throw const CatalogException('Limite de consultas. Tente mais tarde.');
       }
@@ -43,7 +45,9 @@ class Catalog {
       }
       return jsonDecode(response.body);
     } on TimeoutException {
-      throw const CatalogException('A consulta demorou demais. Tente novamente.');
+      throw const CatalogException(
+        'A consulta demorou demais. Tente novamente.',
+      );
     } on http.ClientException {
       throw const CatalogException('Não foi possível conectar ao catálogo.');
     } on FormatException {

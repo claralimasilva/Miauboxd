@@ -167,18 +167,27 @@ void main() {
       final catalog = Catalog(MockClient((_) async => http.Response('', code)));
       await expectLater(
         catalog.get(uri),
-        throwsA(isA<CatalogException>().having(
-          (error) => error.message, 'message', contains('chave da API'),
-        )),
+        throwsA(
+          isA<CatalogException>().having(
+            (error) => error.message,
+            'message',
+            contains('chave da API'),
+          ),
+        ),
       );
     }
-    final catalog = Catalog(MockClient((_) async => http.Response('<html>', 200)));
+    final catalog = Catalog(
+      MockClient((_) async => http.Response('<html>', 200)),
+    );
     await expectLater(
       catalog.get(uri),
-      throwsA(isA<CatalogException>().having(
-        (error) => error.message, 'message', contains('dados inválidos'),
-      )),
+      throwsA(
+        isA<CatalogException>().having(
+          (error) => error.message,
+          'message',
+          contains('dados inválidos'),
+        ),
+      ),
     );
   });
-
 }
