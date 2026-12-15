@@ -124,28 +124,52 @@ class MiauStatusSelector extends StatelessWidget {
 }
 
 class EntryDialog extends StatefulWidget {
-  const EntryDialog({super.key, required this.kind, this.entry});
+  const EntryDialog({super.key, required this.kind, this.entry, this.prefs});
 
   final MediaKind kind;
   final MediaEntry? entry;
+  final SharedPreferences? prefs;
 
   @override
   State<EntryDialog> createState() => _EntryDialogState();
 }
 
 class _EntryDialogState extends State<EntryDialog> {
-  late final title = TextEditingController(text: widget.entry?.title);
-  late final synopsis = TextEditingController(text: widget.entry?.synopsis);
-  late final total = TextEditingController(text: '${widget.entry?.total ?? 0}');
+  late MediaEntry? currentEntry = widget.entry;
+  late final title = TextEditingController(text: currentEntry?.title);
+  late final synopsis = TextEditingController(text: currentEntry?.synopsis);
+  late final total = TextEditingController(text: '${currentEntry?.total ?? 0}');
   late final progress = TextEditingController(
-    text: '${widget.entry?.progress ?? 0}',
+    text: '${currentEntry?.progress ?? 0}',
   );
-  late final review = TextEditingController(text: widget.entry?.review);
-  late MediaStatus status = widget.entry?.status ?? MediaStatus.planned;
-  late double rating = widget.entry?.rating ?? 0;
-  late bool favorite = widget.entry?.favorite ?? false;
+  late final review = TextEditingController(text: currentEntry?.review);
+  late MediaStatus status = currentEntry?.status ?? MediaStatus.planned;
+  late double rating = currentEntry?.rating ?? 0;
+  late bool favorite = currentEntry?.favorite ?? false;
   final form = GlobalKey<FormState>();
-  bool get imported => widget.entry?.source.isNotEmpty ?? false;
+  bool get imported => currentEntry?.source.isNotEmpty ?? false;
+
+  bool get episodic =>
+      widget.kind == MediaKind.series || widget.kind == MediaKind.anime;
+
+  Future<void> openEpisodes() async {
+    final entry = currentEntry;
+    final prefs = widget.prefs;
+    if (entry == null || prefs == null) return;
+    final draft = MediaEntry.fromJson(entry.toJson())..status = status;
+    final result = await Navigator.of(context).push<MediaEntry>(
+      MaterialPageRoute(
+        builder: (_) => EpisodeListPage(entry: draft, prefs: prefs),
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      currentEntry = result;
+      status = result.status;
+      total.text = '${result.total}';
+      progress.text = '${result.progress}';
+    });
+  }
 
   @override
   void dispose() {
@@ -161,7 +185,7 @@ class _EntryDialogState extends State<EntryDialog> {
   Widget build(BuildContext context) => AlertDialog(
     insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
     constraints: const BoxConstraints(maxWidth: 560),
-    title: Text(widget.entry == null ? 'Nova obra' : 'Detalhes da obra'),
+    title: Text(currentEntry == null ? 'Nova obra' : 'Detalhes da obra'),
     clipBehavior: Clip.antiAlias,
     contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
     actionsPadding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
@@ -177,23 +201,23 @@ class _EntryDialogState extends State<EntryDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (widget.entry != null) ...[
+                if (currentEntry != null) ...[
                   Center(
-                    child: MediaPoster(url: widget.entry!.poster, height: 180),
+                    child: MediaPoster(url: currentEntry!.poster, height: 180),
                   ),
-                  Text(widget.entry!.externalRating),
-                  if (widget.entry!.runtimeMinutes != null &&
-                      widget.entry!.runtimeMinutes! > 0)
+                  Text(currentEntry!.externalRating),
+                  if (currentEntry!.runtimeMinutes != null &&
+                      currentEntry!.runtimeMinutes! > 0)
                     Text(
-                      'Duração: ${formatRuntime(widget.entry!.runtimeMinutes!)}',
+                      'Duração: ${formatRuntime(currentEntry!.runtimeMinutes!)}',
                     ),
                   if (widget.kind == MediaKind.game)
-                    GameEstimatePanel(entry: widget.entry!),
-                  Text(widget.entry!.source),
-                  SelectableText(widget.entry!.sourceUrl),
-                  if (widget.entry!.status != MediaStatus.planned)
+                    GameEstimatePanel(entry: currentEntry!),
+                  Text(currentEntry!.source),
+                  SelectableText(currentEntry!.sourceUrl),
+                  if (currentEntry!.status != MediaStatus.planned)
                     OutlinedButton.icon(
-                      onPressed: () => openShareCard(context, widget.entry!),
+                      onPressed: () => openShareCard(context, currentEntry!),
                       icon: const Icon(Icons.share_outlined),
                       label: const Text('Compartilhar card'),
                     ),
@@ -201,7 +225,7 @@ class _EntryDialogState extends State<EntryDialog> {
                 if (imported) ...[
                   const SizedBox(height: 12),
                   Text(
-                    widget.entry!.title,
+                    currentEntry!.title,
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                   const SizedBox(height: 8),
@@ -210,9 +234,9 @@ class _EntryDialogState extends State<EntryDialog> {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   Text(
-                    widget.entry!.synopsis.isEmpty
+                    currentEntry!.synopsis.isEmpty
                         ? 'Sinopse indisponível.'
-                        : widget.entry!.synopsis,
+                        : currentEntry!.synopsis,
                   ),
                 ] else ...[
                   TextFormField(
@@ -229,8 +253,8 @@ class _EntryDialogState extends State<EntryDialog> {
                     decoration: const InputDecoration(labelText: 'Sinopse'),
                   ),
                 ],
-                if (widget.entry != null && imported)
-                  WorkAvailabilityPanel(entry: widget.entry!),
+                if (currentEntry != null && imported)
+                  WorkAvailabilityPanel(entry: currentEntry!),
                 const SizedBox(height: 12),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -254,8 +278,15 @@ class _EntryDialogState extends State<EntryDialog> {
                     }
                   }),
                 ),
-                if (widget.kind == MediaKind.series ||
-                    widget.kind == MediaKind.anime) ...[
+                if (episodic && currentEntry != null && widget.prefs != null) ...[
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: openEpisodes,
+                    icon: const Icon(Icons.video_library_outlined),
+                    label: const Text('Temporadas e episódios'),
+                  ),
+                ],
+                if (episodic && !imported) ...[
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: total,
@@ -284,6 +315,7 @@ class _EntryDialogState extends State<EntryDialog> {
                     },
                   ),
                 ],
+                if (status != MediaStatus.planned) ...[
                 const SizedBox(height: 12),
                 Text(
                   'Minha avaliação: ${rating == 0 ? 'Sem nota' : rating}',
@@ -315,6 +347,7 @@ class _EntryDialogState extends State<EntryDialog> {
                     labelText: 'Resenha (opcional)',
                   ),
                 ),
+                ],
               ],
             ),
           ),
@@ -338,7 +371,7 @@ class _EntryDialogState extends State<EntryDialog> {
             context,
             MediaEntry(
               id:
-                  widget.entry?.id ??
+                  currentEntry?.id ??
                   DateTime.now().microsecondsSinceEpoch.toString(),
               title: title.text.trim(),
               kind: widget.kind,
@@ -348,39 +381,39 @@ class _EntryDialogState extends State<EntryDialog> {
               progress: watched,
               rating: rating,
               review: review.text,
-              poster: widget.entry?.poster ?? '',
-              externalRating: widget.entry?.externalRating ?? '',
-              source: widget.entry?.source ?? '',
-              sourceUrl: widget.entry?.sourceUrl ?? '',
-              externalIds: widget.entry?.externalIds ?? const [],
-              history: widget.entry?.history,
+              poster: currentEntry?.poster ?? '',
+              externalRating: currentEntry?.externalRating ?? '',
+              source: currentEntry?.source ?? '',
+              sourceUrl: currentEntry?.sourceUrl ?? '',
+              externalIds: currentEntry?.externalIds ?? const [],
+              history: currentEntry?.history,
               favorite: favorite,
-              gameHundredPercent: widget.entry?.gameHundredPercent ?? false,
-              gamePlatinum: widget.entry?.gamePlatinum ?? false,
-              favoriteEpisodes: widget.entry?.favoriteEpisodes,
-              playtimeSnapshots: widget.entry?.playtimeSnapshots,
-              steamAppId: widget.entry?.steamAppId,
-              steamMinutes: widget.entry?.steamMinutes,
-              steamUnlocked: widget.entry?.steamUnlocked,
-              steamAchievements: widget.entry?.steamAchievements,
-              steamLastPlayed: widget.entry?.steamLastPlayed,
-              playStation: widget.entry?.playStation,
-              subRatings: widget.entry?.subRatings,
-              subReviews: widget.entry?.subReviews,
-              subEmotions: widget.entry?.subEmotions,
-              releaseYear: widget.entry?.releaseYear ?? '',
-              runtimeMinutes: widget.entry?.runtimeMinutes,
-              genres: widget.entry?.genres ?? const [],
-              platforms: widget.entry?.platforms ?? const [],
+              gameHundredPercent: currentEntry?.gameHundredPercent ?? false,
+              gamePlatinum: currentEntry?.gamePlatinum ?? false,
+              favoriteEpisodes: currentEntry?.favoriteEpisodes,
+              playtimeSnapshots: currentEntry?.playtimeSnapshots,
+              steamAppId: currentEntry?.steamAppId,
+              steamMinutes: currentEntry?.steamMinutes,
+              steamUnlocked: currentEntry?.steamUnlocked,
+              steamAchievements: currentEntry?.steamAchievements,
+              steamLastPlayed: currentEntry?.steamLastPlayed,
+              playStation: currentEntry?.playStation,
+              subRatings: currentEntry?.subRatings,
+              subReviews: currentEntry?.subReviews,
+              subEmotions: currentEntry?.subEmotions,
+              releaseYear: currentEntry?.releaseYear ?? '',
+              runtimeMinutes: currentEntry?.runtimeMinutes,
+              genres: currentEntry?.genres ?? const [],
+              platforms: currentEntry?.platforms ?? const [],
               watchedEpisodes:
-                  widget.entry != null &&
-                      watched == widget.entry!.progress &&
+                  currentEntry != null &&
+                      watched == currentEntry!.progress &&
                       (count == 0 ||
-                          widget.entry!.watchedEpisodes.every(
+                          currentEntry!.watchedEpisodes.every(
                             (n) => n <= count,
                           )) &&
                       !(status == MediaStatus.completed && count > 0)
-                  ? widget.entry!.watchedEpisodes
+                  ? currentEntry!.watchedEpisodes
                   : null,
             ),
           );
