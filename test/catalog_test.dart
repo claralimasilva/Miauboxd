@@ -161,4 +161,24 @@ void main() {
       expect(details.synopsis, entry.synopsis);
     },
   );
+  test('catalog maps invalid credentials and malformed responses', () async {
+    final uri = Uri.https('catalog.example', '/details');
+    for (final code in [401, 403]) {
+      final catalog = Catalog(MockClient((_) async => http.Response('', code)));
+      await expectLater(
+        catalog.get(uri),
+        throwsA(isA<CatalogException>().having(
+          (error) => error.message, 'message', contains('chave da API'),
+        )),
+      );
+    }
+    final catalog = Catalog(MockClient((_) async => http.Response('<html>', 200)));
+    await expectLater(
+      catalog.get(uri),
+      throwsA(isA<CatalogException>().having(
+        (error) => error.message, 'message', contains('dados inválidos'),
+      )),
+    );
+  });
+
 }
