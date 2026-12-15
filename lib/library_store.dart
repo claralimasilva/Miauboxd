@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'library.dart';
+import 'library_activity_index.dart';
 
 /// The legacy preference is retained as a migration safety copy, not a live mirror.
 class LibraryStore {
@@ -31,7 +32,7 @@ class LibraryStore {
         version: 2,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onUpgrade: (db, oldVersion, _) async {
-          if (oldVersion < 2) await _createActivityIndex(db);
+          if (oldVersion < 2) await LibraryActivityIndex.create(db);
         },
         onCreate: (db, _) async {
           await db.execute(
@@ -49,7 +50,7 @@ class LibraryStore {
           await db.execute(
             'CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
           );
-          await _createActivityIndex(db);
+          await LibraryActivityIndex.create(db);
         },
       ),
     );
@@ -75,7 +76,7 @@ class LibraryStore {
             throw StateError('Duplicate library ID; original data preserved');
           }
           batch.insert('library', store._row(entries[i], i));
-          store._indexActivity(batch, entries[i]);
+          LibraryActivityIndex.update(batch, entries[i]);
         }
         await batch.commit(noResult: true);
         final restored = await txn.query('library', orderBy: 'position');
@@ -97,63 +98,6 @@ class LibraryStore {
       await database.close();
       rethrow;
     }
-  }
-
-  // The JSON payload remains the canonical, portable representation. The
-  // relational projection is rebuilt transactionally on upgrade and writes.
-  static Future<void> _createActivityIndex(DatabaseExecutor db) async {
-    await db.execute(
-      'CREATE TABLE library_activity (entry_id TEXT NOT NULL REFERENCES library(id) ON DELETE CASCADE, position INTEGER NOT NULL, at_ms INTEGER NOT NULL, episode INTEGER, minutes INTEGER, label TEXT NOT NULL, PRIMARY KEY(entry_id, position))',
-    );
-    await db.execute(
-      'CREATE INDEX library_activity_date ON library_activity(at_ms)',
-    );
-    final rows = await db.query('library');
-    final batch = db.batch();
-    for (final row in rows) {
-      final entry = MediaEntry.fromJson(
-        jsonDecode(row['payload'] as String) as Map<String, dynamic>,
-      );
-      _appendActivity(batch, entry);
-    }
-    await batch.commit(noResult: true);
-  }
-
-  static void _appendActivity(Batch batch, MediaEntry entry, {int start = 0}) {
-    for (var i = start; i < entry.history.length; i++) {
-      final record = entry.history[i];
-      batch.insert('library_activity', {
-        'entry_id': entry.id,
-        'position': i,
-        'at_ms': record.at.millisecondsSinceEpoch,
-        'episode': record.episode,
-        'minutes': record.minutes,
-        'label': record.label,
-      });
-    }
-  }
-
-  void _indexActivity(Batch batch, MediaEntry entry, {String? oldPayload}) {
-    final oldHistory = oldPayload == null
-        ? const <dynamic>[]
-        : (jsonDecode(oldPayload) as Map<String, dynamic>)['history']
-                  as List? ??
-              const <dynamic>[];
-    var prefix = 0;
-    while (prefix < oldHistory.length && prefix < entry.history.length) {
-      if (jsonEncode(oldHistory[prefix]) !=
-          jsonEncode(entry.history[prefix].toJson())) {
-        break;
-      }
-      prefix++;
-    }
-    if (prefix == oldHistory.length && prefix == entry.history.length) return;
-    batch.delete(
-      'library_activity',
-      where: 'entry_id = ? AND position >= ?',
-      whereArgs: [entry.id, prefix],
-    );
-    _appendActivity(batch, entry, start: prefix);
   }
 
   /// Positions refer to the canonical history, preserving exact timestamps.
@@ -261,7 +205,7 @@ class LibraryStore {
               batch.update('library', row, where: 'id = ?', whereArgs: [id]);
             }
             if (old?.payload != row['payload']) {
-              _indexActivity(
+              LibraryActivityIndex.update(
                 batch,
                 MediaEntry.fromJson(
                   jsonDecode(row['payload'] as String) as Map<String, dynamic>,
@@ -311,7 +255,7 @@ class LibraryStore {
         );
         if (count != 1) throw StateError('Missing library entry');
         final batch = txn.batch();
-        _indexActivity(
+        LibraryActivityIndex.update(
           batch,
           MediaEntry.fromJson(jsonDecode(payload) as Map<String, dynamic>),
           oldPayload: old.payload,
