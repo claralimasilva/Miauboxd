@@ -74,6 +74,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
   }) async {
     final ok = await repository.save(next);
     if (ok) {
+      await syncWorkReminders(next, view.prefs);
       await publishHomeWidgets(next, calendar.releases, view.prefs);
       if (mounted) {
         if (evaluateRewards) unawaited(checkMiauRewards(next));
@@ -90,6 +91,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     final updated = [...items]..[index] = next;
     final ok = await repository.saveEntry(items, index, next);
     if (ok) {
+      await syncWorkReminders(updated, view.prefs);
       await publishHomeWidgets(updated, calendar.releases, view.prefs);
       if (mounted) {
         unawaited(checkMiauRewards(updated));
