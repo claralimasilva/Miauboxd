@@ -53,6 +53,10 @@ import 'onboarding.dart';
 export 'library_index.dart' show GamePlatformFilter, matchesGamePlatform;
 
 part 'library_screen.dart';
+part 'library_persistence_actions.dart';
+part 'library_work_actions.dart';
+part 'library_activity_actions.dart';
+part 'library_episode_actions.dart';
 part 'library_cards.dart';
 part 'library_pages.dart';
 part 'library_browser.dart';
