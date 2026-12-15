@@ -955,6 +955,8 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
         review.text = entry.subReviews[key] ?? '';
         error = '';
       });
+    } catch (_) {
+      if (mounted) setState(() => error = 'Não foi possível desfazer esta alteração.');
     } finally {
       if (mounted) setState(() => busy = false);
     }
