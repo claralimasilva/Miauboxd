@@ -117,6 +117,50 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       ));
   }
 
+  Future<bool> commitCollectionChange(
+    List<MediaEntry> next, {
+    String? undoMessage,
+  }) async {
+    if (!mounted || savingProgress) return false;
+    final previous = decodeLibrary(encodeLibrary(items));
+    final expected = encodeLibrary(next);
+    rebuild(() => savingProgress = true);
+    try {
+      if (!await writeLibrary(next)) return false;
+      if (!mounted) return true;
+      rebuild(() {
+        items
+          ..clear()
+          ..addAll(next);
+      });
+      if (undoMessage != null) {
+        unawaited(miauHaptic(view.prefs));
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(
+            content: Text(undoMessage),
+            duration: const Duration(seconds: 6),
+            action: SnackBarAction(
+              label: 'Desfazer',
+              onPressed: () async {
+                if (!mounted || savingProgress || encodeLibrary(items) != expected) return;
+                await commitCollectionChange(previous);
+              },
+            ),
+          ));
+      }
+      try {
+        await calendar.schedule(items);
+        refreshCalendar(force: true);
+      } catch (_) {
+        // Notification scheduling must not invalidate a successful write.
+      }
+      return true;
+    } finally {
+      if (mounted) rebuild(() => savingProgress = false);
+    }
+  }
+
   Future<bool> saveSteamLibrary(List<MediaEntry> next) async {
     if (savingProgress || !mounted) return false;
     rebuild(() => savingProgress = true);
