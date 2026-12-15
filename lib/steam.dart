@@ -1,3 +1,4 @@
+import 'app_failure.dart';
 import 'dart:convert';
 import 'integration_http.dart';
 import 'package:http/http.dart' as http;
@@ -24,7 +25,7 @@ class SteamApi {
           }),
         );
     if (response.statusCode != 200) {
-      throw StateError('Steam indisponível ou perfil privado.');
+      throw AppFailure(AppFailure.fromStatus(response.statusCode));
     }
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
