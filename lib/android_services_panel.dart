@@ -95,6 +95,8 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
       } else if (!silent) {
         await message('Você já está usando a versão mais recente!');
       }
+    } on UpdateCheckException catch (error) {
+      if (!silent) await message(error.message);
     } catch (_) {
       if (!silent) {
         await message(
