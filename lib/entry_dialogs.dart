@@ -93,7 +93,12 @@ class MiauStatusSelector extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(value == null ? Icons.add_circle_outline_rounded : statusIcon(value!), color: colors.onPrimaryContainer),
+              Icon(
+                value == null
+                    ? Icons.add_circle_outline_rounded
+                    : statusIcon(value!),
+                color: colors.onPrimaryContainer,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -168,7 +173,8 @@ class _EntryDialogState extends State<EntryDialog> {
     final entry = currentEntry;
     final prefs = widget.prefs;
     if (entry == null || prefs == null) return;
-    final draft = MediaEntry.fromJson(entry.toJson())..status = status ?? entry.status;
+    final draft = MediaEntry.fromJson(entry.toJson())
+      ..status = status ?? entry.status;
     final result = await Navigator.of(context).push<MediaEntry>(
       MaterialPageRoute(
         builder: (_) => EpisodeListPage(entry: draft, prefs: prefs),
@@ -177,7 +183,9 @@ class _EntryDialogState extends State<EntryDialog> {
     if (!mounted || result == null) return;
     setState(() {
       currentEntry = result;
-      if (status != null || result.status != entry.status || result.progress != entry.progress) {
+      if (status != null ||
+          result.status != entry.status ||
+          result.progress != entry.progress) {
         status = result.status;
       }
       total.text = '${result.total}';
@@ -190,11 +198,19 @@ class _EntryDialogState extends State<EntryDialog> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Excluir obra?'),
-        content: const Text('A obra será removida da biblioteca, incluindo seu histórico, progresso e avaliações.'),
+        content: const Text(
+          'A obra será removida da biblioteca, incluindo seu histórico, progresso e avaliações.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error, foregroundColor: Theme.of(context).colorScheme.onError),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Excluir'),
           ),
@@ -241,24 +257,40 @@ class _EntryDialogState extends State<EntryDialog> {
                     child: Stack(
                       children: [
                         if (widget.heroTag == null)
-                          MediaPoster(url: currentEntry!.poster, height: 180, kind: widget.kind)
+                          MediaPoster(
+                            url: currentEntry!.poster,
+                            height: 180,
+                            kind: widget.kind,
+                          )
                         else
                           Hero(
                             tag: widget.heroTag!,
-                            child: MediaPoster(url: currentEntry!.poster, height: 180, kind: widget.kind),
+                            child: MediaPoster(
+                              url: currentEntry!.poster,
+                              height: 180,
+                              kind: widget.kind,
+                            ),
                           ),
                         Positioned(
                           top: 0,
                           right: 0,
                           child: Material(
-                            color: Theme.of(context).colorScheme.surface.withValues(alpha: .94),
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.surface.withValues(alpha: .94),
                             shape: const CircleBorder(),
                             child: IconButton(
-                              tooltip: favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos',
+                              tooltip: favorite
+                                  ? 'Remover dos favoritos'
+                                  : 'Adicionar aos favoritos',
                               isSelected: favorite,
                               icon: const Icon(Icons.favorite_border_rounded),
-                              selectedIcon: Icon(Icons.favorite_rounded, color: Theme.of(context).colorScheme.primary),
-                              onPressed: () => setState(() => favorite = !favorite),
+                              selectedIcon: Icon(
+                                Icons.favorite_rounded,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                              onPressed: () =>
+                                  setState(() => favorite = !favorite),
                             ),
                           ),
                         ),
@@ -320,10 +352,15 @@ class _EntryDialogState extends State<EntryDialog> {
                   Align(
                     alignment: Alignment.centerRight,
                     child: IconButton(
-                      tooltip: favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos',
+                      tooltip: favorite
+                          ? 'Remover dos favoritos'
+                          : 'Adicionar aos favoritos',
                       isSelected: favorite,
                       icon: const Icon(Icons.favorite_border_rounded),
-                      selectedIcon: Icon(Icons.favorite_rounded, color: Theme.of(context).colorScheme.primary),
+                      selectedIcon: Icon(
+                        Icons.favorite_rounded,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
                       onPressed: () => setState(() => favorite = !favorite),
                     ),
                   ),
@@ -419,7 +456,9 @@ class _EntryDialogState extends State<EntryDialog> {
     actions: [
       if (isSaved && widget.onDelete != null)
         TextButton(
-          style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(context).colorScheme.error,
+          ),
           onPressed: confirmDelete,
           child: const Text('Excluir obra'),
         ),
@@ -428,64 +467,67 @@ class _EntryDialogState extends State<EntryDialog> {
         child: const Text('Cancelar'),
       ),
       FilledButton(
-        onPressed: status == null ? null : () {
-          if (!form.currentState!.validate()) return;
-          final count = int.tryParse(total.text) ?? 0;
-          var watched = int.tryParse(progress.text) ?? 0;
-          if (status == MediaStatus.completed && count > 0) {
-            watched = count;
-          }
-          Navigator.pop(
-            context,
-            MediaEntry(
-              id:
-                  currentEntry?.id ??
-                  DateTime.now().microsecondsSinceEpoch.toString(),
-              title: title.text.trim(),
-              kind: widget.kind,
-              synopsis: synopsis.text,
-              status: status!,
-              total: count,
-              progress: watched,
-              rating: rating,
-              review: review.text,
-              poster: currentEntry?.poster ?? '',
-              externalRating: currentEntry?.externalRating ?? '',
-              source: currentEntry?.source ?? '',
-              sourceUrl: currentEntry?.sourceUrl ?? '',
-              externalIds: currentEntry?.externalIds ?? const [],
-              history: currentEntry?.history,
-              favorite: favorite,
-              gameHundredPercent: currentEntry?.gameHundredPercent ?? false,
-              gamePlatinum: currentEntry?.gamePlatinum ?? false,
-              favoriteEpisodes: currentEntry?.favoriteEpisodes,
-              playtimeSnapshots: currentEntry?.playtimeSnapshots,
-              steamAppId: currentEntry?.steamAppId,
-              steamMinutes: currentEntry?.steamMinutes,
-              steamUnlocked: currentEntry?.steamUnlocked,
-              steamAchievements: currentEntry?.steamAchievements,
-              steamLastPlayed: currentEntry?.steamLastPlayed,
-              playStation: currentEntry?.playStation,
-              subRatings: currentEntry?.subRatings,
-              subReviews: currentEntry?.subReviews,
-              subEmotions: currentEntry?.subEmotions,
-              releaseYear: currentEntry?.releaseYear ?? '',
-              runtimeMinutes: currentEntry?.runtimeMinutes,
-              genres: currentEntry?.genres ?? const [],
-              platforms: currentEntry?.platforms ?? const [],
-              watchedEpisodes:
-                  currentEntry != null &&
-                      watched == currentEntry!.progress &&
-                      (count == 0 ||
-                          currentEntry!.watchedEpisodes.every(
-                            (n) => n <= count,
-                          )) &&
-                      !(status == MediaStatus.completed && count > 0)
-                  ? currentEntry!.watchedEpisodes
-                  : null,
-            ),
-          );
-        },
+        onPressed: status == null
+            ? null
+            : () {
+                if (!form.currentState!.validate()) return;
+                final count = int.tryParse(total.text) ?? 0;
+                var watched = int.tryParse(progress.text) ?? 0;
+                if (status == MediaStatus.completed && count > 0) {
+                  watched = count;
+                }
+                Navigator.pop(
+                  context,
+                  MediaEntry(
+                    id:
+                        currentEntry?.id ??
+                        DateTime.now().microsecondsSinceEpoch.toString(),
+                    title: title.text.trim(),
+                    kind: widget.kind,
+                    synopsis: synopsis.text,
+                    status: status!,
+                    total: count,
+                    progress: watched,
+                    rating: rating,
+                    review: review.text,
+                    poster: currentEntry?.poster ?? '',
+                    externalRating: currentEntry?.externalRating ?? '',
+                    source: currentEntry?.source ?? '',
+                    sourceUrl: currentEntry?.sourceUrl ?? '',
+                    externalIds: currentEntry?.externalIds ?? const [],
+                    history: currentEntry?.history,
+                    favorite: favorite,
+                    gameHundredPercent:
+                        currentEntry?.gameHundredPercent ?? false,
+                    gamePlatinum: currentEntry?.gamePlatinum ?? false,
+                    favoriteEpisodes: currentEntry?.favoriteEpisodes,
+                    playtimeSnapshots: currentEntry?.playtimeSnapshots,
+                    steamAppId: currentEntry?.steamAppId,
+                    steamMinutes: currentEntry?.steamMinutes,
+                    steamUnlocked: currentEntry?.steamUnlocked,
+                    steamAchievements: currentEntry?.steamAchievements,
+                    steamLastPlayed: currentEntry?.steamLastPlayed,
+                    playStation: currentEntry?.playStation,
+                    subRatings: currentEntry?.subRatings,
+                    subReviews: currentEntry?.subReviews,
+                    subEmotions: currentEntry?.subEmotions,
+                    releaseYear: currentEntry?.releaseYear ?? '',
+                    runtimeMinutes: currentEntry?.runtimeMinutes,
+                    genres: currentEntry?.genres ?? const [],
+                    platforms: currentEntry?.platforms ?? const [],
+                    watchedEpisodes:
+                        currentEntry != null &&
+                            watched == currentEntry!.progress &&
+                            (count == 0 ||
+                                currentEntry!.watchedEpisodes.every(
+                                  (n) => n <= count,
+                                )) &&
+                            !(status == MediaStatus.completed && count > 0)
+                        ? currentEntry!.watchedEpisodes
+                        : null,
+                  ),
+                );
+              },
         child: const Text('Salvar'),
       ),
     ],

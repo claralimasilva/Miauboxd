@@ -6,49 +6,87 @@ import 'package:miauboxd/library.dart';
 import 'package:miauboxd/main.dart';
 
 void main() {
-  testWidgets('unsaved catalog work requires explicit status and shows poster favorite', (tester) async {
-    final entry = MediaEntry(id: 'new-film', title: 'Novo filme', kind: MediaKind.film);
-    await tester.pumpWidget(MaterialApp(home: Scaffold(
-      body: EntryDialog(kind: MediaKind.film, entry: entry, isSaved: false),
-    )));
-    await tester.pumpAndSettle();
-    expect(find.text('Selecionar'), findsOneWidget);
-    expect(find.text('Excluir obra'), findsNothing);
-    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Salvar')).onPressed, isNull);
-    await tester.tap(find.byTooltip('Adicionar aos favoritos'));
-    await tester.pumpAndSettle();
-    expect(find.byTooltip('Remover dos favoritos'), findsOneWidget);
-    await tester.ensureVisible(find.text('Selecionar'));
-    await tester.tap(find.text('Selecionar'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Quero assistir'));
-    await tester.pumpAndSettle();
-    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Salvar')).onPressed, isNotNull);
-    expect(find.text('Excluir obra'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'unsaved catalog work requires explicit status and shows poster favorite',
+    (tester) async {
+      final entry = MediaEntry(
+        id: 'new-film',
+        title: 'Novo filme',
+        kind: MediaKind.film,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: EntryDialog(
+              kind: MediaKind.film,
+              entry: entry,
+              isSaved: false,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Selecionar'), findsOneWidget);
+      expect(find.text('Excluir obra'), findsNothing);
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Salvar'))
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.byTooltip('Adicionar aos favoritos'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Remover dos favoritos'), findsOneWidget);
+      await tester.ensureVisible(find.text('Selecionar'));
+      await tester.tap(find.text('Selecionar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Quero assistir'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Salvar'))
+            .onPressed,
+        isNotNull,
+      );
+      expect(find.text('Excluir obra'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('saved work retains its status and can be deleted from details with undo', (tester) async {
-    final entry = MediaEntry(id: 'saved-film', title: 'Filme salvo', kind: MediaKind.film, status: MediaStatus.active);
-    SharedPreferences.setMockInitialValues({'library_v1': encodeLibrary([entry])});
-    final prefs = await SharedPreferences.getInstance();
-    await tester.pumpWidget(MiauboxdApp(prefs: prefs));
-    await tester.pumpAndSettle();
-    final cover = find.byWidgetPredicate((widget) => widget is Hero && widget.tag == 'library-cover:0:saved-film');
-    await tester.tap(cover);
-    await tester.pumpAndSettle();
-    expect(find.byType(EntryDialog), findsOneWidget);
-    expect(find.text('Selecionar'), findsNothing);
-    expect(find.text('Excluir obra'), findsOneWidget);
-    await tester.tap(find.text('Excluir obra'));
-    await tester.pumpAndSettle();
-    expect(find.text('Excluir obra?'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
-    await tester.pumpAndSettle();
-    expect(decodeLibrary(prefs.getString('library_v1')!), isEmpty);
-    await tester.tap(find.text('Desfazer'));
-    await tester.pumpAndSettle();
-    expect(decodeLibrary(prefs.getString('library_v1')!).single.id, entry.id);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'saved work retains its status and can be deleted from details with undo',
+    (tester) async {
+      final entry = MediaEntry(
+        id: 'saved-film',
+        title: 'Filme salvo',
+        kind: MediaKind.film,
+        status: MediaStatus.active,
+      );
+      SharedPreferences.setMockInitialValues({
+        'library_v1': encodeLibrary([entry]),
+      });
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(MiauboxdApp(prefs: prefs));
+      await tester.pumpAndSettle();
+      final cover = find.byWidgetPredicate(
+        (widget) =>
+            widget is Hero && widget.tag == 'library-cover:0:saved-film',
+      );
+      await tester.tap(cover);
+      await tester.pumpAndSettle();
+      expect(find.byType(EntryDialog), findsOneWidget);
+      expect(find.text('Selecionar'), findsNothing);
+      expect(find.text('Excluir obra'), findsOneWidget);
+      await tester.tap(find.text('Excluir obra'));
+      await tester.pumpAndSettle();
+      expect(find.text('Excluir obra?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
+      await tester.pumpAndSettle();
+      expect(decodeLibrary(prefs.getString('library_v1')!), isEmpty);
+      await tester.tap(find.text('Desfazer'));
+      await tester.pumpAndSettle();
+      expect(decodeLibrary(prefs.getString('library_v1')!).single.id, entry.id);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

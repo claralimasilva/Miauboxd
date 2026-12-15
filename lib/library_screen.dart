@@ -276,7 +276,9 @@ class _LibraryScreenState extends State<LibraryScreen>
         ? null
         : items.where((item) => item.id == entry!.id).firstOrNull;
     if (savedEntry != null) entry = savedEntry;
-    final deletionSnapshot = savedEntry == null ? null : encodeLibrary([savedEntry]);
+    final deletionSnapshot = savedEntry == null
+        ? null
+        : encodeLibrary([savedEntry]);
     var deleteRequested = false;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final animateCover = heroTag != null && entry != null && !reduceMotion;
@@ -312,10 +314,16 @@ class _LibraryScreenState extends State<LibraryScreen>
           );
     if (!mounted) return;
     if (deleteRequested && savedEntry != null) {
-      final current = items.where((item) => item.id == savedEntry.id).firstOrNull;
-      if (savingProgress || current == null || encodeLibrary([current]) != deletionSnapshot) {
+      final current = items
+          .where((item) => item.id == savedEntry.id)
+          .firstOrNull;
+      if (savingProgress ||
+          current == null ||
+          encodeLibrary([current]) != deletionSnapshot) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('A obra mudou. Abra os detalhes novamente.')),
+          const SnackBar(
+            content: Text('A obra mudou. Abra os detalhes novamente.'),
+          ),
         );
         return;
       }
