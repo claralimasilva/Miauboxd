@@ -291,9 +291,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     PerformanceDiagnostics.refreshRate = View.of(context).display.refreshRate;
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: widget.palette == MiauPalette.neutral
-            ? const Color(0xFF405E60)
-            : const Color(0xFFC0447B),
+        backgroundColor: Color(widget.palette.header),
         centerTitle: true,
         actions: [
           IconButton(
