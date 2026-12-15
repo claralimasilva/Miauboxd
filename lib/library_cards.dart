@@ -77,6 +77,7 @@ extension _LibraryCards on _LibraryScreenState {
                           Semantics(
                             label: 'Abrir detalhes de ${item.title}',
                             button: true,
+                            enabled: !savingProgress,
                             child: InkWell(
                               onTap: savingProgress ? null : () => edit(item, null, 'library-cover:$heroScope:${item.id}'),
                               child: HeroMode(
