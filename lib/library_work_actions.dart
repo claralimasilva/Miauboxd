@@ -12,26 +12,7 @@ extension _LibraryWorkActions on _LibraryScreenState {
         tmdb: await storage.read(key: 'tmdb') ?? '',
       );
       if (!mounted || !items.contains(item)) return;
-      final data = item.toJson();
-      final updated = details.toJson();
-      for (final key in [
-        'synopsis',
-        'externalRating',
-        'releaseYear',
-        'runtimeMinutes',
-        'genres',
-        'platforms',
-        'externalIds',
-      ]) {
-        final value = updated[key];
-        if (value != null &&
-            value != '' &&
-            (value is! List || value.isNotEmpty)) {
-          data[key] = value;
-        }
-      }
-      if (details.total > item.total) data['total'] = details.total;
-      items[items.indexOf(item)] = MediaEntry.fromJson(data);
+      items[items.indexOf(item)] = LibraryMutations.mergeMetadata(item, details);
       await save();
     } catch (_) {
       if (mounted) {
