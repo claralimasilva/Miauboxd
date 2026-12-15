@@ -222,3 +222,8 @@
 - Escolha o horário do lembrete quando o catálogo só informa a data de estreia.
 - A agenda é atualizada ao abrir ou voltar ao app; alarmes já agendados podem funcionar com app fechado, sujeitos às restrições do Android.
 - Datas desconhecidas não geram lembretes. Datas previstas podem mudar.
+
+# Novidades — atualizador Android (Batch 49)
+
+- Verificação de novas versões por manifesto estático, com menos consultas ao GitHub, cache de cinco minutos e nova tentativa respeitando limites de serviço.
+- Atualizações continuam sendo baixadas pelo aplicativo, com novidades da versão e verificação de integridade e assinatura antes da instalação.
