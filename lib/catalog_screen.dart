@@ -73,12 +73,17 @@ class MediaPoster extends StatelessWidget {
   }
 }
 
-Future<bool> testCatalogKey(
+enum CatalogKeyResult { valid, empty, rejected, rateLimited, unavailable, timeout, connection }
+
+Future<bool> testCatalogKey(http.Client client, String provider, String key) async =>
+    await validateCatalogKey(client, provider, key) == CatalogKeyResult.valid;
+
+Future<CatalogKeyResult> validateCatalogKey(
   http.Client client,
   String provider,
   String key,
 ) async {
-  if (key.trim().isEmpty) return false;
+  if (key.trim().isEmpty) return CatalogKeyResult.empty;
   final uri = switch (provider) {
     'omdb' => Uri.https('www.omdbapi.com', '/', {
       'apikey': key,
@@ -93,16 +98,35 @@ Future<bool> testCatalogKey(
     }),
     _ => throw ArgumentError('Unknown provider'),
   };
-  final response = await client.get(uri).timeout(const Duration(seconds: 15));
-  if (response.statusCode != 200) return false;
-  final data = jsonDecode(response.body);
-  if (data is! Map<String, dynamic>) return false;
-  return switch (provider) {
-    'omdb' => data['Response'] == 'True',
-    'rawg' => data['results'] is List,
-    'tmdb' => data['images'] is Map,
-    _ => false,
-  };
+  try {
+    final response = await client.get(uri).timeout(const Duration(seconds: 15));
+    if (response.statusCode == 429) return CatalogKeyResult.rateLimited;
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      return CatalogKeyResult.rejected;
+    }
+    if (response.statusCode != 200) return CatalogKeyResult.unavailable;
+    final data = jsonDecode(response.body);
+    if (data is! Map<String, dynamic>) return CatalogKeyResult.unavailable;
+    if (provider == 'omdb' && data['Response'] == 'False') {
+      final error = '${data['Error']}'.toLowerCase();
+      if (error.contains('limit')) return CatalogKeyResult.rateLimited;
+      return error.contains('key') ? CatalogKeyResult.rejected : CatalogKeyResult.unavailable;
+    }
+    final valid = switch (provider) {
+      'omdb' => data['Response'] == 'True',
+      'rawg' => data['results'] is List,
+      'tmdb' => data['images'] is Map,
+      _ => false,
+    };
+    return valid ? CatalogKeyResult.valid : CatalogKeyResult.unavailable;
+  } on TimeoutException {
+    return CatalogKeyResult.timeout;
+  } on http.ClientException {
+    return CatalogKeyResult.connection;
+  } catch (_) {
+    return CatalogKeyResult.unavailable;
+  }
+
 }
 
 class CatalogSettings extends StatefulWidget {
@@ -114,6 +138,7 @@ class CatalogSettings extends StatefulWidget {
 
 class _CatalogSettingsState extends State<CatalogSettings> {
   String? testing;
+  final statuses = <String, Future<String>>{};
   Future<String> status(String key) async {
     try {
       return (await storage.read(key: key) ?? '').isEmpty
@@ -125,16 +150,21 @@ class _CatalogSettingsState extends State<CatalogSettings> {
   }
 
   Widget keyStatus(String key) => FutureBuilder<String>(
-    future: status(key),
+    future: statuses.putIfAbsent(key, () => status(key)),
     builder: (_, snapshot) =>
         Text(snapshot.data ?? 'Verificando configuração…'),
   );
 
   Future<void> configure(BuildContext context, String key, String title) async {
     if (testing != null) return;
-    final controller = TextEditingController(
-      text: await storage.read(key: key) ?? '',
-    );
+    String previous;
+    try {
+      previous = await storage.read(key: key) ?? '';
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content: Text('Não foi possível acessar as chaves salvas. Tente novamente.')));
+      return;
+    }
+    final controller = TextEditingController(text: previous);
     if (!context.mounted) {
       controller.dispose();
       return;
@@ -168,20 +198,32 @@ class _CatalogSettingsState extends State<CatalogSettings> {
     controller.dispose();
     if (!mounted || action == null) return;
     if (action == 'remove') {
-      await storage.delete(key: key);
-      if (mounted) setState(() {});
+      try {
+        await storage.delete(key: key);
+        if (mounted) setState(() => statuses.remove(key));
+      } catch (_) {
+        if (mounted) ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content: Text('Não foi possível remover a chave. Tente novamente.')));
+      }
       return;
     }
     setState(() => testing = key);
     final client = http.Client();
     String message;
     try {
-      if (await testCatalogKey(client, key, value)) {
+      final result = await validateCatalogKey(client, key, value);
+      if (result == CatalogKeyResult.valid) {
         await storage.write(key: key, value: value);
         message = 'Conexão confirmada. Chave salva.';
       } else {
-        message =
-            'Chave inválida ou serviço indisponível. A chave anterior foi preservada.';
+        message = switch (result) {
+          CatalogKeyResult.empty => 'Informe uma chave.',
+          CatalogKeyResult.rejected => 'O serviço recusou a chave.',
+          CatalogKeyResult.rateLimited => 'Limite de consultas atingido. Tente mais tarde.',
+          CatalogKeyResult.timeout => 'A consulta demorou demais. Tente novamente.',
+          CatalogKeyResult.connection => 'Não foi possível conectar. Confira a internet.',
+          _ => 'Serviço temporariamente indisponível ou resposta inválida.',
+        };
+        message += ' A chave anterior foi preservada.';
       }
     } catch (_) {
       message = 'Não foi possível testar a conexão. Tente novamente.';
@@ -189,7 +231,10 @@ class _CatalogSettingsState extends State<CatalogSettings> {
       client.close();
     }
     if (mounted) {
-      setState(() => testing = null);
+      setState(() {
+        testing = null;
+        statuses.remove(key);
+      });
       ScaffoldMessenger.of(
         this.context,
       ).showSnackBar(SnackBar(content: Text(message)));
@@ -942,7 +987,17 @@ class _DiscoverPageState extends State<DiscoverPage>
         if (errors.containsKey(key))
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(errors[key]!),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(errors[key]!),
+                TextButton.icon(
+                  onPressed: busy ? null : () => load(refresh: true),
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Tentar novamente'),
+                ),
+              ],
+            ),
           ),
         if (entries.isEmpty &&
             cache.containsKey(key) &&
