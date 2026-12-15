@@ -109,7 +109,9 @@ extension _LibraryPages on _LibraryScreenState {
           if ((tab == 2 || tab == 3) && bulkCandidates.isNotEmpty)
             IconButton(
               tooltip: 'Selecionar obras',
-              onPressed: savingProgress ? null : () => deleteWorksInBulk(bulkCandidates),
+              onPressed: savingProgress
+                  ? null
+                  : () => deleteWorksInBulk(bulkCandidates),
               icon: const Icon(Icons.checklist_rounded),
             ),
           if (tab == 0)

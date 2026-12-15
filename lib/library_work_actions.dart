@@ -17,11 +17,14 @@ extension _LibraryWorkActions on _LibraryScreenState {
       for (final entry in items)
         if (selected.contains(entry.id)) entry.id: encodeLibrary([entry]),
     };
-    if (savingProgress || expected.length != selected.length ||
+    if (savingProgress ||
+        expected.length != selected.length ||
         current.length != expected.length ||
         expected.entries.any((entry) => current[entry.key] != entry.value)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('A biblioteca mudou. Selecione as obras novamente.')),
+        const SnackBar(
+          content: Text('A biblioteca mudou. Selecione as obras novamente.'),
+        ),
       );
       return;
     }

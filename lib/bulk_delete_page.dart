@@ -20,7 +20,10 @@ class _BulkDeletePageState extends State<BulkDeletePage> {
   String query = '';
 
   List<MediaEntry> get visible => widget.entries
-      .where((entry) => entry.title.toLowerCase().contains(query.trim().toLowerCase()))
+      .where(
+        (entry) =>
+            entry.title.toLowerCase().contains(query.trim().toLowerCase()),
+      )
       .toList();
 
   Future<void> confirm() async {
@@ -57,12 +60,11 @@ class _BulkDeletePageState extends State<BulkDeletePage> {
   @override
   Widget build(BuildContext context) {
     final rows = visible;
-    final allVisible = rows.isNotEmpty && rows.every((entry) => selected.contains(entry.id));
+    final allVisible =
+        rows.isNotEmpty && rows.every((entry) => selected.contains(entry.id));
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Selecionar obras'),
-      ),
+      appBar: AppBar(title: const Text('Selecionar obras')),
       body: SafeArea(
         child: Column(
           children: [
@@ -80,15 +82,19 @@ class _BulkDeletePageState extends State<BulkDeletePage> {
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: CheckboxListTile(
                 value: allVisible,
-                onChanged: rows.isEmpty ? null : (value) => setState(() {
-                  if (value == true) {
-                    selected.addAll(rows.map((entry) => entry.id));
-                  } else {
-                    selected.removeAll(rows.map((entry) => entry.id));
-                  }
-                }),
+                onChanged: rows.isEmpty
+                    ? null
+                    : (value) => setState(() {
+                        if (value == true) {
+                          selected.addAll(rows.map((entry) => entry.id));
+                        } else {
+                          selected.removeAll(rows.map((entry) => entry.id));
+                        }
+                      }),
                 title: const Text('Selecionar todas as exibidas'),
-                subtitle: Text('${selected.length} selecionadas · ${rows.length} exibidas'),
+                subtitle: Text(
+                  '${selected.length} selecionadas · ${rows.length} exibidas',
+                ),
                 controlAffinity: ListTileControlAffinity.leading,
               ),
             ),
@@ -109,8 +115,16 @@ class _BulkDeletePageState extends State<BulkDeletePage> {
                           key: ValueKey('bulk-${entry.id}'),
                           value: selected.contains(entry.id),
                           controlAffinity: ListTileControlAffinity.leading,
-                          secondary: MediaPoster(url: entry.poster, height: 48, kind: entry.kind),
-                          title: Text(entry.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                          secondary: MediaPoster(
+                            url: entry.poster,
+                            height: 48,
+                            kind: entry.kind,
+                          ),
+                          title: Text(
+                            entry.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                           subtitle: Text(switch (entry.kind) {
                             MediaKind.series => 'Série',
                             MediaKind.film => 'Filme',
