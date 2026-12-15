@@ -432,6 +432,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   late final query = TextEditingController(text: widget.query);
   List<MediaEntry> results = [];
   String message = '';
+  Future<void> Function()? retry;
   bool busy = false;
   int page = 1;
 
@@ -447,6 +448,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     setState(() {
       busy = true;
       message = '';
+      retry = null;
       if (requestedPage == 1) results = [];
     });
     try {
@@ -465,10 +467,16 @@ class _CatalogScreenState extends State<CatalogScreen> {
         message = found.isEmpty ? 'Nenhum resultado.' : '';
       });
     } on CatalogException catch (error) {
-      if (mounted) setState(() => message = error.message);
+      if (mounted) setState(() {
+        message = error.message;
+        retry = () => search(requestedPage);
+      });
     } catch (_) {
       if (mounted) {
-        setState(() => message = 'Não foi possível consultar o catálogo.');
+        setState(() {
+          message = 'Não foi possível consultar o catálogo.';
+          retry = () => search(requestedPage);
+        });
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -477,7 +485,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   Future<void> select(MediaEntry entry) async {
     if (busy) return;
-    setState(() => busy = true);
+    setState(() {
+      busy = true;
+      message = '';
+      retry = null;
+    });
     try {
       final result = await (await catalogFuture).details(
         entry,
@@ -488,7 +500,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
       if (mounted) Navigator.pop(context, result);
     } catch (_) {
       if (mounted) {
-        setState(() => message = 'Detalhes indisponíveis. Tente novamente.');
+        setState(() {
+          message = 'Detalhes indisponíveis. Tente novamente.';
+          retry = () => select(entry);
+        });
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -518,6 +533,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
           ),
         if (busy) const LinearProgressIndicator(),
         if (message.isNotEmpty) Text(message),
+        if (retry != null)
+          TextButton.icon(
+            onPressed: busy ? null : retry,
+            icon: const Icon(Icons.refresh_rounded),
+            label: const Text('Tentar novamente'),
+          ),
         for (final entry in results)
           Card(
             child: ListTile(
