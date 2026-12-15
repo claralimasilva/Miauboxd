@@ -99,6 +99,22 @@ for density, size in {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}
     art = ImageOps.contain(icon, (size, size), Image.Resampling.LANCZOS)
     large.alpha_composite(art, ((size-art.width)//2, (size-art.height)//2))
     large.save(folder / "ic_notification_large.png")
+# Optimize PNGs without changing decoded pixels or removing original files from
+# the repository. This runs in the build workspace before Flutter bundles them.
+from io import BytesIO
+for path in Path("assets").glob("*.png"):
+    with Image.open(path) as original:
+        if original.is_animated or original.info.get("icc_profile"):
+            continue
+        output = BytesIO()
+        original.save(output, format="PNG", optimize=True)
+        data = output.getvalue()
+        if len(data) >= path.stat().st_size:
+            continue
+        with Image.open(BytesIO(data)) as candidate:
+            if candidate.convert("RGBA").tobytes() != original.convert("RGBA").tobytes():
+                continue
+    path.write_bytes(data)
 ASSETS
 sed -i 's/android:label="miauboxd"/android:label="Miauboxd"/' android/app/src/main/AndroidManifest.xml
 python3 - <<'PY'
@@ -110,7 +126,7 @@ if 'android:roundIcon=' not in text:
     text = text.replace('android:icon="@mipmap/ic_launcher"', 'android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"')
 if 'android.permission.INTERNET' not in text:
     text = text.replace('<application', '<uses-permission android:name="android.permission.INTERNET" />\n    <application', 1)
-    path.write_text(text)
+path.write_text(text)
 PY
 
 mkdir -p android/app/src/main/res/raw
