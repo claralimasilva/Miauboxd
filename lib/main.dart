@@ -59,6 +59,7 @@ part 'library_activity_actions.dart';
 part 'library_episode_actions.dart';
 part 'library_cards.dart';
 part 'library_pages.dart';
+part 'library_settings_page.dart';
 part 'library_browser.dart';
 part 'library_diary.dart';
 part 'library_sync.dart';
