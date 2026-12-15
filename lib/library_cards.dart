@@ -2,7 +2,7 @@ part of 'main.dart';
 
 extension _LibraryCards on _LibraryScreenState {
   BuildContext get context => viewContext;
-  Widget entryCard(MediaEntry item, {bool home = false}) => _RevealCardBuilder(
+  Widget entryCard(MediaEntry item, {bool home = false, required int heroScope}) => _RevealCardBuilder(
     key: ValueKey('reveal-${item.id}'),
     notifier: revealedCard,
     id: item.id,
@@ -61,7 +61,7 @@ extension _LibraryCards on _LibraryScreenState {
                           } else if (item.kind == MediaKind.game) {
                             openGameTime(item.id);
                           } else {
-                            edit(item);
+                            edit(item, null, 'library-cover:$heroScope:${item.id}');
                           }
                         },
                   onLongPress: savingProgress
@@ -75,12 +75,21 @@ extension _LibraryCards on _LibraryScreenState {
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           Semantics(
-                            label: 'Capa de ${item.title}',
-                            image: true,
-                            child: MediaPoster(
-                              url: item.poster,
-                              height: 100,
-                              kind: item.kind,
+                            label: 'Abrir detalhes de ${item.title}',
+                            button: true,
+                            child: InkWell(
+                              onTap: savingProgress ? null : () => edit(item, null, 'library-cover:$heroScope:${item.id}'),
+                              child: HeroMode(
+                                enabled: heroScope == tab && !MediaQuery.disableAnimationsOf(context),
+                                child: Hero(
+                                  tag: 'library-cover:$heroScope:${item.id}',
+                                  child: MediaPoster(
+                                    url: item.poster,
+                                    height: 100,
+                                    kind: item.kind,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                           const SizedBox(width: 10),
