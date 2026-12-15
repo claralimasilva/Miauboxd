@@ -26,7 +26,11 @@ class LibraryStore {
     final database = await backend.openDatabase(
       path ?? '${await backend.getDatabasesPath()}/miauboxd.db',
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
+        onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+        onUpgrade: (db, oldVersion, _) async {
+          if (oldVersion < 2) await _createActivityIndex(db);
+        },
         onCreate: (db, _) async {
           await db.execute(
             'CREATE TABLE library (id TEXT PRIMARY KEY, position INTEGER NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL, favorite INTEGER NOT NULL, payload TEXT NOT NULL)',
@@ -43,6 +47,7 @@ class LibraryStore {
           await db.execute(
             'CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
           );
+          await _createActivityIndex(db);
         },
       ),
     );
@@ -68,6 +73,7 @@ class LibraryStore {
             throw StateError('Duplicate library ID; original data preserved');
           }
           batch.insert('library', store._row(entries[i], i));
+          store._indexActivity(batch, entries[i]);
         }
         await batch.commit(noResult: true);
         final restored = await txn.query('library', orderBy: 'position');
@@ -89,6 +95,61 @@ class LibraryStore {
       await database.close();
       rethrow;
     }
+  }
+
+  // The JSON payload remains the canonical, portable representation. The
+  // relational projection is rebuilt transactionally on upgrade and writes.
+  static Future<void> _createActivityIndex(DatabaseExecutor db) async {
+    await db.execute(
+      'CREATE TABLE library_activity (entry_id TEXT NOT NULL REFERENCES library(id) ON DELETE CASCADE, position INTEGER NOT NULL, at_ms INTEGER NOT NULL, episode INTEGER, minutes INTEGER, label TEXT NOT NULL, PRIMARY KEY(entry_id, position))',
+    );
+    await db.execute(
+      'CREATE INDEX library_activity_date ON library_activity(at_ms)',
+    );
+    final rows = await db.query('library');
+    final batch = db.batch();
+    for (final row in rows) {
+      final entry = MediaEntry.fromJson(
+        jsonDecode(row['payload'] as String) as Map<String, dynamic>,
+      );
+      _appendActivity(batch, entry);
+    }
+    await batch.commit(noResult: true);
+  }
+
+  static void _appendActivity(Batch batch, MediaEntry entry) {
+    for (var i = 0; i < entry.history.length; i++) {
+      final record = entry.history[i];
+      batch.insert('library_activity', {
+        'entry_id': entry.id,
+        'position': i,
+        'at_ms': record.at.millisecondsSinceEpoch,
+        'episode': record.episode,
+        'minutes': record.minutes,
+        'label': record.label,
+      });
+    }
+  }
+
+  void _indexActivity(Batch batch, MediaEntry entry) {
+    batch.delete(
+      'library_activity',
+      where: 'entry_id = ?',
+      whereArgs: [entry.id],
+    );
+    _appendActivity(batch, entry);
+  }
+
+  Future<int> activityCount(DateTime start, DateTime end) {
+    final task = _tail.then((_) async {
+      final rows = await db.rawQuery(
+        'SELECT COUNT(*) AS count FROM library_activity WHERE at_ms >= ? AND at_ms < ?',
+        [start.millisecondsSinceEpoch, end.millisecondsSinceEpoch],
+      );
+      return rows.single['count'] as int;
+    });
+    _tail = task.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return task;
   }
 
   Map<String, Object?> _row(MediaEntry entry, int position) => {
@@ -154,6 +215,10 @@ class LibraryStore {
               row,
               conflictAlgorithm: ConflictAlgorithm.replace,
             );
+            _indexActivity(
+              batch,
+              MediaEntry.fromJson(jsonDecode(row['payload'] as String) as Map<String, dynamic>),
+            );
           }
         }
         await batch.commit(noResult: true);
@@ -181,7 +246,8 @@ class LibraryStore {
       final old = _saved[id];
       if (old == null) throw StateError('Unknown library entry');
       if (old.payload == payload) return;
-      final count = await db.update(
+      await db.transaction((txn) async {
+      final count = await txn.update(
         'library',
         {
           'payload': payload,
@@ -193,6 +259,13 @@ class LibraryStore {
         whereArgs: [id],
       );
       if (count != 1) throw StateError('Missing library entry');
+      final batch = txn.batch();
+      _indexActivity(
+        batch,
+        MediaEntry.fromJson(jsonDecode(payload) as Map<String, dynamic>),
+      );
+      await batch.commit(noResult: true);
+      });
       _saved[id] = (position: old.position, payload: payload);
     });
     _tail = task.then<void>((_) {}, onError: (Object _, StackTrace _) {});
