@@ -22,6 +22,8 @@ import 'library_query.dart';
 import 'work_availability.dart';
 import 'game_details_cache.dart';
 import 'library_store.dart';
+import 'library_repository.dart';
+import 'library_mutations.dart';
 import 'cache_store.dart';
 import 'miau_dev.dart';
 import 'performance_diagnostics.dart';
@@ -47,12 +49,18 @@ import 'catalog_screen.dart';
 import 'rating_stars.dart';
 import 'android_services_panel.dart';
 import 'backup_panel.dart';
+import 'onboarding.dart';
 
 export 'library_index.dart' show GamePlatformFilter, matchesGamePlatform;
 
 part 'library_screen.dart';
+part 'library_persistence_actions.dart';
+part 'library_work_actions.dart';
+part 'library_activity_actions.dart';
+part 'library_episode_actions.dart';
 part 'library_cards.dart';
 part 'library_pages.dart';
+part 'library_settings_page.dart';
 part 'library_browser.dart';
 part 'library_diary.dart';
 part 'library_sync.dart';
@@ -74,7 +82,14 @@ Future<void> main() async {
     final entries = await store.read();
     PerformanceDiagnostics.databaseMs = database.elapsedMilliseconds;
     unawaited(CacheStore.initialize(prefs));
-    runApp(MiauboxdApp(prefs: prefs, store: store, initialEntries: entries));
+    runApp(
+      MiauboxdApp(
+        prefs: prefs,
+        store: store,
+        initialEntries: entries,
+        enableOnboarding: true,
+      ),
+    );
     unawaited(
       WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
         PerformanceDiagnostics.startupMs = startup.elapsedMilliseconds;
@@ -107,7 +122,9 @@ class MiauboxdApp extends StatefulWidget {
     required this.prefs,
     this.store,
     this.initialEntries,
+    this.enableOnboarding = false,
   });
+  final bool enableOnboarding;
   final LibraryStore? store;
   final List<MediaEntry>? initialEntries;
 
@@ -197,6 +214,9 @@ class MiauboxdApp extends StatefulWidget {
 }
 
 class _MiauboxdAppState extends State<MiauboxdApp> {
+  late bool showOnboarding =
+      widget.enableOnboarding &&
+      !(widget.prefs.getBool(onboardingKey) ?? false);
   late ThemeMode mode = ThemeMode.values.firstWhere(
     (value) => value.name == widget.prefs.getString('theme_mode'),
     orElse: () => ThemeMode.system,
@@ -228,15 +248,20 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
     theme: widget.theme(Brightness.light, palette: palette),
     darkTheme: widget.theme(Brightness.dark, palette: palette),
     themeMode: mode,
-    home: LibraryScreen(
-      prefs: widget.prefs,
-      store: widget.store,
-      initialEntries: widget.initialEntries,
-      themeMode: mode,
-      onThemeChanged: changeTheme,
-      palette: palette,
-      onPaletteChanged: changePalette,
-    ),
+    home: showOnboarding
+        ? MiauOnboarding(
+            prefs: widget.prefs,
+            onFinished: () => setState(() => showOnboarding = false),
+          )
+        : LibraryScreen(
+            prefs: widget.prefs,
+            store: widget.store,
+            initialEntries: widget.initialEntries,
+            themeMode: mode,
+            onThemeChanged: changeTheme,
+            palette: palette,
+            onPaletteChanged: changePalette,
+          ),
   );
 }
 

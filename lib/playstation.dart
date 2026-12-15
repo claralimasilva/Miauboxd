@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'integration_http.dart';
 
 import 'package:http/http.dart' as http;
 import 'library.dart';
@@ -18,7 +19,7 @@ class PlayStationApi {
     int offset, {
     Map<String, String> query = const {},
   }) async {
-    final response = await client
+    final response = await IntegrationHttp(client, const Duration(seconds: 15))
         .get(
           Uri.https('m.np.playstation.com', path, {
             'limit': '100',
@@ -29,8 +30,7 @@ class PlayStationApi {
             'Authorization': 'Bearer $accessToken',
             'Accept': 'application/json',
           },
-        )
-        .timeout(const Duration(seconds: 15));
+        );
     if (response.statusCode != 200) {
       throw StateError(
         response.statusCode == 401 || response.statusCode == 403

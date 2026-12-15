@@ -1,0 +1,37 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:miauboxd/onboarding.dart';
+
+void main() {
+  testWidgets(
+    'tutorial advances by swiping and stores completion on last page',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      var finished = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MiauOnboarding(prefs: prefs, onFinished: () => finished = true),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Boas-vindas ao Miauboxd!'), findsOneWidget);
+      expect(find.text('Entendi'), findsNothing);
+      for (var i = 0; i < 4; i++) {
+        await tester.drag(find.byType(PageView), const Offset(-700, 0));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Quer criar sua Conta Miau?'), findsOneWidget);
+      expect(prefs.getBool(onboardingKey), isNull);
+      expect(finished, isFalse);
+      await tester.tap(find.text('Entendi'));
+      await tester.pumpAndSettle();
+      expect(prefs.getBool(onboardingKey), isTrue);
+      expect(finished, isTrue);
+    },
+  );
+}

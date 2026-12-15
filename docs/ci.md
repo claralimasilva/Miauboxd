@@ -16,7 +16,7 @@ python3 scripts/verify-notification-audio.py build/app/outputs/flutter-apk/app-d
 
 ## Workflows
 
-- quality-checks.yml: PRs e pushes em main; formatação, análise, testes com cobertura e APK debug em jobs separados. O artefato coverage contém lcov.info.
+- quality-checks.yml: PRs e execução manual; formatação automática seguida de um job de análise e testes com cobertura. Não gera APK debug. O artefato coverage contém lcov.info.
 - O formatador de PRs internos usa MIAU_FORMAT_TOKEN para enviar correções à branch. Se houver commit automático, conferir os checks do novo HEAD antes de mesclar. PRs externos não recebem o secret.
 - release.yml: push em main ou execução manual na main. Repete formatação, análise e testes antes de assinar, verificar certificado e áudio, gerar SHA-256 e publicar miauboxd.apk.
 - Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS e ANDROID_KEY_PASSWORD. Preserve o keystore permanente. Não utilize assinatura debug para releases.
@@ -38,6 +38,10 @@ Os testes automatizados usam fixtures e mocks quando disponíveis. Não substitu
 
 ## Revisão do Batch 18
 
-O pipeline atual possui validação redundante em main e release, que protege a publicação. Não remover os gates sem estabelecer uma dependência verificável entre workflows para o mesmo SHA. O formatador automático pode alterar o HEAD durante uma execução; confirmar o resultado do último commit. A geração do scaffold ainda é uma limitação de reprodutibilidade.
+O pipeline atual valida PRs sem compilar Android; a release da main repete as verificações no commit efetivamente publicado. Não remover os gates da release. O formatador automático pode alterar o HEAD durante uma execução; confirmar o resultado do último commit. A geração do scaffold ainda é uma limitação de reprodutibilidade. O bootstrap otimiza os PNGs da pasta assets somente quando a representação RGBA permanece idêntica e o arquivo fica menor. Meça o APK antes/depois em builds equivalentes.
 
 Capturas reais do app devem ser produzidas em claro e escuro com a mesma versão, sem dados privados, e adicionadas ao README. Não fechar as issues funcionais somente com base em testes mock ou descrições antigas.
+
+## Auditoria de dependências
+
+Execute `flutter pub outdated` e `flutter pub deps --style=compact` na versão Flutter do CI. Avalie versões, licenças, changelogs e compatibilidade Android antes de atualizar cada grupo. Não substitua dependências em massa nem altere a assinatura do APK. A saída é um relatório, não prova de ausência de vulnerabilidades.

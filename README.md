@@ -47,6 +47,14 @@ O app usa cache local para reduzir consultas. Utilize os controles de teste, edi
 | Original | <img src="docs/screenshots/inicio-light.png" width="240" alt="Tema original claro"> | <img src="docs/screenshots/inicio-dark.png" width="240" alt="Tema original escuro"> |
 | Neutro | <img src="docs/screenshots/inicio-light-neutral.png" width="240" alt="Tema neutro claro"> | <img src="docs/screenshots/inicio-dark-neutral.png" width="240" alt="Tema neutro escuro"> |
 
+## Conta Miau e backup
+
+Em Ajustes → Conta e backup, a autenticação é opcional. O backup automático exige uma primeira sincronização manual e funciona quando o app está aberto. Conflitos podem ser resolvidos por registro. A exclusão integral da Conta Miau remove os backups de todos os aplicativos vinculados; a exclusão de um backup isolado não apaga a conta. Credenciais das integrações externas não são enviadas. Valide a sincronização entre aparelhos antes de depender exclusivamente da nuvem.
+
+## Arquitetura
+
+Consulte [a organização dos módulos e contratos de dados](docs/architecture.md).
+
 ## Desenvolvimento e testes
 
 Utilize Flutter 3.50.3 e Java 21, conforme os workflows atuais.
@@ -61,7 +69,7 @@ flutter build apk --debug
 python3 scripts/verify-notification-audio.py build/app/outputs/flutter-apk/app-debug.apk
 ```
 
-Os PRs passam por verificações de formatação, análise, testes e build debug. A main publica APK assinado e checksum após suas próprias validações. Consulte [CI e publicação](docs/ci.md) e [novidades](CHANGELOG.md).
+Os PRs passam por formatação, análise estática e testes com cobertura. A main publica APK assinado e checksum após as validações do workflow de release. Consulte [CI e publicação](docs/ci.md) e [novidades](CHANGELOG.md).
 
 ## Créditos e fontes
 

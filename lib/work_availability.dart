@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'api_cache.dart';
 import 'catalog.dart';
 import 'catalog_screen.dart';
+import 'discover_preferences.dart';
 import 'library.dart';
 import 'loading_skeleton.dart';
 
@@ -221,6 +222,7 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
   ApiCacheClient? client;
   late Future<List<AvailabilityOffer>> pending = load();
   String country = 'BR';
+  Set<String> subscriptions = {};
 
   @override
   void didUpdateWidget(covariant WorkAvailabilityPanel oldWidget) {
@@ -236,6 +238,8 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted || entry.id != widget.entry.id) return [];
     country = prefs.getString('availability_country') ?? 'BR';
+    subscriptions = (prefs.getStringList(discoverSubscriptionsKey) ?? [])
+        .toSet();
     final transport = ApiCacheClient(http.Client(), prefs);
     client = transport;
     return WorkAvailability(transport).load(
@@ -274,41 +278,10 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
           else if (offers.isEmpty)
             const Text('Nenhuma oferta confirmada pela fonte.')
           else
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final offer in offers)
-                  ActionChip(
-                    avatar: offer.logo.isEmpty
-                        ? Icon(
-                            game
-                                ? Icons.storefront_rounded
-                                : Icons.live_tv_rounded,
-                            size: 20,
-                          )
-                        : ClipRRect(
-                            borderRadius: BorderRadius.circular(5),
-                            child: CachedNetworkImage(
-                              imageUrl: offer.logo,
-                              width: 26,
-                              height: 26,
-                              memCacheWidth: 80,
-                              errorWidget: (_, _, _) =>
-                                  const Icon(Icons.live_tv_rounded, size: 20),
-                            ),
-                          ),
-                    label: Text('${offer.name} · ${offer.group}'),
-                    onPressed: offer.url.isEmpty
-                        ? null
-                        : () {
-                            launchUrl(
-                              Uri.parse(offer.url),
-                              mode: LaunchMode.externalApplication,
-                            );
-                          },
-                  ),
-              ],
+            CompactAvailabilityOffers(
+              offers: offers,
+              game: game,
+              subscriptions: subscriptions,
             ),
           Text(
             game
@@ -323,6 +296,123 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
       );
     },
   );
+}
+
+/// Keep offer types visible without repeating them on every provider chip.
+class CompactAvailabilityOffers extends StatefulWidget {
+  const CompactAvailabilityOffers({
+    super.key,
+    required this.offers,
+    this.game = false,
+    this.subscriptions = const {},
+  });
+
+  final List<AvailabilityOffer> offers;
+  final bool game;
+  final Set<String> subscriptions;
+
+  @override
+  State<CompactAvailabilityOffers> createState() =>
+      _CompactAvailabilityOffersState();
+}
+
+class _CompactAvailabilityOffersState extends State<CompactAvailabilityOffers> {
+  bool expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final personalized = !widget.game && widget.subscriptions.isNotEmpty;
+    final preferred = personalized
+        ? widget.offers
+              .where(
+                (offer) =>
+                    isPreferredStreamingOffer(offer, widget.subscriptions),
+              )
+              .toList()
+        : widget.offers.take(4).toList();
+    final other = widget.offers
+        .where((offer) => !preferred.contains(offer))
+        .toList();
+    final groups = <String, List<AvailabilityOffer>>{};
+    for (final offer in [...preferred, ...other]) {
+      groups.putIfAbsent(offer.group, () => []).add(offer);
+    }
+    final theme = Theme.of(context);
+    final visible = expanded ? [...preferred, ...other] : preferred;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (personalized && preferred.isEmpty)
+          const Text('Nenhuma oferta encontrada nos seus streamings.'),
+        if (personalized && preferred.isNotEmpty)
+          Text('Meus streamings', style: theme.textTheme.labelSmall),
+        for (final group in groups.entries)
+          if (group.value.any(visible.contains)) ...[
+            const SizedBox(height: 4),
+            Text(group.key, style: theme.textTheme.labelMedium),
+            Wrap(
+              spacing: 4,
+              runSpacing: 0,
+              children: [
+                for (final offer in group.value.where(visible.contains))
+                  Tooltip(
+                    message: '${offer.name} · ${offer.group}',
+                    child: ActionChip(
+                      visualDensity: VisualDensity.compact,
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+                      avatar: offer.logo.isEmpty
+                          ? Icon(
+                              widget.game
+                                  ? Icons.storefront_rounded
+                                  : Icons.live_tv_rounded,
+                              size: 18,
+                            )
+                          : ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: CachedNetworkImage(
+                                imageUrl: offer.logo,
+                                width: 20,
+                                height: 20,
+                                memCacheWidth: 64,
+                                errorWidget: (_, _, _) =>
+                                    const Icon(Icons.live_tv_rounded, size: 18),
+                              ),
+                            ),
+                      label: Text(
+                        offer.name
+                            .replaceAll('Amazon Prime Video', 'Prime Video')
+                            .replaceAll('Standard with Ads', 'com anúncios')
+                            .replaceAll('with Ads', 'com anúncios'),
+                        style: theme.textTheme.bodySmall,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onPressed: offer.url.isEmpty
+                          ? null
+                          : () => launchUrl(
+                              Uri.parse(offer.url),
+                              mode: LaunchMode.externalApplication,
+                            ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        if (other.isNotEmpty)
+          TextButton.icon(
+            onPressed: () => setState(() => expanded = !expanded),
+            icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+            label: Text(
+              expanded
+                  ? 'Ver menos'
+                  : personalized
+                  ? 'Ver mais (${other.length})'
+                  : 'Mais ${other.length} opções',
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 class AvailabilitySkeleton extends StatelessWidget {

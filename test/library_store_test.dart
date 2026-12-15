@@ -1,9 +1,13 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/library_store.dart';
+import 'package:miauboxd/statistics.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -99,4 +103,165 @@ void main() {
     );
     expect(await store.read(), hasLength(2));
   });
+  test(
+    'non-preloaded store replaces previous rows without resurrecting them',
+    () async {
+      final a = MediaEntry(id: 'a', title: 'A', kind: MediaKind.film);
+      final b = MediaEntry(id: 'b', title: 'B', kind: MediaKind.film);
+      SharedPreferences.setMockInitialValues({
+        'library_v1': encodeLibrary([a, b]),
+      });
+      final store = await LibraryStore.open(
+        await SharedPreferences.getInstance(),
+        factory: databaseFactoryFfi,
+        path: inMemoryDatabasePath,
+        preload: false,
+      );
+      addTearDown(store.close);
+      expect(await store.save([b]), isTrue);
+      expect((await store.read()).map((e) => e.id), ['b']);
+    },
+  );
+  test('queued reads observe earlier writes', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await LibraryStore.open(
+      await SharedPreferences.getInstance(),
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    addTearDown(store.close);
+    final entry = MediaEntry(id: 'a', title: 'A', kind: MediaKind.film);
+    final write = store.save([entry]);
+    final read = store.read();
+    expect(await write, isTrue);
+    expect((await read).single.id, 'a');
+  });
+  test('activity index tracks saved history, edits and deletion', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await LibraryStore.open(
+      await SharedPreferences.getInstance(),
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    addTearDown(store.close);
+    final start = DateTime.utc(2026, 1, 1);
+    final end = DateTime.utc(2026, 2, 1);
+    final entry = MediaEntry(
+      id: 'film:1',
+      title: 'Film',
+      kind: MediaKind.film,
+      history: [ActivityRecord(start, null, 'Assistido', minutes: 90)],
+    );
+    expect(await store.save([entry]), isTrue);
+    expect(await store.activityCount(start, end), 1);
+    entry.history.add(ActivityRecord(end, null, 'Reassistido'));
+    expect(await store.saveEntry(entry), isTrue);
+    expect(await store.activityCount(start, end), 1);
+    expect(await store.activityCount(start, DateTime.utc(2027)), 2);
+    expect(encodeLibrary(await store.read()), encodeLibrary([entry]));
+    expect(await store.save([]), isTrue);
+    expect(await store.activityCount(start, DateTime.utc(2027)), 0);
+  });
+
+  test('upgrading schema v1 preserves existing history and metadata', () async {
+    final directory = await Directory.systemTemp.createTemp('miau_migration_');
+    addTearDown(() => directory.delete(recursive: true));
+    final path = '${directory.path}/library.db';
+    final entry = MediaEntry(
+      id: 'game:1',
+      title: 'Game',
+      kind: MediaKind.game,
+      history: [ActivityRecord(DateTime.utc(2026), null, 'Jogou', minutes: 60)],
+    );
+    final old = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (db, _) async {
+          await db.execute(
+            'CREATE TABLE library (id TEXT PRIMARY KEY, position INTEGER NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL, favorite INTEGER NOT NULL, payload TEXT NOT NULL)',
+          );
+          await db.execute(
+            'CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+          );
+        },
+      ),
+    );
+    await old.insert('library', {
+      'id': entry.id,
+      'position': 0,
+      'kind': entry.kind.name,
+      'status': entry.status.name,
+      'favorite': 0,
+      'payload': jsonEncode(entry.toJson()),
+    });
+    await old.insert('metadata', {
+      'key': LibraryStore.migrationKey,
+      'value': '1',
+    });
+    await old.close();
+    SharedPreferences.setMockInitialValues({});
+    final store = await LibraryStore.open(
+      await SharedPreferences.getInstance(),
+      factory: databaseFactoryFfi,
+      path: path,
+    );
+    addTearDown(store.close);
+    expect(encodeLibrary(await store.read()), encodeLibrary([entry]));
+    expect(
+      await store.activityCount(DateTime.utc(2026), DateTime.utc(2027)),
+      1,
+    );
+  });
+  test(
+    'indexed statistics match canonical history and reject stale revisions',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = await LibraryStore.open(
+        await SharedPreferences.getInstance(),
+        factory: databaseFactoryFfi,
+        path: inMemoryDatabasePath,
+      );
+      addTearDown(store.close);
+      final entry = MediaEntry(
+        id: 'series:1',
+        title: 'Series',
+        kind: MediaKind.series,
+        rating: 4.5,
+        history: [
+          ActivityRecord(DateTime(2025, 12, 31), 1, 'Assistido', minutes: 20),
+          ActivityRecord(DateTime(2026, 1, 1), 2, 'Assistido', minutes: 25),
+          ActivityRecord(DateTime(2026, 1, 1), 2, 'Assistido', minutes: 25),
+        ],
+      );
+      expect(await store.save([entry]), isTrue);
+      final revision = store.revision;
+      final positions = await store.activityPositions(
+        DateTime(2026),
+        DateTime(2027),
+        expectedRevision: revision,
+      );
+      final indexed = StatisticsCache([
+        entry,
+      ], historyPositions: positions).forPeriod(2026);
+      final canonical = StatisticsCache([entry]).forPeriod(2026);
+      expect(indexed.activities, canonical.activities);
+      expect(indexed.watchedMinutes, canonical.watchedMinutes);
+      expect(indexed.frequency, canonical.frequency);
+      expect(
+        indexed.ranked.map((row) => row.id),
+        canonical.ranked.map((row) => row.id),
+      );
+      entry.favorite = true;
+      expect(await store.saveEntry(entry), isTrue);
+      await expectLater(
+        store.activityPositions(
+          DateTime(2026),
+          DateTime(2027),
+          expectedRevision: revision,
+        ),
+        throwsStateError,
+      );
+    },
+  );
 }

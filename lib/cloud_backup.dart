@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'integration_http.dart';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -120,7 +121,7 @@ class MiauCloud {
   String? get email => (session?['user'] as Map?)?['email'] as String?;
   Future<void> readSession() async {
     final raw = await secure.read(key: sessionKey);
-    if (raw != null) session = jsonDecode(raw) as Map<String, dynamic>;
+    session = raw == null ? null : jsonDecode(raw) as Map<String, dynamic>;
   }
 
   Future<void> _save(Map<String, dynamic> data) async {
@@ -139,13 +140,12 @@ class MiauCloud {
     Map<String, dynamic> body, {
     Map<String, String>? query,
   }) async {
-    final response = await client
+    final response = await IntegrationHttp(client, const Duration(seconds: 20))
         .post(
           Uri.parse('$cloudUrl/auth/v1/$path').replace(queryParameters: query),
           headers: {'apikey': cloudKey, 'Content-Type': 'application/json'},
           body: jsonEncode(body),
-        )
-        .timeout(const Duration(seconds: 20));
+        );
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw const CloudFailure(
         'Não foi possível autenticar. Confira os dados ou a conexão.',
@@ -174,7 +174,7 @@ class MiauCloud {
   }
 
   Future<Map<String, String>> headers() async {
-    if (session == null) await readSession();
+    await readSession();
     if (session == null) throw const CloudFailure('Entre na sua conta.');
     if ((session!['local_expiry'] as num? ?? 0) <
         DateTime.now().millisecondsSinceEpoch + 60000) {
@@ -204,9 +204,10 @@ class MiauCloud {
       );
   Future<CloudSnapshot?> fetch() async {
     final h = await headers();
-    final response = await client
-        .get(_uri(), headers: h)
-        .timeout(const Duration(seconds: 25));
+    final response = await IntegrationHttp(
+      client,
+      const Duration(seconds: 25),
+    ).get(_uri(), headers: h);
     if (response.statusCode != 200) {
       throw const CloudFailure('Não foi possível consultar a nuvem.');
     }
@@ -226,24 +227,20 @@ class MiauCloud {
     validateCloudPayload(payload);
     final h = await headers();
     final response = expectedRevision == null
-        ? await client
-              .post(
-                Uri.parse('$cloudUrl/rest/v1/miau_backups'),
-                headers: h,
-                body: jsonEncode({
-                  'user_id': userId,
-                  'app_id': cloudApp,
-                  'payload': payload,
-                }),
-              )
-              .timeout(const Duration(seconds: 30))
-        : await client
-              .patch(
-                _uri(revision: expectedRevision),
-                headers: h,
-                body: jsonEncode({'payload': payload}),
-              )
-              .timeout(const Duration(seconds: 30));
+        ? await IntegrationHttp(client, const Duration(seconds: 30)).post(
+            Uri.parse('$cloudUrl/rest/v1/miau_backups'),
+            headers: h,
+            body: jsonEncode({
+              'user_id': userId,
+              'app_id': cloudApp,
+              'payload': payload,
+            }),
+          )
+        : await IntegrationHttp(client, const Duration(seconds: 30)).patch(
+            _uri(revision: expectedRevision),
+            headers: h,
+            body: jsonEncode({'payload': payload}),
+          );
     if (response.statusCode == 409) {
       throw const CloudFailure(
         'Outro dispositivo alterou o backup. Consulte a nuvem novamente.',
@@ -263,7 +260,7 @@ class MiauCloud {
 
   Future<void> deleteAccount(String password) async {
     final h = await headers();
-    final response = await client
+    final response = await IntegrationHttp(client, const Duration(seconds: 30))
         .post(
           Uri.parse('$cloudUrl/functions/v1/delete-miau-account'),
           headers: h,
@@ -271,8 +268,7 @@ class MiauCloud {
             'confirm': 'EXCLUIR CONTA MIAU',
             'password': password,
           }),
-        )
-        .timeout(const Duration(seconds: 30));
+        );
     if (response.statusCode != 200) {
       throw const CloudFailure(
         'Não foi possível excluir a conta. Confira sua senha e conexão.',
@@ -283,9 +279,10 @@ class MiauCloud {
 
   Future<void> delete(int revision) async {
     final h = await headers();
-    final response = await client
-        .delete(_uri(revision: revision), headers: h)
-        .timeout(const Duration(seconds: 20));
+    final response = await IntegrationHttp(
+      client,
+      const Duration(seconds: 20),
+    ).delete(_uri(revision: revision), headers: h);
     if (response.statusCode != 200 ||
         (jsonDecode(response.body) as List).isEmpty) {
       throw const CloudFailure('O backup mudou ou não pôde ser excluído.');

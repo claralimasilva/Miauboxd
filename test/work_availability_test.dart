@@ -1,3 +1,5 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -52,5 +54,63 @@ void main() {
       ),
     );
     expect(offers.single.url, 'https://store.steampowered.com/app/42/');
+  });
+  testWidgets('offers group by type and expand without losing providers', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 320,
+            child: CompactAvailabilityOffers(
+              offers: [
+                AvailabilityOffer('Netflix', 'Assinatura', ''),
+                AvailabilityOffer('Amazon Prime Video', 'Assinatura', ''),
+                AvailabilityOffer('Globoplay', 'Assinatura', ''),
+                AvailabilityOffer('Claro tv+', 'Assinatura', ''),
+                AvailabilityOffer('Amazon Video', 'Compra', ''),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Assinatura'), findsOneWidget);
+    expect(find.text('Prime Video'), findsOneWidget);
+    expect(find.text('Compra'), findsNothing);
+    await tester.tap(find.text('Mais 1 opções'));
+    await tester.pumpAndSettle();
+    expect(find.text('Compra'), findsOneWidget);
+    expect(find.text('Amazon Video'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Ver menos'));
+    await tester.pumpAndSettle();
+    expect(find.text('Compra'), findsNothing);
+  });
+  testWidgets('subscribed providers are visible before expanding others', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: CompactAvailabilityOffers(
+            subscriptions: {'Netflix'},
+            offers: [
+              AvailabilityOffer('Prime Video', 'Assinatura', ''),
+              AvailabilityOffer('Netflix', 'Assinatura', ''),
+              AvailabilityOffer('Netflix', 'Compra', ''),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Netflix'), findsOneWidget);
+    expect(find.text('Prime Video'), findsNothing);
+    expect(find.text('Compra'), findsNothing);
+    await tester.tap(find.text('Ver mais (2)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Prime Video'), findsOneWidget);
+    expect(find.text('Compra'), findsOneWidget);
   });
 }

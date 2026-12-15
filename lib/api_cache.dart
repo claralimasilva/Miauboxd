@@ -101,7 +101,8 @@ class ApiCacheClient extends http.BaseClient {
         request.body.contains('"search"')) {
       return const Duration(hours: 6);
     }
-    if (path.contains('now_playing') ||
+    if (path.contains('/trending/') ||
+        path.contains('now_playing') ||
         path.contains('on_the_air') ||
         path.contains('seasons/now') ||
         query.containsKey('dates') ||
@@ -273,7 +274,7 @@ class ApiCacheClient extends http.BaseClient {
       failed = response.statusCode >= 400;
       if (response.statusCode >= 500) {
         _recordFailure(host);
-      } else if (!failed) {
+      } else if (!failed && response.statusCode != 200) {
         _recordSuccess(host);
       }
       if (response.statusCode == 429) {
@@ -292,6 +293,7 @@ class ApiCacheClient extends http.BaseClient {
             (decoded['Response'] == 'False' || decoded['errors'] != null)) {
           return response;
         }
+        _recordSuccess(host);
         if (!key.startsWith(episodePrefix) || generation == episodeGeneration) {
           await _store(key, response, generation);
         }
@@ -302,6 +304,7 @@ class ApiCacheClient extends http.BaseClient {
       return response;
     } catch (_) {
       _checkCancelled();
+      failed = true;
       _recordFailure(host);
       if (stale != null) return _cached(stale, stale: true);
       rethrow;
@@ -313,7 +316,26 @@ class ApiCacheClient extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     _checkCancelled();
-    if (request is! http.Request ||
+    // Authenticated or cookie-bound responses must never enter the shared catalog cache.
+    final privateRequest =
+        request.headers.keys.any(
+          (name) => const {
+            'authorization',
+            'cookie',
+            'proxy-authorization',
+            'x-api-key',
+          }.contains(name.toLowerCase()),
+        ) ||
+        request.url.queryParameters.keys.any(
+          (name) => const {
+            'access_token',
+            'token',
+            'session',
+            'session_id',
+          }.contains(name.toLowerCase()),
+        );
+    if (privateRequest ||
+        request is! http.Request ||
         (request.method != 'GET' &&
             !(request.method == 'POST' &&
                 request.url.host == 'graphql.anilist.co'))) {

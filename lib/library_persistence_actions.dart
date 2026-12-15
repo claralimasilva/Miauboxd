@@ -1,0 +1,129 @@
+part of 'main.dart';
+
+extension _LibraryPersistenceActions on _LibraryScreenState {
+  void scheduleCloudBackup() {
+    if (!(view.prefs.getBool(cloudAutoKey) ?? false)) return;
+    cloudTimer?.cancel();
+    cloudTimer = Timer(const Duration(seconds: 12), () {
+      if (mounted) {
+        unawaited(
+          automaticCloudBackup(
+            List.of(items),
+            view.prefs,
+            applyRemote: applyAutomaticCloud,
+          ),
+        );
+      }
+    });
+  }
+
+  Future<bool> applyAutomaticCloud(
+    Map<String, dynamic> payload,
+    String expectedDigest,
+  ) async {
+    if (!mounted ||
+        savingProgress ||
+        rewardsBusy ||
+        syncingSteam ||
+        syncingPlayStation ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        cloudDigest(cloudPayload(items, view.prefs)) != expectedDigest) {
+      return false;
+    }
+    final next = validateCloudPayload(payload);
+    rebuild(() => savingProgress = true);
+    try {
+      if (!await writeLibrary(next)) return false;
+      await restoreCloudExtras(payload, view.prefs);
+      if (!mounted) return false;
+      rebuild(() {
+        items.clear();
+        items.addAll(next);
+      });
+      await calendar.schedule(items);
+      return true;
+    } finally {
+      if (mounted) rebuild(() => savingProgress = false);
+    }
+  }
+
+  Future<void> checkMiauRewards(List<MediaEntry> entries) async {
+    if (rewardsBusy || !mounted) return;
+    rewardsBusy = true;
+    try {
+      final unlocked = await MiauRewardStore(view.prefs).unlock(entries);
+      final completedGoals = await unlockMiauGoals(view.prefs, entries);
+      if (!mounted || (unlocked.isEmpty && completedGoals.isEmpty)) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        if (unlocked.isNotEmpty) await showMiauRewardPopup(context, unlocked);
+        if (mounted && completedGoals.isNotEmpty) {
+          await showMiauGoalPopup(context, completedGoals);
+        }
+      });
+    } catch (_) {
+      // Rewards must not interfere with library persistence.
+    } finally {
+      rewardsBusy = false;
+    }
+  }
+
+  Future<bool> writeLibrary(List<MediaEntry> next) async {
+    final ok = await repository.save(next);
+    if (ok) {
+      await publishHomeWidgets(next, calendar.releases, view.prefs);
+      if (mounted) {
+        unawaited(checkMiauRewards(next));
+        scheduleCloudBackup();
+      }
+    }
+    return ok;
+  }
+
+  Future<bool> writeEntry(int index, MediaEntry next) async {
+    if (index < 0 || index >= items.length || items[index].id != next.id) {
+      return false;
+    }
+    final updated = [...items]..[index] = next;
+    final ok = await repository.saveEntry(items, index, next);
+    if (ok) {
+      await publishHomeWidgets(updated, calendar.releases, view.prefs);
+      if (mounted) {
+        unawaited(checkMiauRewards(updated));
+        scheduleCloudBackup();
+      }
+    }
+    return ok;
+  }
+
+  Future<bool> saveSteamLibrary(List<MediaEntry> next) async {
+    if (savingProgress || !mounted) return false;
+    rebuild(() => savingProgress = true);
+    try {
+      final ok = await writeLibrary(next);
+      if (ok && mounted) {
+        rebuild(() {
+          items.clear();
+          items.addAll(next);
+        });
+      }
+      return ok;
+    } finally {
+      if (mounted) rebuild(() => savingProgress = false);
+    }
+  }
+
+  Future<void> save() async {
+    rebuild(() {});
+    final ok = await writeLibrary(items);
+    if (ok && mounted) {
+      await calendar.schedule(items);
+      refreshCalendar(force: true);
+    }
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível salvar os dados.')),
+      );
+    }
+  }
+}

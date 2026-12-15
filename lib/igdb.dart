@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'integration_http.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -115,7 +116,7 @@ class IgdbClient {
     if (id.isEmpty || secret.isEmpty) {
       throw StateError('Configure a IGDB nos Ajustes.');
     }
-    final response = await client
+    final response = await IntegrationHttp(client, const Duration(seconds: 15))
         .post(
           Uri.https('id.twitch.tv', '/oauth2/token'),
           body: {
@@ -123,8 +124,7 @@ class IgdbClient {
             'client_secret': secret,
             'grant_type': 'client_credentials',
           },
-        )
-        .timeout(const Duration(seconds: 15));
+        );
     if (response.statusCode != 200) {
       throw StateError('Credenciais IGDB inválidas ou serviço indisponível.');
     }
@@ -146,7 +146,7 @@ class IgdbClient {
   }) async {
     final id = await storage.read(key: clientIdKey) ?? '';
     final token = await _token();
-    final response = await client
+    final response = await IntegrationHttp(client, const Duration(seconds: 15))
         .post(
           Uri.https('api.igdb.com', '/v4/$endpoint'),
           headers: {
@@ -156,8 +156,7 @@ class IgdbClient {
             'Content-Type': 'text/plain',
           },
           body: body,
-        )
-        .timeout(const Duration(seconds: 15));
+        );
     if (response.statusCode == 401 && retry) {
       await _token(renew: true);
       return query(endpoint, body, retry: false);

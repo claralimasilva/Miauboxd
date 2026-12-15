@@ -1,3 +1,22 @@
+# Novidades — Batch 46
+
+- Organização interna: regras de progresso, atividades, horas e identidade separadas da interface; repositório de biblioteca, migrações, ações e Ajustes em módulos dedicados, mantendo os dados e backups compatíveis.
+
+- Tutorial inicial em cinco telas deslizáveis, com configuração das APIs, streamings, plataformas e Conta Miau opcional. Reabra em Ajustes → Sobre e manutenção.
+- Onde assistir prioriza as assinaturas selecionadas; as demais ofertas ficam em Ver mais. Selecione os streamings também nos Ajustes.
+
+- Onde assistir: serviços agrupados pelo tipo de acesso, nomes mais curtos e expansão das demais ofertas.
+- Estatísticas consultam o índice de atividades do SQLite por ano, preservando o cálculo anterior como fallback; integrações privadas compartilham uma camada de transporte sem cache público.
+
+- Índice relacional de atividades com migração SQLite v2, preservando os backups JSON; alterações de histórico são gravadas na mesma transação.
+- Registros de horas e preparação dos widgets evitam buscas repetidas; capas exibem espaço reservado durante o carregamento.
+- Mensagens de erro do catálogo mais claras e compactação sem perda das imagens PNG no build Android.
+
+- A Conta Miau reconhece a sessão já salva ao voltar aos ajustes e mostra o e-mail conectado, sem pedir login novamente durante uma sincronização.
+
+- Mais segurança no cache: consultas autenticadas não são compartilhadas entre contas.
+- Mais consistência na biblioteca: leituras e gravações seguem uma fila única, evitando dados antigos e registros reaparecendo em determinadas situações.
+
 # Novidades — Batch 45
 
 - Mesclagem por registro de obras, coleções, metas, medalhas e favoritos, com base comum para preservar exclusões.
