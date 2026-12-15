@@ -96,6 +96,27 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     return ok;
   }
 
+  /// Undo only the exact version that was committed, not subsequent edits.
+  void offerEntryUndo(MediaEntry previous, MediaEntry committed, String message) {
+    if (!mounted || encodeLibrary([previous]) == encodeLibrary([committed])) return;
+    final expected = encodeLibrary([committed]);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(message),
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(
+          label: 'Desfazer',
+          onPressed: () async {
+            if (!mounted || savingProgress) return;
+            final position = items.indexWhere((item) => item.id == committed.id);
+            if (position < 0 || encodeLibrary([items[position]]) != expected) return;
+            await persistOpenedEntry(position, previous);
+          },
+        ),
+      ));
+  }
+
   Future<bool> saveSteamLibrary(List<MediaEntry> next) async {
     if (savingProgress || !mounted) return false;
     rebuild(() => savingProgress = true);
