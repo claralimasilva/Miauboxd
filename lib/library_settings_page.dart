@@ -4,6 +4,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
   List<Widget> settingsSections(BuildContext context) => [
     Card(
       child: ExpansionTile(
+        key: const PageStorageKey<String>('settings-account'),
         maintainState: true,
         leading: const Icon(Icons.cloud_outlined),
         title: const Text('Conta e backup'),
@@ -30,6 +31,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     ),
     Card(
       child: ExpansionTile(
+        key: const PageStorageKey<String>('settings-appearance'),
         maintainState: true,
         leading: const Icon(Icons.palette_outlined),
         title: const Text('Aparência'),
@@ -98,6 +100,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     ),
     Card(
       child: ExpansionTile(
+        key: const PageStorageKey<String>('settings-experience'),
         leading: const Icon(Icons.visibility_off_outlined),
         title: const Text('Experiência e privacidade'),
         subtitle: const Text('Antisspoiler e feedback tátil'),
@@ -129,6 +132,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     ),
     Card(
       child: ExpansionTile(
+        key: const PageStorageKey<String>('settings-notifications'),
         maintainState: true,
         leading: const Icon(Icons.widgets_outlined),
         title: const Text('Widgets e notificações'),
@@ -153,6 +157,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     ),
     Card(
       child: ExpansionTile(
+        key: const PageStorageKey<String>('settings-catalog'),
         maintainState: true,
         leading: const Icon(Icons.live_tv_rounded),
         title: const Text('Catálogos e disponibilidade'),
@@ -166,6 +171,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     ),
     Card(
       child: ExpansionTile(
+        key: const PageStorageKey<String>('settings-games'),
         maintainState: true,
         leading: const Icon(Icons.sports_esports_outlined),
         title: const Text('Jogos e integrações'),
@@ -240,6 +246,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     ),
     Card(
       child: ExpansionTile(
+        key: const PageStorageKey<String>('settings-about'),
         maintainState: true,
         leading: const Icon(Icons.info_outline),
         title: const Text('Sobre e manutenção'),
