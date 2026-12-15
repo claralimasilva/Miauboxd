@@ -20,6 +20,7 @@ Map<String, Object> homeWidgetSnapshot(
   Map<String, EpisodeInfo> episodeImages = const {},
 }) {
   final items = entries.toList();
+  final byId = {for (final item in items.reversed) item.id: item};
   final active = items
       .where((item) => item.episodic && item.status == MediaStatus.active)
       .toList();
@@ -45,7 +46,7 @@ Map<String, Object> homeWidgetSnapshot(
         {
           'id': row.entryId,
           'title': row.title,
-          'image': items.firstWhere((item) => item.id == row.entryId).poster,
+          'image': byId[row.entryId]!.poster,
           'detail': row.episode,
           'at': row.at.millisecondsSinceEpoch,
         },
