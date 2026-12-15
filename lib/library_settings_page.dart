@@ -47,6 +47,11 @@ class _SettingsTabState extends State<_SettingsTab>
 
 extension _LibrarySettingsPage on _LibraryScreenState {
   List<Widget> settingsSections(BuildContext context) => [
+    AndroidServicesPanel(
+      prefs: view.prefs,
+      active: false,
+      showNotifications: false,
+    ),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-account'),
@@ -191,6 +196,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           AndroidServicesPanel(
             prefs: view.prefs,
             active: false,
+            showUpdates: false,
             onNotificationsChanged: () async {
               await calendar.schedule(items);
               calendarChanged();
@@ -253,36 +259,32 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               ],
             ),
           ),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.sports_esports_outlined),
-              title: const Text('Integração Steam'),
-              subtitle: const Text('Biblioteca, horas e conquistas'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => SteamPage(
-                    entries: items,
-                    prefs: view.prefs,
-                    save: saveSteamLibrary,
-                  ),
+          ListTile(
+            leading: const Icon(Icons.sports_esports_outlined),
+            title: const Text('Integração Steam'),
+            subtitle: const Text('Biblioteca, horas e conquistas'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => SteamPage(
+                  entries: items,
+                  prefs: view.prefs,
+                  save: saveSteamLibrary,
                 ),
               ),
             ),
           ),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.sports_esports_outlined),
-              title: const Text('Integração PlayStation'),
-              subtitle: const Text('PS4, PS5, horas e troféus'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => PlayStationPage(
-                    entries: items,
-                    prefs: view.prefs,
-                    save: saveSteamLibrary,
-                  ),
+          ListTile(
+            leading: const Icon(Icons.sports_esports_outlined),
+            title: const Text('Integração PlayStation'),
+            subtitle: const Text('PS4, PS5, horas e troféus'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => PlayStationPage(
+                  entries: items,
+                  prefs: view.prefs,
+                  save: saveSteamLibrary,
                 ),
               ),
             ),
@@ -311,67 +313,61 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               ),
             ),
           ),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.cleaning_services_outlined),
-              title: const Text('Limpar cache de episódios'),
-              subtitle: const Text(
-                'Preserva favoritos, avaliações e histórico',
-              ),
-              onTap: () async {
-                final confirmed = await showDialog<bool>(
-                  context: context,
-                  builder: (context) => AlertDialog(
-                    title: const Text('Limpar cache de episódios?'),
-                    content: const Text(
-                      'Os detalhes serão consultados novamente quando necessário. Seus registros serão preservados.',
+          ListTile(
+            leading: const Icon(Icons.cleaning_services_outlined),
+            title: const Text('Limpar cache de episódios'),
+            subtitle: const Text(
+              'Preserva favoritos, avaliações e histórico',
+            ),
+            onTap: () async {
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('Limpar cache de episódios?'),
+                  content: const Text(
+                    'Os detalhes serão consultados novamente quando necessário. Seus registros serão preservados.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('Cancelar'),
                     ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context, false),
-                        child: const Text('Cancelar'),
-                      ),
-                      FilledButton(
-                        onPressed: () => Navigator.pop(context, true),
-                        child: const Text('Limpar'),
-                      ),
-                    ],
-                  ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: const Text('Limpar'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirmed != true || !context.mounted) return;
+              await EpisodeCache.clear(view.prefs);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Cache de episódios limpo.')),
                 );
-                if (confirmed != true || !context.mounted) return;
-                await EpisodeCache.clear(view.prefs);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Cache de episódios limpo.')),
-                  );
-                }
-              },
-            ),
+              }
+            },
           ),
-          Card(
-            child: ListTile(
-              leading: Image.asset('assets/icon.png', width: 48),
-              title: const Text('Sobre o Miauboxd'),
-              subtitle: const AppVersion(),
-              onTap: () async {
-                final allowed = await requestMiauDev(context);
-                if (!allowed || !context.mounted) return;
-                await Navigator.of(context).push<void>(
-                  MaterialPageRoute(
-                    builder: (_) => MiauDevPage(store: view.store),
-                  ),
-                );
-              },
-            ),
+          ListTile(
+            leading: Image.asset('assets/icon.png', width: 48),
+            title: const Text('Sobre o Miauboxd'),
+            subtitle: const AppVersion(),
+            onTap: () async {
+              final allowed = await requestMiauDev(context);
+              if (!allowed || !context.mounted) return;
+              await Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => MiauDevPage(store: view.store),
+                ),
+              );
+            },
           ),
-          Card(
-            child: ListTile(
-              title: const Text('Ícones por Flaticon'),
-              subtitle: const Text('UIcons Regular Rounded'),
-              onTap: () => launchUrl(
-                Uri.https('www.flaticon.com', '/uicons'),
-                mode: LaunchMode.externalApplication,
-              ),
+          ListTile(
+            title: const Text('Ícones por Flaticon'),
+            subtitle: const Text('UIcons Regular Rounded'),
+            onTap: () => launchUrl(
+              Uri.https('www.flaticon.com', '/uicons'),
+              mode: LaunchMode.externalApplication,
             ),
           ),
         ],
