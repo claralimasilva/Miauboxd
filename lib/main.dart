@@ -50,6 +50,7 @@ import 'rating_stars.dart';
 import 'android_services_panel.dart';
 import 'backup_panel.dart';
 import 'onboarding.dart';
+import 'experience_preferences.dart';
 
 export 'library_index.dart' show GamePlatformFilter, matchesGamePlatform;
 
