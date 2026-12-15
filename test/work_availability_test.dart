@@ -87,4 +87,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Compra'), findsNothing);
   });
+  testWidgets('subscribed providers are visible before expanding others', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: CompactAvailabilityOffers(
+          subscriptions: {'Netflix'},
+          offers: [
+            AvailabilityOffer('Prime Video', 'Assinatura', ''),
+            AvailabilityOffer('Netflix', 'Assinatura', ''),
+            AvailabilityOffer('Netflix', 'Compra', ''),
+          ],
+        ),
+      ),
+    ));
+    expect(find.text('Netflix'), findsOneWidget);
+    expect(find.text('Prime Video'), findsNothing);
+    expect(find.text('Compra'), findsNothing);
+    await tester.tap(find.text('Ver mais (2)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Prime Video'), findsOneWidget);
+    expect(find.text('Compra'), findsOneWidget);
+  });
+
 }
