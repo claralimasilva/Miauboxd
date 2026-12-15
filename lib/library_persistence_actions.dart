@@ -68,12 +68,12 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     }
   }
 
-  Future<bool> writeLibrary(List<MediaEntry> next) async {
+  Future<bool> writeLibrary(List<MediaEntry> next, {bool evaluateRewards = true}) async {
     final ok = await repository.save(next);
     if (ok) {
       await publishHomeWidgets(next, calendar.releases, view.prefs);
       if (mounted) {
-        unawaited(checkMiauRewards(next));
+        if (evaluateRewards) unawaited(checkMiauRewards(next));
         scheduleCloudBackup();
       }
     }
@@ -133,13 +133,18 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
   Future<bool> commitCollectionChange(
     List<MediaEntry> next, {
     String? undoMessage,
+    bool evaluateRewards = true,
   }) async {
     if (!mounted || savingProgress) return false;
     final previous = decodeLibrary(encodeLibrary(items));
     final expected = encodeLibrary(next);
+    // Removing works cannot earn a new reward. Do not interrupt the undo
+    // window with a reward dialog for an unrelated, previously saved work.
+    final previousIds = previous.map((entry) => entry.id).toSet();
+    final added = next.any((entry) => !previousIds.contains(entry.id));
     rebuild(() => savingProgress = true);
     try {
-      if (!await writeLibrary(next)) return false;
+      if (!await writeLibrary(next, evaluateRewards: evaluateRewards && added)) return false;
       if (!mounted) return true;
       rebuild(() {
         items
@@ -162,7 +167,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
                       encodeLibrary(items) != expected) {
                     return;
                   }
-                  await commitCollectionChange(previous);
+                  await commitCollectionChange(previous, evaluateRewards: false);
                 },
               ),
             ),
