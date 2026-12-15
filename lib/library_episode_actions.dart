@@ -43,7 +43,9 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
       minutes: minutes ?? episodeRuntimes['$id:$number'],
     );
     if (next.watchedEpisodes.contains(number) != value) return false;
-    return persistOpenedEntry(index, next);
+    final saved = await persistOpenedEntry(index, next);
+    if (saved) await miauHaptic(view.prefs);
+    return saved;
   }
 
   Future<bool> saveEpisodeFavorite(String id, int number, bool value) async {
@@ -76,7 +78,9 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
       emotion,
     );
     if (next == null) return false;
-    return persistOpenedEntry(index, next);
+    final saved = await persistOpenedEntry(index, next);
+    if (saved) await miauHaptic(view.prefs);
+    return saved;
   }
 
   Future<bool> persistOpenedEntry(int index, MediaEntry next) async {
