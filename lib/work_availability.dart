@@ -274,42 +274,7 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
           else if (offers.isEmpty)
             const Text('Nenhuma oferta confirmada pela fonte.')
           else
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final offer in offers)
-                  ActionChip(
-                    avatar: offer.logo.isEmpty
-                        ? Icon(
-                            game
-                                ? Icons.storefront_rounded
-                                : Icons.live_tv_rounded,
-                            size: 20,
-                          )
-                        : ClipRRect(
-                            borderRadius: BorderRadius.circular(5),
-                            child: CachedNetworkImage(
-                              imageUrl: offer.logo,
-                              width: 26,
-                              height: 26,
-                              memCacheWidth: 80,
-                              errorWidget: (_, _, _) =>
-                                  const Icon(Icons.live_tv_rounded, size: 20),
-                            ),
-                          ),
-                    label: Text('${offer.name} · ${offer.group}'),
-                    onPressed: offer.url.isEmpty
-                        ? null
-                        : () {
-                            launchUrl(
-                              Uri.parse(offer.url),
-                              mode: LaunchMode.externalApplication,
-                            );
-                          },
-                  ),
-              ],
-            ),
+            CompactAvailabilityOffers(offers: offers, game: game),
           Text(
             game
                 ? 'Lojas: RAWG e Steam. Não indica inclusão em assinaturas.'
@@ -323,6 +288,104 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
       );
     },
   );
+}
+
+/// Keep offer types visible without repeating them on every provider chip.
+class CompactAvailabilityOffers extends StatefulWidget {
+  const CompactAvailabilityOffers({
+    super.key,
+    required this.offers,
+    this.game = false,
+  });
+
+  final List<AvailabilityOffer> offers;
+  final bool game;
+
+  @override
+  State<CompactAvailabilityOffers> createState() =>
+      _CompactAvailabilityOffersState();
+}
+
+class _CompactAvailabilityOffersState
+    extends State<CompactAvailabilityOffers> {
+  bool expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = <String, List<AvailabilityOffer>>{};
+    for (final offer in widget.offers) {
+      groups.putIfAbsent(offer.group, () => []).add(offer);
+    }
+    final theme = Theme.of(context);
+    final visible = expanded ? widget.offers : widget.offers.take(4).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final group in groups.entries)
+          if (group.value.any(visible.contains)) ...[
+            const SizedBox(height: 4),
+            Text(group.key, style: theme.textTheme.labelMedium),
+            Wrap(
+              spacing: 4,
+              runSpacing: 0,
+              children: [
+                for (final offer in group.value.where(visible.contains))
+                  Tooltip(
+                    message: '${offer.name} · ${offer.group}',
+                    child: ActionChip(
+                      visualDensity: VisualDensity.compact,
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+                      avatar: offer.logo.isEmpty
+                          ? Icon(
+                              widget.game
+                                  ? Icons.storefront_rounded
+                                  : Icons.live_tv_rounded,
+                              size: 18,
+                            )
+                          : ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: CachedNetworkImage(
+                                imageUrl: offer.logo,
+                                width: 20,
+                                height: 20,
+                                memCacheWidth: 64,
+                                errorWidget: (_, _, _) =>
+                                    const Icon(Icons.live_tv_rounded, size: 18),
+                              ),
+                            ),
+                      label: Text(
+                        offer.name
+                            .replaceAll('Amazon Prime Video', 'Prime Video')
+                            .replaceAll('Standard with Ads', 'com anúncios')
+                            .replaceAll('with Ads', 'com anúncios'),
+                        style: theme.textTheme.bodySmall,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onPressed: offer.url.isEmpty
+                          ? null
+                          : () => launchUrl(
+                              Uri.parse(offer.url),
+                              mode: LaunchMode.externalApplication,
+                            ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        if (widget.offers.length > 4)
+          TextButton.icon(
+            onPressed: () => setState(() => expanded = !expanded),
+            icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+            label: Text(
+              expanded
+                  ? 'Ver menos'
+                  : 'Mais ${widget.offers.length - 4} opções',
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 class AvailabilitySkeleton extends StatelessWidget {
