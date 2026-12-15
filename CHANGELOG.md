@@ -1,5 +1,8 @@
 # Novidades — Batch 47
 
+- Exclusão em lote de obras na Lista e no Diário, com busca, seleção de todas as exibidas, confirmação e Desfazer.
+- Ilustrações específicas de gatinhos nas telas vazias de séries, filmes, animes e jogos.
+
 - Verificação de atualizações com rota alternativa oficial do GitHub e mensagens de erro mais específicas, preservando checksum e assinatura do APK.
 
 - A capa da biblioteca faz uma transição Hero até os detalhes, respeitando a preferência de redução de movimento.
