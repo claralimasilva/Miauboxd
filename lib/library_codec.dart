@@ -61,7 +61,9 @@ MediaEntry _decodeMediaEntry(Map<String, dynamic> json) => MediaEntry(
       .toList(),
   releaseYear: json['releaseYear'] as String? ?? '',
   runtimeMinutes: json['runtimeMinutes'] as int?,
-  reminder: json['reminder'] == null ? null : WorkReminder.fromJson(json['reminder'] as Map<String, dynamic>),
+  reminder: json['reminder'] == null
+      ? null
+      : WorkReminder.fromJson(json['reminder'] as Map<String, dynamic>),
   genres: (json['genres'] as List? ?? []).whereType<String>().toList(),
   platforms: (json['platforms'] as List? ?? []).whereType<String>().toList(),
   watchedEpisodes: (json['watchedEpisodes'] as List?)?.cast<int>().toSet(),

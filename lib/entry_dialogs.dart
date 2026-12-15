@@ -380,7 +380,8 @@ class _EntryDialogState extends State<EntryDialog> {
                   const SizedBox(height: 8),
                   WorkReminderTile(
                     reminder: reminder,
-                    globallyEnabled: widget.prefs!.getBool('notifications_enabled') ?? true,
+                    globallyEnabled:
+                        widget.prefs!.getBool('notifications_enabled') ?? true,
                     onChanged: (value) => setState(() => reminder = value),
                   ),
                 ],
