@@ -1,3 +1,4 @@
+import 'app_failure.dart';
 import 'dart:convert';
 
 // ignore: deprecated_member_use
@@ -274,7 +275,7 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
           if (snapshot.connectionState != ConnectionState.done)
             const AvailabilitySkeleton()
           else if (snapshot.hasError) ...[
-            const Text('Disponibilidade temporariamente indisponível.'),
+            Text(snapshot.error is CatalogException ? (snapshot.error as CatalogException).message : AppFailure.describe(snapshot.error!, fallback: FailureKind.unavailable)),
             TextButton.icon(
               onPressed: () => setState(() {
                 client?.close();
