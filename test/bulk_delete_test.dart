@@ -105,6 +105,24 @@ void main() {
       'c',
     ]);
     expect(find.text('Conquista desbloqueada!'), findsNothing);
+    // Delete again, then allow the undo notice to expire without a tap.
+    await tester.tap(find.byTooltip('Selecionar obras'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Selecionar todas as exibidas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Excluir (2)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 obras excluídas'), findsOneWidget);
+    final notice = tester.widget<SnackBar>(find.byType(SnackBar));
+    expect(notice.persist, isFalse);
+    expect(notice.showCloseIcon, isTrue);
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pumpAndSettle();
+    expect(find.text('2 obras excluídas'), findsNothing);
+    expect(find.text('Desfazer'), findsNothing);
+    expect(decodeLibrary(prefs.getString('library_v1')!).map((e) => e.id), ['c']);
     expect(tester.takeException(), isNull);
   });
 
