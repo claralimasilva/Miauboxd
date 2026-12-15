@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'integration_http.dart';
+import 'app_failure.dart';
 
 import 'package:http/http.dart' as http;
 
@@ -96,7 +97,7 @@ class PsnAuth {
       const Duration(seconds: 15),
     ).read(streamed);
     if (response.statusCode != 200) {
-      throw StateError('Autorização PSN indisponível. Reconecte a conta.');
+      throw AppFailure(AppFailure.fromStatus(response.statusCode, account: true));
     }
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     final access = data['access_token'];
