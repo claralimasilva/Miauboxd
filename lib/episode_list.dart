@@ -317,7 +317,7 @@ class EpisodeListPage extends StatefulWidget {
 }
 
 class _EpisodeListPageState extends State<EpisodeListPage> {
-  late final entry = MediaEntry.fromJson(widget.entry.toJson());
+  late MediaEntry entry = MediaEntry.fromJson(widget.entry.toJson());
   late final client = ApiCacheClient(http.Client(), widget.prefs);
   late Future<List<EpisodeRow>> pending = load();
 
@@ -494,6 +494,12 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       initialEpisode: row.absolute,
       prefs: widget.prefs,
       loadEpisode: episode,
+      readCurrent: () => entry,
+      restoreSnapshot: (previous) async {
+        if (!mounted) return false;
+        setState(() => entry = previous);
+        return true;
+      },
       onWatched: (number, minutes, value) async {
         if (!mounted) return false;
         if (entry.watchedEpisodes.contains(number) == value) return true;
