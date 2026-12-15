@@ -388,6 +388,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           PageView.builder(
             controller: pages,
             onPageChanged: (value) {
+              DevEvents.setTab(value);
               setState(() {
                 tab = value;
                 revealedId = null;
