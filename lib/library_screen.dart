@@ -223,7 +223,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   Timer? cloudTimer;
   bool rewardsBusy = false;
 
-  Future<void> edit([MediaEntry? entry, MediaKind? customKind]) async {
+  Future<void> edit([MediaEntry? entry, MediaKind? customKind, String? heroTag]) async {
     if (savingProgress) return;
     final film = entry;
     if (film != null &&
@@ -267,21 +267,36 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
     if (!mounted || savingProgress) return;
 
-    final result = await showDialog<MediaEntry>(
-      context: context,
-      animationStyle: MediaQuery.disableAnimationsOf(context)
-          ? AnimationStyle.noAnimation
-          : const AnimationStyle(
-              duration: Duration(milliseconds: 220),
-              reverseDuration: Duration(milliseconds: 160),
-              curve: Curves.easeOutCubic,
-            ),
-      builder: (context) => EntryDialog(
-        kind: entry?.kind ?? customKind ?? (singleCategory(tab) ?? kind),
-        entry: entry,
-        prefs: widget.prefs,
-      ),
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final animateCover = heroTag != null && entry != null && !reduceMotion;
+    final dialog = EntryDialog(
+      kind: entry?.kind ?? customKind ?? (singleCategory(tab) ?? kind),
+      entry: entry,
+      prefs: widget.prefs,
+      heroTag: animateCover ? heroTag : null,
     );
+    final result = animateCover
+        ? await Navigator.of(context).push<MediaEntry>(
+            PageRouteBuilder<MediaEntry>(
+              pageBuilder: (_, _, _) => Scaffold(
+                body: SafeArea(child: Center(child: dialog)),
+              ),
+              transitionDuration: const Duration(milliseconds: 320),
+              reverseTransitionDuration: const Duration(milliseconds: 240),
+              transitionsBuilder: (_, animation, _, child) =>
+                  FadeTransition(opacity: animation, child: child),
+            ),
+          )
+        : await showDialog<MediaEntry>(
+            context: context,
+            animationStyle: reduceMotion
+                ? AnimationStyle.noAnimation
+                : const AnimationStyle(
+                    duration: Duration(milliseconds: 220),
+                    reverseDuration: Duration(milliseconds: 160),
+                  ),
+            builder: (_) => dialog,
+          );
     if (result == null || !mounted) return;
     final index = items.indexWhere((item) => item.id == result.id);
     if (index < 0) {
