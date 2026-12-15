@@ -1,5 +1,7 @@
 # Novidades — Batch 47
 
+- Novas obras começam sem status escolhido; detalhes de obras cadastradas permitem exclusão com confirmação e Desfazer. Favorito passa para um coração sobre a capa.
+
 - Exclusão em lote de obras na Lista e no Diário, com busca, seleção de todas as exibidas, confirmação e Desfazer.
 - Ilustrações específicas de gatinhos nas telas vazias de séries, filmes, animes e jogos.
 
