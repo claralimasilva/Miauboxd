@@ -289,7 +289,7 @@ extension _LibraryPages on _LibraryScreenState {
       builders.add(
         () => KeyedSubtree(
           key: ValueKey('library-row-${item.id}'),
-          child: entryCard(item, home: tab == 0),
+          child: entryCard(item, home: tab == 0, heroScope: tab),
         ),
       );
     }
