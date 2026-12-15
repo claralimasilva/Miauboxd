@@ -139,7 +139,9 @@ extension _LibraryPages on _LibraryScreenState {
       if (tab == 3)
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(builder: (_) => StatisticsPage(entries: items)),
+            MaterialPageRoute(
+              builder: (_) => StatisticsPage(entries: items, store: view.store),
+            ),
           ),
           icon: const Icon(Icons.bar_chart_rounded),
           label: const Text('Minhas estatísticas'),
