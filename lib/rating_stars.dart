@@ -35,8 +35,9 @@ class RatingStars extends StatelessWidget {
       );
     }
 
-    final label =
-        '${rating.toStringAsFixed(rating % 1 == 0 ? 0 : 1).replaceAll('.', ',')} de 5 estrelas';
+    String describe(double value) =>
+        '${value.toStringAsFixed(value % 1 == 0 ? 0 : 1).replaceAll('.', ',')} de 5 estrelas';
+    final label = describe(rating);
     if (change == null) {
       return Semantics(
         label: label,
@@ -53,6 +54,8 @@ class RatingStars extends StatelessWidget {
       slider: true,
       label: 'Avaliação',
       value: label,
+      increasedValue: rating < 5 ? describe((rating + .5).clamp(0.0, 5.0).toDouble()) : null,
+      decreasedValue: rating > 0 ? describe((rating - .5).clamp(0.0, 5.0).toDouble()) : null,
       onIncrease: rating < 5
           ? () => change((rating + .5).clamp(0.0, 5.0).toDouble())
           : null,
