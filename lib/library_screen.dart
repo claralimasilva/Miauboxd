@@ -269,6 +269,13 @@ class _LibraryScreenState extends State<LibraryScreen>
 
     final result = await showDialog<MediaEntry>(
       context: context,
+      animationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : const AnimationStyle(
+              duration: Duration(milliseconds: 220),
+              reverseDuration: Duration(milliseconds: 160),
+              curve: Curves.easeOutCubic,
+            ),
       builder: (context) => EntryDialog(
         kind: entry?.kind ?? customKind ?? (singleCategory(tab) ?? kind),
         entry: entry,
