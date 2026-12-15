@@ -13,6 +13,7 @@ import 'loading_skeleton.dart';
 import 'emotions.dart';
 import 'rating_stars.dart';
 import 'episode_preview.dart';
+import 'experience_preferences.dart';
 import 'work_availability.dart';
 
 class EpisodeRow {
@@ -914,12 +915,15 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
                     final watched = entry.watchedEpisodes.contains(
                       row.absolute,
                     );
+                    final hidden = hideEpisodeSpoilers(widget.prefs, watched);
                     return ListTile(
-                      leading: episodeThumbnail(row, loading: loading),
+                      leading: hidden
+                          ? const SizedBox.square(dimension: 56, child: Icon(Icons.visibility_off_outlined))
+                          : episodeThumbnail(row, loading: loading),
                       title: Text(
-                        'E${row.number} · ${row.title.isEmpty ? 'Episódio ${row.number}' : row.title}',
+                        'E${row.number} · ${hidden || row.title.isEmpty ? 'Episódio ${row.number}' : row.title}',
                       ),
-                      subtitle: row.title.isEmpty && loading
+                      subtitle: !hidden && row.title.isEmpty && loading
                           ? const SynopsisSkeleton(compact: true)
                           : Text(
                               [
