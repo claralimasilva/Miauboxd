@@ -517,7 +517,8 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       onFavorite: (number, value) async {
         if (!mounted) return false;
         setState(() => entry.setEpisodeFavorite(number, value));
-        return true;
+        await miauHaptic(widget.prefs);
+        return entry.favoriteEpisodes.contains(number) == value;
       },
       onReaction: (number, rating, review, emotion) async {
         if (!mounted) return false;
@@ -539,6 +540,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
             entry.subEmotions[key] = emotion;
           }
         });
+        await miauHaptic(widget.prefs);
         return true;
       },
     );
@@ -616,6 +618,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
           ),
         );
     if (!mounted || result == null) return;
+    final previous = MediaEntry.fromJson(entry.toJson());
     setState(() {
       if (result.emotion.isEmpty) {
         entry.subEmotions.remove(key);
@@ -633,6 +636,8 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         entry.subReviews[key] = result.review;
       }
     });
+    miauHaptic(widget.prefs);
+    offerProgressUndo(previous);
   }
 
   Future<void> rewatch() async {
@@ -665,6 +670,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
 
   void offerProgressUndo(MediaEntry previous) {
     final after = encodeLibrary([entry]);
+    if (after == encodeLibrary([previous])) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -674,17 +680,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
             label: 'Desfazer',
             onPressed: () {
               if (!mounted || encodeLibrary([entry]) != after) return;
-              setState(() {
-                entry.watchedEpisodes
-                  ..clear()
-                  ..addAll(previous.watchedEpisodes);
-                entry.history
-                  ..clear()
-                  ..addAll(previous.history);
-                entry.total = previous.total;
-                entry.progress = previous.progress;
-                entry.status = previous.status;
-              });
+              setState(() => entry = previous);
             },
           ),
         ),
