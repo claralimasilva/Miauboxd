@@ -22,6 +22,7 @@ void main() {
     }
 
     await go('Ajustes');
+    expect(find.text('Verificar atualizações'), findsOneWidget);
     final appearance = find.widgetWithText(ExpansionTile, 'Aparência');
     await tester.ensureVisible(appearance);
     await tester.tap(appearance);
@@ -30,7 +31,7 @@ void main() {
     for (final tab in ['Diário', 'Lista', 'Início', 'Diário']) {
       await go(tab);
       await go('Ajustes');
-      expect(find.text('Conta e backup'), findsOneWidget);
+      expect(appearance, findsOneWidget);
       expect(find.widgetWithText(ChoiceChip, 'Claro'), findsOneWidget);
     }
     await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Escuro'));
