@@ -1,5 +1,7 @@
 # Novidades — Batch 48
 
+- Meu perfil no Diário e nos Ajustes: nome local opcional, estatísticas acumuladas da biblioteca e cards PNG quadrados ou Stories com a paleta do aplicativo. Nome, horas registradas, nota média e favoritos podem ser ocultados antes do compartilhamento.
+
 - Lembretes personalizados por obra: dias da semana e horário, edição e remoção, som Miau e abertura da obra ao tocar. Respeitam as notificações gerais e são suspensos ao concluir ou abandonar uma obra.
 
 - Mensagens de erro consistentes nos catálogos, Conta Miau, Steam, PlayStation, atualizações, backups e biblioteca. Diferencia conexão, tempo de espera, autorização, limite de consultas, dados inválidos e falha de armazenamento, sem exibir detalhes sensíveis.
