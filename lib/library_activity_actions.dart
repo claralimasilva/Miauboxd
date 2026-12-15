@@ -185,6 +185,7 @@ extension _LibraryActivityActions on _LibraryScreenState {
         throw StateError('Falha ao salvar');
       }
       if (!mounted) return;
+      unawaited(miauHaptic(view.prefs));
       if (animate && next.progress > previous.progress) {
         rebuild(() {
           confirmingEpisodeId = item.id;
