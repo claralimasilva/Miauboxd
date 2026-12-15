@@ -1,3 +1,4 @@
+import 'app_failure.dart';
 import 'dart:io';
 
 // ignore: deprecated_member_use
@@ -101,12 +102,8 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
       }
     } on UpdateCheckException catch (error) {
       if (!silent) await message(error.message);
-    } catch (_) {
-      if (!silent) {
-        await message(
-          'Não foi possível verificar atualizações. Tente novamente.',
-        );
-      }
+    } catch (error) {
+      if (!silent) await message(AppFailure.describe(error));
     } finally {
       if (mounted) setState(() => checking = false);
     }
