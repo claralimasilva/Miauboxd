@@ -68,16 +68,20 @@ extension _LibraryCards on _LibraryScreenState {
                       ? null
                       : () => showWorkActions(item),
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 136),
+                    constraints: const BoxConstraints(minHeight: 116),
                     child: Padding(
-                      padding: const EdgeInsets.all(10),
+                      padding: const EdgeInsets.all(8),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          MediaPoster(
-                            url: item.poster,
-                            height: 100,
-                            kind: item.kind,
+                          Semantics(
+                            label: 'Capa de ${item.title}',
+                            image: true,
+                            child: MediaPoster(
+                              url: item.poster,
+                              height: 100,
+                              kind: item.kind,
+                            ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
