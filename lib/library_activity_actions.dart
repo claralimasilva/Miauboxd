@@ -172,20 +172,13 @@ extension _LibraryActivityActions on _LibraryScreenState {
     final previous = MediaEntry.fromJson(item.toJson());
     final index = items.indexOf(item);
     if (index < 0) return;
-    final next = MediaEntry.fromJson(item.toJson())
-      ..recordActivity(DateTime.now(), gameSession: gameSession);
+    final next = LibraryMutations.recordActivity(
+      item,
+      DateTime.now(),
+      gameSession: gameSession,
+      minutes: minutes,
+    );
     if (!mounted || savingProgress || !items.contains(item)) return;
-    if (minutes != null &&
-        minutes > 0 &&
-        next.history.length > previous.history.length) {
-      final record = next.history.last;
-      next.history[next.history.length - 1] = ActivityRecord(
-        record.at,
-        record.episode,
-        record.label,
-        minutes: minutes,
-      );
-    }
     rebuild(() => savingProgress = true);
     try {
       if (!await writeEntry(index, next)) {
