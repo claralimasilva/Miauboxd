@@ -105,12 +105,15 @@ class AppUpdater {
   }) async {
     final transport = client ?? http.Client();
     try {
-      final installed = installedVersion ?? (await PackageInfo.fromPlatform()).version;
+      final installed =
+          installedVersion ?? (await PackageInfo.fromPlatform()).version;
       try {
-        final response = await transport.get(
-          Uri.https('api.github.com', '/repos$_repo/releases/latest'),
-          headers: _headers,
-        ).timeout(const Duration(seconds: 15));
+        final response = await transport
+            .get(
+              Uri.https('api.github.com', '/repos$_repo/releases/latest'),
+              headers: _headers,
+            )
+            .timeout(const Duration(seconds: 15));
         if (response.statusCode == 200) {
           return ReleaseUpdate.parse(
             jsonDecode(response.body) as Map<String, dynamic>,
@@ -145,7 +148,9 @@ class AppUpdater {
   }
 
   Future<http.StreamedResponse> _withoutRedirect(
-    http.Client client, String method, Uri uri,
+    http.Client client,
+    String method,
+    Uri uri,
   ) {
     final request = http.Request(method, uri)
       ..followRedirects = false
@@ -153,9 +158,13 @@ class AppUpdater {
     return client.send(request).timeout(const Duration(seconds: 15));
   }
 
-  bool _redirect(int status) => const [301, 302, 303, 307, 308].contains(status);
+  bool _redirect(int status) =>
+      const [301, 302, 303, 307, 308].contains(status);
 
-  Future<ReleaseUpdate?> _checkPublicRelease(http.Client client, String installed) async {
+  Future<ReleaseUpdate?> _checkPublicRelease(
+    http.Client client,
+    String installed,
+  ) async {
     final latest = Uri.https('github.com', '$_repo/releases/latest');
     final response = await _withoutRedirect(client, 'GET', latest);
     final location = response.headers['location'];
@@ -178,8 +187,14 @@ class AppUpdater {
       throw const UpdateCheckException('Versão publicada não reconhecida.');
     }
     if (compareVersions(version, installed) <= 0) return null;
-    final apk = Uri.https('github.com', '$_repo/releases/download/$tag/miauboxd.apk');
-    final checksum = Uri.https('github.com', '$_repo/releases/download/$tag/miauboxd.apk.sha256');
+    final apk = Uri.https(
+      'github.com',
+      '$_repo/releases/download/$tag/miauboxd.apk',
+    );
+    final checksum = Uri.https(
+      'github.com',
+      '$_repo/releases/download/$tag/miauboxd.apk.sha256',
+    );
     // Verify that both assets are available before offering the update.
     for (final uri in [apk, checksum]) {
       final asset = await _withoutRedirect(client, 'HEAD', uri);
@@ -190,7 +205,12 @@ class AppUpdater {
         );
       }
     }
-    return ReleaseUpdate(version, 'Consulte as novidades nas Releases do GitHub.', apk, checksum);
+    return ReleaseUpdate(
+      version,
+      'Consulte as novidades nas Releases do GitHub.',
+      apk,
+      checksum,
+    );
   }
 
   Future<void> install(

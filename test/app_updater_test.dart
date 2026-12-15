@@ -30,18 +30,29 @@ void main() {
         return http.Response('', 403);
       }
       if (request.url.path.endsWith('/latest')) {
-        return http.Response('', 302, headers: {
-          'location': '/claralimasilva/Miauboxd/releases/tag/v1.0.55',
-        });
+        return http.Response(
+          '',
+          302,
+          headers: {
+            'location': '/claralimasilva/Miauboxd/releases/tag/v1.0.55',
+          },
+        );
       }
       expect(request.method, 'HEAD');
       expect(request.url.path, contains('/download/v1.0.55/'));
-      return http.Response('', 302, headers: {
-        'location': 'https://release-assets.githubusercontent.com/example',
-      });
+      return http.Response(
+        '',
+        302,
+        headers: {
+          'location': 'https://release-assets.githubusercontent.com/example',
+        },
+      );
     });
     addTearDown(client.close);
-    final update = await AppUpdater().check(client: client, installedVersion: '1.0.54');
+    final update = await AppUpdater().check(
+      client: client,
+      installedVersion: '1.0.54',
+    );
     expect(update?.version, '1.0.55');
     expect(update?.apk.path, endsWith('/v1.0.55/miauboxd.apk'));
     expect(update?.checksum.path, endsWith('/v1.0.55/miauboxd.apk.sha256'));
@@ -51,9 +62,14 @@ void main() {
   test('fallback rejects external release redirects', () async {
     final client = MockClient((request) async {
       if (request.url.host == 'api.github.com') return http.Response('', 429);
-      return http.Response('', 302, headers: {
-        'location': 'https://example.com/claralimasilva/Miauboxd/releases/tag/v1.0.55',
-      });
+      return http.Response(
+        '',
+        302,
+        headers: {
+          'location':
+              'https://example.com/claralimasilva/Miauboxd/releases/tag/v1.0.55',
+        },
+      );
     });
     addTearDown(client.close);
     await expectLater(
@@ -66,11 +82,18 @@ void main() {
     final client = MockClient((request) async {
       if (request.url.host == 'api.github.com') return http.Response('', 503);
       if (request.url.path.endsWith('/latest')) {
-        return http.Response('', 302, headers: {
-          'location': '/claralimasilva/Miauboxd/releases/tag/v1.0.55',
-        });
+        return http.Response(
+          '',
+          302,
+          headers: {
+            'location': '/claralimasilva/Miauboxd/releases/tag/v1.0.55',
+          },
+        );
       }
-      return http.Response('', request.url.path.endsWith('.sha256') ? 404 : 200);
+      return http.Response(
+        '',
+        request.url.path.endsWith('.sha256') ? 404 : 200,
+      );
     });
     addTearDown(client.close);
     await expectLater(
@@ -83,12 +106,16 @@ void main() {
     final client = MockClient((request) async {
       if (request.url.host == 'api.github.com') return http.Response('', 503);
       expect(request.url.path, endsWith('/latest'));
-      return http.Response('', 302, headers: {
-        'location': '/claralimasilva/Miauboxd/releases/tag/v1.0.55',
-      });
+      return http.Response(
+        '',
+        302,
+        headers: {'location': '/claralimasilva/Miauboxd/releases/tag/v1.0.55'},
+      );
     });
     addTearDown(client.close);
-    expect(await AppUpdater().check(client: client, installedVersion: '1.0.55'), isNull);
+    expect(
+      await AppUpdater().check(client: client, installedVersion: '1.0.55'),
+      isNull,
+    );
   });
-
 }
