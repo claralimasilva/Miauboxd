@@ -99,8 +99,18 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilterChip, 'Qua'));
       await tester.pumpAndSettle();
-      expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Seg')).selected, isTrue);
-      expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Qua')).selected, isTrue);
+      expect(
+        tester
+            .widget<FilterChip>(find.widgetWithText(FilterChip, 'Seg'))
+            .selected,
+        isTrue,
+      );
+      expect(
+        tester
+            .widget<FilterChip>(find.widgetWithText(FilterChip, 'Qua'))
+            .selected,
+        isTrue,
+      );
       final apply = find.widgetWithText(FilledButton, 'Aplicar');
       expect(tester.widget<FilledButton>(apply).onPressed, isNotNull);
       await tester.tap(apply);
