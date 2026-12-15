@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/playstation.dart';
+import 'package:miauboxd/app_failure.dart';
 
 void main() {
   test('parses PlayStation ISO durations', () {
@@ -100,7 +101,7 @@ void main() {
       MockClient((_) async => http.Response('{}', 401)),
       'test',
     );
-    await expectLater(api.played(), throwsStateError);
+    await expectLater(api.played(), throwsA(isA<AppFailure>().having((error) => error.kind, 'kind', FailureKind.authentication)));
   });
   test(
     'trophy details distinguish earned, locked and hidden trophies',
