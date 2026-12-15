@@ -649,7 +649,12 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         ],
       ),
     );
-    if (confirmed == true && mounted) setState(entry.startRewatch);
+    if (confirmed == true && mounted) {
+      final previous = MediaEntry.fromJson(entry.toJson());
+      setState(entry.startRewatch);
+      miauHaptic(widget.prefs);
+      offerProgressUndo(previous);
+    }
   }
 
   void offerProgressUndo(MediaEntry previous) {
