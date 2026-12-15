@@ -1,5 +1,10 @@
 # Novidades — Batch 47
 
+- A capa da biblioteca faz uma transição Hero até os detalhes, respeitando a preferência de redução de movimento.
+- Desfazer disponível em favoritos, edição, exclusão, diário, jogos e detalhes de episódios, com proteção contra alterações mais recentes.
+- Estrelas de avaliação com área de toque de 48 dp, ajuste de meia estrela por leitor de tela e rótulos acessíveis nas capas.
+- Corrigida a persistência dos painéis de Ajustes ao alternar o tema.
+
 - Quatro novos temas: Lavanda, Matcha, Pêssego e Céu, com modos claro e escuro.
 - Modo antisspoiler opcional para episódios não assistidos e feedback tátil configurável.
 - Desfazer alterações de progresso na tela de temporadas, estados vazios por categoria e cards mais compactos.
