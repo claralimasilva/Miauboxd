@@ -11,13 +11,7 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
     if (next == null || !mounted) return;
     final index = items.indexWhere((entry) => entry.id == next.id);
     if (index < 0) return;
-    if (await writeEntry(index, next)) {
-      if (mounted) {
-        rebuild(() => items[index] = next);
-        await calendar.schedule(items);
-        refreshCalendar(force: true);
-      }
-    } else if (mounted) {
+    if (!await persistOpenedEntry(index, next, undoMessage: 'Episódios salvos') && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Não foi possível salvar os episódios.')),
       );
