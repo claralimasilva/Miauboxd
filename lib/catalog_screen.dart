@@ -63,6 +63,10 @@ class MediaPoster extends StatelessWidget {
         height: height,
         width: height * .7,
         fit: BoxFit.cover,
+        placeholder: (_, _) => fallback,
+        fadeInDuration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 180),
         errorWidget: (_, _, _) => fallback,
       ),
     );
