@@ -38,6 +38,7 @@ import 'playstation_page.dart';
 import 'package:http/http.dart' as http;
 import 'app_updater.dart';
 import 'release_calendar.dart';
+import 'work_reminders.dart';
 import 'releases.dart';
 import 'statistics_page.dart';
 import 'statistics.dart';
