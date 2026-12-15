@@ -29,9 +29,8 @@ extension _LibraryActivityActions on _LibraryScreenState {
       record.label,
       minutes: record.minutes,
     );
-    if (await writeEntry(index, next)) {
-      if (mounted) rebuild(() => items[index] = next);
-    } else if (mounted) {
+    if (!mounted || savingProgress || index >= items.length || !identical(items[index], item)) return;
+    if (!await persistOpenedEntry(index, next, undoMessage: 'Data corrigida') && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Não foi possível corrigir a data.')),
       );
@@ -104,9 +103,8 @@ extension _LibraryActivityActions on _LibraryScreenState {
         minutes: minutes == 0 ? null : minutes,
       );
     }
-    if (await writeEntry(index, next)) {
-      if (mounted) rebuild(() => items[index] = next);
-    } else if (mounted) {
+    if (!mounted || savingProgress || index >= items.length || !identical(items[index], item)) return;
+    if (!await persistOpenedEntry(index, next, undoMessage: 'Atividade atualizada') && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Não foi possível salvar a atividade.')),
       );
