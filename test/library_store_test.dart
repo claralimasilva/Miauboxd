@@ -132,4 +132,31 @@ void main() {
     expect(await write, isTrue);
     expect((await read).single.id, 'a');
   });
+  test('activity index tracks saved history, edits and deletion', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await LibraryStore.open(
+      await SharedPreferences.getInstance(),
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    addTearDown(store.close);
+    final start = DateTime.utc(2026, 1, 1);
+    final end = DateTime.utc(2026, 2, 1);
+    final entry = MediaEntry(
+      id: 'film:1',
+      title: 'Film',
+      kind: MediaKind.film,
+      history: [ActivityRecord(start, null, 'Assistido', minutes: 90)],
+    );
+    expect(await store.save([entry]), isTrue);
+    expect(await store.activityCount(start, end), 1);
+    entry.history.add(ActivityRecord(end, null, 'Reassistido'));
+    expect(await store.saveEntry(entry), isTrue);
+    expect(await store.activityCount(start, end), 1);
+    expect(await store.activityCount(start, DateTime.utc(2027)), 2);
+    expect(encodeLibrary(await store.read()), encodeLibrary([entry]));
+    expect(await store.save([]), isTrue);
+    expect(await store.activityCount(start, DateTime.utc(2027)), 0);
+  });
+
 }
