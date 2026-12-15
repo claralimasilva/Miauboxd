@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'library.dart';
+import 'library_store.dart';
 import 'share_temp.dart';
 import 'rating_stars.dart';
 import 'statistics.dart';
@@ -22,7 +23,8 @@ const statisticLabels = {
 };
 
 class StatisticsPage extends StatefulWidget {
-  const StatisticsPage({super.key, required this.entries});
+  const StatisticsPage({super.key, required this.entries, this.store});
+  final LibraryStore? store;
   final List<MediaEntry> entries;
 
   @override
@@ -31,7 +33,27 @@ class StatisticsPage extends StatefulWidget {
 
 class _StatisticsPageState extends State<StatisticsPage> {
   final boundary = GlobalKey();
-  late final StatisticsCache statistics = StatisticsCache(widget.entries);
+  late final StatisticsCache fallbackStatistics = StatisticsCache(widget.entries);
+  late final int? snapshotRevision = widget.store?.revision;
+  int? indexedYear;
+  Future<StatisticsCache>? indexedStatistics;
+
+  Future<StatisticsCache> loadStatistics(int year) async {
+    final store = widget.store;
+    final revision = snapshotRevision;
+    if (store == null || revision == null) return fallbackStatistics;
+    try {
+      final snapshot = fallbackStatistics.entries;
+      final positions = await store.activityPositions(
+        DateTime(year - 1),
+        DateTime(year + 1),
+        expectedRevision: revision,
+      );
+      return StatisticsCache(snapshot, historyPositions: positions);
+    } catch (_) {
+      return fallbackStatistics;
+    }
+  }
 
   int year = DateTime.now().year;
   int month = DateTime.now().month;
@@ -95,6 +117,26 @@ class _StatisticsPageState extends State<StatisticsPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.store == null) return buildStatistics(context, fallbackStatistics);
+    if (indexedYear != year) {
+      indexedYear = year;
+      indexedStatistics = loadStatistics(year);
+    }
+    return FutureBuilder<StatisticsCache>(
+      future: indexedStatistics,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Minhas estatísticas')),
+            body: const Center(child: CircularProgressIndicator()),
+          );
+        }
+        return buildStatistics(context, snapshot.data ?? fallbackStatistics);
+      },
+    );
+  }
+
+  Widget buildStatistics(BuildContext context, StatisticsCache statistics) {
     final stats = statistics.forPeriod(year, month: annual ? null : month);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
