@@ -248,12 +248,13 @@ class _CatalogSettingsState extends State<CatalogSettings> {
         message = switch (result) {
           CatalogKeyResult.empty => 'Informe uma chave.',
           CatalogKeyResult.rejected => 'O serviço recusou a chave.',
-          CatalogKeyResult.rateLimited =>
-            AppFailure.message(FailureKind.rateLimited),
-          CatalogKeyResult.timeout =>
-            AppFailure.message(FailureKind.timeout),
-          CatalogKeyResult.connection =>
-            AppFailure.message(FailureKind.connection),
+          CatalogKeyResult.rateLimited => AppFailure.message(
+            FailureKind.rateLimited,
+          ),
+          CatalogKeyResult.timeout => AppFailure.message(FailureKind.timeout),
+          CatalogKeyResult.connection => AppFailure.message(
+            FailureKind.connection,
+          ),
           _ => AppFailure.message(FailureKind.unavailable),
         };
         message += ' A chave anterior foi preservada.';
@@ -509,7 +510,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
     } catch (error) {
       if (mounted) {
         setState(() {
-          message = AppFailure.describe(error, fallback: FailureKind.unavailable);
+          message = AppFailure.describe(
+            error,
+            fallback: FailureKind.unavailable,
+          );
           retry = () => search(requestedPage);
         });
       }
@@ -536,7 +540,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
     } catch (error) {
       if (mounted) {
         setState(() {
-          message = error is CatalogException ? error.message : AppFailure.describe(error, fallback: FailureKind.unavailable);
+          message = error is CatalogException
+              ? error.message
+              : AppFailure.describe(error, fallback: FailureKind.unavailable);
           retry = () => select(entry);
         });
       }
@@ -952,7 +958,10 @@ class _DiscoverPageState extends State<DiscoverPage>
                 loading.remove(key);
                 errors[key] = error is CatalogException
                     ? error.message
-                    : AppFailure.describe(error, fallback: FailureKind.unavailable);
+                    : AppFailure.describe(
+                        error,
+                        fallback: FailureKind.unavailable,
+                      );
               });
             }
           }(),

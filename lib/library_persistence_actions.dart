@@ -225,9 +225,9 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       refreshCalendar(force: true);
     }
     if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(AppFailure.storageMessage)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(AppFailure.storageMessage)));
     }
   }
 }

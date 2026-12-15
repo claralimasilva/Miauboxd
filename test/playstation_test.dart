@@ -101,7 +101,16 @@ void main() {
       MockClient((_) async => http.Response('{}', 401)),
       'test',
     );
-    await expectLater(api.played(), throwsA(isA<AppFailure>().having((error) => error.kind, 'kind', FailureKind.authentication)));
+    await expectLater(
+      api.played(),
+      throwsA(
+        isA<AppFailure>().having(
+          (error) => error.kind,
+          'kind',
+          FailureKind.authentication,
+        ),
+      ),
+    );
   });
   test(
     'trophy details distinguish earned, locked and hidden trophies',

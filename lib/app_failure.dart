@@ -34,7 +34,10 @@ class AppFailure implements Exception {
     };
   }
 
-  static FailureKind classify(Object error, {FailureKind fallback = FailureKind.unknown}) {
+  static FailureKind classify(
+    Object error, {
+    FailureKind fallback = FailureKind.unknown,
+  }) {
     if (error is AppFailure) return error.kind;
     if (error is TimeoutException) return FailureKind.timeout;
     if (error is SocketException || error is http.ClientException) {
@@ -45,23 +48,35 @@ class AppFailure implements Exception {
     return fallback;
   }
 
-  static const storageMessage = 'Não foi possível salvar os dados. Confira o armazenamento e tente novamente.';
+  static const storageMessage =
+      'Não foi possível salvar os dados. Confira o armazenamento e tente novamente.';
 
   static String message(FailureKind kind) => switch (kind) {
-    FailureKind.connection => 'Não foi possível conectar. Verifique sua internet e tente novamente.',
+    FailureKind.connection =>
+      'Não foi possível conectar. Verifique sua internet e tente novamente.',
     FailureKind.timeout => 'A consulta demorou demais. Tente novamente.',
     FailureKind.credentials => 'Verifique a chave da API nos Ajustes.',
-    FailureKind.authentication => 'Não foi possível autenticar. Confira os dados da conta e tente novamente.',
-    FailureKind.forbidden => 'Acesso não autorizado. Confira as permissões e credenciais.',
-    FailureKind.rateLimited => 'Limite de consultas atingido. Tente novamente mais tarde.',
-    FailureKind.unavailable => 'Serviço temporariamente indisponível. Tente novamente mais tarde.',
-    FailureKind.invalidData => 'O serviço retornou dados inválidos. Tente novamente.',
-    FailureKind.invalidFile => 'Arquivo inválido ou incompatível. Confira o formato e tente novamente.',
+    FailureKind.authentication =>
+      'Não foi possível autenticar. Confira os dados da conta e tente novamente.',
+    FailureKind.forbidden =>
+      'Acesso não autorizado. Confira as permissões e credenciais.',
+    FailureKind.rateLimited =>
+      'Limite de consultas atingido. Tente novamente mais tarde.',
+    FailureKind.unavailable =>
+      'Serviço temporariamente indisponível. Tente novamente mais tarde.',
+    FailureKind.invalidData =>
+      'O serviço retornou dados inválidos. Tente novamente.',
+    FailureKind.invalidFile =>
+      'Arquivo inválido ou incompatível. Confira o formato e tente novamente.',
     FailureKind.storage => storageMessage,
-    FailureKind.conflict => 'Os dados mudaram. Atualize a consulta antes de tentar novamente.',
-    FailureKind.unknown => 'Não foi possível concluir a operação. Tente novamente.',
+    FailureKind.conflict =>
+      'Os dados mudaram. Atualize a consulta antes de tentar novamente.',
+    FailureKind.unknown =>
+      'Não foi possível concluir a operação. Tente novamente.',
   };
 
-  static String describe(Object error, {FailureKind fallback = FailureKind.unknown}) =>
-      message(classify(error, fallback: fallback));
+  static String describe(
+    Object error, {
+    FailureKind fallback = FailureKind.unknown,
+  }) => message(classify(error, fallback: fallback));
 }

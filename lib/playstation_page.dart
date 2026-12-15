@@ -123,8 +123,9 @@ class _PlayStationPageState extends State<PlayStationPage> {
     } catch (error) {
       if (mounted) {
         setState(
-          () => message =
-              AppFailure.classify(error) == FailureKind.unknown ? 'Não foi possível conectar. A autorização pode ter expirado; confira também a privacidade da conta.' : AppFailure.describe(error),
+          () => message = AppFailure.classify(error) == FailureKind.unknown
+              ? 'Não foi possível conectar. A autorização pode ter expirado; confira também a privacidade da conta.'
+              : AppFailure.describe(error),
         );
       }
     } finally {
@@ -145,7 +146,9 @@ class _PlayStationPageState extends State<PlayStationPage> {
       );
       if (mounted) {
         setState(() {
-          message = ok ? 'Jogos importados.' : AppFailure.message(FailureKind.storage);
+          message = ok
+              ? 'Jogos importados.'
+              : AppFailure.message(FailureKind.storage);
           if (ok) selected.clear();
         });
       }
@@ -197,7 +200,9 @@ class _PlayStationPageState extends State<PlayStationPage> {
     final ok = await widget.save(copy);
     if (mounted) {
       setState(() {
-        message = ok ? 'Dados associados.' : AppFailure.message(FailureKind.storage);
+        message = ok
+            ? 'Dados associados.'
+            : AppFailure.message(FailureKind.storage);
         if (ok) selected.remove(game.id);
       });
     }

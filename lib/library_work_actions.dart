@@ -35,9 +35,9 @@ extension _LibraryWorkActions on _LibraryScreenState {
       undoMessage: count == 1 ? 'Obra excluída' : '$count obras excluídas',
     );
     if (!saved && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(AppFailure.storageMessage)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(AppFailure.storageMessage)));
     }
   }
 
@@ -81,9 +81,9 @@ extension _LibraryWorkActions on _LibraryScreenState {
       undoMessage: 'Favorito atualizado',
     );
     if (!saved && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(AppFailure.storageMessage)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(AppFailure.storageMessage)));
     }
   }
 
@@ -159,9 +159,9 @@ extension _LibraryWorkActions on _LibraryScreenState {
       undoMessage: 'Obra excluída',
     );
     if (!saved && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(AppFailure.storageMessage)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(AppFailure.storageMessage)));
     }
   }
 

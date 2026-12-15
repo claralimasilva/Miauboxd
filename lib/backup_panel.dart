@@ -33,9 +33,13 @@ class _BackupPanelState extends State<BackupPanel> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error is FormatException
-              ? AppFailure.message(FailureKind.invalidFile)
-              : AppFailure.describe(error))),
+          SnackBar(
+            content: Text(
+              error is FormatException
+                  ? AppFailure.message(FailureKind.invalidFile)
+                  : AppFailure.describe(error),
+            ),
+          ),
         );
       }
     } finally {

@@ -148,7 +148,13 @@ class MiauCloud {
           body: jsonEncode(body),
         );
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw CloudFailure(AppFailure.message(response.statusCode == 400 || response.statusCode == 422 ? FailureKind.authentication : AppFailure.fromStatus(response.statusCode, account: true)));
+      throw CloudFailure(
+        AppFailure.message(
+          response.statusCode == 400 || response.statusCode == 422
+              ? FailureKind.authentication
+              : AppFailure.fromStatus(response.statusCode, account: true),
+        ),
+      );
     }
     return jsonDecode(response.body) as Map<String, dynamic>;
   }
@@ -208,7 +214,11 @@ class MiauCloud {
       const Duration(seconds: 25),
     ).get(_uri(), headers: h);
     if (response.statusCode != 200) {
-      throw CloudFailure(AppFailure.message(AppFailure.fromStatus(response.statusCode, account: true)));
+      throw CloudFailure(
+        AppFailure.message(
+          AppFailure.fromStatus(response.statusCode, account: true),
+        ),
+      );
     }
     final rows = jsonDecode(response.body) as List;
     if (rows.isEmpty) return null;
@@ -246,7 +256,11 @@ class MiauCloud {
       );
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw CloudFailure(AppFailure.message(AppFailure.fromStatus(response.statusCode, account: true)));
+      throw CloudFailure(
+        AppFailure.message(
+          AppFailure.fromStatus(response.statusCode, account: true),
+        ),
+      );
     }
     final rows = jsonDecode(response.body) as List;
     if (rows.isEmpty) {

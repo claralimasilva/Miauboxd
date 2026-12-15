@@ -42,7 +42,9 @@ class Catalog {
         throw CatalogException(AppFailure.message(FailureKind.credentials));
       }
       if (response.statusCode != 200) {
-        throw CatalogException(AppFailure.message(AppFailure.fromStatus(response.statusCode)));
+        throw CatalogException(
+          AppFailure.message(AppFailure.fromStatus(response.statusCode)),
+        );
       }
       return jsonDecode(response.body);
     } on TimeoutException {

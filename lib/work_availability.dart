@@ -275,7 +275,14 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
           if (snapshot.connectionState != ConnectionState.done)
             const AvailabilitySkeleton()
           else if (snapshot.hasError) ...[
-            Text(snapshot.error is CatalogException ? (snapshot.error as CatalogException).message : AppFailure.describe(snapshot.error!, fallback: FailureKind.unavailable)),
+            Text(
+              snapshot.error is CatalogException
+                  ? (snapshot.error as CatalogException).message
+                  : AppFailure.describe(
+                      snapshot.error!,
+                      fallback: FailureKind.unavailable,
+                    ),
+            ),
             TextButton.icon(
               onPressed: () => setState(() {
                 client?.close();

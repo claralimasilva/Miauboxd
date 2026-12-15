@@ -355,9 +355,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       );
     }
     if (!saved && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(AppFailure.storageMessage)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(AppFailure.storageMessage)));
     }
   }
 

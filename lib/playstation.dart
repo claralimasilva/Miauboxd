@@ -33,7 +33,9 @@ class PlayStationApi {
           },
         );
     if (response.statusCode != 200) {
-      throw AppFailure(AppFailure.fromStatus(response.statusCode, account: true));
+      throw AppFailure(
+        AppFailure.fromStatus(response.statusCode, account: true),
+      );
     }
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     if (data['error'] != null) throw StateError('PlayStation indisponível.');
@@ -288,7 +290,9 @@ class PlayStationApi {
         return await work;
       } catch (error) {
         failures++;
-        failureKinds.add(AppFailure.classify(error, fallback: FailureKind.unavailable));
+        failureKinds.add(
+          AppFailure.classify(error, fallback: FailureKind.unavailable),
+        );
         return [];
       }
     }
@@ -298,7 +302,11 @@ class PlayStationApi {
       recover(trophies(since: since)),
     ]);
     if (failures == 2) {
-      throw AppFailure(failureKinds.toSet().length == 1 ? failureKinds.first : FailureKind.unavailable);
+      throw AppFailure(
+        failureKinds.toSet().length == 1
+            ? failureKinds.first
+            : FailureKind.unavailable,
+      );
     }
     final linked = <String>{};
     // Bound the additional work; older entries can resolve on opening details.

@@ -37,9 +37,9 @@ extension _LibraryActivityActions on _LibraryScreenState {
     }
     if (!await persistOpenedEntry(index, next, undoMessage: 'Data corrigida') &&
         mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(AppFailure.storageMessage)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(AppFailure.storageMessage)));
     }
   }
 
@@ -121,9 +121,9 @@ extension _LibraryActivityActions on _LibraryScreenState {
           undoMessage: 'Atividade atualizada',
         ) &&
         mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(AppFailure.storageMessage)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(AppFailure.storageMessage)));
     }
   }
 

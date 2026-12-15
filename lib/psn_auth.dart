@@ -97,7 +97,9 @@ class PsnAuth {
       const Duration(seconds: 15),
     ).read(streamed);
     if (response.statusCode != 200) {
-      throw AppFailure(AppFailure.fromStatus(response.statusCode, account: true));
+      throw AppFailure(
+        AppFailure.fromStatus(response.statusCode, account: true),
+      );
     }
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     final access = data['access_token'];
