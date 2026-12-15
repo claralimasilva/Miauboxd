@@ -1,3 +1,4 @@
+import 'app_failure.dart';
 import 'dart:convert';
 import 'integration_http.dart';
 
@@ -32,11 +33,7 @@ class PlayStationApi {
           },
         );
     if (response.statusCode != 200) {
-      throw StateError(
-        response.statusCode == 401 || response.statusCode == 403
-            ? 'Autorização expirada ou indisponível.'
-            : 'PlayStation indisponível.',
-      );
+      throw AppFailure(AppFailure.fromStatus(response.statusCode, account: true));
     }
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     if (data['error'] != null) throw StateError('PlayStation indisponível.');
