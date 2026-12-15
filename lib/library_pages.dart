@@ -281,6 +281,7 @@ extension _LibraryPages on _LibraryScreenState {
             subtitle: const Text('Fontes, região e chaves'),
             children: [
               AvailabilityCountryTile(prefs: view.prefs),
+              StreamingPreferencesTile(prefs: view.prefs),
               const CatalogSettings(),
             ],
           ),
@@ -366,6 +367,18 @@ extension _LibraryPages on _LibraryScreenState {
             title: const Text('Sobre e manutenção'),
             subtitle: const Text('Versão, cache e créditos'),
             children: [
+              ListTile(
+                leading: const Icon(Icons.help_outline_rounded),
+                title: const Text('Ver tutorial novamente'),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (context) => MiauOnboarding(
+                      prefs: view.prefs,
+                      onFinished: () => Navigator.pop(context),
+                    ),
+                  ),
+                ),
+              ),
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.cleaning_services_outlined),
