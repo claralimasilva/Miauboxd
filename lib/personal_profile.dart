@@ -100,9 +100,11 @@ class _PersonalProfilePageState extends State<PersonalProfilePage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Meu perfil')),
-    body: ListView(
+    body: SingleChildScrollView(
       padding: const EdgeInsets.all(16),
-      children: [
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const CircleAvatar(child: Icon(Icons.pets_rounded)),
@@ -152,7 +154,8 @@ class _PersonalProfilePageState extends State<PersonalProfilePage> {
         FilledButton.icon(onPressed: busy ? null : share, icon: const Icon(Icons.share_outlined), label: Text(busy ? 'Preparando imagem…' : 'Compartilhar perfil')),
         const SizedBox(height: 8),
         const Text('Somente a imagem será compartilhada. Nenhuma conta, chave de API, título de obra ou resenha será publicada.'),
-      ],
+        ],
+      ),
     ),
   );
 }
