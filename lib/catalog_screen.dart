@@ -174,7 +174,7 @@ class _CatalogSettingsState extends State<CatalogSettings> {
     try {
       previous = await storage.read(key: key) ?? '';
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(this.context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -182,6 +182,7 @@ class _CatalogSettingsState extends State<CatalogSettings> {
             ),
           ),
         );
+      }
       return;
     }
     final controller = TextEditingController(text: previous);
@@ -222,7 +223,7 @@ class _CatalogSettingsState extends State<CatalogSettings> {
         await storage.delete(key: key);
         if (mounted) setState(() => statuses.remove(key));
       } catch (_) {
-        if (mounted)
+        if (mounted) {
           ScaffoldMessenger.of(this.context).showSnackBar(
             const SnackBar(
               content: Text(
@@ -230,6 +231,7 @@ class _CatalogSettingsState extends State<CatalogSettings> {
               ),
             ),
           );
+        }
       }
       return;
     }
