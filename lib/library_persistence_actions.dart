@@ -226,7 +226,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     }
     if (!ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível salvar os dados.')),
+        const SnackBar(content: Text(AppFailure.storageMessage)),
       );
     }
   }
