@@ -13,7 +13,11 @@ import 'profile_summary.dart';
 import 'share_temp.dart';
 
 class PersonalProfilePage extends StatefulWidget {
-  const PersonalProfilePage({super.key, required this.entries, required this.prefs});
+  const PersonalProfilePage({
+    super.key,
+    required this.entries,
+    required this.prefs,
+  });
   final List<MediaEntry> entries;
   final SharedPreferences prefs;
 
@@ -47,19 +51,30 @@ class _PersonalProfilePageState extends State<PersonalProfilePage> {
           onFieldSubmitted: (value) => Navigator.pop(context, value.trim()),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, draft.trim()), child: const Text('Salvar')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, draft.trim()),
+            child: const Text('Salvar'),
+          ),
         ],
       ),
     );
     if (!mounted || value == null) return;
     try {
-      if (!await widget.prefs.setString(profileNameKey, value)) throw StateError('save');
+      if (!await widget.prefs.setString(profileNameKey, value))
+        throw StateError('save');
       if (mounted) setState(() => name = value);
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível salvar o nome. Tente novamente.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Não foi possível salvar o nome. Tente novamente.'),
+          ),
+        );
+      }
     }
   }
 
@@ -71,7 +86,8 @@ class _PersonalProfilePageState extends State<PersonalProfilePage> {
       if (preview != null) await Scrollable.ensureVisible(preview);
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
-      final render = boundary.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      final render =
+          boundary.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       if (render == null || render.size.width <= 0) throw StateError('preview');
       final image = await render.toImage(pixelRatio: 1080 / render.size.width);
       final bytes = await (() async {
@@ -84,14 +100,26 @@ class _PersonalProfilePageState extends State<PersonalProfilePage> {
       if (bytes == null) throw StateError('image');
       final directory = await getTemporaryDirectory();
       await pruneShareImages(directory);
-      final file = File('${directory.path}/miauboxd-${DateTime.now().microsecondsSinceEpoch}.png');
-      await file.writeAsBytes(bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
-      if (!mounted) return;
-      await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'image/png')]));
-    } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível compartilhar o perfil. Tente novamente.')),
+      final file = File(
+        '${directory.path}/miauboxd-${DateTime.now().microsecondsSinceEpoch}.png',
       );
+      await file.writeAsBytes(
+        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+      );
+      if (!mounted) return;
+      await SharePlus.instance.share(
+        ShareParams(files: [XFile(file.path, mimeType: 'image/png')]),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Não foi possível compartilhar o perfil. Tente novamente.',
+            ),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -105,55 +133,93 @@ class _PersonalProfilePageState extends State<PersonalProfilePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const CircleAvatar(child: Icon(Icons.pets_rounded)),
-          title: Text(profileDisplayName(name)),
-          subtitle: const Text('Perfil local · não é público'),
-          trailing: IconButton(tooltip: 'Editar nome', onPressed: busy ? null : editName, icon: const Icon(Icons.edit_outlined)),
-        ),
-        const SizedBox(height: 8),
-        SegmentedButton<bool>(
-          segments: const [
-            ButtonSegment(value: false, label: Text('Quadrado')),
-            ButtonSegment(value: true, label: Text('Stories')),
-          ],
-          selected: {story},
-          onSelectionChanged: busy ? null : (value) => setState(() => story = value.single),
-        ),
-        const SizedBox(height: 12),
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 360),
-            child: RepaintBoundary(
-              key: boundary,
-              child: AspectRatio(
-                aspectRatio: story ? 9 / 16 : 1,
-                child: FittedBox(
-                  fit: BoxFit.contain,
-                  child: ProfileArtwork(
-                    summary: summary,
-                    name: includeName ? profileDisplayName(name) : null,
-                    story: story,
-                    includeTime: includeTime,
-                    includeRating: includeRating,
-                    includeFavorites: includeFavorites,
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const CircleAvatar(child: Icon(Icons.pets_rounded)),
+            title: Text(profileDisplayName(name)),
+            subtitle: const Text('Perfil local · não é público'),
+            trailing: IconButton(
+              tooltip: 'Editar nome',
+              onPressed: busy ? null : editName,
+              icon: const Icon(Icons.edit_outlined),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('Quadrado')),
+              ButtonSegment(value: true, label: Text('Stories')),
+            ],
+            selected: {story},
+            onSelectionChanged: busy
+                ? null
+                : (value) => setState(() => story = value.single),
+          ),
+          const SizedBox(height: 12),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: RepaintBoundary(
+                key: boundary,
+                child: AspectRatio(
+                  aspectRatio: story ? 9 / 16 : 1,
+                  child: FittedBox(
+                    fit: BoxFit.contain,
+                    child: ProfileArtwork(
+                      summary: summary,
+                      name: includeName ? profileDisplayName(name) : null,
+                      story: story,
+                      includeTime: includeTime,
+                      includeRating: includeRating,
+                      includeFavorites: includeFavorites,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 8),
-        const Text('Estatísticas de toda a biblioteca. Horas contabilizam apenas durações registradas no Diário, sem somar Steam ou PlayStation.'),
-        SwitchListTile(title: const Text('Incluir nome'), value: includeName, onChanged: busy ? null : (value) => setState(() => includeName = value)),
-        SwitchListTile(title: const Text('Incluir horas registradas'), value: includeTime, onChanged: busy ? null : (value) => setState(() => includeTime = value)),
-        SwitchListTile(title: const Text('Incluir nota média'), value: includeRating, onChanged: busy ? null : (value) => setState(() => includeRating = value)),
-        SwitchListTile(title: const Text('Incluir total de favoritos'), value: includeFavorites, onChanged: busy ? null : (value) => setState(() => includeFavorites = value)),
-        const SizedBox(height: 8),
-        FilledButton.icon(onPressed: busy ? null : share, icon: const Icon(Icons.share_outlined), label: Text(busy ? 'Preparando imagem…' : 'Compartilhar perfil')),
-        const SizedBox(height: 8),
-        const Text('Somente a imagem será compartilhada. Nenhuma conta, chave de API, título de obra ou resenha será publicada.'),
+          const SizedBox(height: 8),
+          const Text(
+            'Estatísticas de toda a biblioteca. Horas contabilizam apenas durações registradas no Diário, sem somar Steam ou PlayStation.',
+          ),
+          SwitchListTile(
+            title: const Text('Incluir nome'),
+            value: includeName,
+            onChanged: busy
+                ? null
+                : (value) => setState(() => includeName = value),
+          ),
+          SwitchListTile(
+            title: const Text('Incluir horas registradas'),
+            value: includeTime,
+            onChanged: busy
+                ? null
+                : (value) => setState(() => includeTime = value),
+          ),
+          SwitchListTile(
+            title: const Text('Incluir nota média'),
+            value: includeRating,
+            onChanged: busy
+                ? null
+                : (value) => setState(() => includeRating = value),
+          ),
+          SwitchListTile(
+            title: const Text('Incluir total de favoritos'),
+            value: includeFavorites,
+            onChanged: busy
+                ? null
+                : (value) => setState(() => includeFavorites = value),
+          ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: busy ? null : share,
+            icon: const Icon(Icons.share_outlined),
+            label: Text(busy ? 'Preparando imagem…' : 'Compartilhar perfil'),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Somente a imagem será compartilhada. Nenhuma conta, chave de API, título de obra ou resenha será publicada.',
+          ),
         ],
       ),
     ),
@@ -161,8 +227,15 @@ class _PersonalProfilePageState extends State<PersonalProfilePage> {
 }
 
 class ProfileArtwork extends StatelessWidget {
-  const ProfileArtwork({super.key, required this.summary, this.name, this.story = false,
-    this.includeTime = true, this.includeRating = true, this.includeFavorites = true});
+  const ProfileArtwork({
+    super.key,
+    required this.summary,
+    this.name,
+    this.story = false,
+    this.includeTime = true,
+    this.includeRating = true,
+    this.includeFavorites = true,
+  });
   final ProfileSummary summary;
   final String? name;
   final bool story, includeTime, includeRating, includeFavorites;
@@ -183,7 +256,8 @@ class ProfileArtwork extends StatelessWidget {
     final extra = [
       if (includeTime) 'Assistidas: ${hours(summary.watchedMinutes)}',
       if (includeTime) 'Jogadas: ${hours(summary.manualGameMinutes)}',
-      if (includeRating) 'Nota média: ${summary.averageRating?.toStringAsFixed(1).replaceAll('.', ',') ?? '—'}',
+      if (includeRating)
+        'Nota média: ${summary.averageRating?.toStringAsFixed(1).replaceAll('.', ',') ?? '—'}',
       if (includeFavorites) 'Favoritos: ${summary.favorites}',
     ];
     return MediaQuery(
@@ -200,10 +274,27 @@ class ProfileArtwork extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (story)
-                Image.asset('assets/icon.png', height: 84, fit: BoxFit.contain, excludeFromSemantics: true),
-              Text(name ?? 'Minha biblioteca', textAlign: TextAlign.center, maxLines: 1,
-                overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: story ? 25 : 20, fontWeight: FontWeight.bold, color: ink)),
-              Text('${summary.total} obras na biblioteca', textAlign: TextAlign.center),
+                Image.asset(
+                  'assets/icon.png',
+                  height: 84,
+                  fit: BoxFit.contain,
+                  excludeFromSemantics: true,
+                ),
+              Text(
+                name ?? 'Minha biblioteca',
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: story ? 25 : 20,
+                  fontWeight: FontWeight.bold,
+                  color: ink,
+                ),
+              ),
+              Text(
+                '${summary.total} obras na biblioteca',
+                textAlign: TextAlign.center,
+              ),
               for (var i = 0; i < rows.length; i += 2)
                 Row(
                   children: [
@@ -211,15 +302,32 @@ class ProfileArtwork extends StatelessWidget {
                       Expanded(
                         child: Container(
                           margin: const EdgeInsets.all(3),
-                          padding: EdgeInsets.symmetric(vertical: story ? 12 : 4, horizontal: 4),
+                          padding: EdgeInsets.symmetric(
+                            vertical: story ? 12 : 4,
+                            horizontal: 4,
+                          ),
                           decoration: BoxDecoration(
                             color: colors.surface,
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Column(
                             children: [
-                              Text(row.$2, style: TextStyle(fontSize: story ? 25 : 19, fontWeight: FontWeight.bold, color: colors.onSurface)),
-                              Text(row.$1, textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: colors.onSurface)),
+                              Text(
+                                row.$2,
+                                style: TextStyle(
+                                  fontSize: story ? 25 : 19,
+                                  fontWeight: FontWeight.bold,
+                                  color: colors.onSurface,
+                                ),
+                              ),
+                              Text(
+                                row.$1,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: colors.onSurface,
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -231,9 +339,17 @@ class ProfileArtwork extends StatelessWidget {
                   alignment: WrapAlignment.center,
                   spacing: 12,
                   runSpacing: 3,
-                  children: [for (final item in extra) Text(item, style: TextStyle(color: ink, fontSize: 12))],
+                  children: [
+                    for (final item in extra)
+                      Text(item, style: TextStyle(color: ink, fontSize: 12)),
+                  ],
                 ),
-              Image.asset('assets/logo.png', height: story ? 48 : 29, fit: BoxFit.contain, excludeFromSemantics: true),
+              Image.asset(
+                'assets/logo.png',
+                height: story ? 48 : 29,
+                fit: BoxFit.contain,
+                excludeFromSemantics: true,
+              ),
             ],
           ),
         ),

@@ -47,13 +47,20 @@ class _SettingsTabState extends State<_SettingsTab>
 
 extension _LibrarySettingsPage on _LibraryScreenState {
   List<Widget> settingsSections(BuildContext context) => [
-    Card(child: ListTile(
-      leading: const Icon(Icons.person_outline_rounded),
-      title: const Text('Meu perfil'),
-      subtitle: const Text('Nome e estatísticas compartilháveis'),
-      trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => PersonalProfilePage(entries: List.of(items), prefs: view.prefs))),
-    )),
+    Card(
+      child: ListTile(
+        leading: const Icon(Icons.person_outline_rounded),
+        title: const Text('Meu perfil'),
+        subtitle: const Text('Nome e estatísticas compartilháveis'),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) =>
+                PersonalProfilePage(entries: List.of(items), prefs: view.prefs),
+          ),
+        ),
+      ),
+    ),
     AndroidServicesPanel(
       prefs: view.prefs,
       active: false,
