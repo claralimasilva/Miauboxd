@@ -35,17 +35,11 @@ extension _LibraryWorkActions on _LibraryScreenState {
     final index = items.indexOf(item);
     if (index < 0) return;
     final next = MediaEntry.fromJson(item.toJson())..favorite = !item.favorite;
-    rebuild(() => savingProgress = true);
-    try {
-      if (await writeEntry(index, next)) {
-        if (mounted) rebuild(() => items[index] = next);
-      } else if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Não foi possível salvar o favorito.')),
-        );
-      }
-    } finally {
-      if (mounted) rebuild(() => savingProgress = false);
+    final saved = await persistOpenedEntry(index, next, undoMessage: 'Favorito atualizado');
+    if (!saved && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível salvar o favorito.')),
+      );
     }
   }
 
