@@ -1,0 +1,19 @@
+# Batch 49 — Recuperação de pendências anteriores
+
+**PR de planejamento — NÃO MESCLAR por enquanto.** Nenhuma funcionalidade implementada. Este PR existe para acompanhar a checklist.
+
+## Checklist de acompanhamento
+Revisar implementação existente antes de alterar código. Itens abaixo são candidatos à auditoria, não confirmação de ausência.
+
+- [ ] Batch 32: disponibilidade regional, PS Plus e Game Pass; verificar fontes e limitações.
+- [ ] Batches 33/35/36: benchmarks de RAM, CPU, inicialização, cache e navegação em aparelho.
+- [ ] Batch 39: widgets, tamanhos, launcher e atualização de estado.
+- [ ] Batch 41: raridade Steam, troféus PSN e sincronização incremental com contas reais.
+- [ ] Batch 43: tendências, metadados, fontes alternativas e deduplicação entre provedores.
+- [ ] Batch 44: importação ZIP, OAuth, Trakt, coleções e metas; confirmar viabilidade antes de implementar.
+- [ ] Batch 45: autenticação, backup e conflitos entre dispositivos.
+- [ ] Batches 46–48: cache vencido, limites por plano, índice de atividades, validações e bugs remanescentes.
+- [ ] Revisar issues #2, #3, #4, #5, #6, #7, #11, #21, #23 e #33; fechar apenas critérios efetivamente validados.
+- [ ] Testes de regressão e validação Android.
+
+Dependência: Batch 48 aprovado e mesclado. Atualizar branch com main antes de implementar.
