@@ -1,5 +1,8 @@
 # Novidades — Batch 48
 
+- Avisos de exclusão e Desfazer desaparecem automaticamente após o tempo definido, com botão de fechar.
+- Verificar atualizações fica acessível diretamente nos Ajustes, separado das notificações; menos cartões internos nas integrações e manutenção.
+
 - Ajustes com ciclo de vida e estado de rolagem isolados, painéis mais compactos e menos reconstruções de configuração.
 - Teste das chaves distingue credenciais recusadas, limite de consultas, conexão e indisponibilidade.
 - Botão Tentar novamente nos erros de pesquisa, detalhes, Descobrir e disponibilidade.
