@@ -119,6 +119,8 @@ extension _LibraryCards on _LibraryScreenState {
                                     key: ValueKey(item.id),
                                     entry: item,
                                     prefs: view.prefs,
+                                    readCurrent: () => readEpisodeEntry(item.id),
+                                    restoreSnapshot: restoreEpisodeEntry,
                                     onOpenDetails: () => manageEpisodes(item),
                                     onWatched: (number, minutes, value) =>
                                         markOpenedEpisode(
