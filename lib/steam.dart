@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'integration_http.dart';
 import 'package:http/http.dart' as http;
 import 'library.dart';
 import 'game_details_cache.dart';
@@ -14,15 +15,13 @@ class SteamApi {
     String path,
     Map<String, String> query,
   ) async {
-    final response = await client
-        .get(
+    final response = await IntegrationHttp(client, const Duration(seconds: 15)).get(
           Uri.https('api.steampowered.com', path, {
             'key': key,
             'steamid': steamId,
             ...query,
           }),
-        )
-        .timeout(const Duration(seconds: 15));
+        );
     if (response.statusCode != 200) {
       throw StateError('Steam indisponível ou perfil privado.');
     }
