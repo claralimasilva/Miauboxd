@@ -2,6 +2,7 @@ part of 'main.dart';
 
 extension _LibraryPages on _LibraryScreenState {
   Widget buildPage(BuildContext context, int tab) {
+    if (tab == 4) return _SettingsTab(sections: settingsSections);
     if (tab == 1) {
       return DiscoverPage(
         active: this.tab == 1,
