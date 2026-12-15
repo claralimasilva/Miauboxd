@@ -110,7 +110,7 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                 controller: controller,
                 onPageChanged: (value) => setState(() => page = value),
                 children: [
-                  slide(Icons.pets_rounded, 'Bem-vinda ao Miauboxd!',
+                  slide(Icons.pets_rounded, 'Boas-vindas ao Miauboxd!',
                     'Seu diário de filmes, séries, animes e jogos. Organize o que quer ver, acompanhe episódios e registre suas avaliações.',
                     [
                       Image.asset('assets/logo.png', height: 110, fit: BoxFit.contain),
