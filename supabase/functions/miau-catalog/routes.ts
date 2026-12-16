@@ -1,9 +1,10 @@
 // Public metadata only. Never accept a URL, headers, credentials or user data.
-export type Provider = "tmdb" | "omdb" | "rawg";
+export type Provider = "tmdb" | "omdb" | "rawg" | "igdb";
 const hosts = {tmdb: "api.themoviedb.org", omdb: "www.omdbapi.com", rawg: "api.rawg.io"};
 export function catalogRoute(provider: string, path: string, params: Record<string, unknown>): URL {
+  if (provider === "igdb") return igdbRoute(path, params);
   if (!Object.hasOwn(hosts, provider)) throw new Error("provider");
-  const p = provider as Provider;
+  const p = provider as Exclude<Provider, "igdb">;
   const allowedPath = p === "tmdb"
     ? /^\/3\/(?:trending\/(?:tv|movie)\/week|search\/(?:tv|movie)|(?:tv|movie)\/(?:popular|now_playing|on_the_air|[1-9][0-9]{0,11}(?:\/watch\/providers|\/external_ids|\/season\/[0-9]{1,4}(?:\/episode\/[0-9]{1,4})?)?)|find\/tt[0-9]{1,12})$/.test(path)
     : p === "rawg" ? /^\/api\/games(?:\/[1-9][0-9]{0,11}(?:\/stores)?)?$/.test(path) : path === "/";
@@ -35,4 +36,29 @@ export function catalogRoute(provider: string, path: string, params: Record<stri
   }
   url.searchParams.sort();
   return url;
+}
+
+// Only structured public searches and IDs; no client-provided APICalypse.
+function igdbRoute(path: string, params: Record<string, unknown>): URL {
+  const url = new URL("https://api.igdb.com" + (path === "/v4/games" ? "/v4/games" : "/v4/game_time_to_beats"));
+  if (path === "/v4/games" && Object.keys(params).length === 1 &&
+      typeof params.title === "string" && /^[^\x00-\x1f\x7f]{1,120}$/u.test(params.title)) {
+    url.searchParams.set("title", params.title);
+    return url;
+  }
+  if (path === "/v4/game_time_to_beats" && Object.keys(params).length === 1 &&
+      typeof params.id === "string" && /^[1-9][0-9]{0,11}$/.test(params.id)) {
+    url.searchParams.set("id", params.id);
+    return url;
+  }
+  throw new Error("igdb parameters");
+}
+export function igdbQuery(url: URL): string {
+  if (url.pathname === "/v4/games") {
+    const title = url.searchParams.get("title")!;
+    const escaped = title.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
+    return 'search "' + escaped + '"; fields id,name,first_release_date; limit 50;';
+  }
+  return "fields game_id,hastily,normally,completely,count; where game_id = " +
+    url.searchParams.get("id") + "; limit 1;";
 }
