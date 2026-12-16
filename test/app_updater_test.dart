@@ -91,6 +91,37 @@ void main() {
     },
   );
 
+  test('manual check bypasses cached installed version immediately', () async {
+    var latest = 'v1.0.62';
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      if (calls > 2) {
+        expect(request.url.queryParameters['check'], isNotNull);
+        expect(request.headers['cache-control'], contains('no-store'));
+      }
+      return response(latest);
+    });
+    addTearDown(client.close);
+    final updater = AppUpdater();
+    Future<ReleaseUpdate?> check({bool force = false}) => updater.check(
+      client: client,
+      installedVersion: '1.0.62',
+      preferences: prefs,
+      clock: () => now,
+      forceRefresh: force,
+    );
+    expect(await check(), isNull);
+    latest = 'v1.0.63';
+    now = now.add(const Duration(seconds: 10));
+    expect(await check(), isNull);
+    expect(calls, 2);
+    expect((await check(force: true))?.version, '1.0.63');
+    expect(calls, 4);
+    expect((await check())?.version, '1.0.63');
+    expect(calls, 4);
+  });
+
   test('fallback survives unavailable Pages and preserves notes', () async {
     final client = MockClient((request) async {
       if (request.url.host != 'github.com') {
