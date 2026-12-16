@@ -165,7 +165,7 @@ class _GameEstimatePanelState extends State<GameEstimatePanel> {
       final igdb = IgdbClient(client, await SharedPreferences.getInstance());
       configured = await igdb.configured();
       if (!configured) return (configured: false, estimate: null);
-      final estimate = await igdb.estimate(widget.entry);
+      final estimate = await igdb.estimate(widget.entry, cacheOnly: widget.compact);
       return (configured: true, estimate: estimate);
     } catch (_) {
       return (configured: configured, estimate: null);
