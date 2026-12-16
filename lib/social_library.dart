@@ -553,6 +553,11 @@ class SocialLibrary {
         }
         throw const CloudFailure('Ative o compartilhamento da biblioteca.');
       }
+      final pending=privateWithdrawalPendingKey(expectedUser);
+      if(prefs.getBool(pending)==true) {
+        final withdrawn=await withdrawPrivateReviews(snapshot,expectedUser:expectedUser,prefs:prefs);
+        if(withdrawn && SocialLocalVersion.read(prefs)?.digest==version.digest) await prefs.remove(pending);
+      }
       final hidden = await SocialHiddenWorks(
         cloud,
       ).read(expectedUser: expectedUser);
@@ -661,6 +666,8 @@ class SocialLibrary {
       );
     }
   }
+
+  static String privateWithdrawalPendingKey(String user)=>'social_private_withdrawal_pending:$user';
 
   Future<bool> withdrawPrivateReviews(List<MediaEntry> entries,{required String expectedUser,required SharedPreferences prefs}) async {
     final keys=privateSocialReviewKeys(entries);

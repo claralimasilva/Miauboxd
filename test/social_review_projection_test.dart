@@ -67,4 +67,10 @@ void main() {
       expect(decoded.subReviews['episode:1'], 'secret');
     },
   );
+  test('withdrawal keys exclude a different public platform evaluation',(){
+    final a=MediaEntry(id:'steam:1',title:'Game',kind:MediaKind.game,externalIds:['rawg:1'],rating:5,privateReview:true);
+    final b=MediaEntry(id:'psn:2',title:'Game',kind:MediaKind.game,externalIds:['rawg:1'],rating:4);
+    expect(privateSocialReviewKeys([a]),[{'kind':3,'catalog_id':'rawg:1','episode':0}]);
+    expect(privateSocialReviewKeys([a,b]),isEmpty);
+  });
 }
