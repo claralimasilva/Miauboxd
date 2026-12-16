@@ -43,14 +43,50 @@ diff = ImageChops.difference(visible, Image.new('RGB', icon.size, 'white')).conv
 bounds = diff.point(lambda p: 255 if p > 18 else 0).getbbox()
 if bounds:
     icon = icon.crop(bounds)
+# Android 8+ adaptive icons use a 108dp layer with a 72dp nominal
+# visible viewport. Providing explicit layers avoids OEMs wrapping the
+# legacy square bitmap in an additional white, padded icon.
+launcher_bg = (255, 220, 234, 255)
+adaptive = res / "mipmap-anydpi-v26"
+adaptive.mkdir(parents=True, exist_ok=True)
+values = res / "values"
+values.mkdir(parents=True, exist_ok=True)
+(values / "miauboxd_launcher_colors.xml").write_text(
+    '<resources><color name="miauboxd_launcher_background">#FFDCEA</color></resources>\n'
+)
+adaptive_xml = """<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/miauboxd_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>
+"""
+for name in ("ic_launcher", "ic_launcher_round"):
+    (adaptive / (name + ".xml")).write_text(adaptive_xml)
+
 for density, size in {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}.items():
     folder = res / ("mipmap-" + density)
     folder.mkdir(parents=True, exist_ok=True)
-    canvas = Image.new("RGBA", (size, size), (255, 220, 234, 255))
+    # Legacy launcher fallback: keep the colored background edge-to-edge.
+    canvas = Image.new("RGBA", (size, size), launcher_bg)
     art = ImageOps.fit(icon, (size, size), Image.Resampling.LANCZOS)
     canvas.alpha_composite(art)
     canvas.save(folder / "ic_launcher.png")
     canvas.save(folder / "ic_launcher_round.png")
+    # 66dp of artwork within the nominal 72dp viewport; the surrounding
+    # 108dp layer is transparent for the system's adaptive mask/parallax.
+    layer_size = round(size * 108 / 48)
+    art_size = round(size * 66 / 48)
+    foreground = Image.new("RGBA", (layer_size, layer_size))
+    art = ImageOps.contain(icon, (art_size, art_size), Image.Resampling.LANCZOS)
+    foreground.alpha_composite(
+        art, ((layer_size - art.width) // 2, (layer_size - art.height) // 2)
+    )
+    foreground.save(folder / "ic_launcher_foreground.png")
+    # Guard against accidental double insets and nontransparent layers.
+    assert foreground.size == (layer_size, layer_size)
+    alpha_bounds = foreground.getchannel("A").point(lambda p: 255 if p > 32 else 0).getbbox()
+    assert alpha_bounds is not None
+    assert max(alpha_bounds[2] - alpha_bounds[0], alpha_bounds[3] - alpha_bounds[1]) >= art_size * 0.88
+    assert foreground.getpixel((0, 0))[3] == 0
     folder = res / ("drawable-" + density)
     folder.mkdir(parents=True, exist_ok=True)
     n = size // 2
@@ -121,7 +157,7 @@ python3 - <<'PY'
 from pathlib import Path
 path = Path('android/app/src/main/AndroidManifest.xml')
 text = path.read_text()
-# Use the same full-bleed launcher bitmap for OEM round-icon selection.
+# Both names resolve to explicit adaptive layers on Android 8+ and\n# density-specific PNGs on older devices.
 if 'android:roundIcon=' not in text:
     text = text.replace('android:icon="@mipmap/ic_launcher"', 'android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"')
 if 'android.permission.INTERNET' not in text:
