@@ -171,6 +171,10 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        OutlinedButton.icon(onPressed:_busy?null:() async {
+          await Navigator.of(context).push<void>(MaterialPageRoute(builder:(_)=>SocialFeedPage(user:_user,onOpen:widget.onOpen)));
+          if(mounted && _mode!=_Mode.search) await _load();
+        },icon:const Icon(Icons.dynamic_feed_rounded),label:const Text('Atividades')),
         Wrap(
           spacing: 8,
           children: [
@@ -230,15 +234,10 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
               title: Text(person.name),
               onTap: _busy || _mode == _Mode.blocked || person.username.isEmpty
                   ? null
-                  : () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => VisitorSocialProfilePage(
-                          profileId: person.id,
-                          expectedUser: _user,
-                          onOpen: widget.onOpen,
-                        ),
-                      ),
-                    ),
+                  : () async {
+                    await Navigator.of(context).push<void>(MaterialPageRoute(builder:(_)=>VisitorSocialProfilePage(profileId:person.id,expectedUser:_user,onOpen:widget.onOpen)));
+                    if(mounted) await _load();
+                  },
               subtitle: Text(
                 [
                   if (person.username.isNotEmpty) '@${person.username}',

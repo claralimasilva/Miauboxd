@@ -13,7 +13,6 @@ import 'social_connections.dart';
 import 'social_connections_page.dart';
 import 'social_profile_page.dart';
 import 'social_profiles.dart';
-import 'social_hidden_works.dart';
 import 'social_hidden_works_page.dart';
 import 'social_library.dart';
 import 'social_remote_library.dart';
@@ -214,7 +213,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
   SocialProfileDraft? _profile;
   (int, int)? _counts;
   bool _publishing = false;
-  Set<String>? _hidden;
+  List<SharedWorkCount>? _publishedWorks;
   bool _visitorPreview = false;
   String? _user;
   String? _error;
@@ -235,7 +234,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
       _generation++;
       _profile = null;
       _counts = null;
-      _hidden = null;
+      _publishedWorks = null;
       _visitorPreview = false;
       _user = null;
       _busy = false;
@@ -248,8 +247,8 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
     setState(() {
       _busy = true;
       _profile = null;
-      _hidden = null;
-      _visitorPreview = false;
+      _counts = null;
+      _publishedWorks = null;
       _user = null;
       _error = null;
     });
@@ -264,14 +263,14 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
       final counts = user == null || profile == null
           ? null
           : await SocialLibrary(cloud).counts(user, expectedUser: user);
-      final hidden = user == null || profile == null
+      final published = user == null || profile == null || !profile.shareLibrary
           ? null
-          : await SocialHiddenWorks(cloud).read(expectedUser: user);
+          : await SocialLibrary(cloud).summary(user, expectedUser: user);
       if (!mounted || generation != _generation) return;
       setState(() {
         _user = user;
         _profile = profile;
-        _hidden = hidden;
+        _publishedWorks = published;
         _counts = counts;
       });
     } catch (error) {
@@ -332,6 +331,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
       if (automatic) {
         await widget.prefs.setString(SocialLibrary.autoOwnerKey, user);
       }
+      if (mounted && widget.active) await _load();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -368,18 +368,23 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
       key: const PageStorageKey('my-profile-scroll'),
       padding: const EdgeInsets.all(16),
       children: [
+        Row(children:[
+          Expanded(child:Text(_visitorPreview?'Perfil publicado':'Meu perfil',style:Theme.of(context).textTheme.titleMedium)),
+          IconButton(tooltip:'Atualizar perfil',onPressed:_busy||_publishing?null:_load,icon:const Icon(Icons.refresh_rounded)),
+        ]),
         if (_busy) const LinearProgressIndicator(),
         if (_error != null) Text('Perfil online indisponível. $_error'),
         if (profile != null)
           SwitchListTile(
             title: const Text('Prévia para visitantes'),
             subtitle: const Text(
-              'Considera as permissões salvas e obras ocultas',
+              'Mostra os dados realmente publicados para visitantes autorizados',
             ),
             value: _visitorPreview,
-            onChanged: _busy || _hidden == null
-                ? null
-                : (value) => setState(() => _visitorPreview = value),
+            onChanged: _busy ? null : (value) async {
+              setState(() => _visitorPreview = value);
+              if(value) await _load();
+            },
           ),
         SocialProfileView(
           name:
@@ -389,20 +394,24 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
           biography: profile?.biography ?? '',
           avatar: profile?.avatar ?? 0,
           counts: _counts,
-          entries: !_visitorPreview
-              ? widget.entries
-              : profile?.shareLibrary == true && _hidden != null
-              ? widget.entries
-                    .where((e) => !_hidden!.contains(socialWorkKey(e)))
-                    .toList()
+          entries: _visitorPreview ? null : widget.entries,
+          remoteLibrary: _visitorPreview && _user != null &&
+              profile?.shareLibrary == true && _publishedWorks != null && _publishedWorks!.isNotEmpty
+              ? RemoteLibrarySections(
+                  owner:_user!,user:_user!,counts:_publishedWorks!,onOpen:widget.onOpen,
+                  onReturn:_load,
+                )
               : null,
+          unavailableMessage: _busy ? 'Consultando a publicação…' :
+              _error != null ? 'Não foi possível consultar a publicação.' :
+              profile?.shareLibrary != true ? 'Biblioteca não compartilhada.' : 'Nenhuma obra publicada.',
           onOpen: widget.onOpen,
         ),
         const SizedBox(height: 8),
         Text(
           _visitorPreview
-              ? 'Simulação para visitante autorizado; não representa publicação real.'
-              : 'Biblioteca local. Ative a prévia para conferir suas permissões.',
+              ? 'Publicação real para um visitante autorizado. Perfis privados exigem seguidor aprovado; bloqueados não têm acesso.'
+              : 'Biblioteca local. Ative a prévia para conferir a publicação no servidor.',
         ),
         const SizedBox(height: 12),
         OutlinedButton.icon(
@@ -442,25 +451,23 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
           ),
         if (_user != null && profile != null)
           OutlinedButton.icon(
-            onPressed: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) =>
-                    SocialFeedPage(user: _user!, onOpen: widget.onOpen),
-              ),
-            ),
+            onPressed: () async {
+              await Navigator.of(context).push<void>(MaterialPageRoute(
+                builder: (_) => SocialFeedPage(user: _user!, onOpen: widget.onOpen),
+              ));
+              if(mounted && widget.active) await _load();
+            },
             icon: const Icon(Icons.dynamic_feed_rounded),
             label: const Text('Atividades dos amigos'),
           ),
         if (_user != null && profile != null)
           OutlinedButton.icon(
-            onPressed: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => SocialConnectionsPage(
-                  expectedUser: _user!,
-                  onOpen: widget.onOpen,
-                ),
-              ),
-            ),
+            onPressed: () async {
+              await Navigator.of(context).push<void>(MaterialPageRoute(
+                builder: (_) => SocialConnectionsPage(expectedUser: _user!,onOpen:widget.onOpen),
+              ));
+              if(mounted && widget.active) await _load();
+            },
             icon: const Icon(Icons.people_outline_rounded),
             label: const Text('Amigos e solicitações'),
           ),
@@ -556,7 +563,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Perfil')),
+    appBar: AppBar(title: const Text('Perfil'),actions:[IconButton(tooltip:'Atualizar perfil',onPressed:()=>setState(()=>_person=_load()),icon:const Icon(Icons.refresh_rounded))]),
     body: FutureBuilder<(SocialPerson?, (int, int)?, List<SharedWorkCount>)>(
       future: _person,
       builder: (context, snapshot) {
@@ -593,6 +600,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
                       user: widget.expectedUser,
                       counts: snapshot.data!.$3,
                       onOpen: widget.onOpen,
+                      onReturn:() async { if(mounted) setState(()=>_person=_load()); },
                     )
                   : null,
               unavailableMessage:

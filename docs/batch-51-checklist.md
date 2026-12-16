@@ -112,3 +112,8 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 - [x] RPC v4 decide automaticamente pela data UTC da alteração local persistida, não pela data de upload. Data futura acima de cinco minutos é rejeitada; empate entre dispositivos conserva a publicação existente. Revisão anterior do mesmo dispositivo permite atualizar projeções de privacidade sem renovar a data.
 - [x] Sem confirmação manual de conflito, sem mesclagem de bibliotecas ou alteração da biblioteca local pelo perfil social. Versão antiga é ignorada e sincronização automática continua ativa. Dados anteriores à marcação de data recebem data zero conservadora, não data artificial de instalação.
 - [ ] CI/implantação e validação de aparelhos reais. O horário depende do relógio local e o feed continua coalescido por obra.
+
+## 51.3e — prévia publicada e atualização
+- [x] Prévia consulta a biblioteca efetivamente publicada, usa as mesmas seções dos visitantes autorizados e respeita a permissão de publicação. Não representa acesso de visitante bloqueado ou não aprovado.
+- [x] Ordem/ícones de status iguais à biblioteca local; atualização manual e ao retornar de listas, detalhes, amigos e atividades; atalho de atividades dentro de Amigos.
+- [ ] Validar Flutter/Android; CI anterior (a183959) aprovado em Flutter e SQL. Fila histórica de eventos offline continua pendente.

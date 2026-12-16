@@ -184,10 +184,12 @@ class RemoteLibrarySections extends StatelessWidget {
     required this.user,
     required this.counts,
     this.onOpen,
+    this.onReturn,
   });
   final String owner, user;
   final List<SharedWorkCount> counts;
   final SocialOpenWork? onOpen;
+  final Future<void> Function()? onReturn;
   int _count(MediaStatus? status, [MediaKind? kind]) => counts
       .where(
         (row) =>
@@ -200,28 +202,25 @@ class RemoteLibrarySections extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      for (final status in [...MediaStatus.values, null])
+      for (final status in const [MediaStatus.active,MediaStatus.planned,MediaStatus.completed,MediaStatus.paused,MediaStatus.dropped,null])
         Card(
           child: ExpansionTile(
+            key:PageStorageKey('remote-status-${status?.name ?? 'favorites'}'),
+            leading:Icon(switch(status){MediaStatus.active=>Icons.play_circle_outline,MediaStatus.planned=>Icons.bookmark_border,MediaStatus.completed=>Icons.check_circle_outline,MediaStatus.paused=>Icons.pause_circle_outline,MediaStatus.dropped=>Icons.cancel_outlined,null=>Icons.favorite_border}),
             title: Text(status == null ? 'Favoritos' : sharedStatus(status)),
-            subtitle: Text('${_count(status)} obras'),
+            trailing: Text('${_count(status)}'),
             children: [
               for (final kind in MediaKind.values)
                 ListTile(
                   title: Text(sharedKind(kind)),
                   subtitle: Text('${_count(status, kind)} obras'),
                   trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => SharedWorksPage(
-                        owner: owner,
-                        user: user,
-                        status: status,
-                        kind: kind,
-                        onOpen: onOpen,
-                      ),
-                    ),
-                  ),
+                  onTap: () async {
+                    await Navigator.of(context).push<void>(MaterialPageRoute(
+                      builder: (_) => SharedWorksPage(owner:owner,user:user,status:status,kind:kind,onOpen:onOpen),
+                    ));
+                    if(context.mounted) await onReturn?.call();
+                  },
                 ),
             ],
           ),
@@ -322,15 +321,10 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
           return SharedWorkTile(
             key: ValueKey(work.key),
             work: work,
-            onOpen: (work, catalog) => openSharedWork(
-              context,
-              _library,
-              widget.owner,
-              widget.user,
-              work,
-              catalog,
-              widget.onOpen,
-            ),
+            onOpen: (work,catalog) async {
+              await openSharedWork(context,_library,widget.owner,widget.user,work,catalog,widget.onOpen);
+              if(mounted) await _load();
+            },
           );
         }
         if (_busy) return const LinearProgressIndicator();
