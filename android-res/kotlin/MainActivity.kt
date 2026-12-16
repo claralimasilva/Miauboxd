@@ -22,9 +22,23 @@ class MainActivity : FlutterActivity() {
     private var permissionResult: MethodChannel.Result? = null
     private var releaseChannel: MethodChannel? = null
     private var pendingReleaseEntry: String? = null
+    private var pendingOAuthCallback: String? = null
+
+    private fun captureOAuthCallback(incoming: Intent?) {
+        val uri = incoming?.data ?: return
+        if (incoming.action == Intent.ACTION_VIEW && uri.scheme == "https" &&
+            uri.getQueryParameters("state").size == 1 &&
+            (uri.getQueryParameters("code").size == 1 ||
+             uri.getQueryParameters("error").size == 1)) {
+            pendingOAuthCallback = uri.toString()
+            // Do not leave the one-time code in the activity intent.
+            incoming.data = null
+        }
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        captureOAuthCallback(intent)
         setIntent(intent)
         pendingReleaseEntry = intent.getStringExtra("releaseEntryId")
         releaseChannel?.invokeMethod("releaseOpened", pendingReleaseEntry)
@@ -33,6 +47,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        captureOAuthCallback(intent)
         pendingReleaseEntry = intent?.getStringExtra("releaseEntryId")
         releaseChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/app")
         releaseChannel?.setMethodCallHandler { call, result ->
@@ -90,6 +105,10 @@ class MainActivity : FlutterActivity() {
                         "scheduleReleases" -> {
                             ReleaseAlarms.replace(this, call.argument<String>("json") ?: "[]")
                             result.success(true)
+                        }
+                        "consumeOAuthCallback" -> {
+                            result.success(pendingOAuthCallback)
+                            pendingOAuthCallback = null
                         }
                         "consumeReleaseEntry" -> {
                             result.success(pendingReleaseEntry)
