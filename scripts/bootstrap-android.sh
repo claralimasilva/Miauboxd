@@ -182,3 +182,39 @@ for cls, resource in providers.items():
     </application>''', 1)
 path.write_text(text)
 PY_WIDGETS
+
+
+# Optional verified OAuth App Link. Unset in normal production builds until
+# the client, origin, assetlinks.json and authorization policies are approved.
+python3 - <<'PY_OAUTH'
+import os
+import re
+from pathlib import Path
+from urllib.parse import urlsplit
+from xml.sax.saxutils import quoteattr
+
+redirect = os.environ.get('MIAU_OAUTH_ANDROID_REDIRECT', '')
+if redirect:
+    uri = urlsplit(redirect)
+    if (uri.scheme != 'https' or not re.fullmatch(r'[A-Za-z0-9.-]+', uri.netloc)
+            or not re.fullmatch(r'/[A-Za-z0-9/_-]+', uri.path)
+            or uri.query or uri.fragment):
+        raise SystemExit('Invalid OAuth Android redirect')
+    path = Path('android/app/src/main/AndroidManifest.xml')
+    text = path.read_text()
+    marker = '<!-- Miau OAuth App Link -->'
+    if marker not in text:
+        activity_end = text.index('</activity>', text.index('android:name=".MainActivity"'))
+        block = f'''
+            {marker}
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host={quoteattr(uri.hostname)} android:path={quoteattr(uri.path)} />
+            </intent-filter>
+        '''
+        text = text[:activity_end] + block + text[activity_end:]
+        path.write_text(text)
+PY_OAUTH
