@@ -23,6 +23,8 @@ class MediaEntry {
     this.progress = 0,
     this.rating = 0,
     this.review = '',
+    this.privateReview=false,
+    Set<int>? privateEpisodeReviews,
     this.poster = '',
     this.externalRating = '',
     this.source = '',
@@ -53,6 +55,7 @@ class MediaEntry {
        history = [...?history],
        playtimeSnapshots = [...?playtimeSnapshots],
        favoriteEpisodes = {...?favoriteEpisodes},
+       privateEpisodeReviews={...?privateEpisodeReviews},
        subRatings = {...?subRatings},
        subReviews = {...?subReviews},
        subEmotions = {...?subEmotions},
@@ -95,6 +98,8 @@ class MediaEntry {
   int progress;
   double rating;
   String review;
+  bool privateReview;
+  final Set<int> privateEpisodeReviews;
 
   int get manualGameMinutes => _MediaPlaytime(this).manualGameMinutes;
   void capturePlaytime(DateTime at) => _MediaPlaytime(this).capturePlaytime(at);

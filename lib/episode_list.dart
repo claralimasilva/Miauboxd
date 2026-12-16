@@ -520,10 +520,11 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         await miauHaptic(widget.prefs);
         return entry.favoriteEpisodes.contains(number) == value;
       },
-      onReaction: (number, rating, review, emotion) async {
+      onReaction: (number, rating, review, emotion,privateReview) async {
         if (!mounted) return false;
         final key = 'episode:$number';
         setState(() {
+          if(privateReview){entry.privateEpisodeReviews.add(number);}else{entry.privateEpisodeReviews.remove(number);}
           if (rating == 0) {
             entry.subRatings.remove(key);
           } else {

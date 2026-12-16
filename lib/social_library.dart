@@ -475,6 +475,7 @@ class SocialLibrary {
     required String expectedUser,
     int offset = 0,
     bool own = false,
+    int limit=pageSize,
   }) async {
     final rows = await _request(
       'miauboxd_social_activity',
@@ -485,7 +486,7 @@ class SocialLibrary {
         'user_id': own ? 'eq.$expectedUser' : 'neq.$expectedUser',
         'order': 'happened_at.desc,user_id.asc,work_key.asc',
         'offset': '$offset',
-        'limit': '$pageSize',
+        'limit': '${limit.clamp(1,pageSize)}',
       },
     );
     if (rows is! List || rows.length > pageSize) {

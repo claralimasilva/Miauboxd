@@ -16,6 +16,7 @@ import 'library.dart';
 import 'igdb_panel.dart';
 import 'discover_preferences.dart';
 import 'work_availability.dart';
+import 'discover_friends.dart';
 
 const storage = FlutterSecureStorage();
 
@@ -625,12 +626,14 @@ class DiscoverPage extends StatefulWidget {
     this.catalogOverride,
     this.library = const [],
     this.active = true,
+    this.onAccount,
   });
   final Future<void> Function(MediaEntry) onSelect;
   final Set<String> savedIds;
   final Catalog? catalogOverride;
   final List<MediaEntry> library;
   final bool active;
+  final VoidCallback? onAccount;
   @override
   State<DiscoverPage> createState() => _DiscoverPageState();
 }
@@ -1359,6 +1362,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                   },
             child: const Text('Atualizar catálogo'),
           ),
+          if(submitted.isEmpty) DiscoverFriends(active:widget.active,onOpen:widget.onSelect,onAccount:widget.onAccount),
           const Text(
             'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb e TVmaze. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
           ),

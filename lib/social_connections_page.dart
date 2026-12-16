@@ -34,6 +34,7 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
   late final _cloud = MiauCloud(_client);
   late final _connections = SocialConnections(_cloud);
   final _people = <SocialPerson>[];
+  final _following=<String,bool>{};
   late _Mode _mode = widget.openRequests ? _Mode.requests : _Mode.search;
   bool _busy = false;
   bool _more = false;
@@ -62,17 +63,17 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
       _error = null;
       if (!append) {
         _people.clear();
+        _following.clear();
         _more = false;
       }
     });
     try {
       final List<SocialPerson> result;
       if (_mode == _Mode.search) {
-        final person = await _connections.find(
-          _query.text,
-          expectedUser: _user,
-        );
-        result = person == null ? [] : [person];
+        result=await _connections.search(_query.text,expectedUser:_user,after:append&&_people.isNotEmpty?_people.last.username:null);
+        final statuses=await _connections.followingStatus(result,expectedUser:_user);
+        if(!mounted)return;
+        _following.addAll(statuses);
       } else {
         final kind = SocialConnectionList.values.byName(_mode.name);
         result = await _connections.list(
@@ -139,7 +140,7 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
           await _connections.remove(
             person.id,
             expectedUser: _user,
-            incoming: _mode != _Mode.following,
+            incoming: _mode != _Mode.following && _mode != _Mode.search,
           );
         case 'block':
           await _connections.block(person.id, expectedUser: _user);
@@ -225,7 +226,8 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => _load(),
             decoration: InputDecoration(
-              labelText: '@username',
+              labelText: 'Buscar por @username',
+              helperText:'Digite pelo menos 3 caracteres',
               suffixIcon: IconButton(
                 tooltip: 'Buscar',
                 onPressed: _busy ? null : () => _load(),
@@ -273,7 +275,7 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                   if (person.biography.isNotEmpty) person.biography,
                 ].join('\n'),
               ),
-              trailing: PopupMenuButton<String>(
+              trailing: _mode==_Mode.search ? TextButton(onPressed:_busy?null:()=>_act(_following.containsKey(person.id)?'remove':'follow',person),child:Text(_following[person.id]==true?'Seguindo':_following[person.id]==false?'Solicitado':person.isPrivate?'Solicitar':'Seguir')) : PopupMenuButton<String>(
                 enabled: !_busy,
                 onSelected: (action) => _act(action, person),
                 itemBuilder: (_) => [

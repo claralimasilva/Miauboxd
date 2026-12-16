@@ -52,11 +52,13 @@ class LibraryMutations {
     int number,
     double rating,
     String review,
-    String emotion,
-  ) {
+    String emotion,{
+    bool? privateReview,
+  }) {
     if (!current.watchedEpisodes.contains(number)) return null;
     final next = MediaEntry.fromJson(current.toJson());
     final key = 'episode:$number';
+    if(privateReview==true){next.privateEpisodeReviews.add(number);}else if(privateReview==false){next.privateEpisodeReviews.remove(number);}
     if (rating == 0) {
       next.subRatings.remove(key);
     } else {
