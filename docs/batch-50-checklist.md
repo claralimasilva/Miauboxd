@@ -1,6 +1,6 @@
 # Batch 50 — Auditoria geral e estabilidade
 
-**PR de planejamento — NÃO MESCLAR por enquanto.** Nenhuma funcionalidade implementada. Este PR existe para acompanhar a checklist.
+**Em implementação — NÃO MESCLAR por enquanto.**
 
 ## Checklist de acompanhamento
 - [ ] Auditoria de código, dependências, licenças e segurança.
@@ -14,7 +14,7 @@
 - [ ] Revisar workflows, testes unitários, widgets, integração e build APK.
 - [ ] Validar versão estável em Android e fechar issues com evidências.
 
-Dependência: batches 48 e 49 concluídos. Atualizar branch com main antes de implementar.
+Batches 48 e 49 mesclados; branch integrada.
 
 ## Etapa 1 — base integrada e segurança de dados
 
@@ -24,3 +24,10 @@ Dependência: batches 48 e 49 concluídos. Atualizar branch com main antes de im
 - Cache SQLite expurga excedentes com DELETE único por namespace, preservando LRU de episódios; regressão cobre expurgo múltiplo e isolamento. Não é medição de ganho de desempenho em aparelho.
 - Evidência Batch 49: testes de identidade/importação passaram no run 49685833780. test/library_store_test.dart contém equivalência de estatísticas canônicas/indexadas e rejeição de revisões vencidas.
 - Pendente: CI deste HEAD, auditoria de dependências resolvidas/licenças, cache offline e limites, segurança da nuvem, atualização Pages, benchmarks em Android, acessibilidade e documentação de release. Não declarar medições ou testes em aparelho realizados.
+
+## Etapa 2 — desempenho e dependências
+
+- Ordenação por atividade agora percorre cada histórico uma vez por consulta, em vez de percorrer novamente a cada comparação do sort; evita materialização de lista de datas e repetição de lowercase. Chaves de ordenação por progresso calculadas uma vez. Empates preservados por título e ID.
+- Índice do Diário não mantém uma segunda lista de referências para cada histórico: lê registros canônicos e corrige edição de data/registro sem alteração na quantidade de atividades. Testes cobrem alteração de mesmo comprimento, ordenação, Steam/PSN, empates e registros vazios.
+- Inventário de dependências diretas revisado no pubspec: persistência (shared_preferences, sqflite, secure storage), rede (http), imagens, metadados, integração Android, tipografia/ícones, ZIP (archive) e testes. Não atualizar em massa. CI exporta árvore de dependências resolvida e lockfile como artefato auditável; análise de licenças transitivas e vulnerabilidades ainda pendente. Não presumir ausência de CVEs.
+- Métricas RAM, CPU, FPS estimado, startup e navegação já presentes em Miau Dev; comparação exige dispositivo e builds equivalentes. Não atribuir ganho percentual sem benchmark.

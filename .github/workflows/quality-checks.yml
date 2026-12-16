@@ -68,6 +68,15 @@ jobs:
       - run: flutter analyze
       - run: flutter test --coverage
       - run: python3 -m unittest discover -s scripts -p 'test_android_version_manifest.py'
+      - name: Record resolved dependencies
+        run: |
+          mkdir -p "$RUNNER_TEMP/dependency-audit"
+          flutter pub deps --json > "$RUNNER_TEMP/dependency-audit/dependencies.json"
+          cp pubspec.lock "$RUNNER_TEMP/dependency-audit/pubspec.lock"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit
+          path: ${{ runner.temp }}/dependency-audit/
       - uses: actions/upload-artifact@v4
         with:
           name: coverage

@@ -53,3 +53,7 @@ Configure Settings → Pages → Build and deployment → Source: GitHub Actions
 O aplicativo consulta ambas as fontes e escolhe a versão numericamente mais recente, guarda o resultado por cinco minutos, respeita `Retry-After`/`X-RateLimit-Reset` (403/429) por fonte e diferencia erro de consulta de versão atualizada. Sem token no APK. O download verifica SHA-256 e o método nativo verifica pacote, assinatura e versão antes da instalação. Não há alteração no armazenamento da biblioteca ou Conta Miau. Valide em Android com dois APKs assinados consecutivos, progresso, cancelamento, falha de rede, autorização e dados preservados.
 
 Teste do gerador: `python3 -m unittest discover -s scripts -p 'test_android_version_manifest.py'`.
+
+## Inventário de dependências (Batch 50)
+
+O job quality exporta o artefato dependency-audit com a árvore JSON resolvida e o pubspec.lock produzido pelo mesmo flutter pub get usado nos testes. Use-o para revisar dependências transitivas, licenças e avisos de segurança; não equivale a uma auditoria de CVEs nem altera versões. Compare somente relatórios de builds equivalentes.
