@@ -90,7 +90,7 @@ class SocialReviews {
       'miauboxd_social_reviews',
       expectedUser,
       query: {
-        'select': 'id,user_id,rating,review,emotion',
+        'select': 'id,user_id,rating,review,emotion,work:miauboxd_social_works!inner(author:miauboxd_social_profiles!inner(username,display_name,avatar))',
         'kind': 'eq.${kind.index}',
         'catalog_id': 'eq.$catalog',
         'episode': 'eq.$episode',
@@ -102,27 +102,12 @@ class SocialReviews {
     if (raw is! List || raw.length > pageSize) {
       throw const FormatException('Avaliações inválidas.');
     }
-    final authors = <String, Map>{};
-    if (raw.isNotEmpty) {
-      final ids = raw.map((r) => r['user_id'] as String).join(',');
-      final profiles = await _request(
-        'miauboxd_social_profiles',
-        expectedUser,
-        query: {
-          'select': 'user_id,username,display_name,avatar',
-          'user_id': 'in.($ids)',
-          'limit': '$pageSize',
-        },
-      );
-      for (final p in profiles as List) {
-        authors[p['user_id'] as String] = p as Map;
-      }
-    }
     final reviews = <SocialReview>[];
     for (final row in raw) {
       final user = row['user_id'] as String;
-      final author = authors[user];
-      if (author == null) continue;
+      final work = row['work'];
+      final author = work is Map ? work['author'] : null;
+      if (author is! Map || author['username'] is! String || author['display_name'] is! String || author['avatar'] is! int) continue;
       reviews.add(
         SocialReview(
           id: row['id'] as String,

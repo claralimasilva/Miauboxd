@@ -142,6 +142,8 @@ List<Map<String, Object>> socialProgressProjection(
   DateTime? now,
 }) {
   final clock = now ?? DateTime.now();
+  final oldest = clock.subtract(const Duration(days: 30));
+  final newest = clock.add(const Duration(minutes: 5));
   final rows = <String, Map<String, Object>>{};
   for (final entry in entries) {
     final key = socialWorkKey(entry);
@@ -156,8 +158,8 @@ List<Map<String, Object>> socialProgressProjection(
             number < 1 ||
             number > 100000 ||
             !entry.watchedEpisodes.contains(number) ||
-            event.at.isBefore(clock.subtract(const Duration(days: 30))) ||
-            event.at.isAfter(clock.add(const Duration(minutes: 5)))) {
+            event.at.isBefore(oldest) ||
+            event.at.isAfter(newest)) {
           continue;
         }
         if (latest == null || event.at.isAfter(latest.at)) latest = event;
@@ -482,7 +484,7 @@ class SocialLibrary {
       expectedUser,
       query: {
         'select':
-            'id,user_id,happened_at,episode,work:miauboxd_social_works!inner($fields)',
+            'id,user_id,happened_at,episode,work:miauboxd_social_works!inner($fields,author:miauboxd_social_profiles!inner(username))',
         'user_id': own ? 'eq.$expectedUser' : 'neq.$expectedUser',
         'order': 'happened_at.desc,user_id.asc,work_key.asc',
         'offset': '$offset',
@@ -493,32 +495,13 @@ class SocialLibrary {
       throw const FormatException('Feed inválido.');
     }
     final results = <SocialActivity>[];
-    final owners = rows.map((row) => row['user_id'] as String).toSet();
-    if (owners.isEmpty) return results;
-    final profiles = await _request(
-      'miauboxd_social_profiles',
-      expectedUser,
-      query: {
-        'select': 'user_id,username',
-        'user_id': 'in.(${owners.join(',')})',
-        'limit': '$pageSize',
-      },
-    );
-    final authors = <String, String>{
-      for (final row in profiles as List)
-        row['user_id'] as String: row['username'] as String,
-    };
     for (final raw in rows) {
       final row = raw as Map;
-      final owner = row['user_id'] as String;
-      if (authors.containsKey(owner)) {
-        results.add(
-          SocialActivity.fromJson({
-            ...row,
-            'author': {'username': authors[owner]},
-          }),
-        );
-      }
+      final work = row['work'];
+      final author = work is Map ? work['author'] : null;
+      // Missing or RLS-filtered relations never yield a visible event.
+      if (author is! Map || author['username'] is! String) continue;
+      results.add(SocialActivity.fromJson({...row, 'author': author}));
     }
     return results;
   }
@@ -536,10 +519,9 @@ class SocialLibrary {
     }
     try {
       final snapshot = decodeLibrary(encodeLibrary(entries));
-      final version =
-          SocialLocalVersion.read(prefs) ??
-          SocialLocalVersion.initial(snapshot);
-      if (version.digest != SocialLocalVersion.fingerprint(snapshot)) {
+      final snapshotDigest = SocialLocalVersion.fingerprint(snapshot);
+      final version = SocialLocalVersion.read(prefs) ?? SocialLocalVersion(snapshotDigest, DateTime.fromMillisecondsSinceEpoch(0, isUtc: true));
+      if (version.digest != snapshotDigest) {
         throw const CloudFailure(
           'A biblioteca mudou durante a sincronização. Tente novamente.',
         );

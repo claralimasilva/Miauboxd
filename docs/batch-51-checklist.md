@@ -187,3 +187,7 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 ## 51.5f — eficiência da sincronização
 - [x] Reutilizar os mesmos bytes UTF-8 para validar o limite de payload e calcular o digest, evitando segunda codificação e alocação temporária. Não alterar formato, revisão nem permissões.
 - [ ] Medir custo com biblioteca representativa e revisar chamadas de rede/cache antes do fechamento.
+
+- [x] Feed: uma requisição por página com autor embutido via FKs existentes (antes duas); resenhas: duas requisições (média e página com autor), antes três. RLS continua aplicada às relações; sem cache persistente de dados de terceiros. Testes de contrato HTTP e perfis ausentes adicionados.
+- [x] Reutilizar limites temporais durante projeção de histórico e evitar fingerprint duplicado na primeira sincronização.
+- [ ] Verificar contrato de embedding no REST hospedado com contas reais; medir tráfego e tempos no aparelho. As reduções de chamadas são de projeto, não benchmarks medidos.
