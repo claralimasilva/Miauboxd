@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'library.dart';
+import 'library_backup.dart';
 
 enum ImportFormat { miauboxdCsv, letterboxd, trakt, myAnimeList }
 
@@ -201,10 +202,13 @@ ImportPreview decodePortableLibrary(
       final ids = work['ids'];
       final imdb = ids is Map ? ids['imdb']?.toString() : null;
       final tmdb = ids is Map ? ids['tmdb'] : null;
+      final trakt = ids is Map ? ids['trakt'] : null;
       final aliases = <String>[
         if (imdb != null && RegExp(r'^tt[0-9]+$').hasMatch(imdb)) 'imdb:$imdb',
         if (tmdb is int && tmdb > 0)
           'tmdb:${kind == MediaKind.film ? "movie" : "tv"}:$tmdb',
+        if (trakt is int && trakt > 0)
+          'trakt:${kind == MediaKind.film ? "movie" : "show"}:$trakt',
       ];
       if (title.isEmpty) {
         skipped++;
@@ -251,19 +255,9 @@ ImportPreview decodePortableLibrary(
 
       try {
         if (format == ImportFormat.miauboxdCsv) {
-          final entry = MediaEntry.fromJson(
+          final entry = LibraryBackup.decodeEntry(
             jsonDecode(get('record_json')) as Map<String, dynamic>,
           );
-          if (entry.id.isEmpty ||
-              entry.title.trim().isEmpty ||
-              entry.progress < 0 ||
-              entry.total < 0 ||
-              !entry.rating.isFinite ||
-              entry.rating < 0 ||
-              entry.rating > 5 ||
-              (entry.total > 0 && entry.progress > entry.total)) {
-            throw const FormatException('Obra inválida.');
-          }
           entries.add(entry);
         } else {
           final title = get('name').trim();
@@ -306,12 +300,13 @@ ImportPreview decodePortableLibrary(
 }
 
 bool portableMatch(MediaEntry a, MediaEntry b) {
-  if (a.kind != b.kind) return false;
-  final aIds = {a.id, ...a.externalIds};
-  if ([b.id, ...b.externalIds].any(aIds.contains)) return true;
-  // Avoid matching unknown years or different game platforms by title alone.
+  if (conflictingCatalogIdentity(a, b)) return false;
+  if (sameCatalogWork(a, b)) return true;
+  // A title/year fallback is reserved for imports lacking verified IDs.
+  // Never override two independent provider identities or infer game platforms.
   return a.kind != MediaKind.game &&
-      a.releaseYear.isNotEmpty &&
+      (catalogIdentifiers(a).isEmpty || catalogIdentifiers(b).isEmpty) &&
+      RegExp(r'^\d{4}$').hasMatch(a.releaseYear) &&
       a.releaseYear == b.releaseYear &&
       _normalized(a.title) == _normalized(b.title);
 }
@@ -346,10 +341,18 @@ PortableMerge mergePortableLibrary(
       added++;
     } else {
       duplicates++;
-      if (matches.length != 1 || policy == ConflictPolicy.keepLocal) continue;
+      if (matches.length != 1) continue;
       final index = matches.single.$1;
       final local = result[index];
-      final data = local.toJson();
+      if (policy == ConflictPolicy.keepLocal) {
+        if (sameCatalogWork(local, incoming)) {
+          result[index] = withCatalogAliases(local, incoming);
+        }
+        continue;
+      }
+      final data = sameCatalogWork(local, incoming)
+          ? withCatalogAliases(local, incoming).toJson()
+          : local.toJson();
       // Only replace explicitly supported personal fields; retain integrations and metadata.
       data['status'] = incoming.status.name;
       if (incoming.rating > 0) data['rating'] = incoming.rating;

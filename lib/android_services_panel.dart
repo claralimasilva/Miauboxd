@@ -1,3 +1,4 @@
+import 'app_failure.dart';
 import 'dart:io';
 
 // ignore: deprecated_member_use
@@ -12,9 +13,13 @@ class AndroidServicesPanel extends StatefulWidget {
     required this.prefs,
     required this.active,
     this.onNotificationsChanged,
+    this.showUpdates = true,
+    this.showNotifications = true,
   });
   final SharedPreferences prefs;
   final bool active;
+  final bool showUpdates;
+  final bool showNotifications;
   final Future<void> Function()? onNotificationsChanged;
 
   @override
@@ -22,7 +27,8 @@ class AndroidServicesPanel extends StatefulWidget {
 }
 
 class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
-  final updater = AppUpdater();
+  static final updater = AppUpdater();
+  static bool _showingUpdate = false;
   bool checking = false;
   bool started = false;
   bool get enabled => widget.prefs.getBool('notifications_enabled') ?? true;
@@ -84,25 +90,27 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
     if (checking) return;
     setState(() => checking = true);
     try {
-      final release = await updater.check();
+      final release = await updater.check(preferences: widget.prefs);
       if (!mounted) return;
       if (release != null) {
-        await showDialog<void>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => UpdateDialog(update: release, updater: updater),
-        );
+        if (_showingUpdate) return;
+        _showingUpdate = true;
+        try {
+          await showDialog<void>(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) => UpdateDialog(update: release, updater: updater),
+          );
+        } finally {
+          _showingUpdate = false;
+        }
       } else if (!silent) {
         await message('Você já está usando a versão mais recente!');
       }
     } on UpdateCheckException catch (error) {
       if (!silent) await message(error.message);
-    } catch (_) {
-      if (!silent) {
-        await message(
-          'Não foi possível verificar atualizações. Tente novamente.',
-        );
-      }
+    } catch (error) {
+      if (!silent) await message(AppFailure.describe(error));
     } finally {
       if (mounted) setState(() => checking = false);
     }
@@ -112,71 +120,74 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
   Widget build(BuildContext context) => Card(
     child: Column(
       children: [
-        ListTile(
-          leading: const Icon(Icons.system_update_rounded),
-          title: const Text('Verificar atualizações'),
-          subtitle: const Text('Baixe novas versões pelo aplicativo'),
-          onTap: checking ? null : () => check(),
-          trailing: checking
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.chevron_right_rounded),
-        ),
-        SwitchListTile(
-          secondary: const Icon(Icons.notifications_rounded),
-          title: const Text('Notificações'),
-          value: enabled,
-          onChanged: (value) async {
-            await widget.prefs.setBool('notifications_enabled', value);
-            if (!mounted) return;
-            setState(() {});
-            if (value && !await requestPermission()) {
-              await message(
-                'Permita notificações nas configurações do Android.',
-              );
-            }
-            await widget.onNotificationsChanged?.call();
-          },
-        ),
-        ListTile(
-          leading: const Icon(Icons.settings_outlined),
-          title: const Text('Permissões de notificações'),
-          subtitle: const Text('Abrir configurações do Android'),
-          onTap: () async {
-            try {
-              await androidServices.invokeMethod<bool>(
-                'openNotificationSettings',
-              );
-            } catch (_) {
-              await message('Não foi possível abrir as configurações.');
-            }
-          },
-        ),
-        ListTile(
-          leading: const Icon(Icons.volume_up_rounded),
-          title: const Text('Testar notificação'),
-          enabled: enabled,
-          onTap: enabled
-              ? () async {
-                  try {
-                    if (!await requestPermission() ||
-                        await androidServices.invokeMethod<bool>(
-                              'testNotification',
-                            ) !=
-                            true) {
-                      await message(
-                        'Permita notificações nas configurações do Android.',
-                      );
+        if (widget.showUpdates)
+          ListTile(
+            leading: const Icon(Icons.system_update_rounded),
+            title: const Text('Verificar atualizações'),
+            subtitle: const Text('Baixe novas versões pelo aplicativo'),
+            onTap: checking ? null : () => check(),
+            trailing: checking
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.chevron_right_rounded),
+          ),
+        if (widget.showNotifications) ...[
+          SwitchListTile(
+            secondary: const Icon(Icons.notifications_rounded),
+            title: const Text('Notificações'),
+            value: enabled,
+            onChanged: (value) async {
+              await widget.prefs.setBool('notifications_enabled', value);
+              if (!mounted) return;
+              setState(() {});
+              if (value && !await requestPermission()) {
+                await message(
+                  'Permita notificações nas configurações do Android.',
+                );
+              }
+              await widget.onNotificationsChanged?.call();
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.settings_outlined),
+            title: const Text('Permissões de notificações'),
+            subtitle: const Text('Abrir configurações do Android'),
+            onTap: () async {
+              try {
+                await androidServices.invokeMethod<bool>(
+                  'openNotificationSettings',
+                );
+              } catch (_) {
+                await message('Não foi possível abrir as configurações.');
+              }
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.volume_up_rounded),
+            title: const Text('Testar notificação'),
+            enabled: enabled,
+            onTap: enabled
+                ? () async {
+                    try {
+                      if (!await requestPermission() ||
+                          await androidServices.invokeMethod<bool>(
+                                'testNotification',
+                              ) !=
+                              true) {
+                        await message(
+                          'Permita notificações nas configurações do Android.',
+                        );
+                      }
+                    } catch (_) {
+                      await message('Não foi possível enviar a notificação.');
                     }
-                  } catch (_) {
-                    await message('Não foi possível enviar a notificação.');
                   }
-                }
-              : null,
-        ),
+                : null,
+          ),
+        ],
       ],
     ),
   );
@@ -224,12 +235,14 @@ class _UpdateDialogState extends State<UpdateDialog> {
         cancelled: () => cancelled,
       );
       if (mounted) Navigator.pop(context);
-    } catch (_) {
+    } catch (failure) {
       if (mounted) {
         setState(() {
           downloading = false;
           error = cancelled
               ? 'Download cancelado.'
+              : failure is FormatException
+              ? failure.message
               : 'Falha na atualização. Confira a conexão e a permissão de instalação do Android.';
         });
       }

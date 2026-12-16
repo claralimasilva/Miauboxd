@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 
 import 'api_diagnostics.dart';
+import 'dev_events.dart';
 import 'performance_diagnostics.dart';
 import 'benchmark_history.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -140,6 +141,9 @@ class _MiauDevPageState extends State<MiauDevPage> {
   bool savingReference = false;
   bool restoringReference = true;
   String? historyError;
+  Map<String, Object?>? databaseHealth;
+  bool checkingDatabase = false;
+  bool databaseFailed = false;
 
   @override
   void initState() {
@@ -203,6 +207,114 @@ class _MiauDevPageState extends State<MiauDevPage> {
     if (before is! num || after is! num) return '—';
     final delta = after - before;
     return '${delta >= 0 ? '+' : ''}${delta.toStringAsFixed(1)} $unit';
+  }
+
+  Future<void> checkDatabase() async {
+    final store = widget.store;
+    if (store == null || checkingDatabase) return;
+    setState(() {
+      checkingDatabase = true;
+      databaseFailed = false;
+    });
+    try {
+      final result = await store.inspectHealth();
+      if (mounted) setState(() => databaseHealth = result);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          databaseHealth = null;
+          databaseFailed = true;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => checkingDatabase = false);
+    }
+  }
+
+  Map<String, Object?> diagnosticReport() => {
+    'performance': latest,
+    'databaseHealth': databaseHealth,
+    'databaseCheckFailed': databaseFailed,
+    'apis': {
+      for (final row in ApiDiagnostics.metrics.entries)
+        row.key: {
+          'network': row.value.network,
+          'cacheHits': row.value.cacheHits,
+          'staleHits': row.value.staleHits,
+          'errors': row.value.errors,
+          'averageMs': row.value.averageMilliseconds,
+        },
+    },
+    'events': DevEvents.events,
+  };
+
+  Future<void> copyReport() async {
+    try {
+      await Clipboard.setData(
+        ClipboardData(
+          text: const JsonEncoder.withIndent('  ').convert(diagnosticReport()),
+        ),
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Relatório de diagnóstico copiado.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível copiar o relatório.')),
+        );
+      }
+    }
+  }
+
+  Widget metricSummary() {
+    final snapshot = latest;
+    String value(String key, String unit) {
+      final raw = snapshot?[key];
+      return raw is num ? '${raw.toStringAsFixed(1)} $unit' : '—';
+    }
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final metric in const [
+          ('RAM', 'ram', 'MiB'),
+          ('CPU', 'cpu', '%'),
+          ('FPS estimado', 'fpsEstimate', 'fps'),
+          ('P95', 'p95', 'ms'),
+          ('Cache', 'cacheRate', '%'),
+          ('Inicialização', 'startup', 'ms'),
+        ])
+          SizedBox(
+            width: 140,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      metric.$1,
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                    Text(
+                      value(metric.$2, metric.$3),
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   Future<void> inspect() async {
@@ -337,7 +449,17 @@ class _MiauDevPageState extends State<MiauDevPage> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 8),
-                Text(report),
+                metricSummary(),
+                if (busy) const LinearProgressIndicator(),
+                ExpansionTile(
+                  title: const Text('Detalhes da medição'),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: SelectableText(report),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 8),
                 FilledButton.icon(
                   onPressed: busy ? null : inspect,
@@ -362,8 +484,21 @@ class _MiauDevPageState extends State<MiauDevPage> {
                 if (previous == null)
                   const Text('Salve uma medição de referência.')
                 else ...[
-                  Text(
-                    'Referência: ${previous?['version']} · ${previous?['date']}',
+                  DropdownButton<Map<String, dynamic>>(
+                    isExpanded: true,
+                    value: history.contains(previous) ? previous : null,
+                    hint: const Text('Escolher referência'),
+                    items: [
+                      for (final row in history.reversed)
+                        DropdownMenuItem(
+                          value: row,
+                          child: Text(
+                            '${row['version']} · ${row['date'].toString().replaceFirst('T', ' ').split('.').first}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (row) => setState(() => previous = row),
                   ),
                   Text('RAM: ${comparison('ram', 'MiB')}'),
                   Text('Inicialização: ${comparison('startup', 'ms')}'),
@@ -452,7 +587,88 @@ class _MiauDevPageState extends State<MiauDevPage> {
               ),
             ),
           ),
+        Card(
+          child: ExpansionTile(
+            title: const Text('Integridade do SQLite'),
+            subtitle: Text(
+              databaseHealth == null
+                  ? 'Verificação somente leitura'
+                  : databaseHealth!['integrityOk'] == true &&
+                        databaseHealth!['foreignKeyViolations'] == 0
+                  ? 'Nenhum problema detectado'
+                  : 'Verifique os resultados',
+            ),
+            children: [
+              if (widget.store == null)
+                const ListTile(title: Text('SQLite indisponível nesta sessão')),
+              if (databaseFailed)
+                const ListTile(
+                  title: Text('Falha na inspeção. Tente novamente.'),
+                ),
+              if (databaseHealth != null)
+                for (final pair in const {
+                  'schema': 'Versão do banco',
+                  'integrityOk': 'Integridade',
+                  'foreignKeyViolations': 'Violações de referência',
+                  'works': 'Obras',
+                  'activities': 'Atividades indexadas',
+                }.entries)
+                  ListTile(
+                    dense: true,
+                    title: Text(pair.value),
+                    trailing: Text('${databaseHealth![pair.key]}'),
+                  ),
+              TextButton.icon(
+                onPressed: checkingDatabase || widget.store == null
+                    ? null
+                    : checkDatabase,
+                icon: const Icon(Icons.fact_check_outlined),
+                label: Text(
+                  checkingDatabase ? 'Verificando…' : 'Verificar integridade',
+                ),
+              ),
+            ],
+          ),
+        ),
+        Card(
+          child: ExpansionTile(
+            title: const Text('Falhas da sessão'),
+            subtitle: Text('${DevEvents.events.length} registros locais'),
+            children: [
+              if (DevEvents.events.isEmpty)
+                const ListTile(title: Text('Nenhuma falha registrada.')),
+              for (final event in DevEvents.events.reversed)
+                ListTile(
+                  dense: true,
+                  title: Text('${event['area']} · ${event['category']}'),
+                  subtitle: Text('${event['source']} · ${event['date']}'),
+                ),
+              Wrap(
+                children: [
+                  TextButton(
+                    onPressed: () => setState(() {}),
+                    child: const Text('Atualizar registros'),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(DevEvents.clear),
+                    child: const Text('Limpar registros'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
         const CatalogSettings(developerOnly: true),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.copy_all_rounded),
+            title: const Text('Copiar relatório de diagnóstico'),
+            subtitle: const Text(
+              'Desempenho, APIs, SQLite e falhas; sem credenciais ou obras.',
+            ),
+            onTap: copyReport,
+          ),
+        ),
         Card(
           child: ListTile(
             title: const Text('Limpar métricas da sessão'),

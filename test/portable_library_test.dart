@@ -1,8 +1,70 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/portable_library.dart';
 
 void main() {
+  test('CSV rejects unbounded and inconsistent records before restore', () {
+    final entry = MediaEntry(
+      id: 'bad',
+      title: 'Bad',
+      kind: MediaKind.series,
+    );
+    final invalid = entry.toJson()
+      ..['progress'] = 1000000000
+      ..remove('watchedEpisodes');
+    final inconsistent = entry.toJson()
+      ..['progress'] = 2
+      ..['watchedEpisodes'] = [1];
+    String field(Map<String, Object?> record) =>
+        '"${jsonEncode(record).replaceAll('"', '""')}"';
+    final csv = 'record_json\n${field(invalid)}\n${field(inconsistent)}';
+    final preview = decodePortableLibrary(csv, ImportFormat.miauboxdCsv);
+    expect(preview.entries, isEmpty);
+    expect(preview.skipped, 2);
+  });
+
+  test('portable import never merges different IMDb IDs by title and year', () {
+    MediaEntry film(String id) => MediaEntry(
+      id: id,
+      title: 'Same title',
+      kind: MediaKind.film,
+      releaseYear: '2020',
+    );
+    expect(
+      mergePortableLibrary(
+        [film('imdb:tt1')],
+        [film('imdb:tt2')],
+        ConflictPolicy.preferImported,
+      ).entries,
+      hasLength(2),
+    );
+  });
+
+  test('keep local preserves rating while retaining verified import aliases', () {
+    final local = MediaEntry(
+      id: 'imdb:tt1',
+      title: 'Film',
+      kind: MediaKind.film,
+      rating: 4,
+    );
+    final imported = decodePortableLibrary(
+      '[{"movie":{"title":"Film","ids":{"imdb":"tt1","tmdb":42,"trakt":99}},"rating":2}]',
+      ImportFormat.trakt,
+    ).entries.single;
+    final result = mergePortableLibrary(
+      [local],
+      [imported],
+      ConflictPolicy.keepLocal,
+    ).entries.single;
+    expect(result.rating, 4);
+    expect(
+      result.externalIds,
+      containsAll(['tmdb:movie:42', 'trakt:movie:99']),
+    );
+  });
+
   test('CSV round trip preserves escaped text and progress', () {
     final entry = MediaEntry(
       id: 'a',

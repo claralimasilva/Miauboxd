@@ -1,3 +1,4 @@
+import 'app_failure.dart';
 import 'dart:convert';
 import 'integration_http.dart';
 
@@ -32,10 +33,8 @@ class PlayStationApi {
           },
         );
     if (response.statusCode != 200) {
-      throw StateError(
-        response.statusCode == 401 || response.statusCode == 403
-            ? 'Autorização expirada ou indisponível.'
-            : 'PlayStation indisponível.',
+      throw AppFailure(
+        AppFailure.fromStatus(response.statusCode, account: true),
       );
     }
     final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -285,11 +284,15 @@ class PlayStationApi {
     bool fullLinks = false,
   }) async {
     var failures = 0;
+    final failureKinds = <FailureKind>[];
     Future<List<MediaEntry>> recover(Future<List<MediaEntry>> work) async {
       try {
         return await work;
-      } catch (_) {
+      } catch (error) {
         failures++;
+        failureKinds.add(
+          AppFailure.classify(error, fallback: FailureKind.unavailable),
+        );
         return [];
       }
     }
@@ -298,7 +301,13 @@ class PlayStationApi {
       recover(played()),
       recover(trophies(since: since)),
     ]);
-    if (failures == 2) throw StateError('PlayStation indisponível.');
+    if (failures == 2) {
+      throw AppFailure(
+        failureKinds.toSet().length == 1
+            ? failureKinds.first
+            : FailureKind.unavailable,
+      );
+    }
     final linked = <String>{};
     // Bound the additional work; older entries can resolve on opening details.
     final candidates = fullLinks

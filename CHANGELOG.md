@@ -1,3 +1,20 @@
+# Novidades — Batch 48
+
+- Meu perfil no Diário e nos Ajustes: nome local opcional, estatísticas acumuladas da biblioteca e cards PNG quadrados ou Stories com a paleta do aplicativo. Nome, horas registradas, nota média e favoritos podem ser ocultados antes do compartilhamento.
+
+- Lembretes personalizados por obra: dias da semana e horário, edição e remoção, som Miau e abertura da obra ao tocar. Respeitam as notificações gerais e são suspensos ao concluir ou abandonar uma obra.
+
+- Mensagens de erro consistentes nos catálogos, Conta Miau, Steam, PlayStation, atualizações, backups e biblioteca. Diferencia conexão, tempo de espera, autorização, limite de consultas, dados inválidos e falha de armazenamento, sem exibir detalhes sensíveis.
+
+- Miau Dev com indicadores resumidos de desempenho, comparação com referências selecionáveis, verificação de integridade do SQLite e histórico local de falhas por aba, com relatório JSON sem credenciais ou dados de obras.
+
+- Avisos de exclusão e Desfazer desaparecem automaticamente após o tempo definido, com botão de fechar.
+- Verificar atualizações fica acessível diretamente nos Ajustes, separado das notificações; menos cartões internos nas integrações e manutenção.
+
+- Ajustes com ciclo de vida e estado de rolagem isolados, painéis mais compactos e menos reconstruções de configuração.
+- Teste das chaves distingue credenciais recusadas, limite de consultas, conexão e indisponibilidade.
+- Botão Tentar novamente nos erros de pesquisa, detalhes, Descobrir e disponibilidade.
+
 # Novidades — Batch 47
 
 - Novas obras começam sem status escolhido; detalhes de obras cadastradas permitem exclusão com confirmação e Desfazer. Favorito passa para um coração sobre a capa.
@@ -222,3 +239,17 @@
 - Escolha o horário do lembrete quando o catálogo só informa a data de estreia.
 - A agenda é atualizada ao abrir ou voltar ao app; alarmes já agendados podem funcionar com app fechado, sujeitos às restrições do Android.
 - Datas desconhecidas não geram lembretes. Datas previstas podem mudar.
+
+# Novidades — atualizador Android (Batch 49)
+
+- Verificação de novas versões por manifesto estático, com menos consultas ao GitHub, cache de cinco minutos e nova tentativa respeitando limites de serviço.
+- Atualizações continuam sendo baixadas pelo aplicativo, com novidades da versão e verificação de integridade e assinatura antes da instalação.
+
+- O cache de catálogos respeita também datas HTTP e intervalos de espera superiores a 24 horas informados pelos provedores, evitando consultas antes do prazo.
+- A identificação de obras por IDs de catálogo preserva vínculos entre fontes e evita unir registros com identificadores incompatíveis, inclusive entre plataformas de jogos.
+- Importe o ZIP completo de exportação do Letterboxd diretamente nos Ajustes, incluindo filmes vistos, lista, diário, notas e a última resenha de cada filme.
+
+# Novidades — Batch 50
+
+- Importação de backups e CSV com validação reforçada de progresso e registros, evitando consumo excessivo de memória por dados inválidos.
+- Limpeza de cache SQLite com menos operações, preservando dados pessoais e separação dos caches.

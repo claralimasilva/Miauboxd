@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'api_diagnostics.dart';
 import 'cache_store.dart';
 import 'request_queue.dart';
@@ -77,9 +78,10 @@ class ApiCacheClient extends http.BaseClient {
 
   String _key(http.Request request) {
     final query = Map<String, String>.from(request.url.queryParameters)
-      ..remove('api_key')
-      ..remove('apikey')
-      ..remove('key');
+      ..removeWhere(
+        (name, _) =>
+            const {'api_key', 'apikey', 'key'}.contains(name.toLowerCase()),
+      );
     final sorted = <String, String>{};
     for (final name in query.keys.toList()..sort()) {
       sorted[name] = query[name]!;
@@ -205,6 +207,30 @@ class ApiCacheClient extends http.BaseClient {
     return configured == null ? limit : configured.clamp(0, limit).toInt();
   }
 
+  /// Honor both Retry-After forms without shortening a server's cooldown.
+  static int retryAt(DateTime now, Map<String, String> headers) {
+    final minimum = now.add(const Duration(minutes: 1));
+    final retry = headers['retry-after'];
+    var until = minimum;
+    if (retry != null) {
+      final seconds = int.tryParse(retry);
+      if (seconds != null && seconds >= 0) {
+        final proposed = now.add(Duration(seconds: seconds));
+        if (proposed.isAfter(until)) until = proposed;
+      } else {
+        try {
+          final proposed = HttpDate.parse(retry);
+          if (proposed.isAfter(until)) until = proposed;
+        } on FormatException {
+          // Malformed header: use the conservative minimum.
+        } on HttpException {
+          // Malformed HTTP date: use the conservative minimum.
+        }
+      }
+    }
+    return until.millisecondsSinceEpoch;
+  }
+
   static Duration _networkTimeout(String host) => host == 'api.jikan.moe'
       ? const Duration(seconds: 4)
       : const Duration(seconds: 15);
@@ -278,14 +304,7 @@ class ApiCacheClient extends http.BaseClient {
         _recordSuccess(host);
       }
       if (response.statusCode == 429) {
-        final seconds =
-            int.tryParse(response.headers['retry-after'] ?? '') ?? 60;
-        await prefs.setInt(
-          cooldownKey,
-          clock()
-              .add(Duration(seconds: seconds.clamp(60, 86400).toInt()))
-              .millisecondsSinceEpoch,
-        );
+        await prefs.setInt(cooldownKey, retryAt(clock(), response.headers));
       }
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);

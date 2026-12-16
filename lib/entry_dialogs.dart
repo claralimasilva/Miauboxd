@@ -162,6 +162,7 @@ class _EntryDialogState extends State<EntryDialog> {
   bool get isSaved => widget.isSaved ?? widget.entry != null;
   late MediaStatus? status = isSaved ? currentEntry?.status : null;
   late double rating = currentEntry?.rating ?? 0;
+  late WorkReminder? reminder = currentEntry?.reminder;
   late bool favorite = currentEntry?.favorite ?? false;
   final form = GlobalKey<FormState>();
   bool get imported => currentEntry?.source.isNotEmpty ?? false;
@@ -375,6 +376,15 @@ class _EntryDialogState extends State<EntryDialog> {
                     }
                   }),
                 ),
+                if (widget.prefs != null && status != null) ...[
+                  const SizedBox(height: 8),
+                  WorkReminderTile(
+                    reminder: reminder,
+                    globallyEnabled:
+                        widget.prefs!.getBool('notifications_enabled') ?? true,
+                    onChanged: (value) => setState(() => reminder = value),
+                  ),
+                ],
                 if (episodic &&
                     currentEntry != null &&
                     widget.prefs != null) ...[
@@ -513,6 +523,7 @@ class _EntryDialogState extends State<EntryDialog> {
                     subEmotions: currentEntry?.subEmotions,
                     releaseYear: currentEntry?.releaseYear ?? '',
                     runtimeMinutes: currentEntry?.runtimeMinutes,
+                    reminder: reminder,
                     genres: currentEntry?.genres ?? const [],
                     platforms: currentEntry?.platforms ?? const [],
                     watchedEpisodes:

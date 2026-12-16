@@ -1,3 +1,4 @@
+import 'app_failure.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -35,23 +36,23 @@ class Catalog {
           .get(uri)
           .timeout(const Duration(seconds: 15));
       if (response.statusCode == 429) {
-        throw const CatalogException('Limite de consultas. Tente mais tarde.');
+        throw CatalogException(AppFailure.message(FailureKind.rateLimited));
       }
       if (response.statusCode == 401 || response.statusCode == 403) {
-        throw const CatalogException('Verifique a chave da API nos Ajustes.');
+        throw CatalogException(AppFailure.message(FailureKind.credentials));
       }
       if (response.statusCode != 200) {
-        throw const CatalogException('Catálogo temporariamente indisponível.');
+        throw CatalogException(
+          AppFailure.message(AppFailure.fromStatus(response.statusCode)),
+        );
       }
       return jsonDecode(response.body);
     } on TimeoutException {
-      throw const CatalogException(
-        'A consulta demorou demais. Tente novamente.',
-      );
+      throw CatalogException(AppFailure.message(FailureKind.timeout));
     } on http.ClientException {
-      throw const CatalogException('Não foi possível conectar ao catálogo.');
+      throw CatalogException(AppFailure.message(FailureKind.connection));
     } on FormatException {
-      throw const CatalogException('O catálogo retornou dados inválidos.');
+      throw CatalogException(AppFailure.message(FailureKind.invalidData));
     }
   }
 
@@ -308,8 +309,14 @@ class Catalog {
         return data.cast<JsonMap>().map((row) {
           final show = row['show'] as JsonMap;
           final id = show['id'];
+          final imdb = (show['externals'] as JsonMap?)?['imdb'];
           return MediaEntry(
             id: 'tvmaze:$id',
+            externalIds: [
+              if (imdb is String && RegExp(r'^tt[0-9]+$').hasMatch(imdb))
+                'imdb:$imdb',
+            ],
+            releaseYear: cleanText(show['premiered']).split('-').first,
             title: cleanText(show['name']),
             kind: kind,
             synopsis: cleanText(show['summary']),

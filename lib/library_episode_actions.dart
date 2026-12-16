@@ -17,9 +17,9 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
           undoMessage: 'Episódios salvos',
         ) &&
         mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível salvar os episódios.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(AppFailure.storageMessage)));
     }
   }
 

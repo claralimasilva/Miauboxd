@@ -154,6 +154,7 @@ class CacheStore {
   Future<void> write(String key, String payload, {required int limit}) async {
     final ns = namespace(key);
     if (ns == null) return;
+    if (limit < 0) throw ArgumentError.value(limit, 'limit');
     final revision = _episodeRevision;
     await db.transaction((txn) async {
       if (ns != 'api_cache_v1:' && revision != _episodeRevision) return;
@@ -163,13 +164,15 @@ class CacheStore {
         'stamp': stamp(payload),
         'payload': payload,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
-      final evicted = await txn.rawQuery(
-        'SELECT key FROM cache WHERE namespace = ? ORDER BY stamp DESC, key DESC LIMIT -1 OFFSET ?',
+      const overflow =
+          'SELECT key FROM cache WHERE namespace = ? ORDER BY stamp DESC, key DESC LIMIT -1 OFFSET ?';
+      final evicted = ns == 'episode_cache_v1:'
+          ? await txn.rawQuery(overflow, [ns, limit])
+          : const <Map<String, Object?>>[];
+      await txn.rawDelete(
+        'DELETE FROM cache WHERE key IN ($overflow)',
         [ns, limit],
       );
-      for (final row in evicted) {
-        await txn.delete('cache', where: 'key = ?', whereArgs: [row['key']]);
-      }
       if (ns == 'episode_cache_v1:') {
         final removed = evicted.map((r) => r['key'] as String).toSet();
         for (final id in removed) {

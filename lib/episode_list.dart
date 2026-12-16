@@ -675,6 +675,9 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
+          persist: false,
+          showCloseIcon: true,
+          duration: const Duration(seconds: 6),
           content: const Text('Progresso atualizado'),
           action: SnackBarAction(
             label: 'Desfazer',

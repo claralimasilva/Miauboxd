@@ -8,6 +8,9 @@ import 'package:http/http.dart' as http;
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'app_failure.dart';
 
 const androidServices = MethodChannel('com.clara.miauboxd/app');
 
@@ -34,52 +37,45 @@ int compareVersions(String a, String b) {
 }
 
 class ReleaseUpdate {
-  const ReleaseUpdate(this.version, this.notes, this.apk, this.checksum);
+  const ReleaseUpdate(
+    this.version,
+    this.notes,
+    this.apk,
+    this.checksum,
+    this.sha256Digest,
+  );
   final String version;
   final String notes;
   final Uri apk;
   final Uri checksum;
+  final String sha256Digest;
 
-  static ReleaseUpdate? parse(Map<String, dynamic> data, String installed) {
-    final tag = (data['tag_name'] as String? ?? '').replaceFirst(
-      RegExp(r'^v'),
-      '',
-    );
-    if (data['draft'] == true ||
-        data['prerelease'] == true ||
-        !RegExp(r'^\d+\.\d+\.\d+$').hasMatch(tag) ||
-        compareVersions(tag, installed) <= 0) {
-      return null;
+  static ReleaseUpdate fromManifest(Map<String, dynamic> data) {
+    final tag = data['tag'];
+    if (data['schema'] != 1 ||
+        data['app'] != 'miauboxd' ||
+        tag is! String ||
+        !RegExp(r'^v\d+\.\d+\.\d+$').hasMatch(tag)) {
+      throw const FormatException('Manifesto de atualização inválido.');
     }
-    Uri? asset(String name) {
-      for (final item in (data['assets'] as List? ?? [])) {
-        if (item is Map && item['name'] == name) {
-          final uri = Uri.tryParse(
-            item['browser_download_url'] as String? ?? '',
-          );
-          if (uri != null &&
-              uri.scheme == 'https' &&
-              uri.host == 'github.com' &&
-              uri.path.startsWith(
-                '/claralimasilva/Miauboxd/releases/download/',
-              )) {
-            return uri;
-          }
-        }
-      }
-      return null;
-    }
-
-    final apk = asset('miauboxd.apk');
-    final checksum = asset('miauboxd.apk.sha256');
-    if (apk == null || checksum == null) {
-      throw const FormatException('Arquivos da atualização indisponíveis.');
+    final url =
+        'https://github.com/claralimasilva/Miauboxd/releases/download/$tag/miauboxd.apk';
+    final digest = data['sha256'];
+    final notes = data['notes'];
+    if (data['apkUrl'] != url ||
+        data['checksumUrl'] != '$url.sha256' ||
+        digest is! String ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(digest) ||
+        notes is! String ||
+        notes.length > 16000) {
+      throw const FormatException('Arquivos da atualização inválidos.');
     }
     return ReleaseUpdate(
-      tag,
-      (data['body'] as String? ?? '').trim(),
-      apk,
-      checksum,
+      tag.substring(1),
+      notes,
+      Uri.parse(url),
+      Uri.parse('$url.sha256'),
+      digest,
     );
   }
 }
@@ -89,151 +85,159 @@ class UpdateCheckException implements Exception {
   final String message;
 }
 
-class AppUpdater {
-  static const _repo = '/claralimasilva/Miauboxd';
-  static const _headers = {
-    'Accept': 'application/vnd.github+json',
-    'User-Agent': 'Miauboxd-Android',
-    'X-GitHub-Api-Version': '2022-11-28',
-  };
+Future<bool> verifyApkDigest(File file, String expected) async {
+  final digest = await sha256.bind(file.openRead()).first;
+  return digest.toString() == expected;
+}
 
-  /// Use GitHub's public release redirect if its API is unavailable or limited.
-  /// Never install a release without its pinned APK, checksum and signature.
+int updateRetryAt(DateTime now, Map<String, String> headers) {
+  var until = now.add(const Duration(minutes: 1)).millisecondsSinceEpoch;
+  final retry = headers['retry-after'];
+  if (retry != null) {
+    final seconds = int.tryParse(retry);
+    if (seconds != null && seconds >= 0) {
+      final value = now.add(Duration(seconds: seconds)).millisecondsSinceEpoch;
+      if (value > until) until = value;
+    } else {
+      try {
+        final value = HttpDate.parse(retry).millisecondsSinceEpoch;
+        if (value > until) until = value;
+      } on FormatException {
+        // Ignore malformed retry headers.
+      } on HttpException {
+        // Ignore malformed HTTP dates.
+      }
+    }
+  }
+  final reset = int.tryParse(headers['x-ratelimit-reset'] ?? '');
+  if (reset != null && reset * 1000 > until) until = reset * 1000;
+  return until;
+}
+
+class AppUpdater {
+  static final sources = [
+    Uri.parse('https://claralimasilva.github.io/Miauboxd/version.json'),
+    Uri.parse(
+      'https://github.com/claralimasilva/Miauboxd/releases/latest/download/version.json',
+    ),
+  ];
+  static const _cacheKey = 'miauboxd_update_manifest_v1';
+  static const _timeKey = 'miauboxd_update_manifest_checked_at_v1';
+  static const _ttl = Duration(minutes: 5);
+  Future<ReleaseUpdate>? _pending;
+
   Future<ReleaseUpdate?> check({
     http.Client? client,
     String? installedVersion,
+    SharedPreferences? preferences,
+    DateTime Function()? clock,
   }) async {
-    final transport = client ?? http.Client();
+    final installed =
+        installedVersion ?? (await PackageInfo.fromPlatform()).version;
+    final prefs = preferences ?? await SharedPreferences.getInstance();
+    final future = _pending ??= _latest(prefs, client, clock ?? DateTime.now);
     try {
-      final installed =
-          installedVersion ?? (await PackageInfo.fromPlatform()).version;
+      final update = await future;
+      return compareVersions(update.version, installed) > 0 ? update : null;
+    } finally {
+      if (identical(_pending, future)) _pending = null;
+    }
+  }
+
+  Future<ReleaseUpdate> _latest(
+    SharedPreferences prefs,
+    http.Client? client,
+    DateTime Function() clock,
+  ) async {
+    final now = clock();
+    final timestamp = now.millisecondsSinceEpoch;
+    final cachedAt = prefs.getInt(_timeKey);
+    final cached = prefs.getString(_cacheKey);
+    if (cachedAt != null &&
+        cached != null &&
+        timestamp >= cachedAt &&
+        timestamp - cachedAt < _ttl.inMilliseconds) {
       try {
-        final response = await transport
-            .get(
-              Uri.https('api.github.com', '/repos$_repo/releases/latest'),
-              headers: _headers,
-            )
-            .timeout(const Duration(seconds: 15));
-        if (response.statusCode == 200) {
-          return ReleaseUpdate.parse(
-            jsonDecode(response.body) as Map<String, dynamic>,
-            installed,
-          );
-        }
-        throw HttpException('GitHub HTTP ${response.statusCode}');
+        return ReleaseUpdate.fromManifest(
+          jsonDecode(cached) as Map<String, dynamic>,
+        );
       } catch (_) {
-        return await _checkPublicRelease(transport, installed);
+        // Invalid local cache: fetch the manifests again.
       }
-    } on UpdateCheckException {
-      rethrow;
-    } on TimeoutException {
-      throw const UpdateCheckException(
-        'A consulta demorou demais. Verifique sua conexão e tente novamente.',
-      );
-    } on SocketException {
-      throw const UpdateCheckException(
-        'Não foi possível conectar ao GitHub. Verifique sua internet.',
-      );
-    } on http.ClientException {
-      throw const UpdateCheckException(
-        'Não foi possível conectar ao GitHub. Verifique sua internet.',
-      );
-    } catch (_) {
-      throw const UpdateCheckException(
-        'Não foi possível consultar as versões no GitHub. Tente novamente.',
-      );
+    }
+
+    final transport = client ?? http.Client();
+    ReleaseUpdate? best;
+    String? bestPayload;
+    var limited = false;
+    try {
+      for (var i = 0; i < sources.length; i++) {
+        final key = 'miauboxd_update_retry_v1_$i';
+        if ((prefs.getInt(key) ?? 0) > timestamp) {
+          limited = true;
+          continue;
+        }
+        try {
+          final response = await transport
+              .get(
+                sources[i],
+                headers: {
+                  'Accept': 'application/json',
+                  'Cache-Control': 'no-cache',
+                  'User-Agent': 'Miauboxd-Android',
+                },
+              )
+              .timeout(const Duration(seconds: 10));
+          if (response.statusCode == 403 || response.statusCode == 429) {
+            limited = true;
+            await prefs.setInt(key, updateRetryAt(clock(), response.headers));
+            continue;
+          }
+          if (response.statusCode != 200 ||
+              response.bodyBytes.length > 200000) {
+            continue;
+          }
+          final payload = utf8.decode(response.bodyBytes);
+          final manifest = ReleaseUpdate.fromManifest(
+            jsonDecode(payload) as Map<String, dynamic>,
+          );
+          if (best == null ||
+              compareVersions(manifest.version, best.version) > 0) {
+            best = manifest;
+            bestPayload = payload;
+          }
+          await prefs.remove(key);
+        } catch (_) {
+          // An unavailable or invalid source does not block the other.
+        }
+      }
+      if (best == null || bestPayload == null) {
+        throw UpdateCheckException(
+          AppFailure.message(
+            limited ? FailureKind.rateLimited : FailureKind.unavailable,
+          ),
+        );
+      }
+      await prefs.setString(_cacheKey, bestPayload);
+      await prefs.setInt(_timeKey, clock().millisecondsSinceEpoch);
+      return best;
     } finally {
       if (client == null) transport.close();
     }
-  }
-
-  Future<http.StreamedResponse> _withoutRedirect(
-    http.Client client,
-    String method,
-    Uri uri,
-  ) {
-    final request = http.Request(method, uri)
-      ..followRedirects = false
-      ..headers['User-Agent'] = 'Miauboxd-Android';
-    return client.send(request).timeout(const Duration(seconds: 15));
-  }
-
-  bool _redirect(int status) =>
-      const [301, 302, 303, 307, 308].contains(status);
-
-  Future<ReleaseUpdate?> _checkPublicRelease(
-    http.Client client,
-    String installed,
-  ) async {
-    final latest = Uri.https('github.com', '$_repo/releases/latest');
-    final response = await _withoutRedirect(client, 'GET', latest);
-    final location = response.headers['location'];
-    await response.stream.drain<void>().timeout(const Duration(seconds: 15));
-    if (!_redirect(response.statusCode) || location == null) {
-      throw UpdateCheckException(
-        'Consulta ao GitHub indisponível (HTTP ${response.statusCode}). Tente novamente.',
-      );
-    }
-    final target = latest.resolve(location);
-    final prefix = '$_repo/releases/tag/';
-    if (target.scheme != 'https' ||
-        target.host != 'github.com' ||
-        !target.path.startsWith(prefix)) {
-      throw const UpdateCheckException('Endereço da versão não reconhecido.');
-    }
-    final tag = target.path.substring(prefix.length);
-    final version = tag.replaceFirst(RegExp(r'^v'), '');
-    if (!RegExp(r'^\d+\.\d+\.\d+$').hasMatch(version)) {
-      throw const UpdateCheckException('Versão publicada não reconhecida.');
-    }
-    if (compareVersions(version, installed) <= 0) return null;
-    final apk = Uri.https(
-      'github.com',
-      '$_repo/releases/download/$tag/miauboxd.apk',
-    );
-    final checksum = Uri.https(
-      'github.com',
-      '$_repo/releases/download/$tag/miauboxd.apk.sha256',
-    );
-    // Verify that both assets are available before offering the update.
-    for (final uri in [apk, checksum]) {
-      final asset = await _withoutRedirect(client, 'HEAD', uri);
-      await asset.stream.drain<void>().timeout(const Duration(seconds: 15));
-      if (asset.statusCode != 200 && !_redirect(asset.statusCode)) {
-        throw const UpdateCheckException(
-          'A nova versão ainda não possui todos os arquivos. Tente novamente mais tarde.',
-        );
-      }
-    }
-    return ReleaseUpdate(
-      version,
-      'Consulte as novidades nas Releases do GitHub.',
-      apk,
-      checksum,
-    );
   }
 
   Future<void> install(
     ReleaseUpdate update, {
     required void Function(double?) progress,
     required bool Function() cancelled,
+    http.Client? transport,
+    Directory? downloadDirectory,
   }) async {
-    final client = http.Client();
+    final client = transport ?? http.Client();
     File? file;
     try {
-      final checksum = await client
-          .get(update.checksum)
-          .timeout(const Duration(seconds: 20));
-      final expected = checksum.body
-          .trim()
-          .split(RegExp(r'\s+'))
-          .first
-          .toLowerCase();
-      if (checksum.statusCode != 200 ||
-          !RegExp(r'^[0-9a-f]{64}$').hasMatch(expected)) {
-        throw const FormatException('Checksum inválido.');
-      }
-      final directory = await getTemporaryDirectory();
+      final expected = update.sha256Digest;
+      final directory = downloadDirectory ?? await getTemporaryDirectory();
       file = File('${directory.path}/miauboxd-update.apk');
       final response = await client
           .send(http.Request('GET', update.apk))
@@ -264,8 +268,7 @@ class AppUpdater {
         await sink.close();
       }
       if (cancelled()) throw const HttpException('Download cancelado.');
-      final digest = await sha256.bind(file.openRead()).first;
-      if (digest.toString() != expected) {
+      if (!await verifyApkDigest(file, expected)) {
         throw const FormatException('Integridade do APK inválida.');
       }
       if (await androidServices.invokeMethod<bool>('verifyApk', {
@@ -286,7 +289,7 @@ class AppUpdater {
       if (file != null && await file.exists()) await file.delete();
       rethrow;
     } finally {
-      client.close();
+      if (transport == null) client.close();
     }
   }
 }

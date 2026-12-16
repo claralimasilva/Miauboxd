@@ -9,6 +9,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  pages: write
+  id-token: write
 concurrency:
   group: miauboxd-release
   cancel-in-progress: false
@@ -65,10 +67,53 @@ jobs:
           "$verifier" verify --print-certs miauboxd.apk
           python3 scripts/verify-notification-audio.py miauboxd.apk
           sha256sum miauboxd.apk > miauboxd.apk.sha256
+      - name: Test manifest generator
+        run: python3 -m unittest discover -s scripts -p 'test_android_version_manifest.py'
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           tag="v1.0.$GITHUB_RUN_NUMBER"
-          python3 scripts/release-notes.py "$tag" > "$RUNNER_TEMP/release-notes.md"
-          gh release create "$tag" miauboxd.apk miauboxd.apk.sha256 --target "$GITHUB_SHA" --title "$tag" --notes-file "$RUNNER_TEMP/release-notes.md"
+          highest="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -r '.[] | select(.draft == false and .prerelease == false and .published_at != null) | .tag_name | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))' | sort -V | tail -1)"
+          if [[ -n "$highest" && "$highest" != "$tag" && "$(printf '%s\n' "$highest" "$tag" | sort -V | tail -1)" == "$highest" ]]; then
+            echo "::notice::A newer stable release exists; skipping stale publication."
+          elif gh release view "$tag" --json isDraft --jq .isDraft > "$RUNNER_TEMP/release-state"; then
+            if [[ "$(cat "$RUNNER_TEMP/release-state")" == true ]]; then
+              # Do not overwrite APKs that were already published.
+              python3 scripts/release-notes.py "$tag" > "$RUNNER_TEMP/release-notes.md"
+              python3 scripts/android_version_manifest.py --tag "$tag" --notes "$RUNNER_TEMP/release-notes.md" --apk miauboxd.apk --checksum miauboxd.apk.sha256 --output version.json
+              gh release upload "$tag" miauboxd.apk miauboxd.apk.sha256 version.json --clobber
+              gh release edit "$tag" --draft=false --latest --notes-file "$RUNNER_TEMP/release-notes.md"
+            fi
+          else
+            python3 scripts/release-notes.py "$tag" > "$RUNNER_TEMP/release-notes.md"
+            python3 scripts/android_version_manifest.py --tag "$tag" --notes "$RUNNER_TEMP/release-notes.md" --apk miauboxd.apk --checksum miauboxd.apk.sha256 --output version.json
+            gh release create "$tag" miauboxd.apk miauboxd.apk.sha256 version.json --target "$GITHUB_SHA" --title "$tag" --notes-file "$RUNNER_TEMP/release-notes.md" --draft
+            gh release edit "$tag" --draft=false --latest
+          fi
+      - name: Prepare Pages manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Read the newest published stable release with all three uploaded assets.
+          newest="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -r '.[] | select(.draft == false and .prerelease == false and .published_at != null and any(.assets[]; .name == "miauboxd.apk" and .state == "uploaded" and .size > 0) and any(.assets[]; .name == "miauboxd.apk.sha256" and .state == "uploaded" and .size > 0) and any(.assets[]; .name == "version.json" and .state == "uploaded" and .size > 0)) | .tag_name | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))' | sort -V | tail -1)"
+          test -n "$newest"
+          mkdir -p pages
+          gh release download "$newest" --pattern version.json --dir pages
+          jq -e --arg tag "$newest" '.schema == 1 and .app == "miauboxd" and .tag == $tag and (.sha256 | test("^[0-9a-f]{64}$"))' pages/version.json >/dev/null
+          touch pages/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages
+  pages:
+    needs: release
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Android manifest
+        id: deployment
+        uses: actions/deploy-pages@v4

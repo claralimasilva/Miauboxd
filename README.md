@@ -13,7 +13,7 @@ Organize séries, filmes, animes e jogos em um só lugar, com a identidade visua
 3. Abra o APK e autorize a instalação dessa fonte no Android, se solicitado.
 4. Nas próximas versões, use Ajustes → Verificar atualizações. Preserve a assinatura original para atualizar sem desinstalar.
 
-O arquivo `miauboxd.apk.sha256` permite verificar a integridade do download.
+O arquivo `miauboxd.apk.sha256` permite verificar a integridade do download. O atualizador Android consulta `version.json` no [GitHub Pages](https://claralimasilva.github.io/Miauboxd/version.json) e no [asset da release estável](https://github.com/claralimasilva/Miauboxd/releases/latest/download/version.json), sem token ou API REST pública. O APK é validado por SHA-256 e assinatura antes de abrir o instalador. Consulte [CI e publicação](docs/ci.md) para ativar Pages. Se a versão instalada ainda usar a API antiga, baixe o primeiro APK com o novo atualizador manualmente, sem desinstalar.
 
 ## Funcionalidades
 
@@ -50,6 +50,10 @@ O app usa cache local para reduzir consultas. Utilize os controles de teste, edi
 ## Conta Miau e backup
 
 Em Ajustes → Conta e backup, a autenticação é opcional. O backup automático exige uma primeira sincronização manual e funciona quando o app está aberto. Conflitos podem ser resolvidos por registro. A exclusão integral da Conta Miau remove os backups de todos os aplicativos vinculados; a exclusão de um backup isolado não apaga a conta. Credenciais das integrações externas não são enviadas. Valide a sincronização entre aparelhos antes de depender exclusivamente da nuvem.
+
+## Importação de outros serviços
+
+Em Ajustes → Conta e backup, importe o ZIP oficial do Letterboxd sem descompactar (filmes vistos, watchlist, diário, notas e resenhas), CSV, Trakt JSON ou MyAnimeList XML. O ZIP não importa dados excluídos, tags ou listas personalizadas; apenas a última resenha por filme é mantida. Revise a prévia e a política de conflitos antes de confirmar.
 
 ## Arquitetura
 
