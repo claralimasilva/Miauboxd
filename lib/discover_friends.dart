@@ -112,7 +112,8 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
 
   Future<void> _reveal(SocialActivity event) async {
     final user = _user;
-    if (user == null || _busy) return;
+    final generation = _generation;
+    if (user == null || _busy || !_verified) return;
     if (_revealed.contains(event.id)) {
       setState(() => _revealed.remove(event.id));
       return;
@@ -124,7 +125,12 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
         expectedUser: user,
         at: event.at,
       );
-      if (!mounted || user != _user || !widget.active) return;
+      if (!mounted ||
+          generation != _generation ||
+          user != _user ||
+          !widget.active) {
+        return;
+      }
       setState(() {
         if (allowed) {
           _revealed.add(event.id);
@@ -133,7 +139,9 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
         }
       });
     } catch (_) {
-      if (mounted) setState(() => _events.remove(event));
+      if (mounted && generation == _generation) {
+        setState(() => _events.remove(event));
+      }
     }
   }
 
