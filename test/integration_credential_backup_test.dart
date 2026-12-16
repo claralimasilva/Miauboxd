@@ -41,13 +41,14 @@ void main() {
       Map<String, dynamic>? saved;
       final client = MockClient((request) async {
         expect(request.url.path, '/rest/v1/miauboxd_credential_backups');
-        if (request.method == 'GET')
+        if (request.method == 'GET') {
           return http.Response(
             jsonEncode([
               if (saved != null) {'revision': 1, 'payload': saved},
             ]),
             200,
           );
+        }
         expect(request.method, 'POST');
         saved = Map<String, dynamic>.from(
           (jsonDecode(request.body) as Map)['payload'] as Map,

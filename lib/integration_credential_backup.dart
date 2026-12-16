@@ -15,8 +15,9 @@ class IntegrationCredentialBackup {
   static String baselineKey(String user) =>
       'miauboxd_credential_baseline:$user';
   static Map<String, String> decode(Object? raw) {
-    if (raw is! Map)
+    if (raw is! Map) {
       throw const CloudFailure('Backup de integrações inválido.');
+    }
     final result = <String, String>{};
     for (final item in raw.entries) {
       final value = item.value;
@@ -59,10 +60,11 @@ class IntegrationCredentialBackup {
       const Duration(seconds: 20),
     ).get(_uri(user), headers: headers);
     await cloud.requireAccount(expectedUser: user);
-    if (response.statusCode != 200)
+    if (response.statusCode != 200) {
       throw const CloudFailure(
         'Não foi possível consultar o backup das integrações.',
       );
+    }
     final rows = jsonDecode(response.body) as List;
     if (rows.isEmpty) return null;
     final row = rows.single as Map;
@@ -74,8 +76,9 @@ class IntegrationCredentialBackup {
     Map<String, String> before,
     Map<String, String> values,
   ) async {
-    if (digest(await readLocal()) != digest(before))
+    if (digest(await readLocal()) != digest(before)) {
       throw const CloudFailure('As integrações mudaram. Tente novamente.');
+    }
     for (final key in LibraryBackup.credentialKeys) {
       await cloud.requireAccount(expectedUser: user);
       if (values[key] == before[key]) continue;
@@ -90,10 +93,11 @@ class IntegrationCredentialBackup {
       await cloud.secure.delete(key: 'igdb_access_token');
       await cloud.secure.delete(key: 'igdb_token_expiry');
     }
-    if (digest(await readLocal()) != digest(values))
+    if (digest(await readLocal()) != digest(values)) {
       throw const CloudFailure(
         'Não foi possível restaurar todas as integrações.',
       );
+    }
   }
 
   /// First contact merges nonconflicting keys; diverging changes require choice.
@@ -103,20 +107,22 @@ class IntegrationCredentialBackup {
     CredentialBackupChoice choice = CredentialBackupChoice.automatic,
   }) async {
     await cloud.requireAccount(expectedUser: user);
-    if (prefs.getString(cloudLocalOwnerKey) != user)
+    if (prefs.getString(cloudLocalOwnerKey) != user) {
       throw const CloudFailure(
         'Vincule a biblioteca à conta antes de sincronizar integrações.',
       );
+    }
     final local = await readLocal();
     final remote = await _fetch(user);
     final base = await cloud.secure.read(key: baselineKey(user));
     Map<String, String> chosen = local;
     if (remote == null) {
       if (local.isEmpty) return;
-      if (base != null && choice != CredentialBackupChoice.local)
+      if (base != null && choice != CredentialBackupChoice.local) {
         throw const CloudFailure(
           'Backup de integrações ausente. Envie o backup manualmente.',
         );
+      }
     } else {
       final other = remote.values;
       final localHash = digest(local), remoteHash = digest(other);
@@ -144,8 +150,9 @@ class IntegrationCredentialBackup {
         );
       }
     }
-    if (digest(await readLocal()) != digest(local))
+    if (digest(await readLocal()) != digest(local)) {
       throw const CloudFailure('As integrações mudaram. Tente novamente.');
+    }
     if (remote == null || digest(chosen) != digest(remote.values)) {
       final headers = await cloud.headers(expectedUser: user);
       final transport = IntegrationHttp(
@@ -166,15 +173,17 @@ class IntegrationCredentialBackup {
             );
       if (response.statusCode < 200 ||
           response.statusCode >= 300 ||
-          (jsonDecode(response.body) as List).isEmpty)
+          (jsonDecode(response.body) as List).isEmpty) {
         throw const CloudFailure(
           'O backup das integrações mudou ou não foi salvo. Tente novamente.',
         );
+      }
       final verified = await _fetch(user);
-      if (verified == null || digest(verified.values) != digest(chosen))
+      if (verified == null || digest(verified.values) != digest(chosen)) {
         throw const CloudFailure(
           'Não foi possível confirmar o backup das integrações.',
         );
+      }
     }
     if (digest(chosen) != digest(local)) await _restore(user, local, chosen);
     await cloud.requireAccount(expectedUser: user);

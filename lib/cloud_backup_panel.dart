@@ -163,8 +163,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
         prefs,
         user: user,
       );
-      if (result != FirstCloudBackup.otherOwner)
+      if (result != FirstCloudBackup.otherOwner) {
         await IntegrationCredentialBackup(cloud).sync(user, prefs);
+      }
       if (!mounted) return;
       setState(
         () => message = switch (result) {
@@ -207,8 +208,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       prefs,
       user: user,
     );
-    if (!await prefs.setString(cloudLocalOwnerKey, user))
+    if (!await prefs.setString(cloudLocalOwnerKey, user)) {
       throw const CloudFailure('Não foi possível vincular o backup.');
+    }
     await IntegrationCredentialBackup(cloud).sync(user, prefs);
     await cloud.requireAccount(expectedUser: user);
     if (!mounted ||
