@@ -204,9 +204,9 @@ class SocialActivity {
     SharedWork.fromJson(row['work'] as Map),
     DateTime.parse(row['happened_at'] as String),
     episode: row['episode'] as int?,
-    id:row['id'] as String,
+    id: row['id'] as String,
   );
-  final String owner, username,id;
+  final String owner, username, id;
   final SharedWork work;
   final DateTime at;
   final int? episode;

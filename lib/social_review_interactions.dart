@@ -54,8 +54,10 @@ class SocialReviewInteractions {
     : transport = IntegrationHttp(cloud.client, const Duration(seconds: 20));
   final MiauCloud cloud;
   final bool activity;
-  String get _rootTable => activity ? 'miauboxd_social_activity' : 'miauboxd_social_reviews';
-  String get _replyTable => activity ? 'miauboxd_social_activity_replies' : 'miauboxd_social_replies';
+  String get _rootTable =>
+      activity ? 'miauboxd_social_activity' : 'miauboxd_social_reviews';
+  String get _replyTable =>
+      activity ? 'miauboxd_social_activity_replies' : 'miauboxd_social_replies';
   String get _rootColumn => activity ? 'activity_id' : 'review_id';
   String get _scope => activity ? 'activity' : 'review';
   final IntegrationHttp transport;

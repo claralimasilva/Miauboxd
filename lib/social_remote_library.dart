@@ -594,12 +594,20 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                 ),
               if (show && event.id.isNotEmpty)
                 TextButton.icon(
-                  icon:const Icon(Icons.favorite_border_rounded,size:18),
-                  label:const Text('Curtidas e respostas'),
-                  onPressed:_busy?null:() async {
-                    await showDialog<void>(context:context,builder:(_)=>SocialReviewThreadDialog.activity(event:event,user:widget.user));
-                    if(mounted) await _load();
-                  },
+                  icon: const Icon(Icons.favorite_border_rounded, size: 18),
+                  label: const Text('Curtidas e respostas'),
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          await showDialog<void>(
+                            context: context,
+                            builder: (_) => SocialReviewThreadDialog.activity(
+                              event: event,
+                              user: widget.user,
+                            ),
+                          );
+                          if (mounted) await _load();
+                        },
                 ),
             ],
           ),

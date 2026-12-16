@@ -270,7 +270,8 @@ class _ReviewTileState extends State<_ReviewTile> {
                   emotion: socialEmotionKeys[review.emotion!],
                   size: 36,
                 ),
-              if (review.review.isNotEmpty) SocialMentionText(body:review.review,user:widget.user),
+              if (review.review.isNotEmpty)
+                SocialMentionText(body: review.review, user: widget.user),
             ],
             if (_show || (review.review.isEmpty && review.emotion == null))
               OutlinedButton.icon(

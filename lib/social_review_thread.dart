@@ -16,13 +16,19 @@ class SocialReviewThreadDialog extends StatefulWidget {
     super.key,
     required SocialReview review,
     required this.user,
-  }) : root=review.id, author=review.author, handle=review.username, activity=false;
+  }) : root = review.id,
+       author = review.author,
+       handle = review.username,
+       activity = false;
   SocialReviewThreadDialog.activity({
     super.key,
     required SocialActivity event,
     required this.user,
-  }) : root=event.id,author=event.owner,handle=event.username,activity=true;
-  final String root,author,handle,user;
+  }) : root = event.id,
+       author = event.owner,
+       handle = event.username,
+       activity = true;
+  final String root, author, handle, user;
   final bool activity;
   @override
   State<SocialReviewThreadDialog> createState() =>
@@ -31,7 +37,10 @@ class SocialReviewThreadDialog extends StatefulWidget {
 
 class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
   final _client = http.Client();
-  late final _service = SocialReviewInteractions(MiauCloud(_client),activity:widget.activity);
+  late final _service = SocialReviewInteractions(
+    MiauCloud(_client),
+    activity: widget.activity,
+  );
   final _text = TextEditingController();
   final _focus = FocusNode();
   final _rows = <ReviewReply>[];
@@ -148,13 +157,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
         : newSocialReplyId();
     _pending = (id, _recipient, body);
     await _mutate(
-      () => _service.send(
-        widget.root,
-        id,
-        _recipient,
-        body,
-        user: widget.user,
-      ),
+      () => _service.send(widget.root, id, _recipient, body, user: widget.user),
       clear: true,
     );
   }
@@ -333,7 +336,11 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
                                 ),
                               ),
                             ),
-                          SocialMentionText(body:row.body,user:widget.user,cloud:MiauCloud(_client)),
+                          SocialMentionText(
+                            body: row.body,
+                            user: widget.user,
+                            cloud: MiauCloud(_client),
+                          ),
                           Wrap(
                             children: [
                               _like(row.id),
