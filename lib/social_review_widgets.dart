@@ -11,6 +11,7 @@ import 'social_review_projection.dart';
 import 'social_reviews.dart';
 import 'social_review_thread.dart';
 import 'social_profile_view.dart';
+import 'social_mention_text.dart';
 
 /// Load only on explicit tap. Avoid network work in offline/local details.
 class CommunityReviewButton extends StatelessWidget {
@@ -269,7 +270,7 @@ class _ReviewTileState extends State<_ReviewTile> {
                   emotion: socialEmotionKeys[review.emotion!],
                   size: 36,
                 ),
-              if (review.review.isNotEmpty) Text(review.review),
+              if (review.review.isNotEmpty) SocialMentionText(body:review.review,user:widget.user),
             ],
             if (_show || (review.review.isEmpty && review.emotion == null))
               OutlinedButton.icon(

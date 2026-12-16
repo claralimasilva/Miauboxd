@@ -136,3 +136,8 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 - [x] Responder a autor ou participante usando @handle associado ao UUID do perfil (não duplicar username); resposta plana/compacta, edição e remoção próprias, abertura de perfil pelo handle. ID estável durante retry do envio, limite de 1.000 caracteres, 30 respostas/hora e 1.000 respostas por autor.
 - [x] Revogação/exclusão da avaliação remove respostas/curtidas associadas, bloqueios e perfil não visível filtram as interações. Testes SQL adicionados.
 - [ ] CI e implantação; menções livres no texto, notificações, denúncias e interações nas atividades ainda pendentes. Respostas são online, não têm fila durável offline nesta etapa.
+
+## 51.4c — feed e menções
+- [x] Curtidas/respostas em atividades reutilizam diálogo e serviço de interação; UUID da atividade muda quando o evento recente é substituído, excluindo interações antigas em cascata. O feed mantém um evento por obra; não há histórico permanente de comentários do evento substituído.
+- [x] Menções livres @handle em resenhas/respostas são destacadas e abrem perfil após consulta exata com RLS; endereços de e-mail não são interpretados como menções. Abertura por handle atual, sem IDs persistidos para menções livres (vínculo histórico e notificações ainda pendentes).
+- [ ] CI e implantação, notificações, denúncias e moderação.

@@ -10,6 +10,7 @@ import 'catalog_screen.dart';
 import 'cloud_backup.dart';
 import 'library.dart';
 import 'social_library.dart';
+import 'social_review_thread.dart';
 
 typedef SocialOpenWork = Future<void> Function(MediaEntry entry);
 
@@ -590,6 +591,15 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                     catalog,
                     widget.onOpen,
                   ),
+                ),
+              if (show && event.id.isNotEmpty)
+                TextButton.icon(
+                  icon:const Icon(Icons.favorite_border_rounded,size:18),
+                  label:const Text('Curtidas e respostas'),
+                  onPressed:_busy?null:() async {
+                    await showDialog<void>(context:context,builder:(_)=>SocialReviewThreadDialog.activity(event:event,user:widget.user));
+                    if(mounted) await _load();
+                  },
                 ),
             ],
           ),

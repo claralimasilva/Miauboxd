@@ -196,6 +196,7 @@ class SocialActivity {
     this.work,
     this.at, {
     this.episode,
+    this.id = '',
   });
   factory SocialActivity.fromJson(Map row) => SocialActivity(
     row['user_id'] as String,
@@ -203,8 +204,9 @@ class SocialActivity {
     SharedWork.fromJson(row['work'] as Map),
     DateTime.parse(row['happened_at'] as String),
     episode: row['episode'] as int?,
+    id:row['id'] as String,
   );
-  final String owner, username;
+  final String owner, username,id;
   final SharedWork work;
   final DateTime at;
   final int? episode;
@@ -479,7 +481,7 @@ class SocialLibrary {
       expectedUser,
       query: {
         'select':
-            'user_id,happened_at,episode,work:miauboxd_social_works!inner($fields)',
+            'id,user_id,happened_at,episode,work:miauboxd_social_works!inner($fields)',
         'user_id': own ? 'eq.$expectedUser' : 'neq.$expectedUser',
         'order': 'happened_at.desc,user_id.asc,work_key.asc',
         'offset': '$offset',

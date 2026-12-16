@@ -50,9 +50,14 @@ class ReviewThreadPage {
 }
 
 class SocialReviewInteractions {
-  SocialReviewInteractions(this.cloud)
+  SocialReviewInteractions(this.cloud, {this.activity = false})
     : transport = IntegrationHttp(cloud.client, const Duration(seconds: 20));
   final MiauCloud cloud;
+  final bool activity;
+  String get _rootTable => activity ? 'miauboxd_social_activity' : 'miauboxd_social_reviews';
+  String get _replyTable => activity ? 'miauboxd_social_activity_replies' : 'miauboxd_social_replies';
+  String get _rootColumn => activity ? 'activity_id' : 'review_id';
+  String get _scope => activity ? 'activity' : 'review';
   final IntegrationHttp transport;
   static const pageSize = 20;
 
@@ -90,7 +95,7 @@ class SocialReviewInteractions {
     String? after,
   }) async {
     final visible = await _request(
-      'miauboxd_social_reviews',
+      _rootTable,
       user,
       query: {'select': 'id', 'id': 'eq.$root', 'limit': '1'},
     );
@@ -98,12 +103,12 @@ class SocialReviewInteractions {
       throw const CloudFailure('Comentário indisponível.');
     }
     final raw = await _request(
-      'miauboxd_social_replies',
+      _replyTable,
       user,
       query: {
         'select':
-            'id,author_id,reply_to,body,author:miauboxd_social_profiles!miauboxd_social_replies_author_id_fkey(username,display_name,avatar),recipient:miauboxd_social_profiles!miauboxd_social_replies_reply_to_fkey(username)',
-        'review_id': 'eq.$root',
+            'id,author_id,reply_to,body,author:miauboxd_social_profiles!${_replyTable}_author_id_fkey(username,display_name,avatar),recipient:miauboxd_social_profiles!${_replyTable}_reply_to_fkey(username)',
+        _rootColumn: 'eq.$root',
         'order': 'id.asc',
         'limit': '$pageSize',
         if (after != null) 'id': 'gt.$after',
@@ -133,7 +138,7 @@ class SocialReviewInteractions {
       );
     }
     final reactions = await _request(
-      'rpc/miauboxd_social_review_reactions',
+      'rpc/miauboxd_social_${_scope}_reactions',
       user,
       method: 'POST',
       body: {
@@ -165,7 +170,7 @@ class SocialReviewInteractions {
     required bool wanted,
   }) async {
     await _request(
-      'rpc/miauboxd_social_set_review_like',
+      'rpc/miauboxd_social_set_${_scope}_like',
       user,
       method: 'POST',
       body: {
@@ -189,7 +194,7 @@ class SocialReviewInteractions {
       throw const CloudFailure('Escreva uma resposta de até 1.000 caracteres.');
     }
     await _request(
-      'rpc/miauboxd_social_send_review_reply',
+      'rpc/miauboxd_social_send_${_scope}_reply',
       user,
       method: 'POST',
       body: {
@@ -212,10 +217,10 @@ class SocialReviewInteractions {
       throw const CloudFailure('Escreva uma resposta de até 1.000 caracteres.');
     }
     final rows = await _request(
-      'miauboxd_social_replies',
+      _replyTable,
       user,
       method: 'PATCH',
-      query: {'id': 'eq.$id', 'review_id': 'eq.$root', 'author_id': 'eq.$user'},
+      query: {'id': 'eq.$id', _rootColumn: 'eq.$root', 'author_id': 'eq.$user'},
       body: {'body': body},
     );
     if (rows is! List || rows.length != 1) {
@@ -225,10 +230,10 @@ class SocialReviewInteractions {
 
   Future<void> remove(String root, String id, {required String user}) async {
     await _request(
-      'miauboxd_social_replies',
+      _replyTable,
       user,
       method: 'DELETE',
-      query: {'id': 'eq.$id', 'review_id': 'eq.$root', 'author_id': 'eq.$user'},
+      query: {'id': 'eq.$id', _rootColumn: 'eq.$root', 'author_id': 'eq.$user'},
     );
   }
 }

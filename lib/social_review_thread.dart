@@ -8,15 +8,22 @@ import 'social_avatar.dart';
 import 'social_profile_view.dart';
 import 'social_review_interactions.dart';
 import 'social_reviews.dart';
+import 'social_library.dart';
+import 'social_mention_text.dart';
 
 class SocialReviewThreadDialog extends StatefulWidget {
-  const SocialReviewThreadDialog({
+  SocialReviewThreadDialog({
     super.key,
-    required this.review,
+    required SocialReview review,
     required this.user,
-  });
-  final SocialReview review;
-  final String user;
+  }) : root=review.id, author=review.author, handle=review.username, activity=false;
+  SocialReviewThreadDialog.activity({
+    super.key,
+    required SocialActivity event,
+    required this.user,
+  }) : root=event.id,author=event.owner,handle=event.username,activity=true;
+  final String root,author,handle,user;
+  final bool activity;
   @override
   State<SocialReviewThreadDialog> createState() =>
       _SocialReviewThreadDialogState();
@@ -24,13 +31,13 @@ class SocialReviewThreadDialog extends StatefulWidget {
 
 class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
   final _client = http.Client();
-  late final _service = SocialReviewInteractions(MiauCloud(_client));
+  late final _service = SocialReviewInteractions(MiauCloud(_client),activity:widget.activity);
   final _text = TextEditingController();
   final _focus = FocusNode();
   final _rows = <ReviewReply>[];
   final _likes = <String, ReviewReaction>{};
-  late String _recipient = widget.review.author;
-  late String _handle = widget.review.username;
+  late String _recipient = widget.author;
+  late String _handle = widget.handle;
   String? _editing, _cursor, _error;
   (String, String, String)? _pending;
   bool _busy = false, _more = false, _visible = false;
@@ -66,7 +73,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
     });
     try {
       final data = await _service.read(
-        widget.review.id,
+        widget.root,
         user: widget.user,
         after: append ? _cursor : null,
       );
@@ -109,8 +116,8 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
         _text.clear();
         _pending = null;
         _editing = null;
-        _recipient = widget.review.author;
-        _handle = widget.review.username;
+        _recipient = widget.author;
+        _handle = widget.handle;
       }
       setState(() => _busy = false);
       await _load();
@@ -130,7 +137,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
     final editing = _editing;
     if (editing != null) {
       await _mutate(
-        () => _service.edit(widget.review.id, editing, body, user: widget.user),
+        () => _service.edit(widget.root, editing, body, user: widget.user),
         clear: true,
       );
       return;
@@ -142,7 +149,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
     _pending = (id, _recipient, body);
     await _mutate(
       () => _service.send(
-        widget.review.id,
+        widget.root,
         id,
         _recipient,
         body,
@@ -169,7 +176,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
           ? null
           : () => _mutate(
               () => _service.like(
-                widget.review.id,
+                widget.root,
                 id,
                 user: widget.user,
                 wanted: !reaction.liked,
@@ -220,11 +227,11 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
                 children: [
                   Expanded(
                     child: InkWell(
-                      onTap: () => _profile(widget.review.author),
-                      child: Text('@${widget.review.username}'),
+                      onTap: () => _profile(widget.author),
+                      child: Text('@${widget.handle}'),
                     ),
                   ),
-                  _like(widget.review.id),
+                  _like(widget.root),
                 ],
               ),
               const Divider(),
@@ -294,7 +301,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
                                       if (mounted && yes == true) {
                                         await _mutate(
                                           () => _service.remove(
-                                            widget.review.id,
+                                            widget.root,
                                             row.id,
                                             user: widget.user,
                                           ),
@@ -326,7 +333,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
                                 ),
                               ),
                             ),
-                          Text(row.body),
+                          SocialMentionText(body:row.body,user:widget.user,cloud:MiauCloud(_client)),
                           Wrap(
                             children: [
                               _like(row.id),
@@ -363,14 +370,14 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  if (_editing != null || _recipient != widget.review.author)
+                  if (_editing != null || _recipient != widget.author)
                     TextButton(
                       onPressed: _busy
                           ? null
                           : () => setState(() {
                               _editing = null;
-                              _recipient = widget.review.author;
-                              _handle = widget.review.username;
+                              _recipient = widget.author;
+                              _handle = widget.handle;
                               _text.clear();
                             }),
                       child: const Text('Cancelar'),
