@@ -90,11 +90,11 @@ void main() {
     expect(parseSharedWorkLink(work.toString())?.id, 'tmdb:movie:1170608');
     expect(parseSharedWorkLink(work.toString())?.title, 'Duna: Parte Três');
     for (final invalid in [
-      '${miauboxdWebOrigin}?u=clara_01&token=secret',
-      '${miauboxdWebOrigin}?u=clara_01&u=other',
-      '${miauboxdWebOrigin}?code=code&state=state',
+      '$miauboxdWebOrigin?u=clara_01&token=secret',
+      '$miauboxdWebOrigin?u=clara_01&u=other',
+      '$miauboxdWebOrigin?code=code&state=state',
       'https://claralimasilva.github.io/other/?u=clara_01',
-      '${miauboxdWebOrigin}?u=clara_01#fragment',
+      '$miauboxdWebOrigin?u=clara_01#fragment',
     ]) {
       expect(isValidWebShareLink(Uri.parse(invalid)), isFalse);
     }
