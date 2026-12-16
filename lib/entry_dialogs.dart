@@ -235,25 +235,9 @@ class _EntryDialogState extends State<EntryDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-    constraints: const BoxConstraints(maxWidth: 560),
-    title: Text(currentEntry == null ? 'Nova obra' : 'Detalhes da obra'),
-    clipBehavior: Clip.antiAlias,
-    contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-    actionsPadding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
-    content: SizedBox(
-      width: 560,
-      child: ClipRect(
-        child: SingleChildScrollView(
-          clipBehavior: Clip.hardEdge,
-          padding: const EdgeInsets.only(bottom: 16),
-          child: Form(
-            key: form,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
+  Widget build(BuildContext context) {
+    final wide = useSideNavigation(MediaQuery.sizeOf(context).width) && MediaQuery.sizeOf(context).width >= 1000;
+    final cover = <Widget>[
                 if (currentEntry != null) ...[
                   Center(
                     child: Stack(
@@ -360,6 +344,8 @@ class _EntryDialogState extends State<EntryDialog> {
                       label: const Text('Compartilhar card'),
                     ),
                 ],
+    ];
+    final description = <Widget>[
                 if (imported) ...[
                   const SizedBox(height: 12),
                   Text(
@@ -390,6 +376,50 @@ class _EntryDialogState extends State<EntryDialog> {
                     maxLines: 3,
                     decoration: const InputDecoration(labelText: 'Sinopse'),
                   ),
+                ],
+    ];
+    return AlertDialog(
+    insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+    constraints: BoxConstraints(maxWidth: wide ? 900 : 560),
+    title: Text(currentEntry == null ? 'Nova obra' : 'Detalhes da obra'),
+    clipBehavior: Clip.antiAlias,
+    contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+    actionsPadding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+    content: SizedBox(
+      width: wide ? 900 : 560,
+      child: ClipRect(
+        child: SingleChildScrollView(
+          clipBehavior: Clip.hardEdge,
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Form(
+            key: form,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (wide && currentEntry != null)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 250,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: cover,
+                        ),
+                      ),
+                      const SizedBox(width: 24),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: description,
+                        ),
+                      ),
+                    ],
+                  )
+                else ...[
+                  ...cover,
+                  ...description,
                 ],
                 if (currentEntry != null && imported)
                   WorkAvailabilityPanel(entry: currentEntry!),
@@ -612,6 +642,7 @@ class _EntryDialogState extends State<EntryDialog> {
       ),
     ],
   );
+  }
 }
 
 Future<int?> showDurationDialog(BuildContext context, int? initial) async {
