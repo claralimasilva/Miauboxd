@@ -96,6 +96,22 @@ async function publicData(provider: Provider, target: URL, cacheKey: string): Pr
 Deno.serve(async req => {
   if (req.headers.has("origin") && req.headers.get("origin") !== origin) return reply(403,{error:"origin"});
   if (req.method === "OPTIONS") return new Response(null,{status:204,headers:cors});
+  // Administrative, read-only configuration check. JWT verification remains
+  // enabled at the gateway. Never echo values or make provider requests here.
+  if (req.method === "GET") {
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!serviceKey || req.headers.get("authorization") !== "Bearer " + serviceKey) {
+      return reply(403,{error:"admin_required"});
+    }
+    const present = (name: string) => Boolean(Deno.env.get(name)?.trim());
+    return new Response(JSON.stringify({
+      tmdb:present("MIAU_TMDB_KEY"),
+      omdb:present("MIAU_OMDB_KEY"),
+      rawg:present("MIAU_RAWG_KEY"),
+      igdb:present("MIAU_IGDB_CLIENT_ID") && present("MIAU_IGDB_CLIENT_SECRET"),
+      enabled:Deno.env.get("MIAU_CATALOG_ENABLED")==="true",
+    }), {headers:{...cors,"Content-Type":"application/json"}});
+  }
   if (req.method !== "POST") return reply(405,{error:"method"});
   if (Deno.env.get("MIAU_CATALOG_ENABLED") !== "true") return reply(503,{error:"catalog_unavailable"});
   try {
