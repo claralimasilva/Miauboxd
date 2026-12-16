@@ -1,15 +1,13 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:ui' as ui;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'library.dart';
 import 'miau_rewards.dart';
-import 'share_temp.dart';
+import 'share_image_file.dart';
 
 class MiauMedal extends StatelessWidget {
   const MiauMedal({
@@ -550,15 +548,13 @@ class _RewardShareState extends State<_RewardShare> {
       try {
         final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
         if (bytes == null) throw StateError('image');
-        final directory = await getTemporaryDirectory();
-        await pruneShareImages(directory);
-        final file = File(
-          '${directory.path}/miauboxd-medalha-${DateTime.now().microsecondsSinceEpoch}.png',
+        final file = await createShareImage(
+          bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+          'miauboxd-medalha-${DateTime.now().microsecondsSinceEpoch}.png',
         );
-        await file.writeAsBytes(bytes.buffer.asUint8List());
         if (mounted) {
           await SharePlus.instance.share(
-            ShareParams(files: [XFile(file.path, mimeType: 'image/png')]),
+            ShareParams(files: [file]),
           );
         }
       } finally {
