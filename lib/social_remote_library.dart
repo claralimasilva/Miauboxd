@@ -85,8 +85,11 @@ class _SharedWorkTileState extends State<SharedWorkTile> {
       title: Text(widget.work.title),
       subtitle: widget.work.platform != 0
           ? Text(widget.work.platform == 1 ? 'Steam' : 'PlayStation')
-          : widget.work.watched == null ? null : Text(
-              widget.work.totalEpisodes != null && widget.work.totalEpisodes! > 0
+          : widget.work.watched == null
+          ? null
+          : Text(
+              widget.work.totalEpisodes != null &&
+                      widget.work.totalEpisodes! > 0
                   ? '${widget.work.watched}/${widget.work.totalEpisodes} episódios'
                   : '${widget.work.watched} episódios assistidos',
             ),
@@ -372,7 +375,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
   final _events = <SocialActivity>[];
   final _revealed = <String>{};
   bool _own = false;
-  int _offset=0;
+  int _offset = 0;
   bool _busy = false, _more = true;
   String? _error;
 
@@ -396,7 +399,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
       if (!append) {
         _events.clear();
         _revealed.clear();
-        _offset=0;
+        _offset = 0;
       }
     });
     try {
@@ -435,7 +438,16 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
     appBar: AppBar(
       title: Text(_own ? 'Minhas atividades' : 'Atividades dos amigos'),
       actions: [
-        IconButton(tooltip:_own?'Atividades dos amigos':'Minhas atividades',onPressed:_busy?null:(){setState(()=>_own=!_own);_load();},icon:Icon(_own?Icons.people_outline:Icons.person_outline)),
+        IconButton(
+          tooltip: _own ? 'Atividades dos amigos' : 'Minhas atividades',
+          onPressed: _busy
+              ? null
+              : () {
+                  setState(() => _own = !_own);
+                  _load();
+                },
+          icon: Icon(_own ? Icons.people_outline : Icons.person_outline),
+        ),
         IconButton(
           tooltip: 'Atualizar',
           onPressed: _busy ? null : () => _load(),
@@ -472,7 +484,8 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
           return const SizedBox.shrink();
         }
         final event = _events[index];
-        final key = '${event.owner}:${event.work.key}:${event.at.toIso8601String()}';
+        final key =
+            '${event.owner}:${event.work.key}:${event.at.toIso8601String()}';
         final show = _own || _revealed.contains(key);
         return Card(
           child: Column(
@@ -482,46 +495,63 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                 title: Text('@${event.username}'),
                 subtitle: Text(
                   show
-                      ? (event.episode == null ? sharedStatus(event.work.status) : 'Assistiu ao episódio ${event.episode}')
+                      ? (event.episode == null
+                            ? sharedStatus(event.work.status)
+                            : 'Assistiu ao episódio ${event.episode}')
                       : 'Registrou uma atividade · possível spoiler',
                 ),
-                trailing: _own ? IconButton(
-                  tooltip:'Remover atividade',icon:const Icon(Icons.visibility_off_outlined),
-                  onPressed:_busy?null:() async {
-                    try {
-                      await _library.hideActivity(event,expectedUser:widget.user);
-                      if(mounted) await _load();
-                    } catch(error) {
-                      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(AppFailure.describe(error))));
-                    }
-                  },
-                ) : TextButton(
-                  onPressed: () async {
-                    if (show) {
-                      setState(() => _revealed.remove(key));
-                      return;
-                    }
-                    try {
-                      final allowed = await _library.activityVisible(
-                        event.owner,
-                        event.work.key,
-                        expectedUser: widget.user,
-                        at: event.at,
-                      );
-                      if (!mounted) return;
-                      setState(() {
-                        if (allowed) {
-                          _revealed.add(key);
-                        } else {
-                          _events.remove(event);
-                        }
-                      });
-                    } catch (_) {
-                      if (mounted) setState(() => _events.remove(event));
-                    }
-                  },
-                  child: Text(show ? 'Ocultar' : 'Revelar'),
-                ),
+                trailing: _own
+                    ? IconButton(
+                        tooltip: 'Remover atividade',
+                        icon: const Icon(Icons.visibility_off_outlined),
+                        onPressed: _busy
+                            ? null
+                            : () async {
+                                try {
+                                  await _library.hideActivity(
+                                    event,
+                                    expectedUser: widget.user,
+                                  );
+                                  if (mounted) await _load();
+                                } catch (error) {
+                                  if (mounted)
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          AppFailure.describe(error),
+                                        ),
+                                      ),
+                                    );
+                                }
+                              },
+                      )
+                    : TextButton(
+                        onPressed: () async {
+                          if (show) {
+                            setState(() => _revealed.remove(key));
+                            return;
+                          }
+                          try {
+                            final allowed = await _library.activityVisible(
+                              event.owner,
+                              event.work.key,
+                              expectedUser: widget.user,
+                              at: event.at,
+                            );
+                            if (!mounted) return;
+                            setState(() {
+                              if (allowed) {
+                                _revealed.add(key);
+                              } else {
+                                _events.remove(event);
+                              }
+                            });
+                          } catch (_) {
+                            if (mounted) setState(() => _events.remove(event));
+                          }
+                        },
+                        child: Text(show ? 'Ocultar' : 'Revelar'),
+                      ),
               ),
               if (show)
                 SharedWorkTile(

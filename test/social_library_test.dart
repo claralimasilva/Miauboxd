@@ -37,18 +37,52 @@ void main() {
     expect(imported.review, isEmpty);
   });
   test('progress includes only counts and a recent still-watched episode', () {
-    final now = DateTime.utc(2026,12,15);
-    final entry = MediaEntry(id:'mal:1',title:'Anime',kind:MediaKind.anime,total:12,
-      watchedEpisodes:{1,2}, history:[
-        ActivityRecord(now.subtract(const Duration(days:90)),1,'Old'),
-        ActivityRecord(now.subtract(const Duration(hours:1)),2,'Recent'),
-        ActivityRecord(now,3,'Undone'),
-      ],review:'private');
-    final rows=socialProgressProjection([entry],{},includeActivity:true,now:now);
-    expect(rows.single['watched'],2);
-    expect(rows.single['episode'],2);
-    expect(rows.single.keys.toSet(),{'work_key','watched','total','episode','event_at'});
-    expect(socialProgressProjection([entry],{},includeActivity:false,now:now).single.containsKey('episode'),isFalse);
-    expect(socialProgressProjection([entry],{socialWorkKey(entry)},includeActivity:true,now:now),isEmpty);
+    final now = DateTime.utc(2026, 12, 15);
+    final entry = MediaEntry(
+      id: 'mal:1',
+      title: 'Anime',
+      kind: MediaKind.anime,
+      total: 12,
+      watchedEpisodes: {1, 2},
+      history: [
+        ActivityRecord(now.subtract(const Duration(days: 90)), 1, 'Old'),
+        ActivityRecord(now.subtract(const Duration(hours: 1)), 2, 'Recent'),
+        ActivityRecord(now, 3, 'Undone'),
+      ],
+      review: 'private',
+    );
+    final rows = socialProgressProjection(
+      [entry],
+      {},
+      includeActivity: true,
+      now: now,
+    );
+    expect(rows.single['watched'], 2);
+    expect(rows.single['episode'], 2);
+    expect(rows.single.keys.toSet(), {
+      'work_key',
+      'watched',
+      'total',
+      'episode',
+      'event_at',
+    });
+    expect(
+      socialProgressProjection(
+        [entry],
+        {},
+        includeActivity: false,
+        now: now,
+      ).single.containsKey('episode'),
+      isFalse,
+    );
+    expect(
+      socialProgressProjection(
+        [entry],
+        {socialWorkKey(entry)},
+        includeActivity: true,
+        now: now,
+      ),
+      isEmpty,
+    );
   });
 }
