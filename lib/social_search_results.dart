@@ -67,12 +67,16 @@ class PeopleSearchCache {
   static const maxEntries = 8;
   static const ttl = Duration(minutes: 2);
   String? _user;
+  int _revision = SocialConnections.revision;
   final _entries = <String, (DateTime, List<SocialPerson>, bool)>{};
 
   void bind(String? user) {
-    if (user != _user || user == null) {
+    if (user != _user ||
+        user == null ||
+        _revision != SocialConnections.revision) {
       _entries.clear();
       _user = user;
+      _revision = SocialConnections.revision;
     }
   }
 
