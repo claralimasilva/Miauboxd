@@ -86,3 +86,9 @@ Status: implementação inicial, **não aprovada** até CI e smoke test de naveg
 - [ ] Excluir de populares, tendências, lançamentos e recomendações do Descobrir; preservar busca manual, biblioteca, progresso e perfil. Não confundir com ocultar obra da biblioteca social.
 - [ ] Lista de obras bloqueadas em Ajustes, desbloqueio individual e sincronização da preferência via Conta Miau (incluindo exclusões e restauração).
 - [ ] Filtrar cache já carregado sem novas consultas; aplicar em novas páginas, não esvaziar resultados artificialmente; testes web/Android.
+
+### 54.8 — Segunda etapa
+- Episódios (temporadas, detalhes e IDs externos), lançamentos, disponibilidade TMDB/JustWatch e lojas RAWG passam a aceitar catálogo compartilhado quando a flag for ativada. Chave própria mantém prioridade.
+- O ApiCacheClient reutiliza o cache público existente; o POST autenticado não é armazenado. Somente resposta de metadados sinalizada pelo serviço pode entrar no cache local, sem credenciais. Testes de deduplicação e rotas acrescentados.
+- Welcome e Ajustes explicam as chaves opcionais quando a flag estiver ativa.
+- Projeto miau-apps confirmado ativo, sem serviço miau-catalog existente. Não há staging Miau disponível na conexão; nenhuma alteração de produção ou deploy nesta etapa. Próximos passos: validar CI, SQL e políticas em ambiente isolado, configurar secrets, ativar piloto e testar consultas reais. Visitantes sem login permanecem pendentes.
