@@ -238,7 +238,10 @@ class _CollectionEditorState extends State<_CollectionEditor> {
     if (picking) return;
     setState(() => picking = true);
     try {
-      final result = await FilePicker.platform.pickFiles(type: FileType.image, withData: true);
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        withData: true,
+      );
       if (result == null || !mounted) return;
       final file = result.files.single;
       if (file.size > 5 * 1024 * 1024 || file.bytes == null) {
@@ -497,9 +500,7 @@ class _CollectionShareState extends State<_CollectionShare> {
           'miauboxd-${DateTime.now().microsecondsSinceEpoch}.png',
         );
         if (!mounted) return;
-        await SharePlus.instance.share(
-          ShareParams(files: [file]),
-        );
+        await SharePlus.instance.share(ShareParams(files: [file]));
       } finally {
         image.dispose();
       }

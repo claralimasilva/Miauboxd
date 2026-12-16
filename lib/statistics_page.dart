@@ -83,13 +83,11 @@ class _StatisticsPageState extends State<StatisticsPage> {
       })();
       if (bytes == null) throw StateError('Imagem indisponível');
       final file = await createShareImage(
-          bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
-          'miauboxd-retrospectiva-${DateTime.now().microsecondsSinceEpoch}.png',
-        );
-        if (!mounted) return;
-        await SharePlus.instance.share(
-          ShareParams(files: [file]),
+        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+        'miauboxd-retrospectiva-${DateTime.now().microsecondsSinceEpoch}.png',
       );
+      if (!mounted) return;
+      await SharePlus.instance.share(ShareParams(files: [file]));
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

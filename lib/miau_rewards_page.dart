@@ -553,9 +553,7 @@ class _RewardShareState extends State<_RewardShare> {
           'miauboxd-medalha-${DateTime.now().microsecondsSinceEpoch}.png',
         );
         if (mounted) {
-          await SharePlus.instance.share(
-            ShareParams(files: [file]),
-          );
+          await SharePlus.instance.share(ShareParams(files: [file]));
         }
       } finally {
         image.dispose();

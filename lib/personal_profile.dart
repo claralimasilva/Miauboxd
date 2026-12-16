@@ -98,13 +98,11 @@ class _PersonalProfilePageState extends State<PersonalProfilePage> {
       })();
       if (bytes == null) throw StateError('image');
       final file = await createShareImage(
-          bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
-          'miauboxd-${DateTime.now().microsecondsSinceEpoch}.png',
-        );
-        if (!mounted) return;
-        await SharePlus.instance.share(
-          ShareParams(files: [file]),
+        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+        'miauboxd-${DateTime.now().microsecondsSinceEpoch}.png',
       );
+      if (!mounted) return;
+      await SharePlus.instance.share(ShareParams(files: [file]));
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

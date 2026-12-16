@@ -319,7 +319,9 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             ListTile(
               leading: const Icon(Icons.install_mobile_outlined),
               title: const Text('Instalar Miauboxd'),
-              subtitle: const Text('Usar como aplicativo no celular ou computador'),
+              subtitle: const Text(
+                'Usar como aplicativo no celular ou computador',
+              ),
               onTap: () => showDialog<void>(
                 context: context,
                 builder: (context) => AlertDialog(

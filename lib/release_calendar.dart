@@ -77,8 +77,9 @@ class ReleaseCalendarController extends ChangeNotifier {
     final same = prefs.getString('release_catalog_checked_ids_v1') == signature;
     if (same &&
         elapsed >= 0 &&
-        elapsed < Duration(minutes: manual ? 5 : 120).inMilliseconds)
+        elapsed < Duration(minutes: manual ? 5 : 120).inMilliseconds) {
       return;
+    }
     if (busy) {
       _queuedEntries = entries;
       return;
