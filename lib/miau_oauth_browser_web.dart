@@ -17,10 +17,21 @@ void open(Uri authorization) {
   _navigate(authorization.toString().toJS);
 }
 
-Uri? consume(Uri redirect) {
+Uri? _pending;
+
+bool capture(Uri redirect) {
   final current = Uri.base;
-  if (!MiauOAuthBrowser.isCallback(current, redirect)) return null;
-  // Keep the code out of browser history and consume only once per navigation.
+  if (!MiauOAuthBrowser.isCallback(current, redirect)) return false;
+  // Only memory retains the one-time code; remove it before rendering.
   _replaceState(null, ''.toJS, redirect.toString().toJS);
-  return current;
+  _pending = current;
+  return true;
+}
+
+Uri? consume(Uri redirect) {
+  if (_pending == null) capture(redirect);
+  final current = _pending;
+  _pending = null;
+  return current != null && MiauOAuthBrowser.isCallback(current, redirect)
+      ? current : null;
 }
