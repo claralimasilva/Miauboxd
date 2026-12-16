@@ -74,14 +74,18 @@ void main() {
     );
   });
   test('GitHub Pages receives only validated public share destinations', () {
-    final profile = Uri.parse(miauboxdWebOrigin).replace(queryParameters: {'u': 'clara_01'});
+    final profile = Uri.parse(
+      miauboxdWebOrigin,
+    ).replace(queryParameters: {'u': 'clara_01'});
     expect(parseWebProfileLink(profile), 'clara_01');
     expect(isValidWebShareLink(profile), isTrue);
-    final work = Uri.parse(miauboxdWebOrigin).replace(queryParameters: {
-      'w': 'tmdb:movie:1170608',
-      'k': 'film',
-      't': 'Duna: Parte Três',
-    });
+    final work = Uri.parse(miauboxdWebOrigin).replace(
+      queryParameters: {
+        'w': 'tmdb:movie:1170608',
+        'k': 'film',
+        't': 'Duna: Parte Três',
+      },
+    );
     expect(isValidWebShareLink(work), isTrue);
     expect(parseSharedWorkLink(work.toString())?.id, 'tmdb:movie:1170608');
     expect(parseSharedWorkLink(work.toString())?.title, 'Duna: Parte Três');
@@ -95,5 +99,4 @@ void main() {
       expect(isValidWebShareLink(Uri.parse(invalid)), isFalse);
     }
   });
-
 }

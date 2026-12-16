@@ -33,5 +33,6 @@ Uri? consume(Uri redirect) {
   final current = _pending;
   _pending = null;
   return current != null && MiauOAuthBrowser.isCallback(current, redirect)
-      ? current : null;
+      ? current
+      : null;
 }

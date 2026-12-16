@@ -61,17 +61,22 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   late String? _pendingProfileHandle = widget.sharedDestination == null
-      ? null : parseWebProfileLink(widget.sharedDestination!);
+      ? null
+      : parseWebProfileLink(widget.sharedDestination!);
   bool _openingProfileLink = false;
 
   Future<void> openSharedProfile() async {
-    if ((!isAndroidNative && !isWebRuntime) || !mounted || _openingProfileLink) return;
+    if ((!isAndroidNative && !isWebRuntime) || !mounted || _openingProfileLink)
+      return;
     _openingProfileLink = true;
     final client = http.Client();
     try {
       if (isAndroidNative) {
-        final incoming = await androidServices.invokeMethod<String>('consumeProfileHandle');
-        if (incoming != null) _pendingProfileHandle = normalizeProfileHandle(incoming);
+        final incoming = await androidServices.invokeMethod<String>(
+          'consumeProfileHandle',
+        );
+        if (incoming != null)
+          _pendingProfileHandle = normalizeProfileHandle(incoming);
       }
       final handle = _pendingProfileHandle;
       if (!mounted || handle == null || settingsOpen) return;
@@ -134,15 +139,19 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   late MediaEntry? _pendingWorkLink = widget.sharedDestination == null
-      ? null : parseSharedWorkLink(widget.sharedDestination.toString());
+      ? null
+      : parseSharedWorkLink(widget.sharedDestination.toString());
   bool _readingWorkLink = false;
 
   Future<void> openSharedWorkLink() async {
-    if ((!isAndroidNative && !isWebRuntime) || !mounted || _readingWorkLink) return;
+    if ((!isAndroidNative && !isWebRuntime) || !mounted || _readingWorkLink)
+      return;
     _readingWorkLink = true;
     try {
       if (isAndroidNative) {
-        final incoming = await androidServices.invokeMethod<String>('consumeWorkLink');
+        final incoming = await androidServices.invokeMethod<String>(
+          'consumeWorkLink',
+        );
         if (incoming != null) _pendingWorkLink = parseSharedWorkLink(incoming);
       }
       final work = _pendingWorkLink;

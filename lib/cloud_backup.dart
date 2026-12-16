@@ -139,7 +139,9 @@ class MiauCloud {
     if (!enabled || id.isEmpty || redirect.isEmpty) return null;
     if (kIsWeb &&
         (id == '47128ba6-85fd-4eae-b1b3-fba54ce7138a' ||
-            !RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$').hasMatch(id))) {
+            !RegExp(
+              r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+            ).hasMatch(id))) {
       return null;
     }
     final uri = Uri.tryParse(redirect);
