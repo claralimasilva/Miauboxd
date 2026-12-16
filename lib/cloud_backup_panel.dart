@@ -1,3 +1,4 @@
+import 'app_failure.dart';
 import 'dart:convert';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -87,13 +88,8 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       await action();
     } on CloudFailure catch (e) {
       if (mounted) setState(() => message = e.message);
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => message =
-              'Não foi possível concluir. Seus dados locais foram preservados sempre que possível.',
-        );
-      }
+    } catch (error) {
+      if (mounted) setState(() => message = AppFailure.describe(error));
     } finally {
       cloudOperationBusy = false;
       if (mounted) setState(() => busy = false);
@@ -131,17 +127,23 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(create ? 'Criar conta Miau' : 'Entrar na conta Miau'),
+        scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: email,
               keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(labelText: 'E-mail'),
             ),
             TextField(
               controller: password,
               obscureText: true,
+              autofillHints: [
+                create ? AutofillHints.newPassword : AutofillHints.password,
+              ],
               decoration: const InputDecoration(
                 labelText: 'Senha (mínimo 8 caracteres)',
               ),
@@ -183,7 +185,8 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
   }
 
   Future<void> upload() async {
-    final snapshot = await cloud.fetch();
+    final user = await cloud.requireAccount();
+    final snapshot = await cloud.fetch(expectedUser: user);
     if (!mounted) return;
     if (!await confirm(
       'Enviar backup?',
@@ -198,23 +201,34 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     final revision = await cloud.upload(
       payload,
       expectedRevision: snapshot?.revision,
+      expectedUser: user,
     );
-    await recordCloudSync(prefs, cloud.userId!, revision, payload);
+    await cloud.requireAccount(expectedUser: user);
+    await recordCloudSync(prefs, user, revision, payload);
     if (mounted) setState(() => message = 'Backup enviado.');
   }
 
   Future<void> restore() async {
-    final snapshot = await cloud.fetch();
+    final user = await cloud.requireAccount();
+    final snapshot = await cloud.fetch(expectedUser: user);
     if (snapshot == null) {
       throw const CloudFailure('Ainda não há backup na nuvem.');
     }
     final entries = validateCloudPayload(snapshot.payload);
+    final prefs = await SharedPreferences.getInstance();
+    final originalDigest = cloudDigest(cloudPayload(widget.entries, prefs));
     if (!mounted) return;
     if (!await confirm(
       'Restaurar da nuvem?',
       '${entries.length} obras encontradas. A biblioteca, coleções, metas e medalhas atuais serão substituídas. Exporte um backup local antes, se necessário.',
     )) {
       return;
+    }
+    await cloud.requireAccount(expectedUser: user);
+    if (cloudDigest(cloudPayload(widget.entries, prefs)) != originalDigest) {
+      throw const CloudFailure(
+        'A biblioteca mudou. Abra a restauração novamente.',
+      );
     }
     if (!await widget.restore(entries)) {
       throw const CloudFailure('Não foi possível salvar a biblioteca.');
@@ -223,21 +237,17 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       snapshot.payload,
       await SharedPreferences.getInstance(),
     );
-    await recordCloudSync(
-      await SharedPreferences.getInstance(),
-      cloud.userId!,
-      snapshot.revision,
-      snapshot.payload,
-    );
+    await recordCloudSync(prefs, user, snapshot.revision, snapshot.payload);
     if (mounted) setState(() => message = 'Backup restaurado.');
   }
 
   Future<void> resolveConflicts() async {
-    final remote = await cloud.fetch();
+    final user = await cloud.requireAccount();
+    final remote = await cloud.fetch(expectedUser: user);
     if (remote == null) throw const CloudFailure('Não há backup na nuvem.');
     final prefs = await SharedPreferences.getInstance();
     final local = cloudPayload(widget.entries, prefs);
-    final savedBase = prefs.getString(cloudBaseKey(cloud.userId!));
+    final savedBase = prefs.getString(cloudBaseKey(user));
     final plan = CloudMergePlan(
       local,
       remote.payload,
@@ -308,18 +318,28 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     final revision = await cloud.upload(
       merged,
       expectedRevision: remote.revision,
+      expectedUser: user,
     );
+    await cloud.requireAccount(expectedUser: user);
+    if (cloudDigest(cloudPayload(widget.entries, prefs)) !=
+        cloudDigest(local)) {
+      throw const CloudFailure(
+        'A biblioteca mudou. A cópia mesclada está na nuvem; revise antes de restaurar.',
+      );
+    }
     if (!await widget.restore(validateCloudPayload(merged))) {
       throw const CloudFailure(
         'A cópia mesclada está na nuvem. Restaure para concluir.',
       );
     }
     await restoreCloudExtras(merged, prefs);
-    await recordCloudSync(prefs, cloud.userId!, revision, merged);
+    await recordCloudSync(prefs, user, revision, merged);
     if (mounted) setState(() => message = 'Bibliotecas mescladas.');
   }
 
   Future<void> deleteAccount() async {
+    final user = await cloud.requireAccount();
+    if (!mounted) return;
     final password = TextEditingController();
     final phrase = TextEditingController();
     final accepted = await showDialog<bool>(
@@ -364,8 +384,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     password.dispose();
     phrase.dispose();
     if (accepted != true || !mounted) return;
-    final user = cloud.userId!;
-    await cloud.deleteAccount(secret);
+    await cloud.deleteAccount(secret, expectedUser: user);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(cloudAutoKey, false);
     await prefs.remove(cloudRevisionKey(user));
@@ -380,7 +399,8 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
   }
 
   Future<void> remove() async {
-    final snapshot = await cloud.fetch();
+    final user = await cloud.requireAccount();
+    final snapshot = await cloud.fetch(expectedUser: user);
     if (snapshot == null) throw const CloudFailure('Não há backup na nuvem.');
     if (!mounted) return;
     if (!await confirm(
@@ -389,12 +409,12 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     )) {
       return;
     }
-    await cloud.delete(snapshot.revision);
+    await cloud.delete(snapshot.revision, expectedUser: user);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(cloudAutoKey, false);
-    await prefs.remove(cloudRevisionKey(cloud.userId!));
-    await prefs.remove(cloudDigestKey(cloud.userId!));
-    await prefs.remove(cloudBaseKey(cloud.userId!));
+    await prefs.remove(cloudRevisionKey(user));
+    await prefs.remove(cloudDigestKey(user));
+    await prefs.remove(cloudBaseKey(user));
     if (mounted) setState(() => automatic = false);
     if (mounted) setState(() => message = 'Backup da nuvem excluído.');
   }

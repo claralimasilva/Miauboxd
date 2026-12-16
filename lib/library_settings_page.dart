@@ -1,11 +1,77 @@
 part of 'main.dart';
 
+/// Settings have their own storage namespace and remain mounted when changing
+/// tabs, preventing scroll/expansion restoration from crossing page boundaries.
+class _SettingsTab extends StatefulWidget {
+  const _SettingsTab({required this.sections});
+  final List<Widget> Function(BuildContext) sections;
+
+  @override
+  State<_SettingsTab> createState() => _SettingsTabState();
+}
+
+class _SettingsTabState extends State<_SettingsTab>
+    with AutomaticKeepAliveClientMixin<_SettingsTab> {
+  final bucket = PageStorageBucket();
+  final scroll = ScrollController(keepScrollOffset: false);
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return PageStorage(
+      bucket: bucket,
+      child: Builder(
+        builder: (context) => ListView(
+          key: const ValueKey('settings-scroll'),
+          controller: scroll,
+          primary: false,
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text('Ajustes', style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 12),
+            ...widget.sections(context),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 extension _LibrarySettingsPage on _LibraryScreenState {
   List<Widget> settingsSections(BuildContext context) => [
+    Card(
+      child: ListTile(
+        leading: const Icon(Icons.person_outline_rounded),
+        title: const Text('Meu perfil'),
+        subtitle: const Text('Nome e estatísticas compartilháveis'),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) =>
+                PersonalProfilePage(entries: List.of(items), prefs: view.prefs),
+          ),
+        ),
+      ),
+    ),
+    AndroidServicesPanel(
+      prefs: view.prefs,
+      active: false,
+      showNotifications: false,
+    ),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-account'),
         maintainState: true,
+        dense: true,
         leading: const Icon(Icons.cloud_outlined),
         title: const Text('Conta e backup'),
         subtitle: const Text('Nuvem, importação e exportação'),
@@ -33,6 +99,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-appearance'),
         maintainState: true,
+        dense: true,
         leading: const Icon(Icons.palette_outlined),
         title: const Text('Aparência'),
         subtitle: const Text('Cores e tema'),
@@ -43,11 +110,6 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'Aparência',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 8),
                   const Text('Estilo de cores'),
                   const SizedBox(height: 8),
                   Wrap(
@@ -67,9 +129,9 @@ extension _LibrarySettingsPage on _LibraryScreenState {
                         ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 8),
                   const Text('Modo de exibição'),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 6),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -101,6 +163,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-experience'),
+        dense: true,
         leading: const Icon(Icons.visibility_off_outlined),
         title: const Text('Experiência e privacidade'),
         subtitle: const Text('Antisspoiler e feedback tátil'),
@@ -134,6 +197,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-notifications'),
         maintainState: true,
+        dense: true,
         leading: const Icon(Icons.widgets_outlined),
         title: const Text('Widgets e notificações'),
         subtitle: const Text('Tela inicial e lembretes'),
@@ -144,10 +208,27 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               onChanged: () =>
                   publishHomeWidgets(items, calendar.releases, view.prefs),
             ),
+          ListTile(
+            leading: const Icon(Icons.notifications_active_outlined),
+            title: const Text('Lembretes por obra'),
+            subtitle: Text(
+              '${items.where((item) => item.reminder != null).length} configurados',
+            ),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => WorkRemindersPage(
+                  entries: items,
+                  onOpen: (entry) => edit(entry),
+                ),
+              ),
+            ),
+          ),
           AndroidServicesPanel(
             prefs: view.prefs,
             active: false,
+            showUpdates: false,
             onNotificationsChanged: () async {
+              await syncWorkReminders(items, view.prefs);
               await calendar.schedule(items);
               calendarChanged();
             },
@@ -159,6 +240,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-catalog'),
         maintainState: true,
+        dense: true,
         leading: const Icon(Icons.live_tv_rounded),
         title: const Text('Catálogos e disponibilidade'),
         subtitle: const Text('Fontes, região e chaves'),
@@ -173,6 +255,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-games'),
         maintainState: true,
+        dense: true,
         leading: const Icon(Icons.sports_esports_outlined),
         title: const Text('Jogos e integrações'),
         subtitle: const Text('Steam e PlayStation'),
@@ -207,36 +290,32 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               ],
             ),
           ),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.sports_esports_outlined),
-              title: const Text('Integração Steam'),
-              subtitle: const Text('Biblioteca, horas e conquistas'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => SteamPage(
-                    entries: items,
-                    prefs: view.prefs,
-                    save: saveSteamLibrary,
-                  ),
+          ListTile(
+            leading: const Icon(Icons.sports_esports_outlined),
+            title: const Text('Integração Steam'),
+            subtitle: const Text('Biblioteca, horas e conquistas'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => SteamPage(
+                  entries: items,
+                  prefs: view.prefs,
+                  save: saveSteamLibrary,
                 ),
               ),
             ),
           ),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.sports_esports_outlined),
-              title: const Text('Integração PlayStation'),
-              subtitle: const Text('PS4, PS5, horas e troféus'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => PlayStationPage(
-                    entries: items,
-                    prefs: view.prefs,
-                    save: saveSteamLibrary,
-                  ),
+          ListTile(
+            leading: const Icon(Icons.sports_esports_outlined),
+            title: const Text('Integração PlayStation'),
+            subtitle: const Text('PS4, PS5, horas e troféus'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => PlayStationPage(
+                  entries: items,
+                  prefs: view.prefs,
+                  save: saveSteamLibrary,
                 ),
               ),
             ),
@@ -248,6 +327,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-about'),
         maintainState: true,
+        dense: true,
         leading: const Icon(Icons.info_outline),
         title: const Text('Sobre e manutenção'),
         subtitle: const Text('Versão, cache e créditos'),
@@ -264,67 +344,66 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               ),
             ),
           ),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.cleaning_services_outlined),
-              title: const Text('Limpar cache de episódios'),
-              subtitle: const Text(
-                'Preserva favoritos, avaliações e histórico',
-              ),
-              onTap: () async {
-                final confirmed = await showDialog<bool>(
-                  context: context,
-                  builder: (context) => AlertDialog(
-                    title: const Text('Limpar cache de episódios?'),
-                    content: const Text(
-                      'Os detalhes serão consultados novamente quando necessário. Seus registros serão preservados.',
+          ListTile(
+            leading: const Icon(Icons.cleaning_services_outlined),
+            title: const Text('Limpar cache de episódios'),
+            subtitle: const Text('Preserva favoritos, avaliações e histórico'),
+            onTap: () async {
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('Limpar cache de episódios?'),
+                  content: const Text(
+                    'Os detalhes serão consultados novamente quando necessário. Seus registros serão preservados.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('Cancelar'),
                     ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context, false),
-                        child: const Text('Cancelar'),
-                      ),
-                      FilledButton(
-                        onPressed: () => Navigator.pop(context, true),
-                        child: const Text('Limpar'),
-                      ),
-                    ],
-                  ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: const Text('Limpar'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirmed != true || !context.mounted) return;
+              await EpisodeCache.clear(view.prefs);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Cache de episódios limpo.')),
                 );
-                if (confirmed != true || !context.mounted) return;
-                await EpisodeCache.clear(view.prefs);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Cache de episódios limpo.')),
-                  );
-                }
-              },
-            ),
+              }
+            },
           ),
-          Card(
-            child: ListTile(
-              leading: Image.asset('assets/icon.png', width: 48),
-              title: const Text('Sobre o Miauboxd'),
-              subtitle: const AppVersion(),
-              onTap: () async {
-                final allowed = await requestMiauDev(context);
-                if (!allowed || !context.mounted) return;
-                await Navigator.of(context).push<void>(
-                  MaterialPageRoute(
-                    builder: (_) => MiauDevPage(store: view.store),
-                  ),
-                );
-              },
-            ),
+          ListTile(
+            leading: Image.asset('assets/icon.png', width: 48),
+            title: const Text('Sobre o Miauboxd'),
+            subtitle: const AppVersion(),
+            onTap: () async {
+              final allowed = await requestMiauDev(context);
+              if (!allowed || !context.mounted) return;
+              await Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => MiauDevPage(store: view.store),
+                ),
+              );
+            },
           ),
-          Card(
-            child: ListTile(
-              title: const Text('Ícones por Flaticon'),
-              subtitle: const Text('UIcons Regular Rounded'),
-              onTap: () => launchUrl(
-                Uri.https('www.flaticon.com', '/uicons'),
-                mode: LaunchMode.externalApplication,
-              ),
+          ListTile(
+            leading: const Icon(Icons.gavel_rounded),
+            title: const Text('Licenças de código aberto'),
+            subtitle: const Text('Bibliotecas e componentes utilizados'),
+            onTap: () =>
+                showLicensePage(context: context, applicationName: 'Miauboxd'),
+          ),
+          ListTile(
+            title: const Text('Ícones por Flaticon'),
+            subtitle: const Text('UIcons Regular Rounded'),
+            onTap: () => launchUrl(
+              Uri.https('www.flaticon.com', '/uicons'),
+              mode: LaunchMode.externalApplication,
             ),
           ),
         ],

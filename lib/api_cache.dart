@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'api_diagnostics.dart';
 import 'cache_store.dart';
 import 'request_queue.dart';
@@ -27,7 +28,8 @@ class ApiCacheClient extends http.BaseClient {
   final SharedPreferences prefs;
   final DateTime Function() clock;
   bool usedStaleData = false;
-  static final _pending = <String, Future<http.Response>>{};
+  final _pending = <String, Future<http.Response>>{};
+  DateTime? oldestStaleData;
   static final _queues = <String, RequestQueue>{};
   static final _failures = <String, int>{};
   static final _pausedUntil = <String, DateTime>{};
@@ -76,11 +78,12 @@ class ApiCacheClient extends http.BaseClient {
   }
 
   String _key(http.Request request) {
-    final query = Map<String, String>.from(request.url.queryParameters)
-      ..remove('api_key')
-      ..remove('apikey')
-      ..remove('key');
-    final sorted = <String, String>{};
+    final query = Map<String, List<String>>.from(request.url.queryParametersAll)
+      ..removeWhere(
+        (name, _) =>
+            const {'api_key', 'apikey', 'key'}.contains(name.toLowerCase()),
+      );
+    final sorted = <String, List<String>>{};
     for (final name in query.keys.toList()..sort()) {
       sorted[name] = query[name]!;
     }
@@ -141,7 +144,8 @@ class ApiCacheClient extends http.BaseClient {
       try {
         return _decode(await store.read(key));
       } catch (_) {
-        return null;
+        // A temporary database failure should not hide legacy offline data.
+        return _read(key);
       }
     }
     return _read(key);
@@ -203,6 +207,30 @@ class ApiCacheClient extends http.BaseClient {
     };
     final configured = prefs.getInt('api_budget_limit:$host');
     return configured == null ? limit : configured.clamp(0, limit).toInt();
+  }
+
+  /// Honor both Retry-After forms without shortening a server's cooldown.
+  static int retryAt(DateTime now, Map<String, String> headers) {
+    final minimum = now.add(const Duration(minutes: 1));
+    final retry = headers['retry-after'];
+    var until = minimum;
+    if (retry != null) {
+      final seconds = int.tryParse(retry);
+      if (seconds != null && seconds >= 0) {
+        final proposed = now.add(Duration(seconds: seconds));
+        if (proposed.isAfter(until)) until = proposed;
+      } else {
+        try {
+          final proposed = HttpDate.parse(retry);
+          if (proposed.isAfter(until)) until = proposed;
+        } on FormatException {
+          // Malformed header: use the conservative minimum.
+        } on HttpException {
+          // Malformed HTTP date: use the conservative minimum.
+        }
+      }
+    }
+    return until.millisecondsSinceEpoch;
   }
 
   static Duration _networkTimeout(String host) => host == 'api.jikan.moe'
@@ -278,23 +306,44 @@ class ApiCacheClient extends http.BaseClient {
         _recordSuccess(host);
       }
       if (response.statusCode == 429) {
-        final seconds =
-            int.tryParse(response.headers['retry-after'] ?? '') ?? 60;
-        await prefs.setInt(
-          cooldownKey,
-          clock()
-              .add(Duration(seconds: seconds.clamp(60, 86400).toInt()))
-              .millisecondsSinceEpoch,
-        );
+        final next = retryAt(clock(), response.headers);
+        final previous = prefs.getInt(cooldownKey) ?? 0;
+        if (next > previous) {
+          await prefs.setInt(cooldownKey, next);
+        }
       }
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
         if (decoded is Map &&
             (decoded['Response'] == 'False' || decoded['errors'] != null)) {
+          failed = true;
+          final message = decoded['Error']?.toString().toLowerCase() ?? '';
+          final quota =
+              message.contains('request limit') ||
+              message.contains('rate limit');
+          if (quota) {
+            final next = retryAt(clock(), response.headers);
+            if (next > (prefs.getInt(cooldownKey) ?? 0)) {
+              await prefs.setInt(cooldownKey, next);
+            }
+            return stale != null ? _cached(stale, stale: true) : response;
+          }
           return response;
         }
         _recordSuccess(host);
-        if (!key.startsWith(episodePrefix) || generation == episodeGeneration) {
+        if (!response.headers.containsKey('set-cookie') &&
+            !(response.headers['cache-control'] ?? '')
+                .toLowerCase()
+                .split(',')
+                .map((value) => value.trim())
+                .any(
+                  (value) =>
+                      value == 'no-store' ||
+                      value == 'private' ||
+                      value.startsWith('private='),
+                ) &&
+            (!key.startsWith(episodePrefix) ||
+                generation == episodeGeneration)) {
           await _store(key, response, generation);
         }
       } else if (stale != null &&
@@ -318,6 +367,7 @@ class ApiCacheClient extends http.BaseClient {
     _checkCancelled();
     // Authenticated or cookie-bound responses must never enter the shared catalog cache.
     final privateRequest =
+        request.url.userInfo.isNotEmpty ||
         request.headers.keys.any(
           (name) => const {
             'authorization',
@@ -332,6 +382,11 @@ class ApiCacheClient extends http.BaseClient {
             'token',
             'session',
             'session_id',
+            'refresh_token',
+            'password',
+            'client_secret',
+            'id_token',
+            'signature',
           }.contains(name.toLowerCase()),
         );
     if (privateRequest ||
@@ -353,13 +408,11 @@ class ApiCacheClient extends http.BaseClient {
       response = _cached(cached);
       ApiDiagnostics.cache(request.url.host);
     } else {
-      // Cancellable sessions must not share a pending request with another generation.
-      final scopedKey = key.startsWith(episodePrefix)
+      // Share only within a client; closing another client's transport
+      // must not cancel this client's request.
+      final pendingKey = key.startsWith(episodePrefix)
           ? '$key:$generation'
           : key;
-      final pendingKey = isCancelled == null
-          ? scopedKey
-          : '$scopedKey:${identityHashCode(this)}';
       final pending = _pending.putIfAbsent(
         pendingKey,
         () => _fetch(request, key, cached, generation),
@@ -375,6 +428,13 @@ class ApiCacheClient extends http.BaseClient {
     _checkCancelled();
     if (response.headers['x-miau-stale'] == 'true') {
       usedStaleData = true;
+      final stamp = int.tryParse(response.headers['x-miau-cache-time'] ?? '');
+      if (stamp != null) {
+        final date = DateTime.fromMillisecondsSinceEpoch(stamp);
+        if (oldestStaleData == null || date.isBefore(oldestStaleData!)) {
+          oldestStaleData = date;
+        }
+      }
       ApiDiagnostics.cache(request.url.host, stale: true);
     }
     return http.StreamedResponse(

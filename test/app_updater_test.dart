@@ -1,121 +1,246 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:miauboxd/app_updater.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Map<String, dynamic> manifest(String tag) {
+  final url =
+      'https://github.com/claralimasilva/Miauboxd/releases/download/$tag/miauboxd.apk';
+  return {
+    'schema': 1,
+    'app': 'miauboxd',
+    'tag': tag,
+    'apkUrl': url,
+    'checksumUrl': '$url.sha256',
+    'sha256': List.filled(64, 'a').join(),
+    'notes': 'Novidades',
+  };
+}
+
+http.Response response(String tag) => http.Response(
+  jsonEncode(manifest(tag)),
+  200,
+  headers: {'content-type': 'application/json'},
+);
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late SharedPreferences prefs;
+  late DateTime now;
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+    now = DateTime.utc(2026, 12, 15);
+  });
+
   test('version comparison is numeric', () {
     expect(compareVersions('1.0.10', '1.0.9'), greaterThan(0));
     expect(compareVersions('v1.0.2', '1.0.2'), 0);
   });
-  test('release must contain exact APK and checksum assets', () {
-    final data = <String, dynamic>{'tag_name': 'v1.0.20', 'assets': []};
-    expect(() => ReleaseUpdate.parse(data, '1.0.19'), throwsFormatException);
-    expect(ReleaseUpdate.parse(data, '1.0.20'), isNull);
-    data['assets'] = [
-      for (final name in ['miauboxd.apk', 'miauboxd.apk.sha256'])
-        {
-          'name': name,
-          'browser_download_url':
-              'https://github.com/claralimasilva/Miauboxd/releases/download/v1.0.20/$name',
-        },
-    ];
-    expect(ReleaseUpdate.parse(data, '1.0.19')?.version, '1.0.20');
-  });
-  test('rate-limited API falls back to pinned public release assets', () async {
-    final calls = <String>[];
-    final client = MockClient((request) async {
-      calls.add('${request.method} ${request.url}');
-      if (request.url.host == 'api.github.com') {
-        return http.Response('', 403);
-      }
-      if (request.url.path.endsWith('/latest')) {
-        return http.Response(
-          '',
-          302,
-          headers: {
-            'location': '/claralimasilva/Miauboxd/releases/tag/v1.0.55',
-          },
-        );
-      }
-      expect(request.method, 'HEAD');
-      expect(request.url.path, contains('/download/v1.0.55/'));
-      return http.Response(
-        '',
-        302,
-        headers: {
-          'location': 'https://release-assets.githubusercontent.com/example',
-        },
+
+  test('manifest validates identity, stable tag, URLs and hash', () {
+    final valid = manifest('v1.0.20');
+    expect(ReleaseUpdate.fromManifest(valid).version, '1.0.20');
+    for (final entry in {
+      'app': 'other',
+      'tag': 'v1.0.20-beta',
+      'apkUrl': 'https://example.com/other.apk',
+      'checksumUrl': 'https://example.com/other.sha256',
+      'sha256': 'invalid',
+    }.entries) {
+      expect(
+        () => ReleaseUpdate.fromManifest({...valid, entry.key: entry.value}),
+        throwsFormatException,
       );
+    }
+  });
+
+  test(
+    'select newest of static endpoints and cache for five minutes',
+    () async {
+      var calls = 0;
+      final client = MockClient((request) async {
+        calls++;
+        expect(AppUpdater.sources, contains(request.url));
+        return response(
+          request.url.host == 'github.com' ? 'v1.0.10' : 'v1.0.9',
+        );
+      });
+      addTearDown(client.close);
+      Future<ReleaseUpdate?> check(String version) => AppUpdater().check(
+        client: client,
+        installedVersion: version,
+        preferences: prefs,
+        clock: () => now,
+      );
+      expect((await check('1.0.8'))?.version, '1.0.10');
+      expect(await check('1.0.10'), isNull);
+      expect(calls, 2);
+      now = now.add(const Duration(minutes: 4, seconds: 59));
+      await check('1.0.8');
+      expect(calls, 2);
+      now = now.add(const Duration(seconds: 1));
+      await check('1.0.8');
+      expect(calls, 4);
+    },
+  );
+
+  test('fallback survives unavailable Pages and preserves notes', () async {
+    final client = MockClient((request) async {
+      if (request.url.host != 'github.com') {
+        throw const SocketException('offline');
+      }
+      return response('v1.0.11');
     });
     addTearDown(client.close);
     final update = await AppUpdater().check(
       client: client,
-      installedVersion: '1.0.54',
+      installedVersion: '1.0.10',
+      preferences: prefs,
+      clock: () => now,
     );
-    expect(update?.version, '1.0.55');
-    expect(update?.apk.path, endsWith('/v1.0.55/miauboxd.apk'));
-    expect(update?.checksum.path, endsWith('/v1.0.55/miauboxd.apk.sha256'));
-    expect(calls, hasLength(4));
+    expect(update?.notes, 'Novidades');
   });
 
-  test('fallback rejects external release redirects', () async {
-    final client = MockClient((request) async {
-      if (request.url.host == 'api.github.com') return http.Response('', 429);
-      return http.Response(
-        '',
-        302,
-        headers: {
-          'location':
-              'https://example.com/claralimasilva/Miauboxd/releases/tag/v1.0.55',
-        },
-      );
-    });
+  test('connection failure is not reported as up to date', () async {
+    final client = MockClient(
+      (_) async => throw const SocketException('offline'),
+    );
     addTearDown(client.close);
     await expectLater(
-      AppUpdater().check(client: client, installedVersion: '1.0.54'),
+      AppUpdater().check(
+        client: client,
+        installedVersion: '1.0.10',
+        preferences: prefs,
+        clock: () => now,
+      ),
       throwsA(isA<UpdateCheckException>()),
     );
   });
 
-  test('fallback requires both published files', () async {
-    final client = MockClient((request) async {
-      if (request.url.host == 'api.github.com') return http.Response('', 503);
-      if (request.url.path.endsWith('/latest')) {
+  test(
+    'rate limits persist across instances and respect retry headers',
+    () async {
+      var calls = 0;
+      final client = MockClient((request) async {
+        calls++;
         return http.Response(
           '',
-          302,
-          headers: {
-            'location': '/claralimasilva/Miauboxd/releases/tag/v1.0.55',
-          },
+          request.url.host == 'github.com' ? 403 : 429,
+          headers: {'retry-after': '600'},
         );
-      }
-      return http.Response(
-        '',
-        request.url.path.endsWith('.sha256') ? 404 : 200,
+      });
+      addTearDown(client.close);
+      Future<ReleaseUpdate?> check() => AppUpdater().check(
+        client: client,
+        installedVersion: '1.0.10',
+        preferences: prefs,
+        clock: () => now,
       );
-    });
+      await expectLater(check(), throwsA(isA<UpdateCheckException>()));
+      await expectLater(check(), throwsA(isA<UpdateCheckException>()));
+      expect(calls, 2);
+      now = now.add(const Duration(minutes: 10));
+      await expectLater(check(), throwsA(isA<UpdateCheckException>()));
+      expect(calls, 4);
+      expect(
+        updateRetryAt(now, {
+          'retry-after': HttpDate.format(now.add(const Duration(minutes: 20))),
+        }),
+        now.add(const Duration(minutes: 20)).millisecondsSinceEpoch,
+      );
+      expect(
+        updateRetryAt(now, {
+          'x-ratelimit-reset': (now.millisecondsSinceEpoch ~/ 1000 + 900)
+              .toString(),
+        }),
+        now.add(const Duration(minutes: 15)).millisecondsSinceEpoch,
+      );
+    },
+  );
+
+  test('cancelled update does not start a download', () async {
+    final dir = await Directory.systemTemp.createTemp('miauboxd-cancel-test');
+    addTearDown(() => dir.delete(recursive: true));
+    final client = MockClient(
+      (_) async => throw StateError('Unexpected request'),
+    );
     addTearDown(client.close);
     await expectLater(
-      AppUpdater().check(client: client, installedVersion: '1.0.54'),
-      throwsA(isA<UpdateCheckException>()),
+      AppUpdater().install(
+        ReleaseUpdate.fromManifest(manifest('v1.0.20')),
+        progress: (_) {},
+        cancelled: () => true,
+        transport: client,
+        downloadDirectory: dir,
+      ),
+      throwsA(isA<HttpException>()),
     );
+    expect(await dir.list().isEmpty, isTrue);
   });
 
-  test('fallback does not offer an already installed version', () async {
-    final client = MockClient((request) async {
-      if (request.url.host == 'api.github.com') return http.Response('', 503);
-      expect(request.url.path, endsWith('/latest'));
-      return http.Response(
-        '',
-        302,
-        headers: {'location': '/claralimasilva/Miauboxd/releases/tag/v1.0.55'},
-      );
+  test('concurrent update cannot overwrite active download', () async {
+    final dir = await Directory.systemTemp.createTemp('miauboxd-lock-test');
+    addTearDown(() => dir.delete(recursive: true));
+    final response = Completer<http.Response>();
+    final started = Completer<void>();
+    final client = MockClient((_) {
+      started.complete();
+      return response.future;
     });
     addTearDown(client.close);
-    expect(
-      await AppUpdater().check(client: client, installedVersion: '1.0.55'),
-      isNull,
+    final update = ReleaseUpdate.fromManifest(manifest('v1.0.20'));
+    Future<void> install() => AppUpdater().install(
+      update,
+      progress: (_) {},
+      cancelled: () => false,
+      transport: client,
+      downloadDirectory: dir,
     );
+    final first = install();
+    final firstAssertion = expectLater(first, throwsFormatException);
+    await started.future;
+    await expectLater(install(), throwsStateError);
+    response.complete(http.Response('invalid digest', 200));
+    await firstAssertion;
+    expect(await dir.list().isEmpty, isTrue);
   });
+
+  test(
+    'download digest rejects corruption before native installation',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('miauboxd-update-test');
+      addTearDown(() => dir.delete(recursive: true));
+      final root = dir.path;
+      final file = File('$root/sample.apk');
+      await file.writeAsString('original');
+      final digest = sha256.convert(utf8.encode('original')).toString();
+      expect(await verifyApkDigest(file, digest), isTrue);
+      await file.writeAsString('altered');
+      expect(await verifyApkDigest(file, digest), isFalse);
+      final client = MockClient((_) async => http.Response('corrupted', 200));
+      addTearDown(client.close);
+      final update = ReleaseUpdate.fromManifest({
+        ...manifest('v1.0.20'),
+        'sha256': digest,
+      });
+      await expectLater(
+        AppUpdater().install(
+          update,
+          progress: (_) {},
+          cancelled: () => false,
+          transport: client,
+          downloadDirectory: dir,
+        ),
+        throwsFormatException,
+      );
+      expect(await File('$root/miauboxd-update.apk').exists(), isFalse);
+    },
+  );
 }

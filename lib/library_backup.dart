@@ -46,67 +46,86 @@ class LibraryBackup {
       if (row is! Map<String, dynamic>) {
         throw const FormatException('Registro inválido.');
       }
-      late final MediaEntry entry;
-      try {
-        entry = MediaEntry.fromJson(row);
-      } catch (_) {
-        throw const FormatException('Registro de obra inválido.');
-      }
-      if (entry.id.isEmpty ||
-          entry.title.trim().isEmpty ||
-          !ids.add(entry.id) ||
-          entry.total < 0 ||
-          entry.progress < 0 ||
-          (entry.total > 0 && entry.progress > entry.total) ||
-          (entry.episodic && entry.watchedEpisodes.length != entry.progress) ||
-          entry.watchedEpisodes.any(
-            (n) => n < 1 || (entry.total > 0 && n > entry.total),
-          ) ||
-          (entry.runtimeMinutes != null && entry.runtimeMinutes! <= 0) ||
-          entry.subRatings.values.any(
-            (rating) =>
-                !rating.isFinite ||
-                rating < 0 ||
-                rating > 5 ||
-                rating * 2 != (rating * 2).roundToDouble(),
-          ) ||
-          entry.history.any(
-            (record) =>
-                record.minutes != null &&
-                (record.minutes! < 1 || record.minutes! > 100000),
-          ) ||
-          (entry.steamAppId != null &&
-              (entry.kind != MediaKind.game || entry.steamAppId! <= 0)) ||
-          (entry.steamMinutes != null && entry.steamMinutes! < 0) ||
-          (entry.steamAchievements != null && entry.steamAchievements! < 0) ||
-          (entry.steamUnlocked != null &&
-              (entry.steamUnlocked! < 0 ||
-                  entry.steamAchievements == null ||
-                  entry.steamUnlocked! > entry.steamAchievements!)) ||
-          (entry.playStation.isNotEmpty && entry.kind != MediaKind.game) ||
-          entry.playStation.entries.any((pair) {
-            final game = pair.value;
-            return pair.key != game.id ||
-                game.id.isEmpty ||
-                game.platform.isEmpty ||
-                (game.progress != null &&
-                    (game.progress! < 0 || game.progress! > 100)) ||
-                [
-                  game.minutes,
-                  game.bronze,
-                  game.silver,
-                  game.gold,
-                  game.platinum,
-                ].any((n) => n != null && n < 0);
-          }) ||
-          !entry.rating.isFinite ||
-          entry.rating < 0 ||
-          entry.rating > 5) {
-        throw const FormatException('Obra inválida ou duplicada.');
+      final entry = decodeEntry(row);
+      if (!ids.add(entry.id)) {
+        throw const FormatException('Obra duplicada.');
       }
       entries.add(entry);
     }
     return separateGameAccounts(entries);
+  }
+
+  /// Validate untrusted records before constructing potentially large sets.
+  static MediaEntry decodeEntry(Map<String, dynamic> row) {
+    final progress = row['progress'];
+    final total = row['total'];
+    final watched = row['watchedEpisodes'];
+    if (progress is! int ||
+        total is! int ||
+        progress < 0 ||
+        progress > 100000 ||
+        total < 0 ||
+        (watched is List && watched.length > 100000)) {
+      throw const FormatException('Progresso inválido.');
+    }
+    late final MediaEntry entry;
+    try {
+      entry = MediaEntry.fromJson(row);
+    } catch (_) {
+      throw const FormatException('Registro de obra inválido.');
+    }
+    if (entry.id.isEmpty ||
+        entry.title.trim().isEmpty ||
+        entry.total < 0 ||
+        entry.progress < 0 ||
+        (entry.total > 0 && entry.progress > entry.total) ||
+        (entry.episodic && entry.watchedEpisodes.length != entry.progress) ||
+        entry.watchedEpisodes.any(
+          (n) => n < 1 || (entry.total > 0 && n > entry.total),
+        ) ||
+        (entry.runtimeMinutes != null && entry.runtimeMinutes! <= 0) ||
+        entry.subRatings.values.any(
+          (rating) =>
+              !rating.isFinite ||
+              rating < 0 ||
+              rating > 5 ||
+              rating * 2 != (rating * 2).roundToDouble(),
+        ) ||
+        entry.history.any(
+          (record) =>
+              record.minutes != null &&
+              (record.minutes! < 1 || record.minutes! > 100000),
+        ) ||
+        (entry.steamAppId != null &&
+            (entry.kind != MediaKind.game || entry.steamAppId! <= 0)) ||
+        (entry.steamMinutes != null && entry.steamMinutes! < 0) ||
+        (entry.steamAchievements != null && entry.steamAchievements! < 0) ||
+        (entry.steamUnlocked != null &&
+            (entry.steamUnlocked! < 0 ||
+                entry.steamAchievements == null ||
+                entry.steamUnlocked! > entry.steamAchievements!)) ||
+        (entry.playStation.isNotEmpty && entry.kind != MediaKind.game) ||
+        entry.playStation.entries.any((pair) {
+          final game = pair.value;
+          return pair.key != game.id ||
+              game.id.isEmpty ||
+              game.platform.isEmpty ||
+              (game.progress != null &&
+                  (game.progress! < 0 || game.progress! > 100)) ||
+              [
+                game.minutes,
+                game.bronze,
+                game.silver,
+                game.gold,
+                game.platinum,
+              ].any((n) => n != null && n < 0);
+        }) ||
+        !entry.rating.isFinite ||
+        entry.rating < 0 ||
+        entry.rating > 5) {
+      throw const FormatException('Obra inválida ou duplicada.');
+    }
+    return entry;
   }
 
   static ({int works, int activities, int ratings, int reviews, int reactions})

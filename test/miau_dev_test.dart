@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/miau_dev.dart';
+import 'package:miauboxd/dev_events.dart';
 
 void main() {
   final hash = sha256.convert(utf8.encode('test-only-password')).toString();
@@ -78,5 +79,26 @@ void main() {
     await tester.tap(find.text('Fechar'));
     await tester.pumpAndSettle();
     expect(allowed, isFalse);
+  });
+  test('developer event log stores only categories and is bounded', () {
+    DevEvents.clear();
+    addTearDown(DevEvents.clear);
+    DevEvents.setTab(4);
+    DevEvents.recordFlutter(
+      StateError('PageStorage secret-token user@example.test'),
+    );
+    final event = DevEvents.events.single;
+    expect(event['area'], 'Ajustes');
+    expect(event['category'], 'Estado de rolagem');
+    expect(jsonEncode(event), isNot(contains('secret-token')));
+    expect(jsonEncode(event), isNot(contains('user@example.test')));
+    expect(() => event['area'] = 'changed', throwsUnsupportedError);
+    for (var i = 0; i < 50; i++) {
+      DevEvents.recordAsync(StateError('private error $i'));
+    }
+    expect(DevEvents.events.length, DevEvents.capacity);
+    expect(jsonEncode(DevEvents.events), isNot(contains('private error')));
+    DevEvents.clear();
+    expect(DevEvents.events, isEmpty);
   });
 }

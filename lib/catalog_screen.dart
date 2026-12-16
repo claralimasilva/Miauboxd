@@ -1,3 +1,4 @@
+import 'app_failure.dart';
 import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -73,12 +74,29 @@ class MediaPoster extends StatelessWidget {
   }
 }
 
+enum CatalogKeyResult {
+  valid,
+  empty,
+  rejected,
+  rateLimited,
+  unavailable,
+  timeout,
+  connection,
+}
+
 Future<bool> testCatalogKey(
   http.Client client,
   String provider,
   String key,
+) async =>
+    await validateCatalogKey(client, provider, key) == CatalogKeyResult.valid;
+
+Future<CatalogKeyResult> validateCatalogKey(
+  http.Client client,
+  String provider,
+  String key,
 ) async {
-  if (key.trim().isEmpty) return false;
+  if (key.trim().isEmpty) return CatalogKeyResult.empty;
   final uri = switch (provider) {
     'omdb' => Uri.https('www.omdbapi.com', '/', {
       'apikey': key,
@@ -93,16 +111,36 @@ Future<bool> testCatalogKey(
     }),
     _ => throw ArgumentError('Unknown provider'),
   };
-  final response = await client.get(uri).timeout(const Duration(seconds: 15));
-  if (response.statusCode != 200) return false;
-  final data = jsonDecode(response.body);
-  if (data is! Map<String, dynamic>) return false;
-  return switch (provider) {
-    'omdb' => data['Response'] == 'True',
-    'rawg' => data['results'] is List,
-    'tmdb' => data['images'] is Map,
-    _ => false,
-  };
+  try {
+    final response = await client.get(uri).timeout(const Duration(seconds: 15));
+    if (response.statusCode == 429) return CatalogKeyResult.rateLimited;
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      return CatalogKeyResult.rejected;
+    }
+    if (response.statusCode != 200) return CatalogKeyResult.unavailable;
+    final data = jsonDecode(response.body);
+    if (data is! Map<String, dynamic>) return CatalogKeyResult.unavailable;
+    if (provider == 'omdb' && data['Response'] == 'False') {
+      final error = '${data['Error']}'.toLowerCase();
+      if (error.contains('limit')) return CatalogKeyResult.rateLimited;
+      return error.contains('key')
+          ? CatalogKeyResult.rejected
+          : CatalogKeyResult.unavailable;
+    }
+    final valid = switch (provider) {
+      'omdb' => data['Response'] == 'True',
+      'rawg' => data['results'] is List,
+      'tmdb' => data['images'] is Map,
+      _ => false,
+    };
+    return valid ? CatalogKeyResult.valid : CatalogKeyResult.unavailable;
+  } on TimeoutException {
+    return CatalogKeyResult.timeout;
+  } on http.ClientException {
+    return CatalogKeyResult.connection;
+  } catch (_) {
+    return CatalogKeyResult.unavailable;
+  }
 }
 
 class CatalogSettings extends StatefulWidget {
@@ -114,6 +152,7 @@ class CatalogSettings extends StatefulWidget {
 
 class _CatalogSettingsState extends State<CatalogSettings> {
   String? testing;
+  final statuses = <String, Future<String>>{};
   Future<String> status(String key) async {
     try {
       return (await storage.read(key: key) ?? '').isEmpty
@@ -125,16 +164,29 @@ class _CatalogSettingsState extends State<CatalogSettings> {
   }
 
   Widget keyStatus(String key) => FutureBuilder<String>(
-    future: status(key),
+    future: statuses.putIfAbsent(key, () => status(key)),
     builder: (_, snapshot) =>
         Text(snapshot.data ?? 'Verificando configuração…'),
   );
 
   Future<void> configure(BuildContext context, String key, String title) async {
     if (testing != null) return;
-    final controller = TextEditingController(
-      text: await storage.read(key: key) ?? '',
-    );
+    String previous;
+    try {
+      previous = await storage.read(key: key) ?? '';
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(this.context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Não foi possível acessar as chaves salvas. Tente novamente.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+    final controller = TextEditingController(text: previous);
     if (!context.mounted) {
       controller.dispose();
       return;
@@ -168,20 +220,44 @@ class _CatalogSettingsState extends State<CatalogSettings> {
     controller.dispose();
     if (!mounted || action == null) return;
     if (action == 'remove') {
-      await storage.delete(key: key);
-      if (mounted) setState(() {});
+      try {
+        await storage.delete(key: key);
+        if (mounted) setState(() => statuses.remove(key));
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(this.context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Não foi possível remover a chave. Tente novamente.',
+              ),
+            ),
+          );
+        }
+      }
       return;
     }
     setState(() => testing = key);
     final client = http.Client();
     String message;
     try {
-      if (await testCatalogKey(client, key, value)) {
+      final result = await validateCatalogKey(client, key, value);
+      if (result == CatalogKeyResult.valid) {
         await storage.write(key: key, value: value);
         message = 'Conexão confirmada. Chave salva.';
       } else {
-        message =
-            'Chave inválida ou serviço indisponível. A chave anterior foi preservada.';
+        message = switch (result) {
+          CatalogKeyResult.empty => 'Informe uma chave.',
+          CatalogKeyResult.rejected => 'O serviço recusou a chave.',
+          CatalogKeyResult.rateLimited => AppFailure.message(
+            FailureKind.rateLimited,
+          ),
+          CatalogKeyResult.timeout => AppFailure.message(FailureKind.timeout),
+          CatalogKeyResult.connection => AppFailure.message(
+            FailureKind.connection,
+          ),
+          _ => AppFailure.message(FailureKind.unavailable),
+        };
+        message += ' A chave anterior foi preservada.';
       }
     } catch (_) {
       message = 'Não foi possível testar a conexão. Tente novamente.';
@@ -189,7 +265,10 @@ class _CatalogSettingsState extends State<CatalogSettings> {
       client.close();
     }
     if (mounted) {
-      setState(() => testing = null);
+      setState(() {
+        testing = null;
+        statuses.remove(key);
+      });
       ScaffoldMessenger.of(
         this.context,
       ).showSnackBar(SnackBar(content: Text(message)));
@@ -387,6 +466,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   late final query = TextEditingController(text: widget.query);
   List<MediaEntry> results = [];
   String message = '';
+  Future<void> Function()? retry;
   bool busy = false;
   int page = 1;
 
@@ -402,6 +482,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     setState(() {
       busy = true;
       message = '';
+      retry = null;
       if (requestedPage == 1) results = [];
     });
     try {
@@ -420,10 +501,21 @@ class _CatalogScreenState extends State<CatalogScreen> {
         message = found.isEmpty ? 'Nenhum resultado.' : '';
       });
     } on CatalogException catch (error) {
-      if (mounted) setState(() => message = error.message);
-    } catch (_) {
       if (mounted) {
-        setState(() => message = 'Não foi possível consultar o catálogo.');
+        setState(() {
+          message = error.message;
+          retry = () => search(requestedPage);
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          message = AppFailure.describe(
+            error,
+            fallback: FailureKind.unavailable,
+          );
+          retry = () => search(requestedPage);
+        });
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -432,7 +524,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   Future<void> select(MediaEntry entry) async {
     if (busy) return;
-    setState(() => busy = true);
+    setState(() {
+      busy = true;
+      message = '';
+      retry = null;
+    });
     try {
       final result = await (await catalogFuture).details(
         entry,
@@ -441,9 +537,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
         tmdb: await storage.read(key: 'tmdb') ?? '',
       );
       if (mounted) Navigator.pop(context, result);
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        setState(() => message = 'Detalhes indisponíveis. Tente novamente.');
+        setState(() {
+          message = error is CatalogException
+              ? error.message
+              : AppFailure.describe(error, fallback: FailureKind.unavailable);
+          retry = () => select(entry);
+        });
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -473,6 +574,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
           ),
         if (busy) const LinearProgressIndicator(),
         if (message.isNotEmpty) Text(message),
+        if (retry != null)
+          TextButton.icon(
+            onPressed: busy ? null : retry,
+            icon: const Icon(Icons.refresh_rounded),
+            label: const Text('Tentar novamente'),
+          ),
         for (final entry in results)
           Card(
             child: ListTile(
@@ -851,7 +958,10 @@ class _DiscoverPageState extends State<DiscoverPage>
                 loading.remove(key);
                 errors[key] = error is CatalogException
                     ? error.message
-                    : 'Não foi possível carregar. Tente novamente.';
+                    : AppFailure.describe(
+                        error,
+                        fallback: FailureKind.unavailable,
+                      );
               });
             }
           }(),
@@ -942,7 +1052,17 @@ class _DiscoverPageState extends State<DiscoverPage>
         if (errors.containsKey(key))
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(errors[key]!),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(errors[key]!),
+                TextButton.icon(
+                  onPressed: busy ? null : () => load(refresh: true),
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Tentar novamente'),
+                ),
+              ],
+            ),
           ),
         if (entries.isEmpty &&
             cache.containsKey(key) &&
@@ -1202,7 +1322,15 @@ class _DiscoverPageState extends State<DiscoverPage>
               final client = snapshot.data?.client;
               if ((client is ApiCacheClient && client.usedStaleData) ||
                   (searchClient?.usedStaleData ?? false)) {
-                return const Text('Alguns dados podem estar desatualizados.');
+                final dates = [
+                  if (client is ApiCacheClient) client.oldestStaleData,
+                  searchClient?.oldestStaleData,
+                ].whereType<DateTime>().toList()..sort();
+                final oldest = dates.firstOrNull;
+                final date = oldest == null
+                    ? ''
+                    : ' Cache mais antigo: ${MaterialLocalizations.of(context).formatCompactDate(oldest)}.';
+                return Text('Alguns dados podem estar desatualizados.$date');
               }
               return const SizedBox.shrink();
             },

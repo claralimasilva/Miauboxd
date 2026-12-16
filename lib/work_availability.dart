@@ -1,3 +1,4 @@
+import 'app_failure.dart';
 import 'dart:convert';
 
 // ignore: deprecated_member_use
@@ -273,9 +274,24 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
           ),
           if (snapshot.connectionState != ConnectionState.done)
             const AvailabilitySkeleton()
-          else if (snapshot.hasError)
-            const Text('Disponibilidade temporariamente indisponível.')
-          else if (offers.isEmpty)
+          else if (snapshot.hasError) ...[
+            Text(
+              snapshot.error is CatalogException
+                  ? (snapshot.error as CatalogException).message
+                  : AppFailure.describe(
+                      snapshot.error!,
+                      fallback: FailureKind.unavailable,
+                    ),
+            ),
+            TextButton.icon(
+              onPressed: () => setState(() {
+                client?.close();
+                pending = load();
+              }),
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Tentar novamente'),
+            ),
+          ] else if (offers.isEmpty)
             const Text('Nenhuma oferta confirmada pela fonte.')
           else
             CompactAvailabilityOffers(

@@ -3,6 +3,48 @@ import 'package:miauboxd/library.dart';
 import 'package:miauboxd/library_query.dart';
 
 void main() {
+  test(
+    'activity sort combines history and platform timestamps deterministically',
+    () {
+      final older = MediaEntry(
+        id: 'older',
+        title: 'Z',
+        kind: MediaKind.game,
+        steamLastPlayed: DateTime.utc(2026, 1, 2),
+      );
+      final newest = MediaEntry(
+        id: 'newest',
+        title: 'A',
+        kind: MediaKind.game,
+        history: [ActivityRecord(DateTime.utc(2026, 1, 1), null, 'Play')],
+        playStation: {
+          'ps': PlayStationGame(
+            id: 'ps',
+            platform: 'PS5',
+            lastPlayed: DateTime.utc(2026, 1, 3),
+          ),
+        },
+      );
+      final tie = MediaEntry(
+        id: 'tie',
+        title: 'a',
+        kind: MediaKind.film,
+        history: [ActivityRecord(DateTime.utc(2026, 1, 3), null, 'Watched')],
+      );
+      final empty = MediaEntry(id: 'empty', title: 'A', kind: MediaKind.film);
+      expect(lastLibraryActivity(newest), DateTime.utc(2026, 1, 3));
+      expect(
+        queryLibrary([empty, tie, older, newest], sort: LibrarySort.activity),
+        [newest, tie, older, empty],
+      );
+      older.history.add(ActivityRecord(DateTime.utc(2026, 1, 4), null, 'Play'));
+      expect(queryLibrary([newest, older], sort: LibrarySort.activity), [
+        older,
+        newest,
+      ]);
+    },
+  );
+
   test('search combines metadata filters and excludes unknown durations', () {
     final a = MediaEntry(
       id: 'a',

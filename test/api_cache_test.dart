@@ -5,11 +5,139 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/api_cache.dart';
 
 void main() {
+  test('duplicate query parameters do not collide in cache keys', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    var calls = 0;
+    final client = ApiCacheClient(
+      MockClient((request) async {
+        calls++;
+        return http.Response('{"call":$calls}', 200);
+      }),
+      prefs,
+    );
+    addTearDown(client.close);
+    final first = Uri.parse('https://query-cache.example/?id=1&id=2');
+    final second = Uri.parse('https://query-cache.example/?id=2');
+    expect((await client.get(first)).body, '{"call":1}');
+    expect((await client.get(second)).body, '{"call":2}');
+    expect((await client.get(first)).body, '{"call":1}');
+    expect(calls, 2);
+  });
+
+  test('HTTP private and no-store responses are never persisted', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    var calls = 0;
+    final client = ApiCacheClient(
+      MockClient((_) async {
+        calls++;
+        return http.Response(
+          '{}',
+          200,
+          headers: {
+            'cache-control': calls == 1 ? 'private, max-age=60' : 'no-store',
+          },
+        );
+      }),
+      prefs,
+    );
+    addTearDown(client.close);
+    final uri = Uri.https('private-cache.example', '/data');
+    await client.get(uri);
+    await client.get(uri);
+    expect(calls, 2);
+    expect(
+      prefs.getKeys().where((key) => key.startsWith('api_cache_v1:')),
+      isEmpty,
+    );
+  });
+
+  test(
+    'semantic quota error preserves cached data and records cooldown',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      var now = DateTime.utc(2044, 1, 1);
+      final original = now;
+      var calls = 0;
+      final client = ApiCacheClient(
+        MockClient((_) async {
+          calls++;
+          return http.Response(
+            calls == 1
+                ? '{"Title":"Film"}'
+                : '{"Response":"False","Error":"Request limit reached!"}',
+            200,
+          );
+        }),
+        prefs,
+        clock: () => now,
+      );
+      addTearDown(client.close);
+      final uri = Uri.https('semantic-quota.example', '/data');
+      await client.get(uri);
+      now = now.add(const Duration(days: 8));
+      final stale = await client.get(uri);
+      expect(stale.body, '{"Title":"Film"}');
+      expect(stale.headers['x-miau-stale'], 'true');
+      expect(client.oldestStaleData, original.toLocal());
+      expect((await client.get(uri)).body, stale.body);
+      expect(calls, 2);
+    },
+  );
+
+  test('Retry-After honors seconds, HTTP dates and malformed headers', () {
+    final now = DateTime.utc(2042, 1, 1);
+    final expected = now.add(const Duration(hours: 48));
+    expect(
+      ApiCacheClient.retryAt(now, {'retry-after': '172800'}),
+      expected.millisecondsSinceEpoch,
+    );
+    expect(
+      ApiCacheClient.retryAt(now, {
+        'retry-after': 'Fri, 03 Jan 2042 00:00:00 GMT',
+      }),
+      expected.millisecondsSinceEpoch,
+    );
+    for (final value in ['', 'invalid', '-1', '0']) {
+      expect(
+        ApiCacheClient.retryAt(now, {'retry-after': value}),
+        now.add(const Duration(minutes: 1)).millisecondsSinceEpoch,
+      );
+    }
+  });
+
+  test('rate limit cooldown persists across cache clients', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final now = DateTime.utc(2042, 1, 1);
+    var calls = 0;
+    final inner = MockClient((_) async {
+      calls++;
+      return http.Response('', 429, headers: {'retry-after': '172800'});
+    });
+    final first = ApiCacheClient(inner, prefs, clock: () => now);
+    final second = ApiCacheClient(
+      inner,
+      prefs,
+      clock: () => now.add(const Duration(hours: 25)),
+    );
+    final uri = Uri.https('retry-cache.example', '/data');
+    expect((await first.get(uri)).statusCode, 429);
+    expect((await second.get(uri)).statusCode, 429);
+    expect(calls, 1);
+    expect(
+      prefs.getInt('api_cooldown_v1:retry-cache.example'),
+      now.add(const Duration(hours: 48)).millisecondsSinceEpoch,
+    );
+  });
+
   test('cache persists across clients and excludes API keys', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     var calls = 0;
-    final uri = Uri.parse('https://www.omdbapi.com/?apikey=secret&i=tt123');
+    final uri = Uri.parse('https://www.omdbapi.com/?APIKEY=secret&i=tt123');
     final inner = MockClient((_) async {
       calls++;
       return http.Response('{"Title":"Example"}', 200);

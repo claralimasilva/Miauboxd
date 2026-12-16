@@ -211,9 +211,7 @@ extension _LibraryCards on _LibraryScreenState {
                                   TextButton(
                                     style: TextButton.styleFrom(
                                       padding: EdgeInsets.zero,
-                                      minimumSize: const Size(0, 34),
-                                      tapTargetSize:
-                                          MaterialTapTargetSize.shrinkWrap,
+                                      minimumSize: const Size(0, 48),
                                       alignment: Alignment.centerLeft,
                                     ),
                                     onPressed: savingProgress

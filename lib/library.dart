@@ -2,6 +2,7 @@ import 'dart:convert';
 
 part 'library_records.dart';
 part 'library_codec.dart';
+part 'library_reminder.dart';
 part 'library_playtime.dart';
 part 'library_episode_progress.dart';
 part 'library_activity.dart';
@@ -29,6 +30,7 @@ class MediaEntry {
     this.externalIds = const [],
     this.releaseYear = '',
     this.runtimeMinutes,
+    this.reminder,
     this.genres = const [],
     this.platforms = const [],
     List<ActivityRecord>? history,
@@ -69,6 +71,7 @@ class MediaEntry {
   final List<String> externalIds;
   final String releaseYear;
   final int? runtimeMinutes;
+  final WorkReminder? reminder;
   final List<String> genres;
   final List<String> platforms;
   final List<ActivityRecord> history;

@@ -77,6 +77,9 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      if (!savingProgress) {
+        unawaited(syncWorkReminders(items, widget.prefs, force: true));
+      }
       unawaited(publishHomeWidgets(items, calendar.releases, widget.prefs));
       refreshCalendar();
       scheduleCloudBackup();
@@ -202,6 +205,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
       if (items.length != original.length) {
         writeLibrary(items);
+      }
+      if (!savingProgress) {
+        unawaited(syncWorkReminders(items, widget.prefs, force: true));
       }
       calendar.schedule(items);
       refreshCalendar(force: true);
@@ -333,7 +339,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       );
       if (!deleted && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Não foi possível excluir a obra.')),
+          const SnackBar(content: Text(AppFailure.storageMessage)),
         );
       }
       return;
@@ -355,15 +361,18 @@ class _LibraryScreenState extends State<LibraryScreen>
       );
     }
     if (!saved && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível salvar os dados.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(AppFailure.storageMessage)));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     PerformanceDiagnostics.refreshRate = View.of(context).display.refreshRate;
+    final narrowNavigation =
+        MediaQuery.sizeOf(context).width < 340 ||
+        MediaQuery.textScalerOf(context).scale(14) > 19;
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Color(widget.palette.header),
@@ -388,6 +397,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           PageView.builder(
             controller: pages,
             onPageChanged: (value) {
+              DevEvents.setTab(value);
               setState(() {
                 tab = value;
                 revealedId = null;
@@ -424,6 +434,9 @@ class _LibraryScreenState extends State<LibraryScreen>
               child: Icon(const UIconsRR().plus),
             ),
       bottomNavigationBar: NavigationBar(
+        labelBehavior: narrowNavigation
+            ? NavigationDestinationLabelBehavior.alwaysHide
+            : NavigationDestinationLabelBehavior.alwaysShow,
         selectedIndex: tab,
         onDestinationSelected: selectTab,
         destinations: [

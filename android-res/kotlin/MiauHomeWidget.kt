@@ -36,16 +36,27 @@ abstract class MiauHomeWidget : AppWidgetProvider() {
 
         private val imageWorker = Executors.newSingleThreadExecutor()
         private val loading = mutableSetOf<String>()
+        private val failedAt = linkedMapOf<String, Long>()
         private fun imageFile(context: Context, url: String): File = File(context.cacheDir, "widget-" + java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { "%02x".format(it) } + ".png")
         private fun fetchImage(context: Context, url: String) {
             if (!url.startsWith("https://") || imageFile(context, url).exists()) return
-            synchronized(loading) { if (!loading.add(url)) return }
+            synchronized(loading) {
+                val previousFailure = failedAt[url]
+                if (previousFailure != null && android.os.SystemClock.elapsedRealtime() - previousFailure < 300000L) return
+                if (loading.size >= 16 || !loading.add(url)) return
+            }
             imageWorker.execute {
+                var success = false
+                var connection: java.net.HttpURLConnection? = null
+                var temporary: File? = null
                 try {
-                    val connection = URL(url).openConnection()
-                    connection.connectTimeout = 5000
-                    connection.readTimeout = 5000
-                    val bytes = connection.getInputStream().use { input ->
+                    val http = URL(url).openConnection() as java.net.HttpURLConnection
+                    connection = http
+                    http.connectTimeout = 5000
+                    http.readTimeout = 5000
+                    http.instanceFollowRedirects = false
+                    if (http.responseCode != 200) return@execute
+                    val bytes = http.inputStream.use { input ->
                         val out = java.io.ByteArrayOutputStream()
                         val buffer = ByteArray(8192)
                         while (true) {
@@ -62,12 +73,29 @@ abstract class MiauHomeWidget : AppWidgetProvider() {
                     var sample = 1
                     while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 640) sample *= 2
                     val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@execute
-                    try { imageFile(context, url).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
-                    finally { bitmap.recycle() }
-                    context.cacheDir.listFiles()?.filter { it.name.startsWith("widget-") }?.sortedByDescending { it.lastModified() }?.drop(40)?.forEach { it.delete() }
+                    try {
+                        val destination = imageFile(context, url)
+                        val part = File.createTempFile("widget-part-", ".tmp", context.cacheDir)
+                        temporary = part
+                        val written = part.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                        if (!written || !part.renameTo(destination)) return@execute
+                        success = true
+                    } finally { bitmap.recycle() }
+                    context.cacheDir.listFiles()?.filter { it.name.startsWith("widget-") && it.name.endsWith(".png") }?.sortedByDescending { it.lastModified() }?.drop(40)?.forEach { it.delete() }
                     refreshAll(context)
                 } catch (_: Exception) { }
-                finally { synchronized(loading) { loading.remove(url) } }
+                finally {
+                    connection?.disconnect()
+                    temporary?.delete()
+                    synchronized(loading) {
+                        loading.remove(url)
+                        if (success) failedAt.remove(url)
+                        else {
+                            failedAt[url] = android.os.SystemClock.elapsedRealtime()
+                            while (failedAt.size > 100) failedAt.remove(failedAt.keys.first())
+                        }
+                    }
+                }
             }
         }
         fun publish(context: Context, raw: String) {

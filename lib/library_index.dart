@@ -100,17 +100,12 @@ class LibraryIndex {
   int historyCount(Iterable<MediaEntry> source) =>
       source.fold(0, (sum, entry) => sum + entry.history.length);
 
-  final _history = <MediaEntry, List<LibraryActivity>>{};
-
   List<LibraryActivity> history(Iterable<MediaEntry> source) {
+    // History records can be replaced without changing their count.
+    // Read the canonical records instead of retaining a stale second copy.
     final result = <LibraryActivity>[
       for (final item in source)
-        ..._history.putIfAbsent(
-          item,
-          () => [
-            for (final record in item.history) (item: item, record: record),
-          ],
-        ),
+        for (final record in item.history) (item: item, record: record),
     ];
     result.sort((a, b) => b.record.at.compareTo(a.record.at));
     return result;

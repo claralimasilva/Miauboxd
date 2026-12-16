@@ -1,15 +1,35 @@
 # Batch 51 — Miauboxd Social
 
-**PR de planejamento — NÃO MESCLAR por enquanto.** Nenhuma funcionalidade implementada. Este PR existe para acompanhar a checklist.
+PR #104 / issue #101. Não mesclar até completar as etapas e verificar CI.
 
-## Checklist de acompanhamento
-Escopo detalhado e critérios de aceite: #101.
+## Progresso
+- [x] Integrar a main após o Batch 50.
+- [x] Preparar SQL inicial de identidade social isolada, adesão por criação explícita e perfil privado.
+- [ ] 51.1 — integração da Conta Miau, tela de perfil, avatar, busca segura, compartilhamento de identificador e demais tabelas.
+- [ ] 51.2 — seguir/deixar de seguir, solicitações, privacidade granular e bloqueios.
+- [ ] 51.3 — Amigos, feed, biblioteca autorizada, fila offline e antisspoiler.
+- [ ] 51.4 — curtidas, comentários, denúncias e notificações.
+- [ ] 51.5 — políticas, testes de isolamento, quotas, desempenho, CI e Android.
+- [ ] Documentar migrações restantes, rollback e exclusão.
 
-- [ ] 51.1 — Conta Miau, perfil online opt-in, username, avatar, biografia, busca e compartilhamento de perfil; tabelas independentes no Supabase.
-- [ ] 51.2 — Seguir/deixar de seguir, solicitações, seguidores, privacidade granular e bloqueios.
-- [ ] 51.3 — Área Amigos, feed paginado, biblioteca autorizada, progresso e atividades, fila offline idempotente, reconciliação de edições/exclusões/Desfazer e antisspoiler.
-- [ ] 51.4 — Curtidas, comentários, denúncias, moderação mínima e notificações opcionais; avaliar push separadamente.
-- [ ] 51.5 — RLS, grants, isolamento de contas, testes de privacidade e bloqueios, quotas, desempenho, integração entre contas, CI e validação Android.
-- [ ] Documentar migrações, rollback, privacidade e exclusão dos dados sociais.
+## Etapa 51.1 — contrato inicial
+O SQL revisável está em `supabase/sql/batch_51_01_social_profiles.sql`.
+Não foi aplicado à produção; a CLI Supabase não está disponível neste ambiente.
+Gerar a migração versionada com a CLI em ambiente de desenvolvimento antes de aplicar.
+A tabela não contém e-mail, backup, biblioteca, token ou dados dos outros apps.
+A linha só existe por adesão explícita e pertence ao ID da Conta Miau.
+A exclusão da linha não altera SQLite ou backups; a exclusão do usuário em auth.users
+remove a linha via FK. Username ASCII minúsculo único, 3–24 caracteres.
+Nesta fase ninguém pode consultar outros perfis nem tornar o perfil público.
+Não liberar diretório/busca, avatar remoto ou compartilhamento até definir bloqueio
+e visibilidade e testar as políticas de acesso. Não há upload retroativo.
 
-Dependências: batches 48–50 concluídos; preservar SQLite e backup privado. Sem publicação automática; perfil privado por padrão; app offline sem login continua funcional. Não ativar infraestrutura em produção durante planejamento.
+Verificação em banco de teste: com dois usuários reais de teste e anon, conferir
+criação, username duplicado, leitura/edição/exclusão do próprio perfil, leitura
+vazia da outra conta, rejeição de inserção com user_id ou is_private explícitos,
+rejeição de alterações nesses campos e negação de acesso anon.
+Rollback pré-lançamento: remover apenas a tabela social (perda dos perfis sociais;
+não executar após adesão real sem procedimento de exportação/consentimento).
+
+O version.json não deve ser editado manualmente: release.yml o gera a partir do
+APK assinado e publica como asset e GitHub Pages.

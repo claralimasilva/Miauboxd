@@ -74,6 +74,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
   }) async {
     final ok = await repository.save(next);
     if (ok) {
+      await syncWorkReminders(next, view.prefs);
       await publishHomeWidgets(next, calendar.releases, view.prefs);
       if (mounted) {
         if (evaluateRewards) unawaited(checkMiauRewards(next));
@@ -90,6 +91,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     final updated = [...items]..[index] = next;
     final ok = await repository.saveEntry(items, index, next);
     if (ok) {
+      await syncWorkReminders(updated, view.prefs);
       await publishHomeWidgets(updated, calendar.releases, view.prefs);
       if (mounted) {
         unawaited(checkMiauRewards(updated));
@@ -114,6 +116,8 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       ..showSnackBar(
         SnackBar(
           content: Text(message),
+          persist: false,
+          showCloseIcon: true,
           duration: const Duration(seconds: 6),
           action: SnackBarAction(
             label: 'Desfazer',
@@ -166,6 +170,8 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
           ..showSnackBar(
             SnackBar(
               content: Text(undoMessage),
+              persist: false,
+              showCloseIcon: true,
               duration: const Duration(seconds: 6),
               action: SnackBarAction(
                 label: 'Desfazer',
@@ -221,9 +227,9 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       refreshCalendar(force: true);
     }
     if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível salvar os dados.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(AppFailure.storageMessage)));
     }
   }
 }

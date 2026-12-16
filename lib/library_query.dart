@@ -10,10 +10,12 @@ double libraryProgress(MediaEntry item) {
 
 DateTime? lastLibraryActivity(MediaEntry item) {
   DateTime? latest = item.steamLastPlayed;
-  for (final date in [
-    ...item.history.map((record) => record.at),
-    ...item.playStation.values.map((game) => game.lastPlayed),
-  ]) {
+  for (final record in item.history) {
+    final date = record.at;
+    if (latest == null || date.isAfter(latest)) latest = date;
+  }
+  for (final game in item.playStation.values) {
+    final date = game.lastPlayed;
     if (date != null && (latest == null || date.isAfter(latest))) {
       latest = date;
     }
@@ -44,18 +46,27 @@ List<MediaEntry> queryLibrary(
                     item.runtimeMinutes! <= maximumMinutes)),
       )
       .toList();
+  // Compute sort keys once per work rather than rescanning histories
+  // and allocating lowercase titles on every comparison.
+  final titles = {for (final item in result) item: item.title.toLowerCase()};
+  final activity = sort == LibrarySort.activity
+      ? {
+          for (final item in result)
+            item: lastLibraryActivity(item)?.millisecondsSinceEpoch ?? -1,
+        }
+      : const <MediaEntry, int>{};
+  final progress = sort == LibrarySort.progress
+      ? {for (final item in result) item: libraryProgress(item)}
+      : const <MediaEntry, double>{};
   result.sort((a, b) {
     final comparison = switch (sort) {
       LibrarySort.title => 0,
       LibrarySort.rating => b.rating.compareTo(a.rating),
-      LibrarySort.activity =>
-        (lastLibraryActivity(b)?.millisecondsSinceEpoch ?? -1).compareTo(
-          lastLibraryActivity(a)?.millisecondsSinceEpoch ?? -1,
-        ),
-      LibrarySort.progress => libraryProgress(b).compareTo(libraryProgress(a)),
+      LibrarySort.activity => activity[b]!.compareTo(activity[a]!),
+      LibrarySort.progress => progress[b]!.compareTo(progress[a]!),
     };
     if (comparison != 0) return comparison;
-    final title = a.title.toLowerCase().compareTo(b.title.toLowerCase());
+    final title = titles[a]!.compareTo(titles[b]!);
     return title == 0 ? a.id.compareTo(b.id) : title;
   });
   return result;
