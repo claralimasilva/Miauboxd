@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/cloud_backup.dart';
+import 'package:miauboxd/cloud_backup_panel.dart';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -12,6 +13,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/social_profile_view.dart';
 
 void main() {
+  testWidgets('signed-out profile offers the shared account panel', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: MySocialProfileTab(
+          active: true,
+          entries: const [],
+          prefs: prefs,
+          onOpen: (_) async {},
+          onSettings: () {},
+          restoreAccountLibrary: (_) async => true,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final panel = tester.widget<CloudBackupPanel>(find.byType(CloudBackupPanel));
+    expect(panel.accountOnly, isTrue);
+    expect(panel.onConnected, isNotNull);
+    expect(find.text('Conta Miau e nuvem'), findsOneWidget);
+    expect(find.text('Configurar perfil online'), findsNothing);
+  });
+
   testWidgets(
     'profile keeps cached state on quick tab reactivation and clears on logout',
     (tester) async {
