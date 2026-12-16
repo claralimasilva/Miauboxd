@@ -905,7 +905,9 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
         >(
           future: _person,
           builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
+            final refreshing =
+                snapshot.connectionState != ConnectionState.done;
+            if (refreshing && !snapshot.hasData) {
               return const Center(child: CircularProgressIndicator());
             }
             final person = snapshot.data?.$1;
@@ -926,6 +928,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
             return ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                if (refreshing) const LinearProgressIndicator(),
                 if (person.id != widget.expectedUser)
                   Align(
                     alignment: Alignment.centerRight,
@@ -944,7 +947,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
                   headerAction: person.id == widget.expectedUser
                       ? null
                       : FilledButton(
-                          onPressed: _changing
+                          onPressed: _changing || refreshing
                               ? null
                               : _relationshipUnknown
                               ? _refresh
@@ -966,7 +969,8 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
                                 : 'Seguir',
                           ),
                         ),
-                  remoteLibrary: snapshot.data?.$3.isNotEmpty == true
+                  remoteLibrary: (!refreshing || !person.isPrivate) &&
+                          snapshot.data?.$3.isNotEmpty == true
                       ? RemoteLibrarySections(
                           owner: widget.profileId,
                           user: widget.expectedUser,
