@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'library.dart';
+import 'shared_catalog.dart';
 
 String formatGameSeconds(int? seconds) {
   if (seconds == null || seconds <= 0) return 'Não disponível';
@@ -70,6 +71,10 @@ int? matchIgdbGame(MediaEntry entry, List<dynamic> candidates) {
   return matches.length == 1 ? matches.single['id'] as int : null;
 }
 
+class IgdbQuotaExceeded implements Exception {
+  const IgdbQuotaExceeded();
+}
+
 class IgdbClient {
   IgdbClient(
     this.client,
@@ -85,9 +90,33 @@ class IgdbClient {
   static const expiryKey = 'igdb_token_expiry';
   static Future<String>? _pendingToken;
 
-  Future<bool> configured() async =>
+  Future<bool> personalConfigured() async =>
       (await storage.read(key: clientIdKey) ?? '').isNotEmpty &&
       (await storage.read(key: secretKey) ?? '').isNotEmpty;
+
+  Future<bool> configured() async => sharedCatalogEnabled || await personalConfigured();
+
+  Future<List<dynamic>> _sharedQuery(String endpoint, Map<String, String> params) async {
+    final response = await requestSharedCatalog({
+      'provider': 'igdb',
+      'path': '/v4/$endpoint',
+      'params': params,
+    });
+    if (response.statusCode != 200) throw StateError('IGDB temporariamente indisponível.');
+    return jsonDecode(response.body) as List<dynamic>;
+  }
+
+  Future<List<dynamic>> _estimateQuery(String endpoint, String body, Map<String, String> params) async {
+    if (!await personalConfigured() && sharedCatalogEnabled) {
+      return _sharedQuery(endpoint, params);
+    }
+    try {
+      return await query(endpoint, body);
+    } on IgdbQuotaExceeded {
+      if (!sharedCatalogEnabled) rethrow;
+      return _sharedQuery(endpoint, params);
+    }
+  }
 
   Future<String> _token({bool renew = false}) async {
     if (!renew) {
@@ -144,6 +173,8 @@ class IgdbClient {
     String body, {
     bool retry = true,
   }) async {
+    final cooldown = prefs.getInt('igdb_personal_cooldown_v1') ?? 0;
+    if (DateTime.now().millisecondsSinceEpoch < cooldown) throw const IgdbQuotaExceeded();
     final id = await storage.read(key: clientIdKey) ?? '';
     final token = await _token();
     final response = await IntegrationHttp(client, const Duration(seconds: 15))
@@ -157,6 +188,11 @@ class IgdbClient {
           },
           body: body,
         );
+    if (response.statusCode == 429) {
+      final seconds = int.tryParse(response.headers['retry-after'] ?? '') ?? 60;
+      await prefs.setInt('igdb_personal_cooldown_v1', DateTime.now().add(Duration(seconds: seconds < 60 ? 60 : seconds)).millisecondsSinceEpoch);
+      throw const IgdbQuotaExceeded();
+    }
     if (response.statusCode == 401 && retry) {
       await _token(renew: true);
       return query(endpoint, body, retry: false);
@@ -203,16 +239,18 @@ class IgdbClient {
             .replaceAll('\\', '\\\\')
             .replaceAll('"', '\\"')
             .replaceAll(RegExp(r'[\r\n]'), ' ');
-        final games = await query(
+        final games = await _estimateQuery(
           'games',
           'search "$escaped"; fields id,name,first_release_date; limit 50;',
+          {'title': entry.title.trim().replaceAll(RegExp(r'[\r\n]'), ' ')},
         );
         final id = matchIgdbGame(entry, games);
         GameEstimate? result;
         if (id != null) {
-          final times = await query(
+          final times = await _estimateQuery(
             'game_time_to_beats',
             'fields game_id,hastily,normally,completely,count; where game_id = $id; limit 1;',
+            {'id': '$id'},
           );
           if (times.isNotEmpty) {
             result = GameEstimate.fromJson(times.first as Map<String, dynamic>);
