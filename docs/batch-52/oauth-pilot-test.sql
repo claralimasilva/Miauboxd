@@ -20,7 +20,7 @@ alter table public.miau_backups enable row level security;
 grant select,insert,update,delete on public.miau_backups to authenticated;
 create policy owner_only on public.miau_backups for all to authenticated
   using (auth.uid()=user_id) with check (auth.uid()=user_id);
-create table public.miauboxd_credential_backups(user_id uuid, payload text);
+create table public.miauboxd_credential_backups(user_id uuid, app_id text, payload text);
 alter table public.miauboxd_credential_backups enable row level security;
 grant select on public.miauboxd_credential_backups to authenticated;
 create policy credential_owner on public.miauboxd_credential_backups for select to authenticated using (auth.uid()=user_id);
@@ -35,7 +35,7 @@ insert into public.miau_backups values
  ('00000000-0000-0000-0000-000000000001','miauboxd','fixture'),
  ('00000000-0000-0000-0000-000000000001','miau-treino','fixture'),
  ('00000000-0000-0000-0000-000000000002','miauboxd','fixture');
-insert into public.miauboxd_credential_backups values ('00000000-0000-0000-0000-000000000001','fixture'),('00000000-0000-0000-0000-000000000002','fixture');
+insert into public.miauboxd_credential_backups values ('00000000-0000-0000-0000-000000000001','miauboxd','fixture'),('00000000-0000-0000-0000-000000000001','miau-treino','fixture'),('00000000-0000-0000-0000-000000000002','miauboxd','fixture');
 insert into public.miau_treino_web_push values ('00000000-0000-0000-0000-000000000001');
 \ir oauth-pilot-staging.sql
 insert into miau_oauth_private.clients values ('00000000-0000-0000-0000-000000000011','miauboxd',false);
