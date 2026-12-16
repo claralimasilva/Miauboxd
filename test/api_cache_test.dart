@@ -6,6 +6,56 @@ import 'package:miauboxd/api_cache.dart';
 import 'package:miauboxd/shared_catalog.dart';
 
 void main() {
+  test('personal quota exhaustion falls back once and caches public metadata', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    var personal = 0;
+    var shared = 0;
+    final client = ApiCacheClient(
+      MockClient((request) async {
+        personal++;
+        expect(request.url.queryParameters['api_key'], 'my-personal-key');
+        return http.Response('', 429, headers: {'retry-after':'600'});
+      }),
+      prefs,
+      allowSharedFallback: true,
+      sharedTransport: (request) async {
+        shared++;
+        expect(request['params'], {'language':'pt-BR'});
+        expect(request.toString(), isNot(contains('my-personal-key')));
+        return http.Response('{"title":"Duna"}', 200,
+          headers: {'cache-control':'no-store','x-miau-public-catalog':'1'});
+      },
+    );
+    addTearDown(client.close);
+    final uri = Uri.https('api.themoviedb.org', '/3/movie/1170608', {
+      'api_key':'my-personal-key','language':'pt-BR',
+    });
+    expect((await client.get(uri)).body, '{"title":"Duna"}');
+    expect((await client.get(uri)).body, '{"title":"Duna"}');
+    expect(personal, 1);
+    expect(shared, 1);
+  });
+
+  test('valid personal response and invalid credentials never spend shared quota', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    var calls = 0;
+    final client = ApiCacheClient(
+      MockClient((_) async {
+        calls++;
+        return calls == 1 ? http.Response('{"title":"Film"}', 200) : http.Response('', 401);
+      }),
+      prefs,
+      allowSharedFallback: true,
+      sharedTransport: (_) async => throw StateError('Unexpected shared fallback'),
+    );
+    addTearDown(client.close);
+    expect((await client.get(Uri.https('api.themoviedb.org','/3/movie/1',{'api_key':'personal'}))).statusCode, 200);
+    expect((await client.get(Uri.https('api.themoviedb.org','/3/movie/2',{'api_key':'personal'}))).statusCode, 401);
+    expect(calls, 2);
+  });
+
   test(
     'shared public metadata uses local cache without contacting provider',
     () async {
