@@ -151,7 +151,9 @@ class MiauCloud {
     await readSession();
     final user = userId;
     if (user == null || (expectedUser != null && user != expectedUser)) {
-      throw const CloudFailure('A conta mudou ou foi desconectada. Entre novamente.');
+      throw const CloudFailure(
+        'A conta mudou ou foi desconectada. Entre novamente.',
+      );
     }
     return user;
   }

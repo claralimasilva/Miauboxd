@@ -220,7 +220,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     }
     await cloud.requireAccount(expectedUser: user);
     if (cloudDigest(cloudPayload(widget.entries, prefs)) != originalDigest) {
-      throw const CloudFailure('A biblioteca mudou. Abra a restauração novamente.');
+      throw const CloudFailure(
+        'A biblioteca mudou. Abra a restauração novamente.',
+      );
     }
     if (!await widget.restore(entries)) {
       throw const CloudFailure('Não foi possível salvar a biblioteca.');
@@ -229,12 +231,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       snapshot.payload,
       await SharedPreferences.getInstance(),
     );
-    await recordCloudSync(
-      prefs,
-      user,
-      snapshot.revision,
-      snapshot.payload,
-    );
+    await recordCloudSync(prefs, user, snapshot.revision, snapshot.payload);
     if (mounted) setState(() => message = 'Backup restaurado.');
   }
 
@@ -318,8 +315,11 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       expectedUser: user,
     );
     await cloud.requireAccount(expectedUser: user);
-    if (cloudDigest(cloudPayload(widget.entries, prefs)) != cloudDigest(local)) {
-      throw const CloudFailure('A biblioteca mudou. A cópia mesclada está na nuvem; revise antes de restaurar.');
+    if (cloudDigest(cloudPayload(widget.entries, prefs)) !=
+        cloudDigest(local)) {
+      throw const CloudFailure(
+        'A biblioteca mudou. A cópia mesclada está na nuvem; revise antes de restaurar.',
+      );
     }
     if (!await widget.restore(validateCloudPayload(merged))) {
       throw const CloudFailure(
