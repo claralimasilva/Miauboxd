@@ -368,10 +368,21 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
       key: const PageStorageKey('my-profile-scroll'),
       padding: const EdgeInsets.all(16),
       children: [
-        Row(children:[
-          Expanded(child:Text(_visitorPreview?'Perfil publicado':'Meu perfil',style:Theme.of(context).textTheme.titleMedium)),
-          IconButton(tooltip:'Atualizar perfil',onPressed:_busy||_publishing?null:_load,icon:const Icon(Icons.refresh_rounded)),
-        ]),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _visitorPreview ? 'Perfil publicado' : 'Meu perfil',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Atualizar perfil',
+              onPressed: _busy || _publishing ? null : _load,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          ],
+        ),
         if (_busy) const LinearProgressIndicator(),
         if (_error != null) Text('Perfil online indisponível. $_error'),
         if (profile != null)
@@ -381,10 +392,12 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
               'Mostra os dados realmente publicados para visitantes autorizados',
             ),
             value: _visitorPreview,
-            onChanged: _busy ? null : (value) async {
-              setState(() => _visitorPreview = value);
-              if(value) await _load();
-            },
+            onChanged: _busy
+                ? null
+                : (value) async {
+                    setState(() => _visitorPreview = value);
+                    if (value) await _load();
+                  },
           ),
         SocialProfileView(
           name:
@@ -395,16 +408,27 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
           avatar: profile?.avatar ?? 0,
           counts: _counts,
           entries: _visitorPreview ? null : widget.entries,
-          remoteLibrary: _visitorPreview && _user != null &&
-              profile?.shareLibrary == true && _publishedWorks != null && _publishedWorks!.isNotEmpty
+          remoteLibrary:
+              _visitorPreview &&
+                  _user != null &&
+                  profile?.shareLibrary == true &&
+                  _publishedWorks != null &&
+                  _publishedWorks!.isNotEmpty
               ? RemoteLibrarySections(
-                  owner:_user!,user:_user!,counts:_publishedWorks!,onOpen:widget.onOpen,
-                  onReturn:_load,
+                  owner: _user!,
+                  user: _user!,
+                  counts: _publishedWorks!,
+                  onOpen: widget.onOpen,
+                  onReturn: _load,
                 )
               : null,
-          unavailableMessage: _busy ? 'Consultando a publicação…' :
-              _error != null ? 'Não foi possível consultar a publicação.' :
-              profile?.shareLibrary != true ? 'Biblioteca não compartilhada.' : 'Nenhuma obra publicada.',
+          unavailableMessage: _busy
+              ? 'Consultando a publicação…'
+              : _error != null
+              ? 'Não foi possível consultar a publicação.'
+              : profile?.shareLibrary != true
+              ? 'Biblioteca não compartilhada.'
+              : 'Nenhuma obra publicada.',
           onOpen: widget.onOpen,
         ),
         const SizedBox(height: 8),
@@ -452,10 +476,13 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
         if (_user != null && profile != null)
           OutlinedButton.icon(
             onPressed: () async {
-              await Navigator.of(context).push<void>(MaterialPageRoute(
-                builder: (_) => SocialFeedPage(user: _user!, onOpen: widget.onOpen),
-              ));
-              if(mounted && widget.active) await _load();
+              await Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      SocialFeedPage(user: _user!, onOpen: widget.onOpen),
+                ),
+              );
+              if (mounted && widget.active) await _load();
             },
             icon: const Icon(Icons.dynamic_feed_rounded),
             label: const Text('Atividades dos amigos'),
@@ -463,10 +490,15 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
         if (_user != null && profile != null)
           OutlinedButton.icon(
             onPressed: () async {
-              await Navigator.of(context).push<void>(MaterialPageRoute(
-                builder: (_) => SocialConnectionsPage(expectedUser: _user!,onOpen:widget.onOpen),
-              ));
-              if(mounted && widget.active) await _load();
+              await Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => SocialConnectionsPage(
+                    expectedUser: _user!,
+                    onOpen: widget.onOpen,
+                  ),
+                ),
+              );
+              if (mounted && widget.active) await _load();
             },
             icon: const Icon(Icons.people_outline_rounded),
             label: const Text('Amigos e solicitações'),
@@ -563,7 +595,16 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Perfil'),actions:[IconButton(tooltip:'Atualizar perfil',onPressed:()=>setState(()=>_person=_load()),icon:const Icon(Icons.refresh_rounded))]),
+    appBar: AppBar(
+      title: const Text('Perfil'),
+      actions: [
+        IconButton(
+          tooltip: 'Atualizar perfil',
+          onPressed: () => setState(() => _person = _load()),
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+    ),
     body: FutureBuilder<(SocialPerson?, (int, int)?, List<SharedWorkCount>)>(
       future: _person,
       builder: (context, snapshot) {
@@ -600,7 +641,9 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
                       user: widget.expectedUser,
                       counts: snapshot.data!.$3,
                       onOpen: widget.onOpen,
-                      onReturn:() async { if(mounted) setState(()=>_person=_load()); },
+                      onReturn: () async {
+                        if (mounted) setState(() => _person = _load());
+                      },
                     )
                   : null,
               unavailableMessage:
