@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'package:crypto/crypto.dart';
 // ignore: deprecated_member_use
@@ -332,7 +333,8 @@ class _MiauDevPageState extends State<MiauDevPage> {
           : await cache.db.rawQuery(
               'SELECT namespace, COUNT(*) AS total FROM cache GROUP BY namespace',
             );
-      final rss = ProcessInfo.currentRss;
+      final rss = kIsWeb ? null : ProcessInfo.currentRss / 1048576;
+      final peakRss = kIsWeb ? null : ProcessInfo.maxRss / 1048576;
       final cpu = await PerformanceDiagnostics.sampleCpu();
       final native = await PerformanceDiagnostics.nativeMetrics();
       final images = PaintingBinding.instance.imageCache;
@@ -346,8 +348,8 @@ class _MiauDevPageState extends State<MiauDevPage> {
         'version': version.version,
         'build': version.buildNumber,
         'date': DateTime.now().toIso8601String(),
-        'ram': rss / 1048576,
-        'peakRam': ProcessInfo.maxRss / 1048576,
+        'ram': rss,
+        'peakRam': peakRss,
         'cpu': cpu,
         'cpuMethod': 'androidProcessTimeNormalized',
         'nativeMemory': native,
@@ -379,8 +381,8 @@ class _MiauDevPageState extends State<MiauDevPage> {
       setState(() {
         latest = snapshot;
         report = [
-          'RAM do processo: ${(rss / 1048576).toStringAsFixed(1)} MiB',
-          'Pico de RAM: ${(ProcessInfo.maxRss / 1048576).toStringAsFixed(1)} MiB',
+          'RAM do processo: ${rss == null ? 'indisponível' : '${rss.toStringAsFixed(1)} MiB'}',
+          'Pico de RAM: ${peakRss == null ? 'indisponível' : '${peakRss.toStringAsFixed(1)} MiB'}',
           'CPU (fração da capacidade total): ${cpu == null ? 'indisponível' : '${cpu.toStringAsFixed(2)}%'}',
           'Cache de imagens: ${(images.currentSizeBytes / 1048576).toStringAsFixed(1)} / ${(images.maximumSizeBytes / 1048576).toStringAsFixed(0)} MiB',
           'Imagens em cache: ${images.currentSize} · vivas: ${images.liveImageCount} · pendentes: ${images.pendingImageCount}',
