@@ -242,7 +242,7 @@ class _CatalogSettingsState extends State<CatalogSettings> {
     try {
       return (await storage.read(key: key) ?? '').isEmpty
           ? (sharedCatalogEnabled
-                ? 'Catálogo Miau · entre na conta para usar'
+                ? 'Catálogo Miau · automático'
                 : 'Não configurada')
           : 'Chave pessoal salva';
     } catch (_) {
@@ -445,7 +445,7 @@ class _CatalogSettingsState extends State<CatalogSettings> {
               leading: Icon(Icons.cloud_outlined),
               title: Text('Catálogo compartilhado Miau'),
               subtitle: Text(
-                'Entre na Conta Miau para usar o catálogo compartilhado. Uma chave própria tem prioridade nas novas consultas; remova-a para voltar ao catálogo Miau.',
+                'O catálogo compartilhado funciona sem conta. Uma chave própria tem prioridade nas novas consultas; remova-a para voltar ao catálogo Miau.',
               ),
             ),
           if (testing != null) const LinearProgressIndicator(),
