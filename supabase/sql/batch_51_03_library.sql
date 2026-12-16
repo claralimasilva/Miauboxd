@@ -163,9 +163,12 @@ grant execute on function public.miauboxd_social_counts(uuid) to authenticated;
 -- Disabling publication immediately erases the small projection; no old
 -- rows are revealed when a person enables sharing again.
 create function miauboxd_private.purge_disabled_sharing()
-returns trigger language plpgsql security invoker set search_path = ''
+returns trigger language plpgsql security definer set search_path = ''
 as $fn$
 begin
+  if auth.uid() is distinct from new.user_id then
+    raise exception 'Invalid actor' using errcode = '42501';
+  end if;
   if not new.share_library then
     delete from public.miauboxd_social_works where user_id=new.user_id;
   elsif not new.share_activity then
@@ -178,4 +181,36 @@ revoke all on function miauboxd_private.purge_disabled_sharing() from public, an
 create trigger miauboxd_purge_disabled after update of share_library, share_activity
   on public.miauboxd_social_profiles for each row
   execute function miauboxd_private.purge_disabled_sharing();
+-- Hide immediately removes the published row and associated feed item.
+create function miauboxd_private.purge_hidden_projection()
+returns trigger language plpgsql security invoker set search_path = ''
+as $fn$
+begin
+  if auth.uid() is distinct from new.user_id then
+    raise exception 'Invalid actor' using errcode='42501';
+  end if;
+  delete from public.miauboxd_social_works
+    where user_id=new.user_id and work_key=new.work_key;
+  return new;
+end;
+$fn$;
+revoke all on function miauboxd_private.purge_hidden_projection()
+  from public, anon, authenticated;
+create trigger miauboxd_purge_hidden after insert on public.miauboxd_social_hidden_works
+  for each row execute function miauboxd_private.purge_hidden_projection();
+
+-- Count rows by kind/status/favorite using only visible rows under RLS.
+create function public.miauboxd_social_library_summary(target uuid)
+returns table(kind smallint, status smallint, favorite boolean, total bigint)
+language sql stable security invoker set search_path = ''
+as $fn$
+  select w.kind,w.status,w.favorite,count(*)
+  from public.miauboxd_social_works w
+  where w.user_id=target
+    and miauboxd_private.can_share_work(w.user_id,w.work_key,'library')
+  group by w.kind,w.status,w.favorite;
+$fn$;
+revoke all on function public.miauboxd_social_library_summary(uuid) from public, anon, authenticated;
+grant execute on function public.miauboxd_social_library_summary(uuid) to authenticated;
+
 commit;
