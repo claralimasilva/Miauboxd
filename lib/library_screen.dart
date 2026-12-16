@@ -126,6 +126,47 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
+  MediaEntry? _pendingWorkLink;
+  bool _readingWorkLink = false;
+
+  Future<void> openSharedWorkLink() async {
+    if (!Platform.isAndroid || !mounted || _readingWorkLink) return;
+    _readingWorkLink = true;
+    try {
+      final incoming = await androidServices.invokeMethod<String>(
+        'consumeWorkLink',
+      );
+      if (incoming != null) _pendingWorkLink = parseSharedWorkLink(incoming);
+      final work = _pendingWorkLink;
+      if (!mounted ||
+          work == null ||
+          _openingEntry ||
+          savingProgress ||
+          settingsOpen) {
+        return;
+      }
+      _pendingWorkLink = null;
+      final existing = items
+          .where(
+            (item) =>
+                item.kind == work.kind &&
+                catalogIdentifiers(item).contains(work.id),
+          )
+          .firstOrNull;
+      await edit(existing ?? work, null, null, existing == null);
+    } on MissingPluginException {
+      // Native links are unavailable in this build.
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+      }
+    } finally {
+      _readingWorkLink = false;
+    }
+  }
+
   Future<void> openReleaseNotification() async {
     if (!Platform.isAndroid || !mounted) return;
     try {
@@ -163,6 +204,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       syncPlayStationOnOpen();
       openReleaseNotification();
       unawaited(openSharedProfile());
+      unawaited(openSharedWorkLink());
     }
   }
 
@@ -202,8 +244,12 @@ class _LibraryScreenState extends State<LibraryScreen>
       settingsVisited = settingsVisited || open;
       revealedId = null;
     });
+    if (!open && _pendingWorkLink != null) {
+      unawaited(openSharedWorkLink());
+    }
     if (!open && _pendingProfileHandle != null) {
       unawaited(openSharedProfile());
+      unawaited(openSharedWorkLink());
     }
   }
 
@@ -343,6 +389,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         androidServices.setMethodCallHandler((call) async {
           if (call.method == 'releaseOpened') await openReleaseNotification();
           if (call.method == 'profileOpened') await openSharedProfile();
+          if (call.method == 'workOpened') await openSharedWorkLink();
         });
       }
       if (items.length != original.length) {
@@ -358,6 +405,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       syncPlayStationOnOpen();
       openReleaseNotification();
       unawaited(openSharedProfile());
+      unawaited(openSharedWorkLink());
     });
     diaryOpen =
         (widget.prefs.getStringList('diary_open_sections') ?? ['history'])
@@ -376,73 +424,147 @@ class _LibraryScreenState extends State<LibraryScreen>
   int socialFailures = 0;
   bool rewardsBusy = false;
 
+  bool _openingEntry = false;
+
   Future<void> edit([
     MediaEntry? entry,
     MediaKind? customKind,
     String? heroTag,
+    bool loadCatalogDetails = false,
   ]) async {
-    if (savingProgress) return;
-    final film = entry;
-    if (film != null &&
-        film.kind == MediaKind.film &&
-        film.source.isNotEmpty &&
-        (film.runtimeMinutes ?? 0) <= 0) {
+    if (savingProgress || _openingEntry || !mounted) return;
+    _openingEntry = true;
+    try {
+      await _editEntry(entry, customKind, heroTag, loadCatalogDetails);
+    } finally {
+      _openingEntry = false;
+      if (mounted && _pendingWorkLink != null && !_readingWorkLink) {
+        unawaited(openSharedWorkLink());
+      }
+    }
+  }
+
+  Future<void> _editEntry(
+    MediaEntry? entry,
+    MediaKind? customKind,
+    String? heroTag,
+    bool loadCatalogDetails,
+  ) async {
+    final initial = entry;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final animateCover = heroTag != null && initial != null && !reduceMotion;
+    final selectedKind =
+        initial?.kind ?? customKind ?? (singleCategory(tab) ?? kind);
+    MediaEntry? savedEntry;
+    String? deletionSnapshot;
+    var deleteRequested = false;
+    var routeOpen = true;
+
+    Widget buildDetails(MediaEntry? value) {
+      final saved = value == null
+          ? null
+          : items.where((item) => item.id == value.id).firstOrNull;
+      savedEntry = saved;
+      deletionSnapshot = saved == null ? null : encodeLibrary([saved]);
+      return EntryDialog(
+        kind: selectedKind,
+        entry: saved ?? value,
+        prefs: widget.prefs,
+        heroTag: animateCover ? heroTag : null,
+        isSaved: saved != null,
+        onDelete: saved == null ? null : () => deleteRequested = true,
+      );
+    }
+
+    final needsCatalog =
+        initial != null &&
+        loadCatalogDetails &&
+        !items.any((item) => item.id == initial.id) &&
+        isOnlineCatalogEntry(initial);
+    final needsRuntime =
+        initial != null &&
+        initial.kind == MediaKind.film &&
+        initial.source.isNotEmpty &&
+        (initial.runtimeMinutes ?? 0) <= 0;
+
+    Future<Widget> prepare() async {
+      var value = initial;
       final client = ApiCacheClient(http.Client(), widget.prefs);
       try {
-        final runtime = await Catalog(client).filmRuntime(
-          film,
-          tmdb: await storage.read(key: 'tmdb') ?? '',
-          omdb: await storage.read(key: 'omdb') ?? '',
-        );
-        if (!mounted) return;
-        if (runtime != null) {
-          final index = items.indexWhere((item) => item.id == film.id);
-          final current = index < 0 ? film : items[index];
-          final enriched = MediaEntry.fromJson({
-            ...current.toJson(),
-            'runtimeMinutes': runtime,
-          });
-          if (index < 0) {
-            entry = enriched;
-          } else if (!savingProgress) {
-            savingProgress = true;
-            try {
-              if (await writeEntry(index, enriched) && mounted) {
-                setState(() => items[index] = enriched);
-                entry = enriched;
+        final catalog = Catalog(client);
+        if (needsCatalog && value != null) {
+          try {
+            value = await catalog.details(
+              value,
+              omdb: await storage.read(key: 'omdb') ?? '',
+              rawg: await storage.read(key: 'rawg') ?? '',
+              tmdb: await storage.read(key: 'tmdb') ?? '',
+            );
+          } catch (_) {
+            // Open with the metadata already available.
+          }
+        }
+        final film = value;
+        if (routeOpen &&
+            mounted &&
+            film != null &&
+            film.kind == MediaKind.film &&
+            film.source.isNotEmpty &&
+            (film.runtimeMinutes ?? 0) <= 0) {
+          final runtime = await catalog.filmRuntime(
+            film,
+            tmdb: await storage.read(key: 'tmdb') ?? '',
+            omdb: await storage.read(key: 'omdb') ?? '',
+          );
+          if (runtime != null && mounted && routeOpen) {
+            final index = items.indexWhere((item) => item.id == film.id);
+            final current = index < 0 ? film : items[index];
+            final enriched = MediaEntry.fromJson({
+              ...current.toJson(),
+              'runtimeMinutes': runtime,
+            });
+            if (index < 0) {
+              value = enriched;
+            } else if (!savingProgress) {
+              savingProgress = true;
+              try {
+                if (await writeEntry(index, enriched) && mounted) {
+                  setState(() => items[index] = enriched);
+                  value = enriched;
+                }
+              } finally {
+                if (mounted) setState(() => savingProgress = false);
               }
-            } finally {
-              if (mounted) setState(() => savingProgress = false);
             }
           }
         }
       } catch (_) {
-        // Keep the existing film usable even if metadata is unavailable.
+        // Metadata failure must not prevent opening the work.
       } finally {
         client.close();
       }
+      if (!mounted || !routeOpen) return const SizedBox.shrink();
+      return buildDetails(value);
     }
-    if (!mounted || savingProgress) return;
 
-    // Online search results carry a default status but are not library entries.
-    final savedEntry = entry == null
-        ? null
-        : items.where((item) => item.id == entry!.id).firstOrNull;
-    if (savedEntry != null) entry = savedEntry;
-    final deletionSnapshot = savedEntry == null
-        ? null
-        : encodeLibrary([savedEntry]);
-    var deleteRequested = false;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final animateCover = heroTag != null && entry != null && !reduceMotion;
-    final dialog = EntryDialog(
-      kind: entry?.kind ?? customKind ?? (singleCategory(tab) ?? kind),
-      entry: entry,
-      prefs: widget.prefs,
-      heroTag: animateCover ? heroTag : null,
-      isSaved: savedEntry != null,
-      onDelete: savedEntry == null ? null : () => deleteRequested = true,
-    );
+    final Widget dialog;
+    if (needsCatalog || needsRuntime) {
+      final pending = prepare();
+      dialog = FutureBuilder<Widget>(
+        future: pending,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.done) {
+            return snapshot.data ?? buildDetails(initial);
+          }
+          return WorkDetailsSkeleton(
+            entry: initial,
+            heroTag: animateCover ? heroTag : null,
+          );
+        },
+      );
+    } else {
+      dialog = buildDetails(initial);
+    }
     final result = animateCover
         ? await Navigator.of(context).push<MediaEntry>(
             PageRouteBuilder<MediaEntry>(
@@ -465,10 +587,12 @@ class _LibraryScreenState extends State<LibraryScreen>
                   ),
             builder: (_) => dialog,
           );
+    routeOpen = false;
     if (!mounted) return;
-    if (deleteRequested && savedEntry != null) {
+    final deletedEntry = savedEntry;
+    if (deleteRequested && deletedEntry != null) {
       final current = items
-          .where((item) => item.id == savedEntry.id)
+          .where((item) => item.id == deletedEntry.id)
           .firstOrNull;
       if (savingProgress ||
           current == null ||

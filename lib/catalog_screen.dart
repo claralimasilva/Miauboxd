@@ -21,6 +21,87 @@ import 'social_search_results.dart';
 
 const storage = FlutterSecureStorage();
 
+bool isOnlineCatalogEntry(MediaEntry entry) => const [
+  'rawg:',
+  'imdb:',
+  'tvmaze:',
+  'tmdb:',
+  'mal:',
+  'anilist:',
+].any(entry.id.startsWith);
+
+/// Immediate, theme-aware placeholder inside the final details route.
+class WorkDetailsSkeleton extends StatelessWidget {
+  const WorkDetailsSkeleton({super.key, this.entry, this.heroTag});
+
+  final MediaEntry? entry;
+  final String? heroTag;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    Widget block(double width, double height) => Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+      ),
+    );
+    final poster = entry == null || heroTag == null
+        ? block(126, 180)
+        : Hero(
+            tag: heroTag!,
+            child: MediaPoster(
+              url: entry!.poster,
+              kind: entry!.kind,
+              height: 180,
+            ),
+          );
+    return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      constraints: const BoxConstraints(maxWidth: 560),
+      title: const Text('Detalhes da obra'),
+      content: Semantics(
+        label: 'Carregando detalhes da obra',
+        child: SizedBox(
+          width: 560,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(child: poster),
+                const SizedBox(height: 16),
+                if (entry?.title.isNotEmpty == true)
+                  Center(
+                    child: Text(entry!.title, textAlign: TextAlign.center),
+                  ),
+                const SizedBox(height: 12),
+                block(double.infinity, 16),
+                const SizedBox(height: 8),
+                block(180, 14),
+                const SizedBox(height: 20),
+                block(double.infinity, 76),
+                const SizedBox(height: 16),
+                block(double.infinity, 44),
+                const SizedBox(height: 10),
+                block(double.infinity, 44),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Fechar'),
+        ),
+      ],
+    );
+  }
+}
+
 class MediaPoster extends StatelessWidget {
   const MediaPoster({
     super.key,
@@ -451,8 +532,10 @@ class CatalogScreen extends StatefulWidget {
     required this.kind,
     required this.query,
     this.onCustom,
+    this.deferDetails = false,
   });
 
+  final bool deferDetails;
   final MediaKind kind;
   final String query;
   final VoidCallback? onCustom;
@@ -526,6 +609,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   Future<void> select(MediaEntry entry) async {
     if (busy) return;
+    if (widget.deferDetails) {
+      busy = true;
+      Navigator.pop(context, entry);
+      return;
+    }
     setState(() {
       busy = true;
       message = '';
@@ -628,7 +716,9 @@ class DiscoverPage extends StatefulWidget {
     this.library = const [],
     this.active = true,
     this.onAccount,
+    this.deferDetails = false,
   });
+  final bool deferDetails;
   final Future<void> Function(MediaEntry) onSelect;
   final Set<String> savedIds;
   final Catalog? catalogOverride;
@@ -655,6 +745,7 @@ class _DiscoverPageState extends State<DiscoverPage>
   static const maxCachedSections = 24;
   final cachedPages = <String, int>{};
   final cache = <String, List<MediaEntry>>{};
+  final peopleCache = PeopleSearchCache();
   final errors = <String, String>{};
   MediaKind? category;
   bool busy = true;
@@ -1032,25 +1123,28 @@ class _DiscoverPageState extends State<DiscoverPage>
     load();
   }
 
+  bool _openingWork = false;
+
   Future<void> select(MediaEntry entry) async {
-    if (entry.id.startsWith('rawg:') ||
-        entry.id.startsWith('imdb:') ||
-        entry.id.startsWith('tvmaze:') ||
-        entry.id.startsWith('tmdb:') ||
-        entry.id.startsWith('mal:') ||
-        entry.id.startsWith('anilist:')) {
-      try {
-        entry = await (await catalogFuture).details(
-          entry,
-          omdb: await storage.read(key: 'omdb') ?? '',
-          rawg: await storage.read(key: 'rawg') ?? '',
-          tmdb: await storage.read(key: 'tmdb') ?? '',
-        );
-      } catch (_) {
-        /* Keep available metadata. */
+    if (_openingWork) return;
+    _openingWork = true;
+    try {
+      if (!widget.deferDetails && isOnlineCatalogEntry(entry)) {
+        try {
+          entry = await (await catalogFuture).details(
+            entry,
+            omdb: await storage.read(key: 'omdb') ?? '',
+            rawg: await storage.read(key: 'rawg') ?? '',
+            tmdb: await storage.read(key: 'tmdb') ?? '',
+          );
+        } catch (_) {
+          // Keep available metadata.
+        }
       }
+      if (mounted) await widget.onSelect(entry);
+    } finally {
+      _openingWork = false;
     }
-    if (mounted) await widget.onSelect(entry);
   }
 
   Widget section(MediaKind kind, bool recent) {
@@ -1238,6 +1332,8 @@ class _DiscoverPageState extends State<DiscoverPage>
           if (usersOnly || (category == null && submitted.isNotEmpty))
             SocialSearchResults(
               query: submitted,
+              cache: peopleCache,
+              active: widget.active,
               onOpen: widget.onSelect,
               onAccount: widget.onAccount,
               preview: !usersOnly,

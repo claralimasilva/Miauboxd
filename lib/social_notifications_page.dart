@@ -174,18 +174,11 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
     setState(() {
       _busy = true;
       _error = null;
-      if (!append) {
-        _rows.clear();
-        _following.clear();
-        _offset = 0;
-        _more = false;
-        _enabled = null;
-      }
     });
     try {
       final enabled = await _service.enabled(widget.user);
       final data = enabled
-          ? await _service.list(widget.user, offset: _offset)
+          ? await _service.list(widget.user, offset: append ? _offset : 0)
           : <SocialNotice>[];
       final following = await _connections.followingStatusForIds(
         data.where((row) => row.kind <= 1).map((row) => row.actor),
@@ -193,6 +186,11 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
       );
       if (!mounted) return;
       setState(() {
+        if (!append) {
+          _rows.clear();
+          _following.clear();
+          _offset = 0;
+        }
         _following.addAll(following);
         _enabled = enabled;
         _offset += data.length;
@@ -445,6 +443,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
           const ListTile(title: Text('Nenhuma notificação recente.')),
         for (final row in _rows)
           ListTile(
+            key: ValueKey(row.id),
             leading: SocialAvatar(index: row.avatar),
             title: Text(
               '@${row.username} ${row.label}',

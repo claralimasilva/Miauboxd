@@ -22,6 +22,7 @@ class SocialPerson {
     this.avatar = 0,
     this.biography = '',
     this.isPrivate = true,
+    this.shareLibrary,
     this.accepted = false,
   });
 
@@ -41,6 +42,7 @@ class SocialPerson {
       avatar: row['avatar'] as int,
       biography: row['biography'] as String,
       isPrivate: row['is_private'] as bool,
+      shareLibrary: row['share_library'] as bool?,
       accepted: accepted,
     );
   }
@@ -51,6 +53,7 @@ class SocialPerson {
   final int avatar;
   final String biography;
   final bool isPrivate;
+  final bool? shareLibrary;
   final bool accepted;
 }
 
@@ -59,6 +62,8 @@ class SocialConnections {
     : transport = IntegrationHttp(cloud.client, const Duration(seconds: 20));
 
   static const pageSize = 20;
+  // A revision signal only; no personal data is stored globally.
+  static int revision = 0;
   static const _fields =
       'user_id,username,display_name,avatar,biography,is_private';
   final MiauCloud cloud;
@@ -188,7 +193,11 @@ class SocialConnections {
   }) async {
     final headers = await cloud.headers(expectedUser: expectedUser);
     final response = await transport.get(
-      _uri('profiles', {'select': _fields, 'user_id': 'eq.$id', 'limit': '1'}),
+      _uri('profiles', {
+        'select': '$_fields,share_library',
+        'user_id': 'eq.$id',
+        'limit': '1',
+      }),
       headers: headers,
     );
     final rows = await _rows(response, expectedUser);
@@ -333,5 +342,6 @@ class SocialConnections {
     if (rows.isEmpty && method != 'DELETE') {
       throw const CloudFailure('A relação mudou. Atualize e tente novamente.');
     }
+    revision++;
   }
 }

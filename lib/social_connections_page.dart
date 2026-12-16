@@ -35,6 +35,7 @@ class SocialConnectionsPage extends StatefulWidget {
 class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
   final _client = http.Client();
   final _query = TextEditingController();
+  final _feedCache = SocialFeedCache();
   late final _cloud = MiauCloud(_client);
   late final _connections = SocialConnections(_cloud);
   final _people = <SocialPerson>[];
@@ -70,26 +71,20 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
     setState(() {
       _busy = true;
       _error = null;
-      if (!append) {
-        _people.clear();
-        _following.clear();
-        _more = false;
-      }
     });
     try {
       final List<SocialPerson> result;
+      var statuses = <String, bool>{};
       if (_mode == _Mode.search) {
         result = await _connections.search(
           _query.text,
           expectedUser: _user,
           after: append && _people.isNotEmpty ? _people.last.username : null,
         );
-        final statuses = await _connections.followingStatus(
+        statuses = await _connections.followingStatus(
           result,
           expectedUser: _user,
         );
-        if (!mounted) return;
-        _following.addAll(statuses);
       } else {
         final kind = SocialConnectionList.values.byName(_mode.name);
         result = await _connections.list(
@@ -100,6 +95,11 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
       }
       if (!mounted) return;
       setState(() {
+        if (!append) {
+          _people.clear();
+          _following.clear();
+        }
+        _following.addAll(statuses);
         _people.addAll(result);
         _searched = true;
         _more = result.length == SocialConnections.pageSize;
@@ -145,7 +145,6 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
       _busy = true;
       _error = null;
     });
-    var success = false;
     try {
       switch (action) {
         case 'follow':
@@ -164,7 +163,18 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
           await _connections.unblock(person.id, expectedUser: _user);
       }
       if (!mounted) return;
-      success = true;
+      if (_mode == _Mode.search) {
+        final statuses = await _connections.followingStatusForIds([
+          person.id,
+        ], expectedUser: _user);
+        if (!mounted) return;
+        setState(() {
+          _following.remove(person.id);
+          _following.addAll(statuses);
+        });
+      } else {
+        setState(() => _people.removeWhere((row) => row.id == person.id));
+      }
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Relação atualizada.')));
@@ -179,7 +189,6 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-    if (mounted && success) await _load();
   }
 
   String _label(_Mode mode) => switch (mode) {
@@ -203,8 +212,11 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
               : () async {
                   await Navigator.of(context).push<void>(
                     MaterialPageRoute(
-                      builder: (_) =>
-                          SocialFeedPage(user: _user, onOpen: widget.onOpen),
+                      builder: (_) => SocialFeedPage(
+                        user: _user,
+                        onOpen: widget.onOpen,
+                        cache: _feedCache,
+                      ),
                     ),
                   );
                   if (mounted && _mode != _Mode.search) await _load();
@@ -222,9 +234,11 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                 onSelected: _busy
                     ? null
                     : (_) {
+                        if (_mode == mode) return;
                         setState(() {
                           _mode = mode;
                           _people.clear();
+                          _following.clear();
                           _searched = false;
                           _more = false;
                           _error = null;
@@ -241,6 +255,12 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
             autocorrect: false,
             maxLength: 50,
             textInputAction: TextInputAction.search,
+            onChanged: (_) => setState(() {
+              _people.clear();
+              _following.clear();
+              _searched = false;
+              _more = false;
+            }),
             onSubmitted: (_) => _load(),
             decoration: InputDecoration(
               labelText: 'Nome ou @username',
@@ -267,6 +287,7 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
           const Text('Nenhum perfil encontrado.'),
         for (final person in _people)
           Card(
+            key: ValueKey(person.id),
             child: ListTile(
               leading: SocialAvatar(index: person.avatar),
               title: Text(person.name),

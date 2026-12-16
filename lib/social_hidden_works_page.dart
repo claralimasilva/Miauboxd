@@ -7,12 +7,41 @@ import 'cloud_backup.dart';
 import 'library.dart';
 import 'social_hidden_works.dart';
 
+/// Memory owned by the parent profile, never persisted across sessions.
+class HiddenWorksCache {
+  (String, DateTime, Set<String>)? _value;
+
+  Set<String>? read(String user) {
+    final value = _value;
+    if (value == null ||
+        value.$1 != user ||
+        DateTime.now().difference(value.$2) >= const Duration(minutes: 2)) {
+      clear();
+      return null;
+    }
+    return Set.of(value.$3);
+  }
+
+  void store(String user, Set<String> keys) {
+    _value = (user, DateTime.now(), Set.of(keys));
+  }
+
+  void clear() => _value = null;
+}
+
 class SocialHiddenWorksPage extends StatefulWidget {
   const SocialHiddenWorksPage({
     super.key,
     required this.expectedUser,
     required this.entries,
+    this.cache,
+    this.onChanged,
+    this.clientFactory,
   });
+
+  final HiddenWorksCache? cache;
+  final VoidCallback? onChanged;
+  final http.Client Function()? clientFactory;
 
   final String expectedUser;
   final List<MediaEntry> entries;
@@ -22,17 +51,19 @@ class SocialHiddenWorksPage extends StatefulWidget {
 }
 
 class _SocialHiddenWorksPageState extends State<SocialHiddenWorksPage> {
-  final _client = http.Client();
-  late final _service = SocialHiddenWorks(MiauCloud(_client));
+  late final _client = widget.clientFactory?.call() ?? http.Client();
+  late final _cloud = MiauCloud(_client);
+  late final _service = SocialHiddenWorks(_cloud);
+  late final _cache = widget.cache ?? HiddenWorksCache();
   Set<String>? _hidden;
   String _query = '';
   String? _error;
-  bool _busy = true;
+  bool _busy = false;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _load(useCache: true);
   }
 
   @override
@@ -41,17 +72,32 @@ class _SocialHiddenWorksPageState extends State<SocialHiddenWorksPage> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool useCache = false}) async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
-      _hidden = null;
     });
     try {
+      await _cloud.requireAccount(expectedUser: widget.expectedUser);
+      if (!mounted) return;
+      final cached = _cache.read(widget.expectedUser);
+      if (useCache && cached != null) {
+        setState(() => _hidden = cached);
+        return;
+      }
       final keys = await _service.read(expectedUser: widget.expectedUser);
-      if (mounted) setState(() => _hidden = keys);
+      if (!mounted) return;
+      _cache.store(widget.expectedUser, keys);
+      setState(() => _hidden = keys);
     } catch (error) {
-      if (mounted) setState(() => _error = AppFailure.describe(error));
+      _cache.clear();
+      if (mounted) {
+        setState(() {
+          _hidden = null;
+          _error = AppFailure.describe(error);
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -77,7 +123,10 @@ class _SocialHiddenWorksPageState extends State<SocialHiddenWorksPage> {
           _hidden!.remove(socialWorkKey(entry));
         }
       });
+      _cache.store(widget.expectedUser, _hidden!);
+      widget.onChanged?.call();
     } catch (error) {
+      _cache.clear();
       if (mounted) {
         setState(() {
           _hidden = null;
@@ -95,7 +144,16 @@ class _SocialHiddenWorksPageState extends State<SocialHiddenWorksPage> {
         .where((entry) => entry.title.toLowerCase().contains(_query))
         .toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('Obras ocultas')),
+      appBar: AppBar(
+        title: const Text('Obras ocultas'),
+        actions: [
+          IconButton(
+            tooltip: 'Atualizar',
+            onPressed: _busy ? null : _load,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           const Padding(
@@ -116,7 +174,7 @@ class _SocialHiddenWorksPageState extends State<SocialHiddenWorksPage> {
                   setState(() => _query = value.trim().toLowerCase()),
             ),
           ),
-          if (_busy) const LinearProgressIndicator(),
+          if (_busy && _hidden == null) const LinearProgressIndicator(),
           if (_error != null) ...[
             Padding(padding: const EdgeInsets.all(12), child: Text(_error!)),
             TextButton(

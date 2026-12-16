@@ -89,12 +89,6 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
     setState(() {
       _busy = true;
       _error = null;
-      if (!append) {
-        _rows.clear();
-        _likes.clear();
-        _cursor = null;
-        _visible = false;
-      }
     });
     try {
       final focused = !append && widget.focus != null
@@ -112,6 +106,10 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
       if (!mounted) return;
       setState(() {
         _visible = true;
+        if (!append) {
+          _rows.clear();
+          _likes.clear();
+        }
         if (focused != null) {
           _rows.addAll(focused.replies);
           _likes.addAll(focused.reactions);

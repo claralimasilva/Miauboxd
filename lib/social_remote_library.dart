@@ -10,6 +10,7 @@ import 'catalog_screen.dart';
 import 'cloud_backup.dart';
 import 'library.dart';
 import 'social_library.dart';
+import 'social_connections.dart';
 import 'social_review_thread.dart';
 import 'social_report_button.dart';
 
@@ -22,6 +23,15 @@ String sharedStatus(MediaStatus status) => switch (status) {
   MediaStatus.paused => 'Pausado',
   MediaStatus.dropped => 'Abandonado',
 };
+String profileLibraryStatus(MediaStatus? status) => switch (status) {
+  MediaStatus.active => 'Assistindo / Jogando',
+  MediaStatus.planned => 'Quero assistir / jogar',
+  MediaStatus.completed => 'Concluído / Zerado',
+  MediaStatus.paused => 'Pausado',
+  MediaStatus.dropped => 'Abandonado',
+  null => 'Favoritos',
+};
+
 String sharedKind(MediaKind kind) => switch (kind) {
   MediaKind.series => 'Séries',
   MediaKind.film => 'Filmes',
@@ -31,7 +41,29 @@ String sharedKind(MediaKind kind) => switch (kind) {
 
 /// Resolve only a verified catalog identity, using the existing local cache.
 /// A friend's stored title is never enough to choose a different work.
-Future<MediaEntry?> resolveSharedCatalog(SharedWork work) async {
+// Cache only public catalog metadata, not a visitor's library or progress.
+// Reuse pending requests as well as recently resolved results.
+final _sharedCatalogCache =
+    <(MediaKind, String), (DateTime, Future<MediaEntry?>)>{};
+
+Future<MediaEntry?> resolveSharedCatalog(SharedWork work) {
+  if (work.catalogId.isEmpty) return Future.value(null);
+  final key = (work.kind, work.catalogId);
+  final cached = _sharedCatalogCache.remove(key);
+  if (cached != null &&
+      DateTime.now().difference(cached.$1) < const Duration(minutes: 2)) {
+    _sharedCatalogCache[key] = cached;
+    return cached.$2;
+  }
+  final pending = _fetchSharedCatalog(work);
+  _sharedCatalogCache[key] = (DateTime.now(), pending);
+  while (_sharedCatalogCache.length > 64) {
+    _sharedCatalogCache.remove(_sharedCatalogCache.keys.first);
+  }
+  return pending;
+}
+
+Future<MediaEntry?> _fetchSharedCatalog(SharedWork work) async {
   if (work.catalogId.isEmpty) return null;
   final prefs = await SharedPreferences.getInstance();
   final client = ApiCacheClient(http.Client(), prefs);
@@ -119,12 +151,38 @@ Future<void> openSharedWork(
   String user,
   SharedWork work,
   MediaEntry? catalog,
-  SocialOpenWork? onOpen,
-) async {
+  SocialOpenWork? onOpen, {
+  VoidCallback? onAccessLost,
+}) async {
   try {
-    final authorized = await library.work(owner, work.key, expectedUser: user);
-    if (!context.mounted) return;
+    // Give immediate feedback while the server revalidates shared access.
+    final pending = library.work(owner, work.key, expectedUser: user);
+    var completed = false;
+    Object? failure;
+    final authorized = await showDialog<SharedWork>(
+      context: context,
+      builder: (dialogContext) => FutureBuilder<SharedWork?>(
+        future: pending,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.done) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!dialogContext.mounted ||
+                  ModalRoute.of(dialogContext)?.isCurrent != true) {
+                return;
+              }
+              completed = true;
+              failure = snapshot.error;
+              Navigator.of(dialogContext).pop(snapshot.data);
+            });
+          }
+          return WorkDetailsSkeleton(entry: catalog);
+        },
+      ),
+    );
+    if (!context.mounted || !completed) return;
+    if (failure != null) throw failure!;
     if (authorized == null) {
+      onAccessLost?.call();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Obra indisponível ou não compartilhada.'),
@@ -172,6 +230,7 @@ Future<void> openSharedWork(
     );
   } catch (error) {
     if (context.mounted) {
+      onAccessLost?.call();
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
@@ -223,7 +282,7 @@ class RemoteLibrarySections extends StatelessWidget {
               MediaStatus.dropped => Icons.cancel_outlined,
               null => Icons.favorite_border,
             }),
-            title: Text(status == null ? 'Favoritos' : sharedStatus(status)),
+            title: Text(profileLibraryStatus(status)),
             trailing: Text('${_count(status)}'),
             children: [
               for (final kind in MediaKind.values)
@@ -239,6 +298,7 @@ class RemoteLibrarySections extends StatelessWidget {
                           user: user,
                           status: status,
                           kind: kind,
+                          knownEmpty: _count(status, kind) == 0,
                           onOpen: onOpen,
                         ),
                       ),
@@ -260,8 +320,10 @@ class SharedWorksPage extends StatefulWidget {
     required this.user,
     required this.status,
     required this.kind,
+    this.knownEmpty = false,
     this.onOpen,
   });
+  final bool knownEmpty;
   final String owner, user;
   final MediaStatus? status;
   final MediaKind kind;
@@ -276,12 +338,20 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
   late final _library = SocialLibrary(MiauCloud(_client));
   final _works = <SharedWork>[];
   bool _busy = false, _more = true;
+  int _loadedRevision = -1;
+  DateTime? _loadedAt;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    if (widget.knownEmpty) {
+      _more = false;
+      _loadedRevision = SocialConnections.revision;
+      _loadedAt = DateTime.now();
+    } else {
+      _load();
+    }
   }
 
   @override
@@ -295,9 +365,9 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
     setState(() {
       _busy = true;
       _error = null;
-      if (!append) _works.clear();
     });
     try {
+      final revision = SocialConnections.revision;
       final page = await _library.list(
         widget.owner,
         expectedUser: widget.user,
@@ -307,8 +377,11 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
       );
       if (!mounted) return;
       setState(() {
+        if (!append) _works.clear();
         _works.addAll(page);
         _more = page.length == SocialLibrary.pageSize;
+        _loadedRevision = revision;
+        _loadedAt = DateTime.now();
       });
     } catch (error) {
       if (mounted) {
@@ -327,7 +400,7 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(
-        '${widget.status == null ? 'Favoritos' : sharedStatus(widget.status!)} · ${sharedKind(widget.kind)}',
+        '${profileLibraryStatus(widget.status)} · ${sharedKind(widget.kind)}',
       ),
       actions: [
         IconButton(
@@ -346,6 +419,7 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
             key: ValueKey(work.key),
             work: work,
             onOpen: (work, catalog) async {
+              var accessLost = false;
               await openSharedWork(
                 context,
                 _library,
@@ -354,8 +428,17 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
                 work,
                 catalog,
                 widget.onOpen,
+                onAccessLost: () => accessLost = true,
               );
-              if (mounted) await _load();
+              if (!mounted) return;
+              final loadedAt = _loadedAt;
+              if (accessLost ||
+                  _loadedRevision != SocialConnections.revision ||
+                  loadedAt == null ||
+                  DateTime.now().difference(loadedAt) >=
+                      const Duration(minutes: 2)) {
+                await _load();
+              }
             },
           );
         }
@@ -386,8 +469,54 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
   );
 }
 
+/// Two first pages at most (friends and own), scoped to the current account.
+class SocialFeedCache {
+  String? _user;
+  final _pages = <bool, (DateTime, int, List<SocialActivity>, int)>{};
+
+  (List<SocialActivity>, int)? read(String user, bool own) {
+    if (_user != user) {
+      clear();
+      _user = user;
+      return null;
+    }
+    final value = _pages[own];
+    if (value == null ||
+        value.$2 != SocialConnections.revision ||
+        DateTime.now().difference(value.$1) >= const Duration(minutes: 2)) {
+      _pages.remove(own);
+      return null;
+    }
+    return (List.of(value.$3), value.$4);
+  }
+
+  void store(String user, bool own, List<SocialActivity> rows, int count) {
+    if (_user != user) clear();
+    _user = user;
+    _pages[own] = (
+      DateTime.now(),
+      SocialConnections.revision,
+      List.of(rows),
+      count,
+    );
+  }
+
+  void clear() {
+    _user = null;
+    _pages.clear();
+  }
+}
+
 class SocialFeedPage extends StatefulWidget {
-  const SocialFeedPage({super.key, required this.user, this.onOpen});
+  const SocialFeedPage({
+    super.key,
+    required this.user,
+    this.onOpen,
+    this.cache,
+    this.clientFactory,
+  });
+  final SocialFeedCache? cache;
+  final http.Client Function()? clientFactory;
   final String user;
   final SocialOpenWork? onOpen;
 
@@ -396,8 +525,11 @@ class SocialFeedPage extends StatefulWidget {
 }
 
 class _SocialFeedPageState extends State<SocialFeedPage> {
-  final _client = http.Client();
-  late final _library = SocialLibrary(MiauCloud(_client));
+  late final _client = widget.clientFactory?.call() ?? http.Client();
+  late final _cloud = MiauCloud(_client);
+  late final _library = SocialLibrary(_cloud);
+  late final _cache = widget.cache ?? SocialFeedCache();
+  bool _hasData = false;
   final _events = <SocialActivity>[];
   final _revealed = <String>{};
   bool _own = false;
@@ -408,7 +540,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _load(useCache: true);
   }
 
   @override
@@ -417,25 +549,40 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
     super.dispose();
   }
 
-  Future<void> _load({bool append = false}) async {
+  Future<void> _load({bool append = false, bool useCache = false}) async {
     if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
-      if (!append) {
-        _events.clear();
-        _revealed.clear();
-        _offset = 0;
-      }
     });
     try {
+      await _cloud.requireAccount(expectedUser: widget.user);
+      if (!mounted) return;
+      if (!append && !_hasData) {
+        final cached = _cache.read(widget.user, _own);
+        if (cached != null) {
+          setState(() {
+            _events.addAll(cached.$1);
+            _offset = cached.$2;
+            _more = _offset == SocialLibrary.pageSize;
+            _hasData = true;
+          });
+          if (useCache && _own) return;
+        }
+      }
       final rows = await _library.feed(
         expectedUser: widget.user,
-        offset: _offset,
+        offset: append ? _offset : 0,
         own: _own,
       );
       if (!mounted) return;
       setState(() {
+        _hasData = true;
+        if (!append) {
+          _events.clear();
+          _revealed.clear();
+          _offset = 0;
+        }
         _offset += rows.length;
         _more = rows.length == SocialLibrary.pageSize;
         for (final row in rows) {
@@ -446,10 +593,13 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
           }
         }
       });
+      if (!append) _cache.store(widget.user, _own, _events, rows.length);
     } catch (error) {
+      _cache.clear();
       if (mounted) {
         setState(() {
           _events.clear();
+          _hasData = false;
           _more = false;
           _error = AppFailure.describe(error);
         });
@@ -469,8 +619,14 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
           onPressed: _busy
               ? null
               : () {
-                  setState(() => _own = !_own);
-                  _load();
+                  setState(() {
+                    _own = !_own;
+                    _hasData = false;
+                    _events.clear();
+                    _revealed.clear();
+                    _offset = 0;
+                  });
+                  _load(useCache: true);
                 },
           icon: Icon(_own ? Icons.people_outline : Icons.person_outline),
         ),
@@ -486,7 +642,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
       itemCount: _events.length + 1,
       itemBuilder: (context, index) {
         if (index == _events.length) {
-          if (_busy) return const LinearProgressIndicator();
+          if (_busy && !_hasData) return const LinearProgressIndicator();
           if (_error != null) {
             return Column(
               children: [
@@ -503,7 +659,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
           }
           if (_more) {
             return TextButton(
-              onPressed: () => _load(append: true),
+              onPressed: _busy ? null : () => _load(append: true),
               child: const Text('Carregar mais'),
             );
           }
@@ -512,8 +668,9 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
         final event = _events[index];
         final key =
             '${event.owner}:${event.work.key}:${event.at.toIso8601String()}';
-        final show = _own || _revealed.contains(key);
+        final show = _own || (!_busy && _revealed.contains(key));
         return Card(
+          key: ValueKey(key),
           child: Column(
             children: [
               ListTile(
@@ -533,12 +690,19 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                         onPressed: _busy
                             ? null
                             : () async {
+                                setState(() => _busy = true);
                                 try {
                                   await _library.hideActivity(
                                     event,
                                     expectedUser: widget.user,
                                   );
-                                  if (mounted) await _load();
+                                  if (mounted) {
+                                    _cache.clear();
+                                    setState(() {
+                                      _events.remove(event);
+                                      if (_offset > 0) _offset--;
+                                    });
+                                  }
                                 } catch (error) {
                                   if (context.mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
@@ -549,34 +713,41 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                                       ),
                                     );
                                   }
+                                } finally {
+                                  if (mounted) setState(() => _busy = false);
                                 }
                               },
                       )
                     : TextButton(
-                        onPressed: () async {
-                          if (show) {
-                            setState(() => _revealed.remove(key));
-                            return;
-                          }
-                          try {
-                            final allowed = await _library.activityVisible(
-                              event.owner,
-                              event.work.key,
-                              expectedUser: widget.user,
-                              at: event.at,
-                            );
-                            if (!mounted) return;
-                            setState(() {
-                              if (allowed) {
-                                _revealed.add(key);
-                              } else {
-                                _events.remove(event);
-                              }
-                            });
-                          } catch (_) {
-                            if (mounted) setState(() => _events.remove(event));
-                          }
-                        },
+                        onPressed: _busy
+                            ? null
+                            : () async {
+                                if (show) {
+                                  setState(() => _revealed.remove(key));
+                                  return;
+                                }
+                                try {
+                                  final allowed = await _library
+                                      .activityVisible(
+                                        event.owner,
+                                        event.work.key,
+                                        expectedUser: widget.user,
+                                        at: event.at,
+                                      );
+                                  if (!mounted) return;
+                                  setState(() {
+                                    if (allowed) {
+                                      _revealed.add(key);
+                                    } else {
+                                      _events.remove(event);
+                                    }
+                                  });
+                                } catch (_) {
+                                  if (mounted) {
+                                    setState(() => _events.remove(event));
+                                  }
+                                }
+                              },
                         child: Text(show ? 'Ocultar' : 'Revelar'),
                       ),
               ),
@@ -616,6 +787,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                               user: widget.user,
                             ),
                           );
+                          // Revalidate visibility on return, without clearing the feed.
                           if (mounted) await _load();
                         },
                 ),

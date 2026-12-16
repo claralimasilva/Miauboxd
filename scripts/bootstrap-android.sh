@@ -273,6 +273,18 @@ if marker not in text:
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="miauboxd" android:host="profile" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="miauboxd" android:host="work" />
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="miau-conta.vercel.app" android:path="/miauboxd/abrir" />
+            </intent-filter>
         '''
     text = text[:activity_end] + block + text[activity_end:]
     path.write_text(text)

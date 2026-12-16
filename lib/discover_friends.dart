@@ -3,34 +3,40 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'cloud_backup.dart';
 import 'library.dart';
+import 'social_connections.dart';
 import 'social_connections_page.dart';
 import 'social_library.dart';
 import 'social_remote_library.dart';
 
-/// Compact, bounded preview. No polling, persistent cache or cover requests.
+/// Compact, bounded preview. Session-only cache; no polling or cover requests.
 class DiscoverFriends extends StatefulWidget {
   const DiscoverFriends({
     super.key,
     required this.active,
     required this.onOpen,
     this.onAccount,
+    this.clientFactory,
   });
   final bool active;
   final Future<void> Function(MediaEntry) onOpen;
   final VoidCallback? onAccount;
+  final http.Client Function()? clientFactory;
   @override
   State<DiscoverFriends> createState() => _DiscoverFriendsState();
 }
 
 class _DiscoverFriendsState extends State<DiscoverFriends> {
-  final _client = http.Client();
+  late final _client = widget.clientFactory?.call() ?? http.Client();
   late final _cloud = MiauCloud(_client);
   String? _user;
   List<SocialActivity> _events = [];
   final _revealed = <String>{};
+  final _feedCache = SocialFeedCache();
   bool _busy = false, _error = false;
   int _generation = 0;
+  bool _verified = false;
   DateTime? _loadedAt;
+  int _loadedRevision = -1;
   @override
   void initState() {
     super.initState();
@@ -44,8 +50,8 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
     if (!widget.active && oldWidget.active) {
       _generation++;
       _busy = false;
-      _events = [];
-      _loadedAt = null;
+      _verified = false;
+      _revealed.clear();
     }
   }
 
@@ -61,38 +67,47 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
     setState(() {
       _busy = true;
       _error = false;
-      _revealed.clear();
     });
     try {
       await _cloud.readSession();
       final user = _cloud.userId;
       if (!mounted || generation != _generation) return;
-      if (user != _user) {
-        _events = [];
-        _loadedAt = null;
-      }
-      _user = user;
+      setState(() {
+        if (user != _user) {
+          _feedCache.clear();
+          _events = [];
+          _loadedAt = null;
+          _revealed.clear();
+        }
+        _user = user;
+        _verified = true;
+      });
       if (user == null) {
         setState(() => _events = []);
         return;
       }
       if (!force &&
           _loadedAt != null &&
+          _loadedRevision == SocialConnections.revision &&
           DateTime.now().difference(_loadedAt!) < const Duration(minutes: 2)) {
         return;
       }
+      final revision = SocialConnections.revision;
       final events = await SocialLibrary(
         _cloud,
       ).feed(expectedUser: user, limit: 3);
       if (!mounted || generation != _generation) return;
       setState(() {
         _events = events;
+        _revealed.clear();
         _loadedAt = DateTime.now();
+        _loadedRevision = revision;
       });
     } catch (_) {
       if (mounted && generation == _generation) {
         setState(() {
           _error = true;
+          _verified = false;
           _events = [];
           _loadedAt = null;
         });
@@ -104,7 +119,8 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
 
   Future<void> _reveal(SocialActivity event) async {
     final user = _user;
-    if (user == null || _busy) return;
+    final generation = _generation;
+    if (user == null || _busy || !_verified) return;
     if (_revealed.contains(event.id)) {
       setState(() => _revealed.remove(event.id));
       return;
@@ -116,7 +132,12 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
         expectedUser: user,
         at: event.at,
       );
-      if (!mounted || user != _user || !widget.active) return;
+      if (!mounted ||
+          generation != _generation ||
+          user != _user ||
+          !widget.active) {
+        return;
+      }
       setState(() {
         if (allowed) {
           _revealed.add(event.id);
@@ -125,7 +146,9 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
         }
       });
     } catch (_) {
-      if (mounted) setState(() => _events.remove(event));
+      if (mounted && generation == _generation) {
+        setState(() => _events.remove(event));
+      }
     }
   }
 
@@ -142,7 +165,11 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
       MaterialPageRoute(
         builder: (_) => people
             ? SocialConnectionsPage(expectedUser: user, onOpen: widget.onOpen)
-            : SocialFeedPage(user: user, onOpen: widget.onOpen),
+            : SocialFeedPage(
+                user: user,
+                onOpen: widget.onOpen,
+                cache: _feedCache,
+              ),
       ),
     );
     if (mounted) await _load(force: true);
@@ -176,7 +203,7 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
                 ),
             ],
           ),
-          if (_busy) const LinearProgressIndicator(),
+          if (_busy && _events.isEmpty) const LinearProgressIndicator(),
           if (!_busy && _user == null && !_error)
             const Text(
               'Entre na Conta Miau para encontrar pessoas e acompanhar suas atividades.',
@@ -184,7 +211,7 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
           if (_error) const Text('Atividades indisponíveis. Tente atualizar.'),
           if (!_busy && _user != null && !_error && _events.isEmpty)
             const Text('Siga pessoas para ver suas atividades aqui.'),
-          for (final event in _events)
+          for (final event in _verified ? _events : <SocialActivity>[])
             ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,

@@ -223,6 +223,10 @@ void main() {
           }),
         });
         SharedPreferences.setMockInitialValues({});
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(800, 1200);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
         bool? status;
         var profileReads = 0;
         var countReads = 0;
@@ -242,6 +246,7 @@ void main() {
                   'avatar': 0,
                   'biography': '',
                   'is_private': isPrivate,
+                  'share_library': true,
                 },
               ]),
               200,
@@ -288,6 +293,30 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        if (isPrivate) {
+          expect(find.text('Assistindo / Jogando'), findsNothing);
+          expect(find.textContaining('Biblioteca privada'), findsOneWidget);
+        } else {
+          expect(find.text('Assistindo / Jogando'), findsOneWidget);
+          expect(find.text('Quero assistir / jogar'), findsOneWidget);
+          expect(find.text('Concluído / Zerado'), findsOneWidget);
+          expect(find.text('Pausado'), findsOneWidget);
+          expect(find.text('Abandonado'), findsOneWidget);
+          expect(find.text('Favoritos'), findsOneWidget);
+          await tester.tap(find.text('Assistindo / Jogando'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Séries'));
+          await tester.pumpAndSettle();
+          expect(find.text('Nenhuma obra compartilhada.'), findsOneWidget);
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+          expect(profileReads, 1);
+          expect(countReads, 1);
+          expect(libraryReads, 1);
+          await tester.tap(find.text('Assistindo / Jogando'));
+          await tester.pumpAndSettle();
+        }
+        expect(find.text('Compartilhar perfil'), findsOneWidget);
         final follow = isPrivate ? 'Solicitar para seguir' : 'Seguir';
         final following = isPrivate ? 'Solicitado' : 'Seguindo';
         await tester.tap(find.text(follow));
@@ -313,8 +342,8 @@ void main() {
           expect(find.text('2 seguidores · 5 seguindo'), findsOneWidget);
         }
         expect(profileReads, 1);
-        expect(countReads, isPrivate ? 1 : 3);
-        expect(libraryReads, isPrivate ? 1 : 3);
+        expect(countReads, isPrivate ? 0 : 3);
+        expect(libraryReads, isPrivate ? 0 : 1);
         expect(tester.takeException(), isNull);
       },
     );

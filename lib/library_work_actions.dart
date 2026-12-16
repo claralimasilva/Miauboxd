@@ -112,6 +112,7 @@ extension _LibraryWorkActions on _LibraryScreenState {
         builder: (context) => CatalogScreen(
           kind: category,
           query: '',
+          deferDetails: true,
           onCustom: () {
             custom = true;
             Navigator.pop(context);
@@ -125,7 +126,7 @@ extension _LibraryWorkActions on _LibraryScreenState {
     }
     if (result == null || !mounted) return;
     final existing = items.where((item) => sameCatalogWork(item, result));
-    await edit(existing.isEmpty ? result : existing.first);
+    await edit(existing.isEmpty ? result : existing.first, null, null, true);
   }
 
   Future<void> remove(MediaEntry item) async {
