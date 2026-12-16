@@ -17,13 +17,14 @@ extension _LibraryPages on _LibraryScreenState {
     }
     if (tab == 1) {
       return DiscoverPage(
+        deferDetails: true,
         active: this.tab == 1,
         onAccount: () => selectTab(4),
         savedIds: libraryIndex.byId.keys.toSet(),
         library: List.of(items),
         onSelect: (entry) async {
           final existing = items.where((item) => sameCatalogWork(item, entry));
-          await edit(existing.isEmpty ? entry : existing.first);
+          await edit(existing.isEmpty ? entry : existing.first, null, null, true);
         },
       );
     }
@@ -286,14 +287,18 @@ extension _LibraryPages on _LibraryScreenState {
             onPressed: () async {
               final result = await Navigator.of(context).push<MediaEntry>(
                 MaterialPageRoute(
-                  builder: (_) => CatalogScreen(kind: kind, query: query),
+                  builder: (_) => CatalogScreen(
+                    kind: kind,
+                    query: query,
+                    deferDetails: true,
+                  ),
                 ),
               );
               if (result == null || !mounted) return;
               final existing = items.where(
                 (item) => sameCatalogWork(item, result),
               );
-              await edit(existing.isEmpty ? result : existing.first);
+              await edit(existing.isEmpty ? result : existing.first, null, null, true);
             },
           ),
         ],
