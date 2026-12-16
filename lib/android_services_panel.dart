@@ -90,7 +90,10 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
     if (checking) return;
     setState(() => checking = true);
     try {
-      final release = await updater.check(preferences: widget.prefs);
+      final release = await updater.check(
+        preferences: widget.prefs,
+        forceRefresh: !silent,
+      );
       if (!mounted) return;
       if (release != null) {
         if (_showingUpdate) return;

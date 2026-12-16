@@ -17,8 +17,12 @@ class SocialConnectionsPage extends StatefulWidget {
     required this.expectedUser,
     this.onOpen,
     this.openRequests = false,
+    this.initialList,
+    this.initialQuery = '',
   });
   final bool openRequests;
+  final SocialConnectionList? initialList;
+  final String initialQuery;
 
   final SocialOpenWork? onOpen;
 
@@ -35,7 +39,11 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
   late final _connections = SocialConnections(_cloud);
   final _people = <SocialPerson>[];
   final _following = <String, bool>{};
-  late _Mode _mode = widget.openRequests ? _Mode.requests : _Mode.search;
+  late _Mode _mode = widget.openRequests
+      ? _Mode.requests
+      : widget.initialList == null
+      ? _Mode.search
+      : _Mode.values.byName(widget.initialList!.name);
   bool _busy = false;
   bool _more = false;
   bool _searched = false;
@@ -46,7 +54,8 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
   @override
   void initState() {
     super.initState();
-    if (widget.openRequests) _load();
+    _query.text = widget.initialQuery;
+    if (_mode != _Mode.search || _query.text.isNotEmpty) _load();
   }
 
   @override

@@ -125,6 +125,7 @@ class AppUpdater {
   static const _timeKey = 'miauboxd_update_manifest_checked_at_v1';
   static const _ttl = Duration(minutes: 5);
   Future<ReleaseUpdate>? _pending;
+  bool _pendingForced = false;
   static bool _installing = false;
   static const _maxApkBytes = 300 * 1024 * 1024;
 
@@ -133,29 +134,54 @@ class AppUpdater {
     String? installedVersion,
     SharedPreferences? preferences,
     DateTime Function()? clock,
+    bool forceRefresh = false,
   }) async {
     final installed =
         installedVersion ?? (await PackageInfo.fromPlatform()).version;
     final prefs = preferences ?? await SharedPreferences.getInstance();
-    final future = _pending ??= _latest(prefs, client, clock ?? DateTime.now);
+    // A manual check must not reuse a cached automatic check.
+    final previous = _pending;
+    if (forceRefresh && previous != null && !_pendingForced) {
+      try {
+        await previous;
+      } catch (_) {
+        // The fresh check below reports its own result.
+      }
+      if (identical(_pending, previous)) _pending = null;
+    }
+    if (_pending == null) {
+      _pendingForced = forceRefresh;
+      _pending = _latest(
+        prefs,
+        client,
+        clock ?? DateTime.now,
+        forceRefresh: forceRefresh,
+      );
+    }
+    final future = _pending!;
     try {
       final update = await future;
       return compareVersions(update.version, installed) > 0 ? update : null;
     } finally {
-      if (identical(_pending, future)) _pending = null;
+      if (identical(_pending, future)) {
+        _pending = null;
+        _pendingForced = false;
+      }
     }
   }
 
   Future<ReleaseUpdate> _latest(
     SharedPreferences prefs,
     http.Client? client,
-    DateTime Function() clock,
-  ) async {
+    DateTime Function() clock, {
+    required bool forceRefresh,
+  }) async {
     final now = clock();
     final timestamp = now.millisecondsSinceEpoch;
     final cachedAt = prefs.getInt(_timeKey);
     final cached = prefs.getString(_cacheKey);
-    if (cachedAt != null &&
+    if (!forceRefresh &&
+        cachedAt != null &&
         cached != null &&
         timestamp >= cachedAt &&
         timestamp - cachedAt < _ttl.inMilliseconds) {
@@ -180,12 +206,17 @@ class AppUpdater {
           continue;
         }
         try {
+          final source = forceRefresh
+              ? sources[i].replace(queryParameters: {'check': '$timestamp'})
+              : sources[i];
           final response = await transport
               .get(
-                sources[i],
+                source,
                 headers: {
                   'Accept': 'application/json',
-                  'Cache-Control': 'no-cache',
+                  'Cache-Control': forceRefresh
+                      ? 'no-cache, no-store'
+                      : 'no-cache',
                   'User-Agent': 'Miauboxd-Android',
                 },
               )

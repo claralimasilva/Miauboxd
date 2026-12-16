@@ -254,3 +254,26 @@ if redirect:
         text = text[:activity_end] + block + text[activity_end:]
         path.write_text(text)
 PY_OAUTH
+
+# Social invitations are separate from OAuth and never carry credentials.
+python3 - <<'PY_PROFILE'
+from pathlib import Path
+path = Path('android/app/src/main/AndroidManifest.xml')
+text = path.read_text()
+marker = '<!-- Miauboxd profile invitations -->'
+if marker not in text:
+    activity_end = text.index('</activity>', text.index('android:name=".MainActivity"'))
+    metadata = '' if 'android:name="flutter_deeplinking_enabled"' in text else '<meta-data android:name="flutter_deeplinking_enabled" android:value="false" />'
+    block = f'''
+            {marker}
+            {metadata}
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="miauboxd" android:host="profile" />
+            </intent-filter>
+        '''
+    text = text[:activity_end] + block + text[activity_end:]
+    path.write_text(text)
+PY_PROFILE

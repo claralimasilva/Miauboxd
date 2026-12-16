@@ -17,6 +17,8 @@ import 'igdb_panel.dart';
 import 'discover_preferences.dart';
 import 'work_availability.dart';
 import 'discover_friends.dart';
+import 'cloud_backup.dart';
+import 'social_connections_page.dart';
 
 const storage = FlutterSecureStorage();
 
@@ -979,6 +981,7 @@ class _DiscoverPageState extends State<DiscoverPage>
 
   void scheduleSearch(String value) {
     debounce?.cancel();
+    if (value.trim().startsWith('@')) return;
     if (value.trim().isNotEmpty && value.trim().length < 3) return;
     debounce = Timer(const Duration(milliseconds: 450), search);
   }
@@ -986,6 +989,10 @@ class _DiscoverPageState extends State<DiscoverPage>
   void search() {
     debounce?.cancel();
     final value = query.text.trim();
+    if (value.startsWith('@')) {
+      openPeople(initialQuery: value.length >= 4 ? value : '');
+      return;
+    }
     if (value.isNotEmpty && value.length < 3) return;
     if (submitted == value && !busy) return;
     setState(() {
@@ -994,6 +1001,48 @@ class _DiscoverPageState extends State<DiscoverPage>
     });
     load();
   }
+
+  Future<void> openPeople({String initialQuery = ''}) async {
+    if (_openingPeople) return;
+    _openingPeople = true;
+    try {
+      final cloud = MiauCloud(client);
+      await cloud.readSession();
+      if (!mounted || !widget.active) return;
+      final user = cloud.userId;
+      if (user == null) {
+        widget.onAccount?.call();
+        return;
+      }
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => SocialConnectionsPage(
+            expectedUser: user,
+            initialQuery: initialQuery,
+            onOpen: widget.onSelect,
+          ),
+        ),
+      );
+      if (mounted && query.text.trim().startsWith('@')) {
+        query.clear();
+        setState(() {
+          submitted = '';
+          page = 1;
+        });
+        load();
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+      }
+    } finally {
+      _openingPeople = false;
+    }
+  }
+
+  bool _openingPeople = false;
 
   Future<void> select(MediaEntry entry) async {
     if (entry.id.startsWith('rawg:') ||
@@ -1167,7 +1216,7 @@ class _DiscoverPageState extends State<DiscoverPage>
             onChanged: scheduleSearch,
             onSubmitted: (_) => search(),
             decoration: InputDecoration(
-              labelText: 'Buscar obras online',
+              labelText: 'Buscar obras ou @usuário',
               suffixIcon: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1192,6 +1241,11 @@ class _DiscoverPageState extends State<DiscoverPage>
                 ],
               ),
             ),
+          ),
+          TextButton.icon(
+            onPressed: () => openPeople(),
+            icon: const Icon(Icons.person_search_outlined),
+            label: const Text('Buscar pessoas'),
           ),
           const SizedBox(height: 6),
           SingleChildScrollView(

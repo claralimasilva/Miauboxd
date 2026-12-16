@@ -23,6 +23,18 @@ class MainActivity : FlutterActivity() {
     private var releaseChannel: MethodChannel? = null
     private var pendingReleaseEntry: String? = null
     private var pendingOAuthCallback: String? = null
+    private var pendingProfileHandle: String? = null
+
+    private fun captureProfileLink(incoming: Intent?) {
+        val uri = incoming?.data ?: return
+        if (incoming.action != Intent.ACTION_VIEW || uri.scheme != "miauboxd" ||
+            uri.host != "profile" || uri.pathSegments.size != 1 ||
+            uri.query != null || uri.fragment != null) return
+        val handle = uri.pathSegments.single()
+        if (!Regex("^[a-z0-9_]{3,24}$").matches(handle)) return
+        pendingProfileHandle = handle
+        incoming.data = null
+    }
 
     private fun captureOAuthCallback(incoming: Intent?) {
         val uri = incoming?.data ?: return
@@ -39,7 +51,9 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         captureOAuthCallback(intent)
+        captureProfileLink(intent)
         setIntent(intent)
+        if (pendingProfileHandle != null) releaseChannel?.invokeMethod("profileOpened", null)
         pendingReleaseEntry = intent.getStringExtra("releaseEntryId")
         releaseChannel?.invokeMethod("releaseOpened", pendingReleaseEntry)
     }
@@ -48,6 +62,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         captureOAuthCallback(intent)
+        captureProfileLink(intent)
         pendingReleaseEntry = intent?.getStringExtra("releaseEntryId")
         releaseChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/app")
         releaseChannel?.setMethodCallHandler { call, result ->
@@ -109,6 +124,10 @@ class MainActivity : FlutterActivity() {
                         "consumeOAuthCallback" -> {
                             result.success(pendingOAuthCallback)
                             pendingOAuthCallback = null
+                        }
+                        "consumeProfileHandle" -> {
+                            result.success(pendingProfileHandle)
+                            pendingProfileHandle = null
                         }
                         "consumeReleaseEntry" -> {
                             result.success(pendingReleaseEntry)

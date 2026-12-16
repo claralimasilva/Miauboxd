@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'social_profiles.dart';
+import 'social_profile_link.dart';
 import 'social_avatar.dart';
 import 'social_connections_page.dart';
 import 'social_remote_library.dart';
@@ -31,12 +32,12 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
   bool _busy = true;
   bool _exists = false;
   int _avatar = 0;
-  bool _private = true;
-  bool _discoverable = false;
-  bool _shareActivity = false;
-  bool _shareReviews = false;
-  bool _shareProgress = false;
-  bool _shareLibrary = false;
+  bool _private = false;
+  bool _discoverable = true;
+  bool _shareActivity = true;
+  bool _shareReviews = true;
+  bool _shareProgress = true;
+  bool _shareLibrary = true;
   String? _savedUsername;
 
   @override
@@ -58,12 +59,12 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
     _exists = profile != null;
     _savedUsername = profile?.username;
     _avatar = profile?.avatar ?? 0;
-    _private = profile?.isPrivate ?? true;
-    _discoverable = profile?.discoverable ?? false;
-    _shareActivity = profile?.shareActivity ?? false;
-    _shareReviews = profile?.shareReviews ?? false;
-    _shareProgress = profile?.shareProgress ?? false;
-    _shareLibrary = profile?.shareLibrary ?? false;
+    _private = profile?.isPrivate ?? false;
+    _discoverable = profile?.discoverable ?? true;
+    _shareActivity = profile?.shareActivity ?? true;
+    _shareReviews = profile?.shareReviews ?? true;
+    _shareProgress = profile?.shareProgress ?? true;
+    _shareLibrary = profile?.shareLibrary ?? true;
     _username.text = profile?.username ?? '';
     _name.text = profile?.displayName ?? '';
     _bio.text = profile?.biography ?? '';
@@ -180,9 +181,11 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
       padding: const EdgeInsets.all(16),
       children: [
         const Text(
-          'O perfil online é opcional e privado por padrão. Seu perfil local '
-          'e sua biblioteca só serão compartilhados se você autorizar. '
-          'Publique a biblioteca pela aba Perfil após salvar as preferências.',
+          'O perfil online é opcional. Novos perfis são públicos, com '
+          'notificações e compartilhamento ativados. Você pode alterar as '
+          'preferências abaixo antes de criar seu perfil. Ao criar pela aba '
+          'Perfil com biblioteca ativada, este dispositivo sincronizará suas '
+          'obras automaticamente.',
         ),
         const SizedBox(height: 16),
         if (_busy) const LinearProgressIndicator(),
@@ -234,70 +237,66 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
             maxLength: 280,
             maxLines: 3,
           ),
-          if (_exists) ...[
-            SwitchListTile(
-              title: const Text('Perfil privado'),
-              subtitle: const Text('Aprovar solicitações de seguidores'),
-              value: _private,
-              onChanged: _busy
-                  ? null
-                  : (value) => setState(() => _private = value),
+          SwitchListTile(
+            title: const Text('Perfil privado'),
+            subtitle: const Text('Aprovar solicitações de seguidores'),
+            value: _private,
+            onChanged: _busy
+                ? null
+                : (value) => setState(() => _private = value),
+          ),
+          SwitchListTile(
+            title: const Text('Permitir busca pelo username'),
+            subtitle: const Text('Exibe nome, avatar e biografia na busca'),
+            value: !_private || _discoverable,
+            onChanged: _busy || !_private
+                ? null
+                : (value) => setState(() => _discoverable = value),
+          ),
+          const Divider(),
+          const Text('Compartilhamento'),
+          const Text(
+            'Estas preferências são salvas agora. A biblioteca e as atividades '
+            'dependem da sincronização e da sua autorização.',
+          ),
+          SwitchListTile(
+            title: const Text('Biblioteca'),
+            subtitle: const Text('Permite mostrar obras, status e favoritos'),
+            value: _shareLibrary,
+            onChanged: _busy
+                ? null
+                : (value) => setState(() => _shareLibrary = value),
+          ),
+          SwitchListTile(
+            title: const Text('Progresso'),
+            subtitle: const Text('Episódios assistidos e progresso das obras'),
+            value: _shareProgress,
+            onChanged: _busy || !_shareLibrary
+                ? null
+                : (value) => setState(() => _shareProgress = value),
+          ),
+          SwitchListTile(
+            title: const Text('Avaliações e comentários'),
+            subtitle: const Text('Notas, resenhas e emoções registradas'),
+            value: _shareReviews,
+            onChanged: _busy || !_shareLibrary
+                ? null
+                : (value) => setState(() => _shareReviews = value),
+          ),
+          SwitchListTile(
+            title: const Text('Atividades'),
+            subtitle: const Text(
+              'Novas atividades no feed; sem publicar histórico',
             ),
-            SwitchListTile(
-              title: const Text('Permitir busca pelo username'),
-              subtitle: const Text('Exibe nome, avatar e biografia na busca'),
-              value: !_private || _discoverable,
-              onChanged: _busy || !_private
-                  ? null
-                  : (value) => setState(() => _discoverable = value),
-            ),
-            const Divider(),
-            const Text('Compartilhamento'),
-            const Text(
-              'Estas preferências são salvas agora. A biblioteca e as atividades '
-              'dependem da sincronização e da sua autorização.',
-            ),
-            SwitchListTile(
-              title: const Text('Biblioteca'),
-              subtitle: const Text('Permite mostrar obras, status e favoritos'),
-              value: _shareLibrary,
-              onChanged: _busy
-                  ? null
-                  : (value) => setState(() => _shareLibrary = value),
-            ),
-            SwitchListTile(
-              title: const Text('Progresso'),
-              subtitle: const Text(
-                'Episódios assistidos e progresso das obras',
-              ),
-              value: _shareProgress,
-              onChanged: _busy || !_shareLibrary
-                  ? null
-                  : (value) => setState(() => _shareProgress = value),
-            ),
-            SwitchListTile(
-              title: const Text('Avaliações e comentários'),
-              subtitle: const Text('Notas, resenhas e emoções registradas'),
-              value: _shareReviews,
-              onChanged: _busy || !_shareLibrary
-                  ? null
-                  : (value) => setState(() => _shareReviews = value),
-            ),
-            SwitchListTile(
-              title: const Text('Atividades'),
-              subtitle: const Text(
-                'Novas atividades no feed; sem publicar histórico',
-              ),
-              value: _shareActivity,
-              onChanged: _busy || !_shareLibrary
-                  ? null
-                  : (value) => setState(() => _shareActivity = value),
-            ),
-          ],
+            value: _shareActivity,
+            onChanged: _busy || !_shareLibrary
+                ? null
+                : (value) => setState(() => _shareActivity = value),
+          ),
           const SizedBox(height: 12),
           FilledButton(
             onPressed: _busy ? null : () => _change(),
-            child: Text(_exists ? 'Salvar perfil' : 'Criar perfil privado'),
+            child: Text(_exists ? 'Salvar perfil' : 'Criar perfil'),
           ),
           if (_exists && _savedUsername != null) ...[
             OutlinedButton.icon(
@@ -319,7 +318,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
               onPressed: _busy
                   ? null
                   : () => SharePlus.instance.share(
-                      ShareParams(text: 'Miauboxd: @$_savedUsername'),
+                      ShareParams(text: profileInvitation(_savedUsername!)),
                     ),
               icon: const Icon(Icons.share_rounded),
               label: const Text('Compartilhar perfil'),

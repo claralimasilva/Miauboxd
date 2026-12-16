@@ -105,6 +105,8 @@ jobs:
           mkdir -p pages
           gh release download "$newest" --pattern version.json --dir pages
           jq -e --arg tag "$newest" '.schema == 1 and .app == "miauboxd" and .tag == $tag and (.sha256 | test("^[0-9a-f]{64}$"))' pages/version.json >/dev/null
+          mkdir -p pages/perfil
+          cp site/perfil/index.html pages/perfil/index.html
           touch pages/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:

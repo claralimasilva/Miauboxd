@@ -12,7 +12,13 @@ import 'social_remote_library.dart';
 import 'social_review_thread.dart';
 
 class SocialInboxButton extends StatefulWidget {
-  const SocialInboxButton({super.key, required this.user, this.onOpen});
+  const SocialInboxButton({
+    super.key,
+    required this.user,
+    this.onOpen,
+    this.color,
+  });
+  final Color? color;
   final String user;
   final SocialOpenWork? onOpen;
   @override
@@ -57,6 +63,7 @@ class _SocialInboxButtonState extends State<SocialInboxButton> {
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: 'Notificações sociais',
+    color: widget.color,
     icon: Badge(
       isLabelVisible: _unread,
       child: const Icon(Icons.notifications_none_rounded),
@@ -69,6 +76,60 @@ class _SocialInboxButtonState extends State<SocialInboxButton> {
         ),
       );
       if (mounted) await _check();
+    },
+  );
+}
+
+/// Home entry point: resolves the current session without retaining credentials.
+class HomeSocialInboxButton extends StatefulWidget {
+  const HomeSocialInboxButton({
+    super.key,
+    this.onOpen,
+    required this.onAccount,
+  });
+  final SocialOpenWork? onOpen;
+  final VoidCallback onAccount;
+
+  @override
+  State<HomeSocialInboxButton> createState() => _HomeSocialInboxButtonState();
+}
+
+class _HomeSocialInboxButtonState extends State<HomeSocialInboxButton> {
+  late final Future<String?> _user = _readUser();
+
+  Future<String?> _readUser() async {
+    final client = http.Client();
+    try {
+      final cloud = MiauCloud(client);
+      await cloud.readSession();
+      return cloud.userId;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<String?>(
+    future: _user,
+    builder: (context, snapshot) {
+      final user = snapshot.data;
+      if (user != null) {
+        return SocialInboxButton(
+          user: user,
+          onOpen: widget.onOpen,
+          color: Colors.white,
+        );
+      }
+      return IconButton(
+        tooltip: 'Notificações sociais',
+        color: Colors.white,
+        onPressed: snapshot.connectionState == ConnectionState.done
+            ? widget.onAccount
+            : null,
+        icon: const Icon(Icons.notifications_none_rounded),
+      );
     },
   );
 }

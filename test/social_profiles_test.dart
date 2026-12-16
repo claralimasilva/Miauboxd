@@ -55,19 +55,28 @@ void main() {
         'display_name',
         'biography',
         'avatar',
+        'is_private',
+        'discoverable',
+        'share_activity',
+        'share_reviews',
+        'share_progress',
+        'share_library',
+        'notify_social',
       });
+      expect(body['is_private'], isFalse);
+      for (final key in [
+        'discoverable',
+        'share_activity',
+        'share_reviews',
+        'share_progress',
+        'share_library',
+        'notify_social',
+      ]) {
+        expect(body[key], isTrue);
+      }
       return http.Response(
         jsonEncode([
-          {
-            ...body,
-            'user_id': 'owner',
-            'is_private': true,
-            'discoverable': false,
-            'share_activity': false,
-            'share_reviews': false,
-            'share_progress': false,
-            'share_library': false,
-          },
+          {...body, 'user_id': 'owner'},
         ]),
         201,
       );
@@ -80,6 +89,8 @@ void main() {
       create: true,
     );
     expect(saved.username, 'miau');
+    expect(saved.isPrivate, isFalse);
+    expect(saved.shareLibrary, isTrue);
   });
 
   test('wrong account is rejected before requests', () async {
@@ -104,23 +115,29 @@ void main() {
       throwsA(isA<CloudFailure>()),
     );
   });
-  test('sharing defaults off and explicit updates include only settings', () {
+  test('sharing defaults on and explicit privacy choices are preserved', () {
     final draft = SocialProfileDraft(username: 'miau', displayName: 'Miau');
-    expect(draft.shareLibrary, isFalse);
-    expect(draft.shareProgress, isFalse);
-    expect(draft.shareReviews, isFalse);
-    expect(draft.shareActivity, isFalse);
-    expect(draft.toJson(create: true).containsKey('share_library'), isFalse);
+    expect(draft.shareLibrary, isTrue);
+    expect(draft.shareProgress, isTrue);
+    expect(draft.shareReviews, isTrue);
+    expect(draft.shareActivity, isTrue);
+    expect(draft.isPrivate, isFalse);
+    expect(draft.toJson(create: true)['notify_social'], isTrue);
     final selected = SocialProfileDraft(
       username: 'miau',
       displayName: 'Miau',
       shareLibrary: true,
       shareReviews: true,
+      isPrivate: true,
+      shareProgress: false,
+      shareActivity: false,
     ).toJson(create: false);
     expect(selected['share_library'], isTrue);
     expect(selected['share_reviews'], isTrue);
     expect(selected['share_progress'], isFalse);
     expect(selected['share_activity'], isFalse);
+    expect(selected['is_private'], isTrue);
+    expect(selected.containsKey('notify_social'), isFalse);
     expect(selected.containsKey('user_id'), isFalse);
   });
 }

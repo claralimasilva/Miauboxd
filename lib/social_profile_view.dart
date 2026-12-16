@@ -13,6 +13,8 @@ import 'social_connections.dart';
 import 'social_connections_page.dart';
 import 'social_profile_page.dart';
 import 'social_profiles.dart';
+import 'social_profile_link.dart';
+import 'package:share_plus/share_plus.dart';
 import 'social_hidden_works_page.dart';
 import 'social_library.dart';
 import 'social_remote_library.dart';
@@ -50,6 +52,9 @@ class SocialProfileView extends StatelessWidget {
     this.unavailableMessage = 'Biblioteca não compartilhada.',
     this.remoteLibrary,
     this.counts,
+    this.onFollowers,
+    this.onFollowing,
+    this.headerAction,
   });
 
   final String name;
@@ -61,6 +66,9 @@ class SocialProfileView extends StatelessWidget {
   final String unavailableMessage;
   final Widget? remoteLibrary;
   final (int, int)? counts;
+  final VoidCallback? onFollowers;
+  final VoidCallback? onFollowing;
+  final Widget? headerAction;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -75,12 +83,28 @@ class SocialProfileView extends StatelessWidget {
               const SizedBox(height: 8),
               Text(name, style: Theme.of(context).textTheme.headlineSmall),
               if (username != null) Text('@$username'),
-              if (counts != null)
-                Text('${counts!.$1} seguidores · ${counts!.$2} seguindo'),
+              if (counts != null && onFollowers == null && onFollowing == null)
+                Text('${counts!.$1} seguidores · ${counts!.$2} seguindo')
+              else if (counts != null)
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 12,
+                  children: [
+                    TextButton(
+                      onPressed: onFollowers,
+                      child: Text('${counts!.$1} seguidores'),
+                    ),
+                    TextButton(
+                      onPressed: onFollowing,
+                      child: Text('${counts!.$2} seguindo'),
+                    ),
+                  ],
+                ),
               if (biography.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Text(biography, textAlign: TextAlign.center),
               ],
+              ?headerAction,
             ],
           ),
         ),
@@ -107,6 +131,48 @@ class SocialProfileView extends StatelessWidget {
             onOpen: onOpen,
           ),
     ],
+  );
+}
+
+class _ProfileShortcut extends StatelessWidget {
+  const _ProfileShortcut({
+    required this.onPressed,
+    required this.icon,
+    required this.label,
+  });
+
+  final VoidCallback? onPressed;
+  final Widget icon;
+  final Widget label;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 76,
+    child: InkWell(
+      onTap: onPressed,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          children: [
+            CircleAvatar(
+              radius: 24,
+              backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
+              foregroundColor: Theme.of(
+                context,
+              ).colorScheme.onSecondaryContainer,
+              child: icon,
+            ),
+            const SizedBox(height: 5),
+            DefaultTextStyle(
+              style: Theme.of(context).textTheme.labelSmall!,
+              textAlign: TextAlign.center,
+              child: label,
+            ),
+          ],
+        ),
+      ),
+    ),
   );
 }
 
@@ -215,8 +281,6 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
   SocialProfileDraft? _profile;
   (int, int)? _counts;
   bool _publishing = false;
-  List<SharedWorkCount>? _publishedWorks;
-  bool _visitorPreview = false;
   String? _user;
   String? _error;
   bool _busy = false;
@@ -236,8 +300,6 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
       _generation++;
       _profile = null;
       _counts = null;
-      _publishedWorks = null;
-      _visitorPreview = false;
       _user = null;
       _busy = false;
       _error = null;
@@ -250,7 +312,6 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
       _busy = true;
       _profile = null;
       _counts = null;
-      _publishedWorks = null;
       _user = null;
       _error = null;
     });
@@ -265,14 +326,10 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
       final counts = user == null || profile == null
           ? null
           : await SocialLibrary(cloud).counts(user, expectedUser: user);
-      final published = user == null || profile == null || !profile.shareLibrary
-          ? null
-          : await SocialLibrary(cloud).summary(user, expectedUser: user);
       if (!mounted || generation != _generation) return;
       setState(() {
         _user = user;
         _profile = profile;
-        _publishedWorks = published;
         _counts = counts;
       });
     } catch (error) {
@@ -286,19 +343,48 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
     }
   }
 
-  Future<void> _editProfile() async {
+  Future<void> _openConnections(SocialConnectionList kind) async {
+    final user = _user;
+    if (user == null) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => SocialProfilePage(onOpen: widget.onOpen),
+        builder: (_) => SocialConnectionsPage(
+          expectedUser: user,
+          initialList: kind,
+          onOpen: widget.onOpen,
+        ),
       ),
     );
     if (mounted && widget.active) await _load();
   }
 
-  Future<void> _publish({bool automatic = false}) async {
+  Future<void> _editProfile() async {
+    final previousUser = _user;
+    final creating = _profile == null;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => SocialProfilePage(onOpen: widget.onOpen),
+      ),
+    );
+    if (!mounted || !widget.active) return;
+    await _load();
+    if (mounted &&
+        widget.active &&
+        creating &&
+        previousUser != null &&
+        _user == previousUser &&
+        _profile?.shareLibrary == true) {
+      await _publish(automatic: true, confirmedCreation: true);
+    }
+  }
+
+  Future<void> _publish({
+    bool automatic = false,
+    bool confirmedCreation = false,
+  }) async {
     final user = _user;
     if (user == null || _publishing || _profile?.shareLibrary != true) return;
-    if (automatic) {
+    if (automatic && !confirmedCreation) {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -374,7 +460,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
           children: [
             Expanded(
               child: Text(
-                _visitorPreview ? 'Perfil publicado' : 'Meu perfil',
+                'Meu perfil',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
@@ -389,20 +475,6 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
         ),
         if (_busy) const LinearProgressIndicator(),
         if (_error != null) Text('Perfil online indisponível. $_error'),
-        if (profile != null)
-          SwitchListTile(
-            title: const Text('Prévia para visitantes'),
-            subtitle: const Text(
-              'Mostra os dados realmente publicados para visitantes autorizados',
-            ),
-            value: _visitorPreview,
-            onChanged: _busy
-                ? null
-                : (value) async {
-                    setState(() => _visitorPreview = value);
-                    if (value) await _load();
-                  },
-          ),
         SocialProfileView(
           name:
               profile?.displayName ??
@@ -411,140 +483,152 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
           biography: profile?.biography ?? '',
           avatar: profile?.avatar ?? 0,
           counts: _counts,
-          entries: _visitorPreview ? null : widget.entries,
-          remoteLibrary:
-              _visitorPreview &&
-                  _user != null &&
-                  profile?.shareLibrary == true &&
-                  _publishedWorks != null &&
-                  _publishedWorks!.isNotEmpty
-              ? RemoteLibrarySections(
-                  owner: _user!,
-                  user: _user!,
-                  counts: _publishedWorks!,
-                  onOpen: widget.onOpen,
-                  onReturn: _load,
-                )
-              : null,
-          unavailableMessage: _busy
-              ? 'Consultando a publicação…'
-              : _error != null
-              ? 'Não foi possível consultar a publicação.'
-              : profile?.shareLibrary != true
-              ? 'Biblioteca não compartilhada.'
-              : 'Nenhuma obra publicada.',
-          onOpen: widget.onOpen,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          _visitorPreview
-              ? 'Publicação real para um visitante autorizado. Perfis privados exigem seguidor aprovado; bloqueados não têm acesso.'
-              : 'Biblioteca local. Ative a prévia para conferir a publicação no servidor.',
-        ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: _busy ? null : _editProfile,
-          icon: const Icon(Icons.edit_outlined),
-          label: Text(
-            profile == null ? 'Configurar perfil online' : 'Editar perfil',
-          ),
-        ),
-        if (_user != null && profile?.shareLibrary == true)
-          SwitchListTile(
-            title: const Text('Sincronização automática neste dispositivo'),
-            subtitle: const Text(
-              'Reenvia somente alterações; tenta novamente quando houver conexão.',
-            ),
-            value: widget.prefs.getString(SocialLibrary.autoOwnerKey) == _user,
-            onChanged: _busy || _publishing
-                ? null
-                : (value) async {
-                    if (value) {
-                      await _publish(automatic: true);
-                    } else {
-                      await widget.prefs.remove(SocialLibrary.autoOwnerKey);
-                      if (mounted) setState(() {});
-                    }
-                  },
-          ),
-        if (_user != null && profile?.shareLibrary == true)
-          OutlinedButton.icon(
-            onPressed: _busy || _publishing ? null : () => _publish(),
-            icon: const Icon(Icons.sync_rounded),
-            label: Text(
-              _publishing
-                  ? 'Sincronizando…'
-                  : 'Publicar / sincronizar biblioteca',
-            ),
-          ),
-        if (_user != null && profile != null)
-          OutlinedButton.icon(
-            onPressed: () async {
-              await Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) =>
-                      SocialFeedPage(user: _user!, onOpen: widget.onOpen),
-                ),
-              );
-              if (mounted && widget.active) await _load();
-            },
-            icon: const Icon(Icons.dynamic_feed_rounded),
-            label: const Text('Atividades dos amigos'),
-          ),
-        if (_user != null && profile != null)
-          OutlinedButton.icon(
-            onPressed: () async {
-              await Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => SocialConnectionsPage(
-                    expectedUser: _user!,
-                    onOpen: widget.onOpen,
-                  ),
-                ),
-              );
-              if (mounted && widget.active) await _load();
-            },
-            icon: const Icon(Icons.people_outline_rounded),
-            label: const Text('Amigos e solicitações'),
-          ),
-        if (_user != null && profile != null)
-          OutlinedButton.icon(
-            onPressed: _busy
-                ? null
-                : () async {
-                    final user = _user!;
-                    await Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => SocialHiddenWorksPage(
-                          expectedUser: user,
-                          entries: List.of(widget.entries),
-                        ),
-                      ),
-                    );
-                    if (mounted && widget.active) await _load();
-                  },
-            icon: const Icon(Icons.visibility_off_outlined),
-            label: const Text('Obras ocultas'),
-          ),
-        OutlinedButton.icon(
-          onPressed: () async {
-            await Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => PersonalProfilePage(
-                  entries: List.of(widget.entries),
-                  prefs: widget.prefs,
+          entries: widget.entries,
+          onFollowers: () => _openConnections(SocialConnectionList.followers),
+          onFollowing: () => _openConnections(SocialConnectionList.following),
+          headerAction: Column(
+            children: [
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _editProfile,
+                icon: const Icon(Icons.edit_outlined),
+                label: Text(
+                  profile == null
+                      ? 'Configurar perfil online'
+                      : 'Editar perfil',
                 ),
               ),
-            );
-            if (mounted) setState(() {});
-          },
-          icon: const Icon(Icons.share_outlined),
-          label: const Text('Cartão de estatísticas'),
+              const SizedBox(height: 10),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 10,
+                children: [
+                  if (_user != null && profile != null)
+                    _ProfileShortcut(
+                      onPressed: () async {
+                        await Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => SocialFeedPage(
+                              user: _user!,
+                              onOpen: widget.onOpen,
+                            ),
+                          ),
+                        );
+                        if (mounted && widget.active) await _load();
+                      },
+                      icon: const Icon(Icons.dynamic_feed_rounded),
+                      label: const Text('Atividades'),
+                    ),
+                  if (_user != null && profile != null)
+                    _ProfileShortcut(
+                      onPressed: () async {
+                        await Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => SocialConnectionsPage(
+                              expectedUser: _user!,
+                              onOpen: widget.onOpen,
+                            ),
+                          ),
+                        );
+                        if (mounted && widget.active) await _load();
+                      },
+                      icon: const Icon(Icons.people_outline_rounded),
+                      label: const Text('Amigos'),
+                    ),
+                  if (_user != null && profile != null)
+                    _ProfileShortcut(
+                      onPressed: _busy
+                          ? null
+                          : () async {
+                              final user = _user!;
+                              await Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) => SocialHiddenWorksPage(
+                                    expectedUser: user,
+                                    entries: List.of(widget.entries),
+                                  ),
+                                ),
+                              );
+                              if (mounted && widget.active) await _load();
+                            },
+                      icon: const Icon(Icons.visibility_off_outlined),
+                      label: const Text('Obras ocultas'),
+                    ),
+                  _ProfileShortcut(
+                    onPressed: () async {
+                      await Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => PersonalProfilePage(
+                            entries: List.of(widget.entries),
+                            prefs: widget.prefs,
+                          ),
+                        ),
+                      );
+                      if (mounted) setState(() {});
+                    },
+                    icon: const Icon(Icons.share_outlined),
+                    label: const Text('Estatísticas'),
+                  ),
+                  if (profile != null)
+                    _ProfileShortcut(
+                      onPressed: () => SharePlus.instance.share(
+                        ShareParams(text: profileInvitation(profile.username)),
+                      ),
+                      icon: const Icon(Icons.link_rounded),
+                      label: const Text('Compartilhar'),
+                    ),
+                  _ProfileShortcut(
+                    onPressed: widget.onSettings,
+                    icon: const Icon(Icons.settings_outlined),
+                    label: const Text('Ajustes'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          onOpen: widget.onOpen,
         ),
-        TextButton(
-          onPressed: widget.onSettings,
-          child: const Text('Conta e configurações'),
-        ),
+        const SizedBox(height: 12),
+        if (_user != null && profile?.shareLibrary == true)
+          ExpansionTile(
+            title: const Text('Sincronização da biblioteca'),
+            children: [
+              if (_user != null && profile?.shareLibrary == true)
+                SwitchListTile(
+                  title: const Text(
+                    'Sincronização automática neste dispositivo',
+                  ),
+                  subtitle: const Text(
+                    'Reenvia somente alterações; tenta novamente quando houver conexão.',
+                  ),
+                  value:
+                      widget.prefs.getString(SocialLibrary.autoOwnerKey) ==
+                      _user,
+                  onChanged: _busy || _publishing
+                      ? null
+                      : (value) async {
+                          if (value) {
+                            await _publish(automatic: true);
+                          } else {
+                            await widget.prefs.remove(
+                              SocialLibrary.autoOwnerKey,
+                            );
+                            if (mounted) setState(() {});
+                          }
+                        },
+                ),
+              if (_user != null && profile?.shareLibrary == true)
+                OutlinedButton.icon(
+                  onPressed: _busy || _publishing ? null : () => _publish(),
+                  icon: const Icon(Icons.sync_rounded),
+                  label: Text(
+                    _publishing
+                        ? 'Sincronizando…'
+                        : 'Publicar / sincronizar biblioteca',
+                  ),
+                ),
+            ],
+          ),
       ],
     );
   }
@@ -571,15 +655,20 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
   final _client = http.Client();
   late final _connections = SocialConnections(MiauCloud(_client));
   late final _library = SocialLibrary(MiauCloud(_client));
-  late Future<(SocialPerson?, (int, int)?, List<SharedWorkCount>)> _person =
-      _load();
+  late Future<(SocialPerson?, (int, int)?, List<SharedWorkCount>, bool?)>
+  _person = _load();
+  bool _changing = false;
 
-  Future<(SocialPerson?, (int, int)?, List<SharedWorkCount>)> _load() async {
+  Future<(SocialPerson?, (int, int)?, List<SharedWorkCount>, bool?)>
+  _load() async {
     final person = await _connections.profile(
       widget.profileId,
       expectedUser: widget.expectedUser,
     );
-    if (person == null) return (null, null, <SharedWorkCount>[]);
+    if (person == null) return (null, null, <SharedWorkCount>[], null);
+    final statuses = await _connections.followingStatus([
+      person,
+    ], expectedUser: widget.expectedUser);
     final counts = await _library.counts(
       widget.profileId,
       expectedUser: widget.expectedUser,
@@ -588,7 +677,32 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
       widget.profileId,
       expectedUser: widget.expectedUser,
     );
-    return (person, counts, works);
+    return (person, counts, works, statuses[person.id]);
+  }
+
+  Future<void> _toggleFollow(SocialPerson person, bool? status) async {
+    if (_changing || person.id == widget.expectedUser) return;
+    setState(() => _changing = true);
+    try {
+      if (status == null) {
+        await _connections.follow(person.id, expectedUser: widget.expectedUser);
+      } else {
+        await _connections.remove(
+          person.id,
+          expectedUser: widget.expectedUser,
+          incoming: false,
+        );
+      }
+      if (mounted) setState(() => _person = _load());
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _changing = false);
+    }
   }
 
   @override
@@ -604,67 +718,86 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
       actions: [
         IconButton(
           tooltip: 'Atualizar perfil',
-          onPressed: () => setState(() => _person = _load()),
+          onPressed: _changing ? null : () => setState(() => _person = _load()),
           icon: const Icon(Icons.refresh_rounded),
         ),
       ],
     ),
-    body: FutureBuilder<(SocialPerson?, (int, int)?, List<SharedWorkCount>)>(
-      future: _person,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        final person = snapshot.data?.$1;
-        if (snapshot.hasError || person == null) {
-          return Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+    body:
+        FutureBuilder<
+          (SocialPerson?, (int, int)?, List<SharedWorkCount>, bool?)
+        >(
+          future: _person,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final person = snapshot.data?.$1;
+            if (snapshot.hasError || person == null) {
+              return Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Perfil indisponível.'),
+                    TextButton(
+                      onPressed: () => setState(() => _person = _load()),
+                      child: const Text('Atualizar'),
+                    ),
+                  ],
+                ),
+              );
+            }
+            return ListView(
+              padding: const EdgeInsets.all(16),
               children: [
-                const Text('Perfil indisponível.'),
-                TextButton(
-                  onPressed: () => setState(() => _person = _load()),
-                  child: const Text('Atualizar'),
+                if (person.id != widget.expectedUser)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: SocialReportButton(
+                      user: widget.expectedUser,
+                      target: person.id,
+                      scope: 4,
+                    ),
+                  ),
+                SocialProfileView(
+                  name: person.name,
+                  username: person.username,
+                  biography: person.biography,
+                  avatar: person.avatar,
+                  counts: snapshot.data?.$2,
+                  headerAction: person.id == widget.expectedUser
+                      ? null
+                      : FilledButton(
+                          onPressed: _changing
+                              ? null
+                              : () => _toggleFollow(person, snapshot.data?.$4),
+                          child: Text(
+                            snapshot.data?.$4 == true
+                                ? 'Seguindo'
+                                : snapshot.data?.$4 == false
+                                ? 'Solicitado'
+                                : person.isPrivate
+                                ? 'Solicitar para seguir'
+                                : 'Seguir',
+                          ),
+                        ),
+                  remoteLibrary: snapshot.data?.$3.isNotEmpty == true
+                      ? RemoteLibrarySections(
+                          owner: widget.profileId,
+                          user: widget.expectedUser,
+                          counts: snapshot.data!.$3,
+                          onOpen: widget.onOpen,
+                          onReturn: () async {
+                            if (mounted) setState(() => _person = _load());
+                          },
+                        )
+                      : null,
+                  unavailableMessage:
+                      'Nenhuma obra compartilhada ou acesso restrito.',
                 ),
               ],
-            ),
-          );
-        }
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (person.id != widget.expectedUser)
-              Align(
-                alignment: Alignment.centerRight,
-                child: SocialReportButton(
-                  user: widget.expectedUser,
-                  target: person.id,
-                  scope: 4,
-                ),
-              ),
-            SocialProfileView(
-              name: person.name,
-              username: person.username,
-              biography: person.biography,
-              avatar: person.avatar,
-              counts: snapshot.data?.$2,
-              remoteLibrary: snapshot.data?.$3.isNotEmpty == true
-                  ? RemoteLibrarySections(
-                      owner: widget.profileId,
-                      user: widget.expectedUser,
-                      counts: snapshot.data!.$3,
-                      onOpen: widget.onOpen,
-                      onReturn: () async {
-                        if (mounted) setState(() => _person = _load());
-                      },
-                    )
-                  : null,
-              unavailableMessage:
-                  'Nenhuma obra compartilhada ou acesso restrito.',
-            ),
-          ],
-        );
-      },
-    ),
+            );
+          },
+        ),
   );
 }

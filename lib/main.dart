@@ -4,6 +4,7 @@ import 'dart:async';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'cloud_backup.dart';
 import 'integration_credential_backup.dart';
@@ -45,6 +46,10 @@ import 'statistics_page.dart';
 import 'personal_profile.dart';
 import 'profile_summary.dart';
 import 'social_profile_view.dart';
+import 'social_profile_link.dart';
+import 'social_connections.dart';
+import 'social_profiles.dart';
+import 'social_notifications_page.dart';
 import 'social_library.dart';
 import 'social_review_projection.dart';
 import 'statistics.dart';

@@ -54,6 +54,78 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
+  String? _pendingProfileHandle;
+  bool _openingProfileLink = false;
+
+  Future<void> openSharedProfile() async {
+    if (!Platform.isAndroid || !mounted || _openingProfileLink) return;
+    _openingProfileLink = true;
+    final client = http.Client();
+    try {
+      final incoming = await androidServices.invokeMethod<String>(
+        'consumeProfileHandle',
+      );
+      if (incoming != null) {
+        _pendingProfileHandle = normalizeProfileHandle(incoming);
+      }
+      final handle = _pendingProfileHandle;
+      if (!mounted || handle == null || settingsOpen) return;
+      final cloud = MiauCloud(client);
+      await cloud.readSession();
+      final user = cloud.userId;
+      if (!mounted) return;
+      if (user == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Entre na Conta Miau para abrir o perfil.'),
+          ),
+        );
+        toggleSettings(true);
+        return;
+      }
+      final own = await SocialProfiles(cloud).read(expectedUser: user);
+      if (!mounted) return;
+      if (own?.username == handle) {
+        _pendingProfileHandle = null;
+        selectTab(4);
+        return;
+      }
+      final person = await SocialConnections(
+        cloud,
+      ).find(handle, expectedUser: user);
+      if (!mounted) return;
+      _pendingProfileHandle = null;
+      if (person == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Perfil não encontrado ou indisponível.'),
+          ),
+        );
+        return;
+      }
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => VisitorSocialProfilePage(
+            profileId: person.id,
+            expectedUser: user,
+            onOpen: (entry) => edit(entry),
+          ),
+        ),
+      );
+    } on MissingPluginException {
+      // Native support is unavailable in this build.
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+      }
+    } finally {
+      client.close();
+      _openingProfileLink = false;
+    }
+  }
+
   Future<void> openReleaseNotification() async {
     if (!Platform.isAndroid || !mounted) return;
     try {
@@ -90,6 +162,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       syncSteamOnOpen();
       syncPlayStationOnOpen();
       openReleaseNotification();
+      unawaited(openSharedProfile());
     }
   }
 
@@ -129,6 +202,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       settingsVisited = settingsVisited || open;
       revealedId = null;
     });
+    if (!open && _pendingProfileHandle != null) {
+      unawaited(openSharedProfile());
+    }
   }
 
   final pages = PageController();
@@ -266,6 +342,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (Platform.isAndroid) {
         androidServices.setMethodCallHandler((call) async {
           if (call.method == 'releaseOpened') await openReleaseNotification();
+          if (call.method == 'profileOpened') await openSharedProfile();
         });
       }
       if (items.length != original.length) {
@@ -280,6 +357,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       syncSteamOnOpen();
       syncPlayStationOnOpen();
       openReleaseNotification();
+      unawaited(openSharedProfile());
     });
     diaryOpen =
         (widget.prefs.getStringList('diary_open_sections') ?? ['history'])
@@ -458,14 +536,17 @@ class _LibraryScreenState extends State<LibraryScreen>
                   onPressed: () => toggleSettings(false),
                   icon: const Icon(Icons.arrow_back_rounded),
                 )
-              : null,
+              : IconButton(
+                  tooltip: 'Buscar na biblioteca',
+                  color: Colors.white,
+                  onPressed: openLibraryBrowser,
+                  icon: const Icon(Icons.search_rounded),
+                ),
           actions: [
-            if (!settingsOpen)
-              IconButton(
-                tooltip: 'Buscar na biblioteca',
-                color: Colors.white,
-                onPressed: openLibraryBrowser,
-                icon: const Icon(Icons.search_rounded),
+            if (!settingsOpen && tab == 0)
+              HomeSocialInboxButton(
+                onOpen: (entry) => edit(entry),
+                onAccount: () => toggleSettings(true),
               ),
             if (!settingsOpen)
               IconButton(
