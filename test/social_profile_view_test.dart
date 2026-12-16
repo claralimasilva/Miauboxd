@@ -242,6 +242,7 @@ void main() {
                   'avatar': 0,
                   'biography': '',
                   'is_private': isPrivate,
+                  'share_library': true,
                 },
               ]),
               200,
@@ -288,6 +289,17 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        if (isPrivate) {
+          expect(find.text('Assistindo / Jogando'), findsNothing);
+          expect(find.textContaining('Biblioteca privada'), findsOneWidget);
+        } else {
+          expect(find.text('Assistindo / Jogando'), findsOneWidget);
+          expect(find.text('Quero assistir / jogar'), findsOneWidget);
+          expect(find.text('Concluído / Zerado'), findsOneWidget);
+          expect(find.text('Pausado'), findsOneWidget);
+          expect(find.text('Abandonado'), findsOneWidget);
+          expect(find.text('Favoritos'), findsOneWidget);
+        }
         final follow = isPrivate ? 'Solicitar para seguir' : 'Seguir';
         final following = isPrivate ? 'Solicitado' : 'Seguindo';
         await tester.tap(find.text(follow));
