@@ -288,7 +288,9 @@ class _CatalogSettingsState extends State<CatalogSettings> {
             if (sharedCatalogEnabled)
               const Padding(
                 padding: EdgeInsets.only(bottom: 12),
-                child: Text('Sua chave é opcional e tem prioridade nas novas consultas. Remova-a para usar o catálogo Miau novamente.'),
+                child: Text(
+                  'Sua chave é opcional e tem prioridade nas novas consultas. Remova-a para usar o catálogo Miau novamente.',
+                ),
               ),
             TextField(
               controller: controller,

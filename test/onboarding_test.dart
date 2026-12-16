@@ -24,7 +24,10 @@ void main() {
       expect(find.text('Já tenho uma conta'), findsOneWidget);
       expect(find.text('Começar a usar'), findsNothing);
       expect(find.text('Catálogo de obras'), findsOneWidget);
-      expect(find.textContaining('Ajustes → Catálogos e disponibilidade'), findsOneWidget);
+      expect(
+        find.textContaining('Ajustes → Catálogos e disponibilidade'),
+        findsOneWidget,
+      );
       expect(find.text('Chave OMDb'), findsNothing);
       expect(find.text('Chave RAWG'), findsNothing);
       expect(find.text('Chave TMDB'), findsNothing);
