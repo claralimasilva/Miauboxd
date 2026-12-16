@@ -1,3 +1,14 @@
+# Novidades — Batch 51
+
+- Conta Miau no welcome, com cadastro, login e recuperação de senha por código em telas que acompanham o tema do aplicativo. Primeiro backup protegido da biblioteca anterior, sem sobrescrever uma cópia diferente na nuvem.
+- Perfil social opcional, busca por nome ou @username, seguidores, aprovação de solicitações e bloqueios.
+- Descobrir mostra atividades recentes de amigos, com proteção contra spoilers e acesso ao feed completo.
+- Resenhas e avaliações de obras e episódios podem ser públicas ou privadas. Avaliações privadas permanecem na biblioteca pessoal; o compartilhamento depende das permissões escolhidas no Perfil.
+- Médias da comunidade, curtidas, respostas, menções vinculadas a perfis, notificações internas opcionais e denúncias de conteúdo ou perfil.
+- Sincronização social separada dos backups pessoais, com limites de armazenamento, proteção entre contas e limpeza periódica de registros expirados.
+- Menos consultas no feed e nas avaliações da comunidade; sem carregamento contínuo de atividades.
+- Testes automatizados de privacidade, isolamento, autenticação, conflitos, retenção e moderação. Validação real de e-mails e do APK permanece pós-merge.
+
 # Novidades — Batch 48
 
 - Meu perfil no Diário e nos Ajustes: nome local opcional, estatísticas acumuladas da biblioteca e cards PNG quadrados ou Stories com a paleta do aplicativo. Nome, horas registradas, nota média e favoritos podem ser ocultados antes do compartilhamento.

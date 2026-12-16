@@ -205,3 +205,9 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 - [x] Consultados logs e contadores agregados de autenticação: últimas 24 horas sem cadastro, confirmação ou recuperação; nenhuma falha textual de e-mail nos registros retornados. Isso não comprova entrega.
 - [x] Script interativo `scripts/check_miau_email.py` para teste real com e-mail novo controlado pela mantenedora, sem segredos ou dados pessoais no repositório; testes simulados adicionais de confirmação pendente, limite de envio e código rejeitado.
 - [ ] Executar teste real e confirmar recebimento dos dois e-mails, login e código de uso único; depende de caixa de entrada controlada. Não foi criado usuário nem disparado envio nesta etapa.
+
+## 51.5i — fechamento técnico
+- [x] Revisão de documentação de funcionalidades, arquitetura e changelog. Mantida a versão automática do workflow de releases; nenhuma versão manual inventada.
+- [x] Cenário integrado SQL com três contas: perfil privado, solicitação pendente, aprovação, resenha/atividade, curtida/resposta, notificação, isolamento de terceiro e revogação por bloqueio. Fixture descartável, sem tocar usuários reais.
+- [x] Migrações sociais até 51.5g aplicadas; SQL da revisão anterior aprovado. Benchmarks dispensados. E-mail, REST real e Android movidos para `docs/batch-51-post-merge.md` conforme decisão da mantenedora. Nenhuma entrega SMTP foi simulada como real.
+- [ ] Aguardar CI final da revisão corrente antes do merge; manter registro de falhas e não desativar testes.

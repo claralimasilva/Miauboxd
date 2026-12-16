@@ -26,6 +26,9 @@ O arquivo `miauboxd.apk.sha256` permite verificar a integridade do download. O a
 - Calendário, notificações de lançamentos e lembretes personalizados por obra, sujeitos à disponibilidade dos dados e às permissões Android.
 - Widgets Android de episódios, lançamentos, progresso e conquistas.
 - Perfil local compartilhável, modo de alto contraste e suporte a texto ampliado.
+- Conta Miau opcional no welcome, login, cadastro e recuperação por código.
+- Perfil social opcional: busca por nome ou @username, seguidores, solicitações, bloqueios e atividades de amigos no Descobrir.
+- Avaliações de obras e episódios com visibilidade individual, médias comunitárias, curtidas, respostas, menções, notificações internas e denúncias.
 
 ## Configuração das integrações
 
@@ -51,7 +54,15 @@ O app usa cache local para reduzir consultas. Utilize os controles de teste, edi
 
 ## Conta Miau e backup
 
-Em Ajustes → Conta e backup, a autenticação é opcional. O backup automático exige uma primeira sincronização manual e funciona quando o app está aberto. Conflitos podem ser resolvidos por registro. A exclusão integral da Conta Miau remove os backups de todos os aplicativos vinculados; a exclusão de um backup isolado não apaga a conta. Credenciais das integrações externas não são enviadas. Valide a sincronização entre aparelhos antes de depender exclusivamente da nuvem.
+A autenticação é opcional, disponível no welcome e em Ajustes → Conta e backup. Ao entrar pela primeira vez, o aplicativo tenta criar uma cópia privada da biblioteca local quando não existe backup. Se já houver uma cópia diferente, preserve ambas e use Mesclar dispositivos. O backup automático depende de ativação e funciona quando o app está aberto. Conflitos podem ser resolvidos por registro. A exclusão integral da Conta Miau remove os backups de todos os aplicativos vinculados; a exclusão de um backup isolado não apaga a conta. Credenciais das integrações externas não são enviadas. Valide a sincronização entre aparelhos antes de depender exclusivamente da nuvem.
+
+## Perfil social e privacidade
+
+No Perfil, crie um @username e escolha o que compartilhar. O perfil começa privado e o compartilhamento é desativado por padrão. A busca por pessoas fica no Perfil e no final de Descobrir; perfis privados exigem aprovação para acesso à biblioteca compartilhada. Avaliações de obras e episódios têm visibilidade pública por padrão, sempre subordinada às permissões do perfil. Marque Privada para manter nota, texto e emoção apenas na biblioteca e no backup pessoal. A retirada de conteúdo já publicado é solicitada ao salvar; se estiver offline, depende da próxima sincronização bem-sucedida.
+
+O backup pessoal nunca é usado como fonte direta de consulta social. O servidor recebe uma projeção compacta, sem credenciais, histórico completo ou imagens. As notificações sociais são internas e opcionais; atividades e notificações têm retenção de 30 dias. Respostas em conversas não são mensagens privadas. Denúncias são analisadas pela administração.
+
+Consulte [recuperação da Conta Miau](docs/miau-auth-recovery.md), [moderação](docs/social-moderation.md) e [retenção](docs/social-retention.md).
 
 ## Importação de outros serviços
 
@@ -87,4 +98,4 @@ O CI gera um relatório das dependências efetivamente resolvidas, incluindo avi
 
 ## Estado da auditoria
 
-Consulte [Batch 50 — checklist e evidências](docs/batch-50-checklist.md). As imagens existentes representam versões anteriores e não são capturas novas desta auditoria. A camada social é planejada separadamente; o backup da Conta Miau permanece privado.
+Consulte [Batch 50 — checklist e evidências](docs/batch-50-checklist.md). As imagens existentes representam versões anteriores e não são capturas novas desta auditoria. A implementação social está documentada na [checklist do Batch 51](docs/batch-51-checklist.md). A confirmação real de e-mails, a integração REST com contas reais e a validação visual Android ficam na [checklist pós-merge](docs/batch-51-post-merge.md). O backup da Conta Miau permanece privado.
