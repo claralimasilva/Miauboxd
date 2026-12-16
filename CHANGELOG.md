@@ -246,3 +246,4 @@
 - Atualizações continuam sendo baixadas pelo aplicativo, com novidades da versão e verificação de integridade e assinatura antes da instalação.
 
 - O cache de catálogos respeita também datas HTTP e intervalos de espera superiores a 24 horas informados pelos provedores, evitando consultas antes do prazo.
+- A identificação de obras por IDs de catálogo preserva vínculos entre fontes e evita unir registros com identificadores incompatíveis, inclusive entre plataformas de jogos.
