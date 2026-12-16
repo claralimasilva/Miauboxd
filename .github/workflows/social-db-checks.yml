@@ -50,3 +50,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_revision_test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_03d_latest.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_latest_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_03f_offline.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_offline_test.sql
