@@ -1325,8 +1325,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                 final dates = [
                   if (client is ApiCacheClient) client.oldestStaleData,
                   searchClient?.oldestStaleData,
-                ].whereType<DateTime>().toList()
-                  ..sort();
+                ].whereType<DateTime>().toList()..sort();
                 final oldest = dates.firstOrNull;
                 final date = oldest == null
                     ? ''

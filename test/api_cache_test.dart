@@ -32,9 +32,13 @@ void main() {
     final client = ApiCacheClient(
       MockClient((_) async {
         calls++;
-        return http.Response('{}', 200, headers: {
-          'cache-control': calls == 1 ? 'private, max-age=60' : 'no-store',
-        });
+        return http.Response(
+          '{}',
+          200,
+          headers: {
+            'cache-control': calls == 1 ? 'private, max-age=60' : 'no-store',
+          },
+        );
       }),
       prefs,
     );
@@ -43,37 +47,45 @@ void main() {
     await client.get(uri);
     await client.get(uri);
     expect(calls, 2);
-    expect(prefs.getKeys().where((key) => key.startsWith('api_cache_v1:')), isEmpty);
+    expect(
+      prefs.getKeys().where((key) => key.startsWith('api_cache_v1:')),
+      isEmpty,
+    );
   });
 
-  test('semantic quota error preserves cached data and records cooldown', () async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    var now = DateTime.utc(2044, 1, 1);
-    final original = now;
-    var calls = 0;
-    final client = ApiCacheClient(
-      MockClient((_) async {
-        calls++;
-        return http.Response(
-          calls == 1 ? '{"Title":"Film"}' : '{"Response":"False","Error":"Request limit reached!"}',
-          200,
-        );
-      }),
-      prefs,
-      clock: () => now,
-    );
-    addTearDown(client.close);
-    final uri = Uri.https('semantic-quota.example', '/data');
-    await client.get(uri);
-    now = now.add(const Duration(days: 8));
-    final stale = await client.get(uri);
-    expect(stale.body, '{"Title":"Film"}');
-    expect(stale.headers['x-miau-stale'], 'true');
-    expect(client.oldestStaleData, original.toLocal());
-    expect((await client.get(uri)).body, stale.body);
-    expect(calls, 2);
-  });
+  test(
+    'semantic quota error preserves cached data and records cooldown',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      var now = DateTime.utc(2044, 1, 1);
+      final original = now;
+      var calls = 0;
+      final client = ApiCacheClient(
+        MockClient((_) async {
+          calls++;
+          return http.Response(
+            calls == 1
+                ? '{"Title":"Film"}'
+                : '{"Response":"False","Error":"Request limit reached!"}',
+            200,
+          );
+        }),
+        prefs,
+        clock: () => now,
+      );
+      addTearDown(client.close);
+      final uri = Uri.https('semantic-quota.example', '/data');
+      await client.get(uri);
+      now = now.add(const Duration(days: 8));
+      final stale = await client.get(uri);
+      expect(stale.body, '{"Title":"Film"}');
+      expect(stale.headers['x-miau-stale'], 'true');
+      expect(client.oldestStaleData, original.toLocal());
+      expect((await client.get(uri)).body, stale.body);
+      expect(calls, 2);
+    },
+  );
 
   test('Retry-After honors seconds, HTTP dates and malformed headers', () {
     final now = DateTime.utc(2042, 1, 1);

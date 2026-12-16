@@ -318,7 +318,8 @@ class ApiCacheClient extends http.BaseClient {
             (decoded['Response'] == 'False' || decoded['errors'] != null)) {
           failed = true;
           final message = decoded['Error']?.toString().toLowerCase() ?? '';
-          final quota = message.contains('request limit') ||
+          final quota =
+              message.contains('request limit') ||
               message.contains('rate limit');
           if (quota) {
             final next = retryAt(clock(), response.headers);
@@ -335,9 +336,14 @@ class ApiCacheClient extends http.BaseClient {
                 .toLowerCase()
                 .split(',')
                 .map((value) => value.trim())
-                .any((value) => value == 'no-store' || value == 'private' ||
-                    value.startsWith('private=')) &&
-            (!key.startsWith(episodePrefix) || generation == episodeGeneration)) {
+                .any(
+                  (value) =>
+                      value == 'no-store' ||
+                      value == 'private' ||
+                      value.startsWith('private='),
+                ) &&
+            (!key.startsWith(episodePrefix) ||
+                generation == episodeGeneration)) {
           await _store(key, response, generation);
         }
       } else if (stale != null &&
