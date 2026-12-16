@@ -59,8 +59,15 @@ class ReleaseCalendarController extends ChangeNotifier {
     }
   }
 
-  Future<void> refresh(List<MediaEntry> entries) async {
+  Future<void> refresh(List<MediaEntry> entries, {bool manual = false}) async {
     if (disposed) return;
+    final ids = entries.where((entry) => entry.episodic && entry.status == MediaStatus.active).map((entry) => entry.id).toSet().toList()..sort();
+    final signature = jsonEncode(ids);
+    final now = DateTime.now();
+    final last = prefs.getInt('release_catalog_checked_at_v1') ?? 0;
+    final elapsed = now.millisecondsSinceEpoch - last;
+    final same = prefs.getString('release_catalog_checked_ids_v1') == signature;
+    if (same && elapsed >= 0 && elapsed < Duration(minutes: manual ? 5 : 120).inMilliseconds) return;
     if (busy) {
       _queuedEntries = entries;
       return;
@@ -90,12 +97,7 @@ class ReleaseCalendarController extends ChangeNotifier {
         previous: releases,
       );
       if (disposed) return;
-      final ids = entries
-          .where(
-            (entry) => entry.episodic && entry.status == MediaStatus.active,
-          )
-          .map((entry) => entry.id)
-          .toSet();
+
       releases = next
           .where((release) => ids.contains(release.entryId))
           .toList();
@@ -103,6 +105,8 @@ class ReleaseCalendarController extends ChangeNotifier {
         'release_calendar',
         jsonEncode(releases.map((release) => release.toJson()).toList()),
       );
+      await prefs.setString('release_catalog_checked_ids_v1', signature);
+      await prefs.setInt('release_catalog_checked_at_v1', now.millisecondsSinceEpoch);
       if (!disposed) await schedule(entries);
     } finally {
       client.close();
@@ -207,7 +211,7 @@ class ReleaseCalendarPage extends StatelessWidget {
               tooltip: 'Atualizar calendário',
               onPressed: controller.busy
                   ? null
-                  : () => controller.refresh(entries),
+                  : () => controller.refresh(entries, manual: true),
               icon: const Icon(Icons.refresh_rounded),
             ),
           ],
