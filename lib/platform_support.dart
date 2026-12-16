@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
+import 'platform_native.dart'
+    if (dart.library.js_interop) 'platform_browser.dart' as platform;
 
-/// Native Android features must never execute in the browser, including
-/// browsers running on Android.
-bool get isAndroidNative => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+/// Preserve native platform detection (including VM tests) and never run
+/// Android-only services in an Android browser.
+bool get isAndroidNative => !kIsWeb && platform.isAndroidNative;
