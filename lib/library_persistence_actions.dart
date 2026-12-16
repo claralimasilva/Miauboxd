@@ -42,12 +42,6 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
           cloud,
         ).sync(List.of(items), expectedUser: owner, prefs: view.prefs);
         socialFailures = 0;
-      } on SocialSyncConflict {
-        // A newer remote projection must never be silently overwritten.
-        if (view.prefs.getString(SocialLibrary.autoOwnerKey) == owner) {
-          await view.prefs.remove(SocialLibrary.autoOwnerKey);
-          await view.prefs.setBool('social_sync_conflict:$owner', true);
-        }
       } catch (_) {
         socialFailures = (socialFailures + 1).clamp(0, 4).toInt();
         if (mounted) scheduleSocialSync(retry: true);
@@ -131,6 +125,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
   }) async {
     final ok = await repository.save(next);
     if (ok) {
+      try {await SocialLocalVersion.record(view.prefs,next);} catch (_) { /* local save remains valid */ }
       await syncWorkReminders(next, view.prefs);
       await publishHomeWidgets(next, calendar.releases, view.prefs);
       if (mounted) {
@@ -149,6 +144,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     final updated = [...items]..[index] = next;
     final ok = await repository.saveEntry(items, index, next);
     if (ok) {
+      try {await SocialLocalVersion.record(view.prefs,updated);} catch (_) { /* local save remains valid */ }
       await syncWorkReminders(updated, view.prefs);
       await publishHomeWidgets(updated, calendar.releases, view.prefs);
       if (mounted) {

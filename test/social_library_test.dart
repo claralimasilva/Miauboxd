@@ -114,4 +114,15 @@ void main() {
     expect(next.acknowledge('unrelated').revision, SocialSyncCursor.zero);
     expect(SocialSyncCursor.decode('bad json').revision, SocialSyncCursor.zero);
   });
+  test('local modification time changes only when library contents change', () {
+    final first=MediaEntry(id:'mal:1',title:'Anime',kind:MediaKind.anime);
+    final old=SocialLocalVersion.initial([first]);
+    final now=DateTime.utc(2026,12,15,10);
+    expect(old.changed([first],now:now).modifiedAt,old.modifiedAt);
+    final second=MediaEntry(id:'mal:2',title:'Other',kind:MediaKind.anime);
+    final newer=old.changed([first,second],now:now);
+    expect(newer.modifiedAt,now);
+    expect(newer.changed([first,second],now:now.add(const Duration(hours:2))).modifiedAt,now);
+    expect(newer.changed([first],now:now.add(const Duration(hours:1))).modifiedAt,now.add(const Duration(hours:1)));
+  });
 }

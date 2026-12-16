@@ -107,3 +107,8 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 - [x] Revisão atômica por conta no schema privado, CAS no RPC v3 e revogação dos endpoints de escrita antigos; dispositivo desatualizado não substitui publicação automaticamente. Confirmação explícita para escolher a versão local, sem modificar a biblioteca SQLite.
 - [x] Cursor persistente por conta com ID de tentativa e digest; resposta perdida pode ser reconciliada sem duplicar publicação; alterações offline permanecem na biblioteca local e são reenviadas na próxima sincronização autorizada.
 - [ ] CI e implantação. Não é merge bidirecional de bibliotecas: conflitos requerem escolha explícita, e feed conserva apenas o evento mais recente por obra. Fila histórica de todos os eventos individuais ainda não implementada.
+
+## 51.3d — última alteração vence (substitui confirmação manual do 51.3c)
+- [x] RPC v4 decide automaticamente pela data UTC da alteração local persistida, não pela data de upload. Data futura acima de cinco minutos é rejeitada; empate entre dispositivos conserva a publicação existente. Revisão anterior do mesmo dispositivo permite atualizar projeções de privacidade sem renovar a data.
+- [x] Sem confirmação manual de conflito, sem mesclagem de bibliotecas ou alteração da biblioteca local pelo perfil social. Versão antiga é ignorada e sincronização automática continua ativa. Dados anteriores à marcação de data recebem data zero conservadora, não data artificial de instalação.
+- [ ] CI/implantação e validação de aparelhos reais. O horário depende do relógio local e o feed continua coalescido por obra.

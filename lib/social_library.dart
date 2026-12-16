@@ -213,9 +213,53 @@ class SocialActivity {
   final int? episode;
 }
 
-class SocialSyncConflict implements Exception {
-  const SocialSyncConflict(this.revision);
-  final String revision;
+/// Local modification clock, recorded only after a successful library write.
+/// Unknown pre-upgrade data uses the epoch and cannot replace a newer version.
+class SocialLocalVersion {
+  const SocialLocalVersion(this.digest, this.modifiedAt);
+  static const key = 'social_local_library_version';
+  final String digest;
+  final DateTime modifiedAt;
+
+  static String fingerprint(List<MediaEntry> entries) =>
+      sha256.convert(utf8.encode(encodeLibrary(entries))).toString();
+
+  factory SocialLocalVersion.initial(List<MediaEntry> entries) =>
+      SocialLocalVersion(fingerprint(entries),DateTime.fromMillisecondsSinceEpoch(0,isUtc:true));
+
+  static SocialLocalVersion? read(SharedPreferences prefs) {
+    try {
+      final raw=prefs.getString(key);
+      if(raw==null) return null;
+      final row=jsonDecode(raw) as Map;
+      return SocialLocalVersion(row['digest'] as String,DateTime.parse(row['modified_at'] as String).toUtc());
+    } catch (_) {return null;}
+  }
+
+  SocialLocalVersion changed(List<MediaEntry> entries,{DateTime? now}) {
+    final next=fingerprint(entries);
+    return next==digest ? this : SocialLocalVersion(next,(now??DateTime.now()).toUtc());
+  }
+
+  Future<void> save(SharedPreferences prefs) async {
+    if(!await prefs.setString(key,jsonEncode({
+      'digest':digest,'modified_at':modifiedAt.toIso8601String(),
+    }))) {
+      throw const CloudFailure('Não foi possível registrar a versão local.');
+    }
+  }
+
+  static Future<void> initialize(SharedPreferences prefs,List<MediaEntry> entries) async {
+    final previous=read(prefs);
+    final initial=SocialLocalVersion.initial(entries);
+    if(previous==null || previous.digest!=initial.digest) await initial.save(prefs);
+  }
+
+  static Future<void> record(SharedPreferences prefs,List<MediaEntry> entries) async {
+    final previous=read(prefs);
+    final next=previous?.changed(entries) ?? SocialLocalVersion.initial(entries);
+    if(previous==null || next.digest!=previous.digest) await next.save(prefs);
+  }
 }
 
 /// Stable request IDs survive a lost HTTP response, without persisting a
@@ -454,19 +498,22 @@ class SocialLibrary {
     return results;
   }
 
-  /// Local library remains authoritative. CAS prevents stale devices from
-  /// replacing a newer publication; retries reuse an account-scoped request ID.
-  Future<void> sync(
+  /// The newest local modification wins; a reconnect does not renew its date.
+  /// The local SQLite library is never replaced by the social projection.
+  Future<bool> sync(
     List<MediaEntry> entries, {
     required String expectedUser,
     required SharedPreferences prefs,
     bool force = false,
-    String? replaceRevision,
   }) async {
     if (!_syncing.add(expectedUser)) {
       throw const CloudFailure('Sincronização social em andamento.');
     }
     try {
+      final version=SocialLocalVersion.read(prefs) ?? SocialLocalVersion.initial(entries);
+      if(version.digest!=SocialLocalVersion.fingerprint(entries)) {
+        throw const CloudFailure('A biblioteca mudou durante a sincronização. Tente novamente.');
+      }
       final profile = await SocialProfiles(
         cloud,
       ).read(expectedUser: expectedUser);
@@ -490,71 +537,50 @@ class SocialLibrary {
               includeActivity: profile.shareActivity,
             )
           : <Map<String, Object>>[];
-      final encoded = jsonEncode({'works': works, 'progress_rows': progress});
+      final encoded = jsonEncode({'works': works, 'progress_rows': progress, 'modified_at':version.modifiedAt.toIso8601String()});
       final digest = sha256.convert(utf8.encode(encoded)).toString();
       if (utf8.encode(encoded).length > 1800000) {
         throw const CloudFailure('Biblioteca social muito grande.');
       }
-      if (!force && prefs.getString(autoOwnerKey) != expectedUser) return;
+      if (!force && prefs.getString(autoOwnerKey) != expectedUser) return false;
       final key = 'social_sync_cursor:$expectedUser';
-      final remote = await _request(
-        'rpc/miauboxd_social_revision',
-        expectedUser,
-        body: {},
-      );
-      if (remote is! String) {
-        throw const FormatException('Revisão social inválida.');
+      final remote = await _request('rpc/miauboxd_social_revision',expectedUser,body:{});
+      if(remote is! String) throw const FormatException('Revisão social inválida.');
+      var cursor=SocialSyncCursor.decode(prefs.getString(key)).acknowledge(remote);
+      if(!force && cursor.digest==digest && cursor.pendingId==null && remote==cursor.revision) {
+        await cursorSave(prefs,key,cursor);
+        return true;
       }
-      var cursor = SocialSyncCursor.decode(
-        prefs.getString(key),
-      ).acknowledge(remote);
-      if (!await prefs.setString(key, cursor.encode())) {
-        throw const CloudFailure(
-          'Não foi possível salvar o estado da sincronização.',
-        );
-      }
-      if (remote != cursor.revision && replaceRevision != remote) {
-        throw SocialSyncConflict(remote);
-      }
-      if (!force &&
-          cursor.digest == digest &&
-          remote == cursor.revision &&
-          cursor.pendingId == null) {
-        return;
-      }
-      cursor = cursor.prepare(remote, digest);
-      if (!await prefs.setString(key, cursor.encode())) {
-        throw const CloudFailure(
-          'Não foi possível salvar a tentativa de sincronização.',
-        );
-      }
-      if (!force && prefs.getString(autoOwnerKey) != expectedUser) return;
-      final result = await _request(
-        'rpc/miauboxd_social_sync_v3',
-        expectedUser,
-        body: {
-          'expected': remote,
-          'request_id': cursor.pendingId!,
-          'works': works,
-          'progress_rows': progress,
-        },
-      );
-      if (result is! Map ||
-          result['revision'] is! String ||
-          result['applied'] is! bool) {
+      cursor=cursor.prepare(cursor.revision,digest);
+      await cursorSave(prefs,key,cursor);
+      if(!force && prefs.getString(autoOwnerKey)!=expectedUser) return false;
+      final result=await _request('rpc/miauboxd_social_sync_v4',expectedUser,body:{
+        'expected':cursor.revision,
+        'request_id':cursor.pendingId!,
+        'modified_at':version.modifiedAt.toIso8601String(),
+        'works':works,'progress_rows':progress,
+      });
+      if(result is! Map || result['revision'] is! String || result['applied'] is! bool) {
         throw const FormatException('Resposta de sincronização inválida.');
       }
-      final revision = result['revision'] as String;
-      if (result['applied'] != true) throw SocialSyncConflict(revision);
-      if (revision != cursor.pendingId) {
-        throw const FormatException('Revisão inesperada.');
+      if(result['applied']!=true) {
+        // Do not adopt the winning device's revision: equal dates cannot
+        // authorize this device to overwrite the remote winner.
+        await cursorSave(prefs,key,SocialSyncCursor(revision:cursor.revision,digest:cursor.digest));
+        return false;
       }
-      await prefs.setString(
-        key,
-        SocialSyncCursor(revision: revision, digest: digest).encode(),
-      );
+      final revision=result['revision'] as String;
+      if(revision!=cursor.pendingId) throw const FormatException('Revisão inesperada.');
+      await cursorSave(prefs,key,SocialSyncCursor(revision:revision,digest:digest));
+      return true;
     } finally {
       _syncing.remove(expectedUser);
+    }
+  }
+
+  Future<void> cursorSave(SharedPreferences prefs,String key,SocialSyncCursor cursor) async {
+    if(!await prefs.setString(key,cursor.encode())) {
+      throw const CloudFailure('Não foi possível salvar a tentativa de sincronização.');
     }
   }
 

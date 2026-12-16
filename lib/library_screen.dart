@@ -209,6 +209,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     super.initState();
     final original = repository.initialEntries(widget.initialEntries);
     items = separateGameAccounts(original);
+    unawaited(SocialLocalVersion.initialize(widget.prefs,items).catchError((Object _) {}));
     calendar = ReleaseCalendarController(widget.prefs)..restore();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
