@@ -194,8 +194,9 @@ class SocialLibrary {
       expectedUser,
       body: {'target': owner},
     );
-    if (rows is! List || rows.length > 40)
+    if (rows is! List || rows.length > 40) {
       throw const FormatException('Resumo inválido.');
+    }
     return rows.map((row) => SharedWorkCount.fromJson(row as Map)).toList();
   }
 
@@ -208,8 +209,9 @@ class SocialLibrary {
       expectedUser,
       body: {'target': owner},
     );
-    if (rows is! List || rows.length > 1)
+    if (rows is! List || rows.length > 1) {
       throw const FormatException('Contagem inválida.');
+    }
     if (rows.isEmpty) return null;
     return (rows.single['followers'] as int, rows.single['following'] as int);
   }
@@ -237,8 +239,9 @@ class SocialLibrary {
         'limit': '$pageSize',
       },
     );
-    if (rows is! List || rows.length > pageSize)
+    if (rows is! List || rows.length > pageSize) {
       throw const FormatException('Biblioteca inválida.');
+    }
     return rows.map((row) => SharedWork.fromJson(row as Map)).toList();
   }
 
@@ -257,8 +260,9 @@ class SocialLibrary {
         'limit': '1',
       },
     );
-    if (rows is! List || rows.length > 1)
+    if (rows is! List || rows.length > 1) {
       throw const FormatException('Obra inválida.');
+    }
     if (rows.isEmpty) return null;
     return SharedWork.fromJson(rows.single as Map);
   }
@@ -279,8 +283,9 @@ class SocialLibrary {
         'limit': '$pageSize',
       },
     );
-    if (rows is! List || rows.length > pageSize)
+    if (rows is! List || rows.length > pageSize) {
       throw const FormatException('Feed inválido.');
+    }
     final results = <SocialActivity>[];
     final owners = rows.map((row) => row['user_id'] as String).toSet();
     if (owners.isEmpty) return results;
@@ -300,13 +305,14 @@ class SocialLibrary {
     for (final raw in rows) {
       final row = raw as Map;
       final owner = row['user_id'] as String;
-      if (authors.containsKey(owner))
+      if (authors.containsKey(owner)) {
         results.add(
           SocialActivity.fromJson({
             ...row,
             'author': {'username': authors[owner]},
           }),
         );
+      }
     }
     return results;
   }
@@ -319,8 +325,9 @@ class SocialLibrary {
     required SharedPreferences prefs,
     bool force = false,
   }) async {
-    if (!_syncing.add(expectedUser))
+    if (!_syncing.add(expectedUser)) {
       throw const CloudFailure('Sincronização social em andamento.');
+    }
     try {
       final profile = await SocialProfiles(
         cloud,
@@ -335,14 +342,16 @@ class SocialLibrary {
         cloud,
       ).read(expectedUser: expectedUser);
       final works = socialProjection(entries, hidden);
-      if (works.length > 5000)
+      if (works.length > 5000) {
         throw const CloudFailure('Limite social de 5.000 obras excedido.');
+      }
       final encoded = jsonEncode(works);
       final digest = sha256.convert(utf8.encode(encoded)).toString();
       final digestKey = 'social_projection_digest:$expectedUser';
       if (!force && prefs.getString(digestKey) == digest) return;
-      if (utf8.encode(encoded).length > 1800000)
+      if (utf8.encode(encoded).length > 1800000) {
         throw const CloudFailure('Biblioteca social muito grande.');
+      }
       if (!force && prefs.getString(autoOwnerKey) != expectedUser) return;
       await _request(
         'rpc/miauboxd_social_sync_library',

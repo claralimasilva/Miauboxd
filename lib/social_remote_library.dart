@@ -281,12 +281,13 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
         _more = page.length == SocialLibrary.pageSize;
       });
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _works.clear();
           _more = false;
           _error = AppFailure.describe(error);
         });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -326,7 +327,7 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
           );
         }
         if (_busy) return const LinearProgressIndicator();
-        if (_error != null)
+        if (_error != null) {
           return Column(
             children: [
               Text(_error!),
@@ -336,13 +337,16 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
               ),
             ],
           );
-        if (_works.isEmpty)
+        }
+        if (_works.isEmpty) {
           return const ListTile(title: Text('Nenhuma obra compartilhada.'));
-        if (_more)
+        }
+        if (_more) {
           return TextButton(
             onPressed: () => _load(append: true),
             child: const Text('Carregar mais'),
           );
+        }
         return const SizedBox.shrink();
       },
     ),
@@ -399,17 +403,19 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
         for (final row in rows) {
           if (!_events.any(
             (e) => e.owner == row.owner && e.work.key == row.work.key,
-          ))
+          )) {
             _events.add(row);
+          }
         }
       });
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _events.clear();
           _more = false;
           _error = AppFailure.describe(error);
         });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -433,7 +439,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
       itemBuilder: (context, index) {
         if (index == _events.length) {
           if (_busy) return const LinearProgressIndicator();
-          if (_error != null)
+          if (_error != null) {
             return Column(
               children: [
                 Text(_error!),
@@ -443,13 +449,16 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                 ),
               ],
             );
-          if (_events.isEmpty)
+          }
+          if (_events.isEmpty) {
             return const ListTile(title: Text('Nenhuma atividade recente.'));
-          if (_more)
+          }
+          if (_more) {
             return TextButton(
               onPressed: () => _load(append: true),
               child: const Text('Carregar mais'),
             );
+          }
           return const SizedBox.shrink();
         }
         final event = _events[index];

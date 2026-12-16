@@ -328,17 +328,20 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
         prefs: widget.prefs,
         force: true,
       );
-      if (automatic)
+      if (automatic) {
         await widget.prefs.setString(SocialLibrary.autoOwnerKey, user);
-      if (mounted)
+      }
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Biblioteca social sincronizada.')),
         );
+      }
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+      }
     } finally {
       client.close();
       if (mounted) setState(() => _publishing = false);

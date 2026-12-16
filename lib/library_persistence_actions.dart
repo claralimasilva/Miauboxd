@@ -17,8 +17,10 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
           )
         : const Duration(seconds: 45);
     socialTimer = Timer(delay, () async {
-      if (!mounted || view.prefs.getString(SocialLibrary.autoOwnerKey) != owner)
+      if (!mounted ||
+          view.prefs.getString(SocialLibrary.autoOwnerKey) != owner) {
         return;
+      }
       if (savingProgress || socialSyncBusy) {
         scheduleSocialSync(retry: true);
         return;
