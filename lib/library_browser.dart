@@ -16,6 +16,10 @@ extension _LibraryBrowser on _LibraryScreenState {
             return ok;
           },
           onOpen: (item) => edit(item),
+          onAccount: () {
+            Navigator.of(context).pop();
+            toggleSettings(true);
+          },
           onFavorite: (ids, value) async {
             if (savingProgress || !mounted) return false;
             final next = [
@@ -40,6 +44,7 @@ class _LibraryBrowserPage extends StatefulWidget {
     required this.onPin,
     required this.onOpen,
     required this.onFavorite,
+    required this.onAccount,
   });
 
   final List<MediaEntry> Function() entries;
@@ -47,6 +52,7 @@ class _LibraryBrowserPage extends StatefulWidget {
   final Future<bool> Function(Set<String>) onPin;
   final Future<void> Function(MediaEntry) onOpen;
   final Future<bool> Function(Set<String>, bool) onFavorite;
+  final VoidCallback onAccount;
 
   @override
   State<_LibraryBrowserPage> createState() => _LibraryBrowserPageState();
@@ -54,6 +60,59 @@ class _LibraryBrowserPage extends StatefulWidget {
 
 class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
   String query = '';
+  String peopleQuery = '';
+  int searchCategory = 0;
+  Timer? peopleDebounce;
+  final searchField = TextEditingController();
+  bool get usersOnly => searchCategory == usersSearchCategory;
+  bool get mixedSearch => searchCategory == 0 && !selecting && canSearchPeople(peopleQuery);
+
+  @override
+  void dispose() {
+    peopleDebounce?.cancel();
+    searchField.dispose();
+    super.dispose();
+  }
+
+  void changeQuery(String value) {
+    peopleDebounce?.cancel();
+    setState(() {
+      query = value;
+      searchCategory = searchCategoryForQuery(value, searchCategory);
+      if (usersOnly) {
+        selecting = false;
+        selected.clear();
+      }
+      if (value.trim().isEmpty) peopleQuery = '';
+    });
+    peopleDebounce = Timer(const Duration(milliseconds: 450), () {
+      if (mounted) setState(() => peopleQuery = value);
+    });
+  }
+
+  void changeCategory(int value) {
+    peopleDebounce?.cancel();
+    setState(() {
+      searchCategory = value;
+      if (query.trim().startsWith('@') && !usersOnly) {
+        query = '';
+        searchField.clear();
+      }
+      peopleQuery = query;
+      if (usersOnly) {
+        selecting = false;
+        selected.clear();
+      }
+    });
+  }
+
+  Widget peopleResults({bool preview = false}) => SocialSearchResults(
+    query: peopleQuery,
+    onOpen: widget.onOpen,
+    onAccount: widget.onAccount,
+    preview: preview,
+    onShowAll: () => changeCategory(usersSearchCategory),
+  );
   String? genre;
   String? year;
   double? rating;
@@ -158,7 +217,9 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
             .toList()
           ..sort();
     final visible = queryLibrary(
-      entries,
+      searchCategory > 0 && !usersOnly
+          ? entries.where((item) => item.kind.index == searchCategory - 1).toList()
+          : entries,
       query: query,
       genre: genre,
       year: year,
@@ -172,9 +233,10 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          selecting ? '${selected.length} selecionados' : 'Biblioteca',
+          selecting ? '${selected.length} selecionados' : 'Buscar',
         ),
         actions: [
+          if (!usersOnly)
           IconButton(
             tooltip: selecting ? 'Cancelar seleção' : 'Selecionar obras',
             onPressed: busy
@@ -192,13 +254,23 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: TextField(
-              onChanged: (value) => setState(() => query = value),
+              controller: searchField,
+              onChanged: changeQuery,
+              onSubmitted: (value) {
+                peopleDebounce?.cancel();
+                setState(() => peopleQuery = value);
+              },
               decoration: const InputDecoration(
-                labelText: 'Buscar na biblioteca',
+                labelText: 'Buscar obras ou @usuário',
                 prefixIcon: Icon(Icons.search),
               ),
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SearchCategoryBar(selected: searchCategory, onChanged: changeCategory),
+          ),
+          if (!usersOnly) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Wrap(
@@ -343,10 +415,13 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
               ],
             ),
           if (busy) const LinearProgressIndicator(),
+          ],
           Expanded(
-            child: visible.isEmpty
+            child: usersOnly
+                ? ListView(padding: const EdgeInsets.all(16), children: [peopleResults()])
+                : visible.isEmpty && !mixedSearch
                 ? const Center(child: Text('Nenhuma obra encontrada.'))
-                : layout == 1
+                : layout == 1 && !mixedSearch
                 ? GridView.builder(
                     padding: const EdgeInsets.all(12),
                     gridDelegate:
@@ -409,9 +484,23 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                     },
                   )
                 : ListView.builder(
-                    itemCount: visible.length,
+                    itemCount: visible.length + (mixedSearch ? 1 : 0),
                     itemBuilder: (_, i) {
-                      final item = visible[i];
+                      if (mixedSearch && i == 0) {
+                        return Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              peopleResults(preview: true),
+                              const SizedBox(height: 12),
+                              Text('Obras', style: Theme.of(context).textTheme.titleLarge),
+                              if (visible.isEmpty) const Text('Nenhuma obra encontrada.'),
+                            ],
+                          ),
+                        );
+                      }
+                      final item = visible[i - (mixedSearch ? 1 : 0)];
                       return Card(
                         child: ListTile(
                           dense: layout == 2,
