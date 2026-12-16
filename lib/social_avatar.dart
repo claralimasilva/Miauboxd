@@ -20,8 +20,6 @@ class SocialAvatar extends StatelessWidget {
   Widget build(BuildContext context) => CircleAvatar(
     radius: radius,
     backgroundColor: socialAvatarColors[index.clamp(0, 5).toInt()],
-    child: ClipOval(
-      child: Image.asset('assets/icon.png', width: radius * 1.4),
-    ),
+    child: ClipOval(child: Image.asset('assets/icon.png', width: radius * 1.4)),
   );
 }

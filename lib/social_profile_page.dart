@@ -272,9 +272,8 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
                   ? null
                   : () => Navigator.of(context).push<void>(
                       MaterialPageRoute(
-                        builder: (_) => SocialConnectionsPage(
-                          expectedUser: _user!,
-                        ),
+                        builder: (_) =>
+                            SocialConnectionsPage(expectedUser: _user!),
                       ),
                     ),
               icon: const Icon(Icons.people_outline_rounded),

@@ -34,21 +34,24 @@ void main() {
     });
   });
 
-  test('directory fetches one exact username and only profile fields', () async {
-    final client = MockClient((request) async {
-      expect(request.url.path, '/rest/v1/miauboxd_social_profiles');
-      expect(request.url.queryParameters['username'], 'eq.miau');
-      expect(request.url.queryParameters['limit'], '1');
-      expect(request.url.queryParameters['user_id'], 'neq.owner');
-      expect(request.url.queryParameters['select'], isNot(contains('email')));
-      return http.Response(jsonEncode([_profile]), 200);
-    });
-    addTearDown(client.close);
-    final connections = SocialConnections(MiauCloud(client));
-    final result = await connections.find(' @MIAU ', expectedUser: _owner);
-    expect(result?.id, _peer);
-    expect(result?.avatar, 2);
-  });
+  test(
+    'directory fetches one exact username and only profile fields',
+    () async {
+      final client = MockClient((request) async {
+        expect(request.url.path, '/rest/v1/miauboxd_social_profiles');
+        expect(request.url.queryParameters['username'], 'eq.miau');
+        expect(request.url.queryParameters['limit'], '1');
+        expect(request.url.queryParameters['user_id'], 'neq.owner');
+        expect(request.url.queryParameters['select'], isNot(contains('email')));
+        return http.Response(jsonEncode([_profile]), 200);
+      });
+      addTearDown(client.close);
+      final connections = SocialConnections(MiauCloud(client));
+      final result = await connections.find(' @MIAU ', expectedUser: _owner);
+      expect(result?.id, _peer);
+      expect(result?.avatar, 2);
+    },
+  );
 
   test('invalid search cannot enumerate directory', () async {
     final client = MockClient((_) async => throw StateError('Unexpected'));

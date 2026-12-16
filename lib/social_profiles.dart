@@ -74,14 +74,15 @@ class SocialProfiles {
   final MiauCloud cloud;
   final IntegrationHttp transport;
 
-  Uri _uri(String user) =>
-      Uri.parse('$cloudUrl/rest/v1/miauboxd_social_profiles').replace(
-        queryParameters: {
-          'user_id': 'eq.$user',
-          'select':
-              'user_id,username,display_name,biography,avatar,is_private,discoverable',
-        },
-      );
+  Uri _uri(
+    String user,
+  ) => Uri.parse('$cloudUrl/rest/v1/miauboxd_social_profiles').replace(
+    queryParameters: {
+      'user_id': 'eq.$user',
+      'select':
+          'user_id,username,display_name,biography,avatar,is_private,discoverable',
+    },
+  );
 
   Future<SocialProfileDraft?> read({required String expectedUser}) async {
     final headers = await cloud.headers(expectedUser: expectedUser);

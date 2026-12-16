@@ -132,9 +132,9 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
       }
       if (!mounted) return;
       success = true;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Relação atualizada.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Relação atualizada.')));
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -235,7 +235,10 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                   if (_mode == _Mode.search)
                     const PopupMenuItem(value: 'follow', child: Text('Seguir')),
                   if (_mode == _Mode.requests)
-                    const PopupMenuItem(value: 'accept', child: Text('Aceitar')),
+                    const PopupMenuItem(
+                      value: 'accept',
+                      child: Text('Aceitar'),
+                    ),
                   if (_mode != _Mode.search && _mode != _Mode.blocked)
                     PopupMenuItem(
                       value: 'remove',
@@ -253,7 +256,10 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                       child: Text('Desbloquear'),
                     )
                   else
-                    const PopupMenuItem(value: 'block', child: Text('Bloquear')),
+                    const PopupMenuItem(
+                      value: 'block',
+                      child: Text('Bloquear'),
+                    ),
                 ],
               ),
             ),
@@ -264,10 +270,7 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
             child: const Text('Carregar mais'),
           ),
         if (_mode != _Mode.search && !_busy)
-          TextButton(
-            onPressed: () => _load(),
-            child: const Text('Atualizar'),
-          ),
+          TextButton(onPressed: () => _load(), child: const Text('Atualizar')),
       ],
     ),
   );

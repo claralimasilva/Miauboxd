@@ -58,10 +58,9 @@ class SocialConnections {
   final MiauCloud cloud;
   final IntegrationHttp transport;
 
-  Uri _uri(String table, [Map<String, String>? query]) =>
-      Uri.parse('$cloudUrl/rest/v1/miauboxd_social_$table').replace(
-        queryParameters: query,
-      );
+  Uri _uri(String table, [Map<String, String>? query]) => Uri.parse(
+    '$cloudUrl/rest/v1/miauboxd_social_$table',
+  ).replace(queryParameters: query);
 
   Future<List<dynamic>> _rows(
     http.Response response,
@@ -143,31 +142,33 @@ class SocialConnections {
       headers: headers,
     );
     final rows = await _rows(response, expectedUser);
-    return rows.map((raw) {
-      final row = raw as Map;
-      if (blocked) {
-        final id = row['blocked_id'] as String;
-        final username = row['blocked_username'] as String? ?? '';
-        return SocialPerson(
-          id: id,
-          username: username,
-          name: username.isEmpty ? 'Perfil bloqueado' : '@$username',
-        );
-      }
-      final member = row['member'];
-      if (member is! Map || member['user_id'] != row[peer]) {
-        return SocialPerson(
-          id: row[peer] as String,
-          username: '',
-          name: 'Perfil indisponível',
-          accepted: row['accepted'] == true,
-        );
-      }
-      return SocialPerson.fromJson(
-        member,
-        accepted: row['accepted'] == true,
-      );
-    }).toList(growable: false);
+    return rows
+        .map((raw) {
+          final row = raw as Map;
+          if (blocked) {
+            final id = row['blocked_id'] as String;
+            final username = row['blocked_username'] as String? ?? '';
+            return SocialPerson(
+              id: id,
+              username: username,
+              name: username.isEmpty ? 'Perfil bloqueado' : '@$username',
+            );
+          }
+          final member = row['member'];
+          if (member is! Map || member['user_id'] != row[peer]) {
+            return SocialPerson(
+              id: row[peer] as String,
+              username: '',
+              name: 'Perfil indisponível',
+              accepted: row['accepted'] == true,
+            );
+          }
+          return SocialPerson.fromJson(
+            member,
+            accepted: row['accepted'] == true,
+          );
+        })
+        .toList(growable: false);
   }
 
   Future<void> follow(String peer, {required String expectedUser}) =>
