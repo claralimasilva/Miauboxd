@@ -684,8 +684,9 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                                     }
                                   });
                                 } catch (_) {
-                                  if (mounted)
+                                  if (mounted) {
                                     setState(() => _events.remove(event));
+                                  }
                                 }
                               },
                         child: Text(show ? 'Ocultar' : 'Revelar'),
