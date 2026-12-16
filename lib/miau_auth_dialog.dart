@@ -2,19 +2,136 @@ import 'app_failure.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'cloud_backup.dart';
+import 'miau_oauth_browser.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 enum MiauAuthMode { signIn, signUp, recovery }
 
 /// A single themed, responsive form, shared by welcome and settings.
 class MiauAuthDialog extends StatefulWidget {
-  const MiauAuthDialog({super.key, required this.cloud, required this.mode});
+  const MiauAuthDialog({
+    super.key,
+    required this.cloud,
+    required this.mode,
+    this.centralOnly = false,
+  });
   final MiauCloud cloud;
   final MiauAuthMode mode;
+  final bool centralOnly;
+
+  static bool centralAvailable(MiauCloud cloud) =>
+      cloud.oauth != null &&
+      (kIsWeb
+          ? const bool.fromEnvironment('MIAU_OAUTH_WEB_ENABLED') &&
+                MiauOAuthBrowser.available
+          : defaultTargetPlatform == TargetPlatform.android);
   @override
   State<MiauAuthDialog> createState() => _MiauAuthDialogState();
 }
 
-class _MiauAuthDialogState extends State<MiauAuthDialog> {
+class _MiauAuthDialogState extends State<MiauAuthDialog>
+    with WidgetsBindingObserver {
+  static const _channel = MethodChannel('com.clara.miauboxd/app');
+  bool _waitingOAuth = false;
+  bool get _centralAvailable => MiauAuthDialog.centralAvailable(widget.cloud);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.centralOnly && _centralAvailable) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _startOAuth();
+      });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _waitingOAuth) {
+      _checkOAuthCallback();
+    }
+  }
+
+  Future<void> _startOAuth() async {
+    if (_busy || _waitingOAuth) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      // Discard callbacks from older attempts before launching.
+      if (!kIsWeb) {
+        await _channel.invokeMethod<String>('consumeOAuthCallback');
+      }
+      final uri = await widget.cloud.beginOAuth();
+      if (!mounted) {
+        await widget.cloud.cancelOAuth();
+        return;
+      }
+      setState(() {
+        _waitingOAuth = true;
+        _message = 'Conclua o acesso no navegador e volte ao aplicativo.';
+      });
+      if (kIsWeb) {
+        MiauOAuthBrowser.open(uri);
+        return;
+      }
+      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        throw const CloudFailure('Não foi possível abrir a Conta Miau.');
+      }
+    } catch (_) {
+      await widget.cloud.cancelOAuth();
+      if (mounted) {
+        setState(() {
+          _waitingOAuth = false;
+          _error = 'Não foi possível abrir a Conta Miau. Tente novamente.';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        if (_waitingOAuth && !kIsWeb) await _checkOAuthCallback();
+      }
+    }
+  }
+
+  Future<void> _checkOAuthCallback() async {
+    if (_busy || !_waitingOAuth || !mounted || kIsWeb) return;
+    setState(() => _busy = true);
+    try {
+      final raw = await _channel.invokeMethod<String>('consumeOAuthCallback');
+      if (raw == null) return;
+      await widget.cloud.completeOAuth(Uri.parse(raw));
+      if (mounted) Navigator.pop(context, true);
+    } catch (error) {
+      await widget.cloud.cancelOAuth();
+      if (mounted) {
+        setState(() {
+          _waitingOAuth = false;
+          _error = error is CloudFailure
+              ? error.message
+              : 'Não foi possível concluir o acesso.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _cancelCentral() async {
+    if (_busy) return;
+    await widget.cloud.cancelOAuth();
+    if (mounted) {
+      setState(() {
+        _waitingOAuth = false;
+        _message = null;
+      });
+    }
+  }
+
   final _form = GlobalKey<FormState>();
   final _email = TextEditingController(),
       _password = TextEditingController(),
@@ -30,6 +147,7 @@ class _MiauAuthDialogState extends State<MiauAuthDialog> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _email.dispose();
     _password.dispose();
     _confirm.dispose();
@@ -38,6 +156,7 @@ class _MiauAuthDialogState extends State<MiauAuthDialog> {
   }
 
   void _switch(MiauAuthMode mode) {
+    if (_waitingOAuth) return;
     setState(() {
       _mode = mode;
       _codeSent = false;
@@ -101,7 +220,9 @@ class _MiauAuthDialogState extends State<MiauAuthDialog> {
   }
 
   Future<void> _submit() async {
-    if (_busy || !(_form.currentState?.validate() ?? false)) return;
+    if (_busy || _waitingOAuth || !(_form.currentState?.validate() ?? false)) {
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -170,8 +291,63 @@ class _MiauAuthDialogState extends State<MiauAuthDialog> {
     }
   }
 
+  Widget _centralDialog(BuildContext context) {
+    return PopScope(
+      canPop: !_busy && !_waitingOAuth,
+      child: AlertDialog(
+        title: const Text('Conta Miau'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Entre ou crie sua conta com Google ou e-mail no navegador.',
+            ),
+            if (_busy) ...[
+              const SizedBox(height: 12),
+              const LinearProgressIndicator(),
+            ],
+            if (_message != null) ...[
+              const SizedBox(height: 12),
+              Text(_message!),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
+            if (_waitingOAuth && !kIsWeb)
+              OutlinedButton(
+                onPressed: _busy ? null : _checkOAuthCallback,
+                child: const Text('Concluir acesso'),
+              ),
+            if (!_waitingOAuth && _centralAvailable)
+              FilledButton(
+                onPressed: _busy ? null : _startOAuth,
+                child: const Text('Abrir Conta Miau'),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: _busy
+                ? null
+                : () async {
+                    await _cancelCentral();
+                    if (context.mounted) Navigator.pop(context, false);
+                  },
+            child: const Text('Cancelar'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget.centralOnly) return _centralDialog(context);
     final theme = Theme.of(context);
     final recovery = _mode == MiauAuthMode.recovery,
         create = _mode == MiauAuthMode.signUp;
@@ -183,7 +359,7 @@ class _MiauAuthDialogState extends State<MiauAuthDialog> {
         ? 'Crie sua Conta Miau'
         : 'Entre na Conta Miau';
     return PopScope(
-      canPop: !_busy,
+      canPop: !_busy && !_waitingOAuth,
       child: Dialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
         child: ConstrainedBox(
@@ -229,6 +405,31 @@ class _MiauAuthDialogState extends State<MiauAuthDialog> {
                       ),
                     ),
                     const SizedBox(height: 16),
+                    if (_centralAvailable &&
+                        !recovery &&
+                        !_confirmationSent) ...[
+                      FilledButton.icon(
+                        onPressed: _busy || _waitingOAuth ? null : _startOAuth,
+                        icon: const Icon(Icons.pets_rounded),
+                        label: const Text('Entrar com a Conta Miau'),
+                      ),
+                      if (_waitingOAuth) ...[
+                        OutlinedButton(
+                          onPressed: _busy ? null : _checkOAuthCallback,
+                          child: const Text('Concluir acesso'),
+                        ),
+                        TextButton(
+                          onPressed: _busy ? null : _cancelCentral,
+                          child: const Text('Cancelar acesso pelo navegador'),
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      const Text(
+                        'ou use e-mail e senha',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                     if (!recovery && !_confirmationSent)
                       SegmentedButton<MiauAuthMode>(
                         segments: const [
@@ -460,6 +661,8 @@ class _MiauAuthDialogState extends State<MiauAuthDialog> {
                       ),
                     TextButton(
                       onPressed: _busy
+                          ? null
+                          : _waitingOAuth
                           ? null
                           : () => Navigator.pop(context, false),
                       child: const Text('Continuar sem conta'),

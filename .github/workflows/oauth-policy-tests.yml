@@ -1,0 +1,30 @@
+name: OAuth policy tests
+on:
+  pull_request:
+    paths:
+      - 'docs/batch-52/oauth-pilot-*.sql'
+      - '.github/workflows/oauth-policy-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: oauth_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -h localhost -U postgres -d oauth_fixture -v ON_ERROR_STOP=1 -f docs/batch-52/oauth-pilot-test.sql
+        env:
+          PGPASSWORD: fixture-only

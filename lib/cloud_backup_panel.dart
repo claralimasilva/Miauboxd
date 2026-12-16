@@ -8,6 +8,10 @@ import 'library.dart';
 import 'cloud_backup.dart';
 import 'integration_credential_backup.dart';
 import 'miau_auth_dialog.dart';
+import 'google_mark.dart';
+import 'miau_oauth_browser.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 class CloudBackupPanel extends StatefulWidget {
   const CloudBackupPanel({
@@ -51,6 +55,39 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     }
     try {
       await cloud.readSession();
+      var recoveredOAuth = false;
+      final oauth = cloud.oauth;
+      if (oauth != null &&
+          cloud.userId == null &&
+          (kIsWeb
+              ? const bool.fromEnvironment('MIAU_OAUTH_WEB_ENABLED') &&
+                    MiauOAuthBrowser.available
+              : defaultTargetPlatform == TargetPlatform.android)) {
+        try {
+          final Uri? callback;
+          if (kIsWeb) {
+            callback = MiauOAuthBrowser.consume(oauth.redirectUri);
+          } else {
+            const channel = MethodChannel('com.clara.miauboxd/app');
+            final raw = await channel.invokeMethod<String>(
+              'consumeOAuthCallback',
+            );
+            callback = raw == null ? null : Uri.parse(raw);
+          }
+          if (callback != null) {
+            await cloud.completeOAuth(callback);
+            recoveredOAuth = true;
+          }
+        } catch (_) {
+          await cloud.cancelOAuth();
+          if (mounted) {
+            setState(
+              () => message =
+                  'O acesso pelo navegador não foi concluído. Tente novamente.',
+            );
+          }
+        }
+      }
       final prefs = await SharedPreferences.getInstance();
       if (mounted) {
         setState(() {
@@ -58,6 +95,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
           autoStatus = prefs.getString(cloudStatusKey) ?? '';
           sessionReady = true;
         });
+        if (recoveredOAuth) await firstBackup();
       }
     } catch (_) {
       if (mounted) {
@@ -121,7 +159,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
         ),
       ) ==
       true;
-  Future<void> login(bool create) async {
+  Future<void> login(bool create, {bool centralOnly = false}) async {
     if (cloud.userId != null) {
       if (mounted) setState(() => message = 'Conta Miau conectada.');
       return;
@@ -132,6 +170,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       builder: (_) => MiauAuthDialog(
         cloud: cloud,
         mode: create ? MiauAuthMode.signUp : MiauAuthMode.signIn,
+        centralOnly: centralOnly,
       ),
     );
     if (ok != true || !mounted) return;
@@ -540,17 +579,60 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                FilledButton.icon(
-                  onPressed: busy ? null : () => run(() => login(true)),
-                  icon: const Icon(Icons.person_add_alt_1_rounded),
-                  label: const Text('Criar Conta Miau'),
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: busy ? null : () => run(() => login(false)),
-                  icon: const Icon(Icons.login_rounded),
-                  label: const Text('Já tenho uma conta'),
-                ),
+                if (MiauAuthDialog.centralAvailable(cloud)) ...[
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Theme.of(
+                        context,
+                      ).colorScheme.primaryContainer,
+                      foregroundColor: Theme.of(
+                        context,
+                      ).colorScheme.onPrimaryContainer,
+                      minimumSize: const Size.fromHeight(56),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      textStyle: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    onPressed: busy
+                        ? null
+                        : () => run(() => login(false, centralOnly: true)),
+                    icon: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      alignment: Alignment.center,
+                      child: const GoogleMark(size: 24),
+                    ),
+                    label: const Text('Continuar com Google'),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Use sua Conta Miau em todos os nossos apps.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : () => run(() => login(false)),
+                    icon: const Icon(Icons.mail_outline_rounded),
+                    label: const Text('Entrar ou criar conta com e-mail'),
+                  ),
+                ] else ...[
+                  FilledButton.icon(
+                    onPressed: busy ? null : () => run(() => login(true)),
+                    icon: const Icon(Icons.person_add_alt_1_rounded),
+                    label: const Text('Criar Conta Miau'),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : () => run(() => login(false)),
+                    icon: const Icon(Icons.login_rounded),
+                    label: const Text('Já tenho uma conta'),
+                  ),
+                ],
               ],
             ),
           ),

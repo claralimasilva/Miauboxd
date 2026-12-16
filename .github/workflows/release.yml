@@ -39,6 +39,8 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
       - run: bash scripts/bootstrap-android.sh
+        env:
+          MIAU_OAUTH_ANDROID_REDIRECT: https://miau-conta.vercel.app/callback/miauboxd
       - name: Prepare signing
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
