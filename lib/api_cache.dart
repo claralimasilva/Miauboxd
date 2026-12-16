@@ -16,9 +16,11 @@ class ApiCacheClient extends http.BaseClient {
     this.isCancelled,
     this.closeInner = true,
     this.sharedTransport = requestSharedCatalog,
+    this.allowSharedFallback = sharedCatalogEnabled,
   }) : clock = clock ?? DateTime.now;
   final http.Client inner;
   final Future<http.Response> Function(Map<String, Object>) sharedTransport;
+  final bool allowSharedFallback;
   final bool background;
   final bool Function()? isCancelled;
   final bool closeInner;
@@ -263,6 +265,21 @@ class ApiCacheClient extends http.BaseClient {
     final host = request.url.host;
     // A shared quota must not block a user's own API key, or vice versa.
     final budgetHost = shared == null ? host : 'miau-catalog:$host';
+    Future<http.Response> fallback(http.Response original) async {
+      final uri = request.method == 'GET' && shared == null && _budget(host) > 0
+          ? personalCatalogFallback(request.url, enabled: allowSharedFallback)
+          : null;
+      if (uri != null) {
+        _checkCancelled();
+        try {
+          final result = await _fetch(http.Request('GET', uri), key, stale, generation);
+          if (result.statusCode == 200 && !catalogQuotaExceeded(result)) return result;
+        } catch (_) {
+          _checkCancelled();
+        }
+      }
+      return stale != null ? _cached(stale, stale: true) : original;
+    }
     _checkCancelled();
     if (_paused(budgetHost)) {
       return stale != null
@@ -270,9 +287,7 @@ class ApiCacheClient extends http.BaseClient {
           : http.Response('', 503);
     }
     if (_blocked(budgetHost)) {
-      return stale != null
-          ? _cached(stale, stale: true)
-          : http.Response('', 429);
+      return fallback(http.Response('', 429));
     }
     await _queues
         .putIfAbsent(host, () => RequestQueue(interval: intervalFor(host)))
@@ -303,9 +318,7 @@ class ApiCacheClient extends http.BaseClient {
         : 0;
     final cooldown = prefs.getInt(cooldownKey) ?? 0;
     if (count >= _budget(budgetHost) || cooldown > now.millisecondsSinceEpoch) {
-      return stale != null
-          ? _cached(stale, stale: true)
-          : http.Response('', 429);
+      return fallback(http.Response('', 429));
     }
     final dayWrite = prefs.setString(dayKey, day);
     final countWrite = prefs.setInt(countKey, count + 1);
@@ -334,21 +347,21 @@ class ApiCacheClient extends http.BaseClient {
           await prefs.setInt(cooldownKey, next);
         }
       }
+      if (response.statusCode == 429 && shared == null) {
+        return fallback(response);
+      }
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
         if (decoded is Map &&
             (decoded['Response'] == 'False' || decoded['errors'] != null)) {
           failed = true;
-          final message = decoded['Error']?.toString().toLowerCase() ?? '';
-          final quota =
-              message.contains('request limit') ||
-              message.contains('rate limit');
+          final quota = catalogQuotaExceeded(response);
           if (quota) {
             final next = retryAt(clock(), response.headers);
             if (next > (prefs.getInt(cooldownKey) ?? 0)) {
               await prefs.setInt(cooldownKey, next);
             }
-            return stale != null ? _cached(stale, stale: true) : response;
+            return fallback(response);
           }
           return response;
         }
