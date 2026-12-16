@@ -35,15 +35,29 @@ class Catalog {
   Future<dynamic> get(Uri uri) async {
     try {
       final shared = sharedCatalogRequest(uri);
-      final response = shared != null && client is! ApiCacheClient
+      var response = shared != null && client is! ApiCacheClient
           ? await requestSharedCatalog(shared)
           : await client
                 .get(uri)
                 .timeout(
-                  shared != null
-                      ? const Duration(seconds: 45)
+                  shared != null || (client is ApiCacheClient && sharedCatalogEnabled)
+                      ? const Duration(seconds: 60)
                       : const Duration(seconds: 15),
                 );
+      if (client is! ApiCacheClient && shared == null && catalogQuotaExceeded(response)) {
+        final alternative = personalCatalogFallback(uri);
+        final request = alternative == null ? null : sharedCatalogRequest(alternative);
+        if (request != null) {
+          try {
+            final result = await requestSharedCatalog(request);
+            if (result.statusCode == 200 && !catalogQuotaExceeded(result)) {
+              response = result;
+            }
+          } catch (_) {
+            // Preserve the original quota error if the shared service fails.
+          }
+        }
+      }
       if (response.statusCode == 429) {
         throw CatalogException(AppFailure.message(FailureKind.rateLimited));
       }
