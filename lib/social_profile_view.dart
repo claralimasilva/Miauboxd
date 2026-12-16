@@ -447,7 +447,8 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
                 subtitle: const Text(
                   'Reenvia somente alterações; tenta novamente quando houver conexão.',
                 ),
-                value: widget.prefs.getString(SocialLibrary.autoOwnerKey) == _user,
+                value:
+                    widget.prefs.getString(SocialLibrary.autoOwnerKey) == _user,
                 onChanged: _busy || _publishing
                     ? null
                     : (value) async {
@@ -576,10 +577,9 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
       expectedUser: widget.expectedUser,
     );
     if (person == null) return (null, null, <SharedWorkCount>[], null);
-    final statuses = await _connections.followingStatus(
-      [person],
-      expectedUser: widget.expectedUser,
-    );
+    final statuses = await _connections.followingStatus([
+      person,
+    ], expectedUser: widget.expectedUser);
     final counts = await _library.counts(
       widget.profileId,
       expectedUser: widget.expectedUser,
@@ -607,9 +607,9 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
       if (mounted) setState(() => _person = _load());
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppFailure.describe(error))),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
       }
     } finally {
       if (mounted) setState(() => _changing = false);
@@ -634,80 +634,81 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
         ),
       ],
     ),
-    body: FutureBuilder<
-      (SocialPerson?, (int, int)?, List<SharedWorkCount>, bool?)
-    >(
-      future: _person,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        final person = snapshot.data?.$1;
-        if (snapshot.hasError || person == null) {
-          return Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+    body:
+        FutureBuilder<
+          (SocialPerson?, (int, int)?, List<SharedWorkCount>, bool?)
+        >(
+          future: _person,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final person = snapshot.data?.$1;
+            if (snapshot.hasError || person == null) {
+              return Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Perfil indisponível.'),
+                    TextButton(
+                      onPressed: () => setState(() => _person = _load()),
+                      child: const Text('Atualizar'),
+                    ),
+                  ],
+                ),
+              );
+            }
+            return ListView(
+              padding: const EdgeInsets.all(16),
               children: [
-                const Text('Perfil indisponível.'),
-                TextButton(
-                  onPressed: () => setState(() => _person = _load()),
-                  child: const Text('Atualizar'),
+                if (person.id != widget.expectedUser)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: SocialReportButton(
+                      user: widget.expectedUser,
+                      target: person.id,
+                      scope: 4,
+                    ),
+                  ),
+                SocialProfileView(
+                  name: person.name,
+                  username: person.username,
+                  biography: person.biography,
+                  avatar: person.avatar,
+                  counts: snapshot.data?.$2,
+                  headerAction: person.id == widget.expectedUser
+                      ? null
+                      : FilledButton(
+                          onPressed: _changing
+                              ? null
+                              : () => _toggleFollow(person, snapshot.data?.$4),
+                          child: Text(
+                            snapshot.data?.$4 == true
+                                ? 'Seguindo'
+                                : snapshot.data?.$4 == false
+                                ? 'Solicitado'
+                                : person.isPrivate
+                                ? 'Solicitar para seguir'
+                                : 'Seguir',
+                          ),
+                        ),
+                  remoteLibrary: snapshot.data?.$3.isNotEmpty == true
+                      ? RemoteLibrarySections(
+                          owner: widget.profileId,
+                          user: widget.expectedUser,
+                          counts: snapshot.data!.$3,
+                          onOpen: widget.onOpen,
+                          onReturn: () async {
+                            if (mounted) setState(() => _person = _load());
+                          },
+                        )
+                      : null,
+                  unavailableMessage:
+                      'Nenhuma obra compartilhada ou acesso restrito.',
                 ),
               ],
-            ),
-          );
-        }
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (person.id != widget.expectedUser)
-              Align(
-                alignment: Alignment.centerRight,
-                child: SocialReportButton(
-                  user: widget.expectedUser,
-                  target: person.id,
-                  scope: 4,
-                ),
-              ),
-            SocialProfileView(
-              name: person.name,
-              username: person.username,
-              biography: person.biography,
-              avatar: person.avatar,
-              counts: snapshot.data?.$2,
-              headerAction: person.id == widget.expectedUser
-                  ? null
-                  : FilledButton(
-                      onPressed: _changing
-                          ? null
-                          : () => _toggleFollow(person, snapshot.data?.$4),
-                      child: Text(
-                        snapshot.data?.$4 == true
-                            ? 'Seguindo'
-                            : snapshot.data?.$4 == false
-                            ? 'Solicitado'
-                            : person.isPrivate
-                            ? 'Solicitar para seguir'
-                            : 'Seguir',
-                      ),
-                    ),
-              remoteLibrary: snapshot.data?.$3.isNotEmpty == true
-                  ? RemoteLibrarySections(
-                      owner: widget.profileId,
-                      user: widget.expectedUser,
-                      counts: snapshot.data!.$3,
-                      onOpen: widget.onOpen,
-                      onReturn: () async {
-                        if (mounted) setState(() => _person = _load());
-                      },
-                    )
-                  : null,
-              unavailableMessage:
-                  'Nenhuma obra compartilhada ou acesso restrito.',
-            ),
-          ],
-        );
-      },
-    ),
+            );
+          },
+        ),
   );
 }

@@ -556,9 +556,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppFailure.describe(error))),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
       }
     } finally {
       _openingPeople = false;

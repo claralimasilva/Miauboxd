@@ -33,7 +33,9 @@ void main() {
     expect(find.text('Editar perfil'), findsOneWidget);
   });
 
-  testWidgets('visitor has readable counts and a follow action', (tester) async {
+  testWidgets('visitor has readable counts and a follow action', (
+    tester,
+  ) async {
     var follows = 0;
     await tester.pumpWidget(
       MaterialApp(
