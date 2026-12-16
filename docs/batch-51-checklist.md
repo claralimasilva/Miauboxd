@@ -200,3 +200,8 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 - [x] Impedir contorno de moderação pela recriação do perfil: registro mínimo vinculado à Conta Miau, apagado com a conta; perfis moderados excluídos de contadores e impedidos de publicar snapshots. Teste SQL de regressão.
 - [x] Bloquear sincronização social de biblioteca local vinculada a outra conta. Sem alteração de backups.
 - [ ] CI e migração 51.5g, validação SMTP e REST real.
+
+## 51.5h — validação SMTP
+- [x] Consultados logs e contadores agregados de autenticação: últimas 24 horas sem cadastro, confirmação ou recuperação; nenhuma falha textual de e-mail nos registros retornados. Isso não comprova entrega.
+- [x] Script interativo `scripts/check_miau_email.py` para teste real com e-mail novo controlado pela mantenedora, sem segredos ou dados pessoais no repositório; testes simulados adicionais de confirmação pendente, limite de envio e código rejeitado.
+- [ ] Executar teste real e confirmar recebimento dos dois e-mails, login e código de uso único; depende de caixa de entrada controlada. Não foi criado usuário nem disparado envio nesta etapa.

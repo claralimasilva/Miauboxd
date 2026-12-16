@@ -35,3 +35,7 @@ Assunto: Recupere sua senha da Conta Miau
 ```
 
 Cole em Authentication → Emails → Reset Password (modelos). Salve e teste no app, digitando o código sem abrir link de recuperação. Se outros apps dependem do link, preserve-o separadamente; usar o link pode consumir o mesmo código. Não altere a confirmação de cadastro.
+
+## Teste real sem instalar o APK
+
+Em um checkout da branch batch-51-social, execute `python3 scripts/check_miau_email.py`. O script usa exclusivamente a chave pública presente no aplicativo e a API Auth, solicita um endereço novo de teste sob seu controle, duas senhas exclusivas (entrada oculta) e a confirmação do recebimento. Não registra credenciais, não solicita senha SMTP, não altera a configuração do projeto nem repete envios automaticamente. Cria uma conta de teste real que permanece disponível para validar as interações sociais; exclua-a manualmente depois. Verifique a caixa de entrada, spam, remetente e a página de confirmação. Se houver limitação de envio, aguarde o intervalo indicado pelo Supabase antes de tentar de novo. O script não substitui o teste visual no APK.
