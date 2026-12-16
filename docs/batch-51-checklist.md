@@ -117,3 +117,10 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 - [x] Prévia consulta a biblioteca efetivamente publicada, usa as mesmas seções dos visitantes autorizados e respeita a permissão de publicação. Não representa acesso de visitante bloqueado ou não aprovado.
 - [x] Ordem/ícones de status iguais à biblioteca local; atualização manual e ao retornar de listas, detalhes, amigos e atividades; atalho de atividades dentro de Amigos.
 - [ ] Validar Flutter/Android; CI anterior (a183959) aprovado em Flutter e SQL. Fila histórica de eventos offline continua pendente.
+
+## 51.4 — Curtidas, respostas e menções em comentários (escopo adicional)
+- [ ] Curtir/descurtir comentários, resenhas compartilhadas e respostas de outras pessoas, com contagem autorizada e uma curtida por conta/alvo.
+- [ ] Responder diretamente a comentários/resenhas de obras, episódios e atividades; exibir autor com avatar e @handle, preencher @handle do destinatário ao tocar em Responder e permitir mencionar outros perfis por @username. Menções devem resolver IDs de perfil autorizados, sem expor e-mails ou usuários bloqueados.
+- [ ] Exibir respostas encadeadas de forma compacta (um nível visual, respostas adicionais agrupadas/paginadas), com edição/exclusão de conteúdo próprio, denúncia, antisspoiler, RLS, limites de tamanho/frequência e revogação de acesso em toda a conversa.
+- [ ] Notificações opt-in de curtidas, respostas e menções, sem duplicatas, sem notificar a própria ação e sem entregar conteúdo de contas bloqueadas/ocultas. Tocar em @handle abre perfil autorizado; tocar na notificação abre o contexto da obra/episódio/atividade e comentário, se ainda acessível.
+- [ ] Armazenar relações compactas por IDs (sem copiar texto, avatar ou handle em cada curtida/notificação), carregar respostas sob demanda e testar remoção do comentário pai, alteração de username, bloqueios, spoilers, concorrência e idempotência.
