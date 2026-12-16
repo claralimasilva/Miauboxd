@@ -53,11 +53,7 @@ void main() {
       '{"time":1,"body":"{}"}',
       limit: 10,
     );
-    await store.write(
-      'api_cache_v1:new',
-      '{"time":9,"body":"{}"}',
-      limit: 2,
-    );
+    await store.write('api_cache_v1:new', '{"time":9,"body":"{}"}', limit: 2);
     for (var i = 0; i < 7; i++) {
       expect(await store.read('api_cache_v1:$i'), isNull);
     }

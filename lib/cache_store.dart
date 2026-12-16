@@ -169,10 +169,10 @@ class CacheStore {
       final evicted = ns == 'episode_cache_v1:'
           ? await txn.rawQuery(overflow, [ns, limit])
           : const <Map<String, Object?>>[];
-      await txn.rawDelete(
-        'DELETE FROM cache WHERE key IN ($overflow)',
-        [ns, limit],
-      );
+      await txn.rawDelete('DELETE FROM cache WHERE key IN ($overflow)', [
+        ns,
+        limit,
+      ]);
       if (ns == 'episode_cache_v1:') {
         final removed = evicted.map((r) => r['key'] as String).toSet();
         for (final id in removed) {

@@ -6,11 +6,7 @@ import 'package:miauboxd/portable_library.dart';
 
 void main() {
   test('CSV rejects unbounded and inconsistent records before restore', () {
-    final entry = MediaEntry(
-      id: 'bad',
-      title: 'Bad',
-      kind: MediaKind.series,
-    );
+    final entry = MediaEntry(id: 'bad', title: 'Bad', kind: MediaKind.series);
     final invalid = entry.toJson()
       ..['progress'] = 1000000000
       ..remove('watchedEpisodes');
