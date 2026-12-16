@@ -145,7 +145,7 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                           title: Text('Catálogo de obras'),
                           subtitle: Text(
                             sharedCatalogEnabled
-                                ? 'Use o catálogo compartilhado Miau entrando na sua conta. Se preferir, use suas próprias chaves de API em Ajustes → Catálogos e disponibilidade.'
+                                ? 'O catálogo Miau funciona sem configurar chaves e sem precisar criar conta. Se preferir, use suas próprias chaves de API em Ajustes → Catálogos e disponibilidade.'
                                 : 'Você pode começar agora. Se quiser configurar suas próprias chaves de API, elas estão em Ajustes → Catálogos e disponibilidade.',
                           ),
                         ),
