@@ -666,8 +666,8 @@ Future<void> automaticCloudBackup(
       validateCloudPayload(remote.payload);
       if (await applyRemote(remote.payload, localDigest)) {
         await recordCloudSync(prefs, user, remote.revision, remote.payload);
-        await prefs.setString(cloudLocalOwnerKey,user);
-        await IntegrationCredentialBackup(cloud).sync(user,prefs);
+        await prefs.setString(cloudLocalOwnerKey, user);
+        await IntegrationCredentialBackup(cloud).sync(user, prefs);
         await prefs.setString(cloudStatusKey, 'Alterações da nuvem recebidas.');
         return;
       }
@@ -688,8 +688,8 @@ Future<void> automaticCloudBackup(
       return;
     }
     if (localDigest == knownDigest) {
-      await prefs.setString(cloudLocalOwnerKey,user);
-      await IntegrationCredentialBackup(cloud).sync(user,prefs);
+      await prefs.setString(cloudLocalOwnerKey, user);
+      await IntegrationCredentialBackup(cloud).sync(user, prefs);
       return;
     }
     final revision = await cloud.upload(
@@ -699,8 +699,8 @@ Future<void> automaticCloudBackup(
     );
     await cloud.requireAccount(expectedUser: user);
     await recordCloudSync(prefs, user, revision, payload);
-    await prefs.setString(cloudLocalOwnerKey,user);
-    await IntegrationCredentialBackup(cloud).sync(user,prefs);
+    await prefs.setString(cloudLocalOwnerKey, user);
+    await IntegrationCredentialBackup(cloud).sync(user, prefs);
     await prefs.setString(cloudStatusKey, 'Backup automático atualizado.');
   } catch (_) {
     await prefs.setString(

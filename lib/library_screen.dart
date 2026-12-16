@@ -152,7 +152,10 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (!await widget.prefs.setBool(cloudAutoKey, false)) return false;
       await widget.prefs.remove(SocialLibrary.autoOwnerKey);
       await PsnSession.disconnect();
-      await clearIntegrationCredentials(storage,widget.prefs.getString(cloudLocalOwnerKey));
+      await clearIntegrationCredentials(
+        storage,
+        widget.prefs.getString(cloudLocalOwnerKey),
+      );
       if (!await repository.save([])) return false;
       if (mounted) {
         rebuild(() {

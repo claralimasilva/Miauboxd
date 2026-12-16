@@ -163,7 +163,8 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
         prefs,
         user: user,
       );
-      if(result!=FirstCloudBackup.otherOwner)await IntegrationCredentialBackup(cloud).sync(user,prefs);
+      if (result != FirstCloudBackup.otherOwner)
+        await IntegrationCredentialBackup(cloud).sync(user, prefs);
       if (!mounted) return;
       setState(
         () => message = switch (result) {
@@ -206,8 +207,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       prefs,
       user: user,
     );
-    if(!await prefs.setString(cloudLocalOwnerKey,user))throw const CloudFailure('Não foi possível vincular o backup.');
-    await IntegrationCredentialBackup(cloud).sync(user,prefs);
+    if (!await prefs.setString(cloudLocalOwnerKey, user))
+      throw const CloudFailure('Não foi possível vincular o backup.');
+    await IntegrationCredentialBackup(cloud).sync(user, prefs);
     await cloud.requireAccount(expectedUser: user);
     if (!mounted ||
         cloudDigest(cloudPayload(widget.entries, prefs)) != original) {
@@ -248,7 +250,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     final prefs = await SharedPreferences.getInstance();
     final owner = prefs.getString(cloudLocalOwnerKey);
     if (owner != null && owner != user) {
-      throw const CloudFailure('Os dados locais pertencem a outra Conta Miau. Entre nela e saia com backup antes de trocar de conta.');
+      throw const CloudFailure(
+        'Os dados locais pertencem a outra Conta Miau. Entre nela e saia com backup antes de trocar de conta.',
+      );
     }
     final payload = cloudPayload(widget.entries, prefs);
     final revision = await cloud.upload(
@@ -260,7 +264,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     await recordCloudSync(prefs, user, revision, payload);
     await prefs.setString(cloudLocalOwnerKey, user);
     await prefs.setBool(cloudFirstBackupKey(user), true);
-    await IntegrationCredentialBackup(cloud).sync(user,prefs,choice:CredentialBackupChoice.local);
+    await IntegrationCredentialBackup(
+      cloud,
+    ).sync(user, prefs, choice: CredentialBackupChoice.local);
     if (mounted) setState(() => message = 'Backup e integrações enviados.');
   }
 
@@ -274,7 +280,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     final prefs = await SharedPreferences.getInstance();
     final owner = prefs.getString(cloudLocalOwnerKey);
     if (owner != null && owner != user) {
-      throw const CloudFailure('Os dados locais pertencem a outra Conta Miau. Entre nela e saia com backup antes de trocar de conta.');
+      throw const CloudFailure(
+        'Os dados locais pertencem a outra Conta Miau. Entre nela e saia com backup antes de trocar de conta.',
+      );
     }
     final originalDigest = cloudDigest(cloudPayload(widget.entries, prefs));
     if (!mounted) return;
@@ -300,7 +308,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     await recordCloudSync(prefs, user, snapshot.revision, snapshot.payload);
     await prefs.setString(cloudLocalOwnerKey, user);
     await prefs.setBool(cloudFirstBackupKey(user), true);
-    await IntegrationCredentialBackup(cloud).sync(user,prefs,choice:CredentialBackupChoice.remote);
+    await IntegrationCredentialBackup(
+      cloud,
+    ).sync(user, prefs, choice: CredentialBackupChoice.remote);
     if (mounted) setState(() => message = 'Backup e integrações restaurados.');
   }
 
@@ -311,7 +321,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     final prefs = await SharedPreferences.getInstance();
     final owner = prefs.getString(cloudLocalOwnerKey);
     if (owner != null && owner != user) {
-      throw const CloudFailure('Os dados locais pertencem a outra Conta Miau. Entre nela e saia com backup antes de trocar de conta.');
+      throw const CloudFailure(
+        'Os dados locais pertencem a outra Conta Miau. Entre nela e saia com backup antes de trocar de conta.',
+      );
     }
     final local = cloudPayload(widget.entries, prefs);
     final savedBase = prefs.getString(cloudBaseKey(user));
@@ -403,7 +415,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     await recordCloudSync(prefs, user, revision, merged);
     await prefs.setString(cloudLocalOwnerKey, user);
     await prefs.setBool(cloudFirstBackupKey(user), true);
-    await IntegrationCredentialBackup(cloud).sync(user,prefs);
+    await IntegrationCredentialBackup(cloud).sync(user, prefs);
     if (mounted) setState(() => message = 'Bibliotecas mescladas.');
   }
 
@@ -455,7 +467,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     phrase.dispose();
     if (accepted != true || !mounted) return;
     await cloud.deleteAccount(secret, expectedUser: user);
-    await cloud.secure.delete(key:IntegrationCredentialBackup.baselineKey(user));
+    await cloud.secure.delete(
+      key: IntegrationCredentialBackup.baselineKey(user),
+    );
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(cloudAutoKey, false);
     await prefs.remove(cloudRevisionKey(user));
@@ -482,7 +496,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       return;
     }
     await cloud.delete(snapshot.revision, expectedUser: user);
-    await cloud.secure.delete(key:IntegrationCredentialBackup.baselineKey(user));
+    await cloud.secure.delete(
+      key: IntegrationCredentialBackup.baselineKey(user),
+    );
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(cloudAutoKey, false);
     await prefs.remove(cloudRevisionKey(user));
