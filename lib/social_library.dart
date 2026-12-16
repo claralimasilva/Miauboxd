@@ -593,10 +593,11 @@ class SocialLibrary {
         'progress_rows': progress,
         'modified_at': version.modifiedAt.toIso8601String(),
       });
-      final digest = sha256.convert(utf8.encode(encoded)).toString();
-      if (utf8.encode(encoded).length > 1800000) {
+      final payloadBytes = utf8.encode(encoded);
+      if (payloadBytes.length > 1800000) {
         throw const CloudFailure('Biblioteca social muito grande.');
       }
+      final digest = sha256.convert(payloadBytes).toString();
       if (!force && prefs.getString(autoOwnerKey) != expectedUser) return false;
       final key = 'social_sync_cursor:$expectedUser';
       final remote = await _request(

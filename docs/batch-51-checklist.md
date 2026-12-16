@@ -181,4 +181,9 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 
 ## 51.5e — retenção
 - [x] Script de agendamento diário e guia de operação.
-- [ ] Confirmar instalação e primeira execução do job hospedado.
+- [x] Migração hospedada aplicada e job ativo às 07:15 GMT (04:15 em Fortaleza). Execução manual da rotina retornou zero registros expirados, sem erro.
+- [ ] Conferir primeira execução automática no histórico do Cron.
+
+## 51.5f — eficiência da sincronização
+- [x] Reutilizar os mesmos bytes UTF-8 para validar o limite de payload e calcular o digest, evitando segunda codificação e alocação temporária. Não alterar formato, revisão nem permissões.
+- [ ] Medir custo com biblioteca representativa e revisar chamadas de rede/cache antes do fechamento.
