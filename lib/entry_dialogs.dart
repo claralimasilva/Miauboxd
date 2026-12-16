@@ -274,33 +274,64 @@ class _EntryDialogState extends State<EntryDialog> {
                             ),
                           ),
                         Positioned(
-                          top: 0,
-                          right: 0,
-                          child: Material(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.surfaceContainerHighest,
-                            shape: const CircleBorder(),
-                            child: IconButton(
-                              tooltip: favorite
-                                  ? 'Remover dos favoritos'
-                                  : 'Adicionar aos favoritos',
-                              isSelected: favorite,
-                              icon: Icon(
-                                Icons.favorite_border_rounded,
-                                color: Theme.of(context).colorScheme.onSurface,
+                          top: 4,
+                          right: 4,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Material(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .surfaceContainerHighest,
+                                shape: const CircleBorder(),
+                                child: IconButton(
+                                  tooltip: favorite
+                                      ? 'Remover dos favoritos'
+                                      : 'Adicionar aos favoritos',
+                                  isSelected: favorite,
+                                  icon: Icon(
+                                    Icons.favorite_border_rounded,
+                                    color: Theme.of(context).colorScheme.onSurface,
+                                  ),
+                                  selectedIcon: Icon(
+                                    Icons.favorite_rounded,
+                                    color: Theme.of(context).brightness ==
+                                            Brightness.dark
+                                        ? const Color(0xFFFFACC9)
+                                        : Theme.of(context).colorScheme.primary,
+                                  ),
+                                  onPressed: () =>
+                                      setState(() => favorite = !favorite),
+                                ),
                               ),
-                              selectedIcon: Icon(
-                                Icons.favorite_rounded,
-                                color:
-                                    Theme.of(context).brightness ==
-                                        Brightness.dark
-                                    ? const Color(0xFFFFACC9)
-                                    : Theme.of(context).colorScheme.primary,
-                              ),
-                              onPressed: () =>
-                                  setState(() => favorite = !favorite),
-                            ),
+                              if (workShareUrl(currentEntry!) != null) ...[
+                                const SizedBox(height: 6),
+                                Material(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .surfaceContainerHighest,
+                                  shape: const CircleBorder(),
+                                  child: IconButton(
+                                    tooltip: 'Compartilhar link da obra',
+                                    icon: Icon(
+                                      Icons.share_outlined,
+                                      color: Theme.of(context).colorScheme.onSurface,
+                                    ),
+                                    onPressed: () {
+                                      final entry = currentEntry!;
+                                      final url = workShareUrl(entry);
+                                      if (url != null) {
+                                        SharePlus.instance.share(
+                                          ShareParams(
+                                            text: '${entry.title} no Miauboxd: $url',
+                                          ),
+                                        );
+                                      }
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       ],
@@ -358,20 +389,6 @@ class _EntryDialogState extends State<EntryDialog> {
                   WorkAvailabilityPanel(entry: currentEntry!),
                 if (currentEntry != null)
                   CommunityReviewButton(entry: currentEntry!),
-                if (currentEntry != null && workShareUrl(currentEntry!) != null)
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      final entry = currentEntry!;
-                      final url = workShareUrl(entry);
-                      if (url != null) {
-                        SharePlus.instance.share(
-                          ShareParams(text: '${entry.title} no Miauboxd: $url'),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.share_outlined),
-                    label: const Text('Compartilhar link da obra'),
-                  ),
                 const SizedBox(height: 12),
                 if (currentEntry == null)
                   Align(
