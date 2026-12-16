@@ -7,6 +7,7 @@ import 'emotions.dart';
 import 'library.dart';
 import 'rating_stars.dart';
 import 'social_avatar.dart';
+import 'social_connections.dart';
 import 'social_review_projection.dart';
 import 'social_reviews.dart';
 import 'social_review_thread.dart';
@@ -15,32 +16,109 @@ import 'social_mention_text.dart';
 import 'social_report_button.dart';
 
 /// Load only on explicit tap. Avoid network work in offline/local details.
-class CommunityReviewButton extends StatelessWidget {
+class CommunityReviewButton extends StatefulWidget {
   const CommunityReviewButton({
     super.key,
     required this.entry,
     this.episode = 0,
+    this.clientFactory,
   });
   final MediaEntry entry;
   final int episode;
+  final http.Client Function()? clientFactory;
+
+  @override
+  State<CommunityReviewButton> createState() => _CommunityReviewButtonState();
+}
+
+class _CommunityReviewButtonState extends State<CommunityReviewButton> {
+  final _cache = _CommunityReviewCache();
+  bool _opening = false;
+
+  @override
+  void didUpdateWidget(covariant CommunityReviewButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.entry.kind != widget.entry.kind ||
+        socialCatalogId(oldWidget.entry) != socialCatalogId(widget.entry) ||
+        oldWidget.episode != widget.episode) {
+      _cache.clear();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final catalog = socialCatalogId(entry);
+    final catalog = socialCatalogId(widget.entry);
     if (catalog.isEmpty) return const SizedBox.shrink();
     return OutlinedButton.icon(
       icon: const Icon(Icons.people_outline_rounded),
       label: const Text('Avaliações da comunidade'),
-      onPressed: () => showDialog<void>(
-        context: context,
-        builder: (_) => _CommunityReviewsDialog(
-          kind: entry.kind,
-          catalog: catalog,
-          episode: episode,
-        ),
-      ),
+      onPressed: _opening
+          ? null
+          : () async {
+              setState(() => _opening = true);
+              try {
+                await showDialog<void>(
+                  context: context,
+                  builder: (_) => _CommunityReviewsDialog(
+                    kind: widget.entry.kind,
+                    catalog: catalog,
+                    episode: widget.episode,
+                    cache: _cache,
+                    clientFactory: widget.clientFactory,
+                  ),
+                );
+              } finally {
+                if (mounted) setState(() => _opening = false);
+              }
+            },
     );
   }
+}
+
+// Cache is limited to the current work button, never persisted or shared
+// between accounts. The server still revalidates visibility on reopening.
+class _CommunityReviewCache {
+  (String, MediaKind, String, int, int, DateTime, SocialReviewPageData)? _value;
+
+  SocialReviewPageData? read(
+    String user,
+    MediaKind kind,
+    String catalog,
+    int episode,
+  ) {
+    final value = _value;
+    if (value == null ||
+        value.$1 != user ||
+        value.$2 != kind ||
+        value.$3 != catalog ||
+        value.$4 != episode ||
+        value.$5 != SocialConnections.revision ||
+        DateTime.now().difference(value.$6) >= const Duration(minutes: 2)) {
+      clear();
+      return null;
+    }
+    return value.$7;
+  }
+
+  void store(
+    String user,
+    MediaKind kind,
+    String catalog,
+    int episode,
+    SocialReviewPageData data,
+  ) {
+    _value = (
+      user,
+      kind,
+      catalog,
+      episode,
+      SocialConnections.revision,
+      DateTime.now(),
+      data,
+    );
+  }
+
+  void clear() => _value = null;
 }
 
 class _CommunityReviewsDialog extends StatefulWidget {
@@ -48,7 +126,11 @@ class _CommunityReviewsDialog extends StatefulWidget {
     required this.kind,
     required this.catalog,
     required this.episode,
+    required this.cache,
+    this.clientFactory,
   });
+  final _CommunityReviewCache cache;
+  final http.Client Function()? clientFactory;
   final MediaKind kind;
   final String catalog;
   final int episode;
@@ -58,7 +140,7 @@ class _CommunityReviewsDialog extends StatefulWidget {
 }
 
 class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
-  final _client = http.Client();
+  late final _client = widget.clientFactory?.call() ?? http.Client();
   late final _cloud = MiauCloud(_client);
   late final _service = SocialReviews(_cloud);
   final _rows = <SocialReview>[];
@@ -66,6 +148,17 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   String? _error, _user, _nextCursor;
   double? _average;
   int _count = 0;
+  bool _hasData = false;
+
+  void _apply(SocialReviewPageData data, {bool append = false}) {
+    if (!append) _rows.clear();
+    _rows.addAll(data.reviews);
+    _average = data.average;
+    _count = data.count;
+    _more = data.more;
+    _nextCursor = data.nextCursor;
+    _hasData = true;
+  }
 
   @override
   void initState() {
@@ -96,7 +189,18 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       if (_user != null && _user != user) {
         throw const CloudFailure('A conta mudou. Reabra as avaliações.');
       }
+      if (!mounted) return;
       _user = user;
+      if (!append && !_hasData) {
+        final cached = widget.cache.read(
+          user,
+          widget.kind,
+          widget.catalog,
+          widget.episode,
+        );
+        if (cached != null) setState(() => _apply(cached));
+      }
+      final revision = SocialConnections.revision;
       final data = await _service.read(
         widget.kind,
         widget.catalog,
@@ -105,17 +209,18 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         after: append ? _nextCursor : null,
       );
       if (!mounted) return;
-      setState(() {
-        if (!append) _rows.clear();
-        _rows.addAll(data.reviews);
-        _average = data.average;
-        _count = data.count;
-        _more = data.more;
-        _nextCursor = data.nextCursor;
-      });
+      if (revision != SocialConnections.revision) {
+        throw const CloudFailure('As permissões mudaram. Atualize novamente.');
+      }
+      if (!append) {
+        widget.cache.store(user, widget.kind, widget.catalog, widget.episode, data);
+      }
+      setState(() => _apply(data, append: append));
     } catch (error) {
+      widget.cache.clear();
       if (mounted) {
         setState(() {
+          _hasData = false;
           _rows.clear();
           _average = null;
           _count = 0;
@@ -156,7 +261,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                 child: const Text('Revelar avaliações'),
               ),
             ] else ...[
-              if (_busy) const LinearProgressIndicator(),
+              if (_busy && !_hasData) const LinearProgressIndicator(),
               if (_error != null) ...[
                 Text(_error!),
                 TextButton(
@@ -164,7 +269,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                   child: const Text('Tentar novamente'),
                 ),
               ],
-              if (_error == null && (!_busy || _rows.isNotEmpty)) ...[
+              if (_error == null && _hasData) ...[
                 if (_average == null)
                   const Text('Ainda sem avaliações')
                 else ...[
@@ -179,6 +284,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                   key: ValueKey(review.id),
                   review: review,
                   user: _user!,
+                  verified: !_busy,
                 ),
               if (_more)
                 TextButton(
@@ -200,7 +306,13 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
 }
 
 class _ReviewTile extends StatefulWidget {
-  const _ReviewTile({super.key, required this.review, required this.user});
+  const _ReviewTile({
+    super.key,
+    required this.review,
+    required this.user,
+    required this.verified,
+  });
+  final bool verified;
   final SocialReview review;
   final String user;
   @override
@@ -228,7 +340,7 @@ class _ReviewTileState extends State<_ReviewTile> {
                     children: [
                       Text(review.name),
                       InkWell(
-                        onTap: () => Navigator.of(context).push<void>(
+                        onTap: !widget.verified ? null : () => Navigator.of(context).push<void>(
                           MaterialPageRoute(
                             builder: (_) => VisitorSocialProfilePage(
                               profileId: review.author,
@@ -246,7 +358,7 @@ class _ReviewTileState extends State<_ReviewTile> {
                 ),
               ],
             ),
-            if (review.author != widget.user)
+            if (widget.verified && review.author != widget.user)
               Align(
                 alignment: Alignment.centerRight,
                 child: SocialReportButton(
@@ -261,12 +373,12 @@ class _ReviewTileState extends State<_ReviewTile> {
               const Text('Não avaliou'),
             if (review.review.isNotEmpty || review.emotion != null)
               TextButton(
-                onPressed: () => setState(() => _show = !_show),
+                onPressed: !widget.verified ? null : () => setState(() => _show = !_show),
                 child: Text(
                   _show ? 'Ocultar comentário' : 'Revelar comentário / emoção',
                 ),
               ),
-            if (_show) ...[
+            if (_show && widget.verified) ...[
               if (review.emotion != null &&
                   review.emotion! >= 0 &&
                   review.emotion! < socialEmotionKeys.length)
@@ -282,7 +394,8 @@ class _ReviewTileState extends State<_ReviewTile> {
                   scope: 0,
                 ),
             ],
-            if (_show || (review.review.isEmpty && review.emotion == null))
+            if (widget.verified &&
+                (_show || (review.review.isEmpty && review.emotion == null)))
               OutlinedButton.icon(
                 icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
                 label: const Text('Curtidas e respostas'),
