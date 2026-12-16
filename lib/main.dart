@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'cloud_backup.dart';
 import 'platform_support.dart';
+import 'adaptive_library_sidebar.dart';
 import 'database_bootstrap.dart';
 import 'integration_credential_backup.dart';
 import 'package:package_info_plus/package_info_plus.dart';
