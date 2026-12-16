@@ -316,6 +316,7 @@ class MySocialProfileTab extends StatefulWidget {
     required this.prefs,
     required this.onOpen,
     required this.onSettings,
+    this.clientFactory,
   });
 
   final bool active;
@@ -323,6 +324,7 @@ class MySocialProfileTab extends StatefulWidget {
   final SharedPreferences prefs;
   final SocialOpenWork onOpen;
   final VoidCallback onSettings;
+  final http.Client Function()? clientFactory;
 
   @override
   State<MySocialProfileTab> createState() => _MySocialProfileTabState();
@@ -364,7 +366,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
 
   Future<void> _load({bool force = true}) async {
     final generation = ++_generation;
-    final client = http.Client();
+    final client = widget.clientFactory?.call() ?? http.Client();
     var sessionVerified = false;
     try {
       // Revalidate the local account on activation before reusing its cache.
