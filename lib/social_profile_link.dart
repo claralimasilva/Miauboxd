@@ -1,3 +1,5 @@
+import 'library.dart';
+
 /// Public invitation URLs contain only a validated social handle, never account
 /// IDs, session tokens or credentials.
 final _handlePattern = RegExp(r'^[a-z0-9_]{3,24}$');
@@ -10,7 +12,7 @@ String? normalizeProfileHandle(String value) {
 Uri profileShareUrl(String username) {
   final handle = normalizeProfileHandle(username);
   if (handle == null) throw ArgumentError('Username inválido');
-  return Uri.https('claralimasilva.github.io', '/Miauboxd/perfil/', {
+  return Uri.https('miau-conta.vercel.app', '/miauboxd/abrir', {
     'u': handle,
   });
 }
@@ -19,4 +21,68 @@ String profileInvitation(String username) {
   final handle = normalizeProfileHandle(username);
   if (handle == null) throw ArgumentError('Username inválido');
   return 'Me adicione no Miauboxd @$handle: ${profileShareUrl(handle)}';
+}
+
+String profileShareMessage(String username) =>
+    'Veja o perfil @$username no Miauboxd: ${profileShareUrl(username)}';
+
+/// Only public catalog identities travel in a work link, never personal status,
+/// rating, review, progress, credentials or local library IDs.
+bool validWorkLinkId(MediaKind kind, String id) {
+  final pattern = switch (kind) {
+    MediaKind.series => r'^(tmdb:tv:[0-9]{1,12}|imdb:tt[0-9]{1,12}|tvmaze:[0-9]{1,12})$',
+    MediaKind.film => r'^(tmdb:movie:[0-9]{1,12}|imdb:tt[0-9]{1,12})$',
+    MediaKind.anime => r'^(mal|anilist):[0-9]{1,12}$',
+    MediaKind.game => r'^rawg:[0-9]{1,12}$',
+  };
+  return RegExp(pattern).hasMatch(id);
+}
+
+Uri? workShareUrl(MediaEntry entry) {
+  final ids = catalogIdentifiers(entry).where((id) => validWorkLinkId(entry.kind, id)).toList()..sort();
+  if (ids.isEmpty) return null;
+  final id = ids.contains(entry.id) ? entry.id : ids.first;
+  final title = String.fromCharCodes(entry.title.trim().runes.take(160));
+  if (title.isEmpty) return null;
+  return Uri.https('miau-conta.vercel.app', '/miauboxd/abrir', {
+    'w': id,
+    'k': entry.kind.name,
+    't': title,
+  });
+}
+
+MediaEntry? parseSharedWorkLink(String raw) {
+  if (raw.length > 2400) return null;
+  final uri = Uri.tryParse(raw);
+  if (uri == null || uri.hasFragment || uri.userInfo.isNotEmpty) return null;
+  final https = uri.scheme == 'https' &&
+      uri.host == 'miau-conta.vercel.app' &&
+      uri.port == 443 && uri.path == '/miauboxd/abrir';
+  final custom = uri.scheme == 'miauboxd' && uri.host == 'work' &&
+      !uri.hasPort && uri.path.isEmpty;
+  if (!https && !custom) return null;
+  final params = uri.queryParametersAll;
+  if (params.length != 3 ||
+      ['w', 'k', 't'].any((key) => params[key]?.length != 1)) return null;
+  final kind = MediaKind.values.where((kind) => kind.name == params['k']!.single).firstOrNull;
+  final id = params['w']!.single;
+  final title = params['t']!.single.trim();
+  if (kind == null || !validWorkLinkId(kind, id) || title.isEmpty ||
+      title.runes.length > 160 || title.contains(RegExp(r'[\x00-\x1f\x7f]'))) {
+    return null;
+  }
+  return MediaEntry(
+    id: id,
+    kind: kind,
+    title: title,
+    source: switch (id.split(':').first) {
+      'tmdb' => 'TMDB',
+      'imdb' => 'OMDb',
+      'tvmaze' => 'TVmaze',
+      'mal' => 'MyAnimeList',
+      'anilist' => 'AniList',
+      _ => 'RAWG',
+    },
+    externalIds: [id],
+  );
 }
