@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'platform_support.dart';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -92,7 +92,7 @@ class PerformanceDiagnostics {
   static const _channel = MethodChannel('com.clara.miauboxd/app');
 
   static Future<Map<String, num>?> nativeMetrics() async {
-    if (!Platform.isAndroid) return null;
+    if (!isAndroidNative) return null;
     try {
       final raw = await _channel.invokeMapMethod<String, dynamic>(
         'processMetrics',
