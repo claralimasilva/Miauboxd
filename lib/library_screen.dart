@@ -90,15 +90,16 @@ class _LibraryScreenState extends State<LibraryScreen>
         selectTab(4);
         return;
       }
-      final person = await SocialConnections(cloud).find(
-        handle,
-        expectedUser: user,
-      );
+      final person = await SocialConnections(
+        cloud,
+      ).find(handle, expectedUser: user);
       if (!mounted) return;
       _pendingProfileHandle = null;
       if (person == null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Perfil não encontrado ou indisponível.')),
+          const SnackBar(
+            content: Text('Perfil não encontrado ou indisponível.'),
+          ),
         );
         return;
       }
@@ -115,9 +116,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       // Native support is unavailable in this build.
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppFailure.describe(error))),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
       }
     } finally {
       client.close();
