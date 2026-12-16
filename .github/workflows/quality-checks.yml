@@ -140,3 +140,32 @@ jobs:
         with:
           name: android-build-report
           path: ${{ runner.temp }}/android-build/
+
+  web:
+    name: Flutter web build
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow
+      - run: bash scripts/bootstrap-web.sh
+      - run: flutter build web --release
+      - name: Verify browser build assets
+        run: |
+          test -s build/web/index.html
+          test -s build/web/main.dart.js
+          test -s build/web/sqlite3.wasm
+          test -s build/web/sqflite_sw.js
+          test -s build/web/manifest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: miauboxd-web-preview
+          path: build/web/
