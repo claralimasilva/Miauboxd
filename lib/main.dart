@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'cloud_backup.dart';
+import 'integration_credential_backup.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
@@ -42,6 +43,10 @@ import 'work_reminders.dart';
 import 'releases.dart';
 import 'statistics_page.dart';
 import 'personal_profile.dart';
+import 'profile_summary.dart';
+import 'social_profile_view.dart';
+import 'social_library.dart';
+import 'social_review_projection.dart';
 import 'statistics.dart';
 import 'share_card.dart';
 import 'episode_preview.dart';
@@ -51,6 +56,7 @@ import 'episode_list.dart';
 import 'episode_confirmation.dart';
 import 'catalog_screen.dart';
 import 'rating_stars.dart';
+import 'social_review_widgets.dart';
 import 'android_services_panel.dart';
 import 'backup_panel.dart';
 import 'onboarding.dart';
@@ -253,6 +259,27 @@ class MiauboxdApp extends StatefulWidget {
 }
 
 class _MiauboxdAppState extends State<MiauboxdApp> {
+  late List<MediaEntry>? currentEntries = widget.initialEntries;
+  Future<bool> restoreWelcome(List<MediaEntry> next) async {
+    if (!await LibraryRepository(
+      widget.prefs,
+      store: widget.store,
+    ).save(next)) {
+      return false;
+    }
+    if (mounted) setState(() => currentEntries = List.of(next));
+    return true;
+  }
+
+  void accountReset() {
+    if (mounted) {
+      setState(() {
+        currentEntries = [];
+        showOnboarding = true;
+      });
+    }
+  }
+
   late bool showOnboarding =
       widget.enableOnboarding &&
       !(widget.prefs.getBool(onboardingKey) ?? false);
@@ -300,12 +327,15 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
     home: showOnboarding
         ? MiauOnboarding(
             prefs: widget.prefs,
+            entries: currentEntries ?? const [],
+            restore: restoreWelcome,
             onFinished: () => setState(() => showOnboarding = false),
           )
         : LibraryScreen(
             prefs: widget.prefs,
             store: widget.store,
-            initialEntries: widget.initialEntries,
+            initialEntries: currentEntries,
+            onAccountReset: accountReset,
             themeMode: mode,
             onThemeChanged: changeTheme,
             palette: palette,

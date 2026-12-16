@@ -1,0 +1,376 @@
+import 'app_failure.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'cloud_backup.dart';
+
+enum MiauAuthMode { signIn, signUp, recovery }
+
+/// A single themed, responsive form, shared by welcome and settings.
+class MiauAuthDialog extends StatefulWidget {
+  const MiauAuthDialog({super.key, required this.cloud, required this.mode});
+  final MiauCloud cloud;
+  final MiauAuthMode mode;
+  @override
+  State<MiauAuthDialog> createState() => _MiauAuthDialogState();
+}
+
+class _MiauAuthDialogState extends State<MiauAuthDialog> {
+  final _form = GlobalKey<FormState>();
+  final _email = TextEditingController(),
+      _password = TextEditingController(),
+      _confirm = TextEditingController(),
+      _code = TextEditingController();
+  late MiauAuthMode _mode = widget.mode;
+  bool _busy = false,
+      _obscure = true,
+      _codeSent = false,
+      _confirmationSent = false;
+  String? _error, _message;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    _confirm.dispose();
+    _code.dispose();
+    super.dispose();
+  }
+
+  void _switch(MiauAuthMode mode) {
+    setState(() {
+      _mode = mode;
+      _codeSent = false;
+      _confirmationSent = false;
+      _error = null;
+      _message = null;
+      _password.clear();
+      _confirm.clear();
+      _code.clear();
+      _obscure = true;
+    });
+  }
+
+  Future<void> _submit() async {
+    if (_busy || !(_form.currentState?.validate() ?? false)) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final email = _email.text.trim();
+    try {
+      if (_mode == MiauAuthMode.recovery) {
+        if (!_codeSent) {
+          await widget.cloud.requestRecovery(email);
+          if (mounted) {
+            setState(() {
+              _codeSent = true;
+              _message =
+                  'Se houver uma conta com esse e-mail, você receberá um código de recuperação.';
+            });
+          }
+        } else {
+          await widget.cloud.resetPassword(
+            email,
+            _code.text.trim(),
+            _password.text,
+          );
+          if (mounted) {
+            _switch(MiauAuthMode.signIn);
+            setState(
+              () => _message = 'Senha redefinida. Entre com a nova senha.',
+            );
+          }
+        }
+      } else if (_mode == MiauAuthMode.signUp) {
+        final signed = await widget.cloud.signUp(email, _password.text);
+        if (!mounted) return;
+        if (signed) {
+          Navigator.pop(context, true);
+          return;
+        }
+        setState(() {
+          _confirmationSent = true;
+          _password.clear();
+          _confirm.clear();
+          _message =
+              'Confira seu e-mail e confirme a conta. Depois, entre aqui para proteger seus dados.';
+        });
+      } else {
+        await widget.cloud.signIn(email, _password.text);
+        if (mounted) Navigator.pop(context, true);
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = error is CloudFailure
+              ? error.message
+              : AppFailure.describe(error),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final recovery = _mode == MiauAuthMode.recovery,
+        create = _mode == MiauAuthMode.signUp;
+    final title = recovery
+        ? 'Recuperar acesso'
+        : create
+        ? 'Crie sua Conta Miau'
+        : 'Entre na Conta Miau';
+    return PopScope(
+      canPop: !_busy,
+      child: Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: AutofillGroup(
+              child: Form(
+                key: _form,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 68,
+                        height: 68,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(22),
+                        ),
+                        child: Image.asset(
+                          'assets/icon.png',
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      recovery
+                          ? 'Redefina sua senha com segurança.'
+                          : 'Uma conta para seus aplicativos Miau.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    if (!recovery && !_confirmationSent)
+                      SegmentedButton<MiauAuthMode>(
+                        segments: const [
+                          ButtonSegment(
+                            value: MiauAuthMode.signIn,
+                            label: Text('Entrar'),
+                          ),
+                          ButtonSegment(
+                            value: MiauAuthMode.signUp,
+                            label: Text('Criar conta'),
+                          ),
+                        ],
+                        selected: {_mode},
+                        onSelectionChanged: _busy
+                            ? null
+                            : (value) => _switch(value.first),
+                      ),
+                    if (!recovery && !_confirmationSent)
+                      const SizedBox(height: 16),
+                    if (_message != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Text(
+                          _message!,
+                          style: TextStyle(color: theme.colorScheme.primary),
+                        ),
+                      ),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Text(
+                          _error!,
+                          style: TextStyle(color: theme.colorScheme.error),
+                        ),
+                      ),
+                    if (!_confirmationSent) ...[
+                      TextFormField(
+                        controller: _email,
+                        enabled: !_busy && !_codeSent,
+                        keyboardType: TextInputType.emailAddress,
+                        autofillHints: const [AutofillHints.email],
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'E-mail',
+                          prefixIcon: Icon(Icons.mail_outline_rounded),
+                        ),
+                        validator: (value) =>
+                            RegExp(
+                              r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                            ).hasMatch((value ?? '').trim())
+                            ? null
+                            : 'Informe um e-mail válido.',
+                      ),
+                      if (recovery && _codeSent) ...[
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _code,
+                          enabled: !_busy,
+                          keyboardType: TextInputType.number,
+                          autofillHints: const [AutofillHints.oneTimeCode],
+                          decoration: const InputDecoration(
+                            labelText: 'Código recebido',
+                            prefixIcon: Icon(Icons.pin_outlined),
+                          ),
+                          validator: (value) =>
+                              RegExp(
+                                r'^\d{6,10}$',
+                              ).hasMatch((value ?? '').trim())
+                              ? null
+                              : 'Confira o código.',
+                        ),
+                      ],
+                      if (!recovery || _codeSent) ...[
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _password,
+                          enabled: !_busy,
+                          obscureText: _obscure,
+                          autofillHints: [
+                            create || recovery
+                                ? AutofillHints.newPassword
+                                : AutofillHints.password,
+                          ],
+                          decoration: InputDecoration(
+                            labelText: recovery ? 'Nova senha' : 'Senha',
+                            prefixIcon: const Icon(Icons.lock_outline_rounded),
+                            suffixIcon: IconButton(
+                              tooltip: _obscure
+                                  ? 'Mostrar senha'
+                                  : 'Ocultar senha',
+                              onPressed: () =>
+                                  setState(() => _obscure = !_obscure),
+                              icon: Icon(
+                                _obscure
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                              ),
+                            ),
+                          ),
+                          validator: (value) =>
+                              (value ?? '').length <
+                                  (create || recovery ? 8 : 1)
+                              ? (create || recovery
+                                    ? 'Use pelo menos 8 caracteres.'
+                                    : 'Informe sua senha.')
+                              : null,
+                        ),
+                        if (create || recovery) ...[
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _confirm,
+                            enabled: !_busy,
+                            obscureText: _obscure,
+                            decoration: const InputDecoration(
+                              labelText: 'Confirme a senha',
+                              prefixIcon: Icon(Icons.lock_outline_rounded),
+                            ),
+                            validator: (value) => value != _password.text
+                                ? 'As senhas não coincidem.'
+                                : null,
+                          ),
+                        ],
+                      ],
+                      if (!recovery && !create)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _switch(MiauAuthMode.recovery),
+                            child: const Text('Esqueci minha senha'),
+                          ),
+                        ),
+                      if (!recovery)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text(
+                            'No primeiro acesso, salvamos sua biblioteca local na conta se ainda não houver backup. Dados existentes não serão sobrescritos.',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        onPressed: _busy ? null : _submit,
+                        child: _busy
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Text(
+                                recovery
+                                    ? (_codeSent
+                                          ? 'Redefinir senha'
+                                          : 'Enviar código')
+                                    : create
+                                    ? 'Criar minha conta'
+                                    : 'Entrar',
+                              ),
+                      ),
+                      if (recovery && _codeSent)
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () => setState(() {
+                                  _codeSent = false;
+                                  _code.clear();
+                                  _password.clear();
+                                  _confirm.clear();
+                                  _message = null;
+                                }),
+                          child: const Text('Solicitar novo código'),
+                        ),
+                    ] else
+                      FilledButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _switch(MiauAuthMode.signIn),
+                        child: const Text('Ir para entrar'),
+                      ),
+                    if (recovery)
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _switch(MiauAuthMode.signIn),
+                        child: const Text('Voltar para entrar'),
+                      ),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => Navigator.pop(context, false),
+                      child: const Text('Continuar sem conta'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -115,4 +115,373 @@ void main() {
     expect(payload.toString(), isNot(contains('secret')));
     expect(validateCloudPayload(payload).single.id, 'a');
   });
+  test(
+    'first sign-in backs up existing offline data once without overwrite',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({
+        MiauCloud.sessionKey: jsonEncode({
+          'user': {'id': 'user-1'},
+          'access_token': 'token',
+          'refresh_token': 'refresh',
+          'local_expiry': DateTime.now()
+              .add(const Duration(hours: 1))
+              .millisecondsSinceEpoch,
+        }),
+      });
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      var writes = 0;
+      final client = MockClient((request) async {
+        if (request.method == 'GET') return http.Response('[]', 200);
+        expect(request.method, 'POST');
+        final row = jsonDecode(request.body) as Map;
+        expect(row['user_id'], 'user-1');
+        expect(
+          validateCloudPayload(
+            Map<String, dynamic>.from(row['payload'] as Map),
+          ).single.title,
+          'Local',
+        );
+        writes++;
+        return http.Response('[{"revision":1}]', 201);
+      });
+      addTearDown(client.close);
+      final cloud = MiauCloud(client);
+      final entries = [
+        MediaEntry(id: 'a', title: 'Local', kind: MediaKind.film),
+      ];
+      expect(
+        await preserveFirstCloudBackup(cloud, entries, prefs, user: 'user-1'),
+        FirstCloudBackup.saved,
+      );
+      expect(
+        await preserveFirstCloudBackup(cloud, entries, prefs, user: 'user-1'),
+        FirstCloudBackup.alreadySaved,
+      );
+      expect(writes, 1);
+    },
+  );
+
+  test(
+    'first sign-in with remote backup never overwrites different contents',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({
+        MiauCloud.sessionKey: jsonEncode({
+          'user': {'id': 'user-1'},
+          'access_token': 'token',
+          'refresh_token': 'refresh',
+          'local_expiry': DateTime.now()
+              .add(const Duration(hours: 1))
+              .millisecondsSinceEpoch,
+        }),
+      });
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final remote = cloudPayload([
+        MediaEntry(id: 'b', title: 'Remote', kind: MediaKind.film),
+      ], prefs);
+      final client = MockClient((request) async {
+        expect(request.method, 'GET');
+        return http.Response(
+          jsonEncode([
+            {'revision': 2, 'payload': remote},
+          ]),
+          200,
+        );
+      });
+      addTearDown(client.close);
+      expect(
+        await preserveFirstCloudBackup(
+          MiauCloud(client),
+          [MediaEntry(id: 'a', title: 'Local', kind: MediaKind.film)],
+          prefs,
+          user: 'user-1',
+        ),
+        FirstCloudBackup.remoteExists,
+      );
+      expect(prefs.getBool(cloudFirstBackupKey('user-1')), isNot(true));
+    },
+  );
+  test('first backup refuses silent transfer to a different account', () async {
+    FlutterSecureStorage.setMockInitialValues({
+      MiauCloud.sessionKey: jsonEncode({
+        'user': {'id': 'user-2'},
+        'access_token': 'token',
+        'refresh_token': 'refresh',
+        'local_expiry': DateTime.now()
+            .add(const Duration(hours: 1))
+            .millisecondsSinceEpoch,
+      }),
+    });
+    SharedPreferences.setMockInitialValues({cloudLocalOwnerKey: 'user-1'});
+    final prefs = await SharedPreferences.getInstance();
+    final client = MockClient(
+      (_) async => throw StateError('No cloud request allowed'),
+    );
+    addTearDown(client.close);
+    expect(
+      await preserveFirstCloudBackup(
+        MiauCloud(client),
+        [MediaEntry(id: 'a', title: 'Local', kind: MediaKind.film)],
+        prefs,
+        user: 'user-2',
+      ),
+      FirstCloudBackup.otherOwner,
+    );
+  });
+
+  test(
+    'password recovery uses temporary verified session and does not persist it',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final requests = <String>[];
+      final client = MockClient((request) async {
+        requests.add('${request.method} ${request.url.path}');
+        if (request.url.path.endsWith('/recover')) {
+          expect(jsonDecode(request.body)['email'], 'test@example.com');
+          return http.Response('', 200);
+        }
+        if (request.url.path.endsWith('/verify')) {
+          expect(jsonDecode(request.body)['type'], 'recovery');
+          return http.Response(
+            jsonEncode({
+              'user': {'id': 'user-1', 'email': 'test@example.com'},
+              'access_token': 'temporary',
+              'refresh_token': 'temporary-refresh',
+            }),
+            200,
+          );
+        }
+        expect(request.method, 'PUT');
+        expect(request.headers['authorization'], 'Bearer temporary');
+        expect(jsonDecode(request.body)['password'], 'new-password-123');
+        return http.Response('{}', 200);
+      });
+      addTearDown(client.close);
+      final cloud = MiauCloud(client);
+      await cloud.requestRecovery('test@example.com');
+      await cloud.resetPassword(
+        'test@example.com',
+        '123456',
+        'new-password-123',
+      );
+      expect(requests, [
+        'POST /auth/v1/recover',
+        'POST /auth/v1/verify',
+        'PUT /auth/v1/user',
+      ]);
+      expect(
+        await const FlutterSecureStorage().read(key: MiauCloud.sessionKey),
+        isNull,
+      );
+    },
+  );
+  test('signup requiring email confirmation stores no session', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final client = MockClient((request) async {
+      expect(request.url.path, '/auth/v1/signup');
+      return http.Response(
+        '{"id":"test-user","email":"test@example.com"}',
+        200,
+      );
+    });
+    addTearDown(client.close);
+    expect(
+      await MiauCloud(client).signUp('test@example.com', 'test-password'),
+      isFalse,
+    );
+    expect(
+      await const FlutterSecureStorage().read(key: MiauCloud.sessionKey),
+      isNull,
+    );
+  });
+  test(
+    'recovery rate limit does not create session or retry automatically',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      var calls = 0;
+      final client = MockClient((request) async {
+        calls++;
+        expect(request.url.path, '/auth/v1/recover');
+        return http.Response('{}', 429);
+      });
+      addTearDown(client.close);
+      await expectLater(
+        MiauCloud(client).requestRecovery('test@example.com'),
+        throwsA(isA<CloudFailure>()),
+      );
+      expect(calls, 1);
+      expect(
+        await const FlutterSecureStorage().read(key: MiauCloud.sessionKey),
+        isNull,
+      );
+    },
+  );
+  test('rejected recovery code never updates password', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      expect(request.url.path, '/auth/v1/verify');
+      return http.Response('{}', 400);
+    });
+    addTearDown(client.close);
+    await expectLater(
+      MiauCloud(
+        client,
+      ).resetPassword('test@example.com', '123456', 'new-password'),
+      throwsA(isA<CloudFailure>()),
+    );
+    expect(calls, 1);
+    expect(
+      await const FlutterSecureStorage().read(key: MiauCloud.sessionKey),
+      isNull,
+    );
+  });
+  group('safe account reset', () {
+    late SharedPreferences prefs;
+    final local = [
+      MediaEntry(
+        id: 'local',
+        title: 'Local',
+        kind: MediaKind.film,
+        privateReview: true,
+        review: 'Personal',
+      ),
+    ];
+    setUp(() async {
+      FlutterSecureStorage.setMockInitialValues({
+        MiauCloud.sessionKey: jsonEncode({
+          'user': {'id': 'user-1'},
+          'access_token': 'access',
+          'refresh_token': 'refresh',
+          'local_expiry': DateTime.now()
+              .add(const Duration(hours: 1))
+              .millisecondsSinceEpoch,
+        }),
+      });
+      SharedPreferences.setMockInitialValues({});
+      prefs = await SharedPreferences.getInstance();
+    });
+    test('backup is written and verified before logout is allowed', () async {
+      Map<String, dynamic>? saved;
+      var reads = 0;
+      final client = MockClient((request) async {
+        if (request.method == 'GET') {
+          reads++;
+          return http.Response(
+            jsonEncode([
+              if (saved != null) {'revision': 1, 'payload': saved},
+            ]),
+            200,
+          );
+        }
+        expect(request.method, 'POST');
+        saved = Map<String, dynamic>.from(
+          (jsonDecode(request.body) as Map)['payload'] as Map,
+        );
+        return http.Response('[{"revision":1}]', 201);
+      });
+      addTearDown(client.close);
+      await protectBeforeLogout(
+        MiauCloud(client),
+        local,
+        prefs,
+        user: 'user-1',
+      );
+      expect(reads, 2);
+      expect(validateCloudPayload(saved!).single.privateReview, isTrue);
+    });
+    test(
+      'different unknown remote backup blocks logout without overwrite',
+      () async {
+        final remote = cloudPayload([
+          MediaEntry(id: 'remote', title: 'Remote', kind: MediaKind.film),
+        ], prefs);
+        final client = MockClient((request) async {
+          expect(request.method, 'GET');
+          return http.Response(
+            jsonEncode([
+              {'revision': 4, 'payload': remote},
+            ]),
+            200,
+          );
+        });
+        addTearDown(client.close);
+        await expectLater(
+          protectBeforeLogout(MiauCloud(client), local, prefs, user: 'user-1'),
+          throwsA(isA<CloudFailure>()),
+        );
+        expect(local.single.id, 'local');
+      },
+    );
+    test(
+      'empty library restores account backup, including preferences',
+      () async {
+        final remote = cloudPayload(local, prefs);
+        (remote['preferences'] as Map)['library_pinned_ids'] = ['local'];
+        final client = MockClient((request) async {
+          expect(request.method, 'GET');
+          return http.Response(
+            jsonEncode([
+              {'revision': 4, 'payload': remote},
+            ]),
+            200,
+          );
+        });
+        addTearDown(client.close);
+        List<MediaEntry>? restored;
+        expect(
+          await restoreEmptyAccount(
+            MiauCloud(client),
+            [],
+            prefs,
+            user: 'user-1',
+            restore: (next) async {
+              restored = next;
+              return true;
+            },
+          ),
+          isTrue,
+        );
+        expect(restored!.single.review, 'Personal');
+        expect(restored!.single.privateReview, isTrue);
+        expect(prefs.getStringList('library_pinned_ids'), ['local']);
+        expect(prefs.getString(cloudLocalOwnerKey), 'user-1');
+        expect(prefs.getInt(cloudRevisionKey('user-1')), 4);
+      },
+    );
+    test('nonempty guest library is never replaced automatically', () async {
+      final client = MockClient(
+        (_) async => throw StateError('No request expected'),
+      );
+      addTearDown(client.close);
+      expect(
+        await restoreEmptyAccount(
+          MiauCloud(client),
+          local,
+          prefs,
+          user: 'user-1',
+          restore: (_) async => throw StateError('Must not restore'),
+        ),
+        isFalse,
+      );
+    });
+    test(
+      'reset clears previous account bases and keeps device appearance',
+      () async {
+        await prefs.setString(cloudBaseKey('user-1'), 'private-data');
+        await prefs.setString(cloudLocalOwnerKey, 'user-1');
+        await prefs.setStringList('library_pinned_ids', ['local']);
+        await prefs.setString('social_sync_cursor:user-1', 'cursor');
+        await prefs.setString('theme_mode', 'dark');
+        await clearAccountPreferences(prefs);
+        expect(prefs.getString(cloudBaseKey('user-1')), isNull);
+        expect(prefs.getString(cloudLocalOwnerKey), isNull);
+        expect(prefs.getStringList('library_pinned_ids'), isNull);
+        expect(prefs.getString('social_sync_cursor:user-1'), isNull);
+        expect(prefs.getString('theme_mode'), 'dark');
+      },
+    );
+  });
 }

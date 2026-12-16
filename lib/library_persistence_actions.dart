@@ -1,6 +1,117 @@
 part of 'main.dart';
 
 extension _LibraryPersistenceActions on _LibraryScreenState {
+  Future<void> withdrawChangedPrivateReviews(
+    List<MediaEntry> next,
+    List<MediaEntry> previous,
+  ) async {
+    final keys = privateSocialReviewKeys(next);
+    if (keys.isEmpty) return;
+    String identity(Map<String, Object> key) =>
+        '${key['kind']}:${key['catalog_id']}:${key['episode']}';
+    final previousKeys = privateSocialReviewKeys(
+      previous,
+    ).map(identity).toSet();
+    if (keys.every((key) => previousKeys.contains(identity(key)))) return;
+    final snapshot = decodeLibrary(encodeLibrary(next));
+    final prefs = view.prefs;
+    final client = http.Client();
+    try {
+      final cloud = MiauCloud(client);
+      await cloud.readSession();
+      final user = cloud.userId;
+      if (user == null) return;
+      final owner = prefs.getString(cloudLocalOwnerKey);
+      if (owner != null && owner != user) return;
+      final key = SocialLibrary.privateWithdrawalPendingKey(user);
+      await prefs.setBool(key, true);
+      final allowed = await SocialLibrary(
+        cloud,
+      ).withdrawPrivateReviews(snapshot, expectedUser: user, prefs: prefs);
+      if (allowed &&
+          SocialLocalVersion.read(prefs)?.digest ==
+              SocialLocalVersion.fingerprint(snapshot)) {
+        await prefs.remove(key);
+      }
+      if (!allowed && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Avaliação privada neste aparelho. A publicação online ainda precisa ser atualizada.',
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Privacidade salva neste aparelho. A retirada online depende de conexão e sincronização.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      client.close();
+    }
+  }
+
+  void scheduleSocialSync({bool retry = false}) {
+    final owner = view.prefs.getString(SocialLibrary.autoOwnerKey);
+    if (owner == null ||
+        !mounted ||
+        view.prefs.getBool(cloudResetPendingKey) == true) {
+      return;
+    }
+    socialTimer?.cancel();
+    final delay = retry
+        ? Duration(
+            seconds: [
+              60,
+              120,
+              240,
+              480,
+              600,
+            ][socialFailures.clamp(0, 4).toInt()],
+          )
+        : const Duration(seconds: 45);
+    socialTimer = Timer(delay, () async {
+      if (!mounted ||
+          view.prefs.getString(SocialLibrary.autoOwnerKey) != owner) {
+        return;
+      }
+      if (savingProgress || socialSyncBusy) {
+        scheduleSocialSync(retry: true);
+        return;
+      }
+      socialSyncBusy = true;
+      final client = http.Client();
+      try {
+        final cloud = MiauCloud(client);
+        await cloud.readSession();
+        if (cloud.userId != owner) {
+          // Consent never follows another login.
+          if (view.prefs.getString(SocialLibrary.autoOwnerKey) == owner) {
+            await view.prefs.remove(SocialLibrary.autoOwnerKey);
+          }
+          return;
+        }
+        if (!mounted) return;
+        await SocialLibrary(
+          cloud,
+        ).sync(List.of(items), expectedUser: owner, prefs: view.prefs);
+        socialFailures = 0;
+      } catch (_) {
+        socialFailures = (socialFailures + 1).clamp(0, 4).toInt();
+        if (mounted) scheduleSocialSync(retry: true);
+      } finally {
+        client.close();
+        socialSyncBusy = false;
+      }
+    });
+  }
+
   void scheduleCloudBackup() {
     if (!(view.prefs.getBool(cloudAutoKey) ?? false)) return;
     cloudTimer?.cancel();
@@ -74,11 +185,18 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
   }) async {
     final ok = await repository.save(next);
     if (ok) {
+      try {
+        await SocialLocalVersion.record(view.prefs, next);
+      } catch (_) {
+        /* local save remains valid */
+      }
+      unawaited(withdrawChangedPrivateReviews(next, items));
       await syncWorkReminders(next, view.prefs);
       await publishHomeWidgets(next, calendar.releases, view.prefs);
       if (mounted) {
         if (evaluateRewards) unawaited(checkMiauRewards(next));
         scheduleCloudBackup();
+        scheduleSocialSync();
       }
     }
     return ok;
@@ -91,11 +209,18 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     final updated = [...items]..[index] = next;
     final ok = await repository.saveEntry(items, index, next);
     if (ok) {
+      try {
+        await SocialLocalVersion.record(view.prefs, updated);
+      } catch (_) {
+        /* local save remains valid */
+      }
+      unawaited(withdrawChangedPrivateReviews(updated, items));
       await syncWorkReminders(updated, view.prefs);
       await publishHomeWidgets(updated, calendar.releases, view.prefs);
       if (mounted) {
         unawaited(checkMiauRewards(updated));
         scheduleCloudBackup();
+        scheduleSocialSync();
       }
     }
     return ok;

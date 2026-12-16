@@ -83,7 +83,7 @@ void main() {
   test('developer event log stores only categories and is bounded', () {
     DevEvents.clear();
     addTearDown(DevEvents.clear);
-    DevEvents.setTab(4);
+    DevEvents.setTab(5);
     DevEvents.recordFlutter(
       StateError('PageStorage secret-token user@example.test'),
     );

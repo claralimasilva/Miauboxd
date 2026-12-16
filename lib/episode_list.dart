@@ -520,10 +520,15 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
         await miauHaptic(widget.prefs);
         return entry.favoriteEpisodes.contains(number) == value;
       },
-      onReaction: (number, rating, review, emotion) async {
+      onReaction: (number, rating, review, emotion, privateReview) async {
         if (!mounted) return false;
         final key = 'episode:$number';
         setState(() {
+          if (privateReview) {
+            entry.privateEpisodeReviews.add(number);
+          } else {
+            entry.privateEpisodeReviews.remove(number);
+          }
           if (rating == 0) {
             entry.subRatings.remove(key);
           } else {
@@ -606,8 +611,13 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
   }
 
   Future<void> rate(String key, String title) async {
+    final number = key.startsWith('episode:')
+        ? int.tryParse(key.substring(8))
+        : null;
     final result =
-        await showDialog<({double rating, String review, String emotion})>(
+        await showDialog<
+          ({double rating, String review, String emotion, bool privateReview})
+        >(
           context: context,
           builder: (_) => EpisodeRatingDialog(
             title: title,
@@ -615,11 +625,20 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
             review: entry.subReviews[key] ?? '',
             emotion: entry.subEmotions[key] ?? '',
             allowEmotion: key.startsWith('episode:'),
+            privateReview:
+                number != null && entry.privateEpisodeReviews.contains(number),
           ),
         );
     if (!mounted || result == null) return;
     final previous = MediaEntry.fromJson(entry.toJson());
     setState(() {
+      if (number != null) {
+        if (result.privateReview) {
+          entry.privateEpisodeReviews.add(number);
+        } else {
+          entry.privateEpisodeReviews.remove(number);
+        }
+      }
       if (result.emotion.isEmpty) {
         entry.subEmotions.remove(key);
       } else {
@@ -1069,12 +1088,14 @@ class EpisodeRatingDialog extends StatefulWidget {
     required this.review,
     this.emotion = '',
     this.allowEmotion = false,
+    this.privateReview = false,
   });
   final String title;
   final double rating;
   final String review;
   final String emotion;
   final bool allowEmotion;
+  final bool privateReview;
 
   @override
   State<EpisodeRatingDialog> createState() => _EpisodeRatingDialogState();
@@ -1082,6 +1103,7 @@ class EpisodeRatingDialog extends StatefulWidget {
 
 class _EpisodeRatingDialogState extends State<EpisodeRatingDialog> {
   late double rating = widget.rating;
+  late bool privateReview = widget.privateReview;
   late String emotion = widget.emotion;
   late final review = TextEditingController(text: widget.review);
 
@@ -1118,10 +1140,28 @@ class _EpisodeRatingDialogState extends State<EpisodeRatingDialog> {
             controller: review,
             maxLines: 4,
             decoration: const InputDecoration(
-              labelText: 'Resenha pessoal',
-              helperText: 'Não aparece nas prévias.',
+              labelText: 'Resenha (opcional)',
+              helperText: 'Compartilhamento segue as permissões do perfil.',
             ),
           ),
+          if (widget.allowEmotion)
+            SwitchListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                privateReview ? 'Avaliação privada' : 'Avaliação pública',
+              ),
+              subtitle: Text(
+                privateReview
+                    ? 'Somente você'
+                    : 'Conforme permissões do perfil',
+              ),
+              value: privateReview,
+              onChanged: (value) => setState(() => privateReview = value),
+              secondary: Icon(
+                privateReview ? Icons.lock_outline : Icons.public_rounded,
+              ),
+            ),
         ],
       ),
     ),
@@ -1135,6 +1175,7 @@ class _EpisodeRatingDialogState extends State<EpisodeRatingDialog> {
           rating: rating,
           review: review.text.trim(),
           emotion: emotion,
+          privateReview: privateReview,
         )),
         child: const Text('Salvar'),
       ),

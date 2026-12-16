@@ -10,6 +10,7 @@ class LibraryScreen extends StatefulWidget {
     this.onThemeChanged,
     this.palette = MiauPalette.original,
     this.onPaletteChanged,
+    this.onAccountReset,
   });
 
   final SharedPreferences prefs;
@@ -19,6 +20,7 @@ class LibraryScreen extends StatefulWidget {
   final ValueChanged<ThemeMode>? onThemeChanged;
   final MiauPalette palette;
   final ValueChanged<MiauPalette>? onPaletteChanged;
+  final VoidCallback? onAccountReset;
 
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
@@ -76,6 +78,7 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) socialTimer?.cancel();
     if (state == AppLifecycleState.resumed) {
       if (!savingProgress) {
         unawaited(syncWorkReminders(items, widget.prefs, force: true));
@@ -83,6 +86,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       unawaited(publishHomeWidgets(items, calendar.releases, widget.prefs));
       refreshCalendar();
       scheduleCloudBackup();
+      scheduleSocialSync();
       syncSteamOnOpen();
       syncPlayStationOnOpen();
       openReleaseNotification();
@@ -115,14 +119,69 @@ class _LibraryScreenState extends State<LibraryScreen>
       (widget.prefs.getStringList('library_pinned_ids') ?? []).toSet();
 
   int tab = 0;
+  bool settingsOpen = false;
+  bool settingsVisited = false;
+
+  void toggleSettings(bool open) {
+    DevEvents.setTab(open ? 5 : tab);
+    setState(() {
+      settingsOpen = open;
+      settingsVisited = settingsVisited || open;
+      revealedId = null;
+    });
+  }
+
   final pages = PageController();
   final searchController = TextEditingController();
+
+  Future<bool> resetAccountLibrary() async {
+    if (!mounted ||
+        savingProgress ||
+        socialSyncBusy ||
+        syncingSteam ||
+        syncingPlayStation ||
+        rewardsBusy ||
+        calendar.busy) {
+      return false;
+    }
+    rebuild(() => savingProgress = true);
+    cloudTimer?.cancel();
+    socialTimer?.cancel();
+    try {
+      // Stop device-scoped synchronization before removing the library.
+      if (!await widget.prefs.setBool(cloudAutoKey, false)) return false;
+      await widget.prefs.remove(SocialLibrary.autoOwnerKey);
+      await PsnSession.disconnect();
+      await clearIntegrationCredentials(
+        storage,
+        widget.prefs.getString(cloudLocalOwnerKey),
+      );
+      if (!await repository.save([])) return false;
+      if (mounted) {
+        rebuild(() {
+          items.clear();
+          _libraryIndex = null;
+          revealedId = null;
+        });
+      }
+      await clearAccountPreferences(widget.prefs);
+      await widget.prefs.remove(profileNameKey);
+      await widget.prefs.remove(onboardingKey);
+      await syncWorkReminders([], widget.prefs, force: true);
+      await calendar.schedule([]);
+      await publishHomeWidgets([], [], widget.prefs);
+      return true;
+    } finally {
+      if (mounted) rebuild(() => savingProgress = false);
+    }
+  }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     if (Platform.isAndroid) androidServices.setMethodCallHandler(null);
     cloudTimer?.cancel();
+    socialTimer?.cancel();
     calendar.dispose();
     revealedCard.dispose();
     pages.dispose();
@@ -194,6 +253,12 @@ class _LibraryScreenState extends State<LibraryScreen>
     super.initState();
     final original = repository.initialEntries(widget.initialEntries);
     items = separateGameAccounts(original);
+    unawaited(
+      SocialLocalVersion.initialize(
+        widget.prefs,
+        items,
+      ).catchError((Object _) {}),
+    );
     calendar = ReleaseCalendarController(widget.prefs)..restore();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -210,6 +275,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         unawaited(syncWorkReminders(items, widget.prefs, force: true));
       }
       calendar.schedule(items);
+      scheduleSocialSync();
       refreshCalendar(force: true);
       syncSteamOnOpen();
       syncPlayStationOnOpen();
@@ -227,6 +293,9 @@ class _LibraryScreenState extends State<LibraryScreen>
   DateTime? psnAttempt;
 
   Timer? cloudTimer;
+  Timer? socialTimer;
+  bool socialSyncBusy = false;
+  int socialFailures = 0;
   bool rewardsBusy = false;
 
   Future<void> edit([
@@ -373,94 +442,135 @@ class _LibraryScreenState extends State<LibraryScreen>
     final narrowNavigation =
         MediaQuery.sizeOf(context).width < 340 ||
         MediaQuery.textScalerOf(context).scale(14) > 19;
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Color(widget.palette.header),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            tooltip: 'Buscar na biblioteca',
-            color: Colors.white,
-            onPressed: openLibraryBrowser,
-            icon: const Icon(Icons.search_rounded),
-          ),
-        ],
-        toolbarHeight: 76,
-        title: Image.asset(
-          'assets/logo.png',
-          width: 216,
-          semanticLabel: 'Miauboxd',
+    return PopScope(
+      canPop: !settingsOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && settingsOpen) toggleSettings(false);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          backgroundColor: Color(widget.palette.header),
+          centerTitle: true,
+          leading: settingsOpen
+              ? IconButton(
+                  tooltip: 'Voltar',
+                  color: Colors.white,
+                  onPressed: () => toggleSettings(false),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                )
+              : null,
+          actions: [
+            if (!settingsOpen)
+              IconButton(
+                tooltip: 'Buscar na biblioteca',
+                color: Colors.white,
+                onPressed: openLibraryBrowser,
+                icon: const Icon(Icons.search_rounded),
+              ),
+            if (!settingsOpen)
+              IconButton(
+                tooltip: 'Ajustes',
+                color: Colors.white,
+                onPressed: () => toggleSettings(true),
+                icon: Icon(const UIconsRR().settings),
+              ),
+          ],
+          toolbarHeight: 76,
+          title: settingsOpen
+              ? const Text('Ajustes', style: TextStyle(color: Colors.white))
+              : Image.asset(
+                  'assets/logo.png',
+                  width: 184,
+                  fit: BoxFit.contain,
+                  semanticLabel: 'Miauboxd',
+                ),
         ),
-      ),
-      body: Stack(
-        children: [
-          PageView.builder(
-            controller: pages,
-            onPageChanged: (value) {
-              DevEvents.setTab(value);
-              setState(() {
-                tab = value;
-                revealedId = null;
-              });
-              final timer = _tabTimer;
-              if (_tabTarget == value && timer != null) {
-                _tabTimer = null;
-                _tabTarget = null;
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  PerformanceDiagnostics.navigationMs[[
-                        'Início',
-                        'Descobrir',
-                        'Lista',
-                        'Diário',
-                        'Ajustes',
-                      ][value]] =
-                      timer.elapsedMilliseconds;
-                });
-              }
-            },
-            itemCount: 5,
-            itemBuilder: (context, index) => buildPage(context, index),
-          ),
-          Offstage(
-            child: AndroidServicesPanel(prefs: widget.prefs, active: true),
-          ),
-        ],
-      ),
-      floatingActionButton: tab != 1
-          ? null
-          : FloatingActionButton(
-              onPressed: addOnline,
-              tooltip: 'Nova obra',
-              child: Icon(const UIconsRR().plus),
+        body: Stack(
+          children: [
+            Offstage(
+              offstage: settingsOpen,
+              child: TickerMode(
+                enabled: !settingsOpen,
+                child: PageView.builder(
+                  controller: pages,
+                  onPageChanged: (value) {
+                    DevEvents.setTab(value);
+                    setState(() {
+                      tab = value;
+                      revealedId = null;
+                    });
+                    final timer = _tabTimer;
+                    if (_tabTarget == value && timer != null) {
+                      _tabTimer = null;
+                      _tabTarget = null;
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        PerformanceDiagnostics.navigationMs[[
+                              'Início',
+                              'Descobrir',
+                              'Lista',
+                              'Diário',
+                              'Perfil',
+                            ][value]] =
+                            timer.elapsedMilliseconds;
+                      });
+                    }
+                  },
+                  itemCount: 5,
+                  itemBuilder: (context, index) => buildPage(context, index),
+                ),
+              ),
             ),
-      bottomNavigationBar: NavigationBar(
-        labelBehavior: narrowNavigation
-            ? NavigationDestinationLabelBehavior.alwaysHide
-            : NavigationDestinationLabelBehavior.alwaysShow,
-        selectedIndex: tab,
-        onDestinationSelected: selectTab,
-        destinations: [
-          NavigationDestination(
-            icon: Icon(const UIconsRR().home),
-            label: 'Início',
-          ),
-          NavigationDestination(
-            icon: Icon(const UIconsRR().search),
-            label: 'Descobrir',
-          ),
-          NavigationDestination(
-            icon: Icon(const UIconsRR().heart),
-            label: 'Lista',
-          ),
-          NavigationDestination(
-            icon: Icon(const UIconsRR().book_open_reader),
-            label: 'Diário',
-          ),
-          NavigationDestination(
-            icon: Icon(const UIconsRR().settings),
-            label: 'Ajustes',
-          ),
-        ],
+            if (settingsVisited)
+              Offstage(
+                offstage: !settingsOpen,
+                child: TickerMode(
+                  enabled: settingsOpen,
+                  child: _SettingsTab(sections: settingsSections),
+                ),
+              ),
+            Offstage(
+              child: AndroidServicesPanel(prefs: widget.prefs, active: true),
+            ),
+          ],
+        ),
+        floatingActionButton: settingsOpen || tab != 1
+            ? null
+            : FloatingActionButton(
+                onPressed: addOnline,
+                tooltip: 'Nova obra',
+                child: Icon(const UIconsRR().plus),
+              ),
+        bottomNavigationBar: settingsOpen
+            ? null
+            : NavigationBar(
+                labelBehavior: narrowNavigation
+                    ? NavigationDestinationLabelBehavior.alwaysHide
+                    : NavigationDestinationLabelBehavior.alwaysShow,
+                selectedIndex: tab,
+                onDestinationSelected: selectTab,
+                destinations: [
+                  NavigationDestination(
+                    icon: Icon(const UIconsRR().home),
+                    label: 'Início',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(const UIconsRR().search),
+                    label: 'Descobrir',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(const UIconsRR().heart),
+                    label: 'Lista',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(const UIconsRR().book_open_reader),
+                    label: 'Diário',
+                  ),
+                  NavigationDestination(
+                    icon: const Icon(Icons.person_outline_rounded),
+                    label: 'Perfil',
+                  ),
+                ],
+              ),
       ),
     );
   }

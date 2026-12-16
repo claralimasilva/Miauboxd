@@ -61,6 +61,7 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
     double rating,
     String review,
     String emotion,
+    bool privateReview,
   ) async {
     if (savingProgress) return false;
     final index = items.indexWhere((item) => item.id == id);
@@ -73,6 +74,7 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
       rating,
       review,
       emotion,
+      privateReview: privateReview,
     );
     if (next == null) return false;
     return persistOpenedEntry(index, next, undoMessage: 'Avaliação salva');
@@ -174,8 +176,15 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
             markOpenedEpisode(item.id, number, minutes, value),
         onFavorite: (number, value) =>
             saveEpisodeFavorite(item.id, number, value),
-        onReaction: (number, rating, review, emotion) =>
-            saveEpisodeReaction(item.id, number, rating, review, emotion),
+        onReaction: (number, rating, review, emotion, privateReview) =>
+            saveEpisodeReaction(
+              item.id,
+              number,
+              rating,
+              review,
+              emotion,
+              privateReview,
+            ),
       );
     } finally {
       client.close();

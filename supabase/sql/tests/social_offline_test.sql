@@ -1,0 +1,38 @@
+begin;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+insert into public.miauboxd_social_profiles(username,display_name) values('alpha','Alpha');
+update public.miauboxd_social_profiles set share_library=true,share_progress=true,share_activity=true;
+do $t$
+declare z uuid:='00000000-0000-0000-0000-000000000000';
+ a uuid:='10000000-0000-0000-0000-000000000001';
+ b uuid:='10000000-0000-0000-0000-000000000002';
+ c uuid:='10000000-0000-0000-0000-000000000003';
+ d uuid:='10000000-0000-0000-0000-000000000004';
+ e uuid:='10000000-0000-0000-0000-000000000005';
+ payload jsonb:=jsonb_build_array(jsonb_build_object('work_key',repeat('a',64),'kind',0,'status',1,'favorite',false,'title','Series','catalog_id','tmdb:tv:1','platform',0));
+ progress jsonb;
+begin
+ progress:=jsonb_build_array(jsonb_build_object('work_key',repeat('a',64),'watched',1,'total',10,'episode',1,'event_at',now()-interval '5 hours'));
+ perform public.miauboxd_social_sync_v4(z,a,now()-interval '4 hours',payload,progress);
+ if exists(select 1 from public.miauboxd_social_activity) then raise exception 'Initial history replayed'; end if;
+ progress:=jsonb_build_array(jsonb_build_object('work_key',repeat('a',64),'watched',4,'total',10,'episode',4,'event_at',now()-interval '2 hours'));
+ perform public.miauboxd_social_sync_v4(a,b,now()-interval '1 hour',payload,progress);
+ if (select episode from public.miauboxd_social_activity) is distinct from 4 then raise exception 'Offline episode lost'; end if;
+ if (select happened_at from public.miauboxd_social_activity) is distinct from now()-interval '2 hours' then raise exception 'Wrong event timestamp'; end if;
+ delete from public.miauboxd_social_activity;
+ perform public.miauboxd_social_sync_v4(a,b,now()-interval '1 hour',payload,progress);
+ if exists(select 1 from public.miauboxd_social_activity) then raise exception 'Retry restored hidden activity'; end if;
+ progress:=jsonb_build_array(jsonb_build_object('work_key',repeat('a',64),'watched',5,'total',10,'episode',4,'event_at',now()-interval '2 hours'));
+ perform public.miauboxd_social_sync_v4(b,c,now()-interval '30 minutes',payload,progress);
+ if exists(select 1 from public.miauboxd_social_activity) then raise exception 'Old episode replayed'; end if;
+ update public.miauboxd_social_profiles set share_activity=false;
+ update public.miauboxd_social_profiles set share_activity=true;
+ progress:=jsonb_build_array(jsonb_build_object('work_key',repeat('a',64),'watched',6,'total',10,'episode',6,'event_at',now()-interval '20 minutes'));
+ perform public.miauboxd_social_sync_v4(c,d,now()-interval '10 minutes',payload,progress);
+ if exists(select 1 from public.miauboxd_social_activity) then raise exception 'Privacy change replayed events'; end if;
+ progress:=jsonb_build_array(jsonb_build_object('work_key',repeat('a',64),'watched',7,'total',10,'episode',7,'event_at',now()-interval '5 minutes'));
+ perform public.miauboxd_social_sync_v4(d,e,now(),payload,progress);
+ if (select episode from public.miauboxd_social_activity) is distinct from 7 then raise exception 'New episode missing'; end if;
+end $t$;
+rollback;

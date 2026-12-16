@@ -15,8 +15,16 @@ import 'package:flutter/foundation.dart' as foundation;
 import 'cloud_backup_panel.dart';
 
 class BackupPanel extends StatefulWidget {
-  const BackupPanel({super.key, required this.entries, required this.restore});
+  const BackupPanel({
+    super.key,
+    required this.entries,
+    required this.restore,
+    this.resetLocal,
+    this.onSignedOut,
+  });
   final List<MediaEntry> entries;
+  final Future<bool> Function()? resetLocal;
+  final VoidCallback? onSignedOut;
   final Future<bool> Function(List<MediaEntry>) restore;
 
   @override
@@ -371,7 +379,12 @@ class _BackupPanelState extends State<BackupPanel> {
   Widget build(BuildContext context) => Card(
     child: Column(
       children: [
-        CloudBackupPanel(entries: widget.entries, restore: widget.restore),
+        CloudBackupPanel(
+          entries: widget.entries,
+          restore: widget.restore,
+          resetLocal: widget.resetLocal,
+          onSignedOut: widget.onSignedOut,
+        ),
         ListTile(
           leading: const Icon(Icons.file_upload_rounded),
           title: const Text('Exportar backup'),

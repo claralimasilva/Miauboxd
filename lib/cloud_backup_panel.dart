@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'library.dart';
 import 'cloud_backup.dart';
+import 'integration_credential_backup.dart';
+import 'miau_auth_dialog.dart';
 
 class CloudBackupPanel extends StatefulWidget {
   const CloudBackupPanel({
@@ -13,8 +15,12 @@ class CloudBackupPanel extends StatefulWidget {
     required this.entries,
     required this.restore,
     this.accountOnly = false,
+    this.resetLocal,
+    this.onSignedOut,
   });
   final bool accountOnly;
+  final Future<bool> Function()? resetLocal;
+  final VoidCallback? onSignedOut;
   final List<MediaEntry> entries;
   final Future<bool> Function(List<MediaEntry>) restore;
   @override
@@ -117,71 +123,118 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       true;
   Future<void> login(bool create) async {
     if (cloud.userId != null) {
-      if (mounted) {
-        setState(() => message = 'Você já está conectada à Conta Miau.');
-      }
+      if (mounted) setState(() => message = 'Conta Miau conectada.');
       return;
     }
-    final email = TextEditingController(), password = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(create ? 'Criar conta Miau' : 'Entrar na conta Miau'),
-        scrollable: true,
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: email,
-              keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.email],
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(labelText: 'E-mail'),
-            ),
-            TextField(
-              controller: password,
-              obscureText: true,
-              autofillHints: [
-                create ? AutofillHints.newPassword : AutofillHints.password,
-              ],
-              decoration: const InputDecoration(
-                labelText: 'Senha (mínimo 8 caracteres)',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Continuar'),
-          ),
-        ],
+      barrierDismissible: false,
+      builder: (_) => MiauAuthDialog(
+        cloud: cloud,
+        mode: create ? MiauAuthMode.signUp : MiauAuthMode.signIn,
       ),
     );
-    final address = email.text.trim(), secret = password.text;
-    email.dispose();
-    password.dispose();
-    if (ok != true) return;
-    if (!address.contains('@') || secret.length < 8) {
-      throw const CloudFailure(
-        'Informe um e-mail válido e senha de pelo menos 8 caracteres.',
+    if (ok != true || !mounted) return;
+    setState(() => message = 'Conta Miau conectada. Protegendo dados locais…');
+    await firstBackup();
+  }
+
+  Future<void> firstBackup() async {
+    final user = await cloud.requireAccount();
+    final prefs = await SharedPreferences.getInstance();
+    try {
+      if (await restoreEmptyAccount(
+        cloud,
+        widget.entries,
+        prefs,
+        user: user,
+        restore: widget.restore,
+      )) {
+        if (mounted) {
+          setState(
+            () => message = 'Conta conectada. Seu backup foi restaurado.',
+          );
+        }
+        return;
+      }
+      final result = await preserveFirstCloudBackup(
+        cloud,
+        List.of(widget.entries),
+        prefs,
+        user: user,
       );
-    }
-    if (create) {
-      final signed = await cloud.signUp(address, secret);
-      if (!signed && mounted) {
+      if (result != FirstCloudBackup.otherOwner) {
+        await IntegrationCredentialBackup(cloud).sync(user, prefs);
+      }
+      if (!mounted) return;
+      setState(
+        () => message = switch (result) {
+          FirstCloudBackup.saved =>
+            'Conta conectada. Sua biblioteca e dados anteriores foram salvos.',
+          FirstCloudBackup.alreadySaved =>
+            'Conta Miau conectada. Backup já protegido.',
+          FirstCloudBackup.remoteExists =>
+            'Conta conectada. Já existe um backup na nuvem. Seus dados locais foram preservados; use Mesclar dispositivos em Ajustes.',
+          FirstCloudBackup.otherOwner =>
+            'Conta conectada. Dados locais vinculados a outra conta; nenhum backup foi enviado automaticamente.',
+        },
+      );
+    } catch (_) {
+      if (mounted) {
         setState(
-          () => message = 'Confirme o e-mail recebido e depois entre na conta.',
+          () => message =
+              'Conta conectada. Seus dados locais estão seguros; não foi possível enviar o primeiro backup. Tente novamente.',
         );
       }
-    } else {
-      await cloud.signIn(address, secret);
-      if (mounted) setState(() => message = 'Conta Miau conectada.');
     }
+  }
+
+  Future<void> signOutAndReset() async {
+    final user = await cloud.requireAccount();
+    final prefs = await SharedPreferences.getInstance();
+    if (widget.resetLocal == null) return;
+    if (!mounted ||
+        !await confirm(
+          'Sair da Conta Miau?',
+          'O backup será conferido e os dados pessoais deste Miauboxd serão removidos do aparelho. Seu perfil e backup continuam na nuvem. Ao entrar novamente, a biblioteca será restaurada. As chaves e autorizações válidas das integrações também serão recuperadas.',
+        )) {
+      return;
+    }
+    if (!mounted) return;
+    final original = cloudDigest(cloudPayload(widget.entries, prefs));
+    await protectBeforeLogout(
+      cloud,
+      List.of(widget.entries),
+      prefs,
+      user: user,
+    );
+    if (!await prefs.setString(cloudLocalOwnerKey, user)) {
+      throw const CloudFailure('Não foi possível vincular o backup.');
+    }
+    await IntegrationCredentialBackup(cloud).sync(user, prefs);
+    await cloud.requireAccount(expectedUser: user);
+    if (!mounted ||
+        cloudDigest(cloudPayload(widget.entries, prefs)) != original) {
+      throw const CloudFailure('A biblioteca mudou. Tente sair novamente.');
+    }
+    if (!await prefs.setBool(cloudResetPendingKey, true)) {
+      throw const CloudFailure('Não foi possível preparar a saída.');
+    }
+    if (!await widget.resetLocal!()) {
+      await prefs.remove(cloudResetPendingKey);
+      throw const CloudFailure(
+        'Não foi possível limpar o aparelho agora. O backup está protegido; tente novamente.',
+      );
+    }
+    await cloud.signOut();
+    await prefs.remove(cloudResetPendingKey);
+    if (mounted) {
+      setState(() {
+        automatic = false;
+        message = 'Conta desconectada. Seu backup está seguro.';
+      });
+    }
+    widget.onSignedOut?.call();
   }
 
   Future<void> upload() async {
@@ -191,12 +244,18 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     if (!await confirm(
       'Enviar backup?',
       snapshot == null
-          ? 'Uma cópia da biblioteca, metas, coleções e medalhas será guardada na sua conta.'
-          : 'A cópia atual da nuvem será substituída pela biblioteca deste aparelho. Nenhuma credencial de API será enviada.',
+          ? 'Uma cópia da biblioteca, metas, coleções, medalhas e credenciais das integrações será guardada na sua conta.'
+          : 'A cópia atual da nuvem será substituída pela biblioteca deste aparelho. Em conflitos de integrações, as chaves locais serão priorizadas.',
     )) {
       return;
     }
     final prefs = await SharedPreferences.getInstance();
+    final owner = prefs.getString(cloudLocalOwnerKey);
+    if (owner != null && owner != user) {
+      throw const CloudFailure(
+        'Os dados locais pertencem a outra Conta Miau. Entre nela e saia com backup antes de trocar de conta.',
+      );
+    }
     final payload = cloudPayload(widget.entries, prefs);
     final revision = await cloud.upload(
       payload,
@@ -205,7 +264,12 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     );
     await cloud.requireAccount(expectedUser: user);
     await recordCloudSync(prefs, user, revision, payload);
-    if (mounted) setState(() => message = 'Backup enviado.');
+    await prefs.setString(cloudLocalOwnerKey, user);
+    await prefs.setBool(cloudFirstBackupKey(user), true);
+    await IntegrationCredentialBackup(
+      cloud,
+    ).sync(user, prefs, choice: CredentialBackupChoice.local);
+    if (mounted) setState(() => message = 'Backup e integrações enviados.');
   }
 
   Future<void> restore() async {
@@ -216,11 +280,17 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     }
     final entries = validateCloudPayload(snapshot.payload);
     final prefs = await SharedPreferences.getInstance();
+    final owner = prefs.getString(cloudLocalOwnerKey);
+    if (owner != null && owner != user) {
+      throw const CloudFailure(
+        'Os dados locais pertencem a outra Conta Miau. Entre nela e saia com backup antes de trocar de conta.',
+      );
+    }
     final originalDigest = cloudDigest(cloudPayload(widget.entries, prefs));
     if (!mounted) return;
     if (!await confirm(
       'Restaurar da nuvem?',
-      '${entries.length} obras encontradas. A biblioteca, coleções, metas e medalhas atuais serão substituídas. Exporte um backup local antes, se necessário.',
+      '${entries.length} obras encontradas. A biblioteca, coleções, metas e medalhas atuais serão substituídas. As integrações salvas na nuvem também serão restauradas. Exporte um backup local antes, se necessário.',
     )) {
       return;
     }
@@ -238,7 +308,12 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       await SharedPreferences.getInstance(),
     );
     await recordCloudSync(prefs, user, snapshot.revision, snapshot.payload);
-    if (mounted) setState(() => message = 'Backup restaurado.');
+    await prefs.setString(cloudLocalOwnerKey, user);
+    await prefs.setBool(cloudFirstBackupKey(user), true);
+    await IntegrationCredentialBackup(
+      cloud,
+    ).sync(user, prefs, choice: CredentialBackupChoice.remote);
+    if (mounted) setState(() => message = 'Backup e integrações restaurados.');
   }
 
   Future<void> resolveConflicts() async {
@@ -246,6 +321,12 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     final remote = await cloud.fetch(expectedUser: user);
     if (remote == null) throw const CloudFailure('Não há backup na nuvem.');
     final prefs = await SharedPreferences.getInstance();
+    final owner = prefs.getString(cloudLocalOwnerKey);
+    if (owner != null && owner != user) {
+      throw const CloudFailure(
+        'Os dados locais pertencem a outra Conta Miau. Entre nela e saia com backup antes de trocar de conta.',
+      );
+    }
     final local = cloudPayload(widget.entries, prefs);
     final savedBase = prefs.getString(cloudBaseKey(user));
     final plan = CloudMergePlan(
@@ -334,6 +415,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     }
     await restoreCloudExtras(merged, prefs);
     await recordCloudSync(prefs, user, revision, merged);
+    await prefs.setString(cloudLocalOwnerKey, user);
+    await prefs.setBool(cloudFirstBackupKey(user), true);
+    await IntegrationCredentialBackup(cloud).sync(user, prefs);
     if (mounted) setState(() => message = 'Bibliotecas mescladas.');
   }
 
@@ -385,11 +469,15 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     phrase.dispose();
     if (accepted != true || !mounted) return;
     await cloud.deleteAccount(secret, expectedUser: user);
+    await cloud.secure.delete(
+      key: IntegrationCredentialBackup.baselineKey(user),
+    );
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(cloudAutoKey, false);
     await prefs.remove(cloudRevisionKey(user));
     await prefs.remove(cloudDigestKey(user));
     await prefs.remove(cloudBaseKey(user));
+    await prefs.setBool(cloudFirstBackupKey(user), true);
     if (mounted) {
       setState(() {
         automatic = false;
@@ -405,11 +493,14 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     if (!mounted) return;
     if (!await confirm(
       'Excluir backup da nuvem?',
-      'A cópia do Miauboxd será apagada da sua conta. Os dados deste aparelho e dos demais aplicativos Miau não serão excluídos.',
+      'A cópia do Miauboxd e o backup das integrações serão apagados da sua conta. Os dados deste aparelho e dos demais aplicativos Miau não serão excluídos.',
     )) {
       return;
     }
     await cloud.delete(snapshot.revision, expectedUser: user);
+    await cloud.secure.delete(
+      key: IntegrationCredentialBackup.baselineKey(user),
+    );
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(cloudAutoKey, false);
     await prefs.remove(cloudRevisionKey(user));
@@ -444,20 +535,31 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
               onTap: loadSession,
             ),
         ] else if (cloud.userId == null) ...[
-          ListTile(
-            title: const Text('Entrar'),
-            onTap: busy ? null : () => run(() => login(false)),
-          ),
-          ListTile(
-            title: const Text('Criar conta'),
-            onTap: busy ? null : () => run(() => login(true)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FilledButton.icon(
+                  onPressed: busy ? null : () => run(() => login(true)),
+                  icon: const Icon(Icons.person_add_alt_1_rounded),
+                  label: const Text('Criar Conta Miau'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: busy ? null : () => run(() => login(false)),
+                  icon: const Icon(Icons.login_rounded),
+                  label: const Text('Já tenho uma conta'),
+                ),
+              ],
+            ),
           ),
         ] else if (!widget.accountOnly) ...[
           SwitchListTile(
             title: const Text('Backup automático'),
             subtitle: Text(
               autoStatus.isEmpty
-                  ? 'Ao abrir o app ou salvar alterações; requer primeiro backup manual.'
+                  ? 'Ao abrir o app ou salvar alterações; requer um backup confirmado.'
                   : autoStatus,
             ),
             value: automatic,
@@ -493,22 +595,26 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
             title: const Text('Excluir Conta Miau'),
             onTap: busy ? null : () => run(deleteAccount),
           ),
-          ListTile(
-            title: const Text('Sair neste aparelho'),
-            onTap: busy
-                ? null
-                : () => run(() async {
-                    await cloud.signOut();
-                    final prefs = await SharedPreferences.getInstance();
-                    await prefs.setBool(cloudAutoKey, false);
-                    if (mounted) setState(() => automatic = false);
-                  }),
-          ),
+          if (widget.resetLocal != null)
+            ListTile(
+              leading: const Icon(Icons.logout_rounded),
+              title: const Text('Sair da Conta Miau'),
+              subtitle: const Text('Salvar backup e limpar este aparelho'),
+              onTap: busy ? null : () => run(signOutAndReset),
+            ),
         ],
+        if (sessionReady && cloud.userId != null)
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.cloud_upload_outlined),
+            title: const Text('Proteger dados deste aparelho'),
+            subtitle: const Text('Primeiro backup, sem sobrescrever a nuvem.'),
+            onTap: busy ? null : () => run(firstBackup),
+          ),
         const Padding(
           padding: EdgeInsets.all(12),
           child: Text(
-            'A nuvem guarda uma cópia dos seus dados pessoais de mídia. Não envia senhas de outras plataformas nem chaves de API. Os dados locais permanecem ao sair.',
+            'A nuvem guarda uma cópia dos seus dados pessoais de mídia. Inclui chaves de API e autorizações de integrações em backup separado, privado da conta. Não envia sua senha da Conta Miau. Ao sair, os dados pessoais locais são limpos somente após confirmar o backup.',
           ),
         ),
         if (message.isNotEmpty)

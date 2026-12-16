@@ -36,3 +36,7 @@ A migração física no Android, a auditoria das dependências, a medição de t
 - Conta Miau usa sessão segura, ID de proprietário fixado durante a operação e revisão otimista do backup; o servidor mantém RLS por proprietário. Nenhum dado é disponibilizado à futura camada social por meio da tabela de backups.
 - Atualização usa manifestos estáticos, SHA-256 e verificação nativa de assinatura. O CI valida Dart e, para alterações Android, compila APK debug sem publicar.
 - Métricas de desempenho são diagnósticos locais e não equivalem a medições comparativas em aparelho.
+
+## Camada social — Batch 51
+
+A Conta Miau continua opcional. `miau_auth_dialog.dart` concentra os formulários de autenticação e `cloud_backup_panel.dart` coordena o primeiro backup. `library_codec.dart` preserva flags de privacidade por obra e episódio no JSON/SQLite. `social_library.dart` e `social_review_projection.dart` geram projeções mínimas, com versão local e cursor por conta. O Supabase utiliza as tabelas `miauboxd_social_*` e helpers privados com RLS; nunca usa os backups para disponibilizar conteúdo de terceiros. Reações, menções, denúncias e notificações têm contratos e limites específicos. `discover_friends.dart` usa prévia limitada, sem persistir conteúdo de terceiros. A documentação operacional está em `docs/social-moderation.md`, `docs/social-retention.md` e `docs/miau-auth-recovery.md`. Benchmarks dedicados dispensados; validação REST/Android e SMTP real separada.

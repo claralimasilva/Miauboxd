@@ -1,0 +1,203 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import 'app_failure.dart';
+import 'cloud_backup.dart';
+import 'integration_http.dart';
+
+class SocialProfileDraft {
+  factory SocialProfileDraft({
+    required String username,
+    required String displayName,
+    String biography = '',
+    int avatar = 0,
+    bool isPrivate = true,
+    bool discoverable = false,
+    bool shareActivity = false,
+    bool shareReviews = false,
+    bool shareProgress = false,
+    bool shareLibrary = false,
+  }) {
+    final normalized = username.trim().toLowerCase();
+    final name = displayName.trim();
+    final bio = biography.trim();
+    if (!RegExp(r'^[a-z0-9_]{3,24}$').hasMatch(normalized)) {
+      throw const CloudFailure(
+        'Use de 3 a 24 letras sem acento, números ou sublinhados.',
+      );
+    }
+    if (name.isEmpty || name.runes.length > 60 || bio.runes.length > 280) {
+      throw const CloudFailure('Nome ou biografia com tamanho inválido.');
+    }
+    if (avatar < 0 || avatar > 5) {
+      throw const CloudFailure('Avatar inválido.');
+    }
+    return SocialProfileDraft._(
+      normalized,
+      name,
+      bio,
+      avatar,
+      isPrivate,
+      discoverable,
+      shareActivity,
+      shareReviews,
+      shareProgress,
+      shareLibrary,
+    );
+  }
+
+  const SocialProfileDraft._(
+    this.username,
+    this.displayName,
+    this.biography,
+    this.avatar,
+    this.isPrivate,
+    this.discoverable,
+    this.shareActivity,
+    this.shareReviews,
+    this.shareProgress,
+    this.shareLibrary,
+  );
+
+  final String username;
+  final String displayName;
+  final String biography;
+
+  final int avatar;
+  final bool isPrivate;
+  final bool discoverable;
+  final bool shareActivity;
+  final bool shareReviews;
+  final bool shareProgress;
+  final bool shareLibrary;
+
+  Map<String, Object> toJson({required bool create}) => {
+    'username': username,
+    'display_name': displayName,
+    'biography': biography,
+    'avatar': avatar,
+    if (!create) 'is_private': isPrivate,
+    if (!create) 'discoverable': discoverable,
+    if (!create) 'share_activity': shareActivity,
+    if (!create) 'share_reviews': shareReviews,
+    if (!create) 'share_progress': shareProgress,
+    if (!create) 'share_library': shareLibrary,
+  };
+}
+
+/// Only explicit requests to the separate social table, never to backups.
+class SocialProfiles {
+  SocialProfiles(this.cloud)
+    : transport = IntegrationHttp(cloud.client, const Duration(seconds: 20));
+
+  final MiauCloud cloud;
+  final IntegrationHttp transport;
+
+  Uri _uri(
+    String user,
+  ) => Uri.parse('$cloudUrl/rest/v1/miauboxd_social_profiles').replace(
+    queryParameters: {
+      'user_id': 'eq.$user',
+      'select':
+          'user_id,username,display_name,biography,avatar,is_private,discoverable,'
+          'share_library,share_progress,share_reviews,share_activity',
+    },
+  );
+
+  Future<SocialProfileDraft?> read({required String expectedUser}) async {
+    final headers = await cloud.headers(expectedUser: expectedUser);
+    final response = await transport.get(_uri(expectedUser), headers: headers);
+    return _readResponse(response, expectedUser);
+  }
+
+  Future<SocialProfileDraft> save(
+    SocialProfileDraft profile, {
+    required String expectedUser,
+    required bool create,
+  }) async {
+    final headers = await cloud.headers(expectedUser: expectedUser);
+    final body = jsonEncode(profile.toJson(create: create));
+    final response = create
+        ? await transport.post(
+            Uri.parse('$cloudUrl/rest/v1/miauboxd_social_profiles'),
+            headers: headers,
+            body: body,
+          )
+        : await transport.patch(
+            _uri(expectedUser),
+            headers: headers,
+            body: body,
+          );
+    final saved = await _readResponse(response, expectedUser);
+    if (saved == null) {
+      throw const CloudFailure('Perfil não encontrado. Atualize a consulta.');
+    }
+    return saved;
+  }
+
+  Future<void> remove({required String expectedUser}) async {
+    final headers = await cloud.headers(expectedUser: expectedUser);
+    final response = await transport.delete(
+      _uri(expectedUser),
+      headers: headers,
+    );
+    await cloud.requireAccount(expectedUser: expectedUser);
+    _checkStatus(response);
+  }
+
+  void _checkStatus(http.Response response) {
+    if (response.statusCode == 409) {
+      throw const CloudFailure(
+        'Este nome de usuário já está em uso ou o perfil já existe.',
+      );
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw CloudFailure(
+        AppFailure.message(
+          AppFailure.fromStatus(response.statusCode, account: true),
+        ),
+      );
+    }
+  }
+
+  Future<SocialProfileDraft?> _readResponse(
+    http.Response response,
+    String expectedUser,
+  ) async {
+    await cloud.requireAccount(expectedUser: expectedUser);
+    _checkStatus(response);
+    final rows = jsonDecode(response.body);
+    if (rows is! List || rows.length > 1) {
+      throw const FormatException('Resposta de perfil inválida.');
+    }
+    if (rows.isEmpty) return null;
+    final row = rows.single;
+    if (row is! Map ||
+        row['user_id'] != expectedUser ||
+        row['is_private'] is! bool ||
+        row['discoverable'] is! bool ||
+        row['share_activity'] is! bool ||
+        row['share_reviews'] is! bool ||
+        row['share_progress'] is! bool ||
+        row['share_library'] is! bool ||
+        row['avatar'] is! int ||
+        row['username'] is! String ||
+        row['display_name'] is! String ||
+        row['biography'] is! String) {
+      throw const FormatException('Resposta de perfil inválida.');
+    }
+    return SocialProfileDraft(
+      username: row['username'] as String,
+      displayName: row['display_name'] as String,
+      biography: row['biography'] as String,
+      avatar: row['avatar'] as int,
+      isPrivate: row['is_private'] as bool,
+      discoverable: row['discoverable'] as bool,
+      shareActivity: row['share_activity'] as bool,
+      shareReviews: row['share_reviews'] as bool,
+      shareProgress: row['share_progress'] as bool,
+      shareLibrary: row['share_library'] as bool,
+    );
+  }
+}

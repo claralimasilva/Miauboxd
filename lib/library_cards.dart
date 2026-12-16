@@ -154,14 +154,20 @@ extension _LibraryCards on _LibraryScreenState {
                                           value,
                                         ),
                                     onReaction:
-                                        (number, rating, review, emotion) =>
-                                            saveEpisodeReaction(
-                                              item.id,
-                                              number,
-                                              rating,
-                                              review,
-                                              emotion,
-                                            ),
+                                        (
+                                          number,
+                                          rating,
+                                          review,
+                                          emotion,
+                                          privateReview,
+                                        ) => saveEpisodeReaction(
+                                          item.id,
+                                          number,
+                                          rating,
+                                          review,
+                                          emotion,
+                                          privateReview,
+                                        ),
                                     onRuntime: (number, minutes) {
                                       if (minutes > 0) {
                                         episodeRuntimes['${item.id}:$number'] =

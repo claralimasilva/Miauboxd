@@ -17,7 +17,7 @@ void main() {
       tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
       ThemeMode.dark,
     );
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Ajustes'));
+    await tester.tap(find.byTooltip('Ajustes'));
     await tester.pumpAndSettle();
     final appearance = find.widgetWithText(ExpansionTile, 'Aparência');
     expect(find.widgetWithText(ChoiceChip, 'Claro'), findsNothing);
@@ -175,7 +175,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
-    await tester.tap(find.text('Ajustes'));
+    await tester.tap(find.byTooltip('Ajustes'));
     await tester.pumpAndSettle();
     final about = find.widgetWithText(ExpansionTile, 'Sobre e manutenção');
     await tester.scrollUntilVisible(

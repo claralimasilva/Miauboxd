@@ -21,7 +21,19 @@ void main() {
       expect(tester.takeException(), isNull);
     }
 
-    await go('Ajustes');
+    Future<void> openSettings() async {
+      await tester.tap(find.byTooltip('Ajustes'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    Future<void> closeSettings() async {
+      await tester.tap(find.byTooltip('Voltar'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    await openSettings();
     expect(find.text('Verificar atualizações'), findsOneWidget);
     final appearance = find.widgetWithText(ExpansionTile, 'Aparência');
     await tester.ensureVisible(appearance);
@@ -29,8 +41,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.widgetWithText(ChoiceChip, 'Claro'), findsOneWidget);
     for (final tab in ['Diário', 'Lista', 'Início', 'Diário']) {
+      await closeSettings();
       await go(tab);
-      await go('Ajustes');
+      await openSettings();
       expect(appearance, findsOneWidget);
       expect(find.widgetWithText(ChoiceChip, 'Claro'), findsOneWidget);
     }
@@ -38,8 +51,9 @@ void main() {
     await tester.tap(find.widgetWithText(ChoiceChip, 'Escuro'));
     await tester.pumpAndSettle();
     expect(prefs.getString('theme_mode'), 'dark');
+    await closeSettings();
     await go('Lista');
-    await go('Ajustes');
+    await openSettings();
     expect(find.widgetWithText(ChoiceChip, 'Escuro'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

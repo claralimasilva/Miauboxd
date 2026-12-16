@@ -71,7 +71,7 @@ void main() {
       'Descobrir',
       'Lista',
       'Diário',
-      'Ajustes',
+      'Perfil',
     ]);
     expect(tester.takeException(), isNull);
   });

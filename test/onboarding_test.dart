@@ -20,15 +20,17 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Boas-vindas ao Miauboxd!'), findsOneWidget);
-      expect(find.text('Entendi'), findsNothing);
-      for (var i = 0; i < 4; i++) {
+      expect(find.text('Criar Conta Miau'), findsOneWidget);
+      expect(find.text('Já tenho uma conta'), findsOneWidget);
+      expect(find.text('Começar a usar'), findsNothing);
+      for (var i = 0; i < 3; i++) {
         await tester.drag(find.byType(PageView), const Offset(-700, 0));
         await tester.pumpAndSettle();
       }
-      expect(find.text('Quer criar sua Conta Miau?'), findsOneWidget);
+      expect(find.text('Conecte suas plataformas'), findsOneWidget);
       expect(prefs.getBool(onboardingKey), isNull);
       expect(finished, isFalse);
-      await tester.tap(find.text('Entendi'));
+      await tester.tap(find.text('Começar a usar'));
       await tester.pumpAndSettle();
       expect(prefs.getBool(onboardingKey), isTrue);
       expect(finished, isTrue);

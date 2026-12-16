@@ -1,0 +1,74 @@
+name: Social database checks
+on:
+  pull_request:
+    paths:
+      - 'supabase/sql/**'
+      - '.github/workflows/social-db-checks.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/sql/**'
+      - '.github/workflows/social-db-checks.yml'
+permissions:
+  contents: read
+jobs:
+  social-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-test-only
+          POSTGRES_DB: social_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: local-test-only
+      PGDATABASE: social_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test social SQL and row security
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/auth_fixture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_01_social_profiles.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_02_relationships.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_relationships_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_03_library.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_library_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_03b_progress.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_progress_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_03c_revision.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_revision_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_03d_latest.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_latest_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_03f_offline.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_offline_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_04a_reviews.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_reviews_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_04b_review_interactions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_review_interactions_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_04c_activity_interactions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_activity_interactions_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_04d_notifications.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_notifications_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_04e_moderation.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_moderation_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_05a_hardening.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_hardening_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_05d_privacy.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_privacy_withdrawal_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_05g_security.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_final_security_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_end_to_end_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/credential_backup_fixture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_05k_credentials.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/credential_backup_test.sql

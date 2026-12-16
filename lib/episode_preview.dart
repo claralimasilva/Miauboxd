@@ -16,6 +16,7 @@ import 'emotions.dart';
 import 'rating_stars.dart';
 import 'share_card.dart';
 import 'experience_preferences.dart';
+import 'social_review_widgets.dart';
 
 class EpisodeInfo {
   const EpisodeInfo(
@@ -598,6 +599,7 @@ class EpisodePreview extends StatefulWidget {
     double rating,
     String review,
     String emotion,
+    bool privateReview,
   )?
   onReaction;
 
@@ -759,6 +761,7 @@ Future<void> openEpisodeDetails(
     double rating,
     String review,
     String emotion,
+    bool privateReview,
   )?
   onReaction,
 }) async {
@@ -789,10 +792,16 @@ Future<void> openEpisodeDetails(
                 : undo.record(() => onWatched(number, minutes, value)),
       onReaction: onReaction == null
           ? null
-          : (number, rating, review, emotion) => undo == null
-                ? onReaction(number, rating, review, emotion)
+          : (number, rating, review, emotion, privateReview) => undo == null
+                ? onReaction(number, rating, review, emotion, privateReview)
                 : undo.record(
-                    () => onReaction(number, rating, review, emotion),
+                    () => onReaction(
+                      number,
+                      rating,
+                      review,
+                      emotion,
+                      privateReview,
+                    ),
                   ),
       onFavorite: onFavorite == null
           ? null
@@ -833,6 +842,7 @@ class EpisodeDetailsCard extends StatefulWidget {
     double rating,
     String review,
     String emotion,
+    bool privateReview,
   )?
   onReaction;
 
@@ -848,6 +858,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
   late bool watched = entry.watchedEpisodes.contains(number);
   late String emotion = entry.subEmotions['episode:$number'] ?? '';
   late double rating = entry.subRatings['episode:$number'] ?? 0;
+  late bool privateReview = entry.privateEpisodeReviews.contains(number);
   late final review = TextEditingController(
     text: entry.subReviews['episode:$number'] ?? '',
   );
@@ -879,6 +890,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
       emotion = entry.subEmotions['episode:$number'] ?? '';
       rating = entry.subRatings['episode:$number'] ?? 0;
       review.text = entry.subReviews['episode:$number'] ?? '';
+      privateReview = entry.privateEpisodeReviews.contains(number);
       dirty = false;
       error = '';
     });
@@ -961,6 +973,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
         emotion = entry.subEmotions[key] ?? '';
         rating = entry.subRatings[key] ?? 0;
         review.text = entry.subReviews[key] ?? '';
+        privateReview = entry.privateEpisodeReviews.contains(number);
         error = '';
       });
     } catch (_) {
@@ -1018,6 +1031,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
         rating,
         review.text.trim(),
         emotion,
+        privateReview,
       );
       if (mounted) {
         setState(() {
@@ -1027,6 +1041,11 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
             entry.subRatings[key] = rating;
             entry.subReviews[key] = review.text.trim();
             entry.subEmotions[key] = emotion;
+            if (privateReview) {
+              entry.privateEpisodeReviews.add(number);
+            } else {
+              entry.privateEpisodeReviews.remove(number);
+            }
           }
           if (!ok) error = 'Não foi possível salvar a avaliação.';
         });
@@ -1289,6 +1308,11 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                             style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(color: colors.onSurfaceVariant),
                           ),
+                        CommunityReviewButton(
+                          entry: entry,
+                          episode: number,
+                          key: ValueKey('community-$number'),
+                        ),
                         if (watched && widget.onReaction != null) ...[
                           const Divider(height: 24),
                           const Text('Como você se sentiu?'),
@@ -1333,6 +1357,32 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                             onChanged: (_) => setState(() => dirty = true),
                             decoration: const InputDecoration(
                               labelText: 'Comentário (opcional)',
+                            ),
+                          ),
+                          SwitchListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              privateReview
+                                  ? 'Avaliação privada'
+                                  : 'Avaliação pública',
+                            ),
+                            subtitle: Text(
+                              privateReview
+                                  ? 'Somente você'
+                                  : 'Conforme permissões do perfil',
+                            ),
+                            value: privateReview,
+                            onChanged: busy
+                                ? null
+                                : (value) => setState(() {
+                                    privateReview = value;
+                                    dirty = true;
+                                  }),
+                            secondary: Icon(
+                              privateReview
+                                  ? Icons.lock_outline
+                                  : Icons.public_rounded,
                             ),
                           ),
                           const SizedBox(height: 8),
