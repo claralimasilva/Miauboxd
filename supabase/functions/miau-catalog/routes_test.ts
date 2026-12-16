@@ -1,4 +1,4 @@
-import { catalogRoute } from "./routes.ts";
+import { catalogRoute, igdbQuery } from "./routes.ts";
 function check(value: boolean) { if (!value) throw new Error("assertion failed"); }
 Deno.test("allows and canonicalizes public catalog operations", () => {
   const url = catalogRoute("tmdb", "/3/search/movie", {query:"Duna: Parte Três", language:"pt-BR", page:"1"});
@@ -29,4 +29,22 @@ Deno.test("allows episode external IDs and public storefronts only", () => {
   let rejected = false;
   try { catalogRoute("rawg", "/api/games/42/achievements", {}); } catch { rejected = true; }
   check(rejected);
+});
+
+Deno.test("IGDB accepts only bounded public metadata queries", () => {
+  const search = catalogRoute("igdb","/v4/games",{title:'Game "Deluxe"'});
+  check(search.hostname === "api.igdb.com");
+  check(igdbQuery(search).includes('limit 50;'));
+  const time = catalogRoute("igdb","/v4/game_time_to_beats",{id:"123"});
+  check(igdbQuery(time).includes("where game_id = 123;"));
+  for (const [path, params] of [
+    ["/v4/games",{query:"fields *;"}],
+    ["/v4/games",{title:"Game",token:"secret"}],
+    ["/v4/game_time_to_beats",{id:"1; limit 500;"}],
+    ["/v4/accounts",{title:"Game"}],
+  ] as [string, Record<string,unknown>][]) {
+    let rejected = false;
+    try { catalogRoute("igdb",path,params); } catch { rejected = true; }
+    check(rejected);
+  }
 });
