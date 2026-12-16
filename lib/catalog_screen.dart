@@ -663,7 +663,9 @@ class _DiscoverPageState extends State<DiscoverPage>
   int page = 1;
   int generation = 0;
   bool usersOnly = false;
-  int get selectedSearchCategory => usersOnly ? usersSearchCategory : (category == null ? 0 : category!.index + 1);
+  int get selectedSearchCategory => usersOnly
+      ? usersSearchCategory
+      : (category == null ? 0 : category!.index + 1);
   String mode = 'popular';
   bool hideSpecials = false;
   bool advancedFilters = false;
@@ -1023,9 +1025,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     setState(() {
       usersOnly = index == usersSearchCategory;
       category = index == 0 || usersOnly ? null : MediaKind.values[index - 1];
-      submitted = value.startsWith('@') && !usersOnly
-          ? ''
-          : value;
+      submitted = value.startsWith('@') && !usersOnly ? '' : value;
       if (value.startsWith('@') && !usersOnly) query.clear();
       page = 1;
     });
@@ -1244,159 +1244,160 @@ class _DiscoverPageState extends State<DiscoverPage>
               onShowAll: () => selectSearchCategory(usersSearchCategory),
             ),
           if (!usersOnly) ...[
-          Row(
-            children: [
-              if (submitted.isEmpty)
-                Expanded(
-                  child: DropdownButton<String>(
-                    isExpanded: true,
-                    value: mode,
-                    items: [
-                      for (final option in const {
-                        'popular': 'Populares',
-                        'trending': 'Em alta',
-                        'recent': 'Lançamentos',
-                        'recommended': 'Para você',
-                      }.entries)
-                        DropdownMenuItem(
-                          value: option.key,
-                          child: Text(option.value),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) {
-                        setState(() {
-                          mode = value;
-                          page = 1;
-                        });
-                        load();
-                      }
-                    },
-                  ),
-                )
-              else
-                const Spacer(),
-              TextButton.icon(
-                onPressed: () =>
-                    setState(() => advancedFilters = !advancedFilters),
-                icon: const Icon(Icons.tune_rounded, size: 18),
-                label: Text(
-                  onlySubscriptions || hideSpecials
-                      ? 'Filtros ativos'
-                      : 'Filtros',
-                ),
-              ),
-            ],
-          ),
-          if (advancedFilters)
-            Card(
-              child: Column(
-                children: [
-                  ListTile(
-                    dense: true,
-                    title: const Text('Meus streamings'),
-                    subtitle: Text('${subscriptions.length} selecionados'),
-                    trailing: const Icon(Icons.settings_outlined),
-                    onTap: configureSubscriptions,
-                  ),
-                  if (category != MediaKind.game)
-                    SwitchListTile(
-                      dense: true,
-                      title: const Text('Nas minhas assinaturas'),
-                      value: onlySubscriptions,
-                      onChanged: busy || checkingOffers
-                          ? null
-                          : (value) async {
-                              if (value) {
-                                await filterOffers();
-                              } else {
-                                setState(() {
-                                  onlySubscriptions = false;
-                                  offerGeneration++;
-                                });
-                              }
-                            },
-                    ),
-                  if (category == null || category == MediaKind.anime)
-                    SwitchListTile(
-                      dense: true,
-                      title: const Text('Ocultar OVAs e especiais'),
-                      value: hideSpecials,
-                      onChanged: (value) async {
-                        setState(() => hideSpecials = value);
-                        final prefs = await SharedPreferences.getInstance();
-                        await prefs.setBool('discover_hide_specials', value);
+            Row(
+              children: [
+                if (submitted.isEmpty)
+                  Expanded(
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      value: mode,
+                      items: [
+                        for (final option in const {
+                          'popular': 'Populares',
+                          'trending': 'Em alta',
+                          'recent': 'Lançamentos',
+                          'recommended': 'Para você',
+                        }.entries)
+                          DropdownMenuItem(
+                            value: option.key,
+                            child: Text(option.value),
+                          ),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) {
+                          setState(() {
+                            mode = value;
+                            page = 1;
+                          });
+                          load();
+                        }
                       },
                     ),
-                  if (onlySubscriptions)
-                    const Padding(
-                      padding: EdgeInsets.all(8),
-                      child: Text(
-                        'Até 40 obras por consulta, distribuídas entre categorias. Disponibilidade regional pode variar. Jogos não são filtrados por streaming.',
-                        style: TextStyle(fontSize: 12),
-                      ),
+                  )
+                else
+                  const Spacer(),
+                TextButton.icon(
+                  onPressed: () =>
+                      setState(() => advancedFilters = !advancedFilters),
+                  icon: const Icon(Icons.tune_rounded, size: 18),
+                  label: Text(
+                    onlySubscriptions || hideSpecials
+                        ? 'Filtros ativos'
+                        : 'Filtros',
+                  ),
+                ),
+              ],
+            ),
+            if (advancedFilters)
+              Card(
+                child: Column(
+                  children: [
+                    ListTile(
+                      dense: true,
+                      title: const Text('Meus streamings'),
+                      subtitle: Text('${subscriptions.length} selecionados'),
+                      trailing: const Icon(Icons.settings_outlined),
+                      onTap: configureSubscriptions,
                     ),
-                ],
+                    if (category != MediaKind.game)
+                      SwitchListTile(
+                        dense: true,
+                        title: const Text('Nas minhas assinaturas'),
+                        value: onlySubscriptions,
+                        onChanged: busy || checkingOffers
+                            ? null
+                            : (value) async {
+                                if (value) {
+                                  await filterOffers();
+                                } else {
+                                  setState(() {
+                                    onlySubscriptions = false;
+                                    offerGeneration++;
+                                  });
+                                }
+                              },
+                      ),
+                    if (category == null || category == MediaKind.anime)
+                      SwitchListTile(
+                        dense: true,
+                        title: const Text('Ocultar OVAs e especiais'),
+                        value: hideSpecials,
+                        onChanged: (value) async {
+                          setState(() => hideSpecials = value);
+                          final prefs = await SharedPreferences.getInstance();
+                          await prefs.setBool('discover_hide_specials', value);
+                        },
+                      ),
+                    if (onlySubscriptions)
+                      const Padding(
+                        padding: EdgeInsets.all(8),
+                        child: Text(
+                          'Até 40 obras por consulta, distribuídas entre categorias. Disponibilidade regional pode variar. Jogos não são filtrados por streaming.',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
+                  ],
+                ),
               ),
+            if (checkingOffers) const LinearProgressIndicator(),
+            if (mode == 'recommended' && submitted.isEmpty && advancedFilters)
+              const Text(
+                'Sugestões baseadas nos seus gêneros, avaliações e histórico.',
+                style: TextStyle(fontSize: 12),
+              ),
+            FutureBuilder<Catalog>(
+              future: catalogFuture,
+              builder: (context, snapshot) {
+                final client = snapshot.data?.client;
+                if ((client is ApiCacheClient && client.usedStaleData) ||
+                    (searchClient?.usedStaleData ?? false)) {
+                  final dates = [
+                    if (client is ApiCacheClient) client.oldestStaleData,
+                    searchClient?.oldestStaleData,
+                  ].whereType<DateTime>().toList()..sort();
+                  final oldest = dates.firstOrNull;
+                  final date = oldest == null
+                      ? ''
+                      : ' Cache mais antigo: ${MaterialLocalizations.of(context).formatCompactDate(oldest)}.';
+                  return Text('Alguns dados podem estar desatualizados.$date');
+                }
+                return const SizedBox.shrink();
+              },
             ),
-          if (checkingOffers) const LinearProgressIndicator(),
-          if (mode == 'recommended' && submitted.isEmpty && advancedFilters)
+            for (final kind
+                in category == null ? MediaKind.values : [category!]) ...[
+              if (mode != 'recent' || submitted.isNotEmpty)
+                section(kind, false),
+              if (submitted.isEmpty && (category != null || mode == 'recent'))
+                section(kind, true),
+            ],
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () {
+                      page++;
+                      load(append: true);
+                    },
+              child: const Text('Carregar mais'),
+            ),
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () {
+                      page = 1;
+                      load(refresh: true);
+                    },
+              child: const Text('Atualizar catálogo'),
+            ),
+            if (submitted.isEmpty)
+              DiscoverFriends(
+                active: widget.active,
+                onOpen: widget.onSelect,
+                onAccount: widget.onAccount,
+              ),
             const Text(
-              'Sugestões baseadas nos seus gêneros, avaliações e histórico.',
-              style: TextStyle(fontSize: 12),
+              'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb e TVmaze. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
             ),
-          FutureBuilder<Catalog>(
-            future: catalogFuture,
-            builder: (context, snapshot) {
-              final client = snapshot.data?.client;
-              if ((client is ApiCacheClient && client.usedStaleData) ||
-                  (searchClient?.usedStaleData ?? false)) {
-                final dates = [
-                  if (client is ApiCacheClient) client.oldestStaleData,
-                  searchClient?.oldestStaleData,
-                ].whereType<DateTime>().toList()..sort();
-                final oldest = dates.firstOrNull;
-                final date = oldest == null
-                    ? ''
-                    : ' Cache mais antigo: ${MaterialLocalizations.of(context).formatCompactDate(oldest)}.';
-                return Text('Alguns dados podem estar desatualizados.$date');
-              }
-              return const SizedBox.shrink();
-            },
-          ),
-          for (final kind
-              in category == null ? MediaKind.values : [category!]) ...[
-            if (mode != 'recent' || submitted.isNotEmpty) section(kind, false),
-            if (submitted.isEmpty && (category != null || mode == 'recent'))
-              section(kind, true),
-          ],
-          TextButton(
-            onPressed: busy
-                ? null
-                : () {
-                    page++;
-                    load(append: true);
-                  },
-            child: const Text('Carregar mais'),
-          ),
-          TextButton(
-            onPressed: busy
-                ? null
-                : () {
-                    page = 1;
-                    load(refresh: true);
-                  },
-            child: const Text('Atualizar catálogo'),
-          ),
-          if (submitted.isEmpty)
-            DiscoverFriends(
-              active: widget.active,
-              onOpen: widget.onSelect,
-              onAccount: widget.onAccount,
-            ),
-          const Text(
-            'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb e TVmaze. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
-          ),
           ],
         ],
       ),

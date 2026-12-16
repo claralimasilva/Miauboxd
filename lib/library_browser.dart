@@ -65,7 +65,8 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
   Timer? peopleDebounce;
   final searchField = TextEditingController();
   bool get usersOnly => searchCategory == usersSearchCategory;
-  bool get mixedSearch => searchCategory == 0 && !selecting && canSearchPeople(peopleQuery);
+  bool get mixedSearch =>
+      searchCategory == 0 && !selecting && canSearchPeople(peopleQuery);
 
   @override
   void dispose() {
@@ -218,7 +219,9 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
           ..sort();
     final visible = queryLibrary(
       searchCategory > 0 && !usersOnly
-          ? entries.where((item) => item.kind.index == searchCategory - 1).toList()
+          ? entries
+                .where((item) => item.kind.index == searchCategory - 1)
+                .toList()
           : entries,
       query: query,
       genre: genre,
@@ -232,21 +235,19 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
         .toList();
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          selecting ? '${selected.length} selecionados' : 'Buscar',
-        ),
+        title: Text(selecting ? '${selected.length} selecionados' : 'Buscar'),
         actions: [
           if (!usersOnly)
-          IconButton(
-            tooltip: selecting ? 'Cancelar seleção' : 'Selecionar obras',
-            onPressed: busy
-                ? null
-                : () => setState(() {
-                    selecting = !selecting;
-                    selected.clear();
-                  }),
-            icon: Icon(selecting ? Icons.close : Icons.checklist_rounded),
-          ),
+            IconButton(
+              tooltip: selecting ? 'Cancelar seleção' : 'Selecionar obras',
+              onPressed: busy
+                  ? null
+                  : () => setState(() {
+                      selecting = !selecting;
+                      selected.clear();
+                    }),
+              icon: Icon(selecting ? Icons.close : Icons.checklist_rounded),
+            ),
         ],
       ),
       body: Column(
@@ -268,157 +269,166 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: SearchCategoryBar(selected: searchCategory, onChanged: changeCategory),
-          ),
-          if (!usersOnly) ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                IconButton(
-                  tooltip: 'Filtros',
-                  onPressed: () => setState(() => expanded = !expanded),
-                  icon: Icon(expanded ? Icons.expand_less : Icons.filter_list),
-                ),
-                DropdownButton<LibrarySort>(
-                  value: sort,
-                  items: [
-                    for (final option in LibrarySort.values)
-                      DropdownMenuItem(
-                        value: option,
-                        child: Text(switch (option) {
-                          LibrarySort.title => 'Título',
-                          LibrarySort.rating => 'Nota',
-                          LibrarySort.activity => 'Atividade recente',
-                          LibrarySort.progress => 'Progresso',
-                        }),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => sort = value);
-                  },
-                ),
-                IconButton(
-                  tooltip: 'Alternar visualização',
-                  onPressed: () => setState(() => layout = (layout + 1) % 3),
-                  icon: Icon(
-                    [
-                      Icons.view_list,
-                      Icons.grid_view,
-                      Icons.view_agenda,
-                    ][layout],
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Sortear obra da lista',
-                  onPressed: planned.isEmpty || busy || selecting
-                      ? null
-                      : () async {
-                          final item =
-                              planned[Random().nextInt(planned.length)];
-                          await showDialog<void>(
-                            context: context,
-                            builder: (dialogContext) => AlertDialog(
-                              title: const Text('Obra sorteada'),
-                              content: Text(item.title),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(dialogContext),
-                                  child: const Text('Fechar'),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                  icon: const Icon(Icons.shuffle_rounded),
-                ),
-              ],
+            child: SearchCategoryBar(
+              selected: searchCategory,
+              onChanged: changeCategory,
             ),
           ),
-          if (expanded)
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+          if (!usersOnly) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  filter<String>(
-                    'Gênero',
-                    genres.contains(genre) ? genre : null,
-                    genres,
-                    (v) => v,
-                    (v) => setState(() => genre = v),
+                  IconButton(
+                    tooltip: 'Filtros',
+                    onPressed: () => setState(() => expanded = !expanded),
+                    icon: Icon(
+                      expanded ? Icons.expand_less : Icons.filter_list,
+                    ),
                   ),
-                  filter<String>(
-                    'Ano',
-                    years.contains(year) ? year : null,
-                    years,
-                    (v) => v,
-                    (v) => setState(() => year = v),
+                  DropdownButton<LibrarySort>(
+                    value: sort,
+                    items: [
+                      for (final option in LibrarySort.values)
+                        DropdownMenuItem(
+                          value: option,
+                          child: Text(switch (option) {
+                            LibrarySort.title => 'Título',
+                            LibrarySort.rating => 'Nota',
+                            LibrarySort.activity => 'Atividade recente',
+                            LibrarySort.progress => 'Progresso',
+                          }),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setState(() => sort = value);
+                    },
                   ),
-                  filter<double>(
-                    'Nota mínima',
-                    rating,
-                    [1, 2, 3, 4, 5],
-                    (v) => v.toString(),
-                    (v) => setState(() => rating = v),
+                  IconButton(
+                    tooltip: 'Alternar visualização',
+                    onPressed: () => setState(() => layout = (layout + 1) % 3),
+                    icon: Icon(
+                      [
+                        Icons.view_list,
+                        Icons.grid_view,
+                        Icons.view_agenda,
+                      ][layout],
+                    ),
                   ),
-                  filter<int>(
-                    'Duração máxima',
-                    minutes,
-                    [30, 60, 90, 120, 180],
-                    (v) => '$v min',
-                    (v) => setState(() => minutes = v),
+                  IconButton(
+                    tooltip: 'Sortear obra da lista',
+                    onPressed: planned.isEmpty || busy || selecting
+                        ? null
+                        : () async {
+                            final item =
+                                planned[Random().nextInt(planned.length)];
+                            await showDialog<void>(
+                              context: context,
+                              builder: (dialogContext) => AlertDialog(
+                                title: const Text('Obra sorteada'),
+                                content: Text(item.title),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(dialogContext),
+                                    child: const Text('Fechar'),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                    icon: const Icon(Icons.shuffle_rounded),
                   ),
                 ],
               ),
             ),
-          if (selecting)
-            Wrap(
-              children: [
-                TextButton(
-                  onPressed: busy
-                      ? null
-                      : () => setState(
-                          () => selected.addAll(visible.map((e) => e.id)),
-                        ),
-                  child: const Text('Selecionar visíveis'),
+            if (expanded)
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  children: [
+                    filter<String>(
+                      'Gênero',
+                      genres.contains(genre) ? genre : null,
+                      genres,
+                      (v) => v,
+                      (v) => setState(() => genre = v),
+                    ),
+                    filter<String>(
+                      'Ano',
+                      years.contains(year) ? year : null,
+                      years,
+                      (v) => v,
+                      (v) => setState(() => year = v),
+                    ),
+                    filter<double>(
+                      'Nota mínima',
+                      rating,
+                      [1, 2, 3, 4, 5],
+                      (v) => v.toString(),
+                      (v) => setState(() => rating = v),
+                    ),
+                    filter<int>(
+                      'Duração máxima',
+                      minutes,
+                      [30, 60, 90, 120, 180],
+                      (v) => '$v min',
+                      (v) => setState(() => minutes = v),
+                    ),
+                  ],
                 ),
-                TextButton(
-                  onPressed: busy || selected.isEmpty
-                      ? null
-                      : () => perform(
-                          () => widget.onFavorite({...selected}, true),
-                        ),
-                  child: const Text('Favoritar'),
-                ),
-                TextButton(
-                  onPressed: busy || selected.isEmpty
-                      ? null
-                      : () => perform(
-                          () => widget.onFavorite({...selected}, false),
-                        ),
-                  child: const Text('Desfavoritar'),
-                ),
-                TextButton(
-                  onPressed: busy || selected.isEmpty
-                      ? null
-                      : () => changePins({...selected}, true),
-                  child: const Text('Fixar'),
-                ),
-                TextButton(
-                  onPressed: busy || selected.isEmpty
-                      ? null
-                      : () => changePins({...selected}, false),
-                  child: const Text('Desafixar'),
-                ),
-              ],
-            ),
-          if (busy) const LinearProgressIndicator(),
+              ),
+            if (selecting)
+              Wrap(
+                children: [
+                  TextButton(
+                    onPressed: busy
+                        ? null
+                        : () => setState(
+                            () => selected.addAll(visible.map((e) => e.id)),
+                          ),
+                    child: const Text('Selecionar visíveis'),
+                  ),
+                  TextButton(
+                    onPressed: busy || selected.isEmpty
+                        ? null
+                        : () => perform(
+                            () => widget.onFavorite({...selected}, true),
+                          ),
+                    child: const Text('Favoritar'),
+                  ),
+                  TextButton(
+                    onPressed: busy || selected.isEmpty
+                        ? null
+                        : () => perform(
+                            () => widget.onFavorite({...selected}, false),
+                          ),
+                    child: const Text('Desfavoritar'),
+                  ),
+                  TextButton(
+                    onPressed: busy || selected.isEmpty
+                        ? null
+                        : () => changePins({...selected}, true),
+                    child: const Text('Fixar'),
+                  ),
+                  TextButton(
+                    onPressed: busy || selected.isEmpty
+                        ? null
+                        : () => changePins({...selected}, false),
+                    child: const Text('Desafixar'),
+                  ),
+                ],
+              ),
+            if (busy) const LinearProgressIndicator(),
           ],
           Expanded(
             child: usersOnly
-                ? ListView(padding: const EdgeInsets.all(16), children: [peopleResults()])
+                ? ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [peopleResults()],
+                  )
                 : visible.isEmpty && !mixedSearch
                 ? const Center(child: Text('Nenhuma obra encontrada.'))
                 : layout == 1 && !mixedSearch
@@ -494,8 +504,12 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                             children: [
                               peopleResults(preview: true),
                               const SizedBox(height: 12),
-                              Text('Obras', style: Theme.of(context).textTheme.titleLarge),
-                              if (visible.isEmpty) const Text('Nenhuma obra encontrada.'),
+                              Text(
+                                'Obras',
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              if (visible.isEmpty)
+                                const Text('Nenhuma obra encontrada.'),
                             ],
                           ),
                         );

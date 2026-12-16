@@ -8,7 +8,10 @@ void main() {
     expect(searchCategoryForQuery('@miau', 0), usersSearchCategory);
     expect(searchCategoryForQuery(' @miau', 2), usersSearchCategory);
     expect(searchCategoryForQuery('Miau', 0), 0);
-    expect(searchCategoryForQuery('Miau', usersSearchCategory), usersSearchCategory);
+    expect(
+      searchCategoryForQuery('Miau', usersSearchCategory),
+      usersSearchCategory,
+    );
     expect(peopleSearchTerm(' @miau '), 'miau');
     expect(canSearchPeople('@mi'), isFalse);
     expect(canSearchPeople('@miau'), isTrue);
@@ -18,11 +21,16 @@ void main() {
 
   testWidgets('users are a peer category alongside media', (tester) async {
     int? selected;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: SearchCategoryBar(selected: 0, onChanged: (value) => selected = value),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SearchCategoryBar(
+            selected: 0,
+            onChanged: (value) => selected = value,
+          ),
+        ),
       ),
-    ));
+    );
     for (final name in searchCategories) {
       expect(find.text(name), findsOneWidget);
     }

@@ -9,7 +9,14 @@ import 'social_connections.dart';
 import 'social_profile_view.dart';
 import 'social_remote_library.dart';
 
-const searchCategories = ['Todos', 'Séries', 'Filmes', 'Animes', 'Jogos', 'Usuários'];
+const searchCategories = [
+  'Todos',
+  'Séries',
+  'Filmes',
+  'Animes',
+  'Jogos',
+  'Usuários',
+];
 const usersSearchCategory = 5;
 
 int searchCategoryForQuery(String query, int current) =>
@@ -26,7 +33,11 @@ bool canSearchPeople(String query) {
 }
 
 class SearchCategoryBar extends StatelessWidget {
-  const SearchCategoryBar({super.key, required this.selected, required this.onChanged});
+  const SearchCategoryBar({
+    super.key,
+    required this.selected,
+    required this.onChanged,
+  });
   final int selected;
   final ValueChanged<int> onChanged;
 
@@ -176,8 +187,11 @@ class _SocialSearchResultsState extends State<SocialSearchResults> {
             onPressed: _busy ? null : () => _load(),
             child: Text('$_error — Tentar novamente'),
           ),
-        if (canSearchPeople(widget.query) && !_busy && !_needsAccount &&
-            _error == null && _people.isEmpty)
+        if (canSearchPeople(widget.query) &&
+            !_busy &&
+            !_needsAccount &&
+            _error == null &&
+            _people.isEmpty)
           const Padding(
             padding: EdgeInsets.all(12),
             child: Text('Nenhum usuário encontrado.'),
@@ -189,19 +203,24 @@ class _SocialSearchResultsState extends State<SocialSearchResults> {
               title: Text(person.name),
               subtitle: Text('@${person.username}'),
               trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _user == null ? null : () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => VisitorSocialProfilePage(
-                    profileId: person.id,
-                    expectedUser: _user!,
-                    onOpen: widget.onOpen,
-                  ),
-                ),
-              ),
+              onTap: _user == null
+                  ? null
+                  : () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => VisitorSocialProfilePage(
+                          profileId: person.id,
+                          expectedUser: _user!,
+                          onOpen: widget.onOpen,
+                        ),
+                      ),
+                    ),
             ),
           ),
         if (widget.preview && (_people.length > 3 || _more))
-          TextButton(onPressed: widget.onShowAll, child: const Text('Ver todos os usuários')),
+          TextButton(
+            onPressed: widget.onShowAll,
+            child: const Text('Ver todos os usuários'),
+          ),
         if (!widget.preview && _more)
           TextButton(
             onPressed: _busy ? null : () => _load(append: true),
