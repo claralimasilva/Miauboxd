@@ -2,6 +2,7 @@ import 'app_failure.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'cloud_backup.dart';
+import 'miau_oauth_browser.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -23,8 +24,10 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
   bool _waitingOAuth = false;
   bool get _centralAvailable =>
       widget.cloud.oauth != null &&
-      !kIsWeb &&
-      defaultTargetPlatform == TargetPlatform.android;
+      (kIsWeb
+          ? const bool.fromEnvironment('MIAU_OAUTH_WEB_ENABLED') &&
+              MiauOAuthBrowser.available
+          : defaultTargetPlatform == TargetPlatform.android);
 
   @override
   void initState() {
@@ -47,7 +50,9 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
     });
     try {
       // Discard callbacks from older attempts before launching.
-      await _channel.invokeMethod<String>('consumeOAuthCallback');
+      if (!kIsWeb) {
+        await _channel.invokeMethod<String>('consumeOAuthCallback');
+      }
       final uri = await widget.cloud.beginOAuth();
       if (!mounted) {
         await widget.cloud.cancelOAuth();
@@ -57,6 +62,10 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
         _waitingOAuth = true;
         _message = 'Conclua o acesso no navegador e volte ao aplicativo.';
       });
+      if (kIsWeb) {
+        MiauOAuthBrowser.open(uri);
+        return;
+      }
       if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
         throw const CloudFailure('Não foi possível abrir a Conta Miau.');
       }
@@ -71,13 +80,13 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
     } finally {
       if (mounted) {
         setState(() => _busy = false);
-        if (_waitingOAuth) await _checkOAuthCallback();
+        if (_waitingOAuth && !kIsWeb) await _checkOAuthCallback();
       }
     }
   }
 
   Future<void> _checkOAuthCallback() async {
-    if (_busy || !_waitingOAuth || !mounted) return;
+    if (_busy || !_waitingOAuth || !mounted || kIsWeb) return;
     setState(() => _busy = true);
     try {
       final raw = await _channel.invokeMethod<String>('consumeOAuthCallback');
