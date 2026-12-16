@@ -564,10 +564,15 @@ class SocialLibrary {
               includeActivity: profile.shareActivity,
             )
           : <Map<String, Object>>[];
-      final reviews=profile.shareReviews ? socialReviewProjection(snapshot,hidden) : <Map<String,Object?>>[];
-      if(reviews.length>10000) throw const CloudFailure('Limite social de 10.000 avaliações excedido.');
+      final reviews = profile.shareReviews
+          ? socialReviewProjection(snapshot, hidden)
+          : <Map<String, Object?>>[];
+      if (reviews.length > 10000)
+        throw const CloudFailure(
+          'Limite social de 10.000 avaliações excedido.',
+        );
       final encoded = jsonEncode({
-        'reviews':reviews,
+        'reviews': reviews,
         'works': works,
         'progress_rows': progress,
         'modified_at': version.modifiedAt.toIso8601String(),
@@ -608,7 +613,7 @@ class SocialLibrary {
           'modified_at': version.modifiedAt.toIso8601String(),
           'works': works,
           'progress_rows': progress,
-          'reviews':reviews,
+          'reviews': reviews,
         },
       );
       if (result is! Map ||

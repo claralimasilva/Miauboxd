@@ -10,146 +10,384 @@ import 'social_review_interactions.dart';
 import 'social_reviews.dart';
 
 class SocialReviewThreadDialog extends StatefulWidget {
-  const SocialReviewThreadDialog({super.key,required this.review,required this.user});
+  const SocialReviewThreadDialog({
+    super.key,
+    required this.review,
+    required this.user,
+  });
   final SocialReview review;
   final String user;
   @override
-  State<SocialReviewThreadDialog> createState()=>_SocialReviewThreadDialogState();
+  State<SocialReviewThreadDialog> createState() =>
+      _SocialReviewThreadDialogState();
 }
 
 class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
-  final _client=http.Client();
-  late final _service=SocialReviewInteractions(MiauCloud(_client));
-  final _text=TextEditingController();
-  final _focus=FocusNode();
-  final _rows=<ReviewReply>[];
-  final _likes=<String,ReviewReaction>{};
-  late String _recipient=widget.review.author;
-  late String _handle=widget.review.username;
-  String? _editing,_cursor,_error;
-  (String,String,String)? _pending;
-  bool _busy=false,_more=false,_visible=false;
+  final _client = http.Client();
+  late final _service = SocialReviewInteractions(MiauCloud(_client));
+  final _text = TextEditingController();
+  final _focus = FocusNode();
+  final _rows = <ReviewReply>[];
+  final _likes = <String, ReviewReaction>{};
+  late String _recipient = widget.review.author;
+  late String _handle = widget.review.username;
+  String? _editing, _cursor, _error;
+  (String, String, String)? _pending;
+  bool _busy = false, _more = false, _visible = false;
 
   @override
-  void initState(){super.initState();_load();}
-  @override
-  void dispose(){_text.dispose();_focus.dispose();_client.close();super.dispose();}
-
-  String _message(Object error)=>error is CloudFailure?error.message:AppFailure.describe(error);
-
-  Future<void> _load({bool append=false}) async {
-    if(_busy)return;
-    setState((){_busy=true;_error=null;if(!append){_rows.clear();_likes.clear();_cursor=null;_visible=false;}});
-    try{
-      final data=await _service.read(widget.review.id,user:widget.user,after:append?_cursor:null);
-      if(!mounted)return;
-      setState((){
-        _visible=true;
-        _rows.addAll(data.replies);
-        _likes.addAll(data.reactions);
-        _cursor=data.nextCursor;_more=data.more;
-      });
-    }catch(error){
-      if(mounted)setState((){_error=_message(error);_rows.clear();_likes.clear();_visible=false;_more=false;});
-    }finally{if(mounted)setState(()=>_busy=false);}
+  void initState() {
+    super.initState();
+    _load();
   }
 
-  Future<void> _mutate(Future<void> Function() action,{bool clear=false}) async {
-    if(_busy||!_visible)return;
-    setState((){_busy=true;_error=null;});
-    try{
-      await action();
-      if(!mounted)return;
-      if(clear){
-        _text.clear();_pending=null;_editing=null;
-        _recipient=widget.review.author;_handle=widget.review.username;
+  @override
+  void dispose() {
+    _text.dispose();
+    _focus.dispose();
+    _client.close();
+    super.dispose();
+  }
+
+  String _message(Object error) =>
+      error is CloudFailure ? error.message : AppFailure.describe(error);
+
+  Future<void> _load({bool append = false}) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      if (!append) {
+        _rows.clear();
+        _likes.clear();
+        _cursor = null;
+        _visible = false;
       }
-      setState(()=>_busy=false);
+    });
+    try {
+      final data = await _service.read(
+        widget.review.id,
+        user: widget.user,
+        after: append ? _cursor : null,
+      );
+      if (!mounted) return;
+      setState(() {
+        _visible = true;
+        _rows.addAll(data.replies);
+        _likes.addAll(data.reactions);
+        _cursor = data.nextCursor;
+        _more = data.more;
+      });
+    } catch (error) {
+      if (mounted)
+        setState(() {
+          _error = _message(error);
+          _rows.clear();
+          _likes.clear();
+          _visible = false;
+          _more = false;
+        });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _mutate(
+    Future<void> Function() action, {
+    bool clear = false,
+  }) async {
+    if (_busy || !_visible) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+      if (!mounted) return;
+      if (clear) {
+        _text.clear();
+        _pending = null;
+        _editing = null;
+        _recipient = widget.review.author;
+        _handle = widget.review.username;
+      }
+      setState(() => _busy = false);
       await _load();
-    }catch(error){
-      if(mounted)setState((){_error=_message(error);_busy=false;});
+    } catch (error) {
+      if (mounted)
+        setState(() {
+          _error = _message(error);
+          _busy = false;
+        });
     }
   }
 
   Future<void> _send() async {
-    final body=_text.text.trim();
-    if(body.isEmpty)return;
-    final editing=_editing;
-    if(editing!=null){
-      await _mutate(()=>_service.edit(widget.review.id,editing,body,user:widget.user),clear:true);
+    final body = _text.text.trim();
+    if (body.isEmpty) return;
+    final editing = _editing;
+    if (editing != null) {
+      await _mutate(
+        () => _service.edit(widget.review.id, editing, body, user: widget.user),
+        clear: true,
+      );
       return;
     }
-    final pending=_pending;
-    final id=pending!=null&&pending.$2==_recipient&&pending.$3==body?pending.$1:newSocialReplyId();
-    _pending=(id,_recipient,body);
-    await _mutate(()=>_service.send(widget.review.id,id,_recipient,body,user:widget.user),clear:true);
-  }
-
-  Future<void> _profile(String id) async {
-    await Navigator.of(context).push<void>(MaterialPageRoute(builder:(_)=>VisitorSocialProfilePage(profileId:id,expectedUser:widget.user)));
-    if(mounted)await _load();
-  }
-
-  Widget _like(String id){
-    final reaction=_likes[id]??const ReviewReaction(0,false);
-    return TextButton.icon(
-      onPressed:_busy?null:()=>_mutate(()=>_service.like(widget.review.id,id,user:widget.user,wanted:!reaction.liked)),
-      icon:Icon(reaction.liked?Icons.favorite_rounded:Icons.favorite_border_rounded,size:18),
-      label:Text('${reaction.total}'),
-      style:TextButton.styleFrom(foregroundColor:reaction.liked?Theme.of(context).colorScheme.primary:null),
+    final pending = _pending;
+    final id = pending != null && pending.$2 == _recipient && pending.$3 == body
+        ? pending.$1
+        : newSocialReplyId();
+    _pending = (id, _recipient, body);
+    await _mutate(
+      () => _service.send(
+        widget.review.id,
+        id,
+        _recipient,
+        body,
+        user: widget.user,
+      ),
+      clear: true,
     );
   }
 
-  void _reply(ReviewReply row){
-    setState((){_editing=null;_recipient=row.author;_handle=row.username;});
+  Future<void> _profile(String id) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) =>
+            VisitorSocialProfilePage(profileId: id, expectedUser: widget.user),
+      ),
+    );
+    if (mounted) await _load();
+  }
+
+  Widget _like(String id) {
+    final reaction = _likes[id] ?? const ReviewReaction(0, false);
+    return TextButton.icon(
+      onPressed: _busy
+          ? null
+          : () => _mutate(
+              () => _service.like(
+                widget.review.id,
+                id,
+                user: widget.user,
+                wanted: !reaction.liked,
+              ),
+            ),
+      icon: Icon(
+        reaction.liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+        size: 18,
+      ),
+      label: Text('${reaction.total}'),
+      style: TextButton.styleFrom(
+        foregroundColor: reaction.liked
+            ? Theme.of(context).colorScheme.primary
+            : null,
+      ),
+    );
+  }
+
+  void _reply(ReviewReply row) {
+    setState(() {
+      _editing = null;
+      _recipient = row.author;
+      _handle = row.username;
+    });
     _focus.requestFocus();
   }
 
   @override
-  Widget build(BuildContext context)=>AlertDialog(
-    title:const Text('Curtidas e respostas'),
-    content:SizedBox(width:420,child:SingleChildScrollView(child:Column(
-      crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
-        if(_busy)const LinearProgressIndicator(),
-        if(_error!=null)...[Text(_error!),TextButton(onPressed:_busy?null:()=>_load(),child:const Text('Atualizar'))],
-        if(_visible)...[
-          Row(children:[Expanded(child:InkWell(onTap:()=>_profile(widget.review.author),child:Text('@${widget.review.username}'))),_like(widget.review.id)]),
-          const Divider(),
-          if(_rows.isEmpty)const Text('Nenhuma resposta ainda.'),
-          for(final row in _rows)
-            Padding(padding:const EdgeInsets.only(bottom:8),child:Card(child:Padding(padding:const EdgeInsets.all(8),child:Column(
-              crossAxisAlignment:CrossAxisAlignment.start,children:[
-                Row(children:[SocialAvatar(index:row.avatar),const SizedBox(width:6),
-                  Expanded(child:InkWell(onTap:()=>_profile(row.author),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(row.name),Text('@${row.username}',style:Theme.of(context).textTheme.bodySmall)]))),
-                  if(row.author==widget.user)PopupMenuButton<String>(enabled:!_busy,onSelected:(action)async{
-                    if(action=='edit'){
-                      setState((){_editing=row.id;_text.text=row.body;});
-                      _focus.requestFocus();
-                    }else{
-                      final yes=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
-                        title:const Text('Excluir resposta?'),actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Excluir'))]));
-                      if(mounted&&yes==true)await _mutate(()=>_service.remove(widget.review.id,row.id,user:widget.user));
-                    }
-                  },itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('Editar')),PopupMenuItem(value:'delete',child:Text('Excluir'))]),
-                ]),
-                if(row.recipientHandle!=null&&row.recipient!=null)
-                  InkWell(onTap:()=>_profile(row.recipient!),child:Text('@${row.recipientHandle}',style:TextStyle(color:Theme.of(context).colorScheme.primary))),
-                Text(row.body),
-                Wrap(children:[_like(row.id),TextButton(onPressed:_busy?null:()=>_reply(row),child:const Text('Responder'))]),
-              ],
-            )))),
-          if(_more)TextButton(onPressed:_busy?null:()=>_load(append:true),child:const Text('Carregar mais')),
-          const Divider(),
-          Text(_editing==null?'Respondendo a @$_handle':'Editando resposta'),
-          TextField(controller:_text,focusNode:_focus,enabled:!_busy,maxLength:1000,maxLines:3,decoration:const InputDecoration(labelText:'Resposta')),
-          Row(mainAxisAlignment:MainAxisAlignment.end,children:[
-            if(_editing!=null||_recipient!=widget.review.author)
-              TextButton(onPressed:_busy?null:()=>setState((){_editing=null;_recipient=widget.review.author;_handle=widget.review.username;_text.clear();}),child:const Text('Cancelar')),
-            FilledButton(onPressed:_busy?null:_send,child:Text(_editing==null?'Enviar':'Salvar')),
-          ]),
-        ],
-      ],
-    ))),
-    actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Fechar'))],
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Curtidas e respostas'),
+    content: SizedBox(
+      width: 420,
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_busy) const LinearProgressIndicator(),
+            if (_error != null) ...[
+              Text(_error!),
+              TextButton(
+                onPressed: _busy ? null : () => _load(),
+                child: const Text('Atualizar'),
+              ),
+            ],
+            if (_visible) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => _profile(widget.review.author),
+                      child: Text('@${widget.review.username}'),
+                    ),
+                  ),
+                  _like(widget.review.id),
+                ],
+              ),
+              const Divider(),
+              if (_rows.isEmpty) const Text('Nenhuma resposta ainda.'),
+              for (final row in _rows)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              SocialAvatar(index: row.avatar),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: InkWell(
+                                  onTap: () => _profile(row.author),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(row.name),
+                                      Text(
+                                        '@${row.username}',
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.bodySmall,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              if (row.author == widget.user)
+                                PopupMenuButton<String>(
+                                  enabled: !_busy,
+                                  onSelected: (action) async {
+                                    if (action == 'edit') {
+                                      setState(() {
+                                        _editing = row.id;
+                                        _text.text = row.body;
+                                      });
+                                      _focus.requestFocus();
+                                    } else {
+                                      final yes = await showDialog<bool>(
+                                        context: context,
+                                        builder: (context) => AlertDialog(
+                                          title: const Text(
+                                            'Excluir resposta?',
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(context, false),
+                                              child: const Text('Cancelar'),
+                                            ),
+                                            FilledButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(context, true),
+                                              child: const Text('Excluir'),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                      if (mounted && yes == true)
+                                        await _mutate(
+                                          () => _service.remove(
+                                            widget.review.id,
+                                            row.id,
+                                            user: widget.user,
+                                          ),
+                                        );
+                                    }
+                                  },
+                                  itemBuilder: (_) => const [
+                                    PopupMenuItem(
+                                      value: 'edit',
+                                      child: Text('Editar'),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 'delete',
+                                      child: Text('Excluir'),
+                                    ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                          if (row.recipientHandle != null &&
+                              row.recipient != null)
+                            InkWell(
+                              onTap: () => _profile(row.recipient!),
+                              child: Text(
+                                '@${row.recipientHandle}',
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                              ),
+                            ),
+                          Text(row.body),
+                          Wrap(
+                            children: [
+                              _like(row.id),
+                              TextButton(
+                                onPressed: _busy ? null : () => _reply(row),
+                                child: const Text('Responder'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              if (_more)
+                TextButton(
+                  onPressed: _busy ? null : () => _load(append: true),
+                  child: const Text('Carregar mais'),
+                ),
+              const Divider(),
+              Text(
+                _editing == null
+                    ? 'Respondendo a @$_handle'
+                    : 'Editando resposta',
+              ),
+              TextField(
+                controller: _text,
+                focusNode: _focus,
+                enabled: !_busy,
+                maxLength: 1000,
+                maxLines: 3,
+                decoration: const InputDecoration(labelText: 'Resposta'),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (_editing != null || _recipient != widget.review.author)
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                              _editing = null;
+                              _recipient = widget.review.author;
+                              _handle = widget.review.username;
+                              _text.clear();
+                            }),
+                      child: const Text('Cancelar'),
+                    ),
+                  FilledButton(
+                    onPressed: _busy ? null : _send,
+                    child: Text(_editing == null ? 'Enviar' : 'Salvar'),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Fechar'),
+      ),
+    ],
   );
 }

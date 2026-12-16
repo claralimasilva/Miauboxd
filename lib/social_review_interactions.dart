@@ -6,110 +6,222 @@ import 'cloud_backup.dart';
 import 'integration_http.dart';
 
 String newSocialReplyId() {
-  final random=Random.secure();
-  final bytes=List.generate(16,(_)=>random.nextInt(256));
-  bytes[6]=(bytes[6]&15)|64;
-  bytes[8]=(bytes[8]&63)|128;
-  final hex=bytes.map((b)=>b.toRadixString(16).padLeft(2,'0')).join();
-  return '${hex.substring(0,8)}-${hex.substring(8,12)}-${hex.substring(12,16)}-${hex.substring(16,20)}-${hex.substring(20)}';
+  final random = Random.secure();
+  final bytes = List.generate(16, (_) => random.nextInt(256));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
 }
 
 class ReviewReaction {
-  const ReviewReaction(this.total,this.liked);
+  const ReviewReaction(this.total, this.liked);
   final int total;
   final bool liked;
 }
 
 class ReviewReply {
-  const ReviewReply({required this.id,required this.author,required this.username,
-    required this.name,required this.avatar,required this.body,this.recipient,this.recipientHandle});
-  final String id,author,username,name,body;
-  final String? recipient,recipientHandle;
+  const ReviewReply({
+    required this.id,
+    required this.author,
+    required this.username,
+    required this.name,
+    required this.avatar,
+    required this.body,
+    this.recipient,
+    this.recipientHandle,
+  });
+  final String id, author, username, name, body;
+  final String? recipient, recipientHandle;
   final int avatar;
 }
 
 class ReviewThreadPage {
-  const ReviewThreadPage(this.replies,this.reactions,this.nextCursor,this.more);
+  const ReviewThreadPage(
+    this.replies,
+    this.reactions,
+    this.nextCursor,
+    this.more,
+  );
   final List<ReviewReply> replies;
-  final Map<String,ReviewReaction> reactions;
+  final Map<String, ReviewReaction> reactions;
   final String? nextCursor;
   final bool more;
 }
 
 class SocialReviewInteractions {
-  SocialReviewInteractions(this.cloud):transport=IntegrationHttp(cloud.client,const Duration(seconds:20));
+  SocialReviewInteractions(this.cloud)
+    : transport = IntegrationHttp(cloud.client, const Duration(seconds: 20));
   final MiauCloud cloud;
   final IntegrationHttp transport;
-  static const pageSize=20;
+  static const pageSize = 20;
 
-  Future<dynamic> _request(String path,String user,{String method='GET',Map<String,String>? query,Map<String,Object?>? body}) async {
-    final headers=await cloud.headers(expectedUser:user);
-    final uri=Uri.parse('$cloudUrl/rest/v1/$path').replace(queryParameters:query);
-    final response=await (switch(method){
-      'POST'=>transport.post(uri,headers:headers,body:jsonEncode(body)),
-      'PATCH'=>transport.patch(uri,headers:headers,body:jsonEncode(body)),
-      'DELETE'=>transport.delete(uri,headers:headers),
-      _=>transport.get(uri,headers:headers),
+  Future<dynamic> _request(
+    String path,
+    String user, {
+    String method = 'GET',
+    Map<String, String>? query,
+    Map<String, Object?>? body,
+  }) async {
+    final headers = await cloud.headers(expectedUser: user);
+    final uri = Uri.parse(
+      '$cloudUrl/rest/v1/$path',
+    ).replace(queryParameters: query);
+    final response = await (switch (method) {
+      'POST' => transport.post(uri, headers: headers, body: jsonEncode(body)),
+      'PATCH' => transport.patch(uri, headers: headers, body: jsonEncode(body)),
+      'DELETE' => transport.delete(uri, headers: headers),
+      _ => transport.get(uri, headers: headers),
     });
-    await cloud.requireAccount(expectedUser:user);
-    if(response.statusCode<200||response.statusCode>=300) throw CloudFailure(AppFailure.message(AppFailure.fromStatus(response.statusCode,account:true)));
-    return response.body.isEmpty?null:jsonDecode(response.body);
+    await cloud.requireAccount(expectedUser: user);
+    if (response.statusCode < 200 || response.statusCode >= 300)
+      throw CloudFailure(
+        AppFailure.message(
+          AppFailure.fromStatus(response.statusCode, account: true),
+        ),
+      );
+    return response.body.isEmpty ? null : jsonDecode(response.body);
   }
 
-  Future<ReviewThreadPage> read(String root,{required String user,String? after}) async {
-    final visible=await _request('miauboxd_social_reviews',user,query:{'select':'id','id':'eq.$root','limit':'1'});
-    if(visible is! List || visible.length!=1) throw const CloudFailure('Comentário indisponível.');
-    final raw=await _request('miauboxd_social_replies',user,query:{
-      'select':'id,author_id,reply_to,body,author:miauboxd_social_profiles!miauboxd_social_replies_author_id_fkey(username,display_name,avatar),recipient:miauboxd_social_profiles!miauboxd_social_replies_reply_to_fkey(username)',
-      'review_id':'eq.$root','order':'id.asc','limit':'$pageSize',
-      if(after!=null)'id':'gt.$after',
-    });
-    if(raw is! List||raw.length>pageSize)throw const FormatException('Respostas inválidas.');
-    final replies=<ReviewReply>[];
-    for(final row in raw){
-      final author=row['author'];
-      if(author is! Map)continue;
-      final recipient=row['recipient'];
-      replies.add(ReviewReply(id:row['id'] as String,author:row['author_id'] as String,
-        username:author['username'] as String,name:author['display_name'] as String,avatar:author['avatar'] as int,
-        body:row['body'] as String,recipient:row['reply_to'] as String?,
-        recipientHandle:recipient is Map?recipient['username'] as String?:null));
+  Future<ReviewThreadPage> read(
+    String root, {
+    required String user,
+    String? after,
+  }) async {
+    final visible = await _request(
+      'miauboxd_social_reviews',
+      user,
+      query: {'select': 'id', 'id': 'eq.$root', 'limit': '1'},
+    );
+    if (visible is! List || visible.length != 1)
+      throw const CloudFailure('Comentário indisponível.');
+    final raw = await _request(
+      'miauboxd_social_replies',
+      user,
+      query: {
+        'select':
+            'id,author_id,reply_to,body,author:miauboxd_social_profiles!miauboxd_social_replies_author_id_fkey(username,display_name,avatar),recipient:miauboxd_social_profiles!miauboxd_social_replies_reply_to_fkey(username)',
+        'review_id': 'eq.$root',
+        'order': 'id.asc',
+        'limit': '$pageSize',
+        if (after != null) 'id': 'gt.$after',
+      },
+    );
+    if (raw is! List || raw.length > pageSize)
+      throw const FormatException('Respostas inválidas.');
+    final replies = <ReviewReply>[];
+    for (final row in raw) {
+      final author = row['author'];
+      if (author is! Map) continue;
+      final recipient = row['recipient'];
+      replies.add(
+        ReviewReply(
+          id: row['id'] as String,
+          author: row['author_id'] as String,
+          username: author['username'] as String,
+          name: author['display_name'] as String,
+          avatar: author['avatar'] as int,
+          body: row['body'] as String,
+          recipient: row['reply_to'] as String?,
+          recipientHandle: recipient is Map
+              ? recipient['username'] as String?
+              : null,
+        ),
+      );
     }
-    final reactions=await _request('rpc/miauboxd_social_review_reactions',user,method:'POST',body:{
-      'root':root,'targets':[root,...replies.map((r)=>r.id)],
-    });
-    if(reactions is! List||reactions.length>pageSize+1)throw const FormatException('Curtidas inválidas.');
-    return ReviewThreadPage(replies,{
-      for(final row in reactions) row['target_id'] as String:ReviewReaction((row['total'] as num).toInt(),row['liked'] as bool),
-    },raw.isEmpty?null:raw.last['id'] as String,raw.length==pageSize);
+    final reactions = await _request(
+      'rpc/miauboxd_social_review_reactions',
+      user,
+      method: 'POST',
+      body: {
+        'root': root,
+        'targets': [root, ...replies.map((r) => r.id)],
+      },
+    );
+    if (reactions is! List || reactions.length > pageSize + 1)
+      throw const FormatException('Curtidas inválidas.');
+    return ReviewThreadPage(
+      replies,
+      {
+        for (final row in reactions)
+          row['target_id'] as String: ReviewReaction(
+            (row['total'] as num).toInt(),
+            row['liked'] as bool,
+          ),
+      },
+      raw.isEmpty ? null : raw.last['id'] as String,
+      raw.length == pageSize,
+    );
   }
 
-  Future<void> like(String root,String target,{required String user,required bool wanted}) async {
-    await _request('rpc/miauboxd_social_set_review_like',user,method:'POST',body:{
-      'root':root,'target':target,'reply':root==target?null:target,'wanted':wanted,
-    });
+  Future<void> like(
+    String root,
+    String target, {
+    required String user,
+    required bool wanted,
+  }) async {
+    await _request(
+      'rpc/miauboxd_social_set_review_like',
+      user,
+      method: 'POST',
+      body: {
+        'root': root,
+        'target': target,
+        'reply': root == target ? null : target,
+        'wanted': wanted,
+      },
+    );
   }
 
-  Future<void> send(String root,String id,String recipient,String text,{required String user}) async {
-    final body=text.trim();
-    if(body.isEmpty||body.runes.length>1000)throw const CloudFailure('Escreva uma resposta de até 1.000 caracteres.');
-    await _request('rpc/miauboxd_social_send_review_reply',user,method:'POST',body:{
-      'root':root,'reply_id':id,'recipient':recipient,'content':body,
-    });
+  Future<void> send(
+    String root,
+    String id,
+    String recipient,
+    String text, {
+    required String user,
+  }) async {
+    final body = text.trim();
+    if (body.isEmpty || body.runes.length > 1000)
+      throw const CloudFailure('Escreva uma resposta de até 1.000 caracteres.');
+    await _request(
+      'rpc/miauboxd_social_send_review_reply',
+      user,
+      method: 'POST',
+      body: {
+        'root': root,
+        'reply_id': id,
+        'recipient': recipient,
+        'content': body,
+      },
+    );
   }
 
-  Future<void> edit(String root,String id,String text,{required String user}) async {
-    final body=text.trim();
-    if(body.isEmpty||body.runes.length>1000)throw const CloudFailure('Escreva uma resposta de até 1.000 caracteres.');
-    final rows=await _request('miauboxd_social_replies',user,method:'PATCH',query:{
-      'id':'eq.$id','review_id':'eq.$root','author_id':'eq.$user',
-    },body:{'body':body});
-    if(rows is! List||rows.length!=1)throw const CloudFailure('Resposta indisponível.');
+  Future<void> edit(
+    String root,
+    String id,
+    String text, {
+    required String user,
+  }) async {
+    final body = text.trim();
+    if (body.isEmpty || body.runes.length > 1000)
+      throw const CloudFailure('Escreva uma resposta de até 1.000 caracteres.');
+    final rows = await _request(
+      'miauboxd_social_replies',
+      user,
+      method: 'PATCH',
+      query: {'id': 'eq.$id', 'review_id': 'eq.$root', 'author_id': 'eq.$user'},
+      body: {'body': body},
+    );
+    if (rows is! List || rows.length != 1)
+      throw const CloudFailure('Resposta indisponível.');
   }
 
-  Future<void> remove(String root,String id,{required String user}) async {
-    await _request('miauboxd_social_replies',user,method:'DELETE',query:{
-      'id':'eq.$id','review_id':'eq.$root','author_id':'eq.$user',
-    });
+  Future<void> remove(String root, String id, {required String user}) async {
+    await _request(
+      'miauboxd_social_replies',
+      user,
+      method: 'DELETE',
+      query: {'id': 'eq.$id', 'review_id': 'eq.$root', 'author_id': 'eq.$user'},
+    );
   }
 }
