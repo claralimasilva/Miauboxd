@@ -1020,9 +1020,10 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
                   biography: person.biography,
                   avatar: person.avatar,
                   counts: snapshot.data?.$2,
-                  headerAction: person.id == widget.expectedUser
-                      ? null
-                      : FilledButton(
+                  headerAction: Column(
+                    children: [
+                      if (person.id != widget.expectedUser)
+                        FilledButton(
                           onPressed: _changing || refreshing
                               ? null
                               : _relationshipUnknown
@@ -1045,6 +1046,16 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
                                 : 'Seguir',
                           ),
                         ),
+                      if (normalizeProfileHandle(person.username) != null)
+                        OutlinedButton.icon(
+                          onPressed: () => SharePlus.instance.share(
+                            ShareParams(text: profileShareMessage(person.username)),
+                          ),
+                          icon: const Icon(Icons.share_outlined),
+                          label: const Text('Compartilhar perfil'),
+                        ),
+                    ],
+                  ),
                   remoteLibrary: showLibrary
                       ? RemoteLibrarySections(
                           owner: widget.profileId,
