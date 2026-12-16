@@ -100,3 +100,7 @@ Status: implementação inicial, **não aprovada** até CI e smoke test de naveg
 
 ### Verificação administrativa dos secrets
 - GET na função `miau-catalog`, permitido somente ao service_role com JWT verificado. Responde booleanos de presença das credenciais TMDB/OMDb/RAWG/IGDB e flag de ativação; não retorna valores e não consulta provedores. POST permanece protegido e desativado por padrão. A conexão do agente não permite listar secrets nem invocar a função com service_role, então a confirmação real depende de teste pelo painel. IGDB ainda não integrada ao proxy.
+
+### Welcome e chaves pessoais
+- Welcome reduzido a três etapas, sem formulário de API. Aviso sobre Ajustes → Catálogos e disponibilidade na primeira página. Enquanto o serviço estiver desativado, texto não promete disponibilidade de catálogo compartilhado.
+- TMDB/OMDb/RAWG mantêm chaves pessoais com prioridade em novas consultas; remover a chave retorna ao catálogo compartilhado quando ativo. Configuração pessoal da IGDB preservada; proxy IGDB ainda pendente. Teste de onboarding atualizado.
