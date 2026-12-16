@@ -122,8 +122,32 @@ Future<void> openSharedWork(
   SocialOpenWork? onOpen,
 ) async {
   try {
-    final authorized = await library.work(owner, work.key, expectedUser: user);
-    if (!context.mounted) return;
+    // Give immediate feedback while the server revalidates shared access.
+    final pending = library.work(owner, work.key, expectedUser: user);
+    var completed = false;
+    Object? failure;
+    final authorized = await showDialog<SharedWork>(
+      context: context,
+      builder: (dialogContext) => FutureBuilder<SharedWork?>(
+        future: pending,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.done) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!dialogContext.mounted ||
+                  ModalRoute.of(dialogContext)?.isCurrent != true) {
+                return;
+              }
+              completed = true;
+              failure = snapshot.error;
+              Navigator.of(dialogContext).pop(snapshot.data);
+            });
+          }
+          return WorkDetailsSkeleton(entry: catalog);
+        },
+      ),
+    );
+    if (!context.mounted || !completed) return;
+    if (failure != null) throw failure!;
     if (authorized == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
