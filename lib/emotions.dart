@@ -38,12 +38,19 @@ class EmotionPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final width = ((constraints.maxWidth - 12) / 3)
-          .clamp(0.0, 88.0)
+      final largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
+      final columns = constraints.maxWidth < 120
+          ? 1
+          : constraints.maxWidth < 200 || largeText
+          ? 2
+          : 3;
+      final gap = (columns - 1) * 6.0;
+      final width = ((constraints.maxWidth - gap) / columns)
+          .clamp(0.0, largeText ? 140.0 : 88.0)
           .floorToDouble();
       return Center(
         child: SizedBox(
-          width: width * 3 + 12,
+          width: width * columns + gap,
           child: Wrap(
             spacing: 6,
             runSpacing: 6,
@@ -62,15 +69,25 @@ class EmotionPicker extends StatelessWidget {
                         children: [
                           EmotionCat(emotion: emotion.key),
                           SizedBox(
-                            height: MediaQuery.textScalerOf(context).scale(24),
+                            height: MediaQuery.textScalerOf(context)
+                                .scale(largeText ? 36 : 24),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 4,
                               ),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(emotion.value, maxLines: 1),
-                              ),
+                              child: largeText
+                                  ? Center(
+                                      child: Text(
+                                        emotion.value,
+                                        textAlign: TextAlign.center,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    )
+                                  : FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(emotion.value, maxLines: 1),
+                                    ),
                             ),
                           ),
                         ],

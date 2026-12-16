@@ -51,3 +51,9 @@ Batches 48 e 49 mesclados; branch integrada.
 - Atualizador impede downloads concorrentes no mesmo processo, valida comprimento declarado/recebido, cancela antes de abrir arquivo ou quando diálogo é descartado, preserva erro original durante limpeza; assinatura e SHA-256 continuam obrigatórios. Testes simulam cancelamento inicial e download concorrente.
 - Widgets limitam fila de imagens a 16, aplicam espera de cinco minutos em falhas (máximo 100 registros), escrevem PNG de forma atômica, fecham conexão HTTP e não seguem redirects para destinos desconhecidos. Imagem indisponível mantém fallback. Lembretes persistem configuração antes de cancelar alarmes antigos e tentam rearmar horários vencidos/ausentes quando configuração é republicada.
 - Compartilhamento nativo revisado: limpeza temporária por prefixo e idade já existe. Sem mudanças no layout de cards. Kotlin requer build Android; entrega física de alarmes e launcher não foi testada. CI Dart pendente.
+
+## Etapa 6 — interface e acessibilidade
+
+- Temas de alto contraste seguindo preferência do sistema, mantendo paletas e fontes existentes; navegação inferior usa ícones e rótulos semânticos em telas estreitas ou texto ampliado, evitando sobreposição. Layout normal preservado.
+- Gatinhos de emoção se reorganizam em duas colunas com texto ampliado (uma quando extremamente estreito); notas de leitura quebram linha em cards pequenos; botão de temporadas passa a ter alvo de 48 dp; diálogo de autenticação permite rolagem e autofill.
+- Testes cobrem contraste do par primary/onPrimary em todas as paletas, navegação compacta, emoções ampliadas e estrelas em largura reduzida. Não equivale a auditoria completa de contraste de cada asset ou validação TalkBack em aparelho.

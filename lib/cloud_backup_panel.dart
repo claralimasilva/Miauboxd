@@ -127,17 +127,23 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(create ? 'Criar conta Miau' : 'Entrar na conta Miau'),
+        scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: email,
               keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(labelText: 'E-mail'),
             ),
             TextField(
               controller: password,
               obscureText: true,
+              autofillHints: [
+                create ? AutofillHints.newPassword : AutofillHints.password,
+              ],
               decoration: const InputDecoration(
                 labelText: 'Senha (mínimo 8 caracteres)',
               ),

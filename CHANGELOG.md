@@ -257,3 +257,4 @@
 - Conta Miau valida a sessão e interrompe operações quando a conta muda; restauração e mesclagem protegem alterações locais feitas durante a confirmação.
 - Catálogo offline informa a data dos dados vencidos, respeita políticas de cache privado e preserva resultados em erros explícitos de limite de requisições.
 - Atualizador protege downloads simultâneos e incompletos; widgets limitam a fila de imagens e lembretes reforçam recuperação de agendamento.
+- Interface adapta navegação e avaliações a telas estreitas e texto ampliado, respeita alto contraste do Android e melhora o acesso aos campos de login.

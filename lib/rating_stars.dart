@@ -41,8 +41,7 @@ class RatingStars extends StatelessWidget {
     if (change == null) {
       return Semantics(
         label: label,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+        child: Wrap(
           children: List.generate(5, star),
         ),
       );
