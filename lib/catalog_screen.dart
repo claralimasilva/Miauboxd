@@ -1216,58 +1216,60 @@ class _DiscoverPageState extends State<DiscoverPage>
         if (entries.isNotEmpty)
           LayoutBuilder(
             builder: (context, constraints) {
-              final desktop = useSideNavigation(MediaQuery.sizeOf(context).width) &&
+              final desktop =
+                  useSideNavigation(MediaQuery.sizeOf(context).width) &&
                   constraints.maxWidth >= 720;
               Widget cardAt(BuildContext context, int i) {
                 final entry = entries[i];
                 return Card(
-                    child: InkWell(
-                      onTap: () => select(entry),
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Column(
-                          children: [
-                            MediaPoster(
-                              url: entry.poster,
-                              height: 112,
-                              kind: entry.kind,
+                  child: InkWell(
+                    onTap: () => select(entry),
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Column(
+                        children: [
+                          MediaPoster(
+                            url: entry.poster,
+                            height: 112,
+                            kind: entry.kind,
+                          ),
+                          const SizedBox(height: 6),
+                          Flexible(
+                            child: Text(
+                              entry.title,
+                              style: Theme.of(context).textTheme.titleSmall,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
                             ),
-                            const SizedBox(height: 6),
-                            Flexible(
-                              child: Text(
-                                entry.title,
-                                style: Theme.of(context).textTheme.titleSmall,
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                              ),
+                          ),
+                          if (entry.kind == MediaKind.anime &&
+                              entry.platforms.isNotEmpty)
+                            Text(
+                              entry.platforms.first,
+                              maxLines: 1,
+                              style: Theme.of(context).textTheme.labelSmall,
                             ),
-                            if (entry.kind == MediaKind.anime &&
-                                entry.platforms.isNotEmpty)
-                              Text(
-                                entry.platforms.first,
-                                maxLines: 1,
-                                style: Theme.of(context).textTheme.labelSmall,
-                              ),
-                            if (entry.externalRating.isNotEmpty)
-                              Text(
-                                entry.externalRating,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.labelSmall,
-                              ),
-                            Icon(
-                              widget.savedIds.contains(entry.id)
-                                  ? Icons.check_circle_rounded
-                                  : Icons.add_circle_outline_rounded,
-                              size: 18,
+                          if (entry.externalRating.isNotEmpty)
+                            Text(
+                              entry.externalRating,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.labelSmall,
                             ),
-                          ],
-                        ),
+                          Icon(
+                            widget.savedIds.contains(entry.id)
+                                ? Icons.check_circle_rounded
+                                : Icons.add_circle_outline_rounded,
+                            size: 18,
+                          ),
+                        ],
                       ),
                     ),
+                  ),
                 );
               }
+
               if (desktop) {
                 return GridView.builder(
                   shrinkWrap: true,
@@ -1288,10 +1290,8 @@ class _DiscoverPageState extends State<DiscoverPage>
                   scrollDirection: Axis.horizontal,
                   itemCount: entries.length,
                   separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (context, i) => SizedBox(
-                    width: 120,
-                    child: cardAt(context, i),
-                  ),
+                  itemBuilder: (context, i) =>
+                      SizedBox(width: 120, child: cardAt(context, i)),
                 ),
               );
             },

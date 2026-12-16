@@ -372,22 +372,27 @@ extension _LibraryPages on _LibraryScreenState {
           : (usable / 170).floor().clamp(2, 10).toInt();
       for (var start = 0; start < works.length; start += columns) {
         final row = works.skip(start).take(columns).toList();
-        builders.add(() => Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (var i = 0; i < columns; i++)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                  child: i >= row.length
-                      ? const SizedBox.shrink()
-                      : tab == 0
-                      ? entryCard(row[i], home: true, heroScope: tab)
-                      : desktopPosterCard(row[i]),
+        builders.add(
+          () => Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < columns; i++)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 4,
+                    ),
+                    child: i >= row.length
+                        ? const SizedBox.shrink()
+                        : tab == 0
+                        ? entryCard(row[i], home: true, heroScope: tab)
+                        : desktopPosterCard(row[i]),
+                  ),
                 ),
-              ),
-          ],
-        ));
+            ],
+          ),
+        );
       }
     }
 

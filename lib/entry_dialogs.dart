@@ -236,412 +236,409 @@ class _EntryDialogState extends State<EntryDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final wide = useSideNavigation(MediaQuery.sizeOf(context).width) && MediaQuery.sizeOf(context).width >= 1000;
+    final wide =
+        useSideNavigation(MediaQuery.sizeOf(context).width) &&
+        MediaQuery.sizeOf(context).width >= 1000;
     final cover = <Widget>[
-                if (currentEntry != null) ...[
-                  Center(
-                    child: Stack(
-                      children: [
-                        if (widget.heroTag == null)
-                          MediaPoster(
-                            url: currentEntry!.poster,
-                            height: 180,
-                            kind: widget.kind,
-                          )
-                        else
-                          Hero(
-                            tag: widget.heroTag!,
-                            child: MediaPoster(
-                              url: currentEntry!.poster,
-                              height: 180,
-                              kind: widget.kind,
-                            ),
-                          ),
-                        Positioned(
-                          top: 4,
-                          right: 4,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Material(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.surfaceContainerHighest,
-                                shape: const CircleBorder(),
-                                child: IconButton(
-                                  tooltip: favorite
-                                      ? 'Remover dos favoritos'
-                                      : 'Adicionar aos favoritos',
-                                  isSelected: favorite,
-                                  icon: Icon(
-                                    Icons.favorite_border_rounded,
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurface,
-                                  ),
-                                  selectedIcon: Icon(
-                                    Icons.favorite_rounded,
-                                    color:
-                                        Theme.of(context).brightness ==
-                                            Brightness.dark
-                                        ? const Color(0xFFFFACC9)
-                                        : Theme.of(context).colorScheme.primary,
-                                  ),
-                                  onPressed: () =>
-                                      setState(() => favorite = !favorite),
-                                ),
-                              ),
-                              if (workShareUrl(currentEntry!) != null) ...[
-                                const SizedBox(height: 6),
-                                Material(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.surfaceContainerHighest,
-                                  shape: const CircleBorder(),
-                                  child: IconButton(
-                                    tooltip: 'Compartilhar link da obra',
-                                    icon: Icon(
-                                      Icons.share_outlined,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurface,
-                                    ),
-                                    onPressed: () {
-                                      final entry = currentEntry!;
-                                      final url = workShareUrl(entry);
-                                      if (url != null) {
-                                        SharePlus.instance.share(
-                                          ShareParams(
-                                            text:
-                                                '${entry.title} no Miauboxd: $url',
-                                          ),
-                                        );
-                                      }
-                                    },
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
+      if (currentEntry != null) ...[
+        Center(
+          child: Stack(
+            children: [
+              if (widget.heroTag == null)
+                MediaPoster(
+                  url: currentEntry!.poster,
+                  height: 180,
+                  kind: widget.kind,
+                )
+              else
+                Hero(
+                  tag: widget.heroTag!,
+                  child: MediaPoster(
+                    url: currentEntry!.poster,
+                    height: 180,
+                    kind: widget.kind,
+                  ),
+                ),
+              Positioned(
+                top: 4,
+                right: 4,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Material(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.surfaceContainerHighest,
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        tooltip: favorite
+                            ? 'Remover dos favoritos'
+                            : 'Adicionar aos favoritos',
+                        isSelected: favorite,
+                        icon: Icon(
+                          Icons.favorite_border_rounded,
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
-                      ],
-                    ),
-                  ),
-                  Text(currentEntry!.externalRating),
-                  if (currentEntry!.runtimeMinutes != null &&
-                      currentEntry!.runtimeMinutes! > 0)
-                    Text(
-                      'Duração: ${formatRuntime(currentEntry!.runtimeMinutes!)}',
-                    ),
-                  if (widget.kind == MediaKind.game)
-                    GameEstimatePanel(entry: currentEntry!),
-                  Text(currentEntry!.source),
-                  SelectableText(currentEntry!.sourceUrl),
-                  if (isSaved && currentEntry!.status != MediaStatus.planned)
-                    OutlinedButton.icon(
-                      onPressed: () => openShareCard(context, currentEntry!),
-                      icon: const Icon(Icons.share_outlined),
-                      label: const Text('Compartilhar card'),
-                    ),
-                ],
-    ];
-    final description = <Widget>[
-                if (imported) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    currentEntry!.title,
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Sinopse',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  Text(
-                    currentEntry!.synopsis.isEmpty
-                        ? 'Sinopse indisponível.'
-                        : currentEntry!.synopsis,
-                  ),
-                ] else ...[
-                  TextFormField(
-                    controller: title,
-                    decoration: const InputDecoration(labelText: 'Título'),
-                    validator: (value) => value == null || value.trim().isEmpty
-                        ? 'Informe um título'
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: synopsis,
-                    maxLines: 3,
-                    decoration: const InputDecoration(labelText: 'Sinopse'),
-                  ),
-                ],
-    ];
-    return AlertDialog(
-    insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-    constraints: BoxConstraints(maxWidth: wide ? 900 : 560),
-    title: Text(currentEntry == null ? 'Nova obra' : 'Detalhes da obra'),
-    clipBehavior: Clip.antiAlias,
-    contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-    actionsPadding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
-    content: SizedBox(
-      width: wide ? 900 : 560,
-      child: ClipRect(
-        child: SingleChildScrollView(
-          clipBehavior: Clip.hardEdge,
-          padding: const EdgeInsets.only(bottom: 16),
-          child: Form(
-            key: form,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (wide && currentEntry != null)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: 250,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: cover,
+                        selectedIcon: Icon(
+                          Icons.favorite_rounded,
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? const Color(0xFFFFACC9)
+                              : Theme.of(context).colorScheme.primary,
                         ),
+                        onPressed: () => setState(() => favorite = !favorite),
                       ),
-                      const SizedBox(width: 24),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: description,
+                    ),
+                    if (workShareUrl(currentEntry!) != null) ...[
+                      const SizedBox(height: 6),
+                      Material(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerHighest,
+                        shape: const CircleBorder(),
+                        child: IconButton(
+                          tooltip: 'Compartilhar link da obra',
+                          icon: Icon(
+                            Icons.share_outlined,
+                            color: Theme.of(context).colorScheme.onSurface,
+                          ),
+                          onPressed: () {
+                            final entry = currentEntry!;
+                            final url = workShareUrl(entry);
+                            if (url != null) {
+                              SharePlus.instance.share(
+                                ShareParams(
+                                  text: '${entry.title} no Miauboxd: $url',
+                                ),
+                              );
+                            }
+                          },
                         ),
                       ),
                     ],
-                  )
-                else ...[
-                  ...cover,
-                  ...description,
-                ],
-                if (currentEntry != null && imported)
-                  WorkAvailabilityPanel(entry: currentEntry!),
-                if (currentEntry != null)
-                  CommunityReviewButton(entry: currentEntry!),
-                const SizedBox(height: 12),
-                if (currentEntry == null)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: IconButton(
-                      tooltip: favorite
-                          ? 'Remover dos favoritos'
-                          : 'Adicionar aos favoritos',
-                      isSelected: favorite,
-                      icon: Icon(
-                        Icons.favorite_border_rounded,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
-                      selectedIcon: Icon(
-                        Icons.favorite_rounded,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                      onPressed: () => setState(() => favorite = !favorite),
-                    ),
-                  ),
-                MiauStatusSelector(
-                  kind: widget.kind,
-                  value: status,
-                  onChanged: (value) => setState(() {
-                    status = value;
-                    final count = int.tryParse(total.text) ?? 0;
-                    if (status == MediaStatus.completed && count > 0) {
-                      progress.text = '$count';
-                    }
-                  }),
+                  ],
                 ),
-                if (widget.prefs != null && status != null) ...[
-                  const SizedBox(height: 8),
-                  WorkReminderTile(
-                    reminder: reminder,
-                    globallyEnabled:
-                        widget.prefs!.getBool('notifications_enabled') ?? true,
-                    onChanged: (value) => setState(() => reminder = value),
+              ),
+            ],
+          ),
+        ),
+        Text(currentEntry!.externalRating),
+        if (currentEntry!.runtimeMinutes != null &&
+            currentEntry!.runtimeMinutes! > 0)
+          Text('Duração: ${formatRuntime(currentEntry!.runtimeMinutes!)}'),
+        if (widget.kind == MediaKind.game)
+          GameEstimatePanel(entry: currentEntry!),
+        Text(currentEntry!.source),
+        SelectableText(currentEntry!.sourceUrl),
+        if (isSaved && currentEntry!.status != MediaStatus.planned)
+          OutlinedButton.icon(
+            onPressed: () => openShareCard(context, currentEntry!),
+            icon: const Icon(Icons.share_outlined),
+            label: const Text('Compartilhar card'),
+          ),
+      ],
+    ];
+    final description = <Widget>[
+      if (imported) ...[
+        const SizedBox(height: 12),
+        Text(
+          currentEntry!.title,
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+        const SizedBox(height: 8),
+        Text('Sinopse', style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          currentEntry!.synopsis.isEmpty
+              ? 'Sinopse indisponível.'
+              : currentEntry!.synopsis,
+        ),
+      ] else ...[
+        TextFormField(
+          controller: title,
+          decoration: const InputDecoration(labelText: 'Título'),
+          validator: (value) => value == null || value.trim().isEmpty
+              ? 'Informe um título'
+              : null,
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: synopsis,
+          maxLines: 3,
+          decoration: const InputDecoration(labelText: 'Sinopse'),
+        ),
+      ],
+    ];
+    return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      constraints: BoxConstraints(maxWidth: wide ? 900 : 560),
+      title: Text(currentEntry == null ? 'Nova obra' : 'Detalhes da obra'),
+      clipBehavior: Clip.antiAlias,
+      contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+      actionsPadding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+      content: SizedBox(
+        width: wide ? 900 : 560,
+        child: ClipRect(
+          child: SingleChildScrollView(
+            clipBehavior: Clip.hardEdge,
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Form(
+              key: form,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (wide && currentEntry != null)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 250,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: cover,
+                          ),
+                        ),
+                        const SizedBox(width: 24),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: description,
+                          ),
+                        ),
+                      ],
+                    )
+                  else ...[
+                    ...cover,
+                    ...description,
+                  ],
+                  if (currentEntry != null && imported)
+                    WorkAvailabilityPanel(entry: currentEntry!),
+                  if (currentEntry != null)
+                    CommunityReviewButton(entry: currentEntry!),
+                  const SizedBox(height: 12),
+                  if (currentEntry == null)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: IconButton(
+                        tooltip: favorite
+                            ? 'Remover dos favoritos'
+                            : 'Adicionar aos favoritos',
+                        isSelected: favorite,
+                        icon: Icon(
+                          Icons.favorite_border_rounded,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                        selectedIcon: Icon(
+                          Icons.favorite_rounded,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        onPressed: () => setState(() => favorite = !favorite),
+                      ),
+                    ),
+                  MiauStatusSelector(
+                    kind: widget.kind,
+                    value: status,
+                    onChanged: (value) => setState(() {
+                      status = value;
+                      final count = int.tryParse(total.text) ?? 0;
+                      if (status == MediaStatus.completed && count > 0) {
+                        progress.text = '$count';
+                      }
+                    }),
                   ),
+                  if (widget.prefs != null && status != null) ...[
+                    const SizedBox(height: 8),
+                    WorkReminderTile(
+                      reminder: reminder,
+                      globallyEnabled:
+                          widget.prefs!.getBool('notifications_enabled') ??
+                          true,
+                      onChanged: (value) => setState(() => reminder = value),
+                    ),
+                  ],
+                  if (episodic &&
+                      currentEntry != null &&
+                      widget.prefs != null) ...[
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: openEpisodes,
+                      icon: const Icon(Icons.video_library_outlined),
+                      label: const Text('Temporadas e episódios'),
+                    ),
+                  ],
+                  if (episodic && !imported) ...[
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: total,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Total de episódios',
+                        helperText: '0 = desconhecido',
+                      ),
+                      validator: (value) =>
+                          (int.tryParse(value ?? '') ?? -1) < 0
+                          ? 'Total inválido'
+                          : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: progress,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Episódios vistos',
+                      ),
+                      validator: (value) {
+                        final count = int.tryParse(value ?? '') ?? -1;
+                        final limit = int.tryParse(total.text) ?? 0;
+                        return count < 0 || (limit > 0 && count > limit)
+                            ? 'Progresso inválido'
+                            : null;
+                      },
+                    ),
+                  ],
+                  if (status != null && status != MediaStatus.planned) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Minha avaliação: ${rating == 0 ? 'Sem nota' : rating}',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 8),
+                    Center(
+                      child: RatingStars(
+                        rating: rating,
+                        onChanged: (value) => setState(() => rating = value),
+                      ),
+                    ),
+                    SliderTheme(
+                      data: SliderTheme.of(
+                        context,
+                      ).copyWith(showValueIndicator: ShowValueIndicator.never),
+                      child: Slider(
+                        value: rating,
+                        max: 5,
+                        divisions: 10,
+                        onChanged: (value) => setState(() => rating = value),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: review,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Resenha (opcional)',
+                      ),
+                    ),
+                    SwitchListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        privateReview
+                            ? 'Avaliação privada'
+                            : 'Avaliação pública',
+                      ),
+                      subtitle: Text(
+                        privateReview
+                            ? 'Somente você'
+                            : 'Conforme as permissões do seu perfil',
+                      ),
+                      value: privateReview,
+                      onChanged: (value) =>
+                          setState(() => privateReview = value),
+                      secondary: Icon(
+                        privateReview
+                            ? Icons.lock_outline
+                            : Icons.public_rounded,
+                      ),
+                    ),
+                  ],
                 ],
-                if (episodic &&
-                    currentEntry != null &&
-                    widget.prefs != null) ...[
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    onPressed: openEpisodes,
-                    icon: const Icon(Icons.video_library_outlined),
-                    label: const Text('Temporadas e episódios'),
-                  ),
-                ],
-                if (episodic && !imported) ...[
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: total,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Total de episódios',
-                      helperText: '0 = desconhecido',
-                    ),
-                    validator: (value) => (int.tryParse(value ?? '') ?? -1) < 0
-                        ? 'Total inválido'
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: progress,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Episódios vistos',
-                    ),
-                    validator: (value) {
-                      final count = int.tryParse(value ?? '') ?? -1;
-                      final limit = int.tryParse(total.text) ?? 0;
-                      return count < 0 || (limit > 0 && count > limit)
-                          ? 'Progresso inválido'
-                          : null;
-                    },
-                  ),
-                ],
-                if (status != null && status != MediaStatus.planned) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    'Minha avaliação: ${rating == 0 ? 'Sem nota' : rating}',
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  Center(
-                    child: RatingStars(
-                      rating: rating,
-                      onChanged: (value) => setState(() => rating = value),
-                    ),
-                  ),
-                  SliderTheme(
-                    data: SliderTheme.of(
-                      context,
-                    ).copyWith(showValueIndicator: ShowValueIndicator.never),
-                    child: Slider(
-                      value: rating,
-                      max: 5,
-                      divisions: 10,
-                      onChanged: (value) => setState(() => rating = value),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: review,
-                    maxLines: 3,
-                    decoration: const InputDecoration(
-                      labelText: 'Resenha (opcional)',
-                    ),
-                  ),
-                  SwitchListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      privateReview ? 'Avaliação privada' : 'Avaliação pública',
-                    ),
-                    subtitle: Text(
-                      privateReview
-                          ? 'Somente você'
-                          : 'Conforme as permissões do seu perfil',
-                    ),
-                    value: privateReview,
-                    onChanged: (value) => setState(() => privateReview = value),
-                    secondary: Icon(
-                      privateReview ? Icons.lock_outline : Icons.public_rounded,
-                    ),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),
       ),
-    ),
-    actions: [
-      if (isSaved && widget.onDelete != null)
-        TextButton(
-          style: TextButton.styleFrom(
-            foregroundColor: Theme.of(context).colorScheme.error,
+      actions: [
+        if (isSaved && widget.onDelete != null)
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: confirmDelete,
+            child: const Text('Excluir obra'),
           ),
-          onPressed: confirmDelete,
-          child: const Text('Excluir obra'),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
         ),
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancelar'),
-      ),
-      FilledButton(
-        onPressed: status == null
-            ? null
-            : () {
-                if (!form.currentState!.validate()) return;
-                final count = int.tryParse(total.text) ?? 0;
-                var watched = int.tryParse(progress.text) ?? 0;
-                if (status == MediaStatus.completed && count > 0) {
-                  watched = count;
-                }
-                Navigator.pop(
-                  context,
-                  MediaEntry(
-                    id:
-                        currentEntry?.id ??
-                        DateTime.now().microsecondsSinceEpoch.toString(),
-                    title: title.text.trim(),
-                    kind: widget.kind,
-                    synopsis: synopsis.text,
-                    status: status!,
-                    total: count,
-                    progress: watched,
-                    rating: rating,
-                    review: review.text,
-                    privateReview: privateReview,
-                    privateEpisodeReviews: currentEntry?.privateEpisodeReviews,
-                    poster: currentEntry?.poster ?? '',
-                    externalRating: currentEntry?.externalRating ?? '',
-                    source: currentEntry?.source ?? '',
-                    sourceUrl: currentEntry?.sourceUrl ?? '',
-                    externalIds: currentEntry?.externalIds ?? const [],
-                    history: currentEntry?.history,
-                    favorite: favorite,
-                    gameHundredPercent:
-                        currentEntry?.gameHundredPercent ?? false,
-                    gamePlatinum: currentEntry?.gamePlatinum ?? false,
-                    favoriteEpisodes: currentEntry?.favoriteEpisodes,
-                    playtimeSnapshots: currentEntry?.playtimeSnapshots,
-                    steamAppId: currentEntry?.steamAppId,
-                    steamMinutes: currentEntry?.steamMinutes,
-                    steamUnlocked: currentEntry?.steamUnlocked,
-                    steamAchievements: currentEntry?.steamAchievements,
-                    steamLastPlayed: currentEntry?.steamLastPlayed,
-                    playStation: currentEntry?.playStation,
-                    subRatings: currentEntry?.subRatings,
-                    subReviews: currentEntry?.subReviews,
-                    subEmotions: currentEntry?.subEmotions,
-                    releaseYear: currentEntry?.releaseYear ?? '',
-                    runtimeMinutes: currentEntry?.runtimeMinutes,
-                    reminder: reminder,
-                    genres: currentEntry?.genres ?? const [],
-                    platforms: currentEntry?.platforms ?? const [],
-                    watchedEpisodes:
-                        currentEntry != null &&
-                            watched == currentEntry!.progress &&
-                            (count == 0 ||
-                                currentEntry!.watchedEpisodes.every(
-                                  (n) => n <= count,
-                                )) &&
-                            !(status == MediaStatus.completed && count > 0)
-                        ? currentEntry!.watchedEpisodes
-                        : null,
-                  ),
-                );
-              },
-        child: const Text('Salvar'),
-      ),
-    ],
-  );
+        FilledButton(
+          onPressed: status == null
+              ? null
+              : () {
+                  if (!form.currentState!.validate()) return;
+                  final count = int.tryParse(total.text) ?? 0;
+                  var watched = int.tryParse(progress.text) ?? 0;
+                  if (status == MediaStatus.completed && count > 0) {
+                    watched = count;
+                  }
+                  Navigator.pop(
+                    context,
+                    MediaEntry(
+                      id:
+                          currentEntry?.id ??
+                          DateTime.now().microsecondsSinceEpoch.toString(),
+                      title: title.text.trim(),
+                      kind: widget.kind,
+                      synopsis: synopsis.text,
+                      status: status!,
+                      total: count,
+                      progress: watched,
+                      rating: rating,
+                      review: review.text,
+                      privateReview: privateReview,
+                      privateEpisodeReviews:
+                          currentEntry?.privateEpisodeReviews,
+                      poster: currentEntry?.poster ?? '',
+                      externalRating: currentEntry?.externalRating ?? '',
+                      source: currentEntry?.source ?? '',
+                      sourceUrl: currentEntry?.sourceUrl ?? '',
+                      externalIds: currentEntry?.externalIds ?? const [],
+                      history: currentEntry?.history,
+                      favorite: favorite,
+                      gameHundredPercent:
+                          currentEntry?.gameHundredPercent ?? false,
+                      gamePlatinum: currentEntry?.gamePlatinum ?? false,
+                      favoriteEpisodes: currentEntry?.favoriteEpisodes,
+                      playtimeSnapshots: currentEntry?.playtimeSnapshots,
+                      steamAppId: currentEntry?.steamAppId,
+                      steamMinutes: currentEntry?.steamMinutes,
+                      steamUnlocked: currentEntry?.steamUnlocked,
+                      steamAchievements: currentEntry?.steamAchievements,
+                      steamLastPlayed: currentEntry?.steamLastPlayed,
+                      playStation: currentEntry?.playStation,
+                      subRatings: currentEntry?.subRatings,
+                      subReviews: currentEntry?.subReviews,
+                      subEmotions: currentEntry?.subEmotions,
+                      releaseYear: currentEntry?.releaseYear ?? '',
+                      runtimeMinutes: currentEntry?.runtimeMinutes,
+                      reminder: reminder,
+                      genres: currentEntry?.genres ?? const [],
+                      platforms: currentEntry?.platforms ?? const [],
+                      watchedEpisodes:
+                          currentEntry != null &&
+                              watched == currentEntry!.progress &&
+                              (count == 0 ||
+                                  currentEntry!.watchedEpisodes.every(
+                                    (n) => n <= count,
+                                  )) &&
+                              !(status == MediaStatus.completed && count > 0)
+                          ? currentEntry!.watchedEpisodes
+                          : null,
+                    ),
+                  );
+                },
+          child: const Text('Salvar'),
+        ),
+      ],
+    );
   }
 }
 

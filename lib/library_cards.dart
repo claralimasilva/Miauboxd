@@ -24,8 +24,11 @@ extension _LibraryCards on _LibraryScreenState {
                 style: Theme.of(context).textTheme.titleSmall,
               ),
             ),
-            Text(statusLabel(item.kind, item.status),
-                maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(
+              statusLabel(item.kind, item.status),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             IconButton(
               tooltip: 'Opções da obra',
               onPressed: savingProgress ? null : () => showWorkActions(item),
