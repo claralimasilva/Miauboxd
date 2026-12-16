@@ -514,6 +514,10 @@ class SocialLibrary {
     required SharedPreferences prefs,
     bool force = false,
   }) async {
+    final localOwner = prefs.getString(cloudLocalOwnerKey);
+    if (localOwner != null && localOwner != expectedUser) {
+      throw const CloudFailure('Biblioteca local vinculada a outra Conta Miau.');
+    }
     if (!_syncing.add(expectedUser)) {
       throw const CloudFailure('Sincronização social em andamento.');
     }

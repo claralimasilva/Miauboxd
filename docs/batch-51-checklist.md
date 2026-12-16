@@ -194,3 +194,9 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 
 ## Decisão de escopo — benchmarks (51.5)
 - [x] Benchmarks dedicados de CPU, RAM, FPS e comparação de tempos dispensados pela mantenedora para fechar o Batch 51. Não representam medições executadas. Manter as otimizações já implementadas, diagnósticos existentes, testes automatizados, verificações de segurança, limites de tráfego e validação funcional. Próximo passo: auditoria final de segurança, seguida de validação SMTP/integração e fechamento.
+
+## 51.5g — auditoria final
+- [x] RLS e ausência de privilégios anônimos verificados no banco hospedado, inclusive backups existentes; RPCs públicos SECURITY INVOKER, search_path fixo e helpers administrativos não executáveis pelo cliente. Aviso de proteção contra senhas vazadas preexistente permanece; não alterar configuração compartilhada sem avaliação.
+- [x] Impedir contorno de moderação pela recriação do perfil: registro mínimo vinculado à Conta Miau, apagado com a conta; perfis moderados excluídos de contadores e impedidos de publicar snapshots. Teste SQL de regressão.
+- [x] Bloquear sincronização social de biblioteca local vinculada a outra conta. Sem alteração de backups.
+- [ ] CI e migração 51.5g, validação SMTP e REST real.
