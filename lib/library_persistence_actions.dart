@@ -1,40 +1,51 @@
 part of 'main.dart';
 
 extension _LibraryPersistenceActions on _LibraryScreenState {
-  void scheduleSocialSync({bool retry=false}) {
-    final owner=view.prefs.getString(SocialLibrary.autoOwnerKey);
-    if (owner==null || !mounted) return;
+  void scheduleSocialSync({bool retry = false}) {
+    final owner = view.prefs.getString(SocialLibrary.autoOwnerKey);
+    if (owner == null || !mounted) return;
     socialTimer?.cancel();
-    final delay=retry ? Duration(seconds: [60,120,240,480,600][socialFailures.clamp(0,4).toInt()]) : const Duration(seconds:45);
-    socialTimer=Timer(delay,() async {
-      if (!mounted || view.prefs.getString(SocialLibrary.autoOwnerKey)!=owner) return;
+    final delay = retry
+        ? Duration(
+            seconds: [
+              60,
+              120,
+              240,
+              480,
+              600,
+            ][socialFailures.clamp(0, 4).toInt()],
+          )
+        : const Duration(seconds: 45);
+    socialTimer = Timer(delay, () async {
+      if (!mounted || view.prefs.getString(SocialLibrary.autoOwnerKey) != owner)
+        return;
       if (savingProgress || socialSyncBusy) {
-        scheduleSocialSync(retry:true);
+        scheduleSocialSync(retry: true);
         return;
       }
-      socialSyncBusy=true;
-      final client=http.Client();
+      socialSyncBusy = true;
+      final client = http.Client();
       try {
-        final cloud=MiauCloud(client);
+        final cloud = MiauCloud(client);
         await cloud.readSession();
-        if(cloud.userId!=owner) {
+        if (cloud.userId != owner) {
           // Consent never follows another login.
-          if(view.prefs.getString(SocialLibrary.autoOwnerKey)==owner) {
+          if (view.prefs.getString(SocialLibrary.autoOwnerKey) == owner) {
             await view.prefs.remove(SocialLibrary.autoOwnerKey);
           }
           return;
         }
-        if(!mounted) return;
-        await SocialLibrary(cloud).sync(
-          List.of(items),expectedUser:owner,prefs:view.prefs,
-        );
-        socialFailures=0;
+        if (!mounted) return;
+        await SocialLibrary(
+          cloud,
+        ).sync(List.of(items), expectedUser: owner, prefs: view.prefs);
+        socialFailures = 0;
       } catch (_) {
-        socialFailures=(socialFailures+1).clamp(0,4).toInt();
-        if(mounted) scheduleSocialSync(retry:true);
+        socialFailures = (socialFailures + 1).clamp(0, 4).toInt();
+        if (mounted) scheduleSocialSync(retry: true);
       } finally {
         client.close();
-        socialSyncBusy=false;
+        socialSyncBusy = false;
       }
     });
   }

@@ -12,7 +12,7 @@ import 'social_connections_page.dart';
 import 'social_remote_library.dart';
 
 class SocialProfilePage extends StatefulWidget {
-  const SocialProfilePage({super.key,this.onOpen});
+  const SocialProfilePage({super.key, this.onOpen});
   final SocialOpenWork? onOpen;
 
   @override
@@ -329,8 +329,10 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
                   ? null
                   : () => Navigator.of(context).push<void>(
                       MaterialPageRoute(
-                        builder: (_) =>
-                            SocialConnectionsPage(expectedUser: _user!,onOpen:widget.onOpen),
+                        builder: (_) => SocialConnectionsPage(
+                          expectedUser: _user!,
+                          onOpen: widget.onOpen,
+                        ),
                       ),
                     ),
               icon: const Icon(Icons.people_outline_rounded),

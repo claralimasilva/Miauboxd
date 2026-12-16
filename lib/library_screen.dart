@@ -244,8 +244,8 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   Timer? cloudTimer;
   Timer? socialTimer;
-  bool socialSyncBusy=false;
-  int socialFailures=0;
+  bool socialSyncBusy = false;
+  int socialFailures = 0;
   bool rewardsBusy = false;
 
   Future<void> edit([
