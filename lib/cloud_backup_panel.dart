@@ -60,7 +60,6 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       var recoveredOAuth = false;
       final oauth = cloud.oauth;
       if (oauth != null &&
-          cloud.userId == null &&
           (kIsWeb
               ? const bool.fromEnvironment('MIAU_OAUTH_WEB_ENABLED') &&
                     MiauOAuthBrowser.available
@@ -76,7 +75,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
             );
             callback = raw == null ? null : Uri.parse(raw);
           }
-          if (callback != null) {
+          if (callback != null && cloud.userId == null) {
             await cloud.completeOAuth(callback);
             recoveredOAuth = true;
           }
