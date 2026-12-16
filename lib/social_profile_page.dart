@@ -99,9 +99,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
       if (!mounted) return;
       setState(() => _setProfile(saved));
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(remove ? 'Perfil removido.' : 'Perfil salvo.'),
-        ),
+        SnackBar(content: Text(remove ? 'Perfil removido.' : 'Perfil salvo.')),
       );
     } catch (error) {
       if (!mounted) return;
