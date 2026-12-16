@@ -28,7 +28,9 @@ class _SocialReportButtonState extends State<SocialReportButton> {
     final reason = await showDialog<int>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: Text(widget.scope==4?'Denunciar perfil':'Denunciar conteúdo'),
+        title: Text(
+          widget.scope == 4 ? 'Denunciar perfil' : 'Denunciar conteúdo',
+        ),
         children: [
           for (final (code, label) in const [
             (0, 'Assédio ou discriminação'),

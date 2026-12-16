@@ -78,8 +78,9 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
       }
       if (!force &&
           _loadedAt != null &&
-          DateTime.now().difference(_loadedAt!) < const Duration(minutes: 2))
+          DateTime.now().difference(_loadedAt!) < const Duration(minutes: 2)) {
         return;
+      }
       final events = await SocialLibrary(
         _cloud,
       ).feed(expectedUser: user, limit: 3);
@@ -89,12 +90,13 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
         _loadedAt = DateTime.now();
       });
     } catch (_) {
-      if (mounted && generation == _generation)
+      if (mounted && generation == _generation) {
         setState(() {
           _error = true;
           _events = [];
           _loadedAt = null;
         });
+      }
     } finally {
       if (mounted && generation == _generation) setState(() => _busy = false);
     }

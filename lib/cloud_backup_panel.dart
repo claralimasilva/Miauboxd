@@ -158,11 +158,12 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
         },
       );
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => message =
               'Conta conectada. Seus dados locais estão seguros; não foi possível enviar o primeiro backup. Tente novamente.',
         );
+      }
     }
   }
 

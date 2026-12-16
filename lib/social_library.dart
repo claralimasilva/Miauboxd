@@ -553,10 +553,16 @@ class SocialLibrary {
         }
         throw const CloudFailure('Ative o compartilhamento da biblioteca.');
       }
-      final pending=privateWithdrawalPendingKey(expectedUser);
-      if(prefs.getBool(pending)==true) {
-        final withdrawn=await withdrawPrivateReviews(snapshot,expectedUser:expectedUser,prefs:prefs);
-        if(withdrawn && SocialLocalVersion.read(prefs)?.digest==version.digest) await prefs.remove(pending);
+      final pending = privateWithdrawalPendingKey(expectedUser);
+      if (prefs.getBool(pending) == true) {
+        final withdrawn = await withdrawPrivateReviews(
+          snapshot,
+          expectedUser: expectedUser,
+          prefs: prefs,
+        );
+        if (withdrawn &&
+            SocialLocalVersion.read(prefs)?.digest == version.digest)
+          await prefs.remove(pending);
       }
       final hidden = await SocialHiddenWorks(
         cloud,
@@ -667,17 +673,26 @@ class SocialLibrary {
     }
   }
 
-  static String privateWithdrawalPendingKey(String user)=>'social_private_withdrawal_pending:$user';
+  static String privateWithdrawalPendingKey(String user) =>
+      'social_private_withdrawal_pending:$user';
 
-  Future<bool> withdrawPrivateReviews(List<MediaEntry> entries,{required String expectedUser,required SharedPreferences prefs}) async {
-    final keys=privateSocialReviewKeys(entries);
-    if(keys.isEmpty)return true;
-    final version=SocialLocalVersion.read(prefs);
-    if(version==null||version.digest!=SocialLocalVersion.fingerprint(entries))return false;
-    final result=await _request('rpc/miauboxd_social_withdraw_reviews',expectedUser,body:{
-      'keys':keys,'changed_at':version.modifiedAt.toIso8601String(),
-    });
-    return result==true;
+  Future<bool> withdrawPrivateReviews(
+    List<MediaEntry> entries, {
+    required String expectedUser,
+    required SharedPreferences prefs,
+  }) async {
+    final keys = privateSocialReviewKeys(entries);
+    if (keys.isEmpty) return true;
+    final version = SocialLocalVersion.read(prefs);
+    if (version == null ||
+        version.digest != SocialLocalVersion.fingerprint(entries))
+      return false;
+    final result = await _request(
+      'rpc/miauboxd_social_withdraw_reviews',
+      expectedUser,
+      body: {'keys': keys, 'changed_at': version.modifiedAt.toIso8601String()},
+    );
+    return result == true;
   }
 
   Future<bool> activityVisible(

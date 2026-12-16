@@ -100,12 +100,13 @@ class _MiauAuthDialogState extends State<MiauAuthDialog> {
         if (mounted) Navigator.pop(context, true);
       }
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _error = error is CloudFailure
               ? error.message
               : AppFailure.describe(error),
         );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

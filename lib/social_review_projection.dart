@@ -97,21 +97,30 @@ List<Map<String, Object?>> socialReviewProjection(
   return [for (final key in keys) rows[key]!];
 }
 
-List<Map<String,Object>> privateSocialReviewKeys(Iterable<MediaEntry> entries) {
-  final rows=<String,Map<String,Object>>{};
-  for(final entry in entries){
-    if(!entry.privateReview&&entry.privateEpisodeReviews.isEmpty)continue;
-    final catalog=socialCatalogId(entry);
-    if(catalog.isEmpty)continue;
-    for(final episode in [if(entry.privateReview)0,...entry.privateEpisodeReviews]){
-      if(episode<0||episode>100000)continue;
-      final key='${entry.kind.index}:$catalog:$episode';
-      rows[key]={'kind':entry.kind.index,'catalog_id':catalog,'episode':episode};
+List<Map<String, Object>> privateSocialReviewKeys(
+  Iterable<MediaEntry> entries,
+) {
+  final rows = <String, Map<String, Object>>{};
+  for (final entry in entries) {
+    if (!entry.privateReview && entry.privateEpisodeReviews.isEmpty) continue;
+    final catalog = socialCatalogId(entry);
+    if (catalog.isEmpty) continue;
+    for (final episode in [
+      if (entry.privateReview) 0,
+      ...entry.privateEpisodeReviews,
+    ]) {
+      if (episode < 0 || episode > 100000) continue;
+      final key = '${entry.kind.index}:$catalog:$episode';
+      rows[key] = {
+        'kind': entry.kind.index,
+        'catalog_id': catalog,
+        'episode': episode,
+      };
     }
   }
-  if(rows.isEmpty)return [];
+  if (rows.isEmpty) return [];
   // A distinct public platform instance may retain its own evaluation.
-  for(final row in socialReviewProjection(entries,{})){
+  for (final row in socialReviewProjection(entries, {})) {
     rows.remove('${row['kind']}:${row['catalog_id']}:${row['episode']}');
   }
   return rows.values.toList();

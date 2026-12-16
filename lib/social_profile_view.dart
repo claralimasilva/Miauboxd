@@ -633,7 +633,15 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if(person.id!=widget.expectedUser) Align(alignment:Alignment.centerRight,child:SocialReportButton(user:widget.expectedUser,target:person.id,scope:4)),
+            if (person.id != widget.expectedUser)
+              Align(
+                alignment: Alignment.centerRight,
+                child: SocialReportButton(
+                  user: widget.expectedUser,
+                  target: person.id,
+                  scope: 4,
+                ),
+              ),
             SocialProfileView(
               name: person.name,
               username: person.username,
