@@ -230,38 +230,54 @@ class SocialSyncCursor {
   });
   static const zero = '00000000-0000-0000-0000-000000000000';
   final String revision;
-  final String? digest,pendingId,pendingDigest,pendingBase;
+  final String? digest, pendingId, pendingDigest, pendingBase;
 
   factory SocialSyncCursor.decode(String? raw) {
-    if(raw==null) return const SocialSyncCursor();
+    if (raw == null) return const SocialSyncCursor();
     try {
-      final row=jsonDecode(raw) as Map;
-      return SocialSyncCursor(revision:row['revision'] as String,
-        digest:row['digest'] as String?,pendingId:row['pending_id'] as String?,
-        pendingDigest:row['pending_digest'] as String?,pendingBase:row['pending_base'] as String?);
-    } catch (_) {return const SocialSyncCursor();}
+      final row = jsonDecode(raw) as Map;
+      return SocialSyncCursor(
+        revision: row['revision'] as String,
+        digest: row['digest'] as String?,
+        pendingId: row['pending_id'] as String?,
+        pendingDigest: row['pending_digest'] as String?,
+        pendingBase: row['pending_base'] as String?,
+      );
+    } catch (_) {
+      return const SocialSyncCursor();
+    }
   }
 
-  String encode()=>jsonEncode({
-    'revision':revision,'digest':digest,'pending_id':pendingId,
-    'pending_digest':pendingDigest,'pending_base':pendingBase,
+  String encode() => jsonEncode({
+    'revision': revision,
+    'digest': digest,
+    'pending_id': pendingId,
+    'pending_digest': pendingDigest,
+    'pending_base': pendingBase,
   });
 
   SocialSyncCursor acknowledge(String server) =>
-    pendingId==server && pendingDigest!=null
-      ? SocialSyncCursor(revision:server,digest:pendingDigest)
+      pendingId == server && pendingDigest != null
+      ? SocialSyncCursor(revision: server, digest: pendingDigest)
       : this;
 
-  SocialSyncCursor prepare(String base,String nextDigest) {
-    if(pendingId!=null && pendingBase==base && pendingDigest==nextDigest) return this;
-    final rng=Random.secure();
-    final bytes=List.generate(16,(_)=>rng.nextInt(256));
-    bytes[6]=(bytes[6]&15)|64;
-    bytes[8]=(bytes[8]&63)|128;
-    final hex=bytes.map((b)=>b.toRadixString(16).padLeft(2,'0')).join();
-    final id='${hex.substring(0,8)}-${hex.substring(8,12)}-${hex.substring(12,16)}-${hex.substring(16,20)}-${hex.substring(20)}';
-    return SocialSyncCursor(revision:revision,digest:digest,pendingId:id,
-      pendingDigest:nextDigest,pendingBase:base);
+  SocialSyncCursor prepare(String base, String nextDigest) {
+    if (pendingId != null && pendingBase == base && pendingDigest == nextDigest)
+      return this;
+    final rng = Random.secure();
+    final bytes = List.generate(16, (_) => rng.nextInt(256));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    final id =
+        '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+    return SocialSyncCursor(
+      revision: revision,
+      digest: digest,
+      pendingId: id,
+      pendingDigest: nextDigest,
+      pendingBase: base,
+    );
   }
 }
 
@@ -477,33 +493,60 @@ class SocialLibrary {
         throw const CloudFailure('Biblioteca social muito grande.');
       }
       if (!force && prefs.getString(autoOwnerKey) != expectedUser) return;
-      final key='social_sync_cursor:$expectedUser';
-      final remote=await _request('rpc/miauboxd_social_revision',expectedUser,body:{});
-      if(remote is! String) throw const FormatException('Revisão social inválida.');
-      var cursor=SocialSyncCursor.decode(prefs.getString(key)).acknowledge(remote);
-      if (!await prefs.setString(key,cursor.encode())) {
-        throw const CloudFailure('Não foi possível salvar o estado da sincronização.');
+      final key = 'social_sync_cursor:$expectedUser';
+      final remote = await _request(
+        'rpc/miauboxd_social_revision',
+        expectedUser,
+        body: {},
+      );
+      if (remote is! String)
+        throw const FormatException('Revisão social inválida.');
+      var cursor = SocialSyncCursor.decode(
+        prefs.getString(key),
+      ).acknowledge(remote);
+      if (!await prefs.setString(key, cursor.encode())) {
+        throw const CloudFailure(
+          'Não foi possível salvar o estado da sincronização.',
+        );
       }
-      if(remote!=cursor.revision && replaceRevision!=remote) {
+      if (remote != cursor.revision && replaceRevision != remote) {
         throw SocialSyncConflict(remote);
       }
-      if(!force && cursor.digest==digest && remote==cursor.revision && cursor.pendingId==null) return;
-      cursor=cursor.prepare(remote,digest);
-      if (!await prefs.setString(key,cursor.encode())) {
-        throw const CloudFailure('Não foi possível salvar a tentativa de sincronização.');
+      if (!force &&
+          cursor.digest == digest &&
+          remote == cursor.revision &&
+          cursor.pendingId == null)
+        return;
+      cursor = cursor.prepare(remote, digest);
+      if (!await prefs.setString(key, cursor.encode())) {
+        throw const CloudFailure(
+          'Não foi possível salvar a tentativa de sincronização.',
+        );
       }
       if (!force && prefs.getString(autoOwnerKey) != expectedUser) return;
-      final result=await _request('rpc/miauboxd_social_sync_v3',expectedUser,body:{
-        'expected':remote,'request_id':cursor.pendingId!,
-        'works':works,'progress_rows':progress,
-      });
-      if(result is! Map || result['revision'] is! String || result['applied'] is! bool) {
+      final result = await _request(
+        'rpc/miauboxd_social_sync_v3',
+        expectedUser,
+        body: {
+          'expected': remote,
+          'request_id': cursor.pendingId!,
+          'works': works,
+          'progress_rows': progress,
+        },
+      );
+      if (result is! Map ||
+          result['revision'] is! String ||
+          result['applied'] is! bool) {
         throw const FormatException('Resposta de sincronização inválida.');
       }
-      final revision=result['revision'] as String;
-      if(result['applied']!=true) throw SocialSyncConflict(revision);
-      if(revision!=cursor.pendingId) throw const FormatException('Revisão inesperada.');
-      await prefs.setString(key,SocialSyncCursor(revision:revision,digest:digest).encode());
+      final revision = result['revision'] as String;
+      if (result['applied'] != true) throw SocialSyncConflict(revision);
+      if (revision != cursor.pendingId)
+        throw const FormatException('Revisão inesperada.');
+      await prefs.setString(
+        key,
+        SocialSyncCursor(revision: revision, digest: digest).encode(),
+      );
     } finally {
       _syncing.remove(expectedUser);
     }

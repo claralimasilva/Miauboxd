@@ -87,10 +87,16 @@ void main() {
   });
 
   test('sync cursor survives restart and acknowledges a lost response', () {
-    final initial = const SocialSyncCursor().prepare(SocialSyncCursor.zero, 'digest-a');
+    final initial = const SocialSyncCursor().prepare(
+      SocialSyncCursor.zero,
+      'digest-a',
+    );
     final restored = SocialSyncCursor.decode(initial.encode());
     expect(restored.pendingId, initial.pendingId);
-    expect(restored.prepare(SocialSyncCursor.zero, 'digest-a').pendingId, initial.pendingId);
+    expect(
+      restored.prepare(SocialSyncCursor.zero, 'digest-a').pendingId,
+      initial.pendingId,
+    );
     final acknowledged = restored.acknowledge(initial.pendingId!);
     expect(acknowledged.revision, initial.pendingId);
     expect(acknowledged.digest, 'digest-a');
@@ -98,11 +104,14 @@ void main() {
   });
 
   test('changed offline snapshot uses a new request, not stale pending ID', () {
-    final first = const SocialSyncCursor().prepare(SocialSyncCursor.zero,'digest-a');
-    final next = first.prepare(SocialSyncCursor.zero,'digest-b');
+    final first = const SocialSyncCursor().prepare(
+      SocialSyncCursor.zero,
+      'digest-a',
+    );
+    final next = first.prepare(SocialSyncCursor.zero, 'digest-b');
     expect(next.pendingId, isNot(first.pendingId));
-    expect(next.pendingDigest,'digest-b');
-    expect(next.acknowledge('unrelated').revision,SocialSyncCursor.zero);
+    expect(next.pendingDigest, 'digest-b');
+    expect(next.acknowledge('unrelated').revision, SocialSyncCursor.zero);
     expect(SocialSyncCursor.decode('bad json').revision, SocialSyncCursor.zero);
   });
 }
