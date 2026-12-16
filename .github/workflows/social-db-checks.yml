@@ -69,6 +69,8 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_05g_security.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_final_security_test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_end_to_end_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_06_public_profile_creation.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_public_profile_creation_test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/credential_backup_fixture.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_05k_credentials.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/credential_backup_test.sql
