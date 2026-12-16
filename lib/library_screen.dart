@@ -49,12 +49,12 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   void refreshCalendar({bool force = false}) {
-    if (!isAndroidNative || !mounted) return;
+    if (!mounted) return;
     if (calendar.busy && !force) return;
     final now = DateTime.now();
     if (force ||
         lastRefresh == null ||
-        now.difference(lastRefresh!) > const Duration(minutes: 30)) {
+        now.difference(lastRefresh!) > const Duration(hours: 2)) {
       lastRefresh = now;
       calendar.refresh(items);
     }
