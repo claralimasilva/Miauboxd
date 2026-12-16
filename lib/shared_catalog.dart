@@ -45,14 +45,16 @@ Future<http.Response> requestSharedCatalog(Map<String, Object> request) async {
   final client = http.Client();
   try {
     final cloud = MiauCloud(client);
-    final headers = await cloud.headers();
+    await cloud.readSession();
+    final headers = cloud.userId == null ? <String, String>{} : await cloud.headers();
     // Authenticated POST is intentionally excluded from the existing public
     // API cache. The server caches only metadata, never account headers.
     return await client
         .post(
           Uri.parse('$cloudUrl/functions/v1/miau-catalog'),
           headers: {
-            'Authorization': headers['Authorization']!,
+            if (headers['Authorization'] case final String token)
+              'Authorization': token,
             'apikey': cloudKey,
             'Content-Type': 'application/json',
           },
