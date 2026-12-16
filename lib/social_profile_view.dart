@@ -81,7 +81,9 @@ class SocialProfileView extends StatelessWidget {
               const SizedBox(height: 8),
               Text(name, style: Theme.of(context).textTheme.headlineSmall),
               if (username != null) Text('@$username'),
-              if (counts != null)
+              if (counts != null && onFollowers == null && onFollowing == null)
+                Text('${counts!.$1} seguidores · ${counts!.$2} seguindo')
+              else if (counts != null)
                 Wrap(
                   alignment: WrapAlignment.center,
                   spacing: 12,
