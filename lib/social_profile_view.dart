@@ -15,6 +15,9 @@ import 'social_profile_page.dart';
 import 'social_profiles.dart';
 import 'social_hidden_works.dart';
 import 'social_hidden_works_page.dart';
+import 'social_library.dart';
+import 'social_remote_library.dart';
+import 'catalog_screen.dart';
 
 const _sections = <(String, MediaStatus?, IconData)>[
   ('Assistindo / Jogando', MediaStatus.active, Icons.play_circle_outline),
@@ -44,6 +47,8 @@ class SocialProfileView extends StatelessWidget {
     this.entries,
     this.onOpen,
     this.unavailableMessage = 'Biblioteca não compartilhada.',
+    this.remoteLibrary,
+    this.counts,
   });
 
   final String name;
@@ -53,6 +58,8 @@ class SocialProfileView extends StatelessWidget {
   final List<MediaEntry>? entries;
   final ValueChanged<MediaEntry>? onOpen;
   final String unavailableMessage;
+  final Widget? remoteLibrary;
+  final (int,int)? counts;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -67,6 +74,7 @@ class SocialProfileView extends StatelessWidget {
               const SizedBox(height: 8),
               Text(name, style: Theme.of(context).textTheme.headlineSmall),
               if (username != null) Text('@$username'),
+              if (counts != null) Text('${counts!.$1} seguidores · ${counts!.$2} seguindo'),
               if (biography.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Text(biography, textAlign: TextAlign.center),
@@ -78,7 +86,9 @@ class SocialProfileView extends StatelessWidget {
       const SizedBox(height: 12),
       Text('Biblioteca', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 8),
-      if (entries == null)
+      if (remoteLibrary != null)
+        remoteLibrary!
+      else if (entries == null)
         Text(unavailableMessage)
       else
         for (final section in _sections)
@@ -165,7 +175,7 @@ class _ProfileWorksPage extends StatelessWidget {
             itemBuilder: (context, index) {
               final work = works[index];
               return ListTile(
-                leading: const Icon(Icons.bookmark_outline),
+                leading: MediaPoster(url:work.poster,kind:work.kind,height:52),
                 title: Text(work.title),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: onOpen == null ? null : () => onOpen!(work),
@@ -188,7 +198,7 @@ class MySocialProfileTab extends StatefulWidget {
   final bool active;
   final List<MediaEntry> entries;
   final SharedPreferences prefs;
-  final ValueChanged<MediaEntry> onOpen;
+  final SocialOpenWork onOpen;
   final VoidCallback onSettings;
 
   @override
@@ -197,6 +207,8 @@ class MySocialProfileTab extends StatefulWidget {
 
 class _MySocialProfileTabState extends State<MySocialProfileTab> {
   SocialProfileDraft? _profile;
+  (int,int)? _counts;
+  bool _publishing=false;
   Set<String>? _hidden;
   bool _visitorPreview = false;
   String? _user;
@@ -217,6 +229,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
     if (!widget.active && oldWidget.active) {
       _generation++;
       _profile = null;
+      _counts = null;
       _hidden = null;
       _visitorPreview = false;
       _user = null;
@@ -243,6 +256,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
       final profile = user == null
           ? null
           : await SocialProfiles(cloud).read(expectedUser: user);
+      final counts = user == null || profile == null ? null : await SocialLibrary(cloud).counts(user,expectedUser:user);
       final hidden = user == null || profile == null
           ? null
           : await SocialHiddenWorks(cloud).read(expectedUser: user);
@@ -251,6 +265,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
         _user = user;
         _profile = profile;
         _hidden = hidden;
+        _counts = counts;
       });
     } catch (error) {
       if (!mounted || generation != _generation) return;
@@ -266,8 +281,25 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
   Future<void> _editProfile() async {
     await Navigator.of(
       context,
-    ).push<void>(MaterialPageRoute(builder: (_) => const SocialProfilePage()));
+    ).push<void>(MaterialPageRoute(builder: (_) => SocialProfilePage(onOpen:widget.onOpen)));
     if (mounted && widget.active) await _load();
+  }
+
+  Future<void> _publish() async {
+    final user = _user;
+    if (user == null || _publishing || _profile?.shareLibrary != true) return;
+    setState(() => _publishing=true);
+    final client=http.Client();
+    try {
+      await SocialLibrary(MiauCloud(client)).sync(List.of(widget.entries),
+        expectedUser:user,prefs:widget.prefs,force:true);
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Biblioteca social sincronizada.')));
+    } catch(error) {
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(AppFailure.describe(error))));
+    } finally {
+      client.close();
+      if(mounted) setState(()=>_publishing=false);
+    }
   }
 
   @override
@@ -297,6 +329,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
           username: profile?.username,
           biography: profile?.biography ?? '',
           avatar: profile?.avatar ?? 0,
+          counts: _counts,
           entries: !_visitorPreview
               ? widget.entries
               : profile?.shareLibrary == true && _hidden != null
@@ -320,11 +353,25 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
             profile == null ? 'Configurar perfil online' : 'Editar perfil',
           ),
         ),
+        if (_user != null && profile?.shareLibrary == true)
+          OutlinedButton.icon(
+            onPressed:_busy || _publishing ? null : _publish,
+            icon:const Icon(Icons.sync_rounded),
+            label:Text(_publishing?'Sincronizando…':'Publicar / sincronizar biblioteca'),
+          ),
+        if (_user != null && profile != null)
+          OutlinedButton.icon(
+            onPressed:()=>Navigator.of(context).push<void>(MaterialPageRoute(
+              builder:(_)=>SocialFeedPage(user:_user!,onOpen:widget.onOpen),
+            )),
+            icon:const Icon(Icons.dynamic_feed_rounded),
+            label:const Text('Atividades dos amigos'),
+          ),
         if (_user != null && profile != null)
           OutlinedButton.icon(
             onPressed: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
-                builder: (_) => SocialConnectionsPage(expectedUser: _user!),
+                builder: (_) => SocialConnectionsPage(expectedUser: _user!, onOpen:widget.onOpen),
               ),
             ),
             icon: const Icon(Icons.people_outline_rounded),
@@ -378,8 +425,10 @@ class VisitorSocialProfilePage extends StatefulWidget {
     super.key,
     required this.profileId,
     required this.expectedUser,
+    this.onOpen,
   });
 
+  final SocialOpenWork? onOpen;
   final String profileId;
   final String expectedUser;
 
@@ -391,10 +440,16 @@ class VisitorSocialProfilePage extends StatefulWidget {
 class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
   final _client = http.Client();
   late final _connections = SocialConnections(MiauCloud(_client));
-  late Future<SocialPerson?> _person = _load();
+  late final _library = SocialLibrary(MiauCloud(_client));
+  late Future<(SocialPerson?, (int,int)?, List<SharedWorkCount>)> _person = _load();
 
-  Future<SocialPerson?> _load() =>
-      _connections.profile(widget.profileId, expectedUser: widget.expectedUser);
+  Future<(SocialPerson?, (int,int)?, List<SharedWorkCount>)> _load() async {
+    final person=await _connections.profile(widget.profileId,expectedUser:widget.expectedUser);
+    if(person==null) return (null,null,[]);
+    final counts=await _library.counts(widget.profileId,expectedUser:widget.expectedUser);
+    final works=await _library.summary(widget.profileId,expectedUser:widget.expectedUser);
+    return (person,counts,works);
+  }
 
   @override
   void dispose() {
@@ -405,13 +460,13 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Perfil')),
-    body: FutureBuilder<SocialPerson?>(
+    body: FutureBuilder<(SocialPerson?, (int,int)?, List<SharedWorkCount>)>(
       future: _person,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Center(child: CircularProgressIndicator());
         }
-        final person = snapshot.data;
+        final person = snapshot.data?.$1;
         if (snapshot.hasError || person == null) {
           return Center(
             child: Column(
@@ -434,7 +489,9 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
               username: person.username,
               biography: person.biography,
               avatar: person.avatar,
-              unavailableMessage: 'Biblioteca social ainda não disponível.',
+              counts: snapshot.data?.$2,
+              remoteLibrary: snapshot.data?.$3.isNotEmpty == true ? RemoteLibrarySections(owner:widget.profileId,user:widget.expectedUser,counts:snapshot.data!.$3,onOpen:widget.onOpen) : null,
+              unavailableMessage: 'Nenhuma obra compartilhada ou acesso restrito.',
             ),
           ],
         );

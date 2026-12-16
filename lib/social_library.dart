@@ -174,21 +174,19 @@ class SocialLibrary {
       'offset': '$offset', 'limit': '$pageSize',
     });
     if (rows is! List || rows.length > pageSize) throw const FormatException('Feed inválido.');
-    // Fetch author through the existing RLS profile endpoint; no duplicate names persisted.
     final results = <SocialActivity>[];
-    final authors = <String,String>{};
+    final owners = rows.map((row) => row['user_id'] as String).toSet();
+    if (owners.isEmpty) return results;
+    final profiles = await _request('miauboxd_social_profiles', expectedUser, query: {
+      'select':'user_id,username','user_id':'in.(${owners.join(',')})','limit':'$pageSize',
+    });
+    final authors = <String,String>{
+      for (final row in profiles as List) row['user_id'] as String:row['username'] as String,
+    };
     for (final raw in rows) {
       final row = raw as Map;
       final owner = row['user_id'] as String;
-      if (!authors.containsKey(owner)) {
-        final profile = await _request('miauboxd_social_profiles', expectedUser, query: {
-          'select': 'username', 'user_id': 'eq.$owner', 'limit': '1',
-        });
-        if (profile is List && profile.length == 1) authors[owner] = profile.single['username'] as String;
-      }
-      if (authors.containsKey(owner)) {
-        results.add(SocialActivity.fromJson({...row, 'author': {'username': authors[owner]}}));
-      }
+      if(authors.containsKey(owner)) results.add(SocialActivity.fromJson({...row,'author':{'username':authors[owner]}}));
     }
     return results;
   }

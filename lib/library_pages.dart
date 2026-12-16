@@ -7,7 +7,10 @@ extension _LibraryPages on _LibraryScreenState {
         active: this.tab == 4 && !settingsOpen,
         entries: items,
         prefs: view.prefs,
-        onOpen: (entry) => edit(entry),
+        onOpen: (entry) async {
+          final existing = items.where((item) => sameCatalogWork(item, entry));
+          await edit(existing.isEmpty ? entry : existing.first);
+        },
         onSettings: () => toggleSettings(true),
       );
     }

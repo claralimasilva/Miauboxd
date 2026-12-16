@@ -1,0 +1,313 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'api_cache.dart';
+import 'app_failure.dart';
+import 'catalog.dart';
+import 'catalog_screen.dart';
+import 'cloud_backup.dart';
+import 'library.dart';
+import 'social_library.dart';
+
+typedef SocialOpenWork = Future<void> Function(MediaEntry entry);
+
+String sharedStatus(MediaStatus status) => switch (status) {
+  MediaStatus.planned => 'Quero assistir / jogar',
+  MediaStatus.active => 'Assistindo / Jogando',
+  MediaStatus.completed => 'Concluído / Zerado',
+  MediaStatus.paused => 'Pausado',
+  MediaStatus.dropped => 'Abandonado',
+};
+String sharedKind(MediaKind kind) => switch (kind) {
+  MediaKind.series => 'Séries',
+  MediaKind.film => 'Filmes',
+  MediaKind.anime => 'Animes',
+  MediaKind.game => 'Jogos',
+};
+
+/// Resolve only a verified catalog identity, using the existing local cache.
+/// A friend's stored title is never enough to choose a different work.
+Future<MediaEntry?> resolveSharedCatalog(SharedWork work) async {
+  if (work.catalogId.isEmpty) return null;
+  final prefs = await SharedPreferences.getInstance();
+  final client = ApiCacheClient(http.Client(), prefs);
+  try {
+    final found = await Catalog(client).search(
+      work.kind, work.title,
+      tmdb: await storage.read(key:'tmdb') ?? '',
+      omdb: await storage.read(key:'omdb') ?? '',
+      rawg: await storage.read(key:'rawg') ?? '',
+    );
+    return found.where((entry) =>
+        catalogIdentifiers(entry).contains(work.catalogId)).firstOrNull;
+  } catch (_) {
+    return null;
+  } finally {
+    client.close();
+  }
+}
+
+class SharedWorkTile extends StatefulWidget {
+  const SharedWorkTile({super.key, required this.work, required this.onOpen});
+  final SharedWork work;
+  final Future<void> Function(SharedWork work, MediaEntry? catalog) onOpen;
+
+  @override
+  State<SharedWorkTile> createState() => _SharedWorkTileState();
+}
+
+class _SharedWorkTileState extends State<SharedWorkTile> {
+  late Future<MediaEntry?> _catalog = resolveSharedCatalog(widget.work);
+  bool _opening = false;
+
+  @override
+  void didUpdateWidget(covariant SharedWorkTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.work.catalogId != widget.work.catalogId ||
+        oldWidget.work.title != widget.work.title) {
+      _catalog = resolveSharedCatalog(widget.work);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<MediaEntry?>(
+    future: _catalog,
+    builder: (context,snapshot) => ListTile(
+      leading: MediaPoster(url: snapshot.data?.poster ?? '', kind: widget.work.kind, height: 52),
+      title: Text(widget.work.title),
+      subtitle: widget.work.platform == 0 ? null : Text(widget.work.platform == 1 ? 'Steam' : 'PlayStation'),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: _opening ? null : () async {
+        setState(() => _opening = true);
+        try {
+          await widget.onOpen(widget.work, snapshot.data);
+        } finally {
+          if (mounted) setState(() => _opening = false);
+        }
+      },
+    ),
+  );
+}
+
+/// Reauthorize the specific row before opening it. The main library callback
+/// then opens the same EntryDialog used by Discover with catalog-only data.
+Future<void> openSharedWork(
+  BuildContext context, SocialLibrary library, String owner, String user,
+  SharedWork work, MediaEntry? catalog, SocialOpenWork? onOpen,
+) async {
+  try {
+    final authorized = await library.work(owner, work.key, expectedUser: user);
+    if (!context.mounted) return;
+    if (authorized == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Obra indisponível ou não compartilhada.')));
+      return;
+    }
+    final entry = authorized.newEntry(catalog: catalog != null && catalog.kind == authorized.kind &&
+      catalogIdentifiers(catalog).contains(authorized.catalogId) ? catalog : null);
+    if (onOpen != null) {
+      await onOpen(entry);
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(entry.title),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min,children:[
+          MediaPoster(url: entry.poster, kind: entry.kind, height: 120),
+          const SizedBox(height: 12),
+          Text(entry.synopsis.isEmpty ? 'Detalhes indisponíveis no catálogo.' : entry.synopsis),
+        ])),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fechar'))],
+      ),
+    );
+  } catch (error) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+    }
+  }
+}
+
+class RemoteLibrarySections extends StatelessWidget {
+  const RemoteLibrarySections({super.key,required this.owner,required this.user,
+    required this.counts,this.onOpen});
+  final String owner,user;
+  final List<SharedWorkCount> counts;
+  final SocialOpenWork? onOpen;
+  int _count(MediaStatus? status, [MediaKind? kind]) => counts.where((row) =>
+      (kind == null || row.kind == kind) &&
+      (status == null ? row.favorite : row.status == status)).fold(0,(n,row)=>n+row.total);
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final status in [...MediaStatus.values, null])
+        Card(
+          child: ExpansionTile(
+            title: Text(status == null ? 'Favoritos' : sharedStatus(status)),
+            subtitle: Text('${_count(status)} obras'),
+            children: [
+              for (final kind in MediaKind.values)
+                ListTile(
+                  title: Text(sharedKind(kind)),
+                  subtitle: Text('${_count(status,kind)} obras'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                    builder: (_) => SharedWorksPage(owner:owner,user:user,status:status,kind:kind,onOpen:onOpen),
+                  )),
+                ),
+            ],
+          ),
+        ),
+    ],
+  );
+}
+
+class SharedWorksPage extends StatefulWidget {
+  const SharedWorksPage({super.key,required this.owner,required this.user,
+    required this.status,required this.kind,this.onOpen});
+  final String owner,user;
+  final MediaStatus? status;
+  final MediaKind kind;
+  final SocialOpenWork? onOpen;
+
+  @override
+  State<SharedWorksPage> createState() => _SharedWorksPageState();
+}
+
+class _SharedWorksPageState extends State<SharedWorksPage> {
+  final _client = http.Client();
+  late final _library = SocialLibrary(MiauCloud(_client));
+  final _works = <SharedWork>[];
+  bool _busy = false, _more = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _client.close();
+    super.dispose();
+  }
+
+  Future<void> _load({bool append=false}) async {
+    if (_busy) return;
+    setState(() {
+      _busy=true; _error=null;
+      if (!append) _works.clear();
+    });
+    try {
+      final page = await _library.list(widget.owner,expectedUser:widget.user,
+        kind:widget.kind,status:widget.status,after:append && _works.isNotEmpty ? _works.last.key : null);
+      if (!mounted) return;
+      setState(() {
+        _works.addAll(page); _more=page.length==SocialLibrary.pageSize;
+      });
+    } catch (error) {
+      if (mounted) setState(() { _works.clear(); _more=false; _error=AppFailure.describe(error); });
+    } finally {
+      if (mounted) setState(() => _busy=false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text('${widget.status == null ? 'Favoritos' : sharedStatus(widget.status!)} · ${sharedKind(widget.kind)}'),
+      actions:[IconButton(tooltip:'Atualizar',onPressed:_busy?null:()=>_load(),icon:const Icon(Icons.refresh_rounded))]),
+    body: ListView.builder(
+      itemCount:_works.length+1,
+      itemBuilder:(context,index) {
+        if (index < _works.length) {
+          final work = _works[index];
+          return SharedWorkTile(key:ValueKey(work.key),work:work,
+            onOpen:(work,catalog)=>openSharedWork(context,_library,widget.owner,widget.user,work,catalog,widget.onOpen));
+        }
+        if (_busy) return const LinearProgressIndicator();
+        if (_error != null) return Column(children:[Text(_error!),TextButton(onPressed:()=>_load(),child:const Text('Tentar novamente'))]);
+        if (_works.isEmpty) return const ListTile(title:Text('Nenhuma obra compartilhada.'));
+        if (_more) return TextButton(onPressed:()=>_load(append:true),child:const Text('Carregar mais'));
+        return const SizedBox.shrink();
+      },
+    ),
+  );
+}
+
+class SocialFeedPage extends StatefulWidget {
+  const SocialFeedPage({super.key,required this.user,this.onOpen});
+  final String user;
+  final SocialOpenWork? onOpen;
+
+  @override
+  State<SocialFeedPage> createState() => _SocialFeedPageState();
+}
+
+class _SocialFeedPageState extends State<SocialFeedPage> {
+  final _client = http.Client();
+  late final _library = SocialLibrary(MiauCloud(_client));
+  final _events = <SocialActivity>[];
+  final _revealed = <String>{};
+  bool _busy=false,_more=true;
+  String? _error;
+
+  @override
+  void initState() { super.initState(); _load(); }
+  @override
+  void dispose() { _client.close(); super.dispose(); }
+
+  Future<void> _load({bool append=false}) async {
+    if (_busy) return;
+    setState(() {
+      _busy=true; _error=null;
+      if (!append) { _events.clear(); _revealed.clear(); }
+    });
+    try {
+      final rows = await _library.feed(expectedUser:widget.user,offset:append?_events.length:0);
+      if (!mounted) return;
+      setState(() {
+        _more=rows.length==SocialLibrary.pageSize;
+        for (final row in rows) {
+          if (!_events.any((e)=>e.owner==row.owner && e.work.key==row.work.key)) _events.add(row);
+        }
+      });
+    } catch(error) {
+      if(mounted) setState(() { _events.clear(); _more=false; _error=AppFailure.describe(error); });
+    } finally { if(mounted) setState(()=>_busy=false); }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar:AppBar(title:const Text('Atividades dos amigos'),actions:[
+      IconButton(tooltip:'Atualizar',onPressed:_busy?null:()=>_load(),icon:const Icon(Icons.refresh_rounded)),
+    ]),
+    body:ListView.builder(
+      padding:const EdgeInsets.all(12),itemCount:_events.length+1,
+      itemBuilder:(context,index) {
+        if (index==_events.length) {
+          if(_busy) return const LinearProgressIndicator();
+          if(_error!=null) return Column(children:[Text(_error!),TextButton(onPressed:()=>_load(),child:const Text('Tentar novamente'))]);
+          if(_events.isEmpty) return const ListTile(title:Text('Nenhuma atividade recente.'));
+          if(_more) return TextButton(onPressed:()=>_load(append:true),child:const Text('Carregar mais'));
+          return const SizedBox.shrink();
+        }
+        final event=_events[index];
+        final key='${event.owner}:${event.work.key}';
+        final show=_revealed.contains(key);
+        return Card(child:Column(children:[
+          ListTile(
+            leading:const Icon(Icons.person_outline_rounded),
+            title:Text('@${event.username}'),
+            subtitle:Text(show ? sharedStatus(event.work.status) : 'Atualizou o status de uma obra'),
+            trailing:TextButton(onPressed:()=>setState((){if(show){_revealed.remove(key);}else{_revealed.add(key);}}),child:Text(show?'Ocultar':'Revelar')),
+          ),
+          if(show) SharedWorkTile(work:event.work,onOpen:(work,catalog)=>openSharedWork(context,_library,event.owner,widget.user,work,catalog,widget.onOpen)),
+        ]));
+      },
+    ),
+  );
+}

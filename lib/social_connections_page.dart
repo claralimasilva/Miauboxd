@@ -7,11 +7,14 @@ import 'cloud_backup.dart';
 import 'social_avatar.dart';
 import 'social_connections.dart';
 import 'social_profile_view.dart';
+import 'social_remote_library.dart';
 
 enum _Mode { search, following, followers, requests, blocked }
 
 class SocialConnectionsPage extends StatefulWidget {
-  const SocialConnectionsPage({super.key, required this.expectedUser});
+  const SocialConnectionsPage({super.key, required this.expectedUser, this.onOpen});
+
+  final SocialOpenWork? onOpen;
 
   final String expectedUser;
 
@@ -228,6 +231,7 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                         builder: (_) => VisitorSocialProfilePage(
                           profileId: person.id,
                           expectedUser: _user,
+                          onOpen:widget.onOpen,
                         ),
                       ),
                     ),

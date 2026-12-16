@@ -9,9 +9,11 @@ import 'cloud_backup.dart';
 import 'social_profiles.dart';
 import 'social_avatar.dart';
 import 'social_connections_page.dart';
+import 'social_remote_library.dart';
 
 class SocialProfilePage extends StatefulWidget {
-  const SocialProfilePage({super.key});
+  const SocialProfilePage({super.key,this.onOpen});
+  final SocialOpenWork? onOpen;
 
   @override
   State<SocialProfilePage> createState() => _SocialProfilePageState();
@@ -180,7 +182,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
         const Text(
           'O perfil online é opcional e privado por padrão. Seu perfil local '
           'e sua biblioteca só serão compartilhados se você autorizar. '
-          'A publicação da biblioteca será ativada em uma próxima etapa.',
+          'Publique a biblioteca pela aba Perfil após salvar as preferências.',
         ),
         const SizedBox(height: 16),
         if (_busy) const LinearProgressIndicator(),
@@ -253,7 +255,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
             const Text('Compartilhamento'),
             const Text(
               'Estas preferências são salvas agora. A biblioteca e as atividades '
-              'serão publicadas somente após a implementação da área social.',
+              'dependem da sincronização e da sua autorização.',
             ),
             SwitchListTile(
               title: const Text('Biblioteca'),
@@ -328,7 +330,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
                   : () => Navigator.of(context).push<void>(
                       MaterialPageRoute(
                         builder: (_) =>
-                            SocialConnectionsPage(expectedUser: _user!),
+                            SocialConnectionsPage(expectedUser: _user!,onOpen:widget.onOpen),
                       ),
                     ),
               icon: const Icon(Icons.people_outline_rounded),
