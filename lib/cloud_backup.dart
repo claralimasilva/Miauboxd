@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'integration_http.dart';
 import 'integration_credential_backup.dart';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -121,8 +122,18 @@ class MiauCloud {
 
   static MiauOAuthClient? configuredMiauOAuth(http.Client client) {
     const enabled = bool.fromEnvironment('MIAU_OAUTH_ENABLED');
-    const id = String.fromEnvironment('MIAU_OAUTH_CLIENT_ID');
-    const redirect = String.fromEnvironment('MIAU_OAUTH_REDIRECT');
+    // Public Android client registered in the shared Miau Auth project.
+    // Web requires a distinct client and explicit build-time settings.
+    const id = String.fromEnvironment(
+      'MIAU_OAUTH_CLIENT_ID',
+      defaultValue: kIsWeb ? '' : '47128ba6-85fd-4eae-b1b3-fba54ce7138a',
+    );
+    const redirect = String.fromEnvironment(
+      'MIAU_OAUTH_REDIRECT',
+      defaultValue: kIsWeb
+          ? ''
+          : 'https://miau-conta.vercel.app/callback/miauboxd',
+    );
     if (!enabled || id.isEmpty || redirect.isEmpty) return null;
     final uri = Uri.tryParse(redirect);
     if (uri == null ||
