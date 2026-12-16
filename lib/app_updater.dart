@@ -125,6 +125,8 @@ class AppUpdater {
   static const _timeKey = 'miauboxd_update_manifest_checked_at_v1';
   static const _ttl = Duration(minutes: 5);
   Future<ReleaseUpdate>? _pending;
+  static bool _installing = false;
+  static const _maxApkBytes = 300 * 1024 * 1024;
 
   Future<ReleaseUpdate?> check({
     http.Client? client,
@@ -233,18 +235,28 @@ class AppUpdater {
     http.Client? transport,
     Directory? downloadDirectory,
   }) async {
+    if (_installing) {
+      throw StateError('Já existe um download de atualização em andamento.');
+    }
+    _installing = true;
     final client = transport ?? http.Client();
     File? file;
     try {
+      if (cancelled()) throw const HttpException('Download cancelado.');
       final expected = update.sha256Digest;
       final directory = downloadDirectory ?? await getTemporaryDirectory();
-      file = File('${directory.path}/miauboxd-update.apk');
       final response = await client
           .send(http.Request('GET', update.apk))
           .timeout(const Duration(seconds: 30));
       if (response.statusCode != 200) {
         throw const HttpException('Falha no download.');
       }
+      final total = response.contentLength;
+      if (total != null && (total <= 0 || total > _maxApkBytes)) {
+        throw const FormatException('Tamanho do APK inválido.');
+      }
+      if (cancelled()) throw const HttpException('Download cancelado.');
+      file = File('${directory.path}/miauboxd-update.apk');
       final sink = file.openWrite();
       var received = 0;
       try {
@@ -253,11 +265,10 @@ class AppUpdater {
         )) {
           if (cancelled()) throw const HttpException('Download cancelado.');
           received += chunk.length;
-          if (received > 300 * 1024 * 1024) {
+          if (received > _maxApkBytes || (total != null && received > total)) {
             throw const FormatException('APK excede o tamanho permitido.');
           }
           sink.add(chunk);
-          final total = response.contentLength;
           progress(
             total != null && total > 0
                 ? (received / total).clamp(0.0, 1.0).toDouble()
@@ -268,6 +279,9 @@ class AppUpdater {
         await sink.close();
       }
       if (cancelled()) throw const HttpException('Download cancelado.');
+      if (received == 0 || (total != null && received != total)) {
+        throw const FormatException('Download do APK incompleto.');
+      }
       if (!await verifyApkDigest(file, expected)) {
         throw const FormatException('Integridade do APK inválida.');
       }
@@ -286,9 +300,14 @@ class AppUpdater {
       );
       if (result.type != ResultType.done) throw StateError(result.message);
     } catch (_) {
-      if (file != null && await file.exists()) await file.delete();
+      try {
+        if (file != null && await file.exists()) await file.delete();
+      } catch (_) {
+        // Cleanup failure must not obscure the original download error.
+      }
       rethrow;
     } finally {
+      _installing = false;
       if (transport == null) client.close();
     }
   }

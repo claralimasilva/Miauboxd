@@ -392,6 +392,13 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             },
           ),
           ListTile(
+            leading: const Icon(Icons.gavel_rounded),
+            title: const Text('Licenças de código aberto'),
+            subtitle: const Text('Bibliotecas e componentes utilizados'),
+            onTap: () =>
+                showLicensePage(context: context, applicationName: 'Miauboxd'),
+          ),
+          ListTile(
             title: const Text('Ícones por Flaticon'),
             subtitle: const Text('UIcons Regular Rounded'),
             onTap: () => launchUrl(

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'library.dart';
+import 'library_backup.dart';
 
 enum ImportFormat { miauboxdCsv, letterboxd, trakt, myAnimeList }
 
@@ -254,19 +255,9 @@ ImportPreview decodePortableLibrary(
 
       try {
         if (format == ImportFormat.miauboxdCsv) {
-          final entry = MediaEntry.fromJson(
+          final entry = LibraryBackup.decodeEntry(
             jsonDecode(get('record_json')) as Map<String, dynamic>,
           );
-          if (entry.id.isEmpty ||
-              entry.title.trim().isEmpty ||
-              entry.progress < 0 ||
-              entry.total < 0 ||
-              !entry.rating.isFinite ||
-              entry.rating < 0 ||
-              entry.rating > 5 ||
-              (entry.total > 0 && entry.progress > entry.total)) {
-            throw const FormatException('Obra inválida.');
-          }
           entries.add(entry);
         } else {
           final title = get('name').trim();

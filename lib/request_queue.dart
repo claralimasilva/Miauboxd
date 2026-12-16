@@ -12,7 +12,8 @@ class RequestQueue {
   final Duration interval;
   final _waiting = <_Waiter>[];
   bool _running = false;
-  DateTime? _last;
+  final _clock = Stopwatch()..start();
+  Duration? _last;
 
   Future<void> acquire({bool background = false, bool Function()? cancelled}) {
     final item = _Waiter(background, cancelled);
@@ -28,7 +29,7 @@ class RequestQueue {
       while (_waiting.isNotEmpty) {
         final last = _last;
         if (last != null) {
-          final delay = interval - DateTime.now().difference(last);
+          final delay = interval - (_clock.elapsed - last);
           if (delay > Duration.zero) await Future<void>.delayed(delay);
         }
         for (final item
@@ -41,7 +42,7 @@ class RequestQueue {
         if (_waiting.isEmpty) break;
         final interactive = _waiting.indexWhere((item) => !item.background);
         final item = _waiting.removeAt(interactive < 0 ? 0 : interactive);
-        _last = DateTime.now();
+        _last = _clock.elapsed;
         item.ready.complete();
       }
     } finally {

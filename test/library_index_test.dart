@@ -4,6 +4,22 @@ import 'package:miauboxd/library_index.dart';
 import 'package:miauboxd/statistics.dart';
 
 void main() {
+  test('history reflects same-length edits without rebuilding index', () {
+    final original = ActivityRecord(DateTime.utc(2026, 1, 1), null, 'Old');
+    final changed = ActivityRecord(DateTime.utc(2026, 1, 2), null, 'New');
+    final film = MediaEntry(
+      id: 'film',
+      title: 'Film',
+      kind: MediaKind.film,
+      history: [original],
+    );
+    final index = LibraryIndex([film]);
+    expect(index.history(index.entries).single.record, same(original));
+    film.history[0] = changed;
+    expect(index.matches([film]), isTrue);
+    expect(index.history(index.entries).single.record, same(changed));
+  });
+
   test('index preserves order and combines status, category and favorites', () {
     final film = MediaEntry(
       id: '1',

@@ -28,3 +28,11 @@ A tela mantém o ciclo de vida e a navegação, incluindo a rota de edição de 
 Os testes existentes de episódios, jogos, serialização, migração e estatísticas continuam como contratos. Os novos testes de `library_mutations_test.dart` cobrem transformações imutáveis, atualização de metadados e o limite do repositório.
 
 A migração física no Android, a auditoria das dependências, a medição de tamanho do APK e os benchmarks precisam ser verificados separadamente. Não foi feita uma migração destrutiva para normalizar todos os campos ou uma reescrita para outro framework de gerenciamento de estado.
+
+## Contratos reforçados no Batch 50
+
+- Backup JSON e CSV compartilham validação de registros antes de instanciar progresso importado; SQLite v2 permanece compatível, cache descartável separado.
+- Consultas do catálogo mantêm cache persistente, cooldown e orçamento por instalação; respostas privadas não são compartilhadas, resultados vencidos são identificados e solicitações em andamento isoladas por cliente.
+- Conta Miau usa sessão segura, ID de proprietário fixado durante a operação e revisão otimista do backup; o servidor mantém RLS por proprietário. Nenhum dado é disponibilizado à futura camada social por meio da tabela de backups.
+- Atualização usa manifestos estáticos, SHA-256 e verificação nativa de assinatura. O CI valida Dart e, para alterações Android, compila APK debug sem publicar.
+- Métricas de desempenho são diagnósticos locais e não equivalem a medições comparativas em aparelho.

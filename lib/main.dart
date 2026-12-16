@@ -176,11 +176,13 @@ class MiauboxdApp extends StatefulWidget {
   ThemeData theme(
     Brightness brightness, {
     MiauPalette palette = MiauPalette.original,
+    bool highContrast = false,
   }) {
     final base = ThemeData(
       colorScheme: ColorScheme.fromSeed(
         seedColor: Color(palette.seed),
         brightness: brightness,
+        contrastLevel: highContrast ? 1.0 : 0.0,
       ),
       scaffoldBackgroundColor: brightness == Brightness.light
           ? Color(palette.light)
@@ -284,6 +286,16 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
     debugShowCheckedModeBanner: false,
     theme: widget.theme(Brightness.light, palette: palette),
     darkTheme: widget.theme(Brightness.dark, palette: palette),
+    highContrastTheme: widget.theme(
+      Brightness.light,
+      palette: palette,
+      highContrast: true,
+    ),
+    highContrastDarkTheme: widget.theme(
+      Brightness.dark,
+      palette: palette,
+      highContrast: true,
+    ),
     themeMode: mode,
     home: showOnboarding
         ? MiauOnboarding(

@@ -23,7 +23,9 @@ O arquivo `miauboxd.apk.sha256` permite verificar a integridade do download. O a
 - Séries e animes: temporadas, sinopses, marcação de episódios e seis reações ilustradas.
 - Jogos: importação Steam e PlayStation, horas, conquistas e troféus quando disponíveis; registros separados por plataforma.
 - Cards compartilháveis, tema claro/escuro/sistema, backup e restauração, atualização pelo aplicativo.
-- Calendário e notificações de lançamentos sujeitos à disponibilidade dos dados e às permissões Android.
+- Calendário, notificações de lançamentos e lembretes personalizados por obra, sujeitos à disponibilidade dos dados e às permissões Android.
+- Widgets Android de episódios, lançamentos, progresso e conquistas.
+- Perfil local compartilhável, modo de alto contraste e suporte a texto ampliado.
 
 ## Configuração das integrações
 
@@ -73,10 +75,16 @@ flutter build apk --debug
 python3 scripts/verify-notification-audio.py build/app/outputs/flutter-apk/app-debug.apk
 ```
 
-Os PRs passam por formatação, análise estática e testes com cobertura. A main publica APK assinado e checksum após as validações do workflow de release. Consulte [CI e publicação](docs/ci.md) e [novidades](CHANGELOG.md).
+Os PRs passam por formatação, análise estática e testes com cobertura. Alterações nativas ou de dependências também acionam compilação APK debug e conferência do áudio de notificação, sem credenciais de release. A main publica APK assinado, checksum e manifesto após as validações do workflow de release. Consulte [CI e publicação](docs/ci.md) e [novidades](CHANGELOG.md).
 
 ## Créditos e fontes
 
-UIcons Regular Rounded por [Flaticon](https://www.flaticon.com/uicons), conforme os [termos de licença](https://www.flaticon.com/uicons/get-started). Tipografia Fredoka e Nunito.
+UIcons Regular Rounded por [Flaticon](https://www.flaticon.com/uicons), conforme os [termos de licença](https://www.flaticon.com/uicons/get-started). Tipografia [Fredoka](assets/fonts/Fredoka-OFL.txt) e [Nunito](assets/fonts/Nunito-OFL.txt), sob SIL Open Font License. Licenças dos componentes Flutter podem ser consultadas em Ajustes → Sobre e manutenção → Licenças de código aberto.
 
 Metadados fornecidos por OMDb, TMDB, TVmaze, Jikan, AniList, RAWG e IGDB; dados pessoais de jogos pelas integrações Steam e PlayStation. O Miauboxd não é afiliado a esses serviços. Este produto utiliza a API TMDB, mas não é endossado nem certificado pelo TMDB.
+
+O CI gera um relatório das dependências efetivamente resolvidas, incluindo avisos conhecidos da base OSV e arquivos de licença encontrados. Consulte [a auditoria de dependências](docs/ci.md). Avisos automatizados não equivalem a certificação de segurança ou revisão jurídica.
+
+## Estado da auditoria
+
+Consulte [Batch 50 — checklist e evidências](docs/batch-50-checklist.md). As imagens existentes representam versões anteriores e não são capturas novas desta auditoria. A camada social é planejada separadamente; o backup da Conta Miau permanece privado.

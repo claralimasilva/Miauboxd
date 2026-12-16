@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/library_backup.dart';
@@ -38,6 +40,25 @@ void main() {
       throwsFormatException,
     );
   });
+  test('untrusted progress is bounded before constructing episodes', () {
+    final invalid = entry.toJson()
+      ..['progress'] = 1000000000
+      ..['total'] = 0
+      ..remove('watchedEpisodes');
+    final raw = jsonEncode({
+      'format': 'miauboxd-library',
+      'version': 1,
+      'entries': [invalid],
+    });
+    expect(() => LibraryBackup.decode(raw), throwsFormatException);
+    expect(() => LibraryBackup.decodeEntry(invalid), throwsFormatException);
+  });
+
+  test('shared record validator rejects inconsistent episode progress', () {
+    final invalid = entry.toJson()..['watchedEpisodes'] = [1];
+    expect(() => LibraryBackup.decodeEntry(invalid), throwsFormatException);
+  });
+
   test('credentials are excluded unless explicitly requested', () {
     final raw = LibraryBackup.encode([entry]);
     expect(LibraryBackup.decodeCredentials(raw), isEmpty);

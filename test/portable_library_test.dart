@@ -1,8 +1,26 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/portable_library.dart';
 
 void main() {
+  test('CSV rejects unbounded and inconsistent records before restore', () {
+    final entry = MediaEntry(id: 'bad', title: 'Bad', kind: MediaKind.series);
+    final invalid = entry.toJson()
+      ..['progress'] = 1000000000
+      ..remove('watchedEpisodes');
+    final inconsistent = entry.toJson()
+      ..['progress'] = 2
+      ..['watchedEpisodes'] = [1];
+    String field(Map<String, Object?> record) =>
+        '"${jsonEncode(record).replaceAll('"', '""')}"';
+    final csv = 'record_json\n${field(invalid)}\n${field(inconsistent)}';
+    final preview = decodePortableLibrary(csv, ImportFormat.miauboxdCsv);
+    expect(preview.entries, isEmpty);
+    expect(preview.skipped, 2);
+  });
+
   test('portable import never merges different IMDb IDs by title and year', () {
     MediaEntry film(String id) => MediaEntry(
       id: id,

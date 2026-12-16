@@ -32,6 +32,36 @@ void main() {
     expect(prefs.getString('library_v1'), 'personal');
   });
 
+  test('bulk eviction keeps newest records and respects namespace', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final store = await CacheStore.open(
+      prefs,
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+    );
+    addTearDown(store.close);
+    for (var i = 0; i < 8; i++) {
+      await store.write(
+        'api_cache_v1:$i',
+        '{"time":$i,"body":"{}"}',
+        limit: 10,
+      );
+    }
+    await store.write(
+      'api_episode_v1:other',
+      '{"time":1,"body":"{}"}',
+      limit: 10,
+    );
+    await store.write('api_cache_v1:new', '{"time":9,"body":"{}"}', limit: 2);
+    for (var i = 0; i < 7; i++) {
+      expect(await store.read('api_cache_v1:$i'), isNull);
+    }
+    expect(await store.read('api_cache_v1:7'), isNotNull);
+    expect(await store.read('api_cache_v1:new'), isNotNull);
+    expect(await store.read('api_episode_v1:other'), isNotNull);
+  });
+
   test('evicts oldest entries independently per namespace', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();

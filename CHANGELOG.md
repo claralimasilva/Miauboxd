@@ -248,3 +248,15 @@
 - O cache de catálogos respeita também datas HTTP e intervalos de espera superiores a 24 horas informados pelos provedores, evitando consultas antes do prazo.
 - A identificação de obras por IDs de catálogo preserva vínculos entre fontes e evita unir registros com identificadores incompatíveis, inclusive entre plataformas de jogos.
 - Importe o ZIP completo de exportação do Letterboxd diretamente nos Ajustes, incluindo filmes vistos, lista, diário, notas e a última resenha de cada filme.
+
+# Novidades — Batch 50
+
+- Importação de backups e CSV com validação reforçada de progresso e registros, evitando consumo excessivo de memória por dados inválidos.
+- Limpeza de cache SQLite com menos operações, preservando dados pessoais e separação dos caches.
+- Ordenação da biblioteca por atividade e progresso evita recalcular históricos durante comparações; o Diário reflete edições de atividades sem manter uma cópia desatualizada.
+- Conta Miau valida a sessão e interrompe operações quando a conta muda; restauração e mesclagem protegem alterações locais feitas durante a confirmação.
+- Catálogo offline informa a data dos dados vencidos, respeita políticas de cache privado e preserva resultados em erros explícitos de limite de requisições.
+- Atualizador protege downloads simultâneos e incompletos; widgets limitam a fila de imagens e lembretes reforçam recuperação de agendamento.
+- Interface adapta navegação e avaliações a telas estreitas e texto ampliado, respeita alto contraste do Android e melhora o acesso aos campos de login.
+- Licenças de código aberto disponíveis nos Ajustes e relatório automatizado de dependências e advisories no CI.
+- Verificação de compilação Android em PRs com mudanças nativas e documentação consolidada de estabilidade, privacidade e manutenção.
