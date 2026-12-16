@@ -162,7 +162,7 @@ class _EntryDialogState extends State<EntryDialog> {
   bool get isSaved => widget.isSaved ?? widget.entry != null;
   late MediaStatus? status = isSaved ? currentEntry?.status : null;
   late double rating = currentEntry?.rating ?? 0;
-  late bool privateReview=currentEntry?.privateReview??false;
+  late bool privateReview = currentEntry?.privateReview ?? false;
   late WorkReminder? reminder = currentEntry?.reminder;
   late bool favorite = currentEntry?.favorite ?? false;
   final form = GlobalKey<FormState>();
@@ -459,7 +459,23 @@ class _EntryDialogState extends State<EntryDialog> {
                       labelText: 'Resenha (opcional)',
                     ),
                   ),
-                  SwitchListTile(dense:true,contentPadding:EdgeInsets.zero,title:Text(privateReview?'Avaliação privada':'Avaliação pública'),subtitle:Text(privateReview?'Somente você':'Conforme as permissões do seu perfil'),value:privateReview,onChanged:(value)=>setState(()=>privateReview=value),secondary:Icon(privateReview?Icons.lock_outline:Icons.public_rounded)),
+                  SwitchListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      privateReview ? 'Avaliação privada' : 'Avaliação pública',
+                    ),
+                    subtitle: Text(
+                      privateReview
+                          ? 'Somente você'
+                          : 'Conforme as permissões do seu perfil',
+                    ),
+                    value: privateReview,
+                    onChanged: (value) => setState(() => privateReview = value),
+                    secondary: Icon(
+                      privateReview ? Icons.lock_outline : Icons.public_rounded,
+                    ),
+                  ),
                 ],
               ],
             ),
@@ -504,8 +520,8 @@ class _EntryDialogState extends State<EntryDialog> {
                     progress: watched,
                     rating: rating,
                     review: review.text,
-                    privateReview:privateReview,
-                    privateEpisodeReviews:currentEntry?.privateEpisodeReviews,
+                    privateReview: privateReview,
+                    privateEpisodeReviews: currentEntry?.privateEpisodeReviews,
                     poster: currentEntry?.poster ?? '',
                     externalRating: currentEntry?.externalRating ?? '',
                     source: currentEntry?.source ?? '',

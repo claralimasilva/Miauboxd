@@ -14,7 +14,7 @@ class MiauOnboarding extends StatefulWidget {
     super.key,
     required this.prefs,
     required this.onFinished,
-    this.entries=const [],
+    this.entries = const [],
   });
   final List<MediaEntry> entries;
 
@@ -130,8 +130,12 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                         height: 84,
                         fit: BoxFit.contain,
                       ),
-                      const SizedBox(height:12),
-                      CloudBackupPanel(entries:widget.entries,restore:(_) async=>false,accountOnly:true),
+                      const SizedBox(height: 12),
+                      CloudBackupPanel(
+                        entries: widget.entries,
+                        restore: (_) async => false,
+                        accountOnly: true,
+                      ),
                     ],
                   ),
                   slide(

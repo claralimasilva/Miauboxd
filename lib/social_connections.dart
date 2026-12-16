@@ -108,34 +108,60 @@ class SocialConnections {
     return SocialPerson.fromJson(rows.single as Map);
   }
 
-  Future<List<SocialPerson>> search(String query,{required String expectedUser,String? after}) async {
-    final value=query.trim().replaceFirst(RegExp(r'^@'),'');
-    if(value.length<3 || value.length>50 || !RegExp(r'^[a-zA-Z0-9_À-ÖØ-öø-ÿ -]+$').hasMatch(value)) {
-      throw const CloudFailure('Digite de 3 a 50 caracteres do nome ou @username.');
+  Future<List<SocialPerson>> search(
+    String query, {
+    required String expectedUser,
+    String? after,
+  }) async {
+    final value = query.trim().replaceFirst(RegExp(r'^@'), '');
+    if (value.length < 3 ||
+        value.length > 50 ||
+        !RegExp(r'^[a-zA-Z0-9_À-ÖØ-öø-ÿ -]+$').hasMatch(value)) {
+      throw const CloudFailure(
+        'Digite de 3 a 50 caracteres do nome ou @username.',
+      );
     }
-    final pattern=value.replaceAll('_',r'\_');
-    final headers=await cloud.headers(expectedUser:expectedUser);
-    final rows=await _rows(await transport.get(_uri('profiles',{
-      'select':_fields,
-      'or':'(username.ilike.$pattern*,display_name.ilike.*$pattern*)',
-      'user_id':'neq.$expectedUser',
-      if(after!=null)'username':'gt.$after',
-      'order':'username.asc',
-      'limit':'$pageSize',
-    }),headers:headers),expectedUser);
-    return rows.map((row)=>SocialPerson.fromJson(row as Map)).toList();
+    final pattern = value.replaceAll('_', r'\_');
+    final headers = await cloud.headers(expectedUser: expectedUser);
+    final rows = await _rows(
+      await transport.get(
+        _uri('profiles', {
+          'select': _fields,
+          'or': '(username.ilike.$pattern*,display_name.ilike.*$pattern*)',
+          'user_id': 'neq.$expectedUser',
+          if (after != null) 'username': 'gt.$after',
+          'order': 'username.asc',
+          'limit': '$pageSize',
+        }),
+        headers: headers,
+      ),
+      expectedUser,
+    );
+    return rows.map((row) => SocialPerson.fromJson(row as Map)).toList();
   }
 
-  Future<Map<String,bool>> followingStatus(List<SocialPerson> people,{required String expectedUser}) async {
-    if(people.isEmpty)return {};
-    final headers=await cloud.headers(expectedUser:expectedUser);
-    final rows=await _rows(await transport.get(_uri('follows',{
-      'select':'followed_id,accepted',
-      'follower_id':'eq.$expectedUser',
-      'followed_id':'in.(${people.map((p)=>p.id).join(',')})',
-      'limit':'$pageSize',
-    }),headers:headers),expectedUser);
-    return {for(final row in rows)row['followed_id'] as String:row['accepted']==true};
+  Future<Map<String, bool>> followingStatus(
+    List<SocialPerson> people, {
+    required String expectedUser,
+  }) async {
+    if (people.isEmpty) return {};
+    final headers = await cloud.headers(expectedUser: expectedUser);
+    final rows = await _rows(
+      await transport.get(
+        _uri('follows', {
+          'select': 'followed_id,accepted',
+          'follower_id': 'eq.$expectedUser',
+          'followed_id': 'in.(${people.map((p) => p.id).join(',')})',
+          'limit': '$pageSize',
+        }),
+        headers: headers,
+      ),
+      expectedUser,
+    );
+    return {
+      for (final row in rows)
+        row['followed_id'] as String: row['accepted'] == true,
+    };
   }
 
   Future<SocialPerson?> profile(

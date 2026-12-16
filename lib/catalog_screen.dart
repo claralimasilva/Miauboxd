@@ -1362,7 +1362,12 @@ class _DiscoverPageState extends State<DiscoverPage>
                   },
             child: const Text('Atualizar catálogo'),
           ),
-          if(submitted.isEmpty) DiscoverFriends(active:widget.active,onOpen:widget.onSelect,onAccount:widget.onAccount),
+          if (submitted.isEmpty)
+            DiscoverFriends(
+              active: widget.active,
+              onOpen: widget.onSelect,
+              onAccount: widget.onAccount,
+            ),
           const Text(
             'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb e TVmaze. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
           ),

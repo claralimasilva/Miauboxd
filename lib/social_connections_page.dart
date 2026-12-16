@@ -34,7 +34,7 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
   late final _cloud = MiauCloud(_client);
   late final _connections = SocialConnections(_cloud);
   final _people = <SocialPerson>[];
-  final _following=<String,bool>{};
+  final _following = <String, bool>{};
   late _Mode _mode = widget.openRequests ? _Mode.requests : _Mode.search;
   bool _busy = false;
   bool _more = false;
@@ -70,9 +70,16 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
     try {
       final List<SocialPerson> result;
       if (_mode == _Mode.search) {
-        result=await _connections.search(_query.text,expectedUser:_user,after:append&&_people.isNotEmpty?_people.last.username:null);
-        final statuses=await _connections.followingStatus(result,expectedUser:_user);
-        if(!mounted)return;
+        result = await _connections.search(
+          _query.text,
+          expectedUser: _user,
+          after: append && _people.isNotEmpty ? _people.last.username : null,
+        );
+        final statuses = await _connections.followingStatus(
+          result,
+          expectedUser: _user,
+        );
+        if (!mounted) return;
         _following.addAll(statuses);
       } else {
         final kind = SocialConnectionList.values.byName(_mode.name);
@@ -227,7 +234,7 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
             onSubmitted: (_) => _load(),
             decoration: InputDecoration(
               labelText: 'Nome ou @username',
-              helperText:'Digite pelo menos 3 caracteres',
+              helperText: 'Digite pelo menos 3 caracteres',
               suffixIcon: IconButton(
                 tooltip: 'Buscar',
                 onPressed: _busy ? null : () => _load(),
@@ -275,40 +282,63 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                   if (person.biography.isNotEmpty) person.biography,
                 ].join('\n'),
               ),
-              trailing: _mode==_Mode.search ? TextButton(onPressed:_busy?null:()=>_act(_following.containsKey(person.id)?'remove':'follow',person),child:Text(_following[person.id]==true?'Seguindo':_following[person.id]==false?'Solicitado':person.isPrivate?'Solicitar':'Seguir')) : PopupMenuButton<String>(
-                enabled: !_busy,
-                onSelected: (action) => _act(action, person),
-                itemBuilder: (_) => [
-                  if (_mode == _Mode.search)
-                    const PopupMenuItem(value: 'follow', child: Text('Seguir')),
-                  if (_mode == _Mode.requests)
-                    const PopupMenuItem(
-                      value: 'accept',
-                      child: Text('Aceitar'),
-                    ),
-                  if (_mode != _Mode.search && _mode != _Mode.blocked)
-                    PopupMenuItem(
-                      value: 'remove',
+              trailing: _mode == _Mode.search
+                  ? TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => _act(
+                              _following.containsKey(person.id)
+                                  ? 'remove'
+                                  : 'follow',
+                              person,
+                            ),
                       child: Text(
-                        _mode == _Mode.requests
-                            ? 'Recusar'
-                            : _mode == _Mode.following
-                            ? 'Deixar de seguir'
-                            : 'Remover seguidor',
+                        _following[person.id] == true
+                            ? 'Seguindo'
+                            : _following[person.id] == false
+                            ? 'Solicitado'
+                            : person.isPrivate
+                            ? 'Solicitar'
+                            : 'Seguir',
                       ),
-                    ),
-                  if (_mode == _Mode.blocked)
-                    const PopupMenuItem(
-                      value: 'unblock',
-                      child: Text('Desbloquear'),
                     )
-                  else
-                    const PopupMenuItem(
-                      value: 'block',
-                      child: Text('Bloquear'),
+                  : PopupMenuButton<String>(
+                      enabled: !_busy,
+                      onSelected: (action) => _act(action, person),
+                      itemBuilder: (_) => [
+                        if (_mode == _Mode.search)
+                          const PopupMenuItem(
+                            value: 'follow',
+                            child: Text('Seguir'),
+                          ),
+                        if (_mode == _Mode.requests)
+                          const PopupMenuItem(
+                            value: 'accept',
+                            child: Text('Aceitar'),
+                          ),
+                        if (_mode != _Mode.search && _mode != _Mode.blocked)
+                          PopupMenuItem(
+                            value: 'remove',
+                            child: Text(
+                              _mode == _Mode.requests
+                                  ? 'Recusar'
+                                  : _mode == _Mode.following
+                                  ? 'Deixar de seguir'
+                                  : 'Remover seguidor',
+                            ),
+                          ),
+                        if (_mode == _Mode.blocked)
+                          const PopupMenuItem(
+                            value: 'unblock',
+                            child: Text('Desbloquear'),
+                          )
+                        else
+                          const PopupMenuItem(
+                            value: 'block',
+                            child: Text('Bloquear'),
+                          ),
+                      ],
                     ),
-                ],
-              ),
             ),
           ),
         if (_more)

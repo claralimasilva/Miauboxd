@@ -117,32 +117,52 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       ) ==
       true;
   Future<void> login(bool create) async {
-    if(cloud.userId!=null) {
-      if(mounted)setState(()=>message='Conta Miau conectada.');
+    if (cloud.userId != null) {
+      if (mounted) setState(() => message = 'Conta Miau conectada.');
       return;
     }
-    final ok=await showDialog<bool>(context:context,barrierDismissible:false,builder:(_)=>MiauAuthDialog(
-      cloud:cloud,mode:create?MiauAuthMode.signUp:MiauAuthMode.signIn,
-    ));
-    if(ok!=true||!mounted)return;
-    setState(()=>message='Conta Miau conectada. Protegendo dados locais…');
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => MiauAuthDialog(
+        cloud: cloud,
+        mode: create ? MiauAuthMode.signUp : MiauAuthMode.signIn,
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => message = 'Conta Miau conectada. Protegendo dados locais…');
     await firstBackup();
   }
 
   Future<void> firstBackup() async {
-    final user=await cloud.requireAccount();
-    final prefs=await SharedPreferences.getInstance();
+    final user = await cloud.requireAccount();
+    final prefs = await SharedPreferences.getInstance();
     try {
-      final result=await preserveFirstCloudBackup(cloud,List.of(widget.entries),prefs,user:user);
-      if(!mounted)return;
-      setState(()=>message=switch(result){
-        FirstCloudBackup.saved=>'Conta conectada. Sua biblioteca e dados anteriores foram salvos.',
-        FirstCloudBackup.alreadySaved=>'Conta Miau conectada. Backup já protegido.',
-        FirstCloudBackup.remoteExists=>'Conta conectada. Já existe um backup na nuvem. Seus dados locais foram preservados; use Mesclar dispositivos em Ajustes.',
-        FirstCloudBackup.otherOwner=>'Conta conectada. Dados locais vinculados a outra conta; nenhum backup foi enviado automaticamente.',
-      });
-    }catch(_){
-      if(mounted)setState(()=>message='Conta conectada. Seus dados locais estão seguros; não foi possível enviar o primeiro backup. Tente novamente.');
+      final result = await preserveFirstCloudBackup(
+        cloud,
+        List.of(widget.entries),
+        prefs,
+        user: user,
+      );
+      if (!mounted) return;
+      setState(
+        () => message = switch (result) {
+          FirstCloudBackup.saved =>
+            'Conta conectada. Sua biblioteca e dados anteriores foram salvos.',
+          FirstCloudBackup.alreadySaved =>
+            'Conta Miau conectada. Backup já protegido.',
+          FirstCloudBackup.remoteExists =>
+            'Conta conectada. Já existe um backup na nuvem. Seus dados locais foram preservados; use Mesclar dispositivos em Ajustes.',
+          FirstCloudBackup.otherOwner =>
+            'Conta conectada. Dados locais vinculados a outra conta; nenhum backup foi enviado automaticamente.',
+        },
+      );
+    } catch (_) {
+      if (mounted)
+        setState(
+          () => message =
+              'Conta conectada. Seus dados locais estão seguros; não foi possível enviar o primeiro backup. Tente novamente.',
+        );
     }
   }
 
@@ -167,8 +187,8 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     );
     await cloud.requireAccount(expectedUser: user);
     await recordCloudSync(prefs, user, revision, payload);
-    await prefs.setString(cloudLocalOwnerKey,user);
-    await prefs.setBool(cloudFirstBackupKey(user),true);
+    await prefs.setString(cloudLocalOwnerKey, user);
+    await prefs.setBool(cloudFirstBackupKey(user), true);
     if (mounted) setState(() => message = 'Backup enviado.');
   }
 
@@ -202,8 +222,8 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       await SharedPreferences.getInstance(),
     );
     await recordCloudSync(prefs, user, snapshot.revision, snapshot.payload);
-    await prefs.setString(cloudLocalOwnerKey,user);
-    await prefs.setBool(cloudFirstBackupKey(user),true);
+    await prefs.setString(cloudLocalOwnerKey, user);
+    await prefs.setBool(cloudFirstBackupKey(user), true);
     if (mounted) setState(() => message = 'Backup restaurado.');
   }
 
@@ -300,8 +320,8 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     }
     await restoreCloudExtras(merged, prefs);
     await recordCloudSync(prefs, user, revision, merged);
-    await prefs.setString(cloudLocalOwnerKey,user);
-    await prefs.setBool(cloudFirstBackupKey(user),true);
+    await prefs.setString(cloudLocalOwnerKey, user);
+    await prefs.setBool(cloudFirstBackupKey(user), true);
     if (mounted) setState(() => message = 'Bibliotecas mescladas.');
   }
 
@@ -358,7 +378,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     await prefs.remove(cloudRevisionKey(user));
     await prefs.remove(cloudDigestKey(user));
     await prefs.remove(cloudBaseKey(user));
-    await prefs.setBool(cloudFirstBackupKey(user),true);
+    await prefs.setBool(cloudFirstBackupKey(user), true);
     if (mounted) {
       setState(() {
         automatic = false;
@@ -413,11 +433,25 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
               onTap: loadSession,
             ),
         ] else if (cloud.userId == null) ...[
-          Padding(padding:const EdgeInsets.fromLTRB(12,4,12,8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-            FilledButton.icon(onPressed:busy?null:()=>run(()=>login(true)),icon:const Icon(Icons.person_add_alt_1_rounded),label:const Text('Criar Conta Miau')),
-            const SizedBox(height:8),
-            OutlinedButton.icon(onPressed:busy?null:()=>run(()=>login(false)),icon:const Icon(Icons.login_rounded),label:const Text('Já tenho uma conta')),
-          ])),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FilledButton.icon(
+                  onPressed: busy ? null : () => run(() => login(true)),
+                  icon: const Icon(Icons.person_add_alt_1_rounded),
+                  label: const Text('Criar Conta Miau'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: busy ? null : () => run(() => login(false)),
+                  icon: const Icon(Icons.login_rounded),
+                  label: const Text('Já tenho uma conta'),
+                ),
+              ],
+            ),
+          ),
         ] else if (!widget.accountOnly) ...[
           SwitchListTile(
             title: const Text('Backup automático'),
@@ -471,13 +505,13 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
                   }),
           ),
         ],
-        if(sessionReady&&cloud.userId!=null)
+        if (sessionReady && cloud.userId != null)
           ListTile(
-            dense:true,
-            leading:const Icon(Icons.cloud_upload_outlined),
-            title:const Text('Proteger dados deste aparelho'),
-            subtitle:const Text('Primeiro backup, sem sobrescrever a nuvem.'),
-            onTap:busy?null:()=>run(firstBackup),
+            dense: true,
+            leading: const Icon(Icons.cloud_upload_outlined),
+            title: const Text('Proteger dados deste aparelho'),
+            subtitle: const Text('Primeiro backup, sem sobrescrever a nuvem.'),
+            onTap: busy ? null : () => run(firstBackup),
           ),
         const Padding(
           padding: EdgeInsets.all(12),

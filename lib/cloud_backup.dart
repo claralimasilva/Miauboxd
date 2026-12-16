@@ -210,32 +210,54 @@ class MiauCloud {
   }
 
   Future<void> requestRecovery(String email) async {
-    final response=await IntegrationHttp(client,const Duration(seconds:20)).post(
-      Uri.parse('$cloudUrl/auth/v1/recover'),headers:{'apikey':cloudKey,'Content-Type':'application/json'},
-      body:jsonEncode({'email':email}),
-    );
-    if(response.statusCode<200||response.statusCode>=300) {
-      throw CloudFailure(AppFailure.message(AppFailure.fromStatus(response.statusCode,account:true)));
+    final response = await IntegrationHttp(client, const Duration(seconds: 20))
+        .post(
+          Uri.parse('$cloudUrl/auth/v1/recover'),
+          headers: {'apikey': cloudKey, 'Content-Type': 'application/json'},
+          body: jsonEncode({'email': email}),
+        );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw CloudFailure(
+        AppFailure.message(
+          AppFailure.fromStatus(response.statusCode, account: true),
+        ),
+      );
     }
   }
 
   /// Recovery credentials are transient: never replace a persisted session
   /// with the recovery token, or upload a library during password reset.
-  Future<void> resetPassword(String email,String code,String password) async {
-    if(password.length<8 || !RegExp(r'^\d{6,10}$').hasMatch(code)) {
-      throw const CloudFailure('Confira o código e a nova senha (mínimo 8 caracteres).');
+  Future<void> resetPassword(String email, String code, String password) async {
+    if (password.length < 8 || !RegExp(r'^\d{6,10}$').hasMatch(code)) {
+      throw const CloudFailure(
+        'Confira o código e a nova senha (mínimo 8 caracteres).',
+      );
     }
-    final data=await _auth('verify',{'email':email,'token':code,'type':'recovery'});
-    if(!_validSession(data) || (data['user'] as Map)['email']?.toString().toLowerCase()!=email.toLowerCase()) {
+    final data = await _auth('verify', {
+      'email': email,
+      'token': code,
+      'type': 'recovery',
+    });
+    if (!_validSession(data) ||
+        (data['user'] as Map)['email']?.toString().toLowerCase() !=
+            email.toLowerCase()) {
       throw const CloudFailure('Código de recuperação inválido.');
     }
-    final request=http.Request('PUT',Uri.parse('$cloudUrl/auth/v1/user'))
-      ..headers.addAll({'apikey':cloudKey,'Authorization':'Bearer ${data['access_token']}','Content-Type':'application/json'})
-      ..body=jsonEncode({'password':password});
-    final transport=IntegrationHttp(client,const Duration(seconds:20));
-    final response=await transport.read(await transport.send(request));
-    if(response.statusCode<200||response.statusCode>=300) {
-      throw CloudFailure(AppFailure.message(AppFailure.fromStatus(response.statusCode,account:true)));
+    final request = http.Request('PUT', Uri.parse('$cloudUrl/auth/v1/user'))
+      ..headers.addAll({
+        'apikey': cloudKey,
+        'Authorization': 'Bearer ${data['access_token']}',
+        'Content-Type': 'application/json',
+      })
+      ..body = jsonEncode({'password': password});
+    final transport = IntegrationHttp(client, const Duration(seconds: 20));
+    final response = await transport.read(await transport.send(request));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw CloudFailure(
+        AppFailure.message(
+          AppFailure.fromStatus(response.statusCode, account: true),
+        ),
+      );
     }
   }
 
@@ -416,40 +438,49 @@ Future<void> recordCloudSync(
   await prefs.setString(cloudBaseKey(user), jsonEncode(payload));
 }
 
-const cloudLocalOwnerKey='miauboxd_cloud_local_owner_v1';
-String cloudFirstBackupKey(String user)=>'miauboxd_cloud_first_backup_$user';
+const cloudLocalOwnerKey = 'miauboxd_cloud_local_owner_v1';
+String cloudFirstBackupKey(String user) => 'miauboxd_cloud_first_backup_$user';
+
 enum FirstCloudBackup { saved, alreadySaved, remoteExists, otherOwner }
 
 /// Called only after explicit sign-in/signup consent. Create-only protects
 /// existing backups and concurrent first logins. Never restores local data.
 Future<FirstCloudBackup> preserveFirstCloudBackup(
-  MiauCloud cloud,List<MediaEntry> entries,SharedPreferences prefs,{required String user}
-) async {
-  await cloud.requireAccount(expectedUser:user);
-  final owner=prefs.getString(cloudLocalOwnerKey);
-  if(owner!=null&&owner!=user) return FirstCloudBackup.otherOwner;
-  if(prefs.getBool(cloudFirstBackupKey(user))==true) return FirstCloudBackup.alreadySaved;
+  MiauCloud cloud,
+  List<MediaEntry> entries,
+  SharedPreferences prefs, {
+  required String user,
+}) async {
+  await cloud.requireAccount(expectedUser: user);
+  final owner = prefs.getString(cloudLocalOwnerKey);
+  if (owner != null && owner != user) return FirstCloudBackup.otherOwner;
+  if (prefs.getBool(cloudFirstBackupKey(user)) == true)
+    return FirstCloudBackup.alreadySaved;
   // Bind this local library before any upload; a later login to another
   // account must not silently copy it. Failed writes remain retryable.
-  if(!await prefs.setString(cloudLocalOwnerKey,user)) {
+  if (!await prefs.setString(cloudLocalOwnerKey, user)) {
     throw const CloudFailure('Não foi possível proteger a vinculação local.');
   }
-  final payload=cloudPayload(entries,prefs);
-  final remote=await cloud.fetch(expectedUser:user);
-  await cloud.requireAccount(expectedUser:user);
-  if(remote!=null) {
-    if(cloudDigest(remote.payload)==cloudDigest(payload)) {
-      await recordCloudSync(prefs,user,remote.revision,payload);
-      await prefs.setBool(cloudFirstBackupKey(user),true);
+  final payload = cloudPayload(entries, prefs);
+  final remote = await cloud.fetch(expectedUser: user);
+  await cloud.requireAccount(expectedUser: user);
+  if (remote != null) {
+    if (cloudDigest(remote.payload) == cloudDigest(payload)) {
+      await recordCloudSync(prefs, user, remote.revision, payload);
+      await prefs.setBool(cloudFirstBackupKey(user), true);
       return FirstCloudBackup.alreadySaved;
     }
     // No blind overwrite, including an existing backup on another device.
     return FirstCloudBackup.remoteExists;
   }
-  final revision=await cloud.upload(payload,expectedRevision:null,expectedUser:user);
-  await cloud.requireAccount(expectedUser:user);
-  await recordCloudSync(prefs,user,revision,payload);
-  await prefs.setBool(cloudFirstBackupKey(user),true);
+  final revision = await cloud.upload(
+    payload,
+    expectedRevision: null,
+    expectedUser: user,
+  );
+  await cloud.requireAccount(expectedUser: user);
+  await recordCloudSync(prefs, user, revision, payload);
+  await prefs.setBool(cloudFirstBackupKey(user), true);
   return FirstCloudBackup.saved;
 }
 
@@ -467,9 +498,9 @@ Future<void> automaticCloudBackup(
     await cloud.readSession();
     final user = cloud.userId;
     if (user == null) return;
-    final owner=prefs.getString(cloudLocalOwnerKey);
-    if(owner!=null&&owner!=user) {
-      await prefs.setBool(cloudAutoKey,false);
+    final owner = prefs.getString(cloudLocalOwnerKey);
+    if (owner != null && owner != user) {
+      await prefs.setBool(cloudAutoKey, false);
       return;
     }
     final payload = cloudPayload(entries, prefs);

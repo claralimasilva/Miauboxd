@@ -74,7 +74,7 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
       rating,
       review,
       emotion,
-      privateReview:privateReview,
+      privateReview: privateReview,
     );
     if (next == null) return false;
     return persistOpenedEntry(index, next, undoMessage: 'Avaliação salva');
@@ -177,7 +177,14 @@ extension _LibraryEpisodeActions on _LibraryScreenState {
         onFavorite: (number, value) =>
             saveEpisodeFavorite(item.id, number, value),
         onReaction: (number, rating, review, emotion, privateReview) =>
-            saveEpisodeReaction(item.id, number, rating, review, emotion,privateReview),
+            saveEpisodeReaction(
+              item.id,
+              number,
+              rating,
+              review,
+              emotion,
+              privateReview,
+            ),
       );
     } finally {
       client.close();

@@ -17,7 +17,7 @@ extension _LibraryPages on _LibraryScreenState {
     if (tab == 1) {
       return DiscoverPage(
         active: this.tab == 1,
-        onAccount:()=>selectTab(4),
+        onAccount: () => selectTab(4),
         savedIds: libraryIndex.byId.keys.toSet(),
         library: List.of(items),
         onSelect: (entry) async {

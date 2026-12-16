@@ -68,7 +68,7 @@ List<Map<String, Object?>> socialReviewProjection(
       );
     }
 
-    if(!entry.privateReview) add(0, entry.rating, entry.review, null);
+    if (!entry.privateReview) add(0, entry.rating, entry.review, null);
     if (!entry.episodic) continue;
     final keys = {
       ...entry.subRatings.keys,
@@ -81,7 +81,8 @@ List<Map<String, Object?>> socialReviewProjection(
       if (number == null ||
           number < 1 ||
           number > 100000 ||
-          key != 'episode:$number' || entry.privateEpisodeReviews.contains(number)) {
+          key != 'episode:$number' ||
+          entry.privateEpisodeReviews.contains(number)) {
         continue;
       }
       add(
