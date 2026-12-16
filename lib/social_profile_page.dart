@@ -182,7 +182,9 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
         const Text(
           'O perfil online é opcional. Novos perfis são públicos, com '
           'notificações e compartilhamento ativados. Você pode alterar as '
-          'preferências abaixo antes de criar seu perfil.',
+          'preferências abaixo antes de criar seu perfil. Ao criar pela aba '
+          'Perfil com biblioteca ativada, este dispositivo sincronizará suas '
+          'obras automaticamente.',
         ),
         const SizedBox(height: 16),
         if (_busy) const LinearProgressIndicator(),
@@ -234,66 +236,64 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
             maxLength: 280,
             maxLines: 3,
           ),
-          ...[
-            SwitchListTile(
-              title: const Text('Perfil privado'),
-              subtitle: const Text('Aprovar solicitações de seguidores'),
-              value: _private,
-              onChanged: _busy
-                  ? null
-                  : (value) => setState(() => _private = value),
+          SwitchListTile(
+            title: const Text('Perfil privado'),
+            subtitle: const Text('Aprovar solicitações de seguidores'),
+            value: _private,
+            onChanged: _busy
+                ? null
+                : (value) => setState(() => _private = value),
+          ),
+          SwitchListTile(
+            title: const Text('Permitir busca pelo username'),
+            subtitle: const Text('Exibe nome, avatar e biografia na busca'),
+            value: !_private || _discoverable,
+            onChanged: _busy || !_private
+                ? null
+                : (value) => setState(() => _discoverable = value),
+          ),
+          const Divider(),
+          const Text('Compartilhamento'),
+          const Text(
+            'Estas preferências são salvas agora. A biblioteca e as atividades '
+            'dependem da sincronização e da sua autorização.',
+          ),
+          SwitchListTile(
+            title: const Text('Biblioteca'),
+            subtitle: const Text('Permite mostrar obras, status e favoritos'),
+            value: _shareLibrary,
+            onChanged: _busy
+                ? null
+                : (value) => setState(() => _shareLibrary = value),
+          ),
+          SwitchListTile(
+            title: const Text('Progresso'),
+            subtitle: const Text(
+              'Episódios assistidos e progresso das obras',
             ),
-            SwitchListTile(
-              title: const Text('Permitir busca pelo username'),
-              subtitle: const Text('Exibe nome, avatar e biografia na busca'),
-              value: !_private || _discoverable,
-              onChanged: _busy || !_private
-                  ? null
-                  : (value) => setState(() => _discoverable = value),
+            value: _shareProgress,
+            onChanged: _busy || !_shareLibrary
+                ? null
+                : (value) => setState(() => _shareProgress = value),
+          ),
+          SwitchListTile(
+            title: const Text('Avaliações e comentários'),
+            subtitle: const Text('Notas, resenhas e emoções registradas'),
+            value: _shareReviews,
+            onChanged: _busy || !_shareLibrary
+                ? null
+                : (value) => setState(() => _shareReviews = value),
+          ),
+          SwitchListTile(
+            title: const Text('Atividades'),
+            subtitle: const Text(
+              'Novas atividades no feed; sem publicar histórico',
             ),
-            const Divider(),
-            const Text('Compartilhamento'),
-            const Text(
-              'Estas preferências são salvas agora. A biblioteca e as atividades '
-              'dependem da sincronização e da sua autorização.',
-            ),
-            SwitchListTile(
-              title: const Text('Biblioteca'),
-              subtitle: const Text('Permite mostrar obras, status e favoritos'),
-              value: _shareLibrary,
-              onChanged: _busy
-                  ? null
-                  : (value) => setState(() => _shareLibrary = value),
-            ),
-            SwitchListTile(
-              title: const Text('Progresso'),
-              subtitle: const Text(
-                'Episódios assistidos e progresso das obras',
-              ),
-              value: _shareProgress,
-              onChanged: _busy || !_shareLibrary
-                  ? null
-                  : (value) => setState(() => _shareProgress = value),
-            ),
-            SwitchListTile(
-              title: const Text('Avaliações e comentários'),
-              subtitle: const Text('Notas, resenhas e emoções registradas'),
-              value: _shareReviews,
-              onChanged: _busy || !_shareLibrary
-                  ? null
-                  : (value) => setState(() => _shareReviews = value),
-            ),
-            SwitchListTile(
-              title: const Text('Atividades'),
-              subtitle: const Text(
-                'Novas atividades no feed; sem publicar histórico',
-              ),
-              value: _shareActivity,
-              onChanged: _busy || !_shareLibrary
-                  ? null
-                  : (value) => setState(() => _shareActivity = value),
-            ),
-          ],
+            value: _shareActivity,
+            onChanged: _busy || !_shareLibrary
+                ? null
+                : (value) => setState(() => _shareActivity = value),
+          ),
           const SizedBox(height: 12),
           FilledButton(
             onPressed: _busy ? null : () => _change(),
