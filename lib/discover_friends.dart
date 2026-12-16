@@ -21,6 +21,7 @@ class _DiscoverFriendsState extends State<DiscoverFriends>{
  late final _cloud=MiauCloud(_client);
  String? _user;
  List<SocialActivity> _events=[];
+ final _revealed=<String>{};
  bool _busy=false,_error=false;
  int _generation=0;
  DateTime? _loadedAt;
@@ -37,7 +38,7 @@ class _DiscoverFriendsState extends State<DiscoverFriends>{
  Future<void> _load({bool force=false})async{
    if(!widget.active)return;
    final generation=++_generation;
-   setState((){_busy=true;_error=false;});
+   setState((){_busy=true;_error=false;_revealed.clear();});
    try{
      await _cloud.readSession();
      final user=_cloud.userId;
@@ -52,6 +53,16 @@ class _DiscoverFriendsState extends State<DiscoverFriends>{
    }catch(_){
      if(mounted&&generation==_generation)setState((){_error=true;_events=[];_loadedAt=null;});
    }finally{if(mounted&&generation==_generation)setState(()=>_busy=false);}
+ }
+ Future<void> _reveal(SocialActivity event)async{
+   final user=_user;
+   if(user==null||_busy)return;
+   if(_revealed.contains(event.id)){setState(()=>_revealed.remove(event.id));return;}
+   try{
+     final allowed=await SocialLibrary(_cloud).activityVisible(event.owner,event.work.key,expectedUser:user,at:event.at);
+     if(!mounted||user!=_user||!widget.active)return;
+     setState((){if(allowed){_revealed.add(event.id);}else{_events.remove(event);}});
+   }catch(_){if(mounted)setState(()=>_events.remove(event));}
  }
  Future<void> _open(bool people)async{
    if(_busy)return;
@@ -77,7 +88,8 @@ class _DiscoverFriendsState extends State<DiscoverFriends>{
    if(!_busy&&_user!=null&&!_error&&_events.isEmpty)const Text('Siga pessoas para ver suas atividades aqui.'),
    for(final event in _events)ListTile(dense:true,contentPadding:EdgeInsets.zero,
      leading:const Icon(Icons.person_outline_rounded),title:Text('@${event.username}'),
-     subtitle:const Text('Registrou uma atividade · possível spoiler'),trailing:const Icon(Icons.chevron_right_rounded),
+     subtitle:Text(_revealed.contains(event.id)?'${event.work.title} · ${event.episode==null?sharedStatus(event.work.status):'Episódio ${event.episode}'}':'Registrou uma atividade · possível spoiler'),
+     trailing:TextButton(onPressed:_busy?null:()=>_reveal(event),child:Text(_revealed.contains(event.id)?'Ocultar':'Revelar')),
      onTap:_busy?null:()=>_open(false)),
    if(_user!=null)TextButton(onPressed:_busy?null:()=>_open(false),child:const Text('Ver todas as atividades')),
  ])));

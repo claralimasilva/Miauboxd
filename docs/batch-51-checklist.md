@@ -164,3 +164,5 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 - [x] Seção compacta no fim do Descobrir: Buscar pessoas, até três atividades recentes protegidas de spoilers, acesso ao feed completo. Sem polling, sem busca de capas e sem cache em disco. Atualiza ao voltar de Amigos/feed e sob demanda.
 - [x] Visibilidade pública por padrão na avaliação de obra e episódio; privado permanece no SQLite/backup pessoal e é omitido da projeção social (nota, texto e emoção). Permissões gerais do perfil prevalecem. A retirada de publicação já enviada depende da próxima sincronização bem-sucedida, automática quando habilitada ou manual. Respostas a threads continuam compartilhadas com os visitantes autorizados, não são mensagens privadas.
 - [ ] CI Flutter e validação em duas contas; avaliar busca por nome, retirada imediata de conteúdo privado e controles de visibilidade nos demais caminhos de avaliação.
+
+- [x] Controle de privacidade também no diálogo de avaliação da lista de episódios; prévia social permite revelar individualmente título/status após revalidar acesso. Modelo HTML de recuperação documentado.
