@@ -54,3 +54,11 @@ Status: implementação inicial, **não aprovada** até CI e smoke test de naveg
 ## 54.2 — continuação
 - Implementação inicial de cards do Início em colunas, Lista em pôsteres, Descobrir em grade e detalhes de obra com duas colunas no desktop. Validação em navegador pendente.
 - Hospedagem escolhida: GitHub Pages; publicação ainda pendente.
+
+## 54.3 — Conta Miau web (preparação)
+- Reutiliza os fluxos existentes de e-mail, OTP, recuperação, backup/restauração e armazenamento de sessão, sujeitos a teste real no navegador.
+- Captura o callback antes da inicialização de rotas, remove o código da URL e retoma o painel de perfil mesmo após onboarding concluído. PKCE/state e verificação de identidade continuam obrigatórios.
+- OAuth web desabilitado por padrão; registrar cliente público separado em Authentication → OAuth Server (redirect exato https://claralimasilva.github.io/Miauboxd/). Build: --dart-define=MIAU_OAUTH_WEB_ENABLED=true --dart-define=MIAU_OAUTH_WEB_CLIENT_ID=<id público> somente após validação; nunca reutilizar o ID Android.
+- Portal: https://github.com/claralimasilva/miau-conta/pull/8; variáveis Vercel MIAU_PORTAL_MIAUBOXD_WEB_ENABLED e MIAU_MIAUBOXD_WEB_CLIENT_ID. Manter desabilitadas até revisão e configuração real.
+- GitHub Pages compartilha a mesma origem com outros projetos do usuário. Caminhos diferentes não isolam localStorage/IndexedDB; revisar risco e confiança dos sites da origem, isolamento de sessões, tokens e credenciais antes de ativar conta em produção. Um domínio próprio em Pages é alternativa sem migrar a hospedagem.
+- Pendentes: registro do cliente, regras de autorização específicas, testes reais de reload/refresh, Google, backup/restauração e logout, inclusive múltiplas abas e Safari. Nenhuma mudança no Supabase em produção nesta etapa.
