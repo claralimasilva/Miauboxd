@@ -9,6 +9,8 @@ import 'rating_stars.dart';
 import 'social_avatar.dart';
 import 'social_review_projection.dart';
 import 'social_reviews.dart';
+import 'social_review_thread.dart';
+import 'social_profile_view.dart';
 
 /// Load only on explicit tap. Avoid network work in offline/local details.
 class CommunityReviewButton extends StatelessWidget {
@@ -89,7 +91,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           ],
         ],
         for(final review in _rows)
-          _ReviewTile(key:ValueKey(review.author),review:review),
+          _ReviewTile(key:ValueKey(review.id),review:review,user:_user!),
         if(_more)TextButton(onPressed:_busy?null:()=>_load(append:true),child:const Text('Carregar mais')),
       ],
     ]))),
@@ -98,8 +100,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
 }
 
 class _ReviewTile extends StatefulWidget {
-  const _ReviewTile({super.key,required this.review});
+  const _ReviewTile({super.key,required this.review,required this.user});
   final SocialReview review;
+  final String user;
   @override
   State<_ReviewTile> createState()=>_ReviewTileState();
 }
@@ -111,7 +114,7 @@ class _ReviewTileState extends State<_ReviewTile> {
     final review=widget.review;
     return Card(child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Row(children:[SocialAvatar(index:review.avatar),const SizedBox(width:8),
-        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(review.name),Text('@${review.username}',style:Theme.of(context).textTheme.bodySmall)]))]),
+        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(review.name),InkWell(onTap:()=>Navigator.of(context).push<void>(MaterialPageRoute(builder:(_)=>VisitorSocialProfilePage(profileId:review.author,expectedUser:widget.user))),child:Text('@${review.username}',style:Theme.of(context).textTheme.bodySmall))]))]),
       if(review.rating!=null) RatingStars(rating:review.rating!,size:18) else const Text('Não avaliou'),
       if(review.review.isNotEmpty||review.emotion!=null)
         TextButton(onPressed:()=>setState(()=>_show=!_show),child:Text(_show?'Ocultar comentário':'Revelar comentário / emoção')),
@@ -120,6 +123,8 @@ class _ReviewTileState extends State<_ReviewTile> {
           EmotionCat(emotion:socialEmotionKeys[review.emotion!],size:36),
         if(review.review.isNotEmpty)Text(review.review),
       ],
+      if(_show || (review.review.isEmpty && review.emotion==null))
+        OutlinedButton.icon(icon:const Icon(Icons.chat_bubble_outline_rounded,size:18),label:const Text('Curtidas e respostas'),onPressed:()=>showDialog<void>(context:context,builder:(_)=>SocialReviewThreadDialog(review:review,user:widget.user))),
     ])));
   }
 }

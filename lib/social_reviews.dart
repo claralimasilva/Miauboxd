@@ -5,8 +5,8 @@ import 'integration_http.dart';
 import 'library.dart';
 
 class SocialReview {
-  const SocialReview({required this.author,required this.username,required this.name,required this.avatar,this.rating,this.emotion,required this.review});
-  final String author,username,name,review;
+  const SocialReview({required this.id,required this.author,required this.username,required this.name,required this.avatar,this.rating,this.emotion,required this.review});
+  final String id,author,username,name,review;
   final int avatar;
   final double? rating;
   final int? emotion;
@@ -45,7 +45,7 @@ class SocialReviews {
     });
     if(summary is! List||summary.length!=1) throw const FormatException('Média inválida.');
     final raw=await _request('miauboxd_social_reviews',expectedUser,query:{
-      'select':'user_id,rating,review,emotion','kind':'eq.${kind.index}',
+      'select':'id,user_id,rating,review,emotion','kind':'eq.${kind.index}',
       'catalog_id':'eq.$catalog','episode':'eq.$episode',
       'order':'user_id.asc','limit':'$pageSize',
       if(after!=null)'user_id':'gt.$after',
@@ -64,7 +64,7 @@ class SocialReviews {
       final user=row['user_id'] as String;
       final author=authors[user];
       if(author==null) continue;
-      reviews.add(SocialReview(author:user,username:author['username'] as String,
+      reviews.add(SocialReview(id:row['id'] as String,author:user,username:author['username'] as String,
         name:author['display_name'] as String,avatar:author['avatar'] as int,
         rating:row['rating']==null?null:(row['rating'] as num)/2,
         review:row['review'] as String,emotion:row['emotion'] as int?));

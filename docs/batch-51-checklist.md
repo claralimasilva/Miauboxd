@@ -130,3 +130,9 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 - [x] RPC v5 integra projeção de avaliações à publicação mais recente; RLS e revogação, média calculada sob demanda, sem duplicação de imagens ou médias persistidas.
 - [x] Botão sob demanda nos detalhes e episódios, autores @handle/avatar, nota individual com RatingStars (assets/star.png e assets/star_half.png), EmotionCat existente, média separada, comentário e emoção ocultos até revelar; episódios exigem revelação antes de carregar.
 - [ ] Validação SQL/Flutter, implantação, identidade entre provedores sem alias comum, origem do perfil em destaque, curtidas/respostas/menções, notificações e denúncias.
+
+## 51.4b — interações em avaliações
+- [x] Curtir/descurtir avaliação e resposta, unicidade por conta/alvo, contagens sob RLS, paginação sob demanda de 20 respostas.
+- [x] Responder a autor ou participante usando @handle associado ao UUID do perfil (não duplicar username); resposta plana/compacta, edição e remoção próprias, abertura de perfil pelo handle. ID estável durante retry do envio, limite de 1.000 caracteres, 30 respostas/hora e 1.000 respostas por autor.
+- [x] Revogação/exclusão da avaliação remove respostas/curtidas associadas, bloqueios e perfil não visível filtram as interações. Testes SQL adicionados.
+- [ ] CI e implantação; menções livres no texto, notificações, denúncias e interações nas atividades ainda pendentes. Respostas são online, não têm fila durável offline nesta etapa.
