@@ -23,7 +23,12 @@ void main() {
       expect(find.text('Criar Conta Miau'), findsOneWidget);
       expect(find.text('Já tenho uma conta'), findsOneWidget);
       expect(find.text('Começar a usar'), findsNothing);
-      for (var i = 0; i < 3; i++) {
+      expect(find.text('Catálogo de obras'), findsOneWidget);
+      expect(find.textContaining('Ajustes → Catálogos e disponibilidade'), findsOneWidget);
+      expect(find.text('Chave OMDb'), findsNothing);
+      expect(find.text('Chave RAWG'), findsNothing);
+      expect(find.text('Chave TMDB'), findsNothing);
+      for (var i = 0; i < 2; i++) {
         await tester.drag(find.byType(PageView), const Offset(-700, 0));
         await tester.pumpAndSettle();
       }
