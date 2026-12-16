@@ -655,6 +655,7 @@ class _DiscoverPageState extends State<DiscoverPage>
   static const maxCachedSections = 24;
   final cachedPages = <String, int>{};
   final cache = <String, List<MediaEntry>>{};
+  final peopleCache = PeopleSearchCache();
   final errors = <String, String>{};
   MediaKind? category;
   bool busy = true;
@@ -1238,6 +1239,8 @@ class _DiscoverPageState extends State<DiscoverPage>
           if (usersOnly || (category == null && submitted.isNotEmpty))
             SocialSearchResults(
               query: submitted,
+              cache: peopleCache,
+              active: widget.active,
               onOpen: widget.onSelect,
               onAccount: widget.onAccount,
               preview: !usersOnly,
