@@ -295,7 +295,6 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
     setState(() {
       _busy = true;
       _error = null;
-      if (!append) _works.clear();
     });
     try {
       final page = await _library.list(
@@ -307,6 +306,7 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
       );
       if (!mounted) return;
       setState(() {
+        if (!append) _works.clear();
         _works.addAll(page);
         _more = page.length == SocialLibrary.pageSize;
       });
@@ -422,20 +422,20 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
     setState(() {
       _busy = true;
       _error = null;
-      if (!append) {
-        _events.clear();
-        _revealed.clear();
-        _offset = 0;
-      }
     });
     try {
       final rows = await _library.feed(
         expectedUser: widget.user,
-        offset: _offset,
+        offset: append ? _offset : 0,
         own: _own,
       );
       if (!mounted) return;
       setState(() {
+        if (!append) {
+          _events.clear();
+          _revealed.clear();
+          _offset = 0;
+        }
         _offset += rows.length;
         _more = rows.length == SocialLibrary.pageSize;
         for (final row in rows) {
@@ -469,7 +469,12 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
           onPressed: _busy
               ? null
               : () {
-                  setState(() => _own = !_own);
+                  setState(() {
+                    _own = !_own;
+                    _events.clear();
+                    _revealed.clear();
+                    _offset = 0;
+                  });
                   _load();
                 },
           icon: Icon(_own ? Icons.people_outline : Icons.person_outline),
@@ -514,6 +519,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
             '${event.owner}:${event.work.key}:${event.at.toIso8601String()}';
         final show = _own || _revealed.contains(key);
         return Card(
+          key: ValueKey(key),
           child: Column(
             children: [
               ListTile(
@@ -533,12 +539,18 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                         onPressed: _busy
                             ? null
                             : () async {
+                                setState(() => _busy = true);
                                 try {
                                   await _library.hideActivity(
                                     event,
                                     expectedUser: widget.user,
                                   );
-                                  if (mounted) await _load();
+                                  if (mounted) {
+                                    setState(() {
+                                      _events.remove(event);
+                                      if (_offset > 0) _offset--;
+                                    });
+                                  }
                                 } catch (error) {
                                   if (context.mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
@@ -549,6 +561,8 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                                       ),
                                     );
                                   }
+                                } finally {
+                                  if (mounted) setState(() => _busy = false);
                                 }
                               },
                       )
@@ -616,7 +630,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                               user: widget.user,
                             ),
                           );
-                          if (mounted) await _load();
+                          // The thread owns its reactions and replies; no feed reload.
                         },
                 ),
             ],
