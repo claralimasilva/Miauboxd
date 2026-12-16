@@ -316,6 +316,7 @@ void main() {
           await tester.tap(find.text('Assistindo / Jogando'));
           await tester.pumpAndSettle();
         }
+        expect(find.text('Compartilhar perfil'), findsOneWidget);
         final follow = isPrivate ? 'Solicitar para seguir' : 'Seguir';
         final following = isPrivate ? 'Solicitado' : 'Seguindo';
         await tester.tap(find.text(follow));
