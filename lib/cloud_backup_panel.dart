@@ -8,6 +8,7 @@ import 'library.dart';
 import 'cloud_backup.dart';
 import 'integration_credential_backup.dart';
 import 'miau_auth_dialog.dart';
+import 'miau_oauth_browser.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -54,17 +55,26 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     try {
       await cloud.readSession();
       var recoveredOAuth = false;
-      if (cloud.oauth != null &&
+      final oauth = cloud.oauth;
+      if (oauth != null &&
           cloud.userId == null &&
-          !kIsWeb &&
-          defaultTargetPlatform == TargetPlatform.android) {
+          (kIsWeb
+              ? const bool.fromEnvironment('MIAU_OAUTH_WEB_ENABLED') &&
+                  MiauOAuthBrowser.available
+              : defaultTargetPlatform == TargetPlatform.android)) {
         try {
-          const channel = MethodChannel('com.clara.miauboxd/app');
-          final raw = await channel.invokeMethod<String>(
-            'consumeOAuthCallback',
-          );
-          if (raw != null) {
-            await cloud.completeOAuth(Uri.parse(raw));
+          final Uri? callback;
+          if (kIsWeb) {
+            callback = MiauOAuthBrowser.consume(oauth.redirectUri);
+          } else {
+            const channel = MethodChannel('com.clara.miauboxd/app');
+            final raw = await channel.invokeMethod<String>(
+              'consumeOAuthCallback',
+            );
+            callback = raw == null ? null : Uri.parse(raw);
+          }
+          if (callback != null) {
+            await cloud.completeOAuth(callback);
             recoveredOAuth = true;
           }
         } catch (_) {
