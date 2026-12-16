@@ -9,6 +9,118 @@ import 'package:miauboxd/library.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'signup OTP verifies email and persists the confirmed session',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final client = MockClient((request) async {
+        expect(request.url.path, '/auth/v1/verify');
+        expect(jsonDecode(request.body), {
+          'email': 'test@example.com',
+          'token': '123456',
+          'type': 'signup',
+        });
+        return http.Response(
+          jsonEncode({
+            'user': {'id': 'user-1', 'email': 'test@example.com'},
+            'access_token': 'access',
+            'refresh_token': 'refresh',
+          }),
+          200,
+        );
+      });
+      addTearDown(client.close);
+      final cloud = MiauCloud(client);
+      await cloud.confirmSignup('test@example.com', '123456');
+      final reopened = MiauCloud(client);
+      await reopened.readSession();
+      expect(reopened.userId, 'user-1');
+    },
+  );
+
+  test('invalid signup OTP never creates a session', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    var requests = 0;
+    final client = MockClient((request) async {
+      requests++;
+      return http.Response('{"error_code":"otp_expired"}', 403);
+    });
+    addTearDown(client.close);
+    final cloud = MiauCloud(client);
+    await expectLater(
+      cloud.confirmSignup('test@example.com', 'abc'),
+      throwsA(isA<CloudFailure>()),
+    );
+    expect(requests, 0);
+    await expectLater(
+      cloud.confirmSignup('test@example.com', '123456'),
+      throwsA(isA<CloudFailure>()),
+    );
+    expect(requests, 1);
+    expect(cloud.userId, isNull);
+    expect(await cloud.secure.read(key: MiauCloud.sessionKey), isNull);
+  });
+
+  test('signup OTP cannot persist a session for another email', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final client = MockClient(
+      (_) async => http.Response(
+        jsonEncode({
+          'user': {'id': 'wrong-user', 'email': 'other@example.com'},
+          'access_token': 'access',
+          'refresh_token': 'refresh',
+        }),
+        200,
+      ),
+    );
+    addTearDown(client.close);
+    final cloud = MiauCloud(client);
+    await expectLater(
+      cloud.confirmSignup('test@example.com', '123456'),
+      throwsA(isA<CloudFailure>()),
+    );
+    expect(await cloud.secure.read(key: MiauCloud.sessionKey), isNull);
+  });
+
+  test('resend signup confirmation does not create a session', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final client = MockClient((request) async {
+      expect(request.url.path, '/auth/v1/resend');
+      expect(jsonDecode(request.body), {
+        'email': 'test@example.com',
+        'type': 'signup',
+      });
+      return http.Response('{}', 200);
+    });
+    addTearDown(client.close);
+    final cloud = MiauCloud(client);
+    await cloud.resendSignup('test@example.com');
+    expect(cloud.userId, isNull);
+  });
+
+  test(
+    'unconfirmed password sign-in reports confirmation requirement',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final client = MockClient(
+        (_) async => http.Response('{"error_code":"email_not_confirmed"}', 400),
+      );
+      addTearDown(client.close);
+      final cloud = MiauCloud(client);
+      await expectLater(
+        cloud.signIn('test@example.com', 'password'),
+        throwsA(
+          isA<CloudFailure>().having(
+            (error) => error.code,
+            'code',
+            'email_not_confirmed',
+          ),
+        ),
+      );
+      expect(cloud.userId, isNull);
+    },
+  );
+
   test('existing cloud client reloads persisted session and logout', () async {
     FlutterSecureStorage.setMockInitialValues({
       MiauCloud.sessionKey: jsonEncode({

@@ -22,8 +22,9 @@ const cloudStringKeys = [
 const cloudListKeys = ['miau_completed_goals_v1', 'library_pinned_ids'];
 
 class CloudFailure implements Exception {
-  const CloudFailure(this.message);
+  const CloudFailure(this.message, {this.code});
   final String message;
+  final String? code;
   @override
   String toString() => message;
 }
@@ -185,12 +186,22 @@ class MiauCloud {
           body: jsonEncode(body),
         );
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      String? code;
+      try {
+        final error = jsonDecode(response.body);
+        if (error is Map && error['error_code'] is String) {
+          code = error['error_code'] as String;
+        }
+      } on FormatException {
+        // Some gateways return a non-JSON error response.
+      }
       throw CloudFailure(
         AppFailure.message(
           response.statusCode == 400 || response.statusCode == 422
               ? FailureKind.authentication
               : AppFailure.fromStatus(response.statusCode, account: true),
         ),
+        code: code,
       );
     }
     return jsonDecode(response.body) as Map<String, dynamic>;
@@ -208,6 +219,28 @@ class MiauCloud {
     if (data['access_token'] == null) return false;
     await _save(data);
     return true;
+  }
+
+  /// Confirm the initial signup, then persist only the verified session.
+  Future<void> confirmSignup(String email, String code) async {
+    if (!RegExp(r'^\d{6,10}$').hasMatch(code)) {
+      throw const CloudFailure('Confira o código recebido por e-mail.');
+    }
+    final data = await _auth('verify', {
+      'email': email,
+      'token': code,
+      'type': 'signup',
+    });
+    if (!_validSession(data) ||
+        (data['user'] as Map)['email']?.toString().toLowerCase() !=
+            email.toLowerCase()) {
+      throw const CloudFailure('Código de confirmação inválido.');
+    }
+    await _save(data);
+  }
+
+  Future<void> resendSignup(String email) async {
+    await _auth('resend', {'email': email, 'type': 'signup'});
   }
 
   Future<void> requestRecovery(String email) async {
