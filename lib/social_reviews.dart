@@ -90,7 +90,8 @@ class SocialReviews {
       'miauboxd_social_reviews',
       expectedUser,
       query: {
-        'select': 'id,user_id,rating,review,emotion,work:miauboxd_social_works!inner(author:miauboxd_social_profiles!inner(username,display_name,avatar))',
+        'select':
+            'id,user_id,rating,review,emotion,work:miauboxd_social_works!inner(author:miauboxd_social_profiles!inner(username,display_name,avatar))',
         'kind': 'eq.${kind.index}',
         'catalog_id': 'eq.$catalog',
         'episode': 'eq.$episode',
@@ -107,7 +108,11 @@ class SocialReviews {
       final user = row['user_id'] as String;
       final work = row['work'];
       final author = work is Map ? work['author'] : null;
-      if (author is! Map || author['username'] is! String || author['display_name'] is! String || author['avatar'] is! int) continue;
+      if (author is! Map ||
+          author['username'] is! String ||
+          author['display_name'] is! String ||
+          author['avatar'] is! int)
+        continue;
       reviews.add(
         SocialReview(
           id: row['id'] as String,

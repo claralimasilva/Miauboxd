@@ -520,7 +520,12 @@ class SocialLibrary {
     try {
       final snapshot = decodeLibrary(encodeLibrary(entries));
       final snapshotDigest = SocialLocalVersion.fingerprint(snapshot);
-      final version = SocialLocalVersion.read(prefs) ?? SocialLocalVersion(snapshotDigest, DateTime.fromMillisecondsSinceEpoch(0, isUtc: true));
+      final version =
+          SocialLocalVersion.read(prefs) ??
+          SocialLocalVersion(
+            snapshotDigest,
+            DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+          );
       if (version.digest != snapshotDigest) {
         throw const CloudFailure(
           'A biblioteca mudou durante a sincronização. Tente novamente.',
