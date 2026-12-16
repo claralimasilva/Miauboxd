@@ -475,6 +475,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
   Future<void> _editProfile() async {
     final previousUser = _user;
     final creating = _profile == null;
+    final enablingSharing = _profile?.shareLibrary == false;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => SocialProfilePage(onOpen: widget.onOpen),
@@ -484,11 +485,11 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
     await _load();
     if (mounted &&
         widget.active &&
-        creating &&
+        (creating || enablingSharing) &&
         previousUser != null &&
         _user == previousUser &&
         _profile?.shareLibrary == true) {
-      await _publish(automatic: true, confirmedCreation: true);
+      await _publish(automatic: creating, confirmedCreation: creating);
     }
   }
 
@@ -781,6 +782,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
   _person = _load();
   bool _changing = false;
   bool _relationshipUnknown = false;
+  bool _libraryReadFailed = false;
 
   Future<(SocialPerson?, (int, int)?, List<SharedWorkCount>, bool?)>
   _load() async {
@@ -806,6 +808,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
   void _refresh() {
     setState(() {
       _relationshipUnknown = false;
+      _libraryReadFailed = false;
       _person = _load();
     });
   }
@@ -879,6 +882,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
         );
       }
       if (mounted) {
+        _libraryReadFailed = false;
         _updateRelationship(person, counts, works, nextStatus);
       }
     } catch (error) {
@@ -886,7 +890,10 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
         if (changed) {
           // Do not keep potentially restricted data after a failed refresh.
           _updateRelationship(person, null, const [], nextStatus);
-          setState(() => _relationshipUnknown = !statusVerified);
+          setState(() {
+            _relationshipUnknown = !statusVerified;
+            _libraryReadFailed = true;
+          });
         }
         ScaffoldMessenger.of(
           context,
@@ -940,6 +947,16 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
                 ),
               );
             }
+            final works = snapshot.data!.$3;
+            final status = snapshot.data!.$4;
+            final allowed = person.id == widget.expectedUser ||
+                !person.isPrivate || status == true;
+            final showLibrary = allowed &&
+                !_relationshipUnknown &&
+                !_libraryReadFailed &&
+                (!refreshing || !person.isPrivate) &&
+                person.shareLibrary != false &&
+                (person.shareLibrary == true || works.isNotEmpty);
             return ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -984,21 +1001,26 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
                                 : 'Seguir',
                           ),
                         ),
-                  remoteLibrary:
-                      (!refreshing || !person.isPrivate) &&
-                          snapshot.data?.$3.isNotEmpty == true
+                  remoteLibrary: showLibrary
                       ? RemoteLibrarySections(
                           owner: widget.profileId,
                           user: widget.expectedUser,
-                          counts: snapshot.data!.$3,
+                          counts: works,
                           onOpen: widget.onOpen,
                           onReturn: () async {
                             if (mounted && !_changing) _refresh();
                           },
                         )
                       : null,
-                  unavailableMessage:
-                      'Nenhuma obra compartilhada ou acesso restrito.',
+                  unavailableMessage: refreshing
+                      ? 'Atualizando biblioteca…'
+                      : _libraryReadFailed
+                      ? 'Não foi possível atualizar a biblioteca.'
+                      : !allowed
+                      ? 'Biblioteca privada. Disponível para seguidores aprovados.'
+                      : person.shareLibrary == false
+                      ? 'Este perfil não compartilha a biblioteca.'
+                      : 'Nenhuma obra compartilhada ou acesso restrito.',
                 ),
               ],
             );
