@@ -18,3 +18,18 @@ Revisar implementação existente antes de alterar código. Itens abaixo são ca
 - [ ] Testes de regressão e validação Android.
 
 Batch 48 mesclado. Integração da main preserva os ajustes e o novo atualizador. CI anterior aprovado; revalidar após integração e testar em aparelho.
+
+## Auditoria inicial do código integrado
+
+| Área | Evidência existente | Pendência real / validação |
+| --- | --- | --- |
+| Disponibilidade | `lib/work_availability.dart`, testes de região e anime | TMDB por país, RAWG lojas e AniList; PS Plus/Game Pass não confirmados por fontes confiáveis, não inferir assinatura a partir da loja. |
+| Desempenho | `lib/miau_dev.dart`, `benchmark_history.dart`, testes | Medições reais no Android. |
+| Widgets | `lib/home_widgets.dart`, `test/home_widgets_test.dart` | Validar launcher e atualização de estado em aparelho. |
+| Jogos | `lib/steam.dart`, `lib/playstation.dart`, testes de raridade e sincronização incremental | Validar contas reais e mapeamento de troféus. |
+| Descoberta e identidade | `lib/catalog_screen.dart`, `lib/library_identity.dart`, testes de tendências | IDs externos são a base de deduplicação; validar correspondências entre fontes sem fundir plataformas. |
+| Importação e organização | `lib/portable_library.dart`, `backup_panel.dart`, `collections_page.dart`, testes | Trakt JSON e CSV existentes; ZIP e OAuth não confirmados; episódios Trakt sem mapeamento não são inventados. |
+| Nuvem | `lib/cloud_backup.dart`, testes de merge e backup | Autenticação e conflito entre aparelhos reais. |
+| Cache e índice | `lib/api_cache.dart`, `library_activity_index.dart`, testes | Cache persistente, fallback vencido, orçamento configurável e índice existentes. Corrigida leitura de Retry-After em segundos ou data HTTP, inclusive acima de 24h, e remoção de chaves de API independentemente de capitalização. Novos testes aguardam CI. |
+
+Issues permanecem abertas enquanto seus critérios práticos não forem validados.

@@ -244,3 +244,5 @@
 
 - Verificação de novas versões por manifesto estático, com menos consultas ao GitHub, cache de cinco minutos e nova tentativa respeitando limites de serviço.
 - Atualizações continuam sendo baixadas pelo aplicativo, com novidades da versão e verificação de integridade e assinatura antes da instalação.
+
+- O cache de catálogos respeita também datas HTTP e intervalos de espera superiores a 24 horas informados pelos provedores, evitando consultas antes do prazo.
