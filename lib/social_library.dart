@@ -510,8 +510,9 @@ class SocialLibrary {
       throw const CloudFailure('Sincronização social em andamento.');
     }
     try {
-      final version=SocialLocalVersion.read(prefs) ?? SocialLocalVersion.initial(entries);
-      if(version.digest!=SocialLocalVersion.fingerprint(entries)) {
+      final snapshot=decodeLibrary(encodeLibrary(entries));
+      final version=SocialLocalVersion.read(prefs) ?? SocialLocalVersion.initial(snapshot);
+      if(version.digest!=SocialLocalVersion.fingerprint(snapshot)) {
         throw const CloudFailure('A biblioteca mudou durante a sincronização. Tente novamente.');
       }
       final profile = await SocialProfiles(
@@ -526,13 +527,13 @@ class SocialLibrary {
       final hidden = await SocialHiddenWorks(
         cloud,
       ).read(expectedUser: expectedUser);
-      final works = socialProjection(entries, hidden);
+      final works = socialProjection(snapshot, hidden);
       if (works.length > 5000) {
         throw const CloudFailure('Limite social de 5.000 obras excedido.');
       }
       final progress = profile!.shareProgress
           ? socialProgressProjection(
-              entries,
+              snapshot,
               hidden,
               includeActivity: profile.shareActivity,
             )
