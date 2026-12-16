@@ -189,7 +189,7 @@ create trigger miauboxd_revoke_follows before insert
 create table public.miauboxd_social_hidden_works (
   user_id uuid not null default auth.uid()
     references public.miauboxd_social_profiles(user_id) on delete cascade,
-  work_key text not null check (work_key ~ '^[0-9a-f]{64}),
+  work_key text not null check (work_key ~ '^[0-9a-f]{64}$'),
   primary key (user_id, work_key)
 );
 alter table public.miauboxd_social_hidden_works enable row level security;
@@ -213,9 +213,9 @@ create function miauboxd_private.can_share_work(
 )
 returns boolean language sql stable security definer
 set search_path = ''
-as $
+as $$
   select auth.uid() is not null
-    and instance_key ~ '^[0-9a-f]{64}
+    and instance_key ~ '^[0-9a-f]{64}$'
     and not miauboxd_private.is_blocked(owner_id)
     and exists (
       select 1 from public.miauboxd_social_profiles p
@@ -241,7 +241,7 @@ as $
           where h.user_id = p.user_id and h.work_key = instance_key
         )
     );
-$;
+$$;
 revoke all on function miauboxd_private.can_share_work(uuid,text,text)
   from public, anon, authenticated;
 grant execute on function miauboxd_private.can_share_work(uuid,text,text)

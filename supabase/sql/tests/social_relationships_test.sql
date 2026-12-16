@@ -38,6 +38,15 @@ begin
 end $$;
 
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+update public.miauboxd_social_profiles set share_library=true where username='alpha';
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
+do $$
+begin
+  if miauboxd_private.can_share_work(
+    '00000000-0000-0000-0000-000000000001', repeat('b',64), 'library'
+  ) then raise exception 'Pending request grants private library access'; end if;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 update public.miauboxd_social_follows set accepted=true;
 do $$
 begin
@@ -60,6 +69,9 @@ begin
   if exists (select 1 from public.miauboxd_social_profiles where username='alpha') then
     raise exception 'Blocked viewer can see profile';
   end if;
+  if miauboxd_private.can_share_work(
+    '00000000-0000-0000-0000-000000000001', repeat('b',64), 'library'
+  ) then raise exception 'Blocked user can read library'; end if;
   if exists (select 1 from public.miauboxd_social_blocks) then
     raise exception 'Blocked viewer can read another block list';
   end if;
@@ -107,14 +119,14 @@ update public.miauboxd_social_profiles
   set is_private=true, share_library=true, share_reviews=true
   where username='alpha';
 insert into public.miauboxd_social_hidden_works(work_key) values (repeat('a',64));
-do $
+do $$
 begin
   if miauboxd_private.can_share_work(auth.uid(), repeat('a',64), 'library') then
     raise exception 'Hidden work visible in owner preview';
   end if;
-end $;
+end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
-do $
+do $$
 declare owner uuid := '00000000-0000-0000-0000-000000000001';
 begin
   if exists(select 1 from public.miauboxd_social_hidden_works) then
@@ -134,32 +146,32 @@ begin
     raise exception 'Could hide another users work';
   exception when insufficient_privilege then null;
   end;
-end $;
+end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',true);
-do $
+do $$
 begin
   if miauboxd_private.can_share_work(
     '00000000-0000-0000-0000-000000000001', repeat('b',64), 'library'
   ) then raise exception 'Private library visible to stranger'; end if;
-end $;
+end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 update public.miauboxd_social_profiles set share_library=false where username='alpha';
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
-do $
+do $$
 begin
   if miauboxd_private.can_share_work(
     '00000000-0000-0000-0000-000000000001', repeat('b',64), 'reviews'
   ) then raise exception 'Revoked sharing still visible'; end if;
-end $;
+end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 delete from public.miauboxd_social_profiles where username='alpha';
-do $
+do $$
 begin
   if exists(select 1 from public.miauboxd_social_hidden_works)
      or exists(select 1 from public.miauboxd_social_follows) then
     raise exception 'Profile deletion did not cascade';
   end if;
-end $;
+end $$;
 
 reset role;
 set local role anon;
