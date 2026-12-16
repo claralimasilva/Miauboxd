@@ -2,7 +2,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'catalog_screen.dart';
 import 'shared_catalog.dart';
 import 'cloud_backup_panel.dart';
 import 'discover_preferences.dart';
@@ -32,7 +31,7 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
   final controller = PageController();
   int page = 0;
   bool finishing = false;
-  static const count = 4;
+  static const count = 3;
 
   @override
   void dispose() {
@@ -139,15 +138,19 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                         restore: widget.restore ?? ((_) async => false),
                         accountOnly: true,
                       ),
+                      const SizedBox(height: 12),
+                      const Card(
+                        child: ListTile(
+                          leading: Icon(Icons.movie_outlined),
+                          title: Text('Catálogo de obras'),
+                          subtitle: Text(
+                            sharedCatalogEnabled
+                                ? 'Use o catálogo compartilhado Miau entrando na sua conta. Se preferir, use suas próprias chaves de API em Ajustes → Catálogos e disponibilidade.'
+                                : 'Você pode começar agora. Se quiser configurar suas próprias chaves de API, elas estão em Ajustes → Catálogos e disponibilidade.',
+                          ),
+                        ),
+                      ),
                     ],
-                  ),
-                  slide(
-                    Icons.key_rounded,
-                    'Configure os catálogos',
-                    sharedCatalogEnabled
-                        ? 'Entre na Conta Miau para usar o catálogo compartilhado de filmes, séries e jogos. Chaves pessoais são opcionais. TVmaze, Jikan e AniList continuam disponíveis sem chave.'
-                        : 'Para filmes e séries, configure a chave TMDB e, se quiser, OMDb para notas IMDb. Para jogos, use RAWG. TVmaze, Jikan e AniList não precisam de chave. Toque em Como conseguir as chaves para abrir os sites e siga as instruções. Você pode configurar agora ou depois.',
-                    [const CatalogSettings()],
                   ),
                   slide(
                     Icons.live_tv_rounded,
