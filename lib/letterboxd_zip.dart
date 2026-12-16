@@ -76,7 +76,8 @@ ImportPreview decodeLetterboxdZip(List<int> bytes) {
     skipped += decoded.skipped;
     for (final entry in decoded.entries) {
       pending.add((name, entry));
-      if (entry.sourceUrl.isNotEmpty && entry.releaseYear.isNotEmpty) {
+      if (!_isLog(name) && entry.sourceUrl.isNotEmpty &&
+          entry.releaseYear.isNotEmpty) {
         final key = _titleKey(entry);
         byTitle.putIfAbsent(key, () => {}).add(entry.id);
       }
@@ -84,22 +85,35 @@ ImportPreview decodeLetterboxdZip(List<int> bytes) {
   }
   for (final (name, entry) in pending) {
     final candidates = byTitle[_titleKey(entry)];
-    if (entry.sourceUrl.isEmpty && candidates != null &&
-        candidates.length > 1) {
+    // Diary/review short links identify log entries, not the movie itself.
+    final isLog = _isLog(name);
+    final needsMatch = isLog || entry.sourceUrl.isEmpty;
+    if (needsMatch && candidates != null && candidates.length > 1) {
       skipped++;
       continue;
     }
-    final key = entry.sourceUrl.isEmpty &&
-            candidates != null && candidates.length == 1
+    final key = needsMatch && candidates != null && candidates.length == 1
         ? candidates.single
+        : isLog && entry.releaseYear.isNotEmpty
+        ? 'letterboxd:film:' + Uri.encodeComponent(_titleKey(entry))
         : entry.id;
-    movies.putIfAbsent(key, () => _FilmImport(entry)).add(name, entry);
+    final normalized = isLog
+        ? MediaEntry.fromJson(
+            entry.toJson()
+              ..['id'] = key
+              ..['sourceUrl'] = '',
+          )
+        : entry;
+    movies.putIfAbsent(key, () => _FilmImport(normalized))
+        .add(name, normalized);
   }
   return ImportPreview(
     movies.values.map((movie) => movie.build()).toList(),
     skipped,
   );
 }
+
+bool _isLog(String name) => name == 'diary.csv' || name == 'reviews.csv';
 
 String _titleKey(MediaEntry entry) =>
     entry.title.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ') +

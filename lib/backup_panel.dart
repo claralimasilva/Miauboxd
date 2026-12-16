@@ -11,7 +11,7 @@ import 'catalog_screen.dart';
 import 'library_backup.dart';
 import 'portable_library.dart';
 import 'letterboxd_zip.dart';
-import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter/foundation.dart' as foundation;
 import 'cloud_backup_panel.dart';
 
 class BackupPanel extends StatefulWidget {
@@ -267,7 +267,7 @@ class _BackupPanelState extends State<BackupPanel> {
       throw const FormatException('Arquivo inválido.');
     }
     final preview = zipped
-        ? await compute(decodeLetterboxdZip, file.bytes!)
+        ? await foundation.compute(decodeLetterboxdZip, file.bytes!)
         : decodePortableLibrary(
             utf8.decode(file.bytes!),
             format,

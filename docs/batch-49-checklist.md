@@ -46,3 +46,4 @@ Issues permanecem abertas enquanto seus critérios práticos não forem validado
 ## Importação ZIP — terceira etapa
 
 - Implementação Letterboxd ZIP em Ajustes, com prévia e política de conflitos existentes. Leitura isolada da UI, validação CRC e limites de arquivo/expansão/entradas/linhas, sem extração em disco; apenas CSVs conhecidos da raiz. Dados excluídos não são importados. Diário, listas para assistir, filmes vistos, notas e resenhas consolidados; última resenha por obra (limite do modelo local). Coleções personalizadas, OAuth e tags não incluídos. Testes de consolidação e arquivo inválido adicionados. CI ainda precisa passar.
+- Links do diário e das resenhas identificam registros, não filmes: agrupar por título/ano com correspondência única no catálogo exportado; não usar link de log como link da obra. Referência: https://www.feadin.eu/en/posts/letterboxd_i_love_you_but_we_need_to_talk_about_your_exports/ .

@@ -18,8 +18,10 @@ void main() {
     final preview = decodeLetterboxdZip(zip({
       'watchlist.csv': '$headers$film,,,\nOther,2021,https://boxd.it/b,,,\n',
       'watched.csv': '$headers$film,,,\n',
-      'diary.csv': '$headers$film,3,,2026-01-01\n$film,4,,2026-02-01\n',
-      'reviews.csv': '$headers$film,4,Old,2026-01-01\n$film,4.5,New,2026-02-01\n',
+      'diary.csv':
+          '${headers}Film,2020,https://boxd.it/log1,3,,2026-01-01\nFilm,2020,https://boxd.it/log2,4,,2026-02-01\n',
+      'reviews.csv':
+          '${headers}Film,2020,https://boxd.it/log1,4,Old,2026-01-01\nFilm,2020,https://boxd.it/log2,4.5,New,2026-02-01\n',
       'ratings.csv': '$headers$film,5,,\n',
       'deleted/diary.csv': '$headers Deleted,2022,https://boxd.it/c,,,2026-01-01\n',
       '../watched.csv': '$headers Other deleted,2022,https://boxd.it/d,,,\n',
@@ -32,6 +34,15 @@ void main() {
     expect(watched.history, hasLength(2));
     expect(preview.entries.firstWhere((e) => e.title == 'Other').status,
         MediaStatus.planned);
+  });
+
+  test('diary-only export groups separate logs of the same film', () {
+    final preview = decodeLetterboxdZip(zip({
+      'diary.csv':
+          '${headers}Film,2020,https://boxd.it/log1,3,,2026-01-01\nFilm,2020,https://boxd.it/log2,4,,2026-02-01\n',
+    }));
+    expect(preview.entries.single.history, hasLength(2));
+    expect(preview.entries.single.sourceUrl, isEmpty);
   });
 
   test('ZIP rejects unknown files and malformed archives', () {
