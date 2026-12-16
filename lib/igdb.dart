@@ -210,7 +210,7 @@ class IgdbClient {
   static final _pending = <String, Future<GameEstimate?>>{};
   static Future<void> _queue = Future<void>.value();
 
-  Future<GameEstimate?> estimate(MediaEntry entry) async {
+  Future<GameEstimate?> estimate(MediaEntry entry, {bool cacheOnly = false}) async {
     final key =
         'igdb_estimate_v1:${entry.id}:${entry.title}:${entry.releaseYear}';
     final raw = prefs.getString(key);
@@ -230,7 +230,7 @@ class IgdbClient {
         /* Ignore corrupt cache. */
       }
     }
-    if (!await configured()) return stale;
+    if (cacheOnly || !await configured()) return stale;
     final existing = _pending[key];
     if (existing != null) return existing;
     final pending = _queue.then((_) async {
