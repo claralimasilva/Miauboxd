@@ -5,3 +5,6 @@ import 'platform_native.dart'
 /// Preserve native platform detection (including VM tests) and never run
 /// Android-only services in an Android browser.
 bool get isAndroidNative => !kIsWeb && platform.isAndroidNative;
+
+/// True for browser builds, regardless of the device's OS.
+bool get isWebRuntime => kIsWeb;
