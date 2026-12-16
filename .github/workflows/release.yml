@@ -56,6 +56,7 @@ jobs:
         env:
           MIAU_DEV_PASSWORD_HASH: ${{ secrets.MIAU_DEV_PASSWORD_HASH }}
           MIAU_OAUTH_ENABLED: ${{ vars.MIAU_OAUTH_ENABLED || 'true' }}
+          MIAU_SHARED_CATALOG_ENABLED: ${{ vars.MIAU_SHARED_CATALOG_ENABLED || 'false' }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -66,7 +67,7 @@ jobs:
             dev_hash="$(printf '%s' "$dev_hash" | sha256sum | cut -d' ' -f1)"
           fi
           if [[ -n "$dev_hash" ]]; then echo "::add-mask::$dev_hash"; fi
-          flutter build apk --release --dart-define="MIAU_DEV_PASSWORD_HASH=$dev_hash" --dart-define="MIAU_OAUTH_ENABLED=$MIAU_OAUTH_ENABLED" --build-name "1.0.$GITHUB_RUN_NUMBER" --build-number "$GITHUB_RUN_NUMBER"
+          flutter build apk --release --dart-define="MIAU_DEV_PASSWORD_HASH=$dev_hash" --dart-define="MIAU_OAUTH_ENABLED=$MIAU_OAUTH_ENABLED" --dart-define="MIAU_SHARED_CATALOG_ENABLED=$MIAU_SHARED_CATALOG_ENABLED" --build-name "1.0.$GITHUB_RUN_NUMBER" --build-number "$GITHUB_RUN_NUMBER"
           cp build/app/outputs/flutter-apk/app-release.apk miauboxd.apk
           verifier="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
           "$verifier" verify --print-certs miauboxd.apk
@@ -95,6 +96,24 @@ jobs:
             gh release create "$tag" miauboxd.apk miauboxd.apk.sha256 version.json --target "$GITHUB_SHA" --title "$tag" --notes-file "$RUNNER_TEMP/release-notes.md" --draft
             gh release edit "$tag" --draft=false --latest
           fi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build web app for GitHub Pages
+        env:
+          MIAU_OAUTH_WEB_ENABLED: ${{ vars.MIAU_OAUTH_WEB_ENABLED || 'false' }}
+          MIAU_OAUTH_WEB_CLIENT_ID: ${{ vars.MIAU_OAUTH_WEB_CLIENT_ID }}
+          MIAU_SHARED_CATALOG_ENABLED: ${{ vars.MIAU_SHARED_CATALOG_ENABLED || 'false' }}
+        run: |
+          set -euo pipefail
+          python -m pip install Pillow
+          bash scripts/bootstrap-web.sh
+          flutter build web --release --base-href /Miauboxd/ --dart-define="MIAU_OAUTH_WEB_ENABLED=$MIAU_OAUTH_WEB_ENABLED" --dart-define="MIAU_OAUTH_WEB_CLIENT_ID=$MIAU_OAUTH_WEB_CLIENT_ID" --dart-define="MIAU_SHARED_CATALOG_ENABLED=$MIAU_SHARED_CATALOG_ENABLED" --build-name "1.0.$GITHUB_RUN_NUMBER" --build-number "$GITHUB_RUN_NUMBER"
+          test -s build/web/index.html
+          test -s build/web/sqlite3.wasm
+          test -s build/web/sqflite_sw.js
+          mkdir -p pages
+          cp -a build/web/. pages/
       - name: Prepare Pages manifest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -119,6 +138,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy Android manifest
+      - name: Deploy Web App and Android manifest
         id: deployment
         uses: actions/deploy-pages@v4
