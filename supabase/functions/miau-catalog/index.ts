@@ -30,7 +30,7 @@ async function db(path: string, method = "GET", body?: unknown) {
   const key = config("SUPABASE_SERVICE_ROLE_KEY");
   const result = await fetch(config("SUPABASE_URL") + "/rest/v1/" + path, {
     method, headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",
-      Prefer:"resolution=merge-duplicates,return=minimal"},
+      ...(path === "miau_catalog_cache" && method === "POST" ? {Prefer:"resolution=merge-duplicates,return=minimal"} : {})},
     body:body === undefined ? undefined : JSON.stringify(body),
     redirect:"error", signal:AbortSignal.timeout(8000),
   });
