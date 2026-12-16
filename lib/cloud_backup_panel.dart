@@ -8,6 +8,8 @@ import 'library.dart';
 import 'cloud_backup.dart';
 import 'integration_credential_backup.dart';
 import 'miau_auth_dialog.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 class CloudBackupPanel extends StatefulWidget {
   const CloudBackupPanel({
@@ -51,6 +53,25 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     }
     try {
       await cloud.readSession();
+      var recoveredOAuth = false;
+      if (cloud.oauth != null &&
+          cloud.userId == null &&
+          !kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          const channel = MethodChannel('com.clara.miauboxd/app');
+          final raw = await channel.invokeMethod<String>('consumeOAuthCallback');
+          if (raw != null) {
+            await cloud.completeOAuth(Uri.parse(raw));
+            recoveredOAuth = true;
+          }
+        } catch (_) {
+          await cloud.cancelOAuth();
+          if (mounted) {
+            setState(() => message = 'O acesso pelo navegador não foi concluído. Tente novamente.');
+          }
+        }
+      }
       final prefs = await SharedPreferences.getInstance();
       if (mounted) {
         setState(() {
@@ -58,6 +79,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
           autoStatus = prefs.getString(cloudStatusKey) ?? '';
           sessionReady = true;
         });
+        if (recoveredOAuth) await firstBackup();
       }
     } catch (_) {
       if (mounted) {
