@@ -53,3 +53,15 @@ não executar após adesão real sem procedimento de exportação/consentimento)
 
 O version.json não deve ser editado manualmente: release.yml o gera a partir do
 APK assinado e publica como asset e GitHub Pages.
+
+## Etapa 51.2 — relações compactas e privacidade
+- [x] SQL de seguidores/solicitações e bloqueios, índices direcionais e RLS.
+- [x] Avatar como smallint (0–5), descoberta e compartilhamento opt-in, flags booleanas.
+- [x] Teste SQL em PostgreSQL descartável por GitHub Actions, sem credenciais Supabase.
+- [ ] Validar CI e implementar/validar cliente e telas de relacionamento.
+- [ ] Validar integração no Supabase real antes da publicação. Não aplicado à produção.
+
+Perfis privados só exibem o cabeçalho para outras contas se a pessoa ativar descoberta ou aprovar o seguidor. A biografia faz parte do cabeçalho. Bloqueio remove relações nos dois sentidos; desbloquear não restaura seguidores. Acesso à biblioteca, progresso, avaliações e atividades permanece negado até as políticas específicas da etapa 51.3. O helper de bloqueio é restrito a schema não exposto e só verifica pares que incluam auth.uid().
+
+### Economia de armazenamento
+Não criar buckets de imagens: avatares são presets do APK, guardando só um smallint. Biblioteca social será projeção mínima com IDs canônicos e campos necessários; capas/sinopses vêm dos catálogos. Guardar notas em unidades de meia estrela (smallint 1–10, null sem nota), favoritos booleanos, uma nota por conta/obra/episódio, comentários limitados, páginas de 20 registros. Sem Realtime obrigatório, sem cópias de backups ou médias persistidas. Índices adicionais só com justificativa de consulta e medição. Definir limites de feed e notificações com retenção antes de ativar; não apagar conteúdo permanente por política de retenção de feed. Medir tamanho real e tráfego após testes de carga.

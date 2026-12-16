@@ -1,0 +1,44 @@
+name: Social database checks
+on:
+  pull_request:
+    paths:
+      - 'supabase/sql/**'
+      - '.github/workflows/social-db-checks.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/sql/**'
+      - '.github/workflows/social-db-checks.yml'
+permissions:
+  contents: read
+jobs:
+  social-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-test-only
+          POSTGRES_DB: social_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: local-test-only
+      PGDATABASE: social_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test social SQL and row security
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/auth_fixture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_01_social_profiles.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_02_relationships.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_relationships_test.sql
