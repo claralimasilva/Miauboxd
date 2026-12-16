@@ -67,12 +67,13 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
       - run: flutter test --coverage
-      - run: python3 -m unittest discover -s scripts -p 'test_android_version_manifest.py'
+      - run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Record resolved dependencies
         run: |
           mkdir -p "$RUNNER_TEMP/dependency-audit"
           flutter pub deps --json > "$RUNNER_TEMP/dependency-audit/dependencies.json"
           cp pubspec.lock "$RUNNER_TEMP/dependency-audit/pubspec.lock"
+          python3 scripts/dependency_audit.py --dependencies "$RUNNER_TEMP/dependency-audit/dependencies.json" --output "$RUNNER_TEMP/dependency-audit/security-licenses.json"
       - uses: actions/upload-artifact@v4
         with:
           name: dependency-audit

@@ -77,6 +77,8 @@ Os PRs passam por formatação, análise estática e testes com cobertura. A mai
 
 ## Créditos e fontes
 
-UIcons Regular Rounded por [Flaticon](https://www.flaticon.com/uicons), conforme os [termos de licença](https://www.flaticon.com/uicons/get-started). Tipografia Fredoka e Nunito.
+UIcons Regular Rounded por [Flaticon](https://www.flaticon.com/uicons), conforme os [termos de licença](https://www.flaticon.com/uicons/get-started). Tipografia [Fredoka](assets/fonts/Fredoka-OFL.txt) e [Nunito](assets/fonts/Nunito-OFL.txt), sob SIL Open Font License. Licenças dos componentes Flutter podem ser consultadas em Ajustes → Sobre e manutenção → Licenças de código aberto.
 
 Metadados fornecidos por OMDb, TMDB, TVmaze, Jikan, AniList, RAWG e IGDB; dados pessoais de jogos pelas integrações Steam e PlayStation. O Miauboxd não é afiliado a esses serviços. Este produto utiliza a API TMDB, mas não é endossado nem certificado pelo TMDB.
+
+O CI gera um relatório das dependências efetivamente resolvidas, incluindo avisos conhecidos da base OSV e arquivos de licença encontrados. Consulte [a auditoria de dependências](docs/ci.md). Avisos automatizados não equivalem a certificação de segurança ou revisão jurídica.

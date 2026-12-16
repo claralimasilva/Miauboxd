@@ -57,3 +57,9 @@ Batches 48 e 49 mesclados; branch integrada.
 - Temas de alto contraste seguindo preferência do sistema, mantendo paletas e fontes existentes; navegação inferior usa ícones e rótulos semânticos em telas estreitas ou texto ampliado, evitando sobreposição. Layout normal preservado.
 - Gatinhos de emoção se reorganizam em duas colunas com texto ampliado (uma quando extremamente estreito); notas de leitura quebram linha em cards pequenos; botão de temporadas passa a ter alvo de 48 dp; diálogo de autenticação permite rolagem e autofill.
 - Testes cobrem contraste do par primary/onPrimary em todas as paletas, navegação compacta, emoções ampliadas e estrelas em largura reduzida. Não equivale a auditoria completa de contraste de cada asset ou validação TalkBack em aparelho.
+
+## Etapa 7 — dependências e licenças
+
+- Artefato dependency-audit do CI 49687742670 baixado e inspecionado: 115 dependências resolvidas, incluindo SDK e transitivas. Nenhuma atualização indiscriminada. Fredoka/Nunito possuem arquivos OFL no repositório; UIcons tem atribuição existente no README e Ajustes.
+- CI agora gera inventário de arquivos de licença com hash e texto e consulta advisories OSV por versão exata de cada pacote hospedado; distingue ausência de aviso conhecido, scan indisponível e SDK fora de escopo. Três testes Python cobrem resposta, falha e versão exata. Consulta não bloqueia por indisponibilidade externa e não declara ausência de vulnerabilidades.
+- Tela de licenças de código aberto integrada em Sobre e manutenção. README e CI documentam créditos, relatórios e limites. Resultado OSV do novo CI ainda pendente; licenças transitivas precisam de revisão humana e auditoria Gradle/SDK separada.

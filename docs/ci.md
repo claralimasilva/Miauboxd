@@ -57,3 +57,9 @@ Teste do gerador: `python3 -m unittest discover -s scripts -p 'test_android_vers
 ## Inventário de dependências (Batch 50)
 
 O job quality exporta o artefato dependency-audit com a árvore JSON resolvida e o pubspec.lock produzido pelo mesmo flutter pub get usado nos testes. Use-o para revisar dependências transitivas, licenças e avisos de segurança; não equivale a uma auditoria de CVEs nem altera versões. Compare somente relatórios de builds equivalentes.
+
+### Verificação de segurança e licenças (Batch 50)
+
+O artefato `dependency-audit` também contém `security-licenses.json`, gerado por `scripts/dependency_audit.py`. O script lê as versões da árvore resolvida e os arquivos LICENSE/LICENCE/COPYING/NOTICE das dependências instaladas, sem enviar conteúdo local à rede. Consulta OSV por nome/versão de pacotes hospedados no ecossistema Pub, em lotes de 50. SDK Flutter/Dart, dependências Gradle/Maven, assets e termos dos provedores ficam fora da consulta OSV Pub. A ausência de advisory conhecido não demonstra ausência de vulnerabilidades. Falha da consulta fica explícita em `scan_complete` e gera aviso, não bloqueia releases por indisponibilidade externa. Advisories e licenças ausentes precisam de revisão humana; não ignorar alertas. Licença ausente no diretório raiz não significa automaticamente ausência de licença.
+
+Referências: https://dart.dev/tools/pub/security-advisories e https://google.github.io/osv.dev/post-v1-querybatch/.
