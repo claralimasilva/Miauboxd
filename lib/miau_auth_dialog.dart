@@ -26,6 +26,7 @@ class _MiauAuthDialogState extends State<MiauAuthDialog> {
       _codeSent = false,
       _confirmationSent = false;
   String? _error, _message;
+  DateTime? _lastConfirmationSent;
 
   @override
   void dispose() {
@@ -41,6 +42,7 @@ class _MiauAuthDialogState extends State<MiauAuthDialog> {
       _mode = mode;
       _codeSent = false;
       _confirmationSent = false;
+      _lastConfirmationSent = null;
       _error = null;
       _message = null;
       _password.clear();
@@ -48,6 +50,52 @@ class _MiauAuthDialogState extends State<MiauAuthDialog> {
       _code.clear();
       _obscure = true;
     });
+  }
+
+  void _showConfirmation({required bool sent}) {
+    setState(() {
+      _mode = MiauAuthMode.signUp;
+      _confirmationSent = true;
+      _lastConfirmationSent = sent ? DateTime.now() : null;
+      _password.clear();
+      _confirm.clear();
+      _code.clear();
+      _error = null;
+      _message = sent
+          ? 'Digite o código enviado ao seu e-mail para confirmar a conta.'
+          : 'Sua conta ainda não foi confirmada. Digite o código recebido ou solicite outro.';
+    });
+  }
+
+  Future<void> _resendConfirmation() async {
+    if (_busy) return;
+    final last = _lastConfirmationSent;
+    if (last != null &&
+        DateTime.now().difference(last) < const Duration(seconds: 60)) {
+      setState(() => _error = 'Aguarde um minuto antes de reenviar.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.cloud.resendSignup(_email.text.trim());
+      if (!mounted) return;
+      setState(() {
+        _lastConfirmationSent = DateTime.now();
+        _code.clear();
+        _message = 'Novo código solicitado. Confira seu e-mail e o spam.';
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = error is CloudFailure
+            ? error.message
+            : AppFailure.describe(error));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _submit() async {
@@ -58,7 +106,10 @@ class _MiauAuthDialogState extends State<MiauAuthDialog> {
     });
     final email = _email.text.trim();
     try {
-      if (_mode == MiauAuthMode.recovery) {
+      if (_confirmationSent) {
+        await widget.cloud.confirmSignup(email, _code.text.trim());
+        if (mounted) Navigator.pop(context, true);
+      } else if (_mode == MiauAuthMode.recovery) {
         if (!_codeSent) {
           await widget.cloud.requestRecovery(email);
           if (mounted) {
@@ -88,24 +139,28 @@ class _MiauAuthDialogState extends State<MiauAuthDialog> {
           Navigator.pop(context, true);
           return;
         }
-        setState(() {
-          _confirmationSent = true;
-          _password.clear();
-          _confirm.clear();
-          _message =
-              'Confira seu e-mail e confirme a conta. Depois, entre aqui para proteger seus dados.';
-        });
+        _showConfirmation(sent: true);
       } else {
         await widget.cloud.signIn(email, _password.text);
         if (mounted) Navigator.pop(context, true);
       }
     } catch (error) {
       if (mounted) {
-        setState(
-          () => _error = error is CloudFailure
-              ? error.message
-              : AppFailure.describe(error),
-        );
+        if (_mode == MiauAuthMode.signIn &&
+            error is CloudFailure &&
+            error.code == 'email_not_confirmed') {
+          _showConfirmation(sent: false);
+        } else {
+          setState(
+            () => _error = _confirmationSent &&
+                    error is CloudFailure &&
+                    error.code == 'otp_expired'
+                ? 'Código inválido ou expirado. Solicite outro código.'
+                : error is CloudFailure
+                ? error.message
+                : AppFailure.describe(error),
+          );
+        }
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -117,7 +172,9 @@ class _MiauAuthDialogState extends State<MiauAuthDialog> {
     final theme = Theme.of(context);
     final recovery = _mode == MiauAuthMode.recovery,
         create = _mode == MiauAuthMode.signUp;
-    final title = recovery
+    final title = _confirmationSent
+        ? 'Confirme seu e-mail'
+        : recovery
         ? 'Recuperar acesso'
         : create
         ? 'Crie sua Conta Miau'
@@ -344,13 +401,75 @@ class _MiauAuthDialogState extends State<MiauAuthDialog> {
                                 }),
                           child: const Text('Solicitar novo código'),
                         ),
-                    ] else
-                      FilledButton(
+                    ] else ...[
+                      Text(
+                        _email.text.trim(),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _code,
+                        enabled: !_busy,
+                        keyboardType: TextInputType.number,
+                        autofillHints: const [AutofillHints.oneTimeCode],
+                        textInputAction: TextInputAction.done,
+                        onFieldSubmitted: (_) => _submit(),
+                        decoration: const InputDecoration(
+                          labelText: 'Código de confirmação',
+                          prefixIcon: Icon(Icons.pin_outlined),
+                        ),
+                        validator: (value) =>
+                            RegExp(r'^\d{6,10}
+                    if (recovery)
+                      TextButton(
                         onPressed: _busy
                             ? null
                             : () => _switch(MiauAuthMode.signIn),
-                        child: const Text('Ir para entrar'),
+                        child: const Text('Voltar para entrar'),
                       ),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => Navigator.pop(context, false),
+                      child: const Text('Continuar sem conta'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+).hasMatch((value ?? '').trim())
+                            ? null
+                            : 'Informe o código recebido.',
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        onPressed: _busy ? null : _submit,
+                        child: _busy
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Text('Confirmar e entrar'),
+                      ),
+                      TextButton(
+                        onPressed: _busy ? null : _resendConfirmation,
+                        child: const Text('Reenviar código'),
+                      ),
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _switch(MiauAuthMode.signIn),
+                        child: const Text('Já confirmei pelo link / entrar'),
+                      ),
+                    ],
                     if (recovery)
                       TextButton(
                         onPressed: _busy
