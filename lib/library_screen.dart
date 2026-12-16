@@ -66,8 +66,11 @@ class _LibraryScreenState extends State<LibraryScreen>
   bool _openingProfileLink = false;
 
   Future<void> openSharedProfile() async {
-    if ((!isAndroidNative && !isWebRuntime) || !mounted || _openingProfileLink)
+    if ((!isAndroidNative && !isWebRuntime) ||
+        !mounted ||
+        _openingProfileLink) {
       return;
+    }
     _openingProfileLink = true;
     final client = http.Client();
     try {
@@ -75,8 +78,9 @@ class _LibraryScreenState extends State<LibraryScreen>
         final incoming = await androidServices.invokeMethod<String>(
           'consumeProfileHandle',
         );
-        if (incoming != null)
+        if (incoming != null) {
           _pendingProfileHandle = normalizeProfileHandle(incoming);
+        }
       }
       final handle = _pendingProfileHandle;
       if (!mounted || handle == null || settingsOpen) return;
@@ -144,8 +148,9 @@ class _LibraryScreenState extends State<LibraryScreen>
   bool _readingWorkLink = false;
 
   Future<void> openSharedWorkLink() async {
-    if ((!isAndroidNative && !isWebRuntime) || !mounted || _readingWorkLink)
+    if ((!isAndroidNative && !isWebRuntime) || !mounted || _readingWorkLink) {
       return;
+    }
     _readingWorkLink = true;
     try {
       if (isAndroidNative) {

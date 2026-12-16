@@ -106,8 +106,9 @@ Future<void> main() async {
     final client = http.Client();
     try {
       final oauth = MiauCloud.configuredMiauOAuth(client);
-      if (oauth != null)
+      if (oauth != null) {
         returningAccount = MiauOAuthBrowser.capture(oauth.redirectUri);
+      }
     } finally {
       client.close();
     }
