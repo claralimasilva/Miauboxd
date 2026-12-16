@@ -1,4 +1,5 @@
 // ignore: deprecated_member_use
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -743,9 +744,11 @@ class VisitorSocialProfilePage extends StatefulWidget {
     required this.profileId,
     required this.expectedUser,
     this.onOpen,
+    this.clientFactory,
   });
 
   final SocialOpenWork? onOpen;
+  final http.Client Function()? clientFactory;
   final String profileId;
   final String expectedUser;
 
@@ -755,12 +758,13 @@ class VisitorSocialProfilePage extends StatefulWidget {
 }
 
 class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
-  final _client = http.Client();
+  late final _client = widget.clientFactory?.call() ?? http.Client();
   late final _connections = SocialConnections(MiauCloud(_client));
   late final _library = SocialLibrary(MiauCloud(_client));
   late Future<(SocialPerson?, (int, int)?, List<SharedWorkCount>, bool?)>
   _person = _load();
   bool _changing = false;
+  bool _relationshipUnknown = false;
 
   Future<(SocialPerson?, (int, int)?, List<SharedWorkCount>, bool?)>
   _load() async {
@@ -783,9 +787,37 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
     return (person, counts, works, statuses[person.id]);
   }
 
-  Future<void> _toggleFollow(SocialPerson person, bool? status) async {
-    if (_changing || person.id == widget.expectedUser) return;
+  void _refresh() {
+    setState(() {
+      _relationshipUnknown = false;
+      _person = _load();
+    });
+  }
+
+  void _updateRelationship(
+    SocialPerson person,
+    (int, int)? counts,
+    List<SharedWorkCount> works,
+    bool? status,
+  ) {
+    setState(() {
+      _person = SynchronousFuture((person, counts, works, status));
+    });
+  }
+
+  Future<void> _toggleFollow(
+    SocialPerson person,
+    (int, int)? counts,
+    List<SharedWorkCount> works,
+    bool? status,
+  ) async {
+    if (_changing || _relationshipUnknown || person.id == widget.expectedUser) {
+      return;
+    }
     setState(() => _changing = true);
+    var changed = false;
+    var statusVerified = false;
+    bool? nextStatus = status;
     try {
       if (status == null) {
         await _connections.follow(person.id, expectedUser: widget.expectedUser);
@@ -796,9 +828,50 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
           incoming: false,
         );
       }
-      if (mounted) setState(() => _person = _load());
+      changed = true;
+      if (!mounted) return;
+
+      // Revoked private access must not retain the old library on screen.
+      if (status == true && person.isPrivate) {
+        _updateRelationship(person, null, const [], null);
+      }
+
+      final statuses = await _connections.followingStatus([
+        person,
+      ], expectedUser: widget.expectedUser);
+      nextStatus = statuses[person.id];
+      statusVerified = true;
+      if (!mounted) return;
+
+      if ((status == true) != (nextStatus == true)) {
+        // Only an accepted relationship changes access and follower counts.
+        // Keep the profile mounted while the server revalidates those fields.
+        final restricted = person.isPrivate && nextStatus != true;
+        _updateRelationship(
+          person,
+          restricted ? null : counts,
+          restricted ? const [] : works,
+          nextStatus,
+        );
+        counts = await _library.counts(
+          widget.profileId,
+          expectedUser: widget.expectedUser,
+        );
+        works = await _library.summary(
+          widget.profileId,
+          expectedUser: widget.expectedUser,
+        );
+      }
+      if (mounted) {
+        _updateRelationship(person, counts, works, nextStatus);
+      }
     } catch (error) {
       if (mounted) {
+        if (changed) {
+          // Do not keep potentially restricted data after a failed refresh.
+          _updateRelationship(person, null, const [], nextStatus);
+          setState(() => _relationshipUnknown = !statusVerified);
+        }
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
@@ -821,7 +894,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
       actions: [
         IconButton(
           tooltip: 'Atualizar perfil',
-          onPressed: _changing ? null : () => setState(() => _person = _load()),
+          onPressed: _changing ? null : _refresh,
           icon: const Icon(Icons.refresh_rounded),
         ),
       ],
@@ -843,7 +916,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
                   children: [
                     const Text('Perfil indisponível.'),
                     TextButton(
-                      onPressed: () => setState(() => _person = _load()),
+                      onPressed: _refresh,
                       child: const Text('Atualizar'),
                     ),
                   ],
@@ -873,9 +946,18 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
                       : FilledButton(
                           onPressed: _changing
                               ? null
-                              : () => _toggleFollow(person, snapshot.data?.$4),
+                              : _relationshipUnknown
+                              ? _refresh
+                              : () => _toggleFollow(
+                                  person,
+                                  snapshot.data!.$2,
+                                  snapshot.data!.$3,
+                                  snapshot.data!.$4,
+                                ),
                           child: Text(
-                            snapshot.data?.$4 == true
+                            _relationshipUnknown
+                                ? 'Atualizar relação'
+                                : snapshot.data?.$4 == true
                                 ? 'Seguindo'
                                 : snapshot.data?.$4 == false
                                 ? 'Solicitado'
@@ -891,7 +973,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
                           counts: snapshot.data!.$3,
                           onOpen: widget.onOpen,
                           onReturn: () async {
-                            if (mounted) setState(() => _person = _load());
+                            if (mounted && !_changing) _refresh();
                           },
                         )
                       : null,
