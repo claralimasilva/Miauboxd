@@ -17,4 +17,9 @@ for size in (192, 512):
     canvas = Image.new('RGBA', (size, size), '#fff3f7')
     canvas.alpha_composite(image, ((size-image.width)//2, (size-image.height)//2))
     canvas.save(f'web/icons/icon-{size}.png')
+    maskable = Image.new('RGBA', (size, size), '#fff3f7')
+    safe = source.copy()
+    safe.thumbnail((int(size * .64), int(size * .64)), Image.Resampling.LANCZOS)
+    maskable.alpha_composite(safe, ((size-safe.width)//2, (size-safe.height)//2))
+    maskable.save(f'web/icons/maskable-{size}.png')
 PY
