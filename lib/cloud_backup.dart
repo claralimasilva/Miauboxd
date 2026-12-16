@@ -115,8 +115,27 @@ Future<void> restoreCloudExtras(
 }
 
 class MiauCloud {
-  MiauCloud(this.client, {FlutterSecureStorage? secure, this.oauth})
-    : secure = secure ?? const FlutterSecureStorage();
+  MiauCloud(this.client, {FlutterSecureStorage? secure, MiauOAuthClient? oauth})
+    : secure = secure ?? const FlutterSecureStorage(),
+      oauth = oauth ?? configuredMiauOAuth(client);
+
+  static MiauOAuthClient? configuredMiauOAuth(http.Client client) {
+    const enabled = bool.fromEnvironment('MIAU_OAUTH_ENABLED');
+    const id = String.fromEnvironment('MIAU_OAUTH_CLIENT_ID');
+    const redirect = String.fromEnvironment('MIAU_OAUTH_REDIRECT');
+    if (!enabled || id.isEmpty || redirect.isEmpty) return null;
+    final uri = Uri.tryParse(redirect);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.path.isEmpty || uri.path == '/' || uri.hasQuery ||
+        uri.hasFragment || uri.userInfo.isNotEmpty) return null;
+    return MiauOAuthClient(
+      client,
+      clientId: id,
+      redirectUri: uri,
+      projectUrl: Uri.parse(cloudUrl),
+      publishableKey: cloudKey,
+    );
+  }
 
   // Injected only by a verified platform adapter after deployment checks.
   final MiauOAuthClient? oauth;
