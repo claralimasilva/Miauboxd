@@ -223,6 +223,10 @@ void main() {
           }),
         });
         SharedPreferences.setMockInitialValues({});
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(800, 1200);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
         bool? status;
         var profileReads = 0;
         var countReads = 0;
@@ -299,6 +303,18 @@ void main() {
           expect(find.text('Pausado'), findsOneWidget);
           expect(find.text('Abandonado'), findsOneWidget);
           expect(find.text('Favoritos'), findsOneWidget);
+          await tester.tap(find.text('Assistindo / Jogando'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Séries'));
+          await tester.pumpAndSettle();
+          expect(find.text('Nenhuma obra compartilhada.'), findsOneWidget);
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+          expect(profileReads, 1);
+          expect(countReads, 1);
+          expect(libraryReads, 1);
+          await tester.tap(find.text('Assistindo / Jogando'));
+          await tester.pumpAndSettle();
         }
         final follow = isPrivate ? 'Solicitar para seguir' : 'Seguir';
         final following = isPrivate ? 'Solicitado' : 'Seguindo';
@@ -325,8 +341,8 @@ void main() {
           expect(find.text('2 seguidores · 5 seguindo'), findsOneWidget);
         }
         expect(profileReads, 1);
-        expect(countReads, isPrivate ? 1 : 3);
-        expect(libraryReads, isPrivate ? 1 : 3);
+        expect(countReads, isPrivate ? 0 : 3);
+        expect(libraryReads, isPrivate ? 0 : 1);
         expect(tester.takeException(), isNull);
       },
     );
