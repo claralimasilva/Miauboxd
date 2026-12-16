@@ -542,7 +542,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
       widget.profileId,
       expectedUser: widget.expectedUser,
     );
-    if (person == null) return (null, null, []);
+    if (person == null) return (null, null, <SharedWorkCount>[]);
     final counts = await _library.counts(
       widget.profileId,
       expectedUser: widget.expectedUser,

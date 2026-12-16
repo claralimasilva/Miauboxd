@@ -514,7 +514,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                                   );
                                   if (mounted) await _load();
                                 } catch (error) {
-                                  if (mounted) {
+                                  if (context.mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
                                         content: Text(
