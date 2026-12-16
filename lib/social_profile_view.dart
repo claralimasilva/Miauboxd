@@ -783,9 +783,23 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
   bool _changing = false;
   bool _relationshipUnknown = false;
   bool _libraryReadFailed = false;
+  bool _refreshing = false;
+  DateTime? _loadedAt;
+  int _loadedRevision = -1;
 
   Future<(SocialPerson?, (int, int)?, List<SharedWorkCount>, bool?)>
   _load() async {
+    _refreshing = true;
+    try {
+      return await _readProfile();
+    } finally {
+      _refreshing = false;
+    }
+  }
+
+  Future<(SocialPerson?, (int, int)?, List<SharedWorkCount>, bool?)>
+  _readProfile() async {
+    final revision = SocialConnections.revision;
     final person = await _connections.profile(
       widget.profileId,
       expectedUser: widget.expectedUser,
@@ -794,23 +808,38 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
     final statuses = await _connections.followingStatus([
       person,
     ], expectedUser: widget.expectedUser);
-    final counts = await _library.counts(
-      widget.profileId,
-      expectedUser: widget.expectedUser,
-    );
-    final works = await _library.summary(
-      widget.profileId,
-      expectedUser: widget.expectedUser,
-    );
-    return (person, counts, works, statuses[person.id]);
+    final status = statuses[person.id];
+    final allowed = person.id == widget.expectedUser ||
+        !person.isPrivate || status == true;
+    final (counts, works) = await (
+      allowed
+          ? _library.counts(widget.profileId, expectedUser: widget.expectedUser)
+          : Future<(int, int)?>.value(null),
+      allowed && person.shareLibrary != false
+          ? _library.summary(widget.profileId, expectedUser: widget.expectedUser)
+          : Future<List<SharedWorkCount>>.value(const []),
+    ).wait;
+    _loadedAt = DateTime.now();
+    _loadedRevision = revision;
+    return (person, counts, works, status);
   }
 
   void _refresh() {
+    if (_refreshing || _changing) return;
     setState(() {
       _relationshipUnknown = false;
       _libraryReadFailed = false;
       _person = _load();
     });
+  }
+
+  void _refreshIfStale() {
+    final loadedAt = _loadedAt;
+    if (loadedAt == null ||
+        _loadedRevision != SocialConnections.revision ||
+        DateTime.now().difference(loadedAt) >= const Duration(minutes: 2)) {
+      _refresh();
+    }
   }
 
   void _updateRelationship(
@@ -872,17 +901,26 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
           restricted ? const [] : works,
           nextStatus,
         );
-        counts = await _library.counts(
-          widget.profileId,
-          expectedUser: widget.expectedUser,
-        );
-        works = await _library.summary(
-          widget.profileId,
-          expectedUser: widget.expectedUser,
-        );
+        if (restricted) {
+          counts = null;
+          works = const [];
+        } else {
+          counts = await _library.counts(
+            widget.profileId,
+            expectedUser: widget.expectedUser,
+          );
+          // Public-library visibility does not depend on following.
+          if (person.isPrivate && person.shareLibrary != false) {
+            works = await _library.summary(
+              widget.profileId,
+              expectedUser: widget.expectedUser,
+            );
+          }
+        }
       }
       if (mounted) {
         _libraryReadFailed = false;
+        _loadedRevision = SocialConnections.revision;
         _updateRelationship(person, counts, works, nextStatus);
       }
     } catch (error) {
@@ -1008,7 +1046,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
                           counts: works,
                           onOpen: widget.onOpen,
                           onReturn: () async {
-                            if (mounted && !_changing) _refresh();
+                            if (mounted && !_changing) _refreshIfStale();
                           },
                         )
                       : null,
