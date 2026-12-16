@@ -609,7 +609,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
         final event = _events[index];
         final key =
             '${event.owner}:${event.work.key}:${event.at.toIso8601String()}';
-        final show = !_busy && (_own || _revealed.contains(key));
+        final show = _own || (!_busy && _revealed.contains(key));
         return Card(
           key: ValueKey(key),
           child: Column(
