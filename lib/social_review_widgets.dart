@@ -84,13 +84,6 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
     setState(() {
       _busy = true;
       _error = null;
-      if (!append) {
-        _rows.clear();
-        _average = null;
-        _count = 0;
-        _more = false;
-        _nextCursor = null;
-      }
     });
     try {
       await _cloud.readSession();
@@ -113,6 +106,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       );
       if (!mounted) return;
       setState(() {
+        if (!append) _rows.clear();
         _rows.addAll(data.reviews);
         _average = data.average;
         _count = data.count;
@@ -170,7 +164,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                   child: const Text('Tentar novamente'),
                 ),
               ],
-              if (_error == null && !_busy) ...[
+              if (_error == null && (!_busy || _rows.isNotEmpty)) ...[
                 if (_average == null)
                   const Text('Ainda sem avaliações')
                 else ...[
