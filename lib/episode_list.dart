@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_cache.dart';
 import 'catalog.dart';
+import 'shared_catalog.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
 import 'loading_skeleton.dart';
@@ -47,6 +48,7 @@ Future<List<EpisodeRow>> loadEpisodes(
   MediaEntry entry, {
   String tmdb = '',
 }) async {
+  tmdb = catalogAccessKey(tmdb);
   var id = entry.id.split(':').last;
   var knownTotal = entry.total;
   var mal = entry.id.startsWith('mal:');
