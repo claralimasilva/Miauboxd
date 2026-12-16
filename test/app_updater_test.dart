@@ -92,8 +92,9 @@ void main() {
 
   test('fallback survives unavailable Pages and preserves notes', () async {
     final client = MockClient((request) async {
-      if (request.url.host != 'github.com')
+      if (request.url.host != 'github.com') {
         throw const SocketException('offline');
+      }
       return response('v1.0.11');
     });
     addTearDown(client.close);

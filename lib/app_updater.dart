@@ -191,8 +191,10 @@ class AppUpdater {
             await prefs.setInt(key, updateRetryAt(clock(), response.headers));
             continue;
           }
-          if (response.statusCode != 200 || response.bodyBytes.length > 200000)
+          if (response.statusCode != 200 ||
+              response.bodyBytes.length > 200000) {
             continue;
+          }
           final payload = utf8.decode(response.bodyBytes);
           final manifest = ReleaseUpdate.fromManifest(
             jsonDecode(payload) as Map<String, dynamic>,
