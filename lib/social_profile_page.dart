@@ -31,12 +31,12 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
   bool _busy = true;
   bool _exists = false;
   int _avatar = 0;
-  bool _private = true;
-  bool _discoverable = false;
-  bool _shareActivity = false;
-  bool _shareReviews = false;
-  bool _shareProgress = false;
-  bool _shareLibrary = false;
+  bool _private = false;
+  bool _discoverable = true;
+  bool _shareActivity = true;
+  bool _shareReviews = true;
+  bool _shareProgress = true;
+  bool _shareLibrary = true;
   String? _savedUsername;
 
   @override
@@ -58,12 +58,12 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
     _exists = profile != null;
     _savedUsername = profile?.username;
     _avatar = profile?.avatar ?? 0;
-    _private = profile?.isPrivate ?? true;
-    _discoverable = profile?.discoverable ?? false;
-    _shareActivity = profile?.shareActivity ?? false;
-    _shareReviews = profile?.shareReviews ?? false;
-    _shareProgress = profile?.shareProgress ?? false;
-    _shareLibrary = profile?.shareLibrary ?? false;
+    _private = profile?.isPrivate ?? false;
+    _discoverable = profile?.discoverable ?? true;
+    _shareActivity = profile?.shareActivity ?? true;
+    _shareReviews = profile?.shareReviews ?? true;
+    _shareProgress = profile?.shareProgress ?? true;
+    _shareLibrary = profile?.shareLibrary ?? true;
     _username.text = profile?.username ?? '';
     _name.text = profile?.displayName ?? '';
     _bio.text = profile?.biography ?? '';
@@ -180,9 +180,9 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
       padding: const EdgeInsets.all(16),
       children: [
         const Text(
-          'O perfil online é opcional e privado por padrão. Seu perfil local '
-          'e sua biblioteca só serão compartilhados se você autorizar. '
-          'Publique a biblioteca pela aba Perfil após salvar as preferências.',
+          'O perfil online é opcional. Novos perfis são públicos, com '
+          'notificações e compartilhamento ativados. Você pode alterar as '
+          'preferências abaixo antes de criar seu perfil.',
         ),
         const SizedBox(height: 16),
         if (_busy) const LinearProgressIndicator(),
@@ -234,7 +234,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
             maxLength: 280,
             maxLines: 3,
           ),
-          if (_exists) ...[
+          ...[
             SwitchListTile(
               title: const Text('Perfil privado'),
               subtitle: const Text('Aprovar solicitações de seguidores'),
@@ -297,7 +297,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
           const SizedBox(height: 12),
           FilledButton(
             onPressed: _busy ? null : () => _change(),
-            child: Text(_exists ? 'Salvar perfil' : 'Criar perfil privado'),
+            child: Text(_exists ? 'Salvar perfil' : 'Criar perfil'),
           ),
           if (_exists && _savedUsername != null) ...[
             OutlinedButton.icon(
