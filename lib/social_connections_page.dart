@@ -35,6 +35,7 @@ class SocialConnectionsPage extends StatefulWidget {
 class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
   final _client = http.Client();
   final _query = TextEditingController();
+  final _feedCache = SocialFeedCache();
   late final _cloud = MiauCloud(_client);
   late final _connections = SocialConnections(_cloud);
   final _people = <SocialPerson>[];
@@ -212,7 +213,11 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                   await Navigator.of(context).push<void>(
                     MaterialPageRoute(
                       builder: (_) =>
-                          SocialFeedPage(user: _user, onOpen: widget.onOpen),
+                          SocialFeedPage(
+                            user: _user,
+                            onOpen: widget.onOpen,
+                            cache: _feedCache,
+                          ),
                     ),
                   );
                   if (mounted && _mode != _Mode.search) await _load();
