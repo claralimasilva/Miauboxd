@@ -41,8 +41,9 @@ List<Map<String, Object?>> socialReviewProjection(
     final catalog = socialCatalogId(entry);
     if (hidden.contains(workKey) ||
         catalog.isEmpty ||
-        entry.title.trim().isEmpty)
+        entry.title.trim().isEmpty) {
       continue;
+    }
     void add(int episode, double? rating, String? review, String? emotion) {
       final half =
           rating != null && rating.isFinite && rating > 0 && rating <= 5
@@ -80,8 +81,9 @@ List<Map<String, Object?>> socialReviewProjection(
       if (number == null ||
           number < 1 ||
           number > 100000 ||
-          key != 'episode:$number')
+          key != 'episode:$number') {
         continue;
+      }
       add(
         number,
         entry.subRatings[key],

@@ -79,7 +79,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
         _more = data.more;
       });
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _error = _message(error);
           _rows.clear();
@@ -87,6 +87,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
           _visible = false;
           _more = false;
         });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -114,11 +115,12 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
       setState(() => _busy = false);
       await _load();
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _error = _message(error);
           _busy = false;
         });
+      }
     }
   }
 
@@ -289,7 +291,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
                                           ],
                                         ),
                                       );
-                                      if (mounted && yes == true)
+                                      if (mounted && yes == true) {
                                         await _mutate(
                                           () => _service.remove(
                                             widget.review.id,
@@ -297,6 +299,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
                                             user: widget.user,
                                           ),
                                         );
+                                      }
                                     }
                                   },
                                   itemBuilder: (_) => const [

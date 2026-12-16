@@ -57,12 +57,13 @@ class SocialReviews {
         ? await transport.get(uri, headers: headers)
         : await transport.post(uri, headers: headers, body: jsonEncode(body));
     await cloud.requireAccount(expectedUser: user);
-    if (response.statusCode < 200 || response.statusCode >= 300)
+    if (response.statusCode < 200 || response.statusCode >= 300) {
       throw CloudFailure(
         AppFailure.message(
           AppFailure.fromStatus(response.statusCode, account: true),
         ),
       );
+    }
     return jsonDecode(response.body);
   }
 
@@ -82,8 +83,9 @@ class SocialReviews {
         'episode_number': episode,
       },
     );
-    if (summary is! List || summary.length != 1)
+    if (summary is! List || summary.length != 1) {
       throw const FormatException('Média inválida.');
+    }
     final raw = await _request(
       'miauboxd_social_reviews',
       expectedUser,
@@ -97,8 +99,9 @@ class SocialReviews {
         if (after != null) 'user_id': 'gt.$after',
       },
     );
-    if (raw is! List || raw.length > pageSize)
+    if (raw is! List || raw.length > pageSize) {
       throw const FormatException('Avaliações inválidas.');
+    }
     final authors = <String, Map>{};
     if (raw.isNotEmpty) {
       final ids = raw.map((r) => r['user_id'] as String).join(',');

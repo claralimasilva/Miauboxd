@@ -567,10 +567,11 @@ class SocialLibrary {
       final reviews = profile.shareReviews
           ? socialReviewProjection(snapshot, hidden)
           : <Map<String, Object?>>[];
-      if (reviews.length > 10000)
+      if (reviews.length > 10000) {
         throw const CloudFailure(
           'Limite social de 10.000 avaliações excedido.',
         );
+      }
       final encoded = jsonEncode({
         'reviews': reviews,
         'works': works,

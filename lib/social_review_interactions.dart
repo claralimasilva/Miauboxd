@@ -74,12 +74,13 @@ class SocialReviewInteractions {
       _ => transport.get(uri, headers: headers),
     });
     await cloud.requireAccount(expectedUser: user);
-    if (response.statusCode < 200 || response.statusCode >= 300)
+    if (response.statusCode < 200 || response.statusCode >= 300) {
       throw CloudFailure(
         AppFailure.message(
           AppFailure.fromStatus(response.statusCode, account: true),
         ),
       );
+    }
     return response.body.isEmpty ? null : jsonDecode(response.body);
   }
 
@@ -93,8 +94,9 @@ class SocialReviewInteractions {
       user,
       query: {'select': 'id', 'id': 'eq.$root', 'limit': '1'},
     );
-    if (visible is! List || visible.length != 1)
+    if (visible is! List || visible.length != 1) {
       throw const CloudFailure('Comentário indisponível.');
+    }
     final raw = await _request(
       'miauboxd_social_replies',
       user,
@@ -107,8 +109,9 @@ class SocialReviewInteractions {
         if (after != null) 'id': 'gt.$after',
       },
     );
-    if (raw is! List || raw.length > pageSize)
+    if (raw is! List || raw.length > pageSize) {
       throw const FormatException('Respostas inválidas.');
+    }
     final replies = <ReviewReply>[];
     for (final row in raw) {
       final author = row['author'];
@@ -138,8 +141,9 @@ class SocialReviewInteractions {
         'targets': [root, ...replies.map((r) => r.id)],
       },
     );
-    if (reactions is! List || reactions.length > pageSize + 1)
+    if (reactions is! List || reactions.length > pageSize + 1) {
       throw const FormatException('Curtidas inválidas.');
+    }
     return ReviewThreadPage(
       replies,
       {
@@ -181,8 +185,9 @@ class SocialReviewInteractions {
     required String user,
   }) async {
     final body = text.trim();
-    if (body.isEmpty || body.runes.length > 1000)
+    if (body.isEmpty || body.runes.length > 1000) {
       throw const CloudFailure('Escreva uma resposta de até 1.000 caracteres.');
+    }
     await _request(
       'rpc/miauboxd_social_send_review_reply',
       user,
@@ -203,8 +208,9 @@ class SocialReviewInteractions {
     required String user,
   }) async {
     final body = text.trim();
-    if (body.isEmpty || body.runes.length > 1000)
+    if (body.isEmpty || body.runes.length > 1000) {
       throw const CloudFailure('Escreva uma resposta de até 1.000 caracteres.');
+    }
     final rows = await _request(
       'miauboxd_social_replies',
       user,
@@ -212,8 +218,9 @@ class SocialReviewInteractions {
       query: {'id': 'eq.$id', 'review_id': 'eq.$root', 'author_id': 'eq.$user'},
       body: {'body': body},
     );
-    if (rows is! List || rows.length != 1)
+    if (rows is! List || rows.length != 1) {
       throw const CloudFailure('Resposta indisponível.');
+    }
   }
 
   Future<void> remove(String root, String id, {required String user}) async {

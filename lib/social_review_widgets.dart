@@ -93,12 +93,14 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
     try {
       await _cloud.readSession();
       final user = _cloud.userId;
-      if (user == null)
+      if (user == null) {
         throw const CloudFailure(
           'Entre na Conta Miau para ver avaliações da comunidade.',
         );
-      if (_user != null && _user != user)
+      }
+      if (_user != null && _user != user) {
         throw const CloudFailure('A conta mudou. Reabra as avaliações.');
+      }
       _user = user;
       final data = await _service.read(
         widget.kind,
@@ -116,7 +118,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         _nextCursor = data.nextCursor;
       });
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _rows.clear();
           _average = null;
@@ -126,6 +128,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
               ? error.message
               : AppFailure.describe(error);
         });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
