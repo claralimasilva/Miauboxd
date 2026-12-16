@@ -257,8 +257,7 @@ void main() {
             }
             return http.Response(
               jsonEncode([
-                if (status != null)
-                  {'followed_id': 'peer', 'accepted': status},
+                if (status != null) {'followed_id': 'peer', 'accepted': status},
               ]),
               200,
             );
