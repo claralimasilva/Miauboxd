@@ -254,3 +254,4 @@
 - Importação de backups e CSV com validação reforçada de progresso e registros, evitando consumo excessivo de memória por dados inválidos.
 - Limpeza de cache SQLite com menos operações, preservando dados pessoais e separação dos caches.
 - Ordenação da biblioteca por atividade e progresso evita recalcular históricos durante comparações; o Diário reflete edições de atividades sem manter uma cópia desatualizada.
+- Conta Miau valida a sessão e interrompe operações quando a conta muda; restauração e mesclagem protegem alterações locais feitas durante a confirmação.

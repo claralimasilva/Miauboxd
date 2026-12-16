@@ -120,18 +120,52 @@ class MiauCloud {
   Map<String, dynamic>? session;
   String? get userId => (session?['user'] as Map?)?['id'] as String?;
   String? get email => (session?['user'] as Map?)?['email'] as String?;
+  static bool _validSession(Object? value) {
+    if (value is! Map<String, dynamic>) return false;
+    final user = value['user'];
+    return user is Map &&
+        user['id'] is String &&
+        (user['id'] as String).isNotEmpty &&
+        (user['email'] == null || user['email'] is String) &&
+        value['access_token'] is String &&
+        (value['access_token'] as String).isNotEmpty &&
+        value['refresh_token'] is String &&
+        (value['refresh_token'] as String).isNotEmpty;
+  }
+
   Future<void> readSession() async {
     final raw = await secure.read(key: sessionKey);
-    session = raw == null ? null : jsonDecode(raw) as Map<String, dynamic>;
+    session = null;
+    if (raw == null) return;
+    try {
+      final value = jsonDecode(raw);
+      if (_validSession(value)) {
+        session = value as Map<String, dynamic>;
+      }
+    } on FormatException {
+      // Invalid local session requires sign-in, not access to backups.
+    }
+  }
+
+  Future<String> requireAccount({String? expectedUser}) async {
+    await readSession();
+    final user = userId;
+    if (user == null || (expectedUser != null && user != expectedUser)) {
+      throw const CloudFailure('A conta mudou ou foi desconectada. Entre novamente.');
+    }
+    return user;
   }
 
   Future<void> _save(Map<String, dynamic> data) async {
-    if (data['access_token'] is! String || data['refresh_token'] is! String) {
+    if (!_validSession(data)) {
       throw const CloudFailure('Confirme seu e-mail antes de entrar.');
     }
+    final expiry = data['expires_in'];
+    final seconds = expiry is num && expiry.isFinite && expiry > 0
+        ? expiry.clamp(1, 86400).toInt()
+        : 3600;
     data['local_expiry'] =
-        DateTime.now().millisecondsSinceEpoch +
-        ((data['expires_in'] as num? ?? 3600) * 1000).toInt();
+        DateTime.now().millisecondsSinceEpoch + seconds * 1000;
     await secure.write(key: sessionKey, value: jsonEncode(data));
     session = data;
   }
@@ -178,18 +212,27 @@ class MiauCloud {
     session = null;
   }
 
-  Future<Map<String, String>> headers() async {
-    await readSession();
-    if (session == null) throw const CloudFailure('Entre na sua conta.');
-    if ((session!['local_expiry'] as num? ?? 0) <
-        DateTime.now().millisecondsSinceEpoch + 60000) {
-      await _save(
-        await _auth(
-          'token',
-          {'refresh_token': session!['refresh_token']},
-          query: {'grant_type': 'refresh_token'},
-        ),
+  Future<Map<String, String>> headers({String? expectedUser}) async {
+    final user = await requireAccount(expectedUser: expectedUser);
+    final expiry = session!['local_expiry'];
+    if (expiry is! num ||
+        !expiry.isFinite ||
+        expiry < DateTime.now().millisecondsSinceEpoch + 60000) {
+      final token = session!['refresh_token'];
+      final refreshed = await _auth(
+        'token',
+        {'refresh_token': token},
+        query: {'grant_type': 'refresh_token'},
       );
+      // Do not restore a session that was disconnected or replaced
+      // while its refresh request was in flight.
+      await requireAccount(expectedUser: user);
+      if (session!['refresh_token'] != token ||
+          !_validSession(refreshed) ||
+          (refreshed['user'] as Map)['id'] != user) {
+        throw const CloudFailure('A sessão mudou. Tente novamente.');
+      }
+      await _save(refreshed);
     }
     return {
       'apikey': cloudKey,
@@ -199,20 +242,21 @@ class MiauCloud {
     };
   }
 
-  Uri _uri({int? revision}) =>
+  Uri _uri(String user, {int? revision}) =>
       Uri.parse('$cloudUrl/rest/v1/miau_backups').replace(
         queryParameters: {
-          'user_id': 'eq.$userId',
+          'user_id': 'eq.$user',
           'app_id': 'eq.$cloudApp',
           if (revision != null) 'revision': 'eq.$revision',
         },
       );
-  Future<CloudSnapshot?> fetch() async {
-    final h = await headers();
+  Future<CloudSnapshot?> fetch({String? expectedUser}) async {
+    final h = await headers(expectedUser: expectedUser);
+    final user = userId!;
     final response = await IntegrationHttp(
       client,
       const Duration(seconds: 25),
-    ).get(_uri(), headers: h);
+    ).get(_uri(user), headers: h);
     if (response.statusCode != 200) {
       throw CloudFailure(
         AppFailure.message(
@@ -232,21 +276,23 @@ class MiauCloud {
   Future<int> upload(
     Map<String, dynamic> payload, {
     required int? expectedRevision,
+    String? expectedUser,
   }) async {
     validateCloudPayload(payload);
-    final h = await headers();
+    final h = await headers(expectedUser: expectedUser);
+    final user = userId!;
     final response = expectedRevision == null
         ? await IntegrationHttp(client, const Duration(seconds: 30)).post(
             Uri.parse('$cloudUrl/rest/v1/miau_backups'),
             headers: h,
             body: jsonEncode({
-              'user_id': userId,
+              'user_id': user,
               'app_id': cloudApp,
               'payload': payload,
             }),
           )
         : await IntegrationHttp(client, const Duration(seconds: 30)).patch(
-            _uri(revision: expectedRevision),
+            _uri(user, revision: expectedRevision),
             headers: h,
             body: jsonEncode({'payload': payload}),
           );
@@ -271,8 +317,9 @@ class MiauCloud {
     return (rows.single as Map)['revision'] as int;
   }
 
-  Future<void> deleteAccount(String password) async {
-    final h = await headers();
+  Future<void> deleteAccount(String password, {String? expectedUser}) async {
+    final h = await headers(expectedUser: expectedUser);
+    final user = userId!;
     final response = await IntegrationHttp(client, const Duration(seconds: 30))
         .post(
           Uri.parse('$cloudUrl/functions/v1/delete-miau-account'),
@@ -287,15 +334,17 @@ class MiauCloud {
         'Não foi possível excluir a conta. Confira sua senha e conexão.',
       );
     }
+    await requireAccount(expectedUser: user);
     await signOut();
   }
 
-  Future<void> delete(int revision) async {
-    final h = await headers();
+  Future<void> delete(int revision, {String? expectedUser}) async {
+    final h = await headers(expectedUser: expectedUser);
+    final user = userId!;
     final response = await IntegrationHttp(
       client,
       const Duration(seconds: 20),
-    ).delete(_uri(revision: revision), headers: h);
+    ).delete(_uri(user, revision: revision), headers: h);
     if (response.statusCode != 200 ||
         (jsonDecode(response.body) as List).isEmpty) {
       throw const CloudFailure('O backup mudou ou não pôde ser excluído.');
@@ -353,7 +402,8 @@ Future<void> automaticCloudBackup(
     final localDigest = cloudDigest(payload);
     final knownRevision = prefs.getInt(cloudRevisionKey(user));
     final knownDigest = prefs.getString(cloudDigestKey(user));
-    final remote = await cloud.fetch();
+    final remote = await cloud.fetch(expectedUser: user);
+    await cloud.requireAccount(expectedUser: user);
     if (remote != null &&
         knownRevision != null &&
         remote.revision != knownRevision &&
@@ -385,7 +435,9 @@ Future<void> automaticCloudBackup(
     final revision = await cloud.upload(
       payload,
       expectedRevision: knownRevision,
+      expectedUser: user,
     );
+    await cloud.requireAccount(expectedUser: user);
     await recordCloudSync(prefs, user, revision, payload);
     await prefs.setString(cloudStatusKey, 'Backup automático atualizado.');
   } catch (_) {
