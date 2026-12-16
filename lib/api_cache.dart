@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'api_diagnostics.dart';
+import 'shared_catalog.dart';
 import 'cache_store.dart';
 import 'request_queue.dart';
 import 'package:http/http.dart' as http;
@@ -14,8 +15,10 @@ class ApiCacheClient extends http.BaseClient {
     this.background = false,
     this.isCancelled,
     this.closeInner = true,
+    this.sharedTransport = requestSharedCatalog,
   }) : clock = clock ?? DateTime.now;
   final http.Client inner;
+  final Future<http.Response> Function(Map<String, Object>) sharedTransport;
   final bool background;
   final bool Function()? isCancelled;
   final bool closeInner;
@@ -296,9 +299,12 @@ class ApiCacheClient extends http.BaseClient {
     final timer = Stopwatch()..start();
     var failed = true;
     try {
-      final response = await http.Response.fromStream(
-        await inner.send(request).timeout(_networkTimeout(host)),
-      ).timeout(_networkTimeout(host));
+      final shared = request.method == 'GET' ? sharedCatalogRequest(request.url) : null;
+      final response = shared == null
+          ? await http.Response.fromStream(
+              await inner.send(request).timeout(_networkTimeout(host)),
+            ).timeout(_networkTimeout(host))
+          : await sharedTransport(shared).timeout(const Duration(seconds: 40));
       failed = response.statusCode >= 400;
       if (response.statusCode >= 500) {
         _recordFailure(host);
@@ -331,8 +337,10 @@ class ApiCacheClient extends http.BaseClient {
           return response;
         }
         _recordSuccess(host);
+        final publicSharedMetadata = shared != null &&
+            response.headers['x-miau-public-catalog'] == '1';
         if (!response.headers.containsKey('set-cookie') &&
-            !(response.headers['cache-control'] ?? '')
+            (publicSharedMetadata || !(response.headers['cache-control'] ?? '')
                 .toLowerCase()
                 .split(',')
                 .map((value) => value.trim())
@@ -341,7 +349,7 @@ class ApiCacheClient extends http.BaseClient {
                       value == 'no-store' ||
                       value == 'private' ||
                       value.startsWith('private='),
-                ) &&
+                )) &&
             (!key.startsWith(episodePrefix) ||
                 generation == episodeGeneration)) {
           await _store(key, response, generation);
