@@ -8,6 +8,7 @@ const cors = {
   "Access-Control-Allow-Origin": origin,
   "Access-Control-Allow-Headers": "authorization, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Expose-Headers": "X-Miau-Public-Catalog",
   "Vary": "Origin",
   "Cache-Control": "no-store",
 };
@@ -15,7 +16,7 @@ class Failure extends Error {
   constructor(public status: number, public code: string) { super(code); }
 }
 function reply(status: number, body: unknown) {
-  return new Response(JSON.stringify(body), {status, headers:{...cors,"Content-Type":"application/json"}});
+  return new Response(JSON.stringify(body), {status, headers:{...cors,"Content-Type":"application/json",...(status === 200 ? {"X-Miau-Public-Catalog":"1"} : {})}});
 }
 async function hash(value: string) {
   const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
