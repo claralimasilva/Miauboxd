@@ -10,6 +10,8 @@ import 'library.dart';
 import 'catalog_screen.dart';
 import 'library_backup.dart';
 import 'portable_library.dart';
+import 'letterboxd_zip.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'cloud_backup_panel.dart';
 
 class BackupPanel extends StatefulWidget {
@@ -226,6 +228,7 @@ class _BackupPanelState extends State<BackupPanel> {
             'letterboxd':
                 'Letterboxd — filmes vistos, avaliações ou diário CSV',
             'watchlist': 'Letterboxd — lista para assistir CSV',
+            'letterboxdZip': 'Letterboxd — exportação completa ZIP',
             'trakt': 'Trakt — JSON de histórico, notas ou lista',
             'myAnimeList': 'MyAnimeList — XML descompactado',
           }.entries)
@@ -240,17 +243,21 @@ class _BackupPanelState extends State<BackupPanel> {
       ),
     );
     if (choice == null || !mounted) return;
-    final format = choice == 'watchlist'
+    final zipped = choice == 'letterboxdZip';
+    final format = choice == 'watchlist' || zipped
         ? ImportFormat.letterboxd
         : ImportFormat.values.byName(choice);
     final picked = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: [
-        switch (format) {
-          ImportFormat.trakt => 'json',
-          ImportFormat.myAnimeList => 'xml',
-          _ => 'csv',
-        },
+        if (zipped)
+          'zip'
+        else
+          switch (format) {
+            ImportFormat.trakt => 'json',
+            ImportFormat.myAnimeList => 'xml',
+            _ => 'csv',
+          },
       ],
       withData: true,
     );
@@ -259,11 +266,14 @@ class _BackupPanelState extends State<BackupPanel> {
     if (file.size > 10 * 1024 * 1024 || file.bytes == null) {
       throw const FormatException('Arquivo inválido.');
     }
-    final preview = decodePortableLibrary(
-      utf8.decode(file.bytes!),
-      format,
-      letterboxdList: choice == 'watchlist' ? 'watchlist' : 'watched',
-    );
+    final preview = zipped
+        ? await compute(decodeLetterboxdZip, file.bytes!)
+        : decodePortableLibrary(
+            utf8.decode(file.bytes!),
+            format,
+            letterboxdList: choice == 'watchlist' ? 'watchlist' : 'watched',
+          );
+    if (!mounted) return;
     final estimate = mergePortableLibrary(
       widget.entries,
       preview.entries,
@@ -286,6 +296,10 @@ class _BackupPanelState extends State<BackupPanel> {
                   Text(
                     '${estimate.added} novas obras · ${estimate.duplicates} duplicatas/conflitos · ${preview.skipped} ignorados',
                   ),
+                  if (zipped)
+                    const Text(
+                      'Filmes vistos, lista, diário, notas e resenhas são combinados. Apenas a resenha mais recente de cada filme é mantida; dados excluídos e listas personalizadas não são importados.',
+                    ),
                   if (format == ImportFormat.trakt)
                     const Text(
                       'Episódios individuais do Trakt não são convertidos sem mapeamento de temporada.',
@@ -380,7 +394,7 @@ class _BackupPanelState extends State<BackupPanel> {
           leading: const Icon(Icons.import_export_rounded),
           title: const Text('Importar de outros serviços'),
           subtitle: const Text(
-            'Letterboxd, Trakt, MyAnimeList ou Miauboxd CSV',
+            'Letterboxd CSV/ZIP, Trakt, MyAnimeList ou Miauboxd CSV',
           ),
           onTap: busy ? null : () => run(importPortable),
         ),

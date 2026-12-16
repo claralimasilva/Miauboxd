@@ -247,3 +247,4 @@
 
 - O cache de catálogos respeita também datas HTTP e intervalos de espera superiores a 24 horas informados pelos provedores, evitando consultas antes do prazo.
 - A identificação de obras por IDs de catálogo preserva vínculos entre fontes e evita unir registros com identificadores incompatíveis, inclusive entre plataformas de jogos.
+- Importe o ZIP completo de exportação do Letterboxd diretamente nos Ajustes, incluindo filmes vistos, lista, diário, notas e a última resenha de cada filme.

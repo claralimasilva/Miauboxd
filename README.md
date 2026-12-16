@@ -51,6 +51,10 @@ O app usa cache local para reduzir consultas. Utilize os controles de teste, edi
 
 Em Ajustes → Conta e backup, a autenticação é opcional. O backup automático exige uma primeira sincronização manual e funciona quando o app está aberto. Conflitos podem ser resolvidos por registro. A exclusão integral da Conta Miau remove os backups de todos os aplicativos vinculados; a exclusão de um backup isolado não apaga a conta. Credenciais das integrações externas não são enviadas. Valide a sincronização entre aparelhos antes de depender exclusivamente da nuvem.
 
+## Importação de outros serviços
+
+Em Ajustes → Conta e backup, importe o ZIP oficial do Letterboxd sem descompactar (filmes vistos, watchlist, diário, notas e resenhas), CSV, Trakt JSON ou MyAnimeList XML. O ZIP não importa dados excluídos, tags ou listas personalizadas; apenas a última resenha por filme é mantida. Revise a prévia e a política de conflitos antes de confirmar.
+
 ## Arquitetura
 
 Consulte [a organização dos módulos e contratos de dados](docs/architecture.md).
