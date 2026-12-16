@@ -1,4 +1,5 @@
 import 'app_failure.dart';
+import 'adaptive_library_sidebar.dart';
 import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -1213,17 +1214,13 @@ class _DiscoverPageState extends State<DiscoverPage>
             child: Text('Atualizando…', style: TextStyle(fontSize: 12)),
           ),
         if (entries.isNotEmpty)
-          SizedBox(
-            height: 230,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: entries.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, i) {
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final desktop = useSideNavigation(MediaQuery.sizeOf(context).width) &&
+                  constraints.maxWidth >= 720;
+              Widget cardAt(BuildContext context, int i) {
                 final entry = entries[i];
-                return SizedBox(
-                  width: 120,
-                  child: Card(
+                return Card(
                     child: InkWell(
                       onTap: () => select(entry),
                       child: Padding(
@@ -1269,10 +1266,35 @@ class _DiscoverPageState extends State<DiscoverPage>
                         ),
                       ),
                     ),
-                  ),
                 );
-              },
-            ),
+              }
+              if (desktop) {
+                return GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 176,
+                    mainAxisExtent: 230,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                  ),
+                  itemCount: entries.length,
+                  itemBuilder: cardAt,
+                );
+              }
+              return SizedBox(
+                height: 230,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: entries.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (context, i) => SizedBox(
+                    width: 120,
+                    child: cardAt(context, i),
+                  ),
+                ),
+              );
+            },
           ),
       ],
     );
