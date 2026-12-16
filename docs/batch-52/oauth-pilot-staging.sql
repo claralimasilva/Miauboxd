@@ -111,13 +111,13 @@ begin
     from pg_class c join pg_namespace n on n.oid=c.relnamespace
     where c.relkind in ('r','p') and c.relrowsecurity
       and (n.nspname='public' or
-        (n.nspname='storage' and c.relname='objects'))
+        (n.nspname='storage' and c.relname in ('objects','buckets')))
   loop
     predicate := case
-      when t.schema_name='public' and t.table_name='miau_backups'
+      when t.schema_name='public' and t.table_name in ('miau_backups','miauboxd_credential_backups')
         then 'miau_oauth_private.app_allowed(app_id)'
       when t.schema_name='public' and t.table_name in (
-        'miauboxd_credential_backups','miauboxd_social_activity',
+        'miauboxd_social_activity',
         'miauboxd_social_activity_likes','miauboxd_social_activity_replies',
         'miauboxd_social_blocks','miauboxd_social_follows',
         'miauboxd_social_hidden_works','miauboxd_social_notifications',
