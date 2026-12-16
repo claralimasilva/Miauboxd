@@ -24,13 +24,31 @@ class MainActivity : FlutterActivity() {
     private var pendingReleaseEntry: String? = null
     private var pendingOAuthCallback: String? = null
     private var pendingProfileHandle: String? = null
+    private var pendingWorkLink: String? = null
 
     private fun captureProfileLink(incoming: Intent?) {
         val uri = incoming?.data ?: return
-        if (incoming.action != Intent.ACTION_VIEW || uri.scheme != "miauboxd" ||
-            uri.host != "profile" || uri.pathSegments.size != 1 ||
-            uri.query != null || uri.fragment != null) return
-        val handle = uri.pathSegments.single()
+        if (incoming.action != Intent.ACTION_VIEW || uri.fragment != null) return
+        val https = uri.scheme == "https" && uri.host == "miau-conta.vercel.app" &&
+            uri.path == "/miauboxd/abrir" && (uri.port == -1 || uri.port == 443)
+        val customWork = uri.scheme == "miauboxd" && uri.host == "work" &&
+            uri.path.isNullOrEmpty()
+        if ((https || customWork) && uri.queryParameterNames == setOf("w", "k", "t")) {
+            if (uri.toString().length <= 2400 && listOf("w", "k", "t").all {
+                    uri.getQueryParameters(it).size == 1
+                }) {
+                pendingWorkLink = uri.toString()
+                incoming.data = null
+            }
+            return
+        }
+        val handle = if (https && uri.queryParameterNames == setOf("u") &&
+            uri.getQueryParameters("u").size == 1) {
+            uri.getQueryParameter("u") ?: return
+        } else if (uri.scheme == "miauboxd" && uri.host == "profile" &&
+            uri.pathSegments.size == 1 && uri.query == null) {
+            uri.pathSegments.single()
+        } else return
         if (!Regex("^[a-z0-9_]{3,24}$").matches(handle)) return
         pendingProfileHandle = handle
         incoming.data = null
@@ -54,6 +72,7 @@ class MainActivity : FlutterActivity() {
         captureProfileLink(intent)
         setIntent(intent)
         if (pendingProfileHandle != null) releaseChannel?.invokeMethod("profileOpened", null)
+        if (pendingWorkLink != null) releaseChannel?.invokeMethod("workOpened", null)
         pendingReleaseEntry = intent.getStringExtra("releaseEntryId")
         releaseChannel?.invokeMethod("releaseOpened", pendingReleaseEntry)
     }
@@ -124,6 +143,10 @@ class MainActivity : FlutterActivity() {
                         "consumeOAuthCallback" -> {
                             result.success(pendingOAuthCallback)
                             pendingOAuthCallback = null
+                        }
+                        "consumeWorkLink" -> {
+                            result.success(pendingWorkLink)
+                            pendingWorkLink = null
                         }
                         "consumeProfileHandle" -> {
                             result.success(pendingProfileHandle)
