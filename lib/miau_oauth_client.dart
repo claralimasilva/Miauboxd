@@ -7,8 +7,14 @@ import 'package:http/http.dart' as http;
 /// An OAuth authorization attempt is single-use and belongs to one client.
 /// The platform callback adapter must retain it only for the pending flow.
 class MiauOAuthAttempt {
-  MiauOAuthAttempt._(this.authorizationUri, this.redirectUri, this._state,
-      this._verifier, this._startedAt, this._owner);
+  MiauOAuthAttempt._(
+    this.authorizationUri,
+    this.redirectUri,
+    this._state,
+    this._verifier,
+    this._startedAt,
+    this._owner,
+  );
 
   final Uri authorizationUri;
   final Uri redirectUri;
@@ -30,9 +36,14 @@ class MiauOAuthFailure implements Exception {
 /// Transport for the Supabase OAuth Server public-client protocol.
 /// No client secret, no implicit flow and no use of unverified JWT claims.
 class MiauOAuthClient {
-  MiauOAuthClient(this._http, {required this.clientId, required this.redirectUri,
-      required this.projectUrl, required this.publishableKey,
-      DateTime Function()? now}) : _now = now ?? DateTime.now {
+  MiauOAuthClient(
+    this._http, {
+    required this.clientId,
+    required this.redirectUri,
+    required this.projectUrl,
+    required this.publishableKey,
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now {
     if (clientId.trim().isEmpty ||
         projectUrl.scheme != 'https' ||
         projectUrl.host.isEmpty ||
@@ -59,29 +70,41 @@ class MiauOAuthClient {
   final String publishableKey;
   final DateTime Function() _now;
 
-  Uri _endpoint(String path) => projectUrl.replace(path: '/auth/v1/oauth/$path');
+  Uri _endpoint(String path) =>
+      projectUrl.replace(path: '/auth/v1/oauth/$path');
 
   static String _random() {
     final rng = Random.secure();
-    return base64Url.encode(List<int>.generate(32, (_) => rng.nextInt(256)))
+    return base64Url
+        .encode(List<int>.generate(32, (_) => rng.nextInt(256)))
         .replaceAll('=', '');
   }
 
   MiauOAuthAttempt begin() => _attempt(_random(), _random(), _now());
 
   MiauOAuthAttempt _attempt(String verifier, String state, DateTime startedAt) {
-    final challenge = base64Url.encode(sha256.convert(ascii.encode(verifier)).bytes)
+    final challenge = base64Url
+        .encode(sha256.convert(ascii.encode(verifier)).bytes)
         .replaceAll('=', '');
-    final uri = _endpoint('authorize').replace(queryParameters: {
-      'response_type': 'code',
-      'client_id': clientId,
-      'redirect_uri': redirectUri.toString(),
-      'state': state,
-      'code_challenge': challenge,
-      'code_challenge_method': 'S256',
-      'scope': 'email',
-    });
-    return MiauOAuthAttempt._(uri, redirectUri, state, verifier, startedAt, this);
+    final uri = _endpoint('authorize').replace(
+      queryParameters: {
+        'response_type': 'code',
+        'client_id': clientId,
+        'redirect_uri': redirectUri.toString(),
+        'state': state,
+        'code_challenge': challenge,
+        'code_challenge_method': 'S256',
+        'scope': 'email',
+      },
+    );
+    return MiauOAuthAttempt._(
+      uri,
+      redirectUri,
+      state,
+      verifier,
+      startedAt,
+      this,
+    );
   }
 
   /// Sensitive transaction data. Store only in secure storage, never in logs.
@@ -113,7 +136,9 @@ class MiauOAuthClient {
     if (!valid.hasMatch(state) || !valid.hasMatch(verifier)) {
       throw const MiauOAuthFailure('Solicitação inválida.');
     }
-    final started = DateTime.fromMillisecondsSinceEpoch(value['started_at'] as int);
+    final started = DateTime.fromMillisecondsSinceEpoch(
+      value['started_at'] as int,
+    );
     final elapsed = _now().difference(started);
     if (elapsed.isNegative || elapsed > const Duration(minutes: 10)) {
       throw const MiauOAuthFailure('Solicitação expirada.');
@@ -121,18 +146,28 @@ class MiauOAuthClient {
     return _attempt(verifier, state, started);
   }
 
-  Future<Map<String, dynamic>> complete(MiauOAuthAttempt attempt, Uri callback) async {
+  Future<Map<String, dynamic>> complete(
+    MiauOAuthAttempt attempt,
+    Uri callback,
+  ) async {
     if (!identical(attempt._owner, this) || attempt._consumed) {
-      throw const MiauOAuthFailure('Solicitação de acesso já utilizada ou inválida.');
+      throw const MiauOAuthFailure(
+        'Solicitação de acesso já utilizada ou inválida.',
+      );
     }
     attempt._consumed = true;
     final elapsed = _now().difference(attempt._startedAt);
     final params = callback.queryParametersAll;
-    if (elapsed.isNegative || elapsed > const Duration(minutes: 10) ||
+    if (elapsed.isNegative ||
+        elapsed > const Duration(minutes: 10) ||
         callback.hasFragment ||
-        callback.replace(query: '').toString().replaceFirst(RegExp(r'\?$'), '') !=
+        callback
+                .replace(query: '')
+                .toString()
+                .replaceFirst(RegExp(r'\?$'), '') !=
             redirectUri.toString() ||
-        params['state']?.length != 1 || params['state']!.single != attempt._state) {
+        params['state']?.length != 1 ||
+        params['state']!.single != attempt._state) {
       throw const MiauOAuthFailure('Retorno de acesso inválido ou expirado.');
     }
     if (params.containsKey('error')) {
@@ -150,8 +185,10 @@ class MiauOAuthClient {
     });
   }
 
-  Future<Map<String, dynamic>> refresh(String refreshToken,
-      {required String expectedUser}) async {
+  Future<Map<String, dynamic>> refresh(
+    String refreshToken, {
+    required String expectedUser,
+  }) async {
     if (refreshToken.isEmpty || expectedUser.isEmpty) {
       throw const MiauOAuthFailure('Sessão inválida. Entre novamente.');
     }
@@ -170,10 +207,14 @@ class MiauOAuthClient {
     request.followRedirects = false;
     request.headers['apikey'] = publishableKey;
     try {
-      final response = await _http.send(request).then(http.Response.fromStream)
+      final response = await _http
+          .send(request)
+          .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 20));
       if (response.statusCode != 200) {
-        throw const MiauOAuthFailure('Não foi possível concluir a autenticação.');
+        throw const MiauOAuthFailure(
+          'Não foi possível concluir a autenticação.',
+        );
       }
       final data = jsonDecode(response.body);
       if (data is! Map<String, dynamic>) {
@@ -187,26 +228,38 @@ class MiauOAuthClient {
     }
   }
 
-  Future<Map<String, dynamic>> _exchange(Map<String, String> form,
-      {String? previousRefresh}) async {
-    final tokens = await _request(http.Request('POST', _endpoint('token'))
-      ..bodyFields = form);
+  Future<Map<String, dynamic>> _exchange(
+    Map<String, String> form, {
+    String? previousRefresh,
+  }) async {
+    final tokens = await _request(
+      http.Request('POST', _endpoint('token'))..bodyFields = form,
+    );
     final access = tokens['access_token'];
     final refresh = tokens['refresh_token'] ?? previousRefresh;
     final expiry = tokens['expires_in'];
-    if (access is! String || access.isEmpty ||
-        refresh is! String || refresh.isEmpty ||
-        expiry is! num || !expiry.isFinite || expiry <= 0 ||
+    if (access is! String ||
+        access.isEmpty ||
+        refresh is! String ||
+        refresh.isEmpty ||
+        expiry is! num ||
+        !expiry.isFinite ||
+        expiry <= 0 ||
         tokens['token_type']?.toString().toLowerCase() != 'bearer') {
       throw const MiauOAuthFailure('Sessão retornada inválida.');
     }
     // UserInfo validates the token at the issuing server over HTTPS.
-    final user = await _request(http.Request('GET', _endpoint('userinfo'))
-      ..headers['Authorization'] = 'Bearer $access');
+    final user = await _request(
+      http.Request('GET', _endpoint('userinfo'))
+        ..headers['Authorization'] = 'Bearer $access',
+    );
     final id = user['sub'];
     final email = user['email'];
-    if (id is! String || id.isEmpty ||
-        email is! String || email.isEmpty || user['email_verified'] != true) {
+    if (id is! String ||
+        id.isEmpty ||
+        email is! String ||
+        email.isEmpty ||
+        user['email_verified'] != true) {
       throw const MiauOAuthFailure('Não foi possível confirmar a identidade.');
     }
     return {

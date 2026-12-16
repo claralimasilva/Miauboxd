@@ -130,7 +130,9 @@ class MiauCloud {
     }
     await readSession();
     if (session != null) {
-      throw const CloudFailure('Saia da conta atual antes de entrar novamente.');
+      throw const CloudFailure(
+        'Saia da conta atual antes de entrar novamente.',
+      );
     }
     final attempt = configured.begin();
     await secure.write(
@@ -181,6 +183,7 @@ class MiauCloud {
       _oauthCompleting = false;
     }
   }
+
   final http.Client client;
   final FlutterSecureStorage secure;
   static const sessionKey = 'miauboxd_cloud_session_v1';
@@ -371,7 +374,8 @@ class MiauCloud {
     final user = await requireAccount(expectedUser: expectedUser);
     final oauthId = session!['oauth_client_id'];
     final configured = oauth;
-    if (oauthId != null && (configured == null || oauthId != configured.clientId)) {
+    if (oauthId != null &&
+        (configured == null || oauthId != configured.clientId)) {
       throw const CloudFailure('Acesso central indisponível. Entre novamente.');
     }
     final expiry = session!['local_expiry'];
@@ -382,7 +386,10 @@ class MiauCloud {
       final Map<String, dynamic> refreshed;
       if (oauthId != null && configured != null) {
         try {
-          refreshed = await configured.refresh(token as String, expectedUser: user);
+          refreshed = await configured.refresh(
+            token as String,
+            expectedUser: user,
+          );
         } on MiauOAuthFailure catch (error) {
           throw CloudFailure(error.message);
         }

@@ -24,29 +24,38 @@ void main() {
     ),
   );
 
-  Uri returned(Uri start) => callback.replace(queryParameters: {
-    'code': 'one-time-code',
-    'state': start.queryParameters['state']!,
-  });
+  Uri returned(Uri start) => callback.replace(
+    queryParameters: {
+      'code': 'one-time-code',
+      'state': start.queryParameters['state']!,
+    },
+  );
 
-  http.Response tokens() => http.Response(jsonEncode({
-    'access_token': 'access',
-    'refresh_token': 'refresh',
-    'expires_in': 3600,
-    'token_type': 'bearer',
-  }), 200);
+  http.Response tokens() => http.Response(
+    jsonEncode({
+      'access_token': 'access',
+      'refresh_token': 'refresh',
+      'expires_in': 3600,
+      'token_type': 'bearer',
+    }),
+    200,
+  );
 
-  http.Response identity() => http.Response(jsonEncode({
-    'sub': 'user-1',
-    'email': 'test@example.com',
-    'email_verified': true,
-  }), 200);
+  http.Response identity() => http.Response(
+    jsonEncode({
+      'sub': 'user-1',
+      'email': 'test@example.com',
+      'email_verified': true,
+    }),
+    200,
+  );
 
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
   test('restores pending transaction and persists verified session', () async {
-    final client = MockClient((request) async =>
-        request.method == 'POST' ? tokens() : identity());
+    final client = MockClient(
+      (request) async => request.method == 'POST' ? tokens() : identity(),
+    );
     addTearDown(client.close);
     final start = await cloud(client).beginOAuth();
     final reopened = cloud(client);
@@ -57,18 +66,24 @@ void main() {
     expect(afterRestart.userId, 'user-1');
     expect(afterRestart.session?['oauth_client_id'], 'public-client');
     expect((await afterRestart.headers())['Authorization'], 'Bearer access');
-    await expectLater(reopened.completeOAuth(returned(start)),
-        throwsA(isA<CloudFailure>()));
+    await expectLater(
+      reopened.completeOAuth(returned(start)),
+      throwsA(isA<CloudFailure>()),
+    );
   });
 
   test('cancelled callback cannot restore a session', () async {
-    final client = MockClient((_) async => throw StateError('Unexpected request'));
+    final client = MockClient(
+      (_) async => throw StateError('Unexpected request'),
+    );
     addTearDown(client.close);
     final first = cloud(client);
     final start = await first.beginOAuth();
     await first.signOut();
-    await expectLater(cloud(client).completeOAuth(returned(start)),
-        throwsA(isA<CloudFailure>()));
+    await expectLater(
+      cloud(client).completeOAuth(returned(start)),
+      throwsA(isA<CloudFailure>()),
+    );
     expect(await secure.read(key: MiauCloud.sessionKey), isNull);
   });
 
@@ -84,19 +99,24 @@ void main() {
     addTearDown(client.close);
     first = cloud(client);
     final start = await first.beginOAuth();
-    await expectLater(first.completeOAuth(returned(start)),
-        throwsA(isA<CloudFailure>()));
+    await expectLater(
+      first.completeOAuth(returned(start)),
+      throwsA(isA<CloudFailure>()),
+    );
     expect(await secure.read(key: MiauCloud.sessionKey), isNull);
   });
 
   test('OAuth session refresh never uses password session endpoint', () async {
-    await secure.write(key: MiauCloud.sessionKey, value: jsonEncode({
-      'user': {'id': 'user-1'},
-      'access_token': 'expired',
-      'refresh_token': 'old',
-      'local_expiry': 0,
-      'oauth_client_id': 'public-client',
-    }));
+    await secure.write(
+      key: MiauCloud.sessionKey,
+      value: jsonEncode({
+        'user': {'id': 'user-1'},
+        'access_token': 'expired',
+        'refresh_token': 'old',
+        'local_expiry': 0,
+        'oauth_client_id': 'public-client',
+      }),
+    );
     final client = MockClient((request) async {
       if (request.method == 'POST') {
         expect(request.url.path, '/auth/v1/oauth/token');
