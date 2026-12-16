@@ -525,48 +525,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
     }
   }
 
-  Future<void> openPeople({String initialQuery = ''}) async {
-    if (_openingPeople) return;
-    _openingPeople = true;
-    try {
-      final cloud = MiauCloud(client);
-      await cloud.readSession();
-      if (!mounted || !widget.active) return;
-      final user = cloud.userId;
-      if (user == null) {
-        widget.onAccount?.call();
-        return;
-      }
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => SocialConnectionsPage(
-            expectedUser: user,
-            initialQuery: initialQuery,
-            onOpen: widget.onSelect,
-          ),
-        ),
-      );
-      if (mounted && query.text.trim().startsWith('@')) {
-        query.clear();
-        setState(() {
-          submitted = '';
-          page = 1;
-        });
-        load();
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
-      }
-    } finally {
-      _openingPeople = false;
-    }
-  }
-
-  bool _openingPeople = false;
-
   Future<void> select(MediaEntry entry) async {
     if (busy) return;
     setState(() {
@@ -1043,6 +1001,48 @@ class _DiscoverPageState extends State<DiscoverPage>
     });
     load();
   }
+
+  Future<void> openPeople({String initialQuery = ''}) async {
+    if (_openingPeople) return;
+    _openingPeople = true;
+    try {
+      final cloud = MiauCloud(client);
+      await cloud.readSession();
+      if (!mounted || !widget.active) return;
+      final user = cloud.userId;
+      if (user == null) {
+        widget.onAccount?.call();
+        return;
+      }
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => SocialConnectionsPage(
+            expectedUser: user,
+            initialQuery: initialQuery,
+            onOpen: widget.onSelect,
+          ),
+        ),
+      );
+      if (mounted && query.text.trim().startsWith('@')) {
+        query.clear();
+        setState(() {
+          submitted = '';
+          page = 1;
+        });
+        load();
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+      }
+    } finally {
+      _openingPeople = false;
+    }
+  }
+
+  bool _openingPeople = false;
 
   Future<void> select(MediaEntry entry) async {
     if (entry.id.startsWith('rawg:') ||
