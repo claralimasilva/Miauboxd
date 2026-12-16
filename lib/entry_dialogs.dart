@@ -279,17 +279,22 @@ class _EntryDialogState extends State<EntryDialog> {
                           child: Material(
                             color: Theme.of(
                               context,
-                            ).colorScheme.surface.withValues(alpha: .94),
+                            ).colorScheme.surfaceContainerHighest,
                             shape: const CircleBorder(),
                             child: IconButton(
                               tooltip: favorite
                                   ? 'Remover dos favoritos'
                                   : 'Adicionar aos favoritos',
                               isSelected: favorite,
-                              icon: const Icon(Icons.favorite_border_rounded),
+                              icon: Icon(
+                                Icons.favorite_border_rounded,
+                                color: Theme.of(context).colorScheme.onSurface,
+                              ),
                               selectedIcon: Icon(
                                 Icons.favorite_rounded,
-                                color: Theme.of(context).colorScheme.primary,
+                                color: Theme.of(context).brightness == Brightness.dark
+                                    ? const Color(0xFFFFACC9)
+                                    : Theme.of(context).colorScheme.primary,
                               ),
                               onPressed: () =>
                                   setState(() => favorite = !favorite),
@@ -351,6 +356,18 @@ class _EntryDialogState extends State<EntryDialog> {
                   WorkAvailabilityPanel(entry: currentEntry!),
                 if (currentEntry != null)
                   CommunityReviewButton(entry: currentEntry!),
+                if (currentEntry != null && workShareUrl(currentEntry!) != null)
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      final entry = currentEntry!;
+                      final url = workShareUrl(entry);
+                      if (url != null) {
+                        SharePlus.instance.share(ShareParams(text: '${entry.title} no Miauboxd: $url'));
+                      }
+                    },
+                    icon: const Icon(Icons.share_outlined),
+                    label: const Text('Compartilhar link da obra'),
+                  ),
                 const SizedBox(height: 12),
                 if (currentEntry == null)
                   Align(
@@ -360,7 +377,10 @@ class _EntryDialogState extends State<EntryDialog> {
                           ? 'Remover dos favoritos'
                           : 'Adicionar aos favoritos',
                       isSelected: favorite,
-                      icon: const Icon(Icons.favorite_border_rounded),
+                      icon: Icon(
+                                Icons.favorite_border_rounded,
+                                color: Theme.of(context).colorScheme.onSurface,
+                              ),
                       selectedIcon: Icon(
                         Icons.favorite_rounded,
                         color: Theme.of(context).colorScheme.primary,
