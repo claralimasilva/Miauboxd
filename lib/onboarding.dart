@@ -135,7 +135,7 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                       const SizedBox(height: 12),
                       CloudBackupPanel(
                         entries: widget.entries,
-                        restore: widget.restore ?? (_) async => false,
+                        restore: widget.restore ?? ((_) async => false),
                         accountOnly: true,
                       ),
                     ],

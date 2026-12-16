@@ -548,6 +548,7 @@ Future<bool> restoreEmptyAccount(MiauCloud cloud,List<MediaEntry> entries,
   await restoreCloudExtras(remote.payload,prefs);
   await recordCloudSync(prefs,user,remote.revision,remote.payload);
   await prefs.setBool(cloudFirstBackupKey(user),true);
+  await prefs.remove(cloudResetPendingKey);
   return true;
 }
 

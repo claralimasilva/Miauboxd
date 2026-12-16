@@ -59,7 +59,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
 
   void scheduleSocialSync({bool retry = false}) {
     final owner = view.prefs.getString(SocialLibrary.autoOwnerKey);
-    if (owner == null || !mounted) return;
+    if (owner == null || !mounted || view.prefs.getBool(cloudResetPendingKey)==true) return;
     socialTimer?.cancel();
     final delay = retry
         ? Duration(

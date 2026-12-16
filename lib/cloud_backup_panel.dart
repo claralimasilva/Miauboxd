@@ -187,7 +187,10 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     await cloud.requireAccount(expectedUser:user);
     if(!mounted||cloudDigest(cloudPayload(widget.entries,prefs))!=original)throw const CloudFailure('A biblioteca mudou. Tente sair novamente.');
     if(!await prefs.setBool(cloudResetPendingKey,true))throw const CloudFailure('Não foi possível preparar a saída.');
-    if(!await widget.resetLocal!())throw const CloudFailure('Não foi possível limpar o aparelho. O backup está protegido; tente novamente.');
+    if(!await widget.resetLocal!()){
+      await prefs.remove(cloudResetPendingKey);
+      throw const CloudFailure('Não foi possível limpar o aparelho agora. O backup está protegido; tente novamente.');
+    }
     await cloud.signOut();
     await prefs.remove(cloudResetPendingKey);
     if(mounted)setState((){automatic=false;message='Conta desconectada. Seu backup está seguro.';});

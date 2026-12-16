@@ -153,6 +153,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       await widget.prefs.remove(onboardingKey);
       await syncWorkReminders([],widget.prefs,force:true);
       await calendar.schedule([]);
+      await publishHomeWidgets([],[],widget.prefs);
       return true;
     } finally {
       if(mounted)rebuild(()=>savingProgress=false);
