@@ -41,7 +41,11 @@ Future<http.Response> requestSharedCatalog(Map<String, Object> request) async {
     // API cache. The server caches only metadata, never account headers.
     return await client.post(
       Uri.parse('$cloudUrl/functions/v1/miau-catalog'),
-      headers: headers,
+      headers: {
+        'Authorization': headers['Authorization']!,
+        'apikey': cloudKey,
+        'Content-Type': 'application/json',
+      },
       body: jsonEncode(request),
     ).timeout(const Duration(seconds: 35));
   } finally {
