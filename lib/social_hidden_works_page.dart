@@ -63,7 +63,7 @@ class _SocialHiddenWorksPageState extends State<SocialHiddenWorksPage> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _load(useCache: true);
   }
 
   @override
@@ -72,7 +72,7 @@ class _SocialHiddenWorksPageState extends State<SocialHiddenWorksPage> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool useCache = false}) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -82,8 +82,9 @@ class _SocialHiddenWorksPageState extends State<SocialHiddenWorksPage> {
       await _cloud.requireAccount(expectedUser: widget.expectedUser);
       if (!mounted) return;
       final cached = _cache.read(widget.expectedUser);
-      if (_hidden == null && cached != null) {
+      if (useCache && cached != null) {
         setState(() => _hidden = cached);
+        return;
       }
       final keys = await _service.read(expectedUser: widget.expectedUser);
       if (!mounted) return;
