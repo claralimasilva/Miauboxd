@@ -11,9 +11,22 @@ enum MiauAuthMode { signIn, signUp, recovery }
 
 /// A single themed, responsive form, shared by welcome and settings.
 class MiauAuthDialog extends StatefulWidget {
-  const MiauAuthDialog({super.key, required this.cloud, required this.mode});
+  const MiauAuthDialog({
+    super.key,
+    required this.cloud,
+    required this.mode,
+    this.centralOnly = false,
+  });
   final MiauCloud cloud;
   final MiauAuthMode mode;
+  final bool centralOnly;
+
+  static bool centralAvailable(MiauCloud cloud) =>
+      cloud.oauth != null &&
+      (kIsWeb
+          ? const bool.fromEnvironment('MIAU_OAUTH_WEB_ENABLED') &&
+                MiauOAuthBrowser.available
+          : defaultTargetPlatform == TargetPlatform.android);
   @override
   State<MiauAuthDialog> createState() => _MiauAuthDialogState();
 }
@@ -22,17 +35,17 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
     with WidgetsBindingObserver {
   static const _channel = MethodChannel('com.clara.miauboxd/app');
   bool _waitingOAuth = false;
-  bool get _centralAvailable =>
-      widget.cloud.oauth != null &&
-      (kIsWeb
-          ? const bool.fromEnvironment('MIAU_OAUTH_WEB_ENABLED') &&
-                MiauOAuthBrowser.available
-          : defaultTargetPlatform == TargetPlatform.android);
+  bool get _centralAvailable => MiauAuthDialog.centralAvailable(widget.cloud);
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.centralOnly && _centralAvailable) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _startOAuth();
+      });
+    }
   }
 
   @override
@@ -278,8 +291,63 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
     }
   }
 
+  Widget _centralDialog(BuildContext context) {
+    return PopScope(
+      canPop: !_busy && !_waitingOAuth,
+      child: AlertDialog(
+        title: const Text('Conta Miau'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Entre ou crie sua conta com Google ou e-mail no navegador.',
+            ),
+            if (_busy) ...[
+              const SizedBox(height: 12),
+              const LinearProgressIndicator(),
+            ],
+            if (_message != null) ...[
+              const SizedBox(height: 12),
+              Text(_message!),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
+            if (_waitingOAuth && !kIsWeb)
+              OutlinedButton(
+                onPressed: _busy ? null : _checkOAuthCallback,
+                child: const Text('Concluir acesso'),
+              ),
+            if (!_waitingOAuth && _centralAvailable)
+              FilledButton(
+                onPressed: _busy ? null : _startOAuth,
+                child: const Text('Abrir Conta Miau'),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: _busy
+                ? null
+                : () async {
+                    await _cancelCentral();
+                    if (context.mounted) Navigator.pop(context, false);
+                  },
+            child: const Text('Cancelar'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget.centralOnly) return _centralDialog(context);
     final theme = Theme.of(context);
     final recovery = _mode == MiauAuthMode.recovery,
         create = _mode == MiauAuthMode.signUp;
