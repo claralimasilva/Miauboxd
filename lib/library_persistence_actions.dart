@@ -1,6 +1,26 @@
 part of 'main.dart';
 
 extension _LibraryPersistenceActions on _LibraryScreenState {
+  Future<void> withdrawChangedPrivateReviews(List<MediaEntry> next,List<MediaEntry> previous) async {
+    final keys=privateSocialReviewKeys(next);
+    if(keys.isEmpty)return;
+    final previousKeys=privateSocialReviewKeys(previous).map(jsonEncode).toSet();
+    if(keys.every((key)=>previousKeys.contains(jsonEncode(key))))return;
+    final client=http.Client();
+    try{
+      final cloud=MiauCloud(client);
+      await cloud.readSession();
+      final user=cloud.userId;
+      if(user==null)return;
+      final owner=view.prefs.getString(cloudLocalOwnerKey);
+      if(owner!=null&&owner!=user)return;
+      final allowed=await SocialLibrary(cloud).withdrawPrivateReviews(next,expectedUser:user,prefs:view.prefs);
+      if(!allowed&&mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Avaliação privada neste aparelho. A publicação online ainda precisa ser atualizada.')));
+    }catch(_){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Privacidade salva neste aparelho. A retirada online depende de conexão e sincronização.')));
+    }finally{client.close();}
+  }
+
   void scheduleSocialSync({bool retry = false}) {
     final owner = view.prefs.getString(SocialLibrary.autoOwnerKey);
     if (owner == null || !mounted) return;
@@ -130,6 +150,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       } catch (_) {
         /* local save remains valid */
       }
+      await withdrawChangedPrivateReviews(next,items);
       await syncWorkReminders(next, view.prefs);
       await publishHomeWidgets(next, calendar.releases, view.prefs);
       if (mounted) {
@@ -153,6 +174,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       } catch (_) {
         /* local save remains valid */
       }
+      await withdrawChangedPrivateReviews(updated,items);
       await syncWorkReminders(updated, view.prefs);
       await publishHomeWidgets(updated, calendar.releases, view.prefs);
       if (mounted) {

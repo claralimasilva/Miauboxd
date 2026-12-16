@@ -64,3 +64,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_moderation_test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_05a_hardening.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_hardening_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_05d_privacy.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_privacy_withdrawal_test.sql

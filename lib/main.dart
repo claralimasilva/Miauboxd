@@ -44,6 +44,7 @@ import 'statistics_page.dart';
 import 'personal_profile.dart';
 import 'social_profile_view.dart';
 import 'social_library.dart';
+import 'social_review_projection.dart';
 import 'statistics.dart';
 import 'share_card.dart';
 import 'episode_preview.dart';

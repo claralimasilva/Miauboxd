@@ -24,3 +24,5 @@ Status 0 pendente, 1 ocultado, 2 arquivado. Ocultação é social, não exclui S
 ## Limites e privacidade
 
 20 denúncias/dia e 500 por conta, sem cópia de texto. Uma por alvo/conta. Revisar fila periodicamente e definir política de retenção na etapa 51.5. Denúncias de alvo apagado não mantêm cópia da publicação. Não usar o Miau Dev como autenticação administrativa.
+
+Scope 4: perfil social (alvo é user_id em miauboxd_social_profiles). A decisão de ocultar restringe o perfil e a biblioteca social; não exclui a Conta Miau, backup ou biblioteca local. A flag moderated é administrada somente pelo operador. Não é suspensão permanente de autenticação.

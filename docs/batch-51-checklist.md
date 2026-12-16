@@ -166,3 +166,9 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 - [ ] CI Flutter e validação em duas contas; avaliar busca por nome, retirada imediata de conteúdo privado e controles de visibilidade nos demais caminhos de avaliação.
 
 - [x] Controle de privacidade também no diálogo de avaliação da lista de episódios; prévia social permite revelar individualmente título/status após revalidar acesso. Modelo HTML de recuperação documentado.
+
+## 51.5d — retirada de avaliação e denúncia de perfil
+- [x] Busca por nome de exibição e @handle, com limite/paginação e filtros literais. Corrigida corrupção sintática em recuperação e busca, preservando primeiro backup.
+- [x] Retirada da avaliação já publicada ao salvar a mudança para privada, quando online, por RPC restrita ao próprio usuário; a data de privacidade impede que snapshots anteriores restaurem a avaliação. Se offline ou a versão for mais antiga, aviso e sincronização posterior necessários. Não altera backups.
+- [x] Denúncia de perfil com fila existente; decisão humana restringe perfil/biblioteca social sem apagar conta ou dados locais. Testes SQL de titularidade, duplicação, privacidade e moderação.
+- [ ] Validar CI e migração 51.5d; confirmar e-mail configurado pela desenvolvedora em aparelho real. Limpeza automática e benchmarks pendentes.

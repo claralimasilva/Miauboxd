@@ -16,6 +16,7 @@ import 'social_profiles.dart';
 import 'social_hidden_works_page.dart';
 import 'social_library.dart';
 import 'social_remote_library.dart';
+import 'social_report_button.dart';
 import 'social_notifications_page.dart';
 import 'catalog_screen.dart';
 
@@ -632,6 +633,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if(person.id!=widget.expectedUser) Align(alignment:Alignment.centerRight,child:SocialReportButton(user:widget.expectedUser,target:person.id,scope:4)),
             SocialProfileView(
               name: person.name,
               username: person.username,

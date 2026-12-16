@@ -8,7 +8,7 @@ import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'integration_http.dart';
 
-/// Wire scope: 0 review, 1 review reply, 2 activity reply, 3 activity.
+/// Wire scope: 0 review, 1 review reply, 2 activity reply, 3 activity, 4 profile.
 class SocialReportButton extends StatefulWidget {
   const SocialReportButton({
     super.key,
@@ -28,7 +28,7 @@ class _SocialReportButtonState extends State<SocialReportButton> {
     final reason = await showDialog<int>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: const Text('Denunciar conteúdo'),
+        title: Text(widget.scope==4?'Denunciar perfil':'Denunciar conteúdo'),
         children: [
           for (final (code, label) in const [
             (0, 'Assédio ou discriminação'),

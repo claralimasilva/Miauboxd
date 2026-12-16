@@ -662,6 +662,17 @@ class SocialLibrary {
     }
   }
 
+  Future<bool> withdrawPrivateReviews(List<MediaEntry> entries,{required String expectedUser,required SharedPreferences prefs}) async {
+    final keys=privateSocialReviewKeys(entries);
+    if(keys.isEmpty)return true;
+    final version=SocialLocalVersion.read(prefs);
+    if(version==null||version.digest!=SocialLocalVersion.fingerprint(entries))return false;
+    final result=await _request('rpc/miauboxd_social_withdraw_reviews',expectedUser,body:{
+      'keys':keys,'changed_at':version.modifiedAt.toIso8601String(),
+    });
+    return result==true;
+  }
+
   Future<bool> activityVisible(
     String owner,
     String key, {
