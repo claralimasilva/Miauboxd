@@ -328,7 +328,8 @@ class MySocialProfileTab extends StatefulWidget {
   State<MySocialProfileTab> createState() => _MySocialProfileTabState();
 }
 
-class _MySocialProfileTabState extends State<MySocialProfileTab> {
+class _MySocialProfileTabState extends State<MySocialProfileTab>
+    with AutomaticKeepAliveClientMixin<MySocialProfileTab> {
   SocialProfileDraft? _profile;
   (int, int)? _counts;
   bool _publishing = false;
@@ -337,59 +338,104 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
   String? _error;
   bool _busy = false;
   int _generation = 0;
+  DateTime? _lastLoaded;
+  static const _refreshInterval = Duration(minutes: 2);
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
     super.initState();
-    if (widget.active) _load();
+    if (widget.active) _load(force: false);
   }
 
   @override
   void didUpdateWidget(covariant MySocialProfileTab oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.active && !oldWidget.active) _load();
-    if (!widget.active && oldWidget.active) {
-      _generation++;
-      _profile = null;
-      _counts = null;
-      _user = null;
-      _busy = false;
-      _error = null;
-    }
+    if (widget.active && !oldWidget.active) _load(force: false);
   }
 
-  Future<void> _load() async {
+  @override
+  void dispose() {
+    _generation++;
+    super.dispose();
+  }
+
+  Future<void> _load({bool force = true}) async {
     final generation = ++_generation;
-    setState(() {
-      _busy = true;
-      _profile = null;
-      _counts = null;
-      _user = null;
-      _error = null;
-    });
     final client = http.Client();
+    var sessionVerified = false;
     try {
+      // Revalidate the local account on activation before reusing its cache.
       final cloud = MiauCloud(client);
       await cloud.readSession();
+      if (!mounted || generation != _generation) return;
       final user = cloud.userId;
-      final profile = user == null
-          ? null
-          : await SocialProfiles(cloud).read(expectedUser: user);
-      final counts = user == null || profile == null
+      sessionVerified = true;
+      if (_user != user) {
+        setState(() {
+          _user = user;
+          _profile = null;
+          _counts = null;
+          _lastLoaded = null;
+          _showSyncOptions = false;
+          _error = null;
+        });
+      }
+      final lastLoaded = _lastLoaded;
+      if (!force && lastLoaded != null &&
+          DateTime.now().difference(lastLoaded) < _refreshInterval) {
+        return;
+      }
+      if (user == null) {
+        setState(() {
+          _profile = null;
+          _counts = null;
+          _error = null;
+          _lastLoaded = DateTime.now();
+        });
+        return;
+      }
+      setState(() {
+        _busy = true;
+        _error = null;
+      });
+      final profile = await SocialProfiles(cloud).read(expectedUser: user);
+      final counts = profile == null
           ? null
           : await SocialLibrary(cloud).counts(user, expectedUser: user);
       if (!mounted || generation != _generation) return;
+      await cloud.requireAccount(expectedUser: user);
+      if (!mounted || generation != _generation) return;
       setState(() {
-        _user = user;
         _profile = profile;
         _counts = counts;
+        _lastLoaded = DateTime.now();
       });
     } catch (error) {
       if (!mounted || generation != _generation) return;
-      setState(() => _error = AppFailure.describe(error));
+      // Keep the last successful view only while the same account is verified.
+      if (sessionVerified && _user != null) {
+        try {
+          await MiauCloud(client).requireAccount(expectedUser: _user);
+        } catch (_) {
+          sessionVerified = false;
+        }
+      }
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        if (!sessionVerified) {
+          _user = null;
+          _profile = null;
+          _counts = null;
+          _lastLoaded = null;
+        }
+        _error = AppFailure.describe(error);
+      });
     } finally {
       client.close();
-      if (mounted && generation == _generation) {
+      if (mounted && generation == _generation && _busy) {
         setState(() => _busy = false);
       }
     }
@@ -503,6 +549,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final profile = _profile;
     return ListView(
       key: const PageStorageKey('my-profile-scroll'),
@@ -530,8 +577,8 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
             ),
           ],
         ),
-        if (_busy) const LinearProgressIndicator(),
-        if (_error != null) Text('Perfil online indisponível. $_error'),
+        if (_busy && profile == null) const LinearProgressIndicator(),
+        if (_error != null) Text('Não foi possível atualizar o perfil. $_error'),
         SocialProfileView(
           name:
               profile?.displayName ??
