@@ -92,3 +92,8 @@ Status: implementação inicial, **não aprovada** até CI e smoke test de naveg
 - O ApiCacheClient reutiliza o cache público existente; o POST autenticado não é armazenado. Somente resposta de metadados sinalizada pelo serviço pode entrar no cache local, sem credenciais. Testes de deduplicação e rotas acrescentados.
 - Welcome e Ajustes explicam as chaves opcionais quando a flag estiver ativa.
 - Projeto miau-apps confirmado ativo, sem serviço miau-catalog existente. Não há staging Miau disponível na conexão; nenhuma alteração de produção ou deploy nesta etapa. Próximos passos: validar CI, SQL e políticas em ambiente isolado, configurar secrets, ativar piloto e testar consultas reais. Visitantes sem login permanecem pendentes.
+
+### 54.8 — Implantação controlada em produção (16/12/2026)
+- Por autorização da proprietária, aplicado SQL em miau-apps via migration miauboxd_batch_54_catalog_proxy. RLS ativo, anon/authenticated sem SELECT/INSERT nem EXECUTE de reserva; service_role autorizado. Teste transacional: três tentativas com limite 2, contador final 2, rollback confirmado sem registros de teste. Advisor informa RLS sem política (intencional: acesso direto negado).
+- Edge function miau-catalog publicada, versão 1, ACTIVE, verify_jwt=true. Flag MIAU_CATALOG_ENABLED não configurada pelo agente; mantém serviço desabilitado por padrão. Não houve alteração de chaves nem autenticação existente.
+- Próximo: cadastrar MIAU_TMDB_KEY, MIAU_OMDB_KEY e MIAU_RAWG_KEY no painel Edge Functions Secrets, sem compartilhar valores. Validar licenças, atribuições, manutenção do cache, testes reais e flag de ativação. Acesso de visitantes e build de app seguem pendentes.
