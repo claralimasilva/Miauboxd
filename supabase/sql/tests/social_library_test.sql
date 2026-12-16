@@ -37,6 +37,18 @@ begin
  if exists(select 1 from public.miauboxd_social_works) or exists(select 1 from public.miauboxd_social_activity) then raise exception 'Hidden content leaked'; end if;
 end $test$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+delete from public.miauboxd_social_hidden_works where work_key=repeat('a',64);
+do $test$
+begin
+ if exists(select 1 from public.miauboxd_social_works) then raise exception 'Unhide restored stale row'; end if;
+end $test$;
+select public.miauboxd_social_sync_library(jsonb_build_array(jsonb_build_object(
+ 'work_key',repeat('a',64),'kind',0,'status',1,'favorite',true,
+ 'title','Series','catalog_id','tmdb:tv:123','platform',0)));
+do $test$
+begin
+ if (select sum(total) from public.miauboxd_social_library_summary(auth.uid())) <> 1 then raise exception 'Incorrect summary'; end if;
+end $test$;
 update public.miauboxd_social_profiles set share_library=false;
 do $test$
 begin

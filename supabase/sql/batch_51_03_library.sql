@@ -94,10 +94,11 @@ declare
   actor uuid := auth.uid();
   changed integer;
 begin
-  if actor is null or not exists (
-    select 1 from public.miauboxd_social_profiles p
-    where p.user_id=actor and p.share_library
-  ) then raise exception 'Sharing disabled' using errcode='42501'; end if;
+  if actor is null then raise exception 'Sharing disabled' using errcode='42501'; end if;
+  -- Serialize with profile permission updates without locking FK key shares.
+  perform 1 from public.miauboxd_social_profiles p
+    where p.user_id=actor and p.share_library for no key update;
+  if not found then raise exception 'Sharing disabled' using errcode='42501'; end if;
   if jsonb_typeof(works) is distinct from 'array'
      or jsonb_array_length(works)>5000
      or octet_length(works::text)>2000000 then
@@ -189,6 +190,8 @@ begin
   if auth.uid() is distinct from new.user_id then
     raise exception 'Invalid actor' using errcode='42501';
   end if;
+  perform 1 from public.miauboxd_social_profiles p
+    where p.user_id=new.user_id for no key update;
   delete from public.miauboxd_social_works
     where user_id=new.user_id and work_key=new.work_key;
   return new;
