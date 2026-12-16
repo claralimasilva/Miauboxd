@@ -119,6 +119,8 @@ class SocialLibrary {
   final MiauCloud cloud;
   final IntegrationHttp transport;
   static const pageSize = 20;
+  static const autoOwnerKey = 'social_sync_device_owner';
+  static final _syncing = <String>{};
   static const fields = 'work_key,kind,status,favorite,title,catalog_id,platform';
 
   Future<dynamic> _request(String path, String user, {Map<String,String>? query, Map<String,Object>? body}) async {
@@ -191,18 +193,39 @@ class SocialLibrary {
     return results;
   }
 
-  Future<void> sync(List<MediaEntry> entries, {required String expectedUser, required SharedPreferences prefs, bool force = false}) async {
-    final profile = await SocialProfiles(cloud).read(expectedUser: expectedUser);
-    if (profile?.shareLibrary != true) throw const CloudFailure('Ative o compartilhamento da biblioteca.');
-    final hidden = await SocialHiddenWorks(cloud).read(expectedUser: expectedUser);
-    final works = socialProjection(entries, hidden);
-    if (works.length > 5000) throw const CloudFailure('Limite social de 5.000 obras excedido.');
-    final encoded = jsonEncode(works);
-    final digest = sha256.convert(utf8.encode(encoded)).toString();
-    final digestKey = 'social_projection_digest:$expectedUser';
-    if (!force && prefs.getString(digestKey) == digest) return;
-    if (utf8.encode(encoded).length > 1800000) throw const CloudFailure('Biblioteca social muito grande.');
-    await _request('rpc/miauboxd_social_sync_library', expectedUser, body: {'works': works});
-    await prefs.setString(digestKey, digest);
+  /// A single coalescing sync per account; the durable local library is the
+  /// offline queue. Only the successful digest and device consent are stored.
+  Future<void> sync(List<MediaEntry> entries, {required String expectedUser,
+    required SharedPreferences prefs, bool force = false}) async {
+    if (!_syncing.add(expectedUser)) throw const CloudFailure('Sincronização social em andamento.');
+    try {
+      final profile = await SocialProfiles(cloud).read(expectedUser: expectedUser);
+      if (profile?.shareLibrary != true) {
+        if (prefs.getString(autoOwnerKey) == expectedUser) {
+          await prefs.remove(autoOwnerKey);
+        }
+        throw const CloudFailure('Ative o compartilhamento da biblioteca.');
+      }
+      final hidden = await SocialHiddenWorks(cloud).read(expectedUser: expectedUser);
+      final works = socialProjection(entries, hidden);
+      if (works.length > 5000) throw const CloudFailure('Limite social de 5.000 obras excedido.');
+      final encoded = jsonEncode(works);
+      final digest = sha256.convert(utf8.encode(encoded)).toString();
+      final digestKey = 'social_projection_digest:$expectedUser';
+      if (!force && prefs.getString(digestKey) == digest) return;
+      if (utf8.encode(encoded).length > 1800000) throw const CloudFailure('Biblioteca social muito grande.');
+      if (!force && prefs.getString(autoOwnerKey) != expectedUser) return;
+      await _request('rpc/miauboxd_social_sync_library', expectedUser, body: {'works': works});
+      await prefs.setString(digestKey, digest);
+    } finally {
+      _syncing.remove(expectedUser);
+    }
+  }
+
+  Future<bool> activityVisible(String owner, String key, {required String expectedUser}) async {
+    final rows=await _request('miauboxd_social_activity', expectedUser,query:{
+      'select':'work_key','user_id':'eq.$owner','work_key':'eq.$key','limit':'1',
+    });
+    return rows is List && rows.length==1;
   }
 }

@@ -76,6 +76,7 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) socialTimer?.cancel();
     if (state == AppLifecycleState.resumed) {
       if (!savingProgress) {
         unawaited(syncWorkReminders(items, widget.prefs, force: true));
@@ -83,6 +84,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       unawaited(publishHomeWidgets(items, calendar.releases, widget.prefs));
       refreshCalendar();
       scheduleCloudBackup();
+      scheduleSocialSync();
       syncSteamOnOpen();
       syncPlayStationOnOpen();
       openReleaseNotification();
@@ -135,6 +137,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     WidgetsBinding.instance.removeObserver(this);
     if (Platform.isAndroid) androidServices.setMethodCallHandler(null);
     cloudTimer?.cancel();
+    socialTimer?.cancel();
     calendar.dispose();
     revealedCard.dispose();
     pages.dispose();
@@ -222,6 +225,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         unawaited(syncWorkReminders(items, widget.prefs, force: true));
       }
       calendar.schedule(items);
+      scheduleSocialSync();
       refreshCalendar(force: true);
       syncSteamOnOpen();
       syncPlayStationOnOpen();
@@ -239,6 +243,9 @@ class _LibraryScreenState extends State<LibraryScreen>
   DateTime? psnAttempt;
 
   Timer? cloudTimer;
+  Timer? socialTimer;
+  bool socialSyncBusy=false;
+  int socialFailures=0;
   bool rewardsBusy = false;
 
   Future<void> edit([

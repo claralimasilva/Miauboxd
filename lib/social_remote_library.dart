@@ -303,7 +303,18 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
             leading:const Icon(Icons.person_outline_rounded),
             title:Text('@${event.username}'),
             subtitle:Text(show ? sharedStatus(event.work.status) : 'Atualizou o status de uma obra'),
-            trailing:TextButton(onPressed:()=>setState((){if(show){_revealed.remove(key);}else{_revealed.add(key);}}),child:Text(show?'Ocultar':'Revelar')),
+            trailing:TextButton(onPressed:() async {
+              if(show) {setState(()=>_revealed.remove(key));return;}
+              try {
+                final allowed=await _library.activityVisible(event.owner,event.work.key,expectedUser:widget.user);
+                if(!mounted) return;
+                setState((){
+                  if(allowed) {_revealed.add(key);} else {_events.remove(event);}
+                });
+              } catch (_) {
+                if(mounted) setState(()=>_events.remove(event));
+              }
+            },child:Text(show?'Ocultar':'Revelar')),
           ),
           if(show) SharedWorkTile(work:event.work,onOpen:(work,catalog)=>openSharedWork(context,_library,event.owner,widget.user,work,catalog,widget.onOpen)),
         ]));

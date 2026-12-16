@@ -285,14 +285,29 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
     if (mounted && widget.active) await _load();
   }
 
-  Future<void> _publish() async {
+  Future<void> _publish({bool automatic = false}) async {
     final user = _user;
     if (user == null || _publishing || _profile?.shareLibrary != true) return;
+    if (automatic) {
+      final confirmed = await showDialog<bool>(
+        context:context,
+        builder:(context)=>AlertDialog(
+          title:const Text('Sincronizar neste dispositivo?'),
+          content:const Text('Este dispositivo será a fonte da biblioteca social. Alterações locais serão enviadas quando houver conexão. Use apenas um dispositivo para evitar substituir dados compartilhados por outra biblioteca.'),
+          actions:[
+            TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancelar')),
+            FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Ativar')),
+          ],
+        ),
+      );
+      if(!mounted || confirmed!=true || _user!=user) return;
+    }
     setState(() => _publishing=true);
     final client=http.Client();
     try {
       await SocialLibrary(MiauCloud(client)).sync(List.of(widget.entries),
         expectedUser:user,prefs:widget.prefs,force:true);
+      if(automatic) await widget.prefs.setString(SocialLibrary.autoOwnerKey,user);
       if(mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Biblioteca social sincronizada.')));
     } catch(error) {
       if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(AppFailure.describe(error))));
@@ -354,8 +369,22 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
           ),
         ),
         if (_user != null && profile?.shareLibrary == true)
+          SwitchListTile(
+            title:const Text('Sincronização automática neste dispositivo'),
+            subtitle:const Text('Reenvia somente alterações; tenta novamente quando houver conexão.'),
+            value:widget.prefs.getString(SocialLibrary.autoOwnerKey)==_user,
+            onChanged:_busy || _publishing ? null : (value) async {
+              if(value) {
+                await _publish(automatic:true);
+              } else {
+                await widget.prefs.remove(SocialLibrary.autoOwnerKey);
+                if(mounted) setState((){});
+              }
+            },
+          ),
+        if (_user != null && profile?.shareLibrary == true)
           OutlinedButton.icon(
-            onPressed:_busy || _publishing ? null : _publish,
+            onPressed:_busy || _publishing ? null : ()=>_publish(),
             icon:const Icon(Icons.sync_rounded),
             label:Text(_publishing?'Sincronizando…':'Publicar / sincronizar biblioteca'),
           ),
