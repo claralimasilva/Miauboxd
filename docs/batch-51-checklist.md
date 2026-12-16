@@ -152,3 +152,9 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 - [x] Menções em novos textos/editados vinculadas a UUID no servidor (até 10 handles por texto), sem reatribuir ao dono posterior de um handle. Consulta sob RLS; menções antigas sem vínculo não abrem perfil até nova edição/publicação.
 - [x] Notificação abre contexto de obra/episódio e carrega/destaca a resposta alvo diretamente, inclusive fora da primeira página.
 - [ ] CI final, migração e validação real; sem dashboard administrativo no aplicativo, push ou fila offline de respostas. A moderação opera no SQL Editor; ver docs/social-moderation.md.
+
+## 51.5b — Conta Miau no welcome e autenticação
+- [x] Conta Miau opcional na primeira tela de boas-vindas, com biblioteca carregada do SQLite (não lista vazia), login/cadastro real no Supabase; tela de autenticação compartilhada e responsiva, cores do tema e ícone existente, confirmação de senha, mostrar/ocultar, mensagens e recuperação por código.
+- [x] Primeiro login cria backup privado apenas se não existir; salva biblioteca, coleções, metas e medalhas. Repetição idempotente, preserva dados locais e remotos distintos, vincula aparelho à primeira conta para evitar envio silencioso a outra. Mesclar dispositivos segue disponível para backups existentes; exclusão de backup não dispara recriação automática. Testes de primeiro backup e conflito adicionados.
+- [x] Corrigidos dois lints do Flutter relativos ao import material.dart em social_mention_text.dart e social_report_button.dart.
+- [ ] Validar CI e autenticação real. Recuperação por OTP requer template Reset Password no projeto compartilhado com {{ .Token }}; o template não foi alterado pelo MCP. Ver docs/miau-auth-recovery.md. Se já existir backup divergente, a biblioteca local permanece e exige mesclagem explícita.

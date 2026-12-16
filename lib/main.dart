@@ -303,6 +303,7 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
     home: showOnboarding
         ? MiauOnboarding(
             prefs: widget.prefs,
+            entries:widget.initialEntries??const [],
             onFinished: () => setState(() => showOnboarding = false),
           )
         : LibraryScreen(

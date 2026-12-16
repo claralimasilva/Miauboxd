@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'catalog_screen.dart';
 import 'cloud_backup_panel.dart';
 import 'discover_preferences.dart';
+import 'library.dart';
 
 const onboardingKey = 'miauboxd_onboarding_v1';
 
@@ -13,7 +14,9 @@ class MiauOnboarding extends StatefulWidget {
     super.key,
     required this.prefs,
     required this.onFinished,
+    this.entries=const [],
   });
+  final List<MediaEntry> entries;
 
   final SharedPreferences prefs;
   final VoidCallback onFinished;
@@ -26,7 +29,7 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
   final controller = PageController();
   int page = 0;
   bool finishing = false;
-  static const count = 5;
+  static const count = 4;
 
   @override
   void dispose() {
@@ -124,9 +127,11 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                     [
                       Image.asset(
                         'assets/logo.png',
-                        height: 110,
+                        height: 84,
                         fit: BoxFit.contain,
                       ),
+                      const SizedBox(height:12),
+                      CloudBackupPanel(entries:widget.entries,restore:(_) async=>false,accountOnly:true),
                     ],
                   ),
                   slide(
@@ -153,18 +158,6 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                       ),
                     ],
                   ),
-                  slide(
-                    Icons.cloud_outlined,
-                    'Quer criar sua Conta Miau?',
-                    'Guarde uma cópia da sua biblioteca na nuvem e use a mesma Conta Miau nos outros aplicativos Miau. É opcional: você pode entrar, criar uma conta ou continuar sem ela. Para restaurar um backup, abra Ajustes → Conta e backup.',
-                    [
-                      CloudBackupPanel(
-                        entries: const [],
-                        restore: (_) async => false,
-                        accountOnly: true,
-                      ),
-                    ],
-                  ),
                 ],
               ),
             ),
@@ -175,7 +168,7 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                       width: double.infinity,
                       child: FilledButton(
                         onPressed: finishing ? null : finish,
-                        child: const Text('Entendi'),
+                        child: const Text('Começar a usar'),
                       ),
                     )
                   : Row(

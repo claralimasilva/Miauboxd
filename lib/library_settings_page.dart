@@ -320,6 +320,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               MaterialPageRoute(
                 builder: (context) => MiauOnboarding(
                   prefs: view.prefs,
+                  entries:items,
                   onFinished: () => Navigator.pop(context),
                 ),
               ),
