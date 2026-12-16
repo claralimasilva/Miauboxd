@@ -13,6 +13,8 @@ import 'social_connections.dart';
 import 'social_connections_page.dart';
 import 'social_profile_page.dart';
 import 'social_profiles.dart';
+import 'social_profile_link.dart';
+import 'package:share_plus/share_plus.dart';
 import 'social_hidden_works_page.dart';
 import 'social_library.dart';
 import 'social_remote_library.dart';
@@ -567,6 +569,14 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
                     icon: const Icon(Icons.share_outlined),
                     label: const Text('Estatísticas'),
                   ),
+                  if (profile != null)
+                    _ProfileShortcut(
+                      onPressed: () => SharePlus.instance.share(
+                        ShareParams(text: profileInvitation(profile.username)),
+                      ),
+                      icon: const Icon(Icons.link_rounded),
+                      label: const Text('Compartilhar'),
+                    ),
                   _ProfileShortcut(
                     onPressed: widget.onSettings,
                     icon: const Icon(Icons.settings_outlined),
