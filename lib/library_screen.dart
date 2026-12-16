@@ -750,7 +750,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                   child: _SettingsTab(sections: settingsSections),
                 ),
               ),
-            if (isAndroidNative)
+            if (!isWebRuntime)
               Offstage(
                 child: AndroidServicesPanel(prefs: widget.prefs, active: true),
               ),
