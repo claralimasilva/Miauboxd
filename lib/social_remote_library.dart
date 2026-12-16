@@ -482,7 +482,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _load(useCache: true);
   }
 
   @override
@@ -491,7 +491,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
     super.dispose();
   }
 
-  Future<void> _load({bool append = false}) async {
+  Future<void> _load({bool append = false, bool useCache = false}) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -509,6 +509,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
             _more = _offset == SocialLibrary.pageSize;
             _hasData = true;
           });
+          if (useCache && _own) return;
         }
       }
       final rows = await _library.feed(
@@ -567,7 +568,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                     _revealed.clear();
                     _offset = 0;
                   });
-                  _load();
+                  _load(useCache: true);
                 },
           icon: Icon(_own ? Icons.people_outline : Icons.person_outline),
         ),
