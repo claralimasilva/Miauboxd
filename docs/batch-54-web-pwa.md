@@ -62,3 +62,10 @@ Status: implementação inicial, **não aprovada** até CI e smoke test de naveg
 - Portal: https://github.com/claralimasilva/miau-conta/pull/8; variáveis Vercel MIAU_PORTAL_MIAUBOXD_WEB_ENABLED e MIAU_MIAUBOXD_WEB_CLIENT_ID. Manter desabilitadas até revisão e configuração real.
 - GitHub Pages compartilha a mesma origem com outros projetos do usuário. Caminhos diferentes não isolam localStorage/IndexedDB; revisar risco e confiança dos sites da origem, isolamento de sessões, tokens e credenciais antes de ativar conta em produção. Um domínio próprio em Pages é alternativa sem migrar a hospedagem.
 - Pendentes: registro do cliente, regras de autorização específicas, testes reais de reload/refresh, Google, backup/restauração e logout, inclusive múltiplas abas e Safari. Nenhuma mudança no Supabase em produção nesta etapa.
+
+## Links compartilhados no navegador
+- Recebe destinos públicos por query na raiz de GitHub Pages; obra/perfil usa navegação existente, com acesso ao perfil condicionado à Conta Miau e suas permissões. Destino público retido somente por aba para retorno do login. Teste real pendente.
+- Portal complementar: https://github.com/claralimasilva/miau-conta/pull/9 . Publicar após o Web App.
+
+## Proposta de catálogo centralizado (não implementada)
+- Avaliar licença e cotas TMDB/OMDb/RAWG, proxy restrito a operações de catálogo permitidas, chaves em secrets de servidor, cache temporário compartilhado, rate limit global/por usuário e fallback individual. Não expor credenciais, não permitir proxy arbitrário nem misturar dados pessoais. Preservar acesso offline e integrações pessoais.
