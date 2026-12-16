@@ -1,10 +1,10 @@
-import { catalogRoute, type Provider } from "./routes.ts";
+import { catalogRoute, igdbQuery, type Provider } from "./routes.ts";
 
 const origin = "https://claralimasilva.github.io";
-const limits: Record<Provider, number> = {tmdb: 4000, omdb: 800, rawg: 550};
-const names: Record<Provider, string> = {tmdb:"MIAU_TMDB_KEY", omdb:"MIAU_OMDB_KEY", rawg:"MIAU_RAWG_KEY"};
+const limits: Record<Provider, number> = {tmdb: 4000, omdb: 800, rawg: 550, igdb: 600};
+const names: Record<Exclude<Provider,"igdb">, string> = {tmdb:"MIAU_TMDB_KEY", omdb:"MIAU_OMDB_KEY", rawg:"MIAU_RAWG_KEY"};
 const pending = new Map<string, Promise<unknown>>();
-const burstLimits: Record<Provider, number> = {tmdb: 45, omdb: 12, rawg: 10};
+const burstLimits: Record<Provider, number> = {tmdb: 45, omdb: 12, rawg: 10, igdb: 12};
 const minuteBucket = () => new Date().toISOString().slice(0,16);
 const cors = {
   "Access-Control-Allow-Origin": origin,
@@ -33,7 +33,7 @@ async function db(path: string, method = "GET", body?: unknown) {
   const key = config("SUPABASE_SERVICE_ROLE_KEY");
   const result = await fetch(config("SUPABASE_URL") + "/rest/v1/" + path, {
     method, headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",
-      ...(path === "miau_catalog_cache" && method === "POST" ? {Prefer:"resolution=merge-duplicates,return=minimal"} : {})},
+      ...(["miau_catalog_cache","miau_catalog_igdb_token"].includes(path) && method === "POST" ? {Prefer:"resolution=merge-duplicates,return=minimal"} : {})},
     body:body === undefined ? undefined : JSON.stringify(body),
     redirect:"error", signal:AbortSignal.timeout(8000),
   });
@@ -46,6 +46,56 @@ async function reserve(scope: string, limit: number) {
     throw new Failure(429,"catalog_quota");
   }
 }
+type IgdbToken = {access_token: string, expires_at: string, generation: string};
+let tokenInFlight: Promise<IgdbToken> | null = null;
+async function readIgdbToken(): Promise<IgdbToken | null> {
+  const rows = await db("miau_catalog_igdb_token?select=access_token,expires_at,generation&singleton=eq.true&limit=1");
+  const row = Array.isArray(rows) ? rows[0] : null;
+  return row && typeof row.access_token === "string" &&
+    Date.parse(row.expires_at) > Date.now()+120000 ? row : null;
+}
+async function igdbToken(): Promise<IgdbToken> {
+  if (tokenInFlight) return tokenInFlight;
+  const task = (async () => {
+    const current = await readIgdbToken();
+    if (current) return current;
+    // One renewal per minute globally, and at most ten/day, to avoid
+    // invalidating older Twitch tokens during cold starts or failures.
+    await reserve("igdb-token:"+minuteBucket(),1);
+    await reserve("igdb-token:day",10);
+    const response = await fetch("https://id.twitch.tv/oauth2/token",{
+      method:"POST", redirect:"error", signal:AbortSignal.timeout(10000),
+      body:new URLSearchParams({client_id:config("MIAU_IGDB_CLIENT_ID"),
+        client_secret:config("MIAU_IGDB_CLIENT_SECRET"),grant_type:"client_credentials"}),
+    });
+    if (!response.ok) throw new Failure(503,"igdb_auth_unavailable");
+    const data = await response.json();
+    if (typeof data.access_token !== "string" || !data.access_token ||
+        !Number.isFinite(data.expires_in) || data.expires_in <= 120) throw new Failure(502,"provider_invalid");
+    const row = {access_token:data.access_token,expires_at:new Date(Date.now()+data.expires_in*1000).toISOString(),generation:crypto.randomUUID()};
+    await db("miau_catalog_igdb_token","POST",{singleton:true,...row});
+    return row;
+  })();
+  tokenInFlight = task;
+  try { return await task; } finally { tokenInFlight = null; }
+}
+async function fetchIgdb(target: URL): Promise<Response> {
+  const clientId = config("MIAU_IGDB_CLIENT_ID");
+  const token = await igdbToken();
+  await reserve("igdb-second:"+new Date().toISOString().slice(0,19),2);
+  const response = await fetch("https://api.igdb.com"+target.pathname,{
+    method:"POST",redirect:"error",signal:AbortSignal.timeout(12000),
+    headers:{"Client-ID":clientId,Authorization:"Bearer "+token.access_token,
+      Accept:"application/json","Content-Type":"text/plain"},
+    body:igdbQuery(target),
+  });
+  if (response.status === 401) {
+    // Only invalidate the token generation that failed; never a newer token.
+    await db("miau_catalog_igdb_token?generation=eq."+token.generation,"DELETE");
+  }
+  // No immediate retry: next request can renew within the durable quota.
+  return response;
+}
 async function publicData(provider: Provider, target: URL, cacheKey: string, guest: boolean): Promise<unknown> {
   const cached = await db("miau_catalog_cache?select=payload&cache_key=eq."+cacheKey+
     "&expires_at=gt."+encodeURIComponent(new Date().toISOString())+"&limit=1");
@@ -53,13 +103,13 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
   const active = pending.get(cacheKey);
   if (active) return active;
   const task = (async () => {
-    const secret = config(names[provider]);
+    const secret = provider === 'igdb' ? null : config(names[provider]);
     await reserve('burst:'+provider+':'+minuteBucket(), burstLimits[provider]);
     if (guest) await reserve('guest-provider:'+provider, Math.floor(limits[provider] / 10));
     await reserve("provider:"+provider, limits[provider]);
     const upstream = new URL(target);
-    upstream.searchParams.set(provider === "tmdb" ? "api_key" : provider === "omdb" ? "apikey" : "key",secret);
-    const response = await fetch(upstream, {redirect:"error",signal:AbortSignal.timeout(12000)});
+    if (secret !== null) upstream.searchParams.set(provider === "tmdb" ? "api_key" : provider === "omdb" ? "apikey" : "key",secret);
+    const response = provider === "igdb" ? await fetchIgdb(target) : await fetch(upstream, {redirect:"error",signal:AbortSignal.timeout(12000)});
     if (!response.ok) throw new Failure(response.status===429?429:502,"provider_unavailable");
     const reader = response.body?.getReader();
     if (!reader) throw new Failure(502,"provider_invalid");
@@ -77,7 +127,14 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
     }
     raw += decoder.decode();
     const data = JSON.parse(raw);
-    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Failure(502,"provider_invalid");
+    if (!data || typeof data !== "object" || (provider === "igdb" ? !Array.isArray(data) : Array.isArray(data))) throw new Failure(502,"provider_invalid");
+    if (provider === "igdb") {
+      // Return only expected public fields; no tokens or arbitrary provider fields.
+      const fields = target.pathname === "/v4/games" ? ["id","name","first_release_date"] : ["game_id","hastily","normally","completely","count"];
+      const rows = data.slice(0,50).map((row: Record<string,unknown>) => Object.fromEntries(fields.filter(k=>typeof row?.[k] === "number" || (k === "name" && typeof row?.[k] === "string")).map(k=>[k,row[k]])));
+      await db("miau_catalog_cache","POST",{cache_key:cacheKey,payload:rows,expires_at:new Date(Date.now()+24*60*60*1000).toISOString()});
+      return rows;
+    }
     // RAWG's pagination links may include the actual upstream API key.
     delete data.next;
     delete data.previous;
@@ -85,7 +142,7 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
       throw new Failure(502,"provider_unavailable");
     }
     const serialized = JSON.stringify(data);
-    if (serialized.includes(secret) || serialized.includes(encodeURIComponent(secret))) {
+    if (secret !== null && (serialized.includes(secret) || serialized.includes(encodeURIComponent(secret)))) {
       throw new Failure(502,"provider_invalid");
     }
     const search = target.searchParams.has("query") || target.searchParams.has("search") || target.searchParams.has("s");
