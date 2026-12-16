@@ -147,7 +147,7 @@ class _ProfileShortcut extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 76,
+    width: 98,
     child: InkWell(
       onTap: onPressed,
       borderRadius: BorderRadius.circular(16),
@@ -165,7 +165,7 @@ class _ProfileShortcut extends StatelessWidget {
             ),
             const SizedBox(height: 5),
             DefaultTextStyle(
-              style: Theme.of(context).textTheme.labelSmall!,
+              style: Theme.of(context).textTheme.labelSmall!.copyWith(fontSize: 12),
               textAlign: TextAlign.center,
               child: label,
             ),
@@ -281,6 +281,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
   SocialProfileDraft? _profile;
   (int, int)? _counts;
   bool _publishing = false;
+  bool _showSyncOptions = false;
   String? _user;
   String? _error;
   bool _busy = false;
@@ -465,9 +466,14 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
               ),
             ),
             if (_user != null && profile != null)
-              SocialInboxButton(user: _user!, onOpen: widget.onOpen),
+              SocialInboxButton(
+                user: _user!,
+                onOpen: widget.onOpen,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
             IconButton(
               tooltip: 'Atualizar perfil',
+              color: Theme.of(context).colorScheme.onSurface,
               onPressed: _busy || _publishing ? null : _load,
               icon: const Icon(Icons.refresh_rounded),
             ),
@@ -552,7 +558,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
                               if (mounted && widget.active) await _load();
                             },
                       icon: const Icon(Icons.visibility_off_outlined),
-                      label: const Text('Obras ocultas'),
+                      label: const Text('Ocultas'),
                     ),
                   _ProfileShortcut(
                     onPressed: () async {
@@ -566,7 +572,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
                       );
                       if (mounted) setState(() {});
                     },
-                    icon: const Icon(Icons.share_outlined),
+                    icon: const Icon(Icons.bar_chart_rounded),
                     label: const Text('Estatísticas'),
                   ),
                   if (profile != null)
@@ -590,44 +596,47 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
         ),
         const SizedBox(height: 12),
         if (_user != null && profile?.shareLibrary == true)
-          ExpansionTile(
-            title: const Text('Sincronização da biblioteca'),
-            children: [
-              if (_user != null && profile?.shareLibrary == true)
-                SwitchListTile(
-                  title: const Text(
-                    'Sincronização automática neste dispositivo',
+          Card(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.sync_rounded),
+                  title: const Text('Sincronização da biblioteca'),
+                  trailing: Icon(
+                    _showSyncOptions ? Icons.expand_less : Icons.expand_more,
                   ),
-                  subtitle: const Text(
-                    'Reenvia somente alterações; tenta novamente quando houver conexão.',
-                  ),
-                  value:
-                      widget.prefs.getString(SocialLibrary.autoOwnerKey) ==
-                      _user,
-                  onChanged: _busy || _publishing
-                      ? null
-                      : (value) async {
-                          if (value) {
-                            await _publish(automatic: true);
-                          } else {
-                            await widget.prefs.remove(
-                              SocialLibrary.autoOwnerKey,
-                            );
-                            if (mounted) setState(() {});
-                          }
-                        },
+                  onTap: () => setState(() => _showSyncOptions = !_showSyncOptions),
                 ),
-              if (_user != null && profile?.shareLibrary == true)
-                OutlinedButton.icon(
-                  onPressed: _busy || _publishing ? null : () => _publish(),
-                  icon: const Icon(Icons.sync_rounded),
-                  label: Text(
-                    _publishing
-                        ? 'Sincronizando…'
-                        : 'Publicar / sincronizar biblioteca',
+                if (_showSyncOptions) ...[
+                  SwitchListTile(
+                    title: const Text('Sincronização automática'),
+                    subtitle: const Text(
+                      'Reenvia alterações quando houver conexão.',
+                    ),
+                    value: widget.prefs.getString(SocialLibrary.autoOwnerKey) == _user,
+                    onChanged: _busy || _publishing
+                        ? null
+                        : (value) async {
+                            if (value) {
+                              await _publish(automatic: true);
+                            } else {
+                              await widget.prefs.remove(SocialLibrary.autoOwnerKey);
+                              if (mounted) setState(() {});
+                            }
+                          },
                   ),
-                ),
-            ],
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: OutlinedButton.icon(
+                      onPressed: _busy || _publishing ? null : () => _publish(),
+                      icon: const Icon(Icons.sync_rounded),
+                      label: Text(_publishing ? 'Sincronizando…' : 'Sincronizar agora'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
       ],
     );
