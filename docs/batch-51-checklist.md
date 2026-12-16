@@ -172,3 +172,13 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 - [x] Retirada da avaliação já publicada ao salvar a mudança para privada, quando online, por RPC restrita ao próprio usuário; a data de privacidade impede que snapshots anteriores restaurem a avaliação. Se offline ou a versão for mais antiga, aviso e sincronização posterior necessários. Não altera backups.
 - [x] Denúncia de perfil com fila existente; decisão humana restringe perfil/biblioteca social sem apagar conta ou dados locais. Testes SQL de titularidade, duplicação, privacidade e moderação.
 - [ ] Validar CI e migração 51.5d; confirmar e-mail configurado pela desenvolvedora em aparelho real. Limpeza automática e benchmarks pendentes.
+
+## 51.5 — Validação real de e-mails SMTP
+- [ ] Criar conta de teste com endereço controlado pela desenvolvedora, conferir recebimento e remetente do e-mail de confirmação, abrir link/código e verificar login confirmado.
+- [ ] Solicitar recuperação nessa mesma conta, conferir entrega do código e HTML, redefinir senha e confirmar login com a nova senha; verificar que código usado não pode ser reutilizado.
+- [ ] Conferir Auth Logs, rejeições SMTP, limites de envio, spam e URL de redirecionamento; registrar evidências sem incluir endereços pessoais, senhas, códigos ou tokens. Não usar contas de usuários reais ou credenciais SMTP em testes/commits.
+- [x] Modelo de recuperação configurado pela desenvolvedora. Inspeção preliminar dos logs: nenhum erro textual de e-mail nos registros das últimas 24h consultados; ainda não comprova envio/recebimento dos dois fluxos.
+
+## 51.5e — retenção
+- [x] Script de agendamento diário e guia de operação.
+- [ ] Confirmar instalação e primeira execução do job hospedado.
