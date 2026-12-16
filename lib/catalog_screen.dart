@@ -282,10 +282,20 @@ class _CatalogSettingsState extends State<CatalogSettings> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
-        content: TextField(
-          controller: controller,
-          obscureText: true,
-          decoration: const InputDecoration(labelText: 'Chave da API'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (sharedCatalogEnabled)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: Text('Sua chave é opcional e tem prioridade nas novas consultas. Remova-a para usar o catálogo Miau novamente.'),
+              ),
+            TextField(
+              controller: controller,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Chave da API'),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -330,7 +340,7 @@ class _CatalogSettingsState extends State<CatalogSettings> {
       final result = await validateCatalogKey(client, key, value);
       if (result == CatalogKeyResult.valid) {
         await storage.write(key: key, value: value);
-        message = 'Conexão confirmada. Chave salva.';
+        message = 'Conexão confirmada. Chave pessoal salva.';
       } else {
         message = switch (result) {
           CatalogKeyResult.empty => 'Informe uma chave.',
@@ -435,7 +445,7 @@ class _CatalogSettingsState extends State<CatalogSettings> {
               leading: Icon(Icons.cloud_outlined),
               title: Text('Catálogo compartilhado Miau'),
               subtitle: Text(
-                'Chaves pessoais opcionais. Entre na Conta Miau para consultar o catálogo compartilhado.',
+                'Entre na Conta Miau para usar o catálogo compartilhado. Uma chave própria tem prioridade nas novas consultas; remova-a para voltar ao catálogo Miau.',
               ),
             ),
           if (testing != null) const LinearProgressIndicator(),
@@ -452,7 +462,7 @@ class _CatalogSettingsState extends State<CatalogSettings> {
           ListTile(
             leading: const Icon(Icons.help_outline_rounded),
             title: const Text('Como conseguir as chaves'),
-            subtitle: const Text('Instruções para OMDb, RAWG e TMDB'),
+            subtitle: const Text('Instruções para usar suas próprias chaves'),
             onTap: () => showDialog<void>(
               context: context,
               builder: (context) => AlertDialog(
