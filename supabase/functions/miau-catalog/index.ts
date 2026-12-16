@@ -4,6 +4,8 @@ const origin = "https://claralimasilva.github.io";
 const limits: Record<Provider, number> = {tmdb: 4000, omdb: 800, rawg: 550};
 const names: Record<Provider, string> = {tmdb:"MIAU_TMDB_KEY", omdb:"MIAU_OMDB_KEY", rawg:"MIAU_RAWG_KEY"};
 const pending = new Map<string, Promise<unknown>>();
+const burstLimits: Record<Provider, number> = {tmdb: 45, omdb: 12, rawg: 10};
+const minuteBucket = () => new Date().toISOString().slice(0,16);
 const cors = {
   "Access-Control-Allow-Origin": origin,
   "Access-Control-Allow-Headers": "authorization, apikey, content-type",
@@ -52,7 +54,8 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
   if (active) return active;
   const task = (async () => {
     const secret = config(names[provider]);
-    if (guest) await reserve('guest-provider:'+provider, Math.floor(limits[provider] / 4));
+    await reserve('burst:'+provider+':'+minuteBucket(), burstLimits[provider]);
+    if (guest) await reserve('guest-provider:'+provider, Math.floor(limits[provider] / 10));
     await reserve("provider:"+provider, limits[provider]);
     const upstream = new URL(target);
     upstream.searchParams.set(provider === "tmdb" ? "api_key" : provider === "omdb" ? "apikey" : "key",secret);
@@ -152,9 +155,10 @@ Deno.serve(async req => {
     // Global guest budget intentionally cannot be bypassed by changing an
     // installation ID, IP or browser. Cache hits also have a request cap.
     if (userId === null) {
-      await reserve("guest:all", 2000);
+      await reserve("guest-burst:"+minuteBucket(), 15);
+      await reserve("guest:all", 500);
     } else {
-      await reserve("user:"+await hash(userId),200);
+      await reserve("user:"+await hash(userId),150);
     }
     const data = await publicData(body.provider as Provider,target,await hash(target.href),userId === null);
     return reply(200,data);
