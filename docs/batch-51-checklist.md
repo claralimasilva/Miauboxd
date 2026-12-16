@@ -21,6 +21,14 @@ PR #104 / issue #101. Não mesclar até completar as etapas e verificar CI.
 - [ ] Adesão explícita ao compartilhamento da biblioteca existente, sem publicação retroativa automática de atividades. Respeitar visibilidade, seguidores aprovados, bloqueios, obras ocultadas e permissões de progresso/avaliações no servidor; não vazar contadores ou favoritos ocultos.
 - [ ] Testar cinco status × quatro tipos, favoritos em qualquer status, mudanças de status/favorito, obras ocultas, perfil privado, bloqueio e navegação.
 
+### Avaliações, comentários e detalhes das obras no perfil (51.3–51.4)
+- [ ] Acrescentar ao perfil seções independentes Avaliações e Comentários/Resenhas, com filtros por tipo de obra, ordenação por data, paginação e identificação de obra/temporada/episódio. Reutilizar rating, review, subRatings, subReviews e subEmotions existentes; estrelas amarelas e meia estrela, sem alterar as avaliações locais.
+- [ ] Ao tocar em uma obra de outra pessoa, reutilizar a tela e o carregamento de detalhes do Descobrir (capa, sinopse, metadados, disponibilidade, elenco e temporadas/episódios conforme a fonte e o tipo). Não duplicar a lógica dos catálogos; prever fallback para obras manuais ou indisponíveis.
+- [ ] Acrescentar seção identificada com o dono do perfil: status, favorito, progresso, nota geral, resenha, notas e comentários por episódio e emoções dos gatinhos quando autorizados. Distinguir avaliações pessoais de comentários de terceiros em atividades sociais. Não revelar informações ocultadas nem contagens de conteúdo privado.
+- [ ] Exibir detalhes do catálogo independentemente das avaliações sociais autorizadas; botão para adicionar à biblioteca própria ou abrir a instância local correspondente, sem copiar automaticamente status, histórico, notas, resenhas ou progresso alheios. Preservar identidades e plataformas distintas.
+- [ ] Aplicar antisspoiler a textos, notas de episódios, imagens e emoções que revelem conteúdo não assistido; permitir revelar explicitamente apenas conteúdo autorizado. Respeitar RLS, bloqueios, permissões granulares, obras ocultas e revogação, inclusive em navegação direta e cache. Reconciliar edição/exclusão das avaliações e comentários compartilhados.
+- [ ] Testar obras de todos os tipos, metadados ausentes, notas fracionárias, avaliações sem texto, episódios sem nota, comentários ocultos, spoilers, bloqueios e inclusão na própria biblioteca sem alterar dados de terceiros.
+
 ## Etapa 51.1 — contrato inicial
 O SQL revisável está em `supabase/sql/batch_51_01_social_profiles.sql`.
 Não foi aplicado à produção; a CLI Supabase não está disponível neste ambiente.
