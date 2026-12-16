@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'cloud_backup.dart';
 import 'library.dart';
+import 'social_connections.dart';
 import 'social_connections_page.dart';
 import 'social_library.dart';
 import 'social_remote_library.dart';
@@ -34,6 +35,7 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
   int _generation = 0;
   bool _verified = false;
   DateTime? _loadedAt;
+  int _loadedRevision = -1;
   @override
   void initState() {
     super.initState();
@@ -84,9 +86,11 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
       }
       if (!force &&
           _loadedAt != null &&
+          _loadedRevision == SocialConnections.revision &&
           DateTime.now().difference(_loadedAt!) < const Duration(minutes: 2)) {
         return;
       }
+      final revision = SocialConnections.revision;
       final events = await SocialLibrary(
         _cloud,
       ).feed(expectedUser: user, limit: 3);
@@ -95,6 +99,7 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
         _events = events;
         _revealed.clear();
         _loadedAt = DateTime.now();
+        _loadedRevision = revision;
       });
     } catch (_) {
       if (mounted && generation == _generation) {
