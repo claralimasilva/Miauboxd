@@ -79,8 +79,8 @@ class ApiCacheClient extends http.BaseClient {
   String _key(http.Request request) {
     final query = Map<String, String>.from(request.url.queryParameters)
       ..removeWhere(
-        (name, _) => const {'api_key', 'apikey', 'key'}
-            .contains(name.toLowerCase()),
+        (name, _) =>
+            const {'api_key', 'apikey', 'key'}.contains(name.toLowerCase()),
       );
     final sorted = <String, String>{};
     for (final name in query.keys.toList()..sort()) {
