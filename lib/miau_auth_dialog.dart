@@ -89,9 +89,11 @@ class _MiauAuthDialogState extends State<MiauAuthDialog> {
       });
     } catch (error) {
       if (mounted) {
-        setState(() => _error = error is CloudFailure
-            ? error.message
-            : AppFailure.describe(error));
+        setState(
+          () => _error = error is CloudFailure
+              ? error.message
+              : AppFailure.describe(error),
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -152,7 +154,8 @@ class _MiauAuthDialogState extends State<MiauAuthDialog> {
           _showConfirmation(sent: false);
         } else {
           setState(
-            () => _error = _confirmationSent &&
+            () => _error =
+                _confirmationSent &&
                     error is CloudFailure &&
                     error.code == 'otp_expired'
                 ? 'Código inválido ou expirado. Solicite outro código.'
@@ -431,7 +434,9 @@ class _MiauAuthDialogState extends State<MiauAuthDialog> {
                             ? const SizedBox(
                                 width: 20,
                                 height: 20,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               )
                             : const Text('Confirmar e entrar'),
                       ),
