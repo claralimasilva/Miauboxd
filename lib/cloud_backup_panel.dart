@@ -8,6 +8,7 @@ import 'library.dart';
 import 'cloud_backup.dart';
 import 'integration_credential_backup.dart';
 import 'miau_auth_dialog.dart';
+import 'google_mark.dart';
 import 'miau_oauth_browser.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -580,21 +581,28 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
               children: [
                 if (MiauAuthDialog.centralAvailable(cloud)) ...[
                   FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: const Color(0xff202124),
+                      minimumSize: const Size.fromHeight(52),
+                      side: const BorderSide(color: Color(0xffdadce0)),
+                    ),
                     onPressed: busy
                         ? null
                         : () => run(() => login(false, centralOnly: true)),
-                    icon: const Icon(Icons.pets_rounded),
-                    label: const Text('Entrar ou criar Conta Miau'),
+                    icon: const GoogleMark(),
+                    label: const Text('Continuar com Google'),
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    'Continue com Google ou e-mail pelo acesso central.',
+                    'Crie sua Conta Miau ou entre pelo Google no portal.',
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 8),
-                  OutlinedButton(
+                  OutlinedButton.icon(
                     onPressed: busy ? null : () => run(() => login(false)),
-                    child: const Text('Outras opções de acesso'),
+                    icon: const Icon(Icons.mail_outline_rounded),
+                    label: const Text('Entrar ou criar conta com e-mail'),
                   ),
                 ] else ...[
                   FilledButton.icon(
