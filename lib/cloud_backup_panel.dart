@@ -333,6 +333,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
 
   Future<void> deleteAccount() async {
     final user = await cloud.requireAccount();
+    if (!mounted) return;
     final password = TextEditingController();
     final phrase = TextEditingController();
     final accepted = await showDialog<bool>(
