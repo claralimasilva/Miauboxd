@@ -420,31 +420,7 @@ class _MiauAuthDialogState extends State<MiauAuthDialog> {
                           prefixIcon: Icon(Icons.pin_outlined),
                         ),
                         validator: (value) =>
-                            RegExp(r'^\d{6,10}
-                    if (recovery)
-                      TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () => _switch(MiauAuthMode.signIn),
-                        child: const Text('Voltar para entrar'),
-                      ),
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => Navigator.pop(context, false),
-                      child: const Text('Continuar sem conta'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-).hasMatch((value ?? '').trim())
+                            RegExp(r'^\d{6,10}$').hasMatch((value ?? '').trim())
                             ? null
                             : 'Informe o código recebido.',
                       ),
