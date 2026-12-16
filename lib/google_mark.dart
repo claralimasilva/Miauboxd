@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 /// Local vector mark; no network request or additional dependency.
 class GoogleMark extends StatelessWidget {
