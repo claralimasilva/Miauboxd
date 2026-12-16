@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'cloud_backup.dart';
+import 'miau_oauth_browser.dart';
 import 'platform_support.dart';
 import 'adaptive_library_sidebar.dart';
 import 'database_bootstrap.dart';
@@ -99,6 +100,16 @@ Future<void> main() async {
   // Bound decoded image retention; disk-backed posters remain available.
   PaintingBinding.instance.imageCache.maximumSizeBytes = 48 * 1024 * 1024;
   final prefs = await SharedPreferences.getInstance();
+  var returningAccount = false;
+  if (isWebRuntime) {
+    final client = http.Client();
+    try {
+      final oauth = MiauCloud.configuredMiauOAuth(client);
+      if (oauth != null) returningAccount = MiauOAuthBrowser.capture(oauth.redirectUri);
+    } finally {
+      client.close();
+    }
+  }
   try {
     initializeDatabaseBackend();
     final database = Stopwatch()..start();
@@ -112,6 +123,7 @@ Future<void> main() async {
         store: store,
         initialEntries: entries,
         enableOnboarding: true,
+        returningAccount: returningAccount,
       ),
     );
     unawaited(
@@ -179,8 +191,10 @@ class MiauboxdApp extends StatefulWidget {
     this.store,
     this.initialEntries,
     this.enableOnboarding = false,
+    this.returningAccount = false,
   });
   final bool enableOnboarding;
+  final bool returningAccount;
   final LibraryStore? store;
   final List<MediaEntry>? initialEntries;
 
@@ -270,6 +284,7 @@ class MiauboxdApp extends StatefulWidget {
 
 class _MiauboxdAppState extends State<MiauboxdApp> {
   late List<MediaEntry>? currentEntries = widget.initialEntries;
+  late bool returningAccount = widget.returningAccount;
   Future<bool> restoreWelcome(List<MediaEntry> next) async {
     if (!await LibraryRepository(
       widget.prefs,
@@ -286,6 +301,7 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
       setState(() {
         currentEntries = [];
         showOnboarding = true;
+        returningAccount = false;
       });
     }
   }
@@ -339,13 +355,17 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
             prefs: widget.prefs,
             entries: currentEntries ?? const [],
             restore: restoreWelcome,
-            onFinished: () => setState(() => showOnboarding = false),
+            onFinished: () => setState(() {
+              showOnboarding = false;
+              returningAccount = false;
+            }),
           )
         : LibraryScreen(
             prefs: widget.prefs,
             store: widget.store,
             initialEntries: currentEntries,
             onAccountReset: accountReset,
+            initialTab: returningAccount ? 4 : 0,
             themeMode: mode,
             onThemeChanged: changeTheme,
             palette: palette,
