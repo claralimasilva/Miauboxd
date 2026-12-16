@@ -44,7 +44,7 @@ async function reserve(scope: string, limit: number) {
     throw new Failure(429,"catalog_quota");
   }
 }
-async function publicData(provider: Provider, target: URL, cacheKey: string): Promise<unknown> {
+async function publicData(provider: Provider, target: URL, cacheKey: string, guest: boolean): Promise<unknown> {
   const cached = await db("miau_catalog_cache?select=payload&cache_key=eq."+cacheKey+
     "&expires_at=gt."+encodeURIComponent(new Date().toISOString())+"&limit=1");
   if (Array.isArray(cached) && cached.length) return cached[0].payload;
@@ -52,6 +52,7 @@ async function publicData(provider: Provider, target: URL, cacheKey: string): Pr
   if (active) return active;
   const task = (async () => {
     const secret = config(names[provider]);
+    if (guest) await reserve('guest-provider:'+provider, Math.floor(limits[provider] / 4));
     await reserve("provider:"+provider, limits[provider]);
     const upstream = new URL(target);
     upstream.searchParams.set(provider === "tmdb" ? "api_key" : provider === "omdb" ? "apikey" : "key",secret);
@@ -96,8 +97,9 @@ async function publicData(provider: Provider, target: URL, cacheKey: string): Pr
 Deno.serve(async req => {
   if (req.headers.has("origin") && req.headers.get("origin") !== origin) return reply(403,{error:"origin"});
   if (req.method === "OPTIONS") return new Response(null,{status:204,headers:cors});
-  // Administrative, read-only configuration check. JWT verification remains
-  // enabled at the gateway. Never echo values or make provider requests here.
+  // Administrative, read-only configuration check. Never echo values or
+  // make provider requests here. The service role credential is required
+  // even if the guest endpoint is deployed without gateway JWT verification.
   if (req.method === "GET") {
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!serviceKey || req.headers.get("authorization") !== "Bearer " + serviceKey) {
@@ -110,20 +112,32 @@ Deno.serve(async req => {
       rawg:present("MIAU_RAWG_KEY"),
       igdb:present("MIAU_IGDB_CLIENT_ID") && present("MIAU_IGDB_CLIENT_SECRET"),
       enabled:Deno.env.get("MIAU_CATALOG_ENABLED")==="true",
+      guests:Deno.env.get("MIAU_CATALOG_GUEST_ENABLED")==="true",
     }), {headers:{...cors,"Content-Type":"application/json"}});
   }
   if (req.method !== "POST") return reply(405,{error:"method"});
   if (Deno.env.get("MIAU_CATALOG_ENABLED") !== "true") return reply(503,{error:"catalog_unavailable"});
   try {
     const auth = req.headers.get("authorization");
-    if (!auth || !/^Bearer [^\s]+$/.test(auth)) throw new Failure(401,"sign_in_required");
-    const userResponse = await fetch(config("SUPABASE_URL")+"/auth/v1/user",{
-      headers:{Authorization:auth,apikey:config("SUPABASE_ANON_KEY")},
-      redirect:"error",signal:AbortSignal.timeout(8000),
-    });
-    if (!userResponse.ok) throw new Failure(401,"sign_in_required");
-    const user = await userResponse.json();
-    if (typeof user.id !== "string" || !user.id || user.is_anonymous === true) throw new Failure(401,"sign_in_required");
+    let userId: string | null = null;
+    if (auth !== null) {
+      if (!/^Bearer [^\s]+$/.test(auth)) throw new Failure(401,"invalid_session");
+      const userResponse = await fetch(config("SUPABASE_URL")+"/auth/v1/user",{
+        headers:{Authorization:auth,apikey:config("SUPABASE_ANON_KEY")},
+        redirect:"error",signal:AbortSignal.timeout(8000),
+      });
+      if (!userResponse.ok) throw new Failure(401,"invalid_session");
+      const user = await userResponse.json();
+      if (typeof user.id !== "string" || !user.id || user.is_anonymous === true) throw new Failure(401,"invalid_session");
+      userId = user.id;
+    } else {
+      // Guest use creates no Supabase account or session. This is a public,
+      // metadata-only endpoint, never a way to access a user's library.
+      if (Deno.env.get("MIAU_CATALOG_GUEST_ENABLED") !== "true") throw new Failure(401,"sign_in_required");
+      // The publishable key identifies the project, not a trusted user.
+      // Global quotas below, not this key or CORS, protect provider credits.
+      if (!req.headers.get("apikey")) throw new Failure(401,"project_required");
+    }
     if (Number(req.headers.get("content-length")) > 4096) throw new Failure(413,"request_size");
     const raw = await req.text();
     if (raw.length > 4096) throw new Failure(413,"request_size");
@@ -135,8 +149,14 @@ Deno.serve(async req => {
           Object.keys(body).some(k => !["provider","path","params"].includes(k))) throw new Error("shape");
       target = catalogRoute(body.provider,body.path,body.params);
     } catch (_) { throw new Failure(400,"invalid_catalog_request"); }
-    await reserve("user:"+await hash(user.id),200);
-    const data = await publicData(body.provider as Provider,target,await hash(target.href));
+    // Global guest budget intentionally cannot be bypassed by changing an
+    // installation ID, IP or browser. Cache hits also have a request cap.
+    if (userId === null) {
+      await reserve("guest:all", 2000);
+    } else {
+      await reserve("user:"+await hash(userId),200);
+    }
+    const data = await publicData(body.provider as Provider,target,await hash(target.href),userId === null);
     return reply(200,data);
   } catch (error) {
     // Never expose an upstream URL, query, token or secret through logs/errors.
