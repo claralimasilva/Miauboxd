@@ -43,8 +43,9 @@ class _SocialInboxButtonState extends State<SocialInboxButton> {
       final unread = await SocialNotifications(
         MiauCloud(client),
       ).unread(widget.user);
-      if (mounted && generation == _generation)
+      if (mounted && generation == _generation) {
         setState(() => _unread = unread);
+      }
     } catch (_) {
       if (mounted && generation == _generation) setState(() => _unread = false);
     } finally {
@@ -131,13 +132,14 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
         }
       });
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _error = _message(error);
           _rows.clear();
           _enabled = null;
           _more = false;
         });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -152,11 +154,12 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
       setState(() => _busy = false);
       await _load();
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _busy = false;
           _error = _message(error);
         });
+      }
     }
   }
 
@@ -208,8 +211,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
         );
         if (!mounted || allowed != true) return;
         final target = await _service.target(widget.user, row);
-        if (target == null)
+        if (target == null) {
           throw const CloudFailure('A publicação não está mais disponível.');
+        }
         await _service.mark(widget.user, row.id);
         if (!mounted) return;
         await showDialog<void>(
@@ -224,10 +228,11 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
         );
       }
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(_message(error))));
+      }
     } finally {
       if (mounted) {
         setState(() => _busy = false);

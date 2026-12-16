@@ -76,12 +76,13 @@ class SocialNotifications {
       _ => transport.get(uri, headers: headers),
     });
     await cloud.requireAccount(expectedUser: user);
-    if (response.statusCode < 200 || response.statusCode >= 300)
+    if (response.statusCode < 200 || response.statusCode >= 300) {
       throw CloudFailure(
         AppFailure.message(
           AppFailure.fromStatus(response.statusCode, account: true),
         ),
       );
+    }
     return response.body.isEmpty ? null : jsonDecode(response.body);
   }
 
@@ -91,8 +92,9 @@ class SocialNotifications {
       user,
       query: {'select': 'notify_social', 'user_id': 'eq.$user', 'limit': '1'},
     );
-    if (rows is! List || rows.length != 1)
+    if (rows is! List || rows.length != 1) {
       throw const CloudFailure('Perfil indisponível.');
+    }
     return rows.single['notify_social'] as bool;
   }
 
@@ -104,8 +106,9 @@ class SocialNotifications {
       query: {'user_id': 'eq.$user'},
       body: {'notify_social': value},
     );
-    if (rows is! List || rows.length != 1)
+    if (rows is! List || rows.length != 1) {
       throw const CloudFailure('Perfil indisponível.');
+    }
   }
 
   Future<bool> unread(String user) async {
@@ -135,8 +138,9 @@ class SocialNotifications {
         'offset': '$offset',
       },
     );
-    if (rows is! List || rows.length > pageSize)
+    if (rows is! List || rows.length > pageSize) {
       throw const FormatException('Notificações inválidas.');
+    }
     return rows.map((row) => SocialNotice.fromJson(row as Map)).toList();
   }
 
