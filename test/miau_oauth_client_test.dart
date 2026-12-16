@@ -30,7 +30,7 @@ void main() {
   http.Response tokens({String? refresh = 'refresh'}) => http.Response(
     jsonEncode({
       'access_token': 'access',
-      if (refresh != null) 'refresh_token': refresh,
+      'refresh_token': ?refresh,
       'expires_in': 3600,
       'token_type': 'bearer',
     }),
