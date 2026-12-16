@@ -1,6 +1,7 @@
 import 'app_failure.dart';
 import 'dart:convert';
 import 'integration_http.dart';
+import 'integration_credential_backup.dart';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -665,6 +666,8 @@ Future<void> automaticCloudBackup(
       validateCloudPayload(remote.payload);
       if (await applyRemote(remote.payload, localDigest)) {
         await recordCloudSync(prefs, user, remote.revision, remote.payload);
+        await prefs.setString(cloudLocalOwnerKey,user);
+        await IntegrationCredentialBackup(cloud).sync(user,prefs);
         await prefs.setString(cloudStatusKey, 'Alterações da nuvem recebidas.');
         return;
       }
@@ -684,7 +687,11 @@ Future<void> automaticCloudBackup(
       );
       return;
     }
-    if (localDigest == knownDigest) return;
+    if (localDigest == knownDigest) {
+      await prefs.setString(cloudLocalOwnerKey,user);
+      await IntegrationCredentialBackup(cloud).sync(user,prefs);
+      return;
+    }
     final revision = await cloud.upload(
       payload,
       expectedRevision: knownRevision,
@@ -692,6 +699,8 @@ Future<void> automaticCloudBackup(
     );
     await cloud.requireAccount(expectedUser: user);
     await recordCloudSync(prefs, user, revision, payload);
+    await prefs.setString(cloudLocalOwnerKey,user);
+    await IntegrationCredentialBackup(cloud).sync(user,prefs);
     await prefs.setString(cloudStatusKey, 'Backup automático atualizado.');
   } catch (_) {
     await prefs.setString(

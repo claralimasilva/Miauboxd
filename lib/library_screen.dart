@@ -151,14 +151,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       // Stop device-scoped synchronization before removing the library.
       if (!await widget.prefs.setBool(cloudAutoKey, false)) return false;
       await widget.prefs.remove(SocialLibrary.autoOwnerKey);
-      for (final key in [
-        'steam_api_key',
-        'steam_id',
-        'psn_access_token',
-        'psn_authorization_v1',
-      ]) {
-        await storage.delete(key: key);
-      }
+      await PsnSession.disconnect();
+      await clearIntegrationCredentials(storage,widget.prefs.getString(cloudLocalOwnerKey));
       if (!await repository.save([])) return false;
       if (mounted) {
         rebuild(() {
