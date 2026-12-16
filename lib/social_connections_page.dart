@@ -45,7 +45,7 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
   @override
   void initState() {
     super.initState();
-    if(widget.openRequests) _load();
+    if (widget.openRequests) _load();
   }
 
   @override

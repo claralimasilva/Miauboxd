@@ -61,10 +61,11 @@ class _SocialMentionTextState extends State<SocialMentionText> {
         ),
       );
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Não foi possível abrir o perfil.')),
         );
+      }
     } finally {
       client?.close();
       _busy = false;
@@ -80,8 +81,9 @@ class _SocialMentionTextState extends State<SocialMentionText> {
     final spans = <InlineSpan>[];
     var start = 0;
     for (final match in socialMentions(widget.body)) {
-      if (match.start > start)
+      if (match.start > start) {
         spans.add(TextSpan(text: widget.body.substring(start, match.start)));
+      }
       final handle = match.group(1)!.toLowerCase();
       final recognizer = TapGestureRecognizer()..onTap = () => _open(handle);
       _recognizers.add(recognizer);
@@ -97,8 +99,9 @@ class _SocialMentionTextState extends State<SocialMentionText> {
       );
       start = match.end;
     }
-    if (start < widget.body.length)
+    if (start < widget.body.length) {
       spans.add(TextSpan(text: widget.body.substring(start)));
+    }
     return Text.rich(TextSpan(children: spans));
   }
 }

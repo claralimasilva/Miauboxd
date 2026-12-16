@@ -378,7 +378,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
               ),
             ),
             if (_user != null && profile != null)
-              SocialInboxButton(user:_user!,onOpen:widget.onOpen),
+              SocialInboxButton(user: _user!, onOpen: widget.onOpen),
             IconButton(
               tooltip: 'Atualizar perfil',
               onPressed: _busy || _publishing ? null : _load,

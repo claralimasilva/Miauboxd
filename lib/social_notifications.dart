@@ -4,95 +4,194 @@ import 'cloud_backup.dart';
 import 'integration_http.dart';
 
 class SocialNotice {
-  const SocialNotice({required this.id,required this.actor,required this.username,required this.avatar,
-    required this.kind,required this.seen,required this.at,this.review,this.activity});
-  final String id,actor,username;
-  final int avatar,kind;
+  const SocialNotice({
+    required this.id,
+    required this.actor,
+    required this.username,
+    required this.avatar,
+    required this.kind,
+    required this.seen,
+    required this.at,
+    this.review,
+    this.activity,
+  });
+  final String id, actor, username;
+  final int avatar, kind;
   final bool seen;
   final DateTime at;
-  final String? review,activity;
+  final String? review, activity;
   factory SocialNotice.fromJson(Map row) {
-    final author=row['sender'] as Map;
-    return SocialNotice(id:row['id'] as String,actor:row['actor'] as String,username:author['username'] as String,
-      avatar:author['avatar'] as int,kind:row['kind'] as int,seen:row['seen'] as bool,
-      at:DateTime.parse(row['created_at'] as String),review:row['review_id'] as String?,activity:row['activity_id'] as String?);
+    final author = row['sender'] as Map;
+    return SocialNotice(
+      id: row['id'] as String,
+      actor: row['actor'] as String,
+      username: author['username'] as String,
+      avatar: author['avatar'] as int,
+      kind: row['kind'] as int,
+      seen: row['seen'] as bool,
+      at: DateTime.parse(row['created_at'] as String),
+      review: row['review_id'] as String?,
+      activity: row['activity_id'] as String?,
+    );
   }
-  String get label => switch(kind) {
-    0=>'solicitou seguir você',1=>'começou a seguir você',2=>'aceitou sua solicitação',
-    3=>'curtiu sua publicação ou resposta',4=>'respondeu a você',5=>'mencionou você',_=>'interagiu com você',
+  String get label => switch (kind) {
+    0 => 'solicitou seguir você',
+    1 => 'começou a seguir você',
+    2 => 'aceitou sua solicitação',
+    3 => 'curtiu sua publicação ou resposta',
+    4 => 'respondeu a você',
+    5 => 'mencionou você',
+    _ => 'interagiu com você',
   };
 }
 
 class SocialNoticeTarget {
-  const SocialNoticeTarget(this.root,this.author,this.handle,this.activity);
-  final String root,author,handle;
+  const SocialNoticeTarget(this.root, this.author, this.handle, this.activity);
+  final String root, author, handle;
   final bool activity;
 }
 
 class SocialNotifications {
-  SocialNotifications(this.cloud):transport=IntegrationHttp(cloud.client,const Duration(seconds:20));
+  SocialNotifications(this.cloud)
+    : transport = IntegrationHttp(cloud.client, const Duration(seconds: 20));
   final MiauCloud cloud;
   final IntegrationHttp transport;
-  static const pageSize=20;
-  static const table='miauboxd_social_notifications';
+  static const pageSize = 20;
+  static const table = 'miauboxd_social_notifications';
 
-  Future<dynamic> _request(String path,String user,{String method='GET',Map<String,String>? query,Map<String,Object?>? body}) async {
-    final headers=await cloud.headers(expectedUser:user);
-    final uri=Uri.parse('$cloudUrl/rest/v1/$path').replace(queryParameters:query);
-    final response=await (switch(method){
-      'POST'=>transport.post(uri,headers:headers,body:jsonEncode(body)),
-      'PATCH'=>transport.patch(uri,headers:headers,body:jsonEncode(body)),
-      _=>transport.get(uri,headers:headers),
+  Future<dynamic> _request(
+    String path,
+    String user, {
+    String method = 'GET',
+    Map<String, String>? query,
+    Map<String, Object?>? body,
+  }) async {
+    final headers = await cloud.headers(expectedUser: user);
+    final uri = Uri.parse(
+      '$cloudUrl/rest/v1/$path',
+    ).replace(queryParameters: query);
+    final response = await (switch (method) {
+      'POST' => transport.post(uri, headers: headers, body: jsonEncode(body)),
+      'PATCH' => transport.patch(uri, headers: headers, body: jsonEncode(body)),
+      _ => transport.get(uri, headers: headers),
     });
-    await cloud.requireAccount(expectedUser:user);
-    if(response.statusCode<200||response.statusCode>=300)throw CloudFailure(AppFailure.message(AppFailure.fromStatus(response.statusCode,account:true)));
-    return response.body.isEmpty?null:jsonDecode(response.body);
+    await cloud.requireAccount(expectedUser: user);
+    if (response.statusCode < 200 || response.statusCode >= 300)
+      throw CloudFailure(
+        AppFailure.message(
+          AppFailure.fromStatus(response.statusCode, account: true),
+        ),
+      );
+    return response.body.isEmpty ? null : jsonDecode(response.body);
   }
 
   Future<bool> enabled(String user) async {
-    final rows=await _request('miauboxd_social_profiles',user,query:{'select':'notify_social','user_id':'eq.$user','limit':'1'});
-    if(rows is! List||rows.length!=1)throw const CloudFailure('Perfil indisponível.');
+    final rows = await _request(
+      'miauboxd_social_profiles',
+      user,
+      query: {'select': 'notify_social', 'user_id': 'eq.$user', 'limit': '1'},
+    );
+    if (rows is! List || rows.length != 1)
+      throw const CloudFailure('Perfil indisponível.');
     return rows.single['notify_social'] as bool;
   }
 
-  Future<void> setEnabled(String user,bool value) async {
-    final rows=await _request('miauboxd_social_profiles',user,method:'PATCH',query:{'user_id':'eq.$user'},body:{'notify_social':value});
-    if(rows is! List||rows.length!=1)throw const CloudFailure('Perfil indisponível.');
+  Future<void> setEnabled(String user, bool value) async {
+    final rows = await _request(
+      'miauboxd_social_profiles',
+      user,
+      method: 'PATCH',
+      query: {'user_id': 'eq.$user'},
+      body: {'notify_social': value},
+    );
+    if (rows is! List || rows.length != 1)
+      throw const CloudFailure('Perfil indisponível.');
   }
 
   Future<bool> unread(String user) async {
-    final rows=await _request(table,user,query:{'select':'id','recipient':'eq.$user','seen':'eq.false','limit':'1'});
-    return rows is List&&rows.isNotEmpty;
+    final rows = await _request(
+      table,
+      user,
+      query: {
+        'select': 'id',
+        'recipient': 'eq.$user',
+        'seen': 'eq.false',
+        'limit': '1',
+      },
+    );
+    return rows is List && rows.isNotEmpty;
   }
 
-  Future<List<SocialNotice>> list(String user,{int offset=0}) async {
-    final rows=await _request(table,user,query:{
-      'select':'id,actor,kind,seen,created_at,review_id,activity_id,sender:miauboxd_social_profiles!miauboxd_social_notifications_actor_fkey(username,avatar)',
-      'recipient':'eq.$user','order':'created_at.desc,id.desc','limit':'$pageSize','offset':'$offset',
-    });
-    if(rows is! List||rows.length>pageSize)throw const FormatException('Notificações inválidas.');
-    return rows.map((row)=>SocialNotice.fromJson(row as Map)).toList();
+  Future<List<SocialNotice>> list(String user, {int offset = 0}) async {
+    final rows = await _request(
+      table,
+      user,
+      query: {
+        'select':
+            'id,actor,kind,seen,created_at,review_id,activity_id,sender:miauboxd_social_profiles!miauboxd_social_notifications_actor_fkey(username,avatar)',
+        'recipient': 'eq.$user',
+        'order': 'created_at.desc,id.desc',
+        'limit': '$pageSize',
+        'offset': '$offset',
+      },
+    );
+    if (rows is! List || rows.length > pageSize)
+      throw const FormatException('Notificações inválidas.');
+    return rows.map((row) => SocialNotice.fromJson(row as Map)).toList();
   }
 
-  Future<void> mark(String user,String id) async {
-    await _request(table,user,method:'PATCH',query:{'id':'eq.$id','recipient':'eq.$user'},body:{'seen':true});
+  Future<void> mark(String user, String id) async {
+    await _request(
+      table,
+      user,
+      method: 'PATCH',
+      query: {'id': 'eq.$id', 'recipient': 'eq.$user'},
+      body: {'seen': true},
+    );
   }
 
   Future<void> markAll(String user) async {
-    await _request('rpc/miauboxd_social_mark_notices_read',user,method:'POST',body:{});
+    await _request(
+      'rpc/miauboxd_social_mark_notices_read',
+      user,
+      method: 'POST',
+      body: {},
+    );
   }
 
-  Future<SocialNoticeTarget?> target(String user,SocialNotice notice) async {
-    final visible=await _request(table,user,query:{'select':'id','recipient':'eq.$user','id':'eq.${notice.id}','limit':'1'});
-    if(visible is! List||visible.length!=1)return null;
-    final root=notice.review??notice.activity;
-    if(root==null)return null;
-    final isActivity=notice.activity!=null;
-    final rows=await _request(isActivity?'miauboxd_social_activity':'miauboxd_social_reviews',user,query:{'select':'user_id','id':'eq.$root','limit':'1'});
-    if(rows is! List||rows.length!=1)return null;
-    final author=rows.single['user_id'] as String;
-    final people=await _request('miauboxd_social_profiles',user,query:{'select':'username','user_id':'eq.$author','limit':'1'});
-    if(people is! List||people.length!=1)return null;
-    return SocialNoticeTarget(root,author,people.single['username'] as String,isActivity);
+  Future<SocialNoticeTarget?> target(String user, SocialNotice notice) async {
+    final visible = await _request(
+      table,
+      user,
+      query: {
+        'select': 'id',
+        'recipient': 'eq.$user',
+        'id': 'eq.${notice.id}',
+        'limit': '1',
+      },
+    );
+    if (visible is! List || visible.length != 1) return null;
+    final root = notice.review ?? notice.activity;
+    if (root == null) return null;
+    final isActivity = notice.activity != null;
+    final rows = await _request(
+      isActivity ? 'miauboxd_social_activity' : 'miauboxd_social_reviews',
+      user,
+      query: {'select': 'user_id', 'id': 'eq.$root', 'limit': '1'},
+    );
+    if (rows is! List || rows.length != 1) return null;
+    final author = rows.single['user_id'] as String;
+    final people = await _request(
+      'miauboxd_social_profiles',
+      user,
+      query: {'select': 'username', 'user_id': 'eq.$author', 'limit': '1'},
+    );
+    if (people is! List || people.length != 1) return null;
+    return SocialNoticeTarget(
+      root,
+      author,
+      people.single['username'] as String,
+      isActivity,
+    );
   }
 }
