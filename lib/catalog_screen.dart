@@ -1322,7 +1322,16 @@ class _DiscoverPageState extends State<DiscoverPage>
               final client = snapshot.data?.client;
               if ((client is ApiCacheClient && client.usedStaleData) ||
                   (searchClient?.usedStaleData ?? false)) {
-                return const Text('Alguns dados podem estar desatualizados.');
+                final dates = [
+                  if (client is ApiCacheClient) client.oldestStaleData,
+                  searchClient?.oldestStaleData,
+                ].whereType<DateTime>().toList()
+                  ..sort();
+                final oldest = dates.firstOrNull;
+                final date = oldest == null
+                    ? ''
+                    : ' Cache mais antigo: ${MaterialLocalizations.of(context).formatCompactDate(oldest)}.';
+                return Text('Alguns dados podem estar desatualizados.$date');
               }
               return const SizedBox.shrink();
             },

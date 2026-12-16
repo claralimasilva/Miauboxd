@@ -38,3 +38,9 @@ Batches 48 e 49 mesclados; branch integrada.
 - Sessão local inválida deixa de ser tratada como conectada; tokens vazios e ID inválido são rejeitados. Renovação verifica conta e token original antes de persistir resposta; não restaura sessão que saiu durante a requisição. Operações de backup usam ID capturado e verificam conta esperada entre etapas.
 - Restauração manual confirma que a biblioteca não mudou enquanto o diálogo estava aberto. Mesclagem verifica novamente antes de aplicar ao aparelho após envio. Testes simulam sessão inválida, troca de conta e logout durante refresh.
 - Batch 51 deve usar tabelas sociais distintas e políticas próprias; não conceder acesso público a miau_backups. Ainda faltam testes RLS com duas contas reais, revisão de licenças, offline, notificações, benchmarks e CI desta etapa. Referências: https://supabase.com/docs/guides/database/postgres/row-level-security e https://supabase.com/docs/guides/auth/sessions .
+
+## Etapa 4 — offline e APIs
+
+- Cache preserva parâmetros repetidos de consulta, não persiste respostas marcadas private/no-store ou com Set-Cookie, e amplia exclusão de requisições com credenciais. Deduplicação de requisições em curso limitada ao mesmo cliente para impedir cancelamento cruzado de transportes; cache persistente continua compartilhado.
+- Cooldown nunca é encurtado por resposta concorrente; resposta HTTP 200 com erro de quota explícito usa dados vencidos se disponíveis. Fila mede intervalos com relógio monotônico. Indicador do Descobrir informa data do cache mais antigo utilizado nesta sessão. Testes de colisão, política de cache e quota adicionados.
+- Limites locais configuráveis já existem e não garantem quota global da chave. CI do novo HEAD e teste de retorno à aba em aparelho pendentes.
