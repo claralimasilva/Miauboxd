@@ -6,7 +6,13 @@ import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'integration_http.dart';
 
-enum SocialConnectionList { following, followers, requests, sentRequests, blocked }
+enum SocialConnectionList {
+  following,
+  followers,
+  requests,
+  sentRequests,
+  blocked,
+}
 
 class SocialPerson {
   const SocialPerson({
@@ -199,7 +205,8 @@ class SocialConnections {
   }) async {
     final headers = await cloud.headers(expectedUser: expectedUser);
     final blocked = kind == SocialConnectionList.blocked;
-    final outgoing = kind == SocialConnectionList.following ||
+    final outgoing =
+        kind == SocialConnectionList.following ||
         kind == SocialConnectionList.sentRequests;
     final peer = blocked
         ? 'blocked_id'
@@ -219,7 +226,8 @@ class SocialConnections {
                   'miauboxd_social_follows_${peer}_fkey($_fields)',
         owner: 'eq.$expectedUser',
         if (!blocked)
-          'accepted': kind == SocialConnectionList.requests ||
+          'accepted':
+              kind == SocialConnectionList.requests ||
                   kind == SocialConnectionList.sentRequests
               ? 'eq.false'
               : 'eq.true',

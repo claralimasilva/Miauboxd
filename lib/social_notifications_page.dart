@@ -173,10 +173,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
   }
 
   Future<void> _followBack(SocialNotice row) async {
-    final status = await _connections.followingStatusForIds(
-      [row.actor],
-      expectedUser: widget.user,
-    );
+    final status = await _connections.followingStatusForIds([
+      row.actor,
+    ], expectedUser: widget.user);
     if (!status.containsKey(row.actor)) {
       await _connections.follow(row.actor, expectedUser: widget.user);
     }

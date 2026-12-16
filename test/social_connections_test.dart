@@ -110,10 +110,9 @@ void main() {
         );
       });
       addTearDown(client.close);
-      final rows = await SocialConnections(MiauCloud(client)).list(
-        entry.$1,
-        expectedUser: _owner,
-      );
+      final rows = await SocialConnections(
+        MiauCloud(client),
+      ).list(entry.$1, expectedUser: _owner);
       expect(rows.single.id, _peer);
       expect(rows.single.accepted, entry.$4);
     });
@@ -135,10 +134,12 @@ void main() {
     });
     addTearDown(client.close);
     final status = await SocialConnections(MiauCloud(client))
-        .followingStatusForIds(
-          [_peer, 'other', 'missing', _peer],
-          expectedUser: _owner,
-        );
+        .followingStatusForIds([
+          _peer,
+          'other',
+          'missing',
+          _peer,
+        ], expectedUser: _owner);
     expect(status, {_peer: true, 'other': false});
     expect(status.containsKey('missing'), isFalse);
   });

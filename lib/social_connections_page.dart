@@ -278,8 +278,7 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
               subtitle: Text(
                 [
                   if (person.username.isNotEmpty) '@${person.username}',
-                  if (_mode == _Mode.sentRequests)
-                    'Aguardando aprovação',
+                  if (_mode == _Mode.sentRequests) 'Aguardando aprovação',
                   if (person.biography.isNotEmpty) person.biography,
                 ].join('\n'),
               ),
