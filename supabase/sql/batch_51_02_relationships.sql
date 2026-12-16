@@ -40,6 +40,7 @@ create table public.miauboxd_social_blocks (
     references public.miauboxd_social_profiles(user_id) on delete cascade,
   blocked_id uuid not null
     references public.miauboxd_social_profiles(user_id) on delete cascade,
+  blocked_username text check (char_length(blocked_username) <= 24),
   primary key (blocker_id, blocked_id),
   check (blocker_id <> blocked_id)
 );
@@ -108,8 +109,8 @@ create policy miauboxd_profile_discover
     and (
       discoverable or not is_private or exists (
         select 1 from public.miauboxd_social_follows f
-        where f.follower_id = (select auth.uid())
-          and f.followed_id = user_id and f.accepted
+        where (f.follower_id = (select auth.uid()) and f.followed_id = user_id)
+           or (f.followed_id = (select auth.uid()) and f.follower_id = user_id)
       )
     )
   );
@@ -170,6 +171,9 @@ begin
     raise exception 'Invalid block actor' using errcode = '42501';
   end if;
   perform miauboxd_private.lock_pair(new.blocker_id, new.blocked_id);
+  -- A tiny snapshot lets the owner identify and unblock a hidden profile.
+  select p.username into new.blocked_username
+    from public.miauboxd_social_profiles p where p.user_id = new.blocked_id;
   delete from public.miauboxd_social_follows
     where (follower_id = new.blocker_id and followed_id = new.blocked_id)
        or (follower_id = new.blocked_id and followed_id = new.blocker_id);

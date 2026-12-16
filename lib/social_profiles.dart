@@ -11,6 +11,9 @@ class SocialProfileDraft {
     required String username,
     required String displayName,
     String biography = '',
+    int avatar = 0,
+    bool isPrivate = true,
+    bool discoverable = false,
   }) {
     final normalized = username.trim().toLowerCase();
     final name = displayName.trim();
@@ -23,19 +26,43 @@ class SocialProfileDraft {
     if (name.isEmpty || name.runes.length > 60 || bio.runes.length > 280) {
       throw const CloudFailure('Nome ou biografia com tamanho inválido.');
     }
-    return SocialProfileDraft._(normalized, name, bio);
+    if (avatar < 0 || avatar > 5) {
+      throw const CloudFailure('Avatar inválido.');
+    }
+    return SocialProfileDraft._(
+      normalized,
+      name,
+      bio,
+      avatar,
+      isPrivate,
+      discoverable,
+    );
   }
 
-  const SocialProfileDraft._(this.username, this.displayName, this.biography);
+  const SocialProfileDraft._(
+    this.username,
+    this.displayName,
+    this.biography,
+    this.avatar,
+    this.isPrivate,
+    this.discoverable,
+  );
 
   final String username;
   final String displayName;
   final String biography;
 
-  Map<String, String> toJson() => {
+  final int avatar;
+  final bool isPrivate;
+  final bool discoverable;
+
+  Map<String, Object> toJson({required bool create}) => {
     'username': username,
     'display_name': displayName,
     'biography': biography,
+    'avatar': avatar,
+    if (!create) 'is_private': isPrivate,
+    if (!create) 'discoverable': discoverable,
   };
 }
 
@@ -51,7 +78,8 @@ class SocialProfiles {
       Uri.parse('$cloudUrl/rest/v1/miauboxd_social_profiles').replace(
         queryParameters: {
           'user_id': 'eq.$user',
-          'select': 'user_id,username,display_name,biography,is_private',
+          'select':
+              'user_id,username,display_name,biography,avatar,is_private,discoverable',
         },
       );
 
@@ -67,7 +95,7 @@ class SocialProfiles {
     required bool create,
   }) async {
     final headers = await cloud.headers(expectedUser: expectedUser);
-    final body = jsonEncode(profile.toJson());
+    final body = jsonEncode(profile.toJson(create: create));
     final response = create
         ? await transport.post(
             Uri.parse('$cloudUrl/rest/v1/miauboxd_social_profiles'),
@@ -125,7 +153,9 @@ class SocialProfiles {
     final row = rows.single;
     if (row is! Map ||
         row['user_id'] != expectedUser ||
-        row['is_private'] != true ||
+        row['is_private'] is! bool ||
+        row['discoverable'] is! bool ||
+        row['avatar'] is! int ||
         row['username'] is! String ||
         row['display_name'] is! String ||
         row['biography'] is! String) {
@@ -135,6 +165,9 @@ class SocialProfiles {
       username: row['username'] as String,
       displayName: row['display_name'] as String,
       biography: row['biography'] as String,
+      avatar: row['avatar'] as int,
+      isPrivate: row['is_private'] as bool,
+      discoverable: row['discoverable'] as bool,
     );
   }
 }

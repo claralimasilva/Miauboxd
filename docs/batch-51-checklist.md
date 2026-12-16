@@ -7,7 +7,8 @@ PR #104 / issue #101. Não mesclar até completar as etapas e verificar CI.
 - [x] Preparar SQL inicial de identidade social isolada, adesão por criação explícita e perfil privado.
 - [x] Cliente vinculado à Conta Miau, validação de campos, criação/edição/exclusão explícitas e testes unitários.
 - [x] Tela de perfil online separada do perfil local em Ajustes.
-- [ ] 51.1 — avatar, busca segura, compartilhamento de identificador, demais tabelas, migração e CI.
+- [x] Avatar local, busca exata por username e compartilhamento de identificador.
+- [ ] 51.1 — demais tabelas, migração e CI.
 - [ ] 51.2 — seguir/deixar de seguir, solicitações, privacidade granular e bloqueios.
 - [ ] 51.3 — Amigos, feed, biblioteca autorizada, fila offline e antisspoiler.
 - [ ] 51.4 — curtidas, comentários, denúncias e notificações.
@@ -58,10 +59,11 @@ APK assinado e publica como asset e GitHub Pages.
 - [x] SQL de seguidores/solicitações e bloqueios, índices direcionais e RLS.
 - [x] Avatar como smallint (0–5), descoberta e compartilhamento opt-in, flags booleanas.
 - [x] Teste SQL em PostgreSQL descartável por GitHub Actions, sem credenciais Supabase.
-- [ ] Validar CI e implementar/validar cliente e telas de relacionamento.
+- [x] Cliente e interface de busca, seguindo/seguidores, solicitações, bloqueios, perfil público/privado e descoberta.
+- [ ] Validar CI, testes da interface e permissões granulares da biblioteca.
 - [ ] Validar integração no Supabase real antes da publicação. Não aplicado à produção.
 
-Perfis privados só exibem o cabeçalho para outras contas se a pessoa ativar descoberta ou aprovar o seguidor. A biografia faz parte do cabeçalho. Bloqueio remove relações nos dois sentidos; desbloquear não restaura seguidores. Acesso à biblioteca, progresso, avaliações e atividades permanece negado até as políticas específicas da etapa 51.3. O helper de bloqueio é restrito a schema não exposto e só verifica pares que incluam auth.uid().
+Perfis privados só exibem o cabeçalho para outras contas se a pessoa ativar descoberta ou tiver relação de seguimento (inclusive solicitação pendente). A biografia faz parte do cabeçalho. Bloqueio remove relações nos dois sentidos; desbloquear não restaura seguidores. Acesso à biblioteca, progresso, avaliações e atividades permanece negado até as políticas específicas da etapa 51.3. O helper de bloqueio é restrito a schema não exposto e só verifica pares que incluam auth.uid().
 
 ### Economia de armazenamento
 Não criar buckets de imagens: avatares são presets do APK, guardando só um smallint. Biblioteca social será projeção mínima com IDs canônicos e campos necessários; capas/sinopses vêm dos catálogos. Guardar notas em unidades de meia estrela (smallint 1–10, null sem nota), favoritos booleanos, uma nota por conta/obra/episódio, comentários limitados, páginas de 20 registros. Sem Realtime obrigatório, sem cópias de backups ou médias persistidas. Índices adicionais só com justificativa de consulta e medição. Definir limites de feed e notificações com retenção antes de ativar; não apagar conteúdo permanente por política de retenção de feed. Medir tamanho real e tráfego após testes de carga.

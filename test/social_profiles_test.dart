@@ -50,10 +50,20 @@ void main() {
       expect(request.url.path, '/rest/v1/miauboxd_social_profiles');
       expect(request.headers['authorization'], 'Bearer access');
       final body = jsonDecode(request.body) as Map;
-      expect(body.keys.toSet(), {'username', 'display_name', 'biography'});
+      expect(body.keys.toSet(), {
+        'username',
+        'display_name',
+        'biography',
+        'avatar',
+      });
       return http.Response(
         jsonEncode([
-          {...body, 'user_id': 'owner', 'is_private': true},
+          {
+            ...body,
+            'user_id': 'owner',
+            'is_private': true,
+            'discoverable': false,
+          },
         ]),
         201,
       );

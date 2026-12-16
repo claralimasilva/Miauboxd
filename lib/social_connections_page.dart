@@ -1,0 +1,273 @@
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+
+import 'app_failure.dart';
+import 'cloud_backup.dart';
+import 'social_avatar.dart';
+import 'social_connections.dart';
+
+enum _Mode { search, following, followers, requests, blocked }
+
+class SocialConnectionsPage extends StatefulWidget {
+  const SocialConnectionsPage({super.key, required this.expectedUser});
+
+  final String expectedUser;
+
+  @override
+  State<SocialConnectionsPage> createState() => _SocialConnectionsPageState();
+}
+
+class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
+  final _client = http.Client();
+  final _query = TextEditingController();
+  late final _cloud = MiauCloud(_client);
+  late final _connections = SocialConnections(_cloud);
+  final _people = <SocialPerson>[];
+  _Mode _mode = _Mode.search;
+  bool _busy = false;
+  bool _more = false;
+  bool _searched = false;
+  String? _error;
+
+  String get _user => widget.expectedUser;
+
+  @override
+  void dispose() {
+    _query.dispose();
+    _client.close();
+    super.dispose();
+  }
+
+  Future<void> _load({bool append = false}) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      if (!append) {
+        _people.clear();
+        _more = false;
+      }
+    });
+    try {
+      final List<SocialPerson> result;
+      if (_mode == _Mode.search) {
+        final person = await _connections.find(
+          _query.text,
+          expectedUser: _user,
+        );
+        result = person == null ? [] : [person];
+      } else {
+        final kind = SocialConnectionList.values.byName(_mode.name);
+        result = await _connections.list(
+          kind,
+          expectedUser: _user,
+          after: append && _people.isNotEmpty ? _people.last.id : null,
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _people.addAll(result);
+        _searched = true;
+        _more = result.length == SocialConnections.pageSize;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _people.clear();
+        _more = false;
+        _error = _message(error);
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _message(Object error) =>
+      error is CloudFailure ? error.message : AppFailure.describe(error);
+
+  Future<void> _act(String action, SocialPerson person) async {
+    if (_busy) return;
+    if (action == 'block') {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Bloquear perfil?'),
+          content: const Text('As relações nos dois sentidos serão removidas.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Bloquear'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    var success = false;
+    try {
+      switch (action) {
+        case 'follow':
+          await _connections.follow(person.id, expectedUser: _user);
+        case 'accept':
+          await _connections.accept(person.id, expectedUser: _user);
+        case 'remove':
+          await _connections.remove(
+            person.id,
+            expectedUser: _user,
+            incoming: _mode != _Mode.following,
+          );
+        case 'block':
+          await _connections.block(person.id, expectedUser: _user);
+        case 'unblock':
+          await _connections.unblock(person.id, expectedUser: _user);
+      }
+      if (!mounted) return;
+      success = true;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Relação atualizada.')),
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _people.clear();
+          _more = false;
+          _error = _message(error);
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (mounted && success) await _load();
+  }
+
+  String _label(_Mode mode) => switch (mode) {
+    _Mode.search => 'Buscar',
+    _Mode.following => 'Seguindo',
+    _Mode.followers => 'Seguidores',
+    _Mode.requests => 'Solicitações',
+    _Mode.blocked => 'Bloqueados',
+  };
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Amigos')),
+    body: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final mode in _Mode.values)
+              ChoiceChip(
+                label: Text(_label(mode)),
+                selected: _mode == mode,
+                onSelected: _busy
+                    ? null
+                    : (_) {
+                        setState(() {
+                          _mode = mode;
+                          _people.clear();
+                          _searched = false;
+                          _more = false;
+                          _error = null;
+                        });
+                        if (mode != _Mode.search) _load();
+                      },
+              ),
+          ],
+        ),
+        if (_mode == _Mode.search)
+          TextField(
+            controller: _query,
+            enabled: !_busy,
+            autocorrect: false,
+            maxLength: 25,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _load(),
+            decoration: InputDecoration(
+              labelText: '@username',
+              suffixIcon: IconButton(
+                tooltip: 'Buscar',
+                onPressed: _busy ? null : () => _load(),
+                icon: const Icon(Icons.search_rounded),
+              ),
+            ),
+          ),
+        if (_busy) const LinearProgressIndicator(),
+        if (_error != null)
+          Text(
+            _error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        if (!_busy && _error != null)
+          OutlinedButton(
+            onPressed: () => _load(),
+            child: const Text('Tentar novamente'),
+          ),
+        if (!_busy && _searched && _people.isEmpty && _error == null)
+          const Text('Nenhum perfil encontrado.'),
+        for (final person in _people)
+          Card(
+            child: ListTile(
+              leading: SocialAvatar(index: person.avatar),
+              title: Text(person.name),
+              subtitle: Text(
+                [
+                  if (person.username.isNotEmpty) '@${person.username}',
+                  if (_mode == _Mode.following && !person.accepted)
+                    'Aguardando aprovação',
+                  if (person.biography.isNotEmpty) person.biography,
+                ].join('\n'),
+              ),
+              trailing: PopupMenuButton<String>(
+                enabled: !_busy,
+                onSelected: (action) => _act(action, person),
+                itemBuilder: (_) => [
+                  if (_mode == _Mode.search)
+                    const PopupMenuItem(value: 'follow', child: Text('Seguir')),
+                  if (_mode == _Mode.requests)
+                    const PopupMenuItem(value: 'accept', child: Text('Aceitar')),
+                  if (_mode != _Mode.search && _mode != _Mode.blocked)
+                    PopupMenuItem(
+                      value: 'remove',
+                      child: Text(
+                        _mode == _Mode.requests
+                            ? 'Recusar'
+                            : _mode == _Mode.following
+                            ? 'Deixar de seguir'
+                            : 'Remover seguidor',
+                      ),
+                    ),
+                  if (_mode == _Mode.blocked)
+                    const PopupMenuItem(
+                      value: 'unblock',
+                      child: Text('Desbloquear'),
+                    )
+                  else
+                    const PopupMenuItem(value: 'block', child: Text('Bloquear')),
+                ],
+              ),
+            ),
+          ),
+        if (_more)
+          OutlinedButton(
+            onPressed: _busy ? null : () => _load(append: true),
+            child: const Text('Carregar mais'),
+          ),
+        if (_mode != _Mode.search && !_busy)
+          TextButton(
+            onPressed: () => _load(),
+            child: const Text('Atualizar'),
+          ),
+      ],
+    ),
+  );
+}

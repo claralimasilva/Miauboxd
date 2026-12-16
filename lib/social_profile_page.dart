@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:http/http.dart' as http;
 
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'social_profiles.dart';
+import 'social_avatar.dart';
+import 'social_connections_page.dart';
 
 class SocialProfilePage extends StatefulWidget {
   const SocialProfilePage({super.key});
@@ -23,6 +27,10 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
   String? _error;
   bool _busy = true;
   bool _exists = false;
+  int _avatar = 0;
+  bool _private = true;
+  bool _discoverable = false;
+  String? _savedUsername;
 
   @override
   void initState() {
@@ -41,6 +49,10 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
 
   void _setProfile(SocialProfileDraft? profile) {
     _exists = profile != null;
+    _savedUsername = profile?.username;
+    _avatar = profile?.avatar ?? 0;
+    _private = profile?.isPrivate ?? true;
+    _discoverable = profile?.discoverable ?? false;
     _username.text = profile?.username ?? '';
     _name.text = profile?.displayName ?? '';
     _bio.text = profile?.biography ?? '';
@@ -89,6 +101,9 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
           username: _username.text,
           displayName: _name.text,
           biography: _bio.text,
+          avatar: _avatar,
+          isPrivate: _private,
+          discoverable: _discoverable,
         );
         saved = await _profiles.save(
           draft,
@@ -150,8 +165,8 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
       padding: const EdgeInsets.all(16),
       children: [
         const Text(
-          'O perfil online é opcional e privado. Seu perfil local e sua '
-          'biblioteca não serão publicados.',
+          'O perfil online é opcional e privado por padrão. Seu perfil local '
+          'e sua biblioteca não serão publicados.',
         ),
         const SizedBox(height: 16),
         if (_busy) const LinearProgressIndicator(),
@@ -169,6 +184,20 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
           ),
         ],
         if (_user != null) ...[
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var i = 0; i < socialAvatarColors.length; i++)
+                ChoiceChip(
+                  avatar: SocialAvatar(index: i, radius: 16),
+                  label: Text('${i + 1}'),
+                  selected: _avatar == i,
+                  onSelected: _busy ? null : (_) => setState(() => _avatar = i),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
           TextField(
             controller: _username,
             enabled: !_busy,
@@ -189,11 +218,68 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
             maxLength: 280,
             maxLines: 3,
           ),
+          if (_exists) ...[
+            SwitchListTile(
+              title: const Text('Perfil privado'),
+              subtitle: const Text('Aprovar solicitações de seguidores'),
+              value: _private,
+              onChanged: _busy
+                  ? null
+                  : (value) => setState(() => _private = value),
+            ),
+            SwitchListTile(
+              title: const Text('Permitir busca pelo username'),
+              subtitle: const Text('Exibe nome, avatar e biografia na busca'),
+              value: !_private || _discoverable,
+              onChanged: _busy || !_private
+                  ? null
+                  : (value) => setState(() => _discoverable = value),
+            ),
+          ],
           const SizedBox(height: 12),
           FilledButton(
             onPressed: _busy ? null : () => _change(),
             child: Text(_exists ? 'Salvar perfil' : 'Criar perfil privado'),
           ),
+          if (_exists && _savedUsername != null) ...[
+            OutlinedButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () async {
+                      await Clipboard.setData(
+                        ClipboardData(text: '@$_savedUsername'),
+                      );
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Username copiado.')),
+                      );
+                    },
+              icon: const Icon(Icons.copy_rounded),
+              label: const Text('Copiar username'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () => SharePlus.instance.share(
+                      ShareParams(text: 'Miauboxd: @$_savedUsername'),
+                    ),
+              icon: const Icon(Icons.share_rounded),
+              label: const Text('Compartilhar perfil'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => SocialConnectionsPage(
+                          expectedUser: _user!,
+                        ),
+                      ),
+                    ),
+              icon: const Icon(Icons.people_outline_rounded),
+              label: const Text('Amigos e solicitações'),
+            ),
+          ],
           if (_exists)
             TextButton(
               onPressed: _busy ? null : _confirmRemoval,
