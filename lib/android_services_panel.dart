@@ -1,5 +1,5 @@
+import 'platform_support.dart';
 import 'app_failure.dart';
-import 'dart:io';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -46,7 +46,7 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
   }
 
   void start() {
-    if (started || !widget.active || !Platform.isAndroid) return;
+    if (started || !widget.active || !isAndroidNative) return;
     started = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
@@ -218,7 +218,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
       progress = null;
     });
     try {
-      if (Platform.isAndroid &&
+      if (isAndroidNative &&
           await androidServices.invokeMethod<bool>('canInstallApk') != true) {
         await androidServices.invokeMethod<bool>('openInstallSettings');
         if (mounted) {
