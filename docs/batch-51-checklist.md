@@ -8,8 +8,8 @@ PR #104 / issue #101. Não mesclar até completar as etapas e verificar CI.
 - [x] Cliente vinculado à Conta Miau, validação de campos, criação/edição/exclusão explícitas e testes unitários.
 - [x] Tela de perfil online separada do perfil local em Ajustes.
 - [x] Avatar local, busca exata por username e compartilhamento de identificador.
-- [ ] 51.1 — demais tabelas, migração e CI.
-- [ ] 51.2 — seguir/deixar de seguir, solicitações, privacidade granular e bloqueios.
+- [x] 51.1 — tabelas de perfil/identidade, migração aplicada e permissões conferidas. Validação Flutter final pendente.
+- [x] 51.2 — seguir/deixar de seguir, solicitações, privacidade granular, obras ocultas e bloqueios; testes SQL aprovados. Validação Flutter final pendente.
 - [ ] 51.3 — Amigos, feed, biblioteca autorizada, fila offline e antisspoiler.
 - [ ] 51.4 — curtidas, comentários, denúncias e notificações.
 - [ ] 51.5 — políticas, testes de isolamento, quotas, desempenho, CI e Android.
@@ -35,15 +35,12 @@ PR #104 / issue #101. Não mesclar até completar as etapas e verificar CI.
 
 ## Etapa 51.1 — contrato inicial
 O SQL revisável está em `supabase/sql/batch_51_01_social_profiles.sql`.
-Não foi aplicado à produção; a CLI Supabase não está disponível neste ambiente.
-Gerar a migração versionada com a CLI em ambiente de desenvolvimento antes de aplicar.
+Aplicado ao projeto miau-apps por migração registrada `miauboxd_batch_51_profiles_relationships_privacy`, junto com o SQL 51.2, após aprovação do CI SQL. Não reaplicar os scripts diretamente ao ambiente de produção.
 A tabela não contém e-mail, backup, biblioteca, token ou dados dos outros apps.
 A linha só existe por adesão explícita e pertence ao ID da Conta Miau.
 A exclusão da linha não altera SQLite ou backups; a exclusão do usuário em auth.users
 remove a linha via FK. Username ASCII minúsculo único, 3–24 caracteres.
-Nesta fase ninguém pode consultar outros perfis nem tornar o perfil público.
-Não liberar diretório/busca, avatar remoto ou compartilhamento até definir bloqueio
-e visibilidade e testar as políticas de acesso. Não há upload retroativo.
+O contrato inicial foi estendido pela etapa 51.2 com descoberta opcional, relações e bloqueios. Não há upload retroativo nem publicação de biblioteca nesta etapa.
 
 Verificação em banco de teste: com dois usuários reais de teste e anon, conferir
 criação, username duplicado, leitura/edição/exclusão do próprio perfil, leitura
@@ -60,8 +57,8 @@ APK assinado e publica como asset e GitHub Pages.
 - [x] Avatar como smallint (0–5), descoberta e compartilhamento opt-in, flags booleanas.
 - [x] Teste SQL em PostgreSQL descartável por GitHub Actions, sem credenciais Supabase.
 - [x] Cliente e interface de busca, seguindo/seguidores, solicitações, bloqueios, perfil público/privado e descoberta.
-- [ ] Validar CI, testes da interface e permissões granulares da biblioteca.
-- [ ] Validar integração no Supabase real antes da publicação. Não aplicado à produção.
+- [x] Permissões granulares, exclusões de obras e testes SQL de acesso; falta validar CI Flutter do HEAD final.
+- [x] Migração isolada aplicada ao Supabase e verificação do esquema, RLS e grants; validação REST em dois clientes e Android ainda pendente.
 
 Perfis privados só exibem o cabeçalho para outras contas se a pessoa ativar descoberta ou tiver relação de seguimento (inclusive solicitação pendente). A biografia faz parte do cabeçalho. Bloqueio remove relações nos dois sentidos; desbloquear não restaura seguidores. Acesso à biblioteca, progresso, avaliações e atividades permanece negado até as políticas específicas da etapa 51.3. O helper de bloqueio é restrito a schema não exposto e só verifica pares que incluam auth.uid().
 
@@ -86,4 +83,8 @@ Não criar buckets de imagens: avatares são presets do APK, guardando só um sm
 - [x] Obras ocultas por chave SHA-256 de instância (tipo + ID local), sem enviar títulos; tabela owner-only e exclusão em cascata.
 - [x] Prévia local para visitante autorizado filtra obras ocultas e respeita o compartilhamento da biblioteca. Não é publicação real.
 - [x] Helper de autorização no schema privado para as futuras projeções da etapa 51.3: biblioteca como permissão mestra, escopo específico, aprovação de seguidor e bloqueio, exclusões individuais. Não expor como RPC.
-- [x] Testes de privacidade SQL e cliente; integração final depende de execução do CI e implantação.
+- [x] Testes de privacidade SQL aprovados no run 49699845479; testes Dart adicionados, CI Flutter final pendente.
+- [x] Migração aplicada e verificada no Supabase real; 4 tabelas vazias, 80 KiB de alocação inicial total, RLS ativo, acesso anon negado, sem alteração nos backups existentes.
+
+### Registro de implantação 51.1–51.2
+Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projeto miau-apps, usando os scripts 51.1 e 51.2 do commit `7734bf7e6b20cb42618f5a008aec01410cffb28d`. CI PostgreSQL 17.12 descartável: run 49699845479 aprovado. Pós-migração: quatro tabelas sociais, 15 políticas RLS, nenhum perfil criado, nenhum acesso anon, falsificação de proprietário negada, helper retorna falso sem usuário autenticado. Advisor de segurança manteve apenas o aviso pré-existente de proteção de senhas vazadas desativada. Não foram alteradas configurações globais de autenticação, dados dos outros aplicativos, nem backups. A camada de biblioteca/atividades/comentários, ocultação de atividades individuais, testes REST de duas contas e validação Android continuam nas etapas 51.3–51.5. Não criar buckets ou branch paga. O rollback futuro deverá preservar dados sociais reais e nunca tocar as tabelas dos demais apps.
