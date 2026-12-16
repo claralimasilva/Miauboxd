@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
@@ -7,13 +6,12 @@ import 'package:file_picker/file_picker.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'collections.dart';
 import 'library.dart';
-import 'share_temp.dart';
+import 'share_image_file.dart';
 
 class CollectionsPage extends StatefulWidget {
   const CollectionsPage({
@@ -240,13 +238,13 @@ class _CollectionEditorState extends State<_CollectionEditor> {
     if (picking) return;
     setState(() => picking = true);
     try {
-      final result = await FilePicker.platform.pickFiles(type: FileType.image);
+      final result = await FilePicker.platform.pickFiles(type: FileType.image, withData: true);
       if (result == null || !mounted) return;
       final file = result.files.single;
-      if (file.size > 5 * 1024 * 1024 || file.path == null) {
+      if (file.size > 5 * 1024 * 1024 || file.bytes == null) {
         throw const FormatException('Imagem muito grande');
       }
-      final bytes = await File(file.path!).readAsBytes();
+      final bytes = file.bytes!;
       if (bytes.length > 5 * 1024 * 1024) throw const FormatException();
       final codec = await ui.instantiateImageCodec(
         bytes,
@@ -494,15 +492,13 @@ class _CollectionShareState extends State<_CollectionShare> {
       try {
         final data = await image.toByteData(format: ui.ImageByteFormat.png);
         if (data == null) throw StateError('Imagem indisponível');
-        final directory = await getTemporaryDirectory();
-        await pruneShareImages(directory);
-        final file = File(
-          '${directory.path}/miauboxd-${DateTime.now().microsecondsSinceEpoch}.png',
+        final file = await createShareImage(
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+          'miauboxd-${DateTime.now().microsecondsSinceEpoch}.png',
         );
-        await file.writeAsBytes(data.buffer.asUint8List());
         if (!mounted) return;
         await SharePlus.instance.share(
-          ShareParams(files: [XFile(file.path, mimeType: 'image/png')]),
+          ShareParams(files: [file]),
         );
       } finally {
         image.dispose();
