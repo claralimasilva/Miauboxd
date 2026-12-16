@@ -1,6 +1,6 @@
 # Batch 49 — Recuperação de pendências anteriores
 
-**PR de planejamento — NÃO MESCLAR por enquanto.** Nenhuma funcionalidade implementada. Este PR existe para acompanhar a checklist.
+**Em implementação — NÃO MESCLAR por enquanto.** Atualizador Android implementado; auditoria das pendências em andamento.
 
 ## Checklist de acompanhamento
 Revisar implementação existente antes de alterar código. Itens abaixo são candidatos à auditoria, não confirmação de ausência.
@@ -17,4 +17,4 @@ Revisar implementação existente antes de alterar código. Itens abaixo são ca
 - [ ] Revisar issues #2, #3, #4, #5, #6, #7, #11, #21, #23 e #33; fechar apenas critérios efetivamente validados.
 - [ ] Testes de regressão e validação Android.
 
-Dependência: Batch 48 aprovado e mesclado. Atualizar branch com main antes de implementar.
+Batch 48 mesclado. Integração da main preserva os ajustes e o novo atualizador. CI anterior aprovado; revalidar após integração e testar em aparelho.

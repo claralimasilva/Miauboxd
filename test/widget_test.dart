@@ -182,7 +182,7 @@ void main() {
       about,
       150,
       scrollable: find.descendant(
-        of: find.byKey(const PageStorageKey<int>(4)),
+        of: find.byKey(const ValueKey('settings-scroll')),
         matching: find.byType(Scrollable),
       ),
     );
@@ -193,7 +193,7 @@ void main() {
       find.text('Sobre o Miauboxd'),
       150,
       scrollable: find.descendant(
-        of: find.byKey(const PageStorageKey<int>(4)),
+        of: find.byKey(const ValueKey('settings-scroll')),
         matching: find.byType(Scrollable),
       ),
     );

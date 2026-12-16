@@ -264,4 +264,32 @@ void main() {
       );
     },
   );
+  test(
+    'read-only diagnostics report SQLite integrity and activity counts without modifying works',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = await LibraryStore.open(
+        await SharedPreferences.getInstance(),
+        factory: databaseFactoryFfi,
+        path: inMemoryDatabasePath,
+      );
+      addTearDown(store.close);
+      final entry = MediaEntry(
+        id: 'series:health',
+        title: 'Test',
+        kind: MediaKind.series,
+        total: 2,
+      )..setEpisodeWatched(1, true, at: DateTime.utc(2026));
+      expect(await store.save([entry]), isTrue);
+      final revision = store.revision;
+      final health = await store.inspectHealth();
+      expect(health['schema'], 2);
+      expect(health['integrityOk'], isTrue);
+      expect(health['foreignKeyViolations'], 0);
+      expect(health['works'], 1);
+      expect(health['activities'], 1);
+      expect(store.revision, revision);
+      expect(encodeLibrary(await store.read()), encodeLibrary([entry]));
+    },
+  );
 }

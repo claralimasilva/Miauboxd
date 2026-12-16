@@ -1,3 +1,4 @@
+import 'app_failure.dart';
 import 'dart:convert';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -87,13 +88,8 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       await action();
     } on CloudFailure catch (e) {
       if (mounted) setState(() => message = e.message);
-    } catch (_) {
-      if (mounted) {
-        setState(
-          () => message =
-              'Não foi possível concluir. Seus dados locais foram preservados sempre que possível.',
-        );
-      }
+    } catch (error) {
+      if (mounted) setState(() => message = AppFailure.describe(error));
     } finally {
       cloudOperationBusy = false;
       if (mounted) setState(() => busy = false);

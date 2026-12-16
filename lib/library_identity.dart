@@ -84,6 +84,7 @@ List<MediaEntry> separateGameAccounts(List<MediaEntry> entries) {
           ? 'active'
           : 'planned';
     result.add(MediaEntry.fromJson(original));
+    separated.remove('reminder');
     result.add(MediaEntry.fromJson(separated));
   }
   return result;

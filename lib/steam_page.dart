@@ -1,3 +1,4 @@
+import 'app_failure.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -82,7 +83,9 @@ class _SteamPageState extends State<SteamPage> {
       await storage.write(key: 'steam_api_key', value: key.text.trim());
       await storage.write(key: 'steam_id', value: steamId.text.trim());
       final merged = mergeSteam(widget.entries, loaded, addNew: false);
-      if (!await widget.save(merged)) throw StateError('save');
+      if (!await widget.save(merged)) {
+        throw const AppFailure(FailureKind.storage);
+      }
       await widget.prefs.setInt(
         'steam_full_sync:${GameDetailsCache.fingerprint(steamId.text.trim())}',
         DateTime.now().millisecondsSinceEpoch,
@@ -98,11 +101,12 @@ class _SteamPageState extends State<SteamPage> {
         message =
             '${loaded.length} jogos encontrados. Selecione os que deseja importar.';
       });
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(
-          () => message =
-              'Não foi possível sincronizar. Verifique a chave, SteamID e a privacidade dos detalhes de jogos.',
+          () => message = AppFailure.classify(error) == FailureKind.unknown
+              ? 'Não foi possível sincronizar. Verifique a chave, SteamID e a privacidade dos detalhes de jogos.'
+              : AppFailure.describe(error),
         );
       }
     } finally {
@@ -122,7 +126,9 @@ class _SteamPageState extends State<SteamPage> {
       final ok = await widget.save(merged);
       if (mounted) {
         setState(() {
-          message = ok ? 'Jogos importados.' : 'Não foi possível salvar.';
+          message = ok
+              ? 'Jogos importados.'
+              : AppFailure.message(FailureKind.storage);
           if (ok) selected.clear();
         });
       }
@@ -170,7 +176,9 @@ class _SteamPageState extends State<SteamPage> {
     final ok = await widget.save(mergeSteam(copy, [game], addNew: false));
     if (mounted) {
       setState(
-        () => message = ok ? 'Jogo associado.' : 'Não foi possível salvar.',
+        () => message = ok
+            ? 'Jogo associado.'
+            : AppFailure.message(FailureKind.storage),
       );
     }
   }
@@ -200,14 +208,15 @@ class _SteamPageState extends State<SteamPage> {
         setState(
           () => message = ok
               ? 'Conquistas atualizadas.'
-              : 'Não foi possível salvar.',
+              : AppFailure.message(FailureKind.storage),
         );
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(
-          () => message =
-              'Não foi possível consultar conquistas. Confira a privacidade do perfil.',
+          () => message = AppFailure.classify(error) == FailureKind.unknown
+              ? 'Não foi possível consultar conquistas. Confira a privacidade do perfil.'
+              : AppFailure.describe(error),
         );
       }
     } finally {
@@ -263,8 +272,9 @@ class _SteamPageState extends State<SteamPage> {
       final ok = await widget.save(updated);
       if (mounted) {
         setState(
-          () =>
-              message = ok ? 'Status corrigidos.' : 'Não foi possível salvar.',
+          () => message = ok
+              ? 'Status corrigidos.'
+              : AppFailure.message(FailureKind.storage),
         );
       }
     } finally {

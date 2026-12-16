@@ -17,6 +17,7 @@ Map<String, Object?> _encodeMediaEntry(MediaEntry entry) => {
   'externalIds': entry.externalIds,
   'releaseYear': entry.releaseYear,
   'runtimeMinutes': entry.runtimeMinutes,
+  if (entry.reminder != null) 'reminder': entry.reminder!.toJson(),
   'genres': entry.genres,
   'platforms': entry.platforms,
   'history': entry.history.map((record) => record.toJson()).toList(),
@@ -60,6 +61,9 @@ MediaEntry _decodeMediaEntry(Map<String, dynamic> json) => MediaEntry(
       .toList(),
   releaseYear: json['releaseYear'] as String? ?? '',
   runtimeMinutes: json['runtimeMinutes'] as int?,
+  reminder: json['reminder'] == null
+      ? null
+      : WorkReminder.fromJson(json['reminder'] as Map<String, dynamic>),
   genres: (json['genres'] as List? ?? []).whereType<String>().toList(),
   platforms: (json['platforms'] as List? ?? []).whereType<String>().toList(),
   watchedEpisodes: (json['watchedEpisodes'] as List?)?.cast<int>().toSet(),

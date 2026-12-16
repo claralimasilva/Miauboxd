@@ -10,6 +10,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'app_failure.dart';
+
 const androidServices = MethodChannel('com.clara.miauboxd/app');
 
 int compareVersions(String a, String b) {
@@ -211,9 +213,9 @@ class AppUpdater {
       }
       if (best == null || bestPayload == null) {
         throw UpdateCheckException(
-          limited
-              ? 'O serviço limitou as consultas. Tente novamente mais tarde.'
-              : 'Não foi possível consultar as atualizações. Verifique sua conexão e tente novamente.',
+          AppFailure.message(
+            limited ? FailureKind.rateLimited : FailureKind.unavailable,
+          ),
         );
       }
       await prefs.setString(_cacheKey, bestPayload);

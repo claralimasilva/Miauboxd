@@ -37,9 +37,9 @@ extension _LibraryActivityActions on _LibraryScreenState {
     }
     if (!await persistOpenedEntry(index, next, undoMessage: 'Data corrigida') &&
         mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível corrigir a data.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(AppFailure.storageMessage)));
     }
   }
 
@@ -121,9 +121,9 @@ extension _LibraryActivityActions on _LibraryScreenState {
           undoMessage: 'Atividade atualizada',
         ) &&
         mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível salvar a atividade.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(AppFailure.storageMessage)));
     }
   }
 
@@ -220,8 +220,9 @@ extension _LibraryActivityActions on _LibraryScreenState {
         ..clearSnackBars()
         ..showSnackBar(
           SnackBar(
-            duration: const Duration(seconds: 5),
             persist: false,
+            showCloseIcon: true,
+            duration: const Duration(seconds: 5),
             content: Row(
               children: [
                 Expanded(
@@ -267,7 +268,7 @@ extension _LibraryActivityActions on _LibraryScreenState {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Não foi possível salvar o progresso.')),
+          const SnackBar(content: Text(AppFailure.storageMessage)),
         );
       }
     } finally {
