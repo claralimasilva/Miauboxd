@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_failure.dart';
 import 'cloud_backup.dart';
+import 'cloud_backup_panel.dart';
 import 'library.dart';
 import 'personal_profile.dart';
 import 'profile_summary.dart';
@@ -317,6 +318,7 @@ class MySocialProfileTab extends StatefulWidget {
     required this.onOpen,
     required this.onSettings,
     this.clientFactory,
+    this.restoreAccountLibrary,
   });
 
   final bool active;
@@ -325,6 +327,7 @@ class MySocialProfileTab extends StatefulWidget {
   final SocialOpenWork onOpen;
   final VoidCallback onSettings;
   final http.Client Function()? clientFactory;
+  final Future<bool> Function(List<MediaEntry>)? restoreAccountLibrary;
 
   @override
   State<MySocialProfileTab> createState() => _MySocialProfileTabState();
@@ -583,6 +586,16 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
         if (_busy && profile == null) const LinearProgressIndicator(),
         if (_error != null)
           Text('Não foi possível atualizar o perfil. $_error'),
+        if (_user == null && !_busy && _lastLoaded != null &&
+            widget.restoreAccountLibrary != null) ...[
+          CloudBackupPanel(
+            entries: widget.entries,
+            restore: widget.restoreAccountLibrary!,
+            accountOnly: true,
+            onConnected: () => _load(),
+          ),
+          const SizedBox(height: 12),
+        ],
         SocialProfileView(
           name:
               profile?.displayName ??
@@ -596,6 +609,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
           onFollowing: () => _openConnections(SocialConnectionList.following),
           headerAction: Column(
             children: [
+              if (_user != null)
               OutlinedButton.icon(
                 onPressed: _busy ? null : _editProfile,
                 icon: const Icon(Icons.edit_outlined),
