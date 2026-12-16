@@ -125,9 +125,16 @@ class MiauCloud {
     const redirect = String.fromEnvironment('MIAU_OAUTH_REDIRECT');
     if (!enabled || id.isEmpty || redirect.isEmpty) return null;
     final uri = Uri.tryParse(redirect);
-    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
-        uri.path.isEmpty || uri.path == '/' || uri.hasQuery ||
-        uri.hasFragment || uri.userInfo.isNotEmpty) return null;
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        uri.path.isEmpty ||
+        uri.path == '/' ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        uri.userInfo.isNotEmpty) {
+      return null;
+    }
     return MiauOAuthClient(
       client,
       clientId: id,

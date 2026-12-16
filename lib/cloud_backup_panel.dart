@@ -60,7 +60,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
           defaultTargetPlatform == TargetPlatform.android) {
         try {
           const channel = MethodChannel('com.clara.miauboxd/app');
-          final raw = await channel.invokeMethod<String>('consumeOAuthCallback');
+          final raw = await channel.invokeMethod<String>(
+            'consumeOAuthCallback',
+          );
           if (raw != null) {
             await cloud.completeOAuth(Uri.parse(raw));
             recoveredOAuth = true;
@@ -68,7 +70,10 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
         } catch (_) {
           await cloud.cancelOAuth();
           if (mounted) {
-            setState(() => message = 'O acesso pelo navegador não foi concluído. Tente novamente.');
+            setState(
+              () => message =
+                  'O acesso pelo navegador não foi concluído. Tente novamente.',
+            );
           }
         }
       }

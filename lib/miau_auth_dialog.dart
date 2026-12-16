@@ -21,8 +21,10 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
     with WidgetsBindingObserver {
   static const _channel = MethodChannel('com.clara.miauboxd/app');
   bool _waitingOAuth = false;
-  bool get _centralAvailable => widget.cloud.oauth != null &&
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  bool get _centralAvailable =>
+      widget.cloud.oauth != null &&
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android;
 
   @override
   void initState() {
@@ -88,7 +90,8 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
         setState(() {
           _waitingOAuth = false;
           _error = error is CloudFailure
-              ? error.message : 'Não foi possível concluir o acesso.';
+              ? error.message
+              : 'Não foi possível concluir o acesso.';
         });
       }
     } finally {
@@ -195,7 +198,8 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
   }
 
   Future<void> _submit() async {
-    if (_busy || _waitingOAuth || !(_form.currentState?.validate() ?? false)) return;
+    if (_busy || _waitingOAuth || !(_form.currentState?.validate() ?? false))
+      return;
     setState(() {
       _busy = true;
       _error = null;
@@ -323,7 +327,9 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
                       ),
                     ),
                     const SizedBox(height: 16),
-                    if (_centralAvailable && !recovery && !_confirmationSent) ...[
+                    if (_centralAvailable &&
+                        !recovery &&
+                        !_confirmationSent) ...[
                       FilledButton.icon(
                         onPressed: _busy || _waitingOAuth ? null : _startOAuth,
                         icon: const Icon(Icons.pets_rounded),
@@ -340,7 +346,10 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
                         ),
                       ],
                       const SizedBox(height: 8),
-                      const Text('ou use e-mail e senha', textAlign: TextAlign.center),
+                      const Text(
+                        'ou use e-mail e senha',
+                        textAlign: TextAlign.center,
+                      ),
                       const SizedBox(height: 8),
                     ],
                     if (!recovery && !_confirmationSent)
@@ -575,7 +584,9 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
                     TextButton(
                       onPressed: _busy
                           ? null
-                          : _waitingOAuth ? null : () => Navigator.pop(context, false),
+                          : _waitingOAuth
+                          ? null
+                          : () => Navigator.pop(context, false),
                       child: const Text('Continuar sem conta'),
                     ),
                   ],
