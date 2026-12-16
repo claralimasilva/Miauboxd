@@ -67,9 +67,9 @@ class MiauOAuthClient {
         .replaceAll('=', '');
   }
 
-  MiauOAuthAttempt begin() {
-    final verifier = _random();
-    final state = _random();
+  MiauOAuthAttempt begin() => _attempt(_random(), _random(), _now());
+
+  MiauOAuthAttempt _attempt(String verifier, String state, DateTime startedAt) {
     final challenge = base64Url.encode(sha256.convert(ascii.encode(verifier)).bytes)
         .replaceAll('=', '');
     final uri = _endpoint('authorize').replace(queryParameters: {
@@ -81,7 +81,44 @@ class MiauOAuthClient {
       'code_challenge_method': 'S256',
       'scope': 'email',
     });
-    return MiauOAuthAttempt._(uri, redirectUri, state, verifier, _now(), this);
+    return MiauOAuthAttempt._(uri, redirectUri, state, verifier, startedAt, this);
+  }
+
+  /// Sensitive transaction data. Store only in secure storage, never in logs.
+  Map<String, dynamic> pendingRecord(MiauOAuthAttempt attempt) {
+    if (!identical(attempt._owner, this) || attempt._consumed) {
+      throw const MiauOAuthFailure('Solicitação inválida.');
+    }
+    return {
+      'client_id': clientId,
+      'redirect_uri': redirectUri.toString(),
+      'state': attempt._state,
+      'verifier': attempt._verifier,
+      'started_at': attempt._startedAt.millisecondsSinceEpoch,
+    };
+  }
+
+  MiauOAuthAttempt restorePending(Object? value) {
+    if (value is! Map ||
+        value['client_id'] != clientId ||
+        value['redirect_uri'] != redirectUri.toString() ||
+        value['state'] is! String ||
+        value['verifier'] is! String ||
+        value['started_at'] is! int) {
+      throw const MiauOAuthFailure('Solicitação inválida.');
+    }
+    final state = value['state'] as String;
+    final verifier = value['verifier'] as String;
+    final valid = RegExp(r'^[A-Za-z0-9_-]{43}$');
+    if (!valid.hasMatch(state) || !valid.hasMatch(verifier)) {
+      throw const MiauOAuthFailure('Solicitação inválida.');
+    }
+    final started = DateTime.fromMillisecondsSinceEpoch(value['started_at'] as int);
+    final elapsed = _now().difference(started);
+    if (elapsed.isNegative || elapsed > const Duration(minutes: 10)) {
+      throw const MiauOAuthFailure('Solicitação expirada.');
+    }
+    return _attempt(verifier, state, started);
   }
 
   Future<Map<String, dynamic>> complete(MiauOAuthAttempt attempt, Uri callback) async {
