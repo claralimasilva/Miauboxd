@@ -62,6 +62,41 @@ class SearchCategoryBar extends StatelessWidget {
   );
 }
 
+/// Small, account-scoped, in-memory cache owned by the search screen.
+class PeopleSearchCache {
+  static const maxEntries = 8;
+  static const ttl = Duration(minutes: 2);
+  String? _user;
+  final _entries = <String, (DateTime, List<SocialPerson>, bool)>{};
+
+  void bind(String? user) {
+    if (user != _user || user == null) {
+      _entries.clear();
+      _user = user;
+    }
+  }
+
+  (List<SocialPerson>, bool)? read(String term) {
+    final entry = _entries.remove(term);
+    if (entry == null || DateTime.now().difference(entry.$1) >= ttl) {
+      return null;
+    }
+    _entries[term] = entry;
+    return (entry.$2, entry.$3);
+  }
+
+  void store(String term, List<SocialPerson> rows, bool more) {
+    if (_user == null) return;
+    _entries.remove(term);
+    _entries[term] = (DateTime.now(), List.unmodifiable(rows), more);
+    while (_entries.length > maxEntries) {
+      _entries.remove(_entries.keys.first);
+    }
+  }
+
+  void clear() => _entries.clear();
+}
+
 class SocialSearchResults extends StatefulWidget {
   const SocialSearchResults({
     super.key,
@@ -70,6 +105,9 @@ class SocialSearchResults extends StatefulWidget {
     this.onAccount,
     this.preview = false,
     this.onShowAll,
+    this.cache,
+    this.clientFactory,
+    this.active = true,
   });
 
   final String query;
@@ -77,13 +115,17 @@ class SocialSearchResults extends StatefulWidget {
   final VoidCallback? onAccount;
   final bool preview;
   final VoidCallback? onShowAll;
+  final PeopleSearchCache? cache;
+  final http.Client Function()? clientFactory;
+  final bool active;
 
   @override
   State<SocialSearchResults> createState() => _SocialSearchResultsState();
 }
 
 class _SocialSearchResultsState extends State<SocialSearchResults> {
-  final _client = http.Client();
+  late final _client = widget.clientFactory?.call() ?? http.Client();
+  late final _cache = widget.cache ?? PeopleSearchCache();
   int _generation = 0;
   bool _busy = false;
   bool _needsAccount = false;
@@ -95,13 +137,21 @@ class _SocialSearchResultsState extends State<SocialSearchResults> {
   @override
   void initState() {
     super.initState();
-    _load();
+    if (widget.active) _load();
   }
 
   @override
   void didUpdateWidget(covariant SocialSearchResults oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.query != widget.query) _load();
+    if (!widget.active) {
+      _generation++;
+      _people = [];
+      _user = null;
+      _more = false;
+      _busy = false;
+      return;
+    }
+    if (!oldWidget.active || oldWidget.query != widget.query) _load();
   }
 
   @override
@@ -111,9 +161,10 @@ class _SocialSearchResultsState extends State<SocialSearchResults> {
     super.dispose();
   }
 
-  Future<void> _load({bool append = false}) async {
+  Future<void> _load({bool append = false, bool force = false}) async {
+    if (!widget.active || (append && _busy)) return;
     final request = ++_generation;
-    final term = widget.query;
+    final term = peopleSearchTerm(widget.query);
     setState(() {
       _busy = canSearchPeople(term);
       _error = null;
@@ -130,6 +181,7 @@ class _SocialSearchResultsState extends State<SocialSearchResults> {
       await cloud.readSession();
       if (!mounted || request != _generation) return;
       final user = cloud.userId;
+      _cache.bind(user);
       if (user == null) {
         setState(() {
           _needsAccount = true;
@@ -139,12 +191,24 @@ class _SocialSearchResultsState extends State<SocialSearchResults> {
         });
         return;
       }
+      final cached = !append && !force ? _cache.read(term) : null;
+      if (cached != null) {
+        setState(() {
+          _people = cached.$1;
+          _more = cached.$2;
+          _user = user;
+        });
+        return;
+      }
       final rows = await SocialConnections(cloud).search(
         term,
         expectedUser: user,
         after: append && user == _user ? _people.lastOrNull?.username : null,
       );
       if (!mounted || request != _generation) return;
+      if (!append) {
+        _cache.store(term, rows, rows.length == SocialConnections.pageSize);
+      }
       setState(() {
         _people = [if (append && _user == user) ..._people, ...rows];
         _user = user;
@@ -152,7 +216,13 @@ class _SocialSearchResultsState extends State<SocialSearchResults> {
       });
     } catch (error) {
       if (mounted && request == _generation) {
-        setState(() => _error = AppFailure.describe(error));
+        _cache.clear();
+        setState(() {
+          _people = [];
+          _user = null;
+          _more = false;
+          _error = AppFailure.describe(error);
+        });
       }
     } finally {
       if (mounted && request == _generation) {
@@ -163,7 +233,8 @@ class _SocialSearchResultsState extends State<SocialSearchResults> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.preview && !canSearchPeople(widget.query)) {
+    if (!widget.active ||
+        (widget.preview && !canSearchPeople(widget.query))) {
       return const SizedBox.shrink();
     }
     return Column(
@@ -184,7 +255,7 @@ class _SocialSearchResultsState extends State<SocialSearchResults> {
           ),
         if (_error != null)
           TextButton(
-            onPressed: _busy ? null : () => _load(),
+            onPressed: _busy ? null : () => _load(force: true),
             child: Text('$_error — Tentar novamente'),
           ),
         if (canSearchPeople(widget.query) &&
@@ -198,6 +269,7 @@ class _SocialSearchResultsState extends State<SocialSearchResults> {
           ),
         for (final person in widget.preview ? _people.take(3) : _people)
           Card(
+            key: ValueKey(person.id),
             child: ListTile(
               leading: SocialAvatar(index: person.avatar),
               title: Text(person.name),
@@ -205,15 +277,22 @@ class _SocialSearchResultsState extends State<SocialSearchResults> {
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: _user == null
                   ? null
-                  : () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => VisitorSocialProfilePage(
-                          profileId: person.id,
-                          expectedUser: _user!,
-                          onOpen: widget.onOpen,
+                  : () async {
+                      final user = _user!;
+                      await Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => VisitorSocialProfilePage(
+                            profileId: person.id,
+                            expectedUser: user,
+                            onOpen: widget.onOpen,
+                          ),
                         ),
-                      ),
-                    ),
+                      );
+                      if (mounted) {
+                        _cache.clear();
+                        await _load(force: true);
+                      }
+                    },
             ),
           ),
         if (widget.preview && (_people.length > 3 || _more))
