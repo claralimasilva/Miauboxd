@@ -13,7 +13,7 @@ class DevEvents {
   );
 
   static void setTab(int tab) {
-    const names = ['Início', 'Descobrir', 'Lista', 'Diário', 'Ajustes'];
+    const names = ['Início', 'Descobrir', 'Lista', 'Diário', 'Perfil', 'Ajustes'];
     if (tab >= 0 && tab < names.length) _area = names[tab];
   }
 

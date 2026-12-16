@@ -1,0 +1,397 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'app_failure.dart';
+import 'cloud_backup.dart';
+import 'library.dart';
+import 'personal_profile.dart';
+import 'profile_summary.dart';
+import 'social_avatar.dart';
+import 'social_connections.dart';
+import 'social_connections_page.dart';
+import 'social_profile_page.dart';
+import 'social_profiles.dart';
+
+const _sections = <(String, MediaStatus?, IconData)>[
+  ('Assistindo / Jogando', MediaStatus.active, Icons.play_circle_outline),
+  ('Quero assistir / jogar', MediaStatus.planned, Icons.bookmark_border),
+  ('Concluído / Zerado', MediaStatus.completed, Icons.check_circle_outline),
+  ('Pausado', MediaStatus.paused, Icons.pause_circle_outline),
+  ('Abandonado', MediaStatus.dropped, Icons.cancel_outlined),
+  ('Favoritos', null, Icons.favorite_border),
+];
+
+String _kindLabel(MediaKind kind) => switch (kind) {
+  MediaKind.series => 'Séries',
+  MediaKind.film => 'Filmes',
+  MediaKind.anime => 'Animes',
+  MediaKind.game => 'Jogos',
+};
+
+/// Identical header and library grouping for owner and visitor. The caller
+/// supplies only entries authorized for that audience, never a private backup.
+class SocialProfileView extends StatelessWidget {
+  const SocialProfileView({
+    super.key,
+    required this.name,
+    this.username,
+    this.biography = '',
+    this.avatar = 0,
+    this.entries,
+    this.onOpen,
+    this.unavailableMessage = 'Biblioteca não compartilhada.',
+  });
+
+  final String name;
+  final String? username;
+  final String biography;
+  final int avatar;
+  final List<MediaEntry>? entries;
+  final ValueChanged<MediaEntry>? onOpen;
+  final String unavailableMessage;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              SocialAvatar(index: avatar, radius: 42),
+              const SizedBox(height: 8),
+              Text(name, style: Theme.of(context).textTheme.headlineSmall),
+              if (username != null) Text('@$username'),
+              if (biography.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(biography, textAlign: TextAlign.center),
+              ],
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+      Text('Biblioteca', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: 8),
+      if (entries == null)
+        Text(unavailableMessage)
+      else
+        for (final section in _sections)
+          _ProfileStatusTile(
+            title: section.$1,
+            icon: section.$3,
+            entries: entries!
+                .where(
+                  (entry) => section.$2 == null
+                      ? entry.favorite
+                      : entry.status == section.$2,
+                )
+                .toList(growable: false),
+            onOpen: onOpen,
+          ),
+    ],
+  );
+}
+
+class _ProfileStatusTile extends StatelessWidget {
+  const _ProfileStatusTile({
+    required this.title,
+    required this.icon,
+    required this.entries,
+    this.onOpen,
+  });
+
+  final String title;
+  final IconData icon;
+  final List<MediaEntry> entries;
+  final ValueChanged<MediaEntry>? onOpen;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: ExpansionTile(
+      key: PageStorageKey('profile-status-$title'),
+      leading: Icon(icon),
+      title: Text(title),
+      trailing: Text('${entries.length}'),
+      children: [
+        for (final kind in MediaKind.values)
+          Builder(
+            builder: (context) {
+              final works = entries.where((e) => e.kind == kind).toList();
+              return ListTile(
+                title: Text(_kindLabel(kind)),
+                subtitle: Text('${works.length} obras'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => _ProfileWorksPage(
+                      title: '$title · ${_kindLabel(kind)}',
+                      works: works,
+                      onOpen: onOpen,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+      ],
+    ),
+  );
+}
+
+class _ProfileWorksPage extends StatelessWidget {
+  const _ProfileWorksPage({
+    required this.title,
+    required this.works,
+    this.onOpen,
+  });
+
+  final String title;
+  final List<MediaEntry> works;
+  final ValueChanged<MediaEntry>? onOpen;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(title)),
+    body: works.isEmpty
+        ? const Center(child: Text('Nenhuma obra nesta categoria.'))
+        : ListView.builder(
+            itemCount: works.length,
+            itemBuilder: (context, index) {
+              final work = works[index];
+              return ListTile(
+                leading: const Icon(Icons.bookmark_outline),
+                title: Text(work.title),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: onOpen == null ? null : () => onOpen!(work),
+              );
+            },
+          ),
+  );
+}
+
+class MySocialProfileTab extends StatefulWidget {
+  const MySocialProfileTab({
+    super.key,
+    required this.active,
+    required this.entries,
+    required this.prefs,
+    required this.onOpen,
+    required this.onSettings,
+  });
+
+  final bool active;
+  final List<MediaEntry> entries;
+  final SharedPreferences prefs;
+  final ValueChanged<MediaEntry> onOpen;
+  final VoidCallback onSettings;
+
+  @override
+  State<MySocialProfileTab> createState() => _MySocialProfileTabState();
+}
+
+class _MySocialProfileTabState extends State<MySocialProfileTab> {
+  SocialProfileDraft? _profile;
+  String? _user;
+  String? _error;
+  bool _busy = false;
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active) _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant MySocialProfileTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) _load();
+    if (!widget.active && oldWidget.active) {
+      _generation++;
+      _profile = null;
+      _user = null;
+      _busy = false;
+      _error = null;
+    }
+  }
+
+  Future<void> _load() async {
+    final generation = ++_generation;
+    setState(() {
+      _busy = true;
+      _profile = null;
+      _user = null;
+      _error = null;
+    });
+    final client = http.Client();
+    try {
+      final cloud = MiauCloud(client);
+      await cloud.readSession();
+      final user = cloud.userId;
+      final profile = user == null
+          ? null
+          : await SocialProfiles(cloud).read(expectedUser: user);
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _user = user;
+        _profile = profile;
+      });
+    } catch (error) {
+      if (!mounted || generation != _generation) return;
+      setState(() => _error = AppFailure.describe(error));
+    } finally {
+      client.close();
+      if (mounted && generation == _generation) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  Future<void> _editProfile() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const SocialProfilePage()),
+    );
+    if (mounted && widget.active) await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = _profile;
+    return ListView(
+      key: const PageStorageKey('my-profile-scroll'),
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (_busy) const LinearProgressIndicator(),
+        if (_error != null)
+          Text('Perfil online indisponível. $_error'),
+        SocialProfileView(
+          name: profile?.displayName ??
+              profileDisplayName(widget.prefs.getString(profileNameKey) ?? ''),
+          username: profile?.username,
+          biography: profile?.biography ?? '',
+          avatar: profile?.avatar ?? 0,
+          entries: widget.entries,
+          onOpen: widget.onOpen,
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Prévia local da biblioteca. O conteúdo publicado dependerá das '
+          'permissões de compartilhamento.',
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: _busy ? null : _editProfile,
+          icon: const Icon(Icons.edit_outlined),
+          label: Text(
+            profile == null ? 'Configurar perfil online' : 'Editar perfil',
+          ),
+        ),
+        if (_user != null && profile != null)
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => SocialConnectionsPage(expectedUser: _user!),
+              ),
+            ),
+            icon: const Icon(Icons.people_outline_rounded),
+            label: const Text('Amigos e solicitações'),
+          ),
+        OutlinedButton.icon(
+          onPressed: () async {
+            await Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => PersonalProfilePage(
+                  entries: List.of(widget.entries),
+                  prefs: widget.prefs,
+                ),
+              ),
+            );
+            if (mounted) setState(() {});
+          },
+          icon: const Icon(Icons.share_outlined),
+          label: const Text('Cartão de estatísticas'),
+        ),
+        TextButton(
+          onPressed: widget.onSettings,
+          child: const Text('Conta e configurações'),
+        ),
+      ],
+    );
+  }
+}
+
+class VisitorSocialProfilePage extends StatefulWidget {
+  const VisitorSocialProfilePage({
+    super.key,
+    required this.profileId,
+    required this.expectedUser,
+  });
+
+  final String profileId;
+  final String expectedUser;
+
+  @override
+  State<VisitorSocialProfilePage> createState() =>
+      _VisitorSocialProfilePageState();
+}
+
+class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
+  final _client = http.Client();
+  late final _connections = SocialConnections(MiauCloud(_client));
+  late Future<SocialPerson?> _person = _load();
+
+  Future<SocialPerson?> _load() => _connections.profile(
+    widget.profileId,
+    expectedUser: widget.expectedUser,
+  );
+
+  @override
+  void dispose() {
+    _client.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Perfil')),
+    body: FutureBuilder<SocialPerson?>(
+      future: _person,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final person = snapshot.data;
+        if (snapshot.hasError || person == null) {
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Perfil indisponível.'),
+                TextButton(
+                  onPressed: () => setState(() => _person = _load()),
+                  child: const Text('Atualizar'),
+                ),
+              ],
+            ),
+          );
+        }
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            SocialProfileView(
+              name: person.name,
+              username: person.username,
+              biography: person.biography,
+              avatar: person.avatar,
+              unavailableMessage: 'Biblioteca social ainda não disponível.',
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}

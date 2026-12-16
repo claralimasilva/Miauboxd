@@ -67,3 +67,11 @@ Perfis privados só exibem o cabeçalho para outras contas se a pessoa ativar de
 
 ### Economia de armazenamento
 Não criar buckets de imagens: avatares são presets do APK, guardando só um smallint. Biblioteca social será projeção mínima com IDs canônicos e campos necessários; capas/sinopses vêm dos catálogos. Guardar notas em unidades de meia estrela (smallint 1–10, null sem nota), favoritos booleanos, uma nota por conta/obra/episódio, comentários limitados, páginas de 20 registros. Sem Realtime obrigatório, sem cópias de backups ou médias persistidas. Índices adicionais só com justificativa de consulta e medição. Definir limites de feed e notificações com retenção antes de ativar; não apagar conteúdo permanente por política de retenção de feed. Medir tamanho real e tráfego após testes de carga.
+
+## Navegação do perfil (solicitação da mantenedora)
+- [x] Engrenagem junto à busca no cabeçalho; Ajustes abre painel independente, preservando expansão, rolagem, tema e aba atual.
+- [x] Perfil substitui Ajustes na quinta posição da navegação; mantém cinco abas e deslize lateral.
+- [x] Componente comum de cabeçalho e agrupamento da biblioteca por status/tipo/favoritos; prévia local acessível sem login, edição online separada e cartão PNG preservado.
+- [x] Abrir cabeçalho de outros perfis pelas relações sociais, consultando o servidor com a conta esperada.
+- [ ] Carregar biblioteca autorizada do visitante e prévia fiel das permissões (51.3). A versão atual é explicitamente prévia local, não afirmar que dados já foram publicados. Capas, contadores sociais e detalhes de obras alheias ainda pendentes.
+- [ ] Validar testes de navegação e CI.

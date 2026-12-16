@@ -1,7 +1,6 @@
 part of 'main.dart';
 
-/// Settings have their own storage namespace and remain mounted when changing
-/// tabs, preventing scroll/expansion restoration from crossing page boundaries.
+/// Settings retain their own storage namespace while the overlay is closed.
 class _SettingsTab extends StatefulWidget {
   const _SettingsTab({required this.sections});
   final List<Widget> Function(BuildContext) sections;
@@ -36,8 +35,6 @@ class _SettingsTabState extends State<_SettingsTab>
           primary: false,
           padding: const EdgeInsets.all(16),
           children: [
-            Text('Ajustes', style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 12),
             ...widget.sections(context),
           ],
         ),
@@ -48,31 +45,6 @@ class _SettingsTabState extends State<_SettingsTab>
 
 extension _LibrarySettingsPage on _LibraryScreenState {
   List<Widget> settingsSections(BuildContext context) => [
-    Card(
-      child: ListTile(
-        leading: const Icon(Icons.person_outline_rounded),
-        title: const Text('Meu perfil'),
-        subtitle: const Text('Nome e estatísticas compartilháveis'),
-        trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: () => Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            builder: (_) =>
-                PersonalProfilePage(entries: List.of(items), prefs: view.prefs),
-          ),
-        ),
-      ),
-    ),
-    Card(
-      child: ListTile(
-        leading: const Icon(Icons.people_outline_rounded),
-        title: const Text('Perfil online'),
-        subtitle: const Text('Social opcional e privado'),
-        trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: () => Navigator.of(context).push<void>(
-          MaterialPageRoute(builder: (_) => const SocialProfilePage()),
-        ),
-      ),
-    ),
     AndroidServicesPanel(
       prefs: view.prefs,
       active: false,

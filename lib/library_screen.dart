@@ -115,6 +115,17 @@ class _LibraryScreenState extends State<LibraryScreen>
       (widget.prefs.getStringList('library_pinned_ids') ?? []).toSet();
 
   int tab = 0;
+  bool settingsOpen = false;
+  bool settingsVisited = false;
+
+  void toggleSettings(bool open) {
+    DevEvents.setTab(open ? 5 : tab);
+    setState(() {
+      settingsOpen = open;
+      settingsVisited = settingsVisited || open;
+      revealedId = null;
+    });
+  }
   final pages = PageController();
   final searchController = TextEditingController();
 
@@ -373,28 +384,55 @@ class _LibraryScreenState extends State<LibraryScreen>
     final narrowNavigation =
         MediaQuery.sizeOf(context).width < 340 ||
         MediaQuery.textScalerOf(context).scale(14) > 19;
-    return Scaffold(
+    return PopScope(
+      canPop: !settingsOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && settingsOpen) toggleSettings(false);
+      },
+      child: Scaffold(
       appBar: AppBar(
         backgroundColor: Color(widget.palette.header),
         centerTitle: true,
+        leading: settingsOpen
+            ? IconButton(
+                tooltip: 'Voltar',
+                color: Colors.white,
+                onPressed: () => toggleSettings(false),
+                icon: const Icon(Icons.arrow_back_rounded),
+              )
+            : null,
         actions: [
-          IconButton(
+          if (!settingsOpen) IconButton(
             tooltip: 'Buscar na biblioteca',
             color: Colors.white,
             onPressed: openLibraryBrowser,
             icon: const Icon(Icons.search_rounded),
           ),
+          if (!settingsOpen)
+            IconButton(
+              tooltip: 'Ajustes',
+              color: Colors.white,
+              onPressed: () => toggleSettings(true),
+              icon: Icon(const UIconsRR().settings),
+            ),
         ],
         toolbarHeight: 76,
-        title: Image.asset(
-          'assets/logo.png',
-          width: 216,
-          semanticLabel: 'Miauboxd',
-        ),
+        title: settingsOpen
+            ? const Text('Ajustes', style: TextStyle(color: Colors.white))
+            : Image.asset(
+                'assets/logo.png',
+                width: 184,
+                fit: BoxFit.contain,
+                semanticLabel: 'Miauboxd',
+              ),
       ),
       body: Stack(
         children: [
-          PageView.builder(
+          Offstage(
+            offstage: settingsOpen,
+            child: TickerMode(
+              enabled: !settingsOpen,
+              child: PageView.builder(
             controller: pages,
             onPageChanged: (value) {
               DevEvents.setTab(value);
@@ -412,7 +450,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                         'Descobrir',
                         'Lista',
                         'Diário',
-                        'Ajustes',
+                        'Perfil',
                       ][value]] =
                       timer.elapsedMilliseconds;
                 });
@@ -420,20 +458,30 @@ class _LibraryScreenState extends State<LibraryScreen>
             },
             itemCount: 5,
             itemBuilder: (context, index) => buildPage(context, index),
+              ),
+            ),
           ),
+          if (settingsVisited)
+            Offstage(
+              offstage: !settingsOpen,
+              child: TickerMode(
+                enabled: settingsOpen,
+                child: _SettingsTab(sections: settingsSections),
+              ),
+            ),
           Offstage(
             child: AndroidServicesPanel(prefs: widget.prefs, active: true),
           ),
         ],
       ),
-      floatingActionButton: tab != 1
+      floatingActionButton: settingsOpen || tab != 1
           ? null
           : FloatingActionButton(
               onPressed: addOnline,
               tooltip: 'Nova obra',
               child: Icon(const UIconsRR().plus),
             ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: settingsOpen ? null : NavigationBar(
         labelBehavior: narrowNavigation
             ? NavigationDestinationLabelBehavior.alwaysHide
             : NavigationDestinationLabelBehavior.alwaysShow,
@@ -457,11 +505,12 @@ class _LibraryScreenState extends State<LibraryScreen>
             label: 'Diário',
           ),
           NavigationDestination(
-            icon: Icon(const UIconsRR().settings),
-            label: 'Ajustes',
+            icon: const Icon(Icons.person_outline_rounded),
+            label: 'Perfil',
           ),
         ],
       ),
+    ),
     );
   }
 }

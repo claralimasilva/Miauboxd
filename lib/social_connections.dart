@@ -108,6 +108,22 @@ class SocialConnections {
     return SocialPerson.fromJson(rows.single as Map);
   }
 
+  Future<SocialPerson?> profile(
+    String id, {
+    required String expectedUser,
+  }) async {
+    final headers = await cloud.headers(expectedUser: expectedUser);
+    final response = await transport.get(
+      _uri('profiles', {'select': _fields, 'user_id': 'eq.$id', 'limit': '1'}),
+      headers: headers,
+    );
+    final rows = await _rows(response, expectedUser);
+    if (rows.isEmpty) return null;
+    final person = SocialPerson.fromJson(rows.single as Map);
+    if (person.id != id) throw const FormatException('Perfil inválido.');
+    return person;
+  }
+
   Future<List<SocialPerson>> list(
     SocialConnectionList kind, {
     required String expectedUser,

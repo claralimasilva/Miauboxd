@@ -6,6 +6,7 @@ import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'social_avatar.dart';
 import 'social_connections.dart';
+import 'social_profile_view.dart';
 
 enum _Mode { search, following, followers, requests, blocked }
 
@@ -220,6 +221,16 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
             child: ListTile(
               leading: SocialAvatar(index: person.avatar),
               title: Text(person.name),
+              onTap: _busy || _mode == _Mode.blocked || person.username.isEmpty
+                  ? null
+                  : () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => VisitorSocialProfilePage(
+                          profileId: person.id,
+                          expectedUser: _user,
+                        ),
+                      ),
+                    ),
               subtitle: Text(
                 [
                   if (person.username.isNotEmpty) '@${person.username}',

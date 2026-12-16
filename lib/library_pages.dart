@@ -2,7 +2,15 @@ part of 'main.dart';
 
 extension _LibraryPages on _LibraryScreenState {
   Widget buildPage(BuildContext context, int tab) {
-    if (tab == 4) return _SettingsTab(sections: settingsSections);
+    if (tab == 4) {
+      return MySocialProfileTab(
+        active: this.tab == 4 && !settingsOpen,
+        entries: items,
+        prefs: view.prefs,
+        onOpen: (entry) => edit(entry),
+        onSettings: () => toggleSettings(true),
+      );
+    }
     if (tab == 1) {
       return DiscoverPage(
         active: this.tab == 1,
@@ -51,7 +59,7 @@ extension _LibraryPages on _LibraryScreenState {
           ? 'Quero jogar'
           : 'Quero assistir',
       'Meu diário',
-      'Ajustes',
+      'Perfil',
     ][tab];
     final index = libraryIndex;
     final historySource = tab == 3 && !favorites
