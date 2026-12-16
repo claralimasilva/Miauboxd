@@ -14,6 +14,13 @@ PR #104 / issue #101. Não mesclar até completar as etapas e verificar CI.
 - [ ] 51.5 — políticas, testes de isolamento, quotas, desempenho, CI e Android.
 - [ ] Documentar migrações restantes, rollback e exclusão.
 
+### Biblioteca no perfil de cada pessoa (51.3)
+- [ ] Organizar primeiro por status: Assistindo/Jogando (active), Quero assistir/jogar (planned), Concluído/Zerado (completed), Pausado (paused), Abandonado (dropped) e Favoritos (independente do status).
+- [ ] Ao tocar em qualquer entrada, abrir subdivisões Séries, Filmes, Animes e Jogos; reutilizar tipos e status de MediaEntry. Favoritos usa a flag favorite sem remover a obra do status original; favoritos de episódios permanecem separados.
+- [ ] Capas, títulos e contadores de obras autorizadas por status e tipo; paginação, estados vazios e atualização após alteração de status, favorito, exclusão ou revogação de acesso. Preservar instâncias por plataforma.
+- [ ] Adesão explícita ao compartilhamento da biblioteca existente, sem publicação retroativa automática de atividades. Respeitar visibilidade, seguidores aprovados, bloqueios, obras ocultadas e permissões de progresso/avaliações no servidor; não vazar contadores ou favoritos ocultos.
+- [ ] Testar cinco status × quatro tipos, favoritos em qualquer status, mudanças de status/favorito, obras ocultas, perfil privado, bloqueio e navegação.
+
 ## Etapa 51.1 — contrato inicial
 O SQL revisável está em `supabase/sql/batch_51_01_social_profiles.sql`.
 Não foi aplicado à produção; a CLI Supabase não está disponível neste ambiente.
