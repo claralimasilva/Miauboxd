@@ -241,7 +241,9 @@ class _CatalogSettingsState extends State<CatalogSettings> {
   Future<String> status(String key) async {
     try {
       return (await storage.read(key: key) ?? '').isEmpty
-          ? (sharedCatalogEnabled ? 'Catálogo Miau · entre na conta para usar' : 'Não configurada')
+          ? (sharedCatalogEnabled
+                ? 'Catálogo Miau · entre na conta para usar'
+                : 'Não configurada')
           : 'Chave pessoal salva';
     } catch (_) {
       return 'Estado indisponível';
@@ -432,7 +434,9 @@ class _CatalogSettingsState extends State<CatalogSettings> {
             const ListTile(
               leading: Icon(Icons.cloud_outlined),
               title: Text('Catálogo compartilhado Miau'),
-              subtitle: Text('Chaves pessoais opcionais. Entre na Conta Miau para consultar o catálogo compartilhado.'),
+              subtitle: Text(
+                'Chaves pessoais opcionais. Entre na Conta Miau para consultar o catálogo compartilhado.',
+              ),
             ),
           if (testing != null) const LinearProgressIndicator(),
           ListTile(

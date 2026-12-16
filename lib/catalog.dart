@@ -37,9 +37,13 @@ class Catalog {
       final shared = sharedCatalogRequest(uri);
       final response = shared != null && client is! ApiCacheClient
           ? await requestSharedCatalog(shared)
-          : await client.get(uri).timeout(shared != null
-              ? const Duration(seconds: 45)
-              : const Duration(seconds: 15));
+          : await client
+                .get(uri)
+                .timeout(
+                  shared != null
+                      ? const Duration(seconds: 45)
+                      : const Duration(seconds: 15),
+                );
       if (response.statusCode == 429) {
         throw CatalogException(AppFailure.message(FailureKind.rateLimited));
       }

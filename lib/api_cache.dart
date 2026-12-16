@@ -299,7 +299,9 @@ class ApiCacheClient extends http.BaseClient {
     final timer = Stopwatch()..start();
     var failed = true;
     try {
-      final shared = request.method == 'GET' ? sharedCatalogRequest(request.url) : null;
+      final shared = request.method == 'GET'
+          ? sharedCatalogRequest(request.url)
+          : null;
       final response = shared == null
           ? await http.Response.fromStream(
               await inner.send(request).timeout(_networkTimeout(host)),
@@ -337,19 +339,20 @@ class ApiCacheClient extends http.BaseClient {
           return response;
         }
         _recordSuccess(host);
-        final publicSharedMetadata = shared != null &&
-            response.headers['x-miau-public-catalog'] == '1';
+        final publicSharedMetadata =
+            shared != null && response.headers['x-miau-public-catalog'] == '1';
         if (!response.headers.containsKey('set-cookie') &&
-            (publicSharedMetadata || !(response.headers['cache-control'] ?? '')
-                .toLowerCase()
-                .split(',')
-                .map((value) => value.trim())
-                .any(
-                  (value) =>
-                      value == 'no-store' ||
-                      value == 'private' ||
-                      value.startsWith('private='),
-                )) &&
+            (publicSharedMetadata ||
+                !(response.headers['cache-control'] ?? '')
+                    .toLowerCase()
+                    .split(',')
+                    .map((value) => value.trim())
+                    .any(
+                      (value) =>
+                          value == 'no-store' ||
+                          value == 'private' ||
+                          value.startsWith('private='),
+                    )) &&
             (!key.startsWith(episodePrefix) ||
                 generation == episodeGeneration)) {
           await _store(key, response, generation);

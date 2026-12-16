@@ -6,33 +6,42 @@ import 'package:miauboxd/api_cache.dart';
 import 'package:miauboxd/shared_catalog.dart';
 
 void main() {
-  test('shared public metadata uses local cache without contacting provider', () async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    var calls = 0;
-    final client = ApiCacheClient(
-      MockClient((_) async => throw StateError('Provider must not receive the sentinel')),
-      prefs,
-      sharedTransport: (request) async {
-        calls++;
-        expect(request['provider'], 'tmdb');
-        expect(request['params'], {'language': 'pt-BR'});
-        return http.Response(
-          '{"title":"Duna"}',
-          200,
-          headers: {'cache-control':'no-store', 'x-miau-public-catalog':'1'},
-        );
-      },
-    );
-    addTearDown(client.close);
-    final uri = Uri.https('api.themoviedb.org', '/3/movie/1170608', {
-      'api_key': catalogAccessKey('', enabled: true),
-      'language': 'pt-BR',
-    });
-    expect((await client.get(uri)).body, '{"title":"Duna"}');
-    expect((await client.get(uri)).body, '{"title":"Duna"}');
-    expect(calls, 1);
-  });
+  test(
+    'shared public metadata uses local cache without contacting provider',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      var calls = 0;
+      final client = ApiCacheClient(
+        MockClient(
+          (_) async =>
+              throw StateError('Provider must not receive the sentinel'),
+        ),
+        prefs,
+        sharedTransport: (request) async {
+          calls++;
+          expect(request['provider'], 'tmdb');
+          expect(request['params'], {'language': 'pt-BR'});
+          return http.Response(
+            '{"title":"Duna"}',
+            200,
+            headers: {
+              'cache-control': 'no-store',
+              'x-miau-public-catalog': '1',
+            },
+          );
+        },
+      );
+      addTearDown(client.close);
+      final uri = Uri.https('api.themoviedb.org', '/3/movie/1170608', {
+        'api_key': catalogAccessKey('', enabled: true),
+        'language': 'pt-BR',
+      });
+      expect((await client.get(uri)).body, '{"title":"Duna"}');
+      expect((await client.get(uri)).body, '{"title":"Duna"}');
+      expect(calls, 1);
+    },
+  );
 
   test('duplicate query parameters do not collide in cache keys', () async {
     SharedPreferences.setMockInitialValues({});
