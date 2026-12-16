@@ -148,8 +148,9 @@ List<Map<String, Object>> socialProgressProjection(
   final rows = <String, Map<String, Object>>{};
   for (final entry in entries) {
     final key = socialWorkKey(entry);
-    if (!entry.episodic || hidden.contains(key) || entry.title.trim().isEmpty)
+    if (!entry.episodic || hidden.contains(key) || entry.title.trim().isEmpty) {
       continue;
+    }
     ActivityRecord? latest;
     if (includeActivity) {
       for (final event in entry.history) {
@@ -460,8 +461,9 @@ class SocialLibrary {
     SocialActivity event, {
     required String expectedUser,
   }) async {
-    if (event.owner != expectedUser)
+    if (event.owner != expectedUser) {
       throw const CloudFailure('Atividade de outra conta.');
+    }
     final headers = await cloud.headers(expectedUser: expectedUser);
     final uri = Uri.parse('$cloudUrl/rest/v1/miauboxd_social_activity').replace(
       queryParameters: {
