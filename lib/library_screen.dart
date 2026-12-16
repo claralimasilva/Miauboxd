@@ -126,6 +126,34 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
+  MediaEntry? _pendingWorkLink;
+  bool _readingWorkLink = false;
+
+  Future<void> openSharedWorkLink() async {
+    if (!Platform.isAndroid || !mounted || _readingWorkLink) return;
+    _readingWorkLink = true;
+    try {
+      final incoming = await androidServices.invokeMethod<String>('consumeWorkLink');
+      if (incoming != null) _pendingWorkLink = parseSharedWorkLink(incoming);
+      final work = _pendingWorkLink;
+      if (!mounted || work == null || _openingEntry || savingProgress || settingsOpen) return;
+      _pendingWorkLink = null;
+      final existing = items.where((item) =>
+          item.kind == work.kind && catalogIdentifiers(item).contains(work.id)).firstOrNull;
+      await edit(existing ?? work, null, null, existing == null);
+    } on MissingPluginException {
+      // Native links are unavailable in this build.
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppFailure.describe(error))),
+        );
+      }
+    } finally {
+      _readingWorkLink = false;
+    }
+  }
+
   Future<void> openReleaseNotification() async {
     if (!Platform.isAndroid || !mounted) return;
     try {
@@ -163,6 +191,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       syncPlayStationOnOpen();
       openReleaseNotification();
       unawaited(openSharedProfile());
+      unawaited(openSharedWorkLink());
     }
   }
 
@@ -202,8 +231,12 @@ class _LibraryScreenState extends State<LibraryScreen>
       settingsVisited = settingsVisited || open;
       revealedId = null;
     });
+    if (!open && _pendingWorkLink != null) {
+      unawaited(openSharedWorkLink());
+    }
     if (!open && _pendingProfileHandle != null) {
       unawaited(openSharedProfile());
+      unawaited(openSharedWorkLink());
     }
   }
 
@@ -343,6 +376,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         androidServices.setMethodCallHandler((call) async {
           if (call.method == 'releaseOpened') await openReleaseNotification();
           if (call.method == 'profileOpened') await openSharedProfile();
+          if (call.method == 'workOpened') await openSharedWorkLink();
         });
       }
       if (items.length != original.length) {
@@ -358,6 +392,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       syncPlayStationOnOpen();
       openReleaseNotification();
       unawaited(openSharedProfile());
+      unawaited(openSharedWorkLink());
     });
     diaryOpen =
         (widget.prefs.getStringList('diary_open_sections') ?? ['history'])
@@ -390,6 +425,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       await _editEntry(entry, customKind, heroTag, loadCatalogDetails);
     } finally {
       _openingEntry = false;
+      if (mounted && _pendingWorkLink != null && !_readingWorkLink) {
+        unawaited(openSharedWorkLink());
+      }
     }
   }
 
