@@ -41,7 +41,28 @@ String sharedKind(MediaKind kind) => switch (kind) {
 
 /// Resolve only a verified catalog identity, using the existing local cache.
 /// A friend's stored title is never enough to choose a different work.
-Future<MediaEntry?> resolveSharedCatalog(SharedWork work) async {
+// Cache only public catalog metadata, not a visitor's library or progress.
+// Reuse pending requests as well as recently resolved results.
+final _sharedCatalogCache = <(MediaKind, String), (DateTime, Future<MediaEntry?>)>{};
+
+Future<MediaEntry?> resolveSharedCatalog(SharedWork work) {
+  if (work.catalogId.isEmpty) return Future.value(null);
+  final key = (work.kind, work.catalogId);
+  final cached = _sharedCatalogCache.remove(key);
+  if (cached != null &&
+      DateTime.now().difference(cached.$1) < const Duration(minutes: 2)) {
+    _sharedCatalogCache[key] = cached;
+    return cached.$2;
+  }
+  final pending = _fetchSharedCatalog(work);
+  _sharedCatalogCache[key] = (DateTime.now(), pending);
+  while (_sharedCatalogCache.length > 64) {
+    _sharedCatalogCache.remove(_sharedCatalogCache.keys.first);
+  }
+  return pending;
+}
+
+Future<MediaEntry?> _fetchSharedCatalog(SharedWork work) async {
   if (work.catalogId.isEmpty) return null;
   final prefs = await SharedPreferences.getInstance();
   final client = ApiCacheClient(http.Client(), prefs);
@@ -129,8 +150,9 @@ Future<void> openSharedWork(
   String user,
   SharedWork work,
   MediaEntry? catalog,
-  SocialOpenWork? onOpen,
-) async {
+  SocialOpenWork? onOpen, {
+  VoidCallback? onAccessLost,
+}) async {
   try {
     // Give immediate feedback while the server revalidates shared access.
     final pending = library.work(owner, work.key, expectedUser: user);
@@ -159,6 +181,7 @@ Future<void> openSharedWork(
     if (!context.mounted || !completed) return;
     if (failure != null) throw failure!;
     if (authorized == null) {
+      onAccessLost?.call();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Obra indisponível ou não compartilhada.'),
@@ -206,6 +229,7 @@ Future<void> openSharedWork(
     );
   } catch (error) {
     if (context.mounted) {
+      onAccessLost?.call();
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
@@ -273,6 +297,7 @@ class RemoteLibrarySections extends StatelessWidget {
                           user: user,
                           status: status,
                           kind: kind,
+                          knownEmpty: _count(status, kind) == 0,
                           onOpen: onOpen,
                         ),
                       ),
@@ -294,8 +319,10 @@ class SharedWorksPage extends StatefulWidget {
     required this.user,
     required this.status,
     required this.kind,
+    this.knownEmpty = false,
     this.onOpen,
   });
+  final bool knownEmpty;
   final String owner, user;
   final MediaStatus? status;
   final MediaKind kind;
@@ -310,12 +337,20 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
   late final _library = SocialLibrary(MiauCloud(_client));
   final _works = <SharedWork>[];
   bool _busy = false, _more = true;
+  int _loadedRevision = -1;
+  DateTime? _loadedAt;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    if (widget.knownEmpty) {
+      _more = false;
+      _loadedRevision = SocialConnections.revision;
+      _loadedAt = DateTime.now();
+    } else {
+      _load();
+    }
   }
 
   @override
@@ -331,6 +366,7 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
       _error = null;
     });
     try {
+      final revision = SocialConnections.revision;
       final page = await _library.list(
         widget.owner,
         expectedUser: widget.user,
@@ -343,6 +379,8 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
         if (!append) _works.clear();
         _works.addAll(page);
         _more = page.length == SocialLibrary.pageSize;
+        _loadedRevision = revision;
+        _loadedAt = DateTime.now();
       });
     } catch (error) {
       if (mounted) {
@@ -380,6 +418,7 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
             key: ValueKey(work.key),
             work: work,
             onOpen: (work, catalog) async {
+              var accessLost = false;
               await openSharedWork(
                 context,
                 _library,
@@ -388,8 +427,16 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
                 work,
                 catalog,
                 widget.onOpen,
+                onAccessLost: () => accessLost = true,
               );
-              if (mounted) await _load();
+              if (!mounted) return;
+              final loadedAt = _loadedAt;
+              if (accessLost ||
+                  _loadedRevision != SocialConnections.revision ||
+                  loadedAt == null ||
+                  DateTime.now().difference(loadedAt) >= const Duration(minutes: 2)) {
+                await _load();
+              }
             },
           );
         }
