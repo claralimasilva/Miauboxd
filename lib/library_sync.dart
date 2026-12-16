@@ -2,7 +2,7 @@ part of 'main.dart';
 
 extension _LibrarySync on _LibraryScreenState {
   Future<void> syncSteamOnOpen({bool force = false}) async {
-    if (!Platform.isAndroid || syncingSteam || !mounted || savingProgress) {
+    if (!isAndroidNative || syncingSteam || !mounted || savingProgress) {
       return;
     }
     final last = widget.prefs.getInt('steam_last_sync') ?? 0;
@@ -115,7 +115,7 @@ extension _LibrarySync on _LibraryScreenState {
   }
 
   Future<void> syncPlayStationOnOpen({bool force = false}) async {
-    if (!Platform.isAndroid ||
+    if (!isAndroidNative ||
         syncingPlayStation ||
         !mounted ||
         savingProgress) {
