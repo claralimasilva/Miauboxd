@@ -289,7 +289,7 @@ class _CatalogSettingsState extends State<CatalogSettings> {
               const Padding(
                 padding: EdgeInsets.only(bottom: 12),
                 child: Text(
-                  'Sua chave é opcional e tem prioridade nas novas consultas. Remova-a para usar o catálogo Miau novamente.',
+                  'Sua chave é opcional e tem prioridade. Se a cota acabar, o app tenta o catálogo Miau. Remova a chave para usar apenas o catálogo compartilhado.',
                 ),
               ),
             TextField(
@@ -447,7 +447,7 @@ class _CatalogSettingsState extends State<CatalogSettings> {
               leading: Icon(Icons.cloud_outlined),
               title: Text('Catálogo compartilhado Miau'),
               subtitle: Text(
-                'O catálogo compartilhado funciona sem conta. Uma chave própria tem prioridade nas novas consultas; remova-a para voltar ao catálogo Miau.',
+                'O catálogo Miau funciona sem conta. Chaves próprias têm prioridade, ampliam seu limite de consultas e poupam a cota coletiva. Ao atingir a cota pessoal, o app tenta o catálogo Miau, se disponível.',
               ),
             ),
           if (testing != null) const LinearProgressIndicator(),
