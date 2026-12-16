@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/social_search_results.dart';
+import 'package:miauboxd/social_connections.dart';
 
 void main() {
   test('handle search selects users without opening another screen', () {
@@ -17,6 +18,22 @@ void main() {
     expect(canSearchPeople('@miau'), isTrue);
     expect(canSearchPeople('João Silva'), isTrue);
     expect(canSearchPeople('a,b'), isFalse);
+  });
+
+  test('people cache is bounded and invalidates on account changes', () {
+    final cache = PeopleSearchCache()..bind('first');
+    const person = SocialPerson(id: 'peer', username: 'miau', name: 'Miau');
+    for (var i = 0; i <= PeopleSearchCache.maxEntries; i++) {
+      cache.store('term$i', [person], false);
+    }
+    expect(cache.read('term0'), isNull);
+    expect(cache.read('term1')?.$1.single.id, 'peer');
+    cache.bind('second');
+    expect(cache.read('term1'), isNull);
+    cache.store('term', [person], true);
+    expect(cache.read('term')?.$2, isTrue);
+    cache.bind(null);
+    expect(cache.read('term'), isNull);
   });
 
   testWidgets('users are a peer category alongside media', (tester) async {
