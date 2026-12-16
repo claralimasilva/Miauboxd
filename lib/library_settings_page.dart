@@ -226,7 +226,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         dense: true,
         leading: const Icon(Icons.live_tv_rounded),
         title: const Text('Catálogos e disponibilidade'),
-        subtitle: const Text('Fontes, região e chaves'),
+        subtitle: const Text('Fontes, região e chaves pessoais'),
         children: [
           AvailabilityCountryTile(prefs: view.prefs),
           StreamingPreferencesTile(prefs: view.prefs),
