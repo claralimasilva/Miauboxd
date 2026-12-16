@@ -176,6 +176,55 @@ class _ProfileShortcut extends StatelessWidget {
   );
 }
 
+/// Compact, explicitly sized sync settings; no hidden expanded subtree.
+class ProfileSyncOptions extends StatelessWidget {
+  const ProfileSyncOptions({
+    super.key,
+    required this.expanded,
+    required this.automatic,
+    required this.busy,
+    required this.publishing,
+    required this.onToggle,
+    required this.onAutomatic,
+    required this.onSync,
+  });
+
+  final bool expanded, automatic, busy, publishing;
+  final VoidCallback onToggle, onSync;
+  final ValueChanged<bool> onAutomatic;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          leading: const Icon(Icons.sync_rounded),
+          title: const Text('Sincronização da biblioteca'),
+          trailing: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+          onTap: onToggle,
+        ),
+        if (expanded) ...[
+          SwitchListTile(
+            title: const Text('Sincronização automática'),
+            subtitle: const Text('Reenvia alterações quando houver conexão.'),
+            value: automatic,
+            onChanged: busy ? null : onAutomatic,
+          ),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: OutlinedButton.icon(
+              onPressed: busy ? null : onSync,
+              icon: const Icon(Icons.sync_rounded),
+              label: Text(publishing ? 'Sincronizando…' : 'Sincronizar agora'),
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
 class _ProfileStatusTile extends StatelessWidget {
   const _ProfileStatusTile({
     required this.title,
@@ -596,47 +645,21 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
         ),
         const SizedBox(height: 12),
         if (_user != null && profile?.shareLibrary == true)
-          Card(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.sync_rounded),
-                  title: const Text('Sincronização da biblioteca'),
-                  trailing: Icon(
-                    _showSyncOptions ? Icons.expand_less : Icons.expand_more,
-                  ),
-                  onTap: () => setState(() => _showSyncOptions = !_showSyncOptions),
-                ),
-                if (_showSyncOptions) ...[
-                  SwitchListTile(
-                    title: const Text('Sincronização automática'),
-                    subtitle: const Text(
-                      'Reenvia alterações quando houver conexão.',
-                    ),
-                    value: widget.prefs.getString(SocialLibrary.autoOwnerKey) == _user,
-                    onChanged: _busy || _publishing
-                        ? null
-                        : (value) async {
-                            if (value) {
-                              await _publish(automatic: true);
-                            } else {
-                              await widget.prefs.remove(SocialLibrary.autoOwnerKey);
-                              if (mounted) setState(() {});
-                            }
-                          },
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: OutlinedButton.icon(
-                      onPressed: _busy || _publishing ? null : () => _publish(),
-                      icon: const Icon(Icons.sync_rounded),
-                      label: Text(_publishing ? 'Sincronizando…' : 'Sincronizar agora'),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+          ProfileSyncOptions(
+            expanded: _showSyncOptions,
+            automatic: widget.prefs.getString(SocialLibrary.autoOwnerKey) == _user,
+            busy: _busy || _publishing,
+            publishing: _publishing,
+            onToggle: () => setState(() => _showSyncOptions = !_showSyncOptions),
+            onAutomatic: (value) async {
+              if (value) {
+                await _publish(automatic: true);
+              } else {
+                await widget.prefs.remove(SocialLibrary.autoOwnerKey);
+                if (mounted) setState(() {});
+              }
+            },
+            onSync: () => _publish(),
           ),
       ],
     );
