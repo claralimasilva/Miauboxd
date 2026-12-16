@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Perfil no Miauboxd</title>
+<style>
+:root{color-scheme:light dark;font-family:system-ui,sans-serif;background:#fff3f7;color:#432b39}
+body{margin:0;min-height:100svh;display:grid;place-items:center}
+main{box-sizing:border-box;width:min(90vw,420px);background:#fff;border:1px solid #edc9da;border-radius:28px;padding:28px;text-align:center}
+h1{color:#a93b70;font-size:1.6rem} #handle{font-weight:bold;font-size:1.2rem;overflow-wrap:anywhere}
+a,button{display:block;box-sizing:border-box;width:100%;padding:14px;margin-top:12px;border-radius:24px;font:inherit;text-decoration:none;font-weight:600}
+#open{background:#a93b70;color:#fff} #download,button{border:1px solid #a93b70;color:#a93b70;background:transparent}
+[hidden]{display:none!important}
+@media(prefers-color-scheme:dark){:root{background:#191419;color:#fce9f3}main{background:#302630;border-color:#654557}h1,#download,button{color:#f4a7cb}#open{background:#a93b70}}
+</style>
+</head>
+<body>
+<main>
+<h1>Miauboxd</h1>
+<p id="handle">Convite de perfil</p>
+<p id="message">Abra o perfil no aplicativo para seguir esta pessoa.</p>
+<a id="open" hidden>Abrir perfil no Miauboxd</a>
+<button id="copy" hidden>Copiar @usuário</button>
+<a id="download" href="https://github.com/claralimasilva/Miauboxd/releases/latest">Baixar ou atualizar o aplicativo</a>
+<p>Se ainda não tem o app, instale-o e entre na Conta Miau. Depois, abra este convite novamente ou procure pelo @usuário no Descobrir.</p>
+</main>
+<script>
+"use strict";
+const username = new URLSearchParams(location.search).get("u") || "";
+const handle = document.getElementById("handle");
+const open = document.getElementById("open");
+const copy = document.getElementById("copy");
+if (/^[a-z0-9_]{3,24}$/.test(username)) {
+  handle.textContent = "@" + username;
+  open.href = "miauboxd://profile/" + username;
+  open.hidden = false;
+  copy.hidden = false;
+  copy.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText("@" + username); copy.textContent = "Copiado!"; }
+    catch (_) { document.getElementById("message").textContent = "Copie o @usuário acima."; }
+  });
+} else {
+  document.getElementById("message").textContent = "Este convite está incompleto ou inválido.";
+}
+</script>
+</body>
+</html>
