@@ -132,6 +132,46 @@ class SocialProfileView extends StatelessWidget {
   );
 }
 
+class _ProfileShortcut extends StatelessWidget {
+  const _ProfileShortcut({
+    required this.onPressed,
+    required this.icon,
+    required this.label,
+  });
+
+  final VoidCallback? onPressed;
+  final Widget icon;
+  final Widget label;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 76,
+    child: InkWell(
+      onTap: onPressed,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          children: [
+            CircleAvatar(
+              radius: 24,
+              backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
+              foregroundColor: Theme.of(context).colorScheme.onSecondaryContainer,
+              child: icon,
+            ),
+            const SizedBox(height: 5),
+            DefaultTextStyle(
+              style: Theme.of(context).textTheme.labelSmall!,
+              textAlign: TextAlign.center,
+              child: label,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class _ProfileStatusTile extends StatelessWidget {
   const _ProfileStatusTile({
     required this.title,
@@ -428,18 +468,100 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
           entries: widget.entries,
           onFollowers: () => _openConnections(SocialConnectionList.followers),
           onFollowing: () => _openConnections(SocialConnectionList.following),
-          headerAction: OutlinedButton.icon(
-            onPressed: _busy ? null : _editProfile,
-            icon: const Icon(Icons.edit_outlined),
-            label: Text(
-              profile == null ? 'Configurar perfil online' : 'Editar perfil',
-            ),
+          headerAction: Column(
+            children: [
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _editProfile,
+                icon: const Icon(Icons.edit_outlined),
+                label: Text(
+                  profile == null ? 'Configurar perfil online' : 'Editar perfil',
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 10,
+                children: [
+                  if (_user != null && profile != null)
+                    _ProfileShortcut(
+                      onPressed: () async {
+                        await Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                SocialFeedPage(user: _user!, onOpen: widget.onOpen),
+                          ),
+                        );
+                        if (mounted && widget.active) await _load();
+                      },
+                      icon: const Icon(Icons.dynamic_feed_rounded),
+                      label: const Text('Atividades'),
+                    ),
+                  if (_user != null && profile != null)
+                    _ProfileShortcut(
+                      onPressed: () async {
+                        await Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => SocialConnectionsPage(
+                              expectedUser: _user!,
+                              onOpen: widget.onOpen,
+                            ),
+                          ),
+                        );
+                        if (mounted && widget.active) await _load();
+                      },
+                      icon: const Icon(Icons.people_outline_rounded),
+                      label: const Text('Amigos'),
+                    ),
+                  if (_user != null && profile != null)
+                    _ProfileShortcut(
+                      onPressed: _busy
+                          ? null
+                          : () async {
+                              final user = _user!;
+                              await Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) => SocialHiddenWorksPage(
+                                    expectedUser: user,
+                                    entries: List.of(widget.entries),
+                                  ),
+                                ),
+                              );
+                              if (mounted && widget.active) await _load();
+                            },
+                      icon: const Icon(Icons.visibility_off_outlined),
+                      label: const Text('Obras ocultas'),
+                    ),
+                  _ProfileShortcut(
+                    onPressed: () async {
+                      await Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => PersonalProfilePage(
+                            entries: List.of(widget.entries),
+                            prefs: widget.prefs,
+                          ),
+                        ),
+                      );
+                      if (mounted) setState(() {});
+                    },
+                    icon: const Icon(Icons.share_outlined),
+                    label: const Text('Estatísticas'),
+                  ),
+                  _ProfileShortcut(
+                    onPressed: widget.onSettings,
+                    icon: const Icon(Icons.settings_outlined),
+                    label: const Text('Ajustes'),
+                  ),
+                ],
+              ),
+            ],
           ),
           onOpen: widget.onOpen,
         ),
         const SizedBox(height: 12),
+        if (_user != null && profile?.shareLibrary == true)
         ExpansionTile(
-          title: const Text('Mais opções do perfil'),
+          title: const Text('Sincronização da biblioteca'),
           children: [
             if (_user != null && profile?.shareLibrary == true)
               SwitchListTile(
@@ -470,74 +592,6 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
                       : 'Publicar / sincronizar biblioteca',
                 ),
               ),
-            if (_user != null && profile != null)
-              OutlinedButton.icon(
-                onPressed: () async {
-                  await Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          SocialFeedPage(user: _user!, onOpen: widget.onOpen),
-                    ),
-                  );
-                  if (mounted && widget.active) await _load();
-                },
-                icon: const Icon(Icons.dynamic_feed_rounded),
-                label: const Text('Atividades dos amigos'),
-              ),
-            if (_user != null && profile != null)
-              OutlinedButton.icon(
-                onPressed: () async {
-                  await Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => SocialConnectionsPage(
-                        expectedUser: _user!,
-                        onOpen: widget.onOpen,
-                      ),
-                    ),
-                  );
-                  if (mounted && widget.active) await _load();
-                },
-                icon: const Icon(Icons.people_outline_rounded),
-                label: const Text('Amigos e solicitações'),
-              ),
-            if (_user != null && profile != null)
-              OutlinedButton.icon(
-                onPressed: _busy
-                    ? null
-                    : () async {
-                        final user = _user!;
-                        await Navigator.of(context).push<void>(
-                          MaterialPageRoute(
-                            builder: (_) => SocialHiddenWorksPage(
-                              expectedUser: user,
-                              entries: List.of(widget.entries),
-                            ),
-                          ),
-                        );
-                        if (mounted && widget.active) await _load();
-                      },
-                icon: const Icon(Icons.visibility_off_outlined),
-                label: const Text('Obras ocultas'),
-              ),
-            OutlinedButton.icon(
-              onPressed: () async {
-                await Navigator.of(context).push<void>(
-                  MaterialPageRoute(
-                    builder: (_) => PersonalProfilePage(
-                      entries: List.of(widget.entries),
-                      prefs: widget.prefs,
-                    ),
-                  ),
-                );
-                if (mounted) setState(() {});
-              },
-              icon: const Icon(Icons.share_outlined),
-              label: const Text('Cartão de estatísticas'),
-            ),
-            TextButton(
-              onPressed: widget.onSettings,
-              child: const Text('Conta e configurações'),
-            ),
           ],
         ),
       ],
