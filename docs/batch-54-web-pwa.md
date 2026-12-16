@@ -69,3 +69,20 @@ Status: implementação inicial, **não aprovada** até CI e smoke test de naveg
 
 ## Proposta de catálogo centralizado (não implementada)
 - Avaliar licença e cotas TMDB/OMDb/RAWG, proxy restrito a operações de catálogo permitidas, chaves em secrets de servidor, cache temporário compartilhado, rate limit global/por usuário e fallback individual. Não expor credenciais, não permitir proxy arbitrário nem misturar dados pessoais. Preservar acesso offline e integrações pessoais.
+
+## 54.8 — Catálogo centralizado (implementação inicial, antes da publicação)
+- [x] Preparar função miau-catalog com rotas de metadados TMDB, OMDb e RAWG estritamente permitidas, limites de parâmetros, autenticação, CORS restrito e resposta sem chaves.
+- [x] Preparar SQL de cache privado com RLS e cotas atômicas (somente service_role); reserva por usuário (200/dia) e por provedor em cache miss. Limites piloto UTC: TMDB 4000, OMDb 800, RAWG 550 por dia. Ajustar conforme termos e tráfego real. Deduplicação em voo por instância, cache compartilhado no banco.
+- [x] Integrar Catalog (pesquisa, populares, tendências, detalhes e duração) com flag MIAU_SHARED_CATALOG_ENABLED=false por padrão. Chave própria tem prioridade; não enviar chave pessoal ao proxy. Inicialmente conta autenticada necessária para catálogo compartilhado; modo local e provedores públicos seguem disponíveis sem login.
+- [ ] Validar licenças e créditos: https://developer.themoviedb.org/docs/faq ; https://www.omdbapi.com/apikey.aspx ; https://rawg.io/tos_api . Revisar licença de cache/uso público e atribuição em cada tela RAWG antes de ativar.
+- [ ] Revisar e executar SQL em staging, testar RLS e cotas concorrentes, configurar limpeza de cache expirado e contadores antigos. Testar edge function com JWT tradicional e OAuth server; manter verify_jwt=true. Não implantar em produção sem verificação.
+- [ ] Configurar secrets no painel Supabase: MIAU_TMDB_KEY, MIAU_OMDB_KEY, MIAU_RAWG_KEY; MIAU_CATALOG_ENABLED=true somente após testes. Não colar chaves no chat, repositório ou dart-define. Ativar flag de app apenas após endpoint aprovado.
+- [ ] Integrar chamadas restantes de episódios, lançamentos e disponibilidade, cache local/offline do proxy, atualização e UI das chaves opcionais, acesso de visitante com controle de abuso, métricas, atribuições e validação navegador/APK.
+- [ ] Testar sucesso e falha por provedor, sem chaves, limites, concorrência, expiração, login/logout e CORS. Nenhuma configuração de produção alterada nesta etapa.
+
+## 54.9 — Não mostrar no Descobrir
+- [ ] Ação "Não mostrar no Descobrir" no card/detalhes; confirmação leve, feedback e desfazer.
+- [ ] Guardar identificadores canônicos e aliases para evitar reaparecimento da mesma obra por outro provedor.
+- [ ] Excluir de populares, tendências, lançamentos e recomendações do Descobrir; preservar busca manual, biblioteca, progresso e perfil. Não confundir com ocultar obra da biblioteca social.
+- [ ] Lista de obras bloqueadas em Ajustes, desbloqueio individual e sincronização da preferência via Conta Miau (incluindo exclusões e restauração).
+- [ ] Filtrar cache já carregado sem novas consultas; aplicar em novas páginas, não esvaziar resultados artificialmente; testes web/Android.
