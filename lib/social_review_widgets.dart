@@ -45,7 +45,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   late final _service=SocialReviews(_cloud);
   final _rows=<SocialReview>[];
   bool _busy=false,_more=false,_revealed=false;
-  String? _error,_user;
+  String? _error,_user,_nextCursor;
   double? _average;
   int _count=0;
 
@@ -56,7 +56,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
 
   Future<void> _load({bool append=false}) async {
     if(_busy)return;
-    setState((){_busy=true;_error=null;if(!append){_rows.clear();_average=null;_count=0;_more=false;}});
+    setState((){_busy=true;_error=null;if(!append){_rows.clear();_average=null;_count=0;_more=false;_nextCursor=null;}});
     try {
       await _cloud.readSession();
       final user=_cloud.userId;
@@ -64,9 +64,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       if(_user!=null && _user!=user) throw const CloudFailure('A conta mudou. Reabra as avaliações.');
       _user=user;
       final data=await _service.read(widget.kind,widget.catalog,widget.episode,expectedUser:user,
-        after:append&&_rows.isNotEmpty?_rows.last.author:null);
+        after:append?_nextCursor:null);
       if(!mounted)return;
-      setState((){_rows.addAll(data.reviews);_average=data.average;_count=data.count;_more=data.more;});
+      setState((){_rows.addAll(data.reviews);_average=data.average;_count=data.count;_more=data.more;_nextCursor=data.nextCursor;});
     } catch(error) {
       if(mounted)setState((){_rows.clear();_average=null;_count=0;_more=false;_error=error is CloudFailure?error.message:AppFailure.describe(error);});
     } finally {if(mounted)setState(()=>_busy=false);}

@@ -13,11 +13,12 @@ class SocialReview {
 }
 
 class SocialReviewPageData {
-  const SocialReviewPageData(this.average,this.count,this.reviews,this.more);
+  const SocialReviewPageData(this.average,this.count,this.reviews,this.more,this.nextCursor);
   final double? average;
   final int count;
   final List<SocialReview> reviews;
   final bool more;
+  final String? nextCursor;
 }
 
 class SocialReviews {
@@ -65,10 +66,10 @@ class SocialReviews {
       if(author==null) continue;
       reviews.add(SocialReview(author:user,username:author['username'] as String,
         name:author['display_name'] as String,avatar:author['avatar'] as int,
-        rating:(row['rating'] as num?)?.toDouble()==null?null:(row['rating'] as num)/2,
+        rating:row['rating']==null?null:(row['rating'] as num)/2,
         review:row['review'] as String,emotion:row['emotion'] as int?));
     }
     final count=(summary.single['rating_count'] as num).toInt();
-    return SocialReviewPageData((summary.single['average_rating'] as num?)?.toDouble(),count,reviews,raw.length==pageSize&&reviews.isNotEmpty);
+    return SocialReviewPageData((summary.single['average_rating'] as num?)?.toDouble(),count,reviews,raw.length==pageSize,raw.isEmpty?null:raw.last['user_id'] as String);
   }
 }

@@ -21,7 +21,9 @@ alter table public.miauboxd_social_reviews enable row level security;
 revoke all on public.miauboxd_social_reviews from public,anon,authenticated;
 grant select on public.miauboxd_social_reviews to authenticated;
 create policy miauboxd_reviews_read on public.miauboxd_social_reviews for select to authenticated
-  using (miauboxd_private.can_share_work(user_id,work_key,'reviews'));
+  using (miauboxd_private.can_share_work(user_id,work_key,'reviews')
+    and exists(select 1 from public.miauboxd_social_profiles p
+      where p.user_id=miauboxd_social_reviews.user_id));
 
 create function miauboxd_private.sync_reviews_latest(
   expected uuid, request_id uuid, modified_at timestamptz, works jsonb,
