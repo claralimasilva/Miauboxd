@@ -905,8 +905,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
         >(
           future: _person,
           builder: (context, snapshot) {
-            final refreshing =
-                snapshot.connectionState != ConnectionState.done;
+            final refreshing = snapshot.connectionState != ConnectionState.done;
             if (refreshing && !snapshot.hasData) {
               return const Center(child: CircularProgressIndicator());
             }
@@ -969,7 +968,8 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
                                 : 'Seguir',
                           ),
                         ),
-                  remoteLibrary: (!refreshing || !person.isPrivate) &&
+                  remoteLibrary:
+                      (!refreshing || !person.isPrivate) &&
                           snapshot.data?.$3.isNotEmpty == true
                       ? RemoteLibrarySections(
                           owner: widget.profileId,

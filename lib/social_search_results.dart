@@ -248,8 +248,7 @@ class _SocialSearchResultsState extends State<SocialSearchResults> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.active ||
-        (widget.preview && !canSearchPeople(widget.query))) {
+    if (!widget.active || (widget.preview && !canSearchPeople(widget.query))) {
       return const SizedBox.shrink();
     }
     return Column(

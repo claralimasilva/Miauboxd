@@ -37,10 +37,7 @@ void main() {
                 active: active,
                 onOpen: (_) async {},
                 clientFactory: () => MockClient((request) async {
-                  expect(
-                    request.url.path,
-                    '/rest/v1/miauboxd_social_activity',
-                  );
+                  expect(request.url.path, '/rest/v1/miauboxd_social_activity');
                   requests++;
                   return http.Response('[]', 200);
                 }),
@@ -64,9 +61,6 @@ void main() {
     update(() => active = true);
     await tester.pumpAndSettle();
     expect(requests, 1);
-    expect(
-      find.textContaining('Entre na Conta Miau'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Entre na Conta Miau'), findsOneWidget);
   });
 }
