@@ -12,12 +12,12 @@ class SocialProfileDraft {
     required String displayName,
     String biography = '',
     int avatar = 0,
-    bool isPrivate = true,
-    bool discoverable = false,
-    bool shareActivity = false,
-    bool shareReviews = false,
-    bool shareProgress = false,
-    bool shareLibrary = false,
+    bool isPrivate = false,
+    bool discoverable = true,
+    bool shareActivity = true,
+    bool shareReviews = true,
+    bool shareProgress = true,
+    bool shareLibrary = true,
   }) {
     final normalized = username.trim().toLowerCase();
     final name = displayName.trim();
@@ -77,12 +77,13 @@ class SocialProfileDraft {
     'display_name': displayName,
     'biography': biography,
     'avatar': avatar,
-    if (!create) 'is_private': isPrivate,
-    if (!create) 'discoverable': discoverable,
-    if (!create) 'share_activity': shareActivity,
-    if (!create) 'share_reviews': shareReviews,
-    if (!create) 'share_progress': shareProgress,
-    if (!create) 'share_library': shareLibrary,
+    'is_private': isPrivate,
+    'discoverable': discoverable,
+    'share_activity': shareActivity,
+    'share_reviews': shareReviews,
+    'share_progress': shareProgress,
+    'share_library': shareLibrary,
+    if (create) 'notify_social': true,
   };
 }
 
