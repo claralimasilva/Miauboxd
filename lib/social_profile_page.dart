@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'social_profiles.dart';
+import 'social_profile_link.dart';
 import 'social_avatar.dart';
 import 'social_connections_page.dart';
 import 'social_remote_library.dart';
@@ -317,7 +318,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
               onPressed: _busy
                   ? null
                   : () => SharePlus.instance.share(
-                      ShareParams(text: 'Miauboxd: @$_savedUsername'),
+                      ShareParams(text: profileInvitation(_savedUsername!)),
                     ),
               icon: const Icon(Icons.share_rounded),
               label: const Text('Compartilhar perfil'),
