@@ -3,6 +3,15 @@ import 'package:miauboxd/shared_catalog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('fallback replaces personal key only for supported public catalog hosts', () {
+    final uri = Uri.https('www.omdbapi.com','/',{'apikey':'personal','i':'tt1234567'});
+    final fallback = personalCatalogFallback(uri, enabled:true)!;
+    expect(sharedCatalogRequest(fallback), {'provider':'omdb','path':'/','params':{'i':'tt1234567'}});
+    expect(personalCatalogFallback(fallback, enabled:true), isNull);
+    expect(personalCatalogFallback(uri, enabled:false), isNull);
+    expect(personalCatalogFallback(Uri.https('other.example','/',{'key':'personal'}), enabled:true), isNull);
+  });
+
   test(
     'guest quota is smaller, independent and resets on next UTC day',
     () async {
