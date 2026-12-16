@@ -582,20 +582,36 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
                 if (MiauAuthDialog.centralAvailable(cloud)) ...[
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: const Color(0xff202124),
-                      minimumSize: const Size.fromHeight(52),
-                      side: const BorderSide(color: Color(0xffdadce0)),
+                      backgroundColor: Theme.of(
+                        context,
+                      ).colorScheme.primaryContainer,
+                      foregroundColor: Theme.of(
+                        context,
+                      ).colorScheme.onPrimaryContainer,
+                      minimumSize: const Size.fromHeight(56),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      textStyle: Theme.of(context).textTheme.titleMedium,
                     ),
                     onPressed: busy
                         ? null
                         : () => run(() => login(false, centralOnly: true)),
-                    icon: const GoogleMark(),
+                    icon: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      alignment: Alignment.center,
+                      child: const GoogleMark(size: 24),
+                    ),
                     label: const Text('Continuar com Google'),
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    'Crie sua Conta Miau ou entre pelo Google no portal.',
+                    'Use sua Conta Miau em todos os nossos apps.',
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 8),
