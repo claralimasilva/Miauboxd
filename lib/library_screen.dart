@@ -141,8 +141,9 @@ class _LibraryScreenState extends State<LibraryScreen>
         syncingSteam ||
         syncingPlayStation ||
         rewardsBusy ||
-        calendar.busy)
+        calendar.busy) {
       return false;
+    }
     rebuild(() => savingProgress = true);
     cloudTimer?.cancel();
     socialTimer?.cancel();
@@ -159,12 +160,13 @@ class _LibraryScreenState extends State<LibraryScreen>
         await storage.delete(key: key);
       }
       if (!await repository.save([])) return false;
-      if (mounted)
+      if (mounted) {
         rebuild(() {
           items.clear();
           _libraryIndex = null;
           revealedId = null;
         });
+      }
       await clearAccountPreferences(widget.prefs);
       await widget.prefs.remove(profileNameKey);
       await widget.prefs.remove(onboardingKey);

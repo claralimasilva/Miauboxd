@@ -259,18 +259,23 @@ class MiauboxdApp extends StatefulWidget {
 class _MiauboxdAppState extends State<MiauboxdApp> {
   late List<MediaEntry>? currentEntries = widget.initialEntries;
   Future<bool> restoreWelcome(List<MediaEntry> next) async {
-    if (!await LibraryRepository(widget.prefs, store: widget.store).save(next))
+    if (!await LibraryRepository(
+      widget.prefs,
+      store: widget.store,
+    ).save(next)) {
       return false;
+    }
     if (mounted) setState(() => currentEntries = List.of(next));
     return true;
   }
 
   void accountReset() {
-    if (mounted)
+    if (mounted) {
       setState(() {
         currentEntries = [];
         showOnboarding = true;
       });
+    }
   }
 
   late bool showOnboarding =

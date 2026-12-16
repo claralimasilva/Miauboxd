@@ -61,8 +61,9 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     final owner = view.prefs.getString(SocialLibrary.autoOwnerKey);
     if (owner == null ||
         !mounted ||
-        view.prefs.getBool(cloudResetPendingKey) == true)
+        view.prefs.getBool(cloudResetPendingKey) == true) {
       return;
+    }
     socialTimer?.cancel();
     final delay = retry
         ? Duration(

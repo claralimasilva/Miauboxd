@@ -546,8 +546,9 @@ bool emptyAccountLibrary(List<MediaEntry> entries, SharedPreferences prefs) {
   if (entries.isNotEmpty) return false;
   for (final key in cloudStringKeys) {
     final raw = prefs.getString(key);
-    if (raw != null && raw != '[]' && raw != '{}' && raw.isNotEmpty)
+    if (raw != null && raw != '[]' && raw != '{}' && raw.isNotEmpty) {
       return false;
+    }
   }
   return cloudListKeys.every((key) => (prefs.getStringList(key) ?? []).isEmpty);
 }
@@ -562,19 +563,23 @@ Future<bool> restoreEmptyAccount(
   required Future<bool> Function(List<MediaEntry>) restore,
 }) async {
   final owner = prefs.getString(cloudLocalOwnerKey);
-  if ((owner != null && owner != user) || !emptyAccountLibrary(entries, prefs))
+  if ((owner != null && owner != user) ||
+      !emptyAccountLibrary(entries, prefs)) {
     return false;
+  }
   final remote = await cloud.fetch(expectedUser: user);
   await cloud.requireAccount(expectedUser: user);
   if (remote == null) return false;
   final next = validateCloudPayload(remote.payload);
   if (!emptyAccountLibrary(entries, prefs)) return false;
-  if (!await prefs.setString(cloudLocalOwnerKey, user))
+  if (!await prefs.setString(cloudLocalOwnerKey, user)) {
     throw const CloudFailure('Não foi possível vincular a biblioteca.');
-  if (!await restore(next))
+  }
+  if (!await restore(next)) {
     throw const CloudFailure(
       'Não foi possível restaurar o backup. Tente novamente.',
     );
+  }
   await restoreCloudExtras(remote.payload, prefs);
   await recordCloudSync(prefs, user, remote.revision, remote.payload);
   await prefs.setBool(cloudFirstBackupKey(user), true);
@@ -615,10 +620,11 @@ Future<void> clearAccountPreferences(SharedPreferences prefs) async {
       )
       .toList();
   for (final key in keys) {
-    if (!await prefs.remove(key))
+    if (!await prefs.remove(key)) {
       throw const CloudFailure(
         'Não foi possível limpar todos os dados locais. Tente novamente.',
       );
+    }
   }
 }
 
@@ -630,8 +636,9 @@ Future<void> automaticCloudBackup(
 }) async {
   if (cloudOperationBusy ||
       prefs.getBool(cloudResetPendingKey) == true ||
-      !(prefs.getBool(cloudAutoKey) ?? false))
+      !(prefs.getBool(cloudAutoKey) ?? false)) {
     return;
+  }
   cloudOperationBusy = true;
   final client = http.Client();
   try {

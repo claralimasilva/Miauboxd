@@ -149,10 +149,11 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
         user: user,
         restore: widget.restore,
       )) {
-        if (mounted)
+        if (mounted) {
           setState(
             () => message = 'Conta conectada. Seu backup foi restaurado.',
           );
+        }
         return;
       }
       final result = await preserveFirstCloudBackup(
@@ -205,10 +206,12 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     );
     await cloud.requireAccount(expectedUser: user);
     if (!mounted ||
-        cloudDigest(cloudPayload(widget.entries, prefs)) != original)
+        cloudDigest(cloudPayload(widget.entries, prefs)) != original) {
       throw const CloudFailure('A biblioteca mudou. Tente sair novamente.');
-    if (!await prefs.setBool(cloudResetPendingKey, true))
+    }
+    if (!await prefs.setBool(cloudResetPendingKey, true)) {
       throw const CloudFailure('Não foi possível preparar a saída.');
+    }
     if (!await widget.resetLocal!()) {
       await prefs.remove(cloudResetPendingKey);
       throw const CloudFailure(
@@ -217,11 +220,12 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     }
     await cloud.signOut();
     await prefs.remove(cloudResetPendingKey);
-    if (mounted)
+    if (mounted) {
       setState(() {
         automatic = false;
         message = 'Conta desconectada. Seu backup está seguro.';
       });
+    }
     widget.onSignedOut?.call();
   }
 
