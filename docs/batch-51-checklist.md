@@ -5,7 +5,9 @@ PR #104 / issue #101. Não mesclar até completar as etapas e verificar CI.
 ## Progresso
 - [x] Integrar a main após o Batch 50.
 - [x] Preparar SQL inicial de identidade social isolada, adesão por criação explícita e perfil privado.
-- [ ] 51.1 — integração da Conta Miau, tela de perfil, avatar, busca segura, compartilhamento de identificador e demais tabelas.
+- [x] Cliente vinculado à Conta Miau, validação de campos, criação/edição/exclusão explícitas e testes unitários.
+- [x] Tela de perfil online separada do perfil local em Ajustes.
+- [ ] 51.1 — avatar, busca segura, compartilhamento de identificador, demais tabelas, migração e CI.
 - [ ] 51.2 — seguir/deixar de seguir, solicitações, privacidade granular e bloqueios.
 - [ ] 51.3 — Amigos, feed, biblioteca autorizada, fila offline e antisspoiler.
 - [ ] 51.4 — curtidas, comentários, denúncias e notificações.

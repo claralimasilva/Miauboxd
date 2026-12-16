@@ -42,6 +42,7 @@ import 'work_reminders.dart';
 import 'releases.dart';
 import 'statistics_page.dart';
 import 'personal_profile.dart';
+import 'social_profile_page.dart';
 import 'statistics.dart';
 import 'share_card.dart';
 import 'episode_preview.dart';

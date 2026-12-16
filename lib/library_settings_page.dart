@@ -62,6 +62,17 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         ),
       ),
     ),
+    Card(
+      child: ListTile(
+        leading: const Icon(Icons.people_outline_rounded),
+        title: const Text('Perfil online'),
+        subtitle: const Text('Social opcional e privado'),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => Navigator.of(context).push<void>(
+          MaterialPageRoute(builder: (_) => const SocialProfilePage()),
+        ),
+      ),
+    ),
     AndroidServicesPanel(
       prefs: view.prefs,
       active: false,
