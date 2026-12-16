@@ -165,7 +165,9 @@ class _ProfileShortcut extends StatelessWidget {
             ),
             const SizedBox(height: 5),
             DefaultTextStyle(
-              style: Theme.of(context).textTheme.labelSmall!.copyWith(fontSize: 12),
+              style: Theme.of(
+                context,
+              ).textTheme.labelSmall!.copyWith(fontSize: 12),
               textAlign: TextAlign.center,
               child: label,
             ),
@@ -647,10 +649,12 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
         if (_user != null && profile?.shareLibrary == true)
           ProfileSyncOptions(
             expanded: _showSyncOptions,
-            automatic: widget.prefs.getString(SocialLibrary.autoOwnerKey) == _user,
+            automatic:
+                widget.prefs.getString(SocialLibrary.autoOwnerKey) == _user,
             busy: _busy || _publishing,
             publishing: _publishing,
-            onToggle: () => setState(() => _showSyncOptions = !_showSyncOptions),
+            onToggle: () =>
+                setState(() => _showSyncOptions = !_showSyncOptions),
             onAutomatic: (value) async {
               if (value) {
                 await _publish(automatic: true);
