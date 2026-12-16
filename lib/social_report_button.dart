@@ -65,12 +65,13 @@ class _SocialReportButtonState extends State<SocialReportButton> {
             }),
           );
       await cloud.requireAccount(expectedUser: widget.user);
-      if (response.statusCode < 200 || response.statusCode >= 300)
+      if (response.statusCode < 200 || response.statusCode >= 300) {
         throw CloudFailure(
           AppFailure.message(
             AppFailure.fromStatus(response.statusCode, account: true),
           ),
         );
+      }
       if (mounted) {
         setState(() => _sent = true);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -78,7 +79,7 @@ class _SocialReportButtonState extends State<SocialReportButton> {
         );
       }
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -88,6 +89,7 @@ class _SocialReportButtonState extends State<SocialReportButton> {
             ),
           ),
         );
+      }
     } finally {
       client.close();
       if (mounted) setState(() => _busy = false);
