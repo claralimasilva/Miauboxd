@@ -1,5 +1,5 @@
+import 'platform_support.dart';
 import 'dart:convert';
-import 'dart:io';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -38,7 +38,7 @@ class ReleaseCalendarController extends ChangeNotifier {
   }
 
   Future<void> schedule(List<MediaEntry> entries) async {
-    if (!Platform.isAndroid || disposed) return;
+    if (!isAndroidNative || disposed) return;
     await publishHomeWidgets(entries, releases, prefs);
     final rows = [
       for (final release in eligibleReleases(
