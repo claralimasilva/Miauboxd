@@ -141,3 +141,8 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 - [x] Curtidas/respostas em atividades reutilizam diálogo e serviço de interação; UUID da atividade muda quando o evento recente é substituído, excluindo interações antigas em cascata. O feed mantém um evento por obra; não há histórico permanente de comentários do evento substituído.
 - [x] Menções livres @handle em resenhas/respostas são destacadas e abrem perfil após consulta exata com RLS; endereços de e-mail não são interpretados como menções. Abertura por handle atual, sem IDs persistidos para menções livres (vínculo histórico e notificações ainda pendentes).
 - [ ] CI e implantação, notificações, denúncias e moderação.
+
+## 51.4d — notificações internas
+- [x] Central acessível pelo sino do Perfil, indicador de novas notificações, marcar uma/todas como lidas, opt-in por conta (desativado inicialmente), sem push. Solicitações, seguidores, curtidas, respostas e menções geram registros compactos de IDs, sem duplicar texto ou imagens.
+- [x] Retenção visível de 30 dias, teto de 200 por destinatário, paginação de 20. RLS, deduplicação, limpeza em revogação e exclusão de alvos, sem alertar o próprio autor. Abrir a conversa requer revelar spoilers e revalidar acesso; solicitações abrem a lista correspondente.
+- [ ] CI, implantação e validação real. Menções têm destinatário persistente na notificação, mas o link textual continua resolvendo o handle atual; destaque de resposta específica, contexto completo de obra/episódio e push ficam pendentes. Não há notificação retroativa para usuários que ativarem a opção.

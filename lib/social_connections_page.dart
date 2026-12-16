@@ -16,7 +16,9 @@ class SocialConnectionsPage extends StatefulWidget {
     super.key,
     required this.expectedUser,
     this.onOpen,
+    this.openRequests = false,
   });
+  final bool openRequests;
 
   final SocialOpenWork? onOpen;
 
@@ -32,13 +34,19 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
   late final _cloud = MiauCloud(_client);
   late final _connections = SocialConnections(_cloud);
   final _people = <SocialPerson>[];
-  _Mode _mode = _Mode.search;
+  late _Mode _mode = widget.openRequests ? _Mode.requests : _Mode.search;
   bool _busy = false;
   bool _more = false;
   bool _searched = false;
   String? _error;
 
   String get _user => widget.expectedUser;
+
+  @override
+  void initState() {
+    super.initState();
+    if(widget.openRequests) _load();
+  }
 
   @override
   void dispose() {

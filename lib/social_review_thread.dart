@@ -28,6 +28,7 @@ class SocialReviewThreadDialog extends StatefulWidget {
        author = event.owner,
        handle = event.username,
        activity = true;
+  const SocialReviewThreadDialog.fromNotice({super.key,required this.root,required this.author,required this.handle,required this.user,required this.activity});
   final String root, author, handle, user;
   final bool activity;
   @override

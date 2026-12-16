@@ -16,6 +16,7 @@ import 'social_profiles.dart';
 import 'social_hidden_works_page.dart';
 import 'social_library.dart';
 import 'social_remote_library.dart';
+import 'social_notifications_page.dart';
 import 'catalog_screen.dart';
 
 const _sections = <(String, MediaStatus?, IconData)>[
@@ -376,6 +377,8 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
+            if (_user != null && profile != null)
+              SocialInboxButton(user:_user!,onOpen:widget.onOpen),
             IconButton(
               tooltip: 'Atualizar perfil',
               onPressed: _busy || _publishing ? null : _load,

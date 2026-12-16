@@ -1,0 +1,148 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'app_failure.dart';
+import 'cloud_backup.dart';
+import 'social_avatar.dart';
+import 'social_connections_page.dart';
+import 'social_notifications.dart';
+import 'social_profile_view.dart';
+import 'social_remote_library.dart';
+import 'social_review_thread.dart';
+
+class SocialInboxButton extends StatefulWidget {
+  const SocialInboxButton({super.key,required this.user,this.onOpen});
+  final String user;
+  final SocialOpenWork? onOpen;
+  @override
+  State<SocialInboxButton> createState()=>_SocialInboxButtonState();
+}
+class _SocialInboxButtonState extends State<SocialInboxButton> {
+  bool _unread=false;
+  int _generation=0;
+  @override
+  void initState(){super.initState();_check();}
+  @override
+  void didUpdateWidget(covariant SocialInboxButton oldWidget){
+    super.didUpdateWidget(oldWidget);
+    if(oldWidget.user!=widget.user){_unread=false;_check();}
+  }
+  Future<void> _check() async {
+    final generation=++_generation;
+    final client=http.Client();
+    try {
+      final unread=await SocialNotifications(MiauCloud(client)).unread(widget.user);
+      if(mounted&&generation==_generation)setState(()=>_unread=unread);
+    }catch(_){if(mounted&&generation==_generation)setState(()=>_unread=false);}
+    finally{client.close();}
+  }
+  @override
+  Widget build(BuildContext context)=>IconButton(
+    tooltip:'Notificações sociais',
+    icon:Badge(isLabelVisible:_unread,child:const Icon(Icons.notifications_none_rounded)),
+    onPressed:() async {
+      await Navigator.of(context).push<void>(MaterialPageRoute(builder:(_)=>SocialNotificationsPage(user:widget.user,onOpen:widget.onOpen)));
+      if(mounted)await _check();
+    },
+  );
+}
+
+class SocialNotificationsPage extends StatefulWidget {
+  const SocialNotificationsPage({super.key,required this.user,this.onOpen});
+  final String user;
+  final SocialOpenWork? onOpen;
+  @override
+  State<SocialNotificationsPage> createState()=>_SocialNotificationsPageState();
+}
+class _SocialNotificationsPageState extends State<SocialNotificationsPage>{
+  final _client=http.Client();
+  late final _service=SocialNotifications(MiauCloud(_client));
+  final _rows=<SocialNotice>[];
+  bool? _enabled;
+  bool _busy=false,_more=false;
+  int _offset=0;
+  String? _error;
+
+  @override
+  void initState(){super.initState();_load();}
+  @override
+  void dispose(){_client.close();super.dispose();}
+  String _message(Object error)=>error is CloudFailure?error.message:AppFailure.describe(error);
+
+  Future<void> _load({bool append=false}) async{
+    if(_busy)return;
+    setState((){_busy=true;_error=null;if(!append){_rows.clear();_offset=0;_more=false;_enabled=null;}});
+    try{
+      final enabled=await _service.enabled(widget.user);
+      final data=enabled?await _service.list(widget.user,offset:_offset):<SocialNotice>[];
+      if(!mounted)return;
+      setState((){
+        _enabled=enabled;_offset+=data.length;_more=data.length==SocialNotifications.pageSize;
+        for(final row in data){if(!_rows.any((r)=>r.id==row.id))_rows.add(row);}
+      });
+    }catch(error){if(mounted)setState((){_error=_message(error);_rows.clear();_enabled=null;_more=false;});}
+    finally{if(mounted)setState(()=>_busy=false);}
+  }
+  Future<void> _change(Future<void> Function() action) async{
+    if(_busy)return;
+    setState(()=>_busy=true);
+    try{await action();if(!mounted)return;setState(()=>_busy=false);await _load();}
+    catch(error){if(mounted)setState((){_busy=false;_error=_message(error);});}
+  }
+  Future<void> _open(SocialNotice row) async{
+    if(_busy)return;
+    setState(()=>_busy=true);
+    try{
+      if(row.kind<=2){
+        await _service.mark(widget.user,row.id);
+        if(!mounted)return;
+        if(row.kind==0){
+          await Navigator.of(context).push<void>(MaterialPageRoute(builder:(_)=>SocialConnectionsPage(expectedUser:widget.user,onOpen:widget.onOpen,openRequests:true)));
+        }else{
+          await Navigator.of(context).push<void>(MaterialPageRoute(builder:(_)=>VisitorSocialProfilePage(profileId:row.actor,expectedUser:widget.user,onOpen:widget.onOpen)));
+        }
+      }else{
+        final allowed=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+          title:const Text('Revelar conversa?'),content:const Text('A conversa pode conter spoilers.'),
+          actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancelar')),FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Revelar'))]));
+        if(!mounted||allowed!=true)return;
+        final target=await _service.target(widget.user,row);
+        if(target==null)throw const CloudFailure('A publicação não está mais disponível.');
+        await _service.mark(widget.user,row.id);
+        if(!mounted)return;
+        await showDialog<void>(context:context,builder:(_)=>SocialReviewThreadDialog.fromNotice(root:target.root,author:target.author,handle:target.handle,user:widget.user,activity:target.activity));
+      }
+    }catch(error){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(_message(error))));}
+    finally{if(mounted){setState(()=>_busy=false);await _load();}}
+  }
+  String _date(DateTime date){
+    final d=date.toLocal();
+    return '${d.day.toString().padLeft(2,'0')}/${d.month.toString().padLeft(2,'0')} · ${d.hour.toString().padLeft(2,'0')}:${d.minute.toString().padLeft(2,'0')}';
+  }
+  @override
+  Widget build(BuildContext context)=>Scaffold(
+    appBar:AppBar(title:const Text('Notificações'),actions:[
+      IconButton(tooltip:'Marcar todas como lidas',onPressed:_busy||_enabled!=true?null:()=>_change(()=>_service.markAll(widget.user)),icon:const Icon(Icons.done_all_rounded)),
+      IconButton(tooltip:'Atualizar',onPressed:_busy?null:()=>_load(),icon:const Icon(Icons.refresh_rounded)),
+    ]),
+    body:ListView(padding:const EdgeInsets.all(12),children:[
+      if(_enabled!=null)SwitchListTile(
+        dense:true,title:const Text('Notificações sociais'),
+        subtitle:const Text('Curtidas, respostas, menções e seguidores. Apenas no aplicativo.'),
+        value:_enabled!,onChanged:_busy?null:(value)=>_change(()=>_service.setEnabled(widget.user,value)),
+      ),
+      if(_busy)const LinearProgressIndicator(),
+      if(_error!=null)...[Text(_error!),TextButton(onPressed:_busy?null:()=>_load(),child:const Text('Tentar novamente'))],
+      if(_enabled==false)const ListTile(title:Text('Notificações desativadas.'),subtitle:Text('Ative para receber novas interações.')),
+      if(_enabled==true&&_rows.isEmpty&&!_busy)const ListTile(title:Text('Nenhuma notificação recente.')),
+      for(final row in _rows)ListTile(
+        leading:SocialAvatar(index:row.avatar),
+        title:Text('@${row.username} ${row.label}',style:TextStyle(fontWeight:row.seen?FontWeight.normal:FontWeight.bold)),
+        subtitle:Text(_date(row.at)),
+        trailing:row.seen?null:Icon(Icons.circle,size:9,color:Theme.of(context).colorScheme.primary),
+        onTap:_busy?null:()=>_open(row),
+      ),
+      if(_more)TextButton(onPressed:_busy?null:()=>_load(append:true),child:const Text('Carregar mais')),
+    ]),
+  );
+}
