@@ -96,3 +96,9 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 - [x] Feed inicial: uma alteração recente de status por obra, 30 dias de visibilidade, sem cópia de metadados, sem retroatividade na primeira publicação; detalhes ocultos até revelar e reautorizar.
 - [x] Sincronização manual ou automática com adesão por dispositivo/conta, digest local, debounce e tentativas com backoff; reconciliação transacional do snapshot local salvo, sem fila duplicada. Limite inicial de 5.000 obras e 1,8 MB por requisição de cliente. Não habilitar em múltiplos dispositivos simultaneamente.
 - [ ] Validar Flutter e Android, migração e REST reais. Episódios/progresso granular, fila de eventos individuais (incluindo importações e Desfazer), feed completo, comentários e proteção antisspoiler de episódios nas próximas revisões. Atualização de perfil/atividade após voltar de uma tela e visibilidade real devem ser testadas entre contas. A prévia local não garante que a publicação esteja atualizada.
+
+## 51.3b — progresso, atividades e antisspoiler
+- [x] Progresso opcional em tabela separada, apenas dois inteiros por obra episódica, RLS granular; revogação apaga dados e eventos de episódio.
+- [x] Feed de episódio recente quando uma obra previamente publicada aumenta em um episódio com registro local ainda válido. Sem publicação retroativa inicial; lote de mais de cinco obras alteradas não gera atividades. Mantém apenas o último evento por obra; sincronizações idênticas não recriam evento removido.
+- [x] Minha atividade pode ser removida individualmente, sem apagar a obra. Feed alheio oculta detalhes até revelação e revalidação do evento exato; progresso visível somente quando autorizado.
+- [ ] CI, migração e teste real. Coordenação multi-dispositivo e fila de eventos individuais completa ainda pendentes; as alterações intermediárias são coalescidas e não preservam histórico social de cada episódio.

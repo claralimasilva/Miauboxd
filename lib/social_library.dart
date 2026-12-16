@@ -22,6 +22,8 @@ class SharedWork {
     required this.title,
     required this.catalogId,
     required this.platform,
+    this.watched,
+    this.totalEpisodes,
   });
 
   factory SharedWork.fromEntry(MediaEntry entry) {
@@ -60,6 +62,8 @@ class SharedWork {
     title: row['title'] as String,
     catalogId: row['catalog_id'] as String,
     platform: row['platform'] as int,
+    watched: _progressField(row, 'watched'),
+    totalEpisodes: _progressField(row, 'total'),
   );
 
   final String key, title, catalogId;
@@ -67,6 +71,13 @@ class SharedWork {
   final MediaStatus status;
   final bool favorite;
   final int platform;
+  final int? watched, totalEpisodes;
+
+  static int? _progressField(Map row, String field) {
+    final raw = row['progress'];
+    final progress = raw is List && raw.length == 1 ? raw.single : raw;
+    return progress is Map && progress[field] is int ? progress[field] as int : null;
+  }
 
   Map<String, Object> toJson() => {
     'work_key': key,
@@ -123,6 +134,40 @@ List<Map<String, Object>> socialProjection(
   return [for (final key in keys) rows[key]!.toJson()];
 }
 
+/// Share aggregate counts only. A recent explicitly logged, still-watched
+/// episode may be used as a feed candidate. No history or comments are uploaded.
+List<Map<String,Object>> socialProgressProjection(
+  Iterable<MediaEntry> entries, Set<String> hidden, {
+  required bool includeActivity, DateTime? now,
+}) {
+  final clock = now ?? DateTime.now();
+  final rows = <String,Map<String,Object>>{};
+  for (final entry in entries) {
+    final key = socialWorkKey(entry);
+    if (!entry.episodic || hidden.contains(key) || entry.title.trim().isEmpty) continue;
+    ActivityRecord? latest;
+    if (includeActivity) {
+      for (final event in entry.history) {
+        final number = event.episode;
+        if (number == null || number < 1 || number > 100000 ||
+            !entry.watchedEpisodes.contains(number) ||
+            event.at.isBefore(clock.subtract(const Duration(days:30))) ||
+            event.at.isAfter(clock.add(const Duration(minutes:5)))) continue;
+        if (latest == null || event.at.isAfter(latest.at)) latest = event;
+      }
+    }
+    rows[key] = {
+      'work_key':key,
+      'watched':entry.watchedEpisodes.length.clamp(0,100000),
+      'total':entry.total.clamp(0,100000),
+      if (latest != null) 'episode':latest.episode!,
+      if (latest != null) 'event_at':latest.at.toUtc().toIso8601String(),
+    };
+  }
+  final keys = rows.keys.toList()..sort();
+  return [for (final key in keys) rows[key]!];
+}
+
 class SharedWorkCount {
   const SharedWorkCount(this.kind, this.status, this.favorite, this.total);
   factory SharedWorkCount.fromJson(Map row) => SharedWorkCount(
@@ -138,16 +183,18 @@ class SharedWorkCount {
 }
 
 class SocialActivity {
-  const SocialActivity(this.owner, this.username, this.work, this.at);
+  const SocialActivity(this.owner, this.username, this.work, this.at, {this.episode});
   factory SocialActivity.fromJson(Map row) => SocialActivity(
     row['user_id'] as String,
     (row['author'] as Map)['username'] as String,
     SharedWork.fromJson(row['work'] as Map),
     DateTime.parse(row['happened_at'] as String),
+    episode: row['episode'] as int?,
   );
   final String owner, username;
   final SharedWork work;
   final DateTime at;
+  final int? episode;
 }
 
 class SocialLibrary {
@@ -160,6 +207,7 @@ class SocialLibrary {
   static final _syncing = <String>{};
   static const fields =
       'work_key,kind,status,favorite,title,catalog_id,platform';
+  static const detailFields = '$fields,progress:miauboxd_social_progress(watched,total)';
 
   Future<dynamic> _request(
     String path,
@@ -227,7 +275,7 @@ class SocialLibrary {
       'miauboxd_social_works',
       expectedUser,
       query: {
-        'select': fields,
+        'select': detailFields,
         'user_id': 'eq.$owner',
         'kind': 'eq.${kind.index}',
         if (status == null)
@@ -254,7 +302,7 @@ class SocialLibrary {
       'miauboxd_social_works',
       expectedUser,
       query: {
-        'select': fields,
+        'select': detailFields,
         'user_id': 'eq.$owner',
         'work_key': 'eq.$key',
         'limit': '1',
@@ -270,14 +318,15 @@ class SocialLibrary {
   Future<List<SocialActivity>> feed({
     required String expectedUser,
     int offset = 0,
+    bool own = false,
   }) async {
     final rows = await _request(
       'miauboxd_social_activity',
       expectedUser,
       query: {
         'select':
-            'user_id,happened_at,work:miauboxd_social_works!inner($fields)',
-        'user_id': 'neq.$expectedUser',
+            'user_id,happened_at,episode,work:miauboxd_social_works!inner($fields)',
+        'user_id': own ? 'eq.$expectedUser' : 'neq.$expectedUser',
         'order': 'happened_at.desc,user_id.asc,work_key.asc',
         'offset': '$offset',
         'limit': '$pageSize',
@@ -345,18 +394,21 @@ class SocialLibrary {
       if (works.length > 5000) {
         throw const CloudFailure('Limite social de 5.000 obras excedido.');
       }
-      final encoded = jsonEncode(works);
+      final progress = profile!.shareProgress
+          ? socialProgressProjection(entries,hidden,includeActivity:profile.shareActivity)
+          : <Map<String,Object>>[];
+      final encoded = jsonEncode({'works':works,'progress_rows':progress});
       final digest = sha256.convert(utf8.encode(encoded)).toString();
-      final digestKey = 'social_projection_digest:$expectedUser';
+      final digestKey = 'social_projection_v2_digest:$expectedUser';
       if (!force && prefs.getString(digestKey) == digest) return;
       if (utf8.encode(encoded).length > 1800000) {
         throw const CloudFailure('Biblioteca social muito grande.');
       }
       if (!force && prefs.getString(autoOwnerKey) != expectedUser) return;
       await _request(
-        'rpc/miauboxd_social_sync_library',
+        'rpc/miauboxd_social_sync_v2',
         expectedUser,
-        body: {'works': works},
+        body: {'works': works, 'progress_rows':progress},
       );
       await prefs.setString(digestKey, digest);
     } finally {
@@ -368,6 +420,7 @@ class SocialLibrary {
     String owner,
     String key, {
     required String expectedUser,
+    DateTime? at,
   }) async {
     final rows = await _request(
       'miauboxd_social_activity',
@@ -376,9 +429,24 @@ class SocialLibrary {
         'select': 'work_key',
         'user_id': 'eq.$owner',
         'work_key': 'eq.$key',
+        if(at!=null) 'happened_at':'eq.${at.toUtc().toIso8601String()}',
         'limit': '1',
       },
     );
     return rows is List && rows.length == 1;
+  }
+  Future<void> hideActivity(SocialActivity event, {required String expectedUser}) async {
+    if(event.owner!=expectedUser) throw const CloudFailure('Atividade de outra conta.');
+    final headers=await cloud.headers(expectedUser:expectedUser);
+    final uri=Uri.parse('$cloudUrl/rest/v1/miauboxd_social_activity').replace(queryParameters:{
+      'user_id':'eq.$expectedUser',
+      'work_key':'eq.${event.work.key}',
+      'happened_at':'eq.${event.at.toUtc().toIso8601String()}',
+    });
+    final response=await transport.delete(uri,headers:headers);
+    await cloud.requireAccount(expectedUser:expectedUser);
+    if(response.statusCode<200 || response.statusCode>=300) {
+      throw CloudFailure(AppFailure.message(AppFailure.fromStatus(response.statusCode,account:true)));
+    }
   }
 }

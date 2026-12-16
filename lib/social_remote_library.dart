@@ -83,9 +83,13 @@ class _SharedWorkTileState extends State<SharedWorkTile> {
         height: 52,
       ),
       title: Text(widget.work.title),
-      subtitle: widget.work.platform == 0
-          ? null
-          : Text(widget.work.platform == 1 ? 'Steam' : 'PlayStation'),
+      subtitle: widget.work.platform != 0
+          ? Text(widget.work.platform == 1 ? 'Steam' : 'PlayStation')
+          : widget.work.watched == null ? null : Text(
+              widget.work.totalEpisodes != null && widget.work.totalEpisodes! > 0
+                  ? '${widget.work.watched}/${widget.work.totalEpisodes} episódios'
+                  : '${widget.work.watched} episódios assistidos',
+            ),
       trailing: const Icon(Icons.chevron_right_rounded),
       onTap: _opening
           ? null
@@ -367,6 +371,8 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
   late final _library = SocialLibrary(MiauCloud(_client));
   final _events = <SocialActivity>[];
   final _revealed = <String>{};
+  bool _own = false;
+  int _offset=0;
   bool _busy = false, _more = true;
   String? _error;
 
@@ -390,15 +396,18 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
       if (!append) {
         _events.clear();
         _revealed.clear();
+        _offset=0;
       }
     });
     try {
       final rows = await _library.feed(
         expectedUser: widget.user,
-        offset: append ? _events.length : 0,
+        offset: _offset,
+        own: _own,
       );
       if (!mounted) return;
       setState(() {
+        _offset += rows.length;
         _more = rows.length == SocialLibrary.pageSize;
         for (final row in rows) {
           if (!_events.any(
@@ -424,8 +433,9 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Atividades dos amigos'),
+      title: Text(_own ? 'Minhas atividades' : 'Atividades dos amigos'),
       actions: [
+        IconButton(tooltip:_own?'Atividades dos amigos':'Minhas atividades',onPressed:_busy?null:(){setState(()=>_own=!_own);_load();},icon:Icon(_own?Icons.people_outline:Icons.person_outline)),
         IconButton(
           tooltip: 'Atualizar',
           onPressed: _busy ? null : () => _load(),
@@ -462,8 +472,8 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
           return const SizedBox.shrink();
         }
         final event = _events[index];
-        final key = '${event.owner}:${event.work.key}';
-        final show = _revealed.contains(key);
+        final key = '${event.owner}:${event.work.key}:${event.at.toIso8601String()}';
+        final show = _own || _revealed.contains(key);
         return Card(
           child: Column(
             children: [
@@ -472,10 +482,20 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                 title: Text('@${event.username}'),
                 subtitle: Text(
                   show
-                      ? sharedStatus(event.work.status)
-                      : 'Atualizou o status de uma obra',
+                      ? (event.episode == null ? sharedStatus(event.work.status) : 'Assistiu ao episódio ${event.episode}')
+                      : 'Registrou uma atividade · possível spoiler',
                 ),
-                trailing: TextButton(
+                trailing: _own ? IconButton(
+                  tooltip:'Remover atividade',icon:const Icon(Icons.visibility_off_outlined),
+                  onPressed:_busy?null:() async {
+                    try {
+                      await _library.hideActivity(event,expectedUser:widget.user);
+                      if(mounted) await _load();
+                    } catch(error) {
+                      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(AppFailure.describe(error))));
+                    }
+                  },
+                ) : TextButton(
                   onPressed: () async {
                     if (show) {
                       setState(() => _revealed.remove(key));
@@ -486,6 +506,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                         event.owner,
                         event.work.key,
                         expectedUser: widget.user,
+                        at: event.at,
                       );
                       if (!mounted) return;
                       setState(() {
