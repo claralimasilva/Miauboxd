@@ -1,0 +1,95 @@
+import 'dart:async';
+import 'dart:convert';
+
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:miauboxd/cloud_backup.dart';
+import 'package:miauboxd/library.dart';
+import 'package:miauboxd/social_review_widgets.dart';
+
+void main() {
+  testWidgets('community reviews reopen with cached data and no loading bar', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({
+      MiauCloud.sessionKey: jsonEncode({
+        'user': {'id': 'owner'},
+        'access_token': 'access',
+        'refresh_token': 'refresh',
+        'local_expiry': DateTime.now()
+            .add(const Duration(hours: 1))
+            .millisecondsSinceEpoch,
+      }),
+    });
+    final pending = Completer<void>();
+    var reads = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CommunityReviewButton(
+            entry: MediaEntry(
+              id: 'mal:1',
+              title: 'Anime',
+              kind: MediaKind.anime,
+            ),
+            clientFactory: () => MockClient((request) async {
+              if (request.url.path.endsWith('/miauboxd_social_review_summary')) {
+                reads++;
+                if (reads == 2) await pending.future;
+                return http.Response(
+                  '[{"average_rating":4.5,"rating_count":1}]',
+                  200,
+                );
+              }
+              return http.Response(
+                jsonEncode([
+                  {
+                    'id': 'review',
+                    'user_id': 'owner',
+                    'rating': 9,
+                    'review': 'Great',
+                    'emotion': null,
+                    'work': {
+                      'author': {
+                        'username': 'miau',
+                        'display_name': 'Miau',
+                        'avatar': 1,
+                      },
+                    },
+                  },
+                ]),
+                200,
+              );
+            }),
+          ),
+        ),
+      ),
+    );
+    final open = find.text('Avaliações da comunidade');
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(find.text('Miau'), findsOneWidget);
+    await tester.tap(find.text('Fechar'));
+    await tester.pumpAndSettle();
+    await tester.tap(open);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(reads, 2);
+    expect(find.text('Miau'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    pending.complete();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fechar'));
+    await tester.pumpAndSettle();
+    await const FlutterSecureStorage().delete(key: MiauCloud.sessionKey);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(find.text('Miau'), findsNothing);
+    expect(find.textContaining('Entre na Conta Miau'), findsOneWidget);
+    expect(reads, 2);
+  });
+}
