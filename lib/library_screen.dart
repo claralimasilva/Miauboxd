@@ -135,28 +135,45 @@ class _LibraryScreenState extends State<LibraryScreen>
   final searchController = TextEditingController();
 
   Future<bool> resetAccountLibrary() async {
-    if(!mounted||savingProgress||socialSyncBusy||syncingSteam||syncingPlayStation||rewardsBusy||calendar.busy)return false;
-    rebuild(()=>savingProgress=true);
+    if (!mounted ||
+        savingProgress ||
+        socialSyncBusy ||
+        syncingSteam ||
+        syncingPlayStation ||
+        rewardsBusy ||
+        calendar.busy)
+      return false;
+    rebuild(() => savingProgress = true);
     cloudTimer?.cancel();
     socialTimer?.cancel();
     try {
       // Stop device-scoped synchronization before removing the library.
-      if(!await widget.prefs.setBool(cloudAutoKey,false))return false;
+      if (!await widget.prefs.setBool(cloudAutoKey, false)) return false;
       await widget.prefs.remove(SocialLibrary.autoOwnerKey);
-      for(final key in ['steam_api_key','steam_id','psn_access_token','psn_authorization_v1']){
-        await storage.delete(key:key);
+      for (final key in [
+        'steam_api_key',
+        'steam_id',
+        'psn_access_token',
+        'psn_authorization_v1',
+      ]) {
+        await storage.delete(key: key);
       }
-      if(!await repository.save([]))return false;
-      if(mounted)rebuild((){items.clear();_libraryIndex=null;revealedId=null;});
+      if (!await repository.save([])) return false;
+      if (mounted)
+        rebuild(() {
+          items.clear();
+          _libraryIndex = null;
+          revealedId = null;
+        });
       await clearAccountPreferences(widget.prefs);
       await widget.prefs.remove(profileNameKey);
       await widget.prefs.remove(onboardingKey);
-      await syncWorkReminders([],widget.prefs,force:true);
+      await syncWorkReminders([], widget.prefs, force: true);
       await calendar.schedule([]);
-      await publishHomeWidgets([],[],widget.prefs);
+      await publishHomeWidgets([], [], widget.prefs);
       return true;
     } finally {
-      if(mounted)rebuild(()=>savingProgress=false);
+      if (mounted) rebuild(() => savingProgress = false);
     }
   }
 

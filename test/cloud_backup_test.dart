@@ -338,77 +338,150 @@ void main() {
       isNull,
     );
   });
-  group('safe account reset',(){
+  group('safe account reset', () {
     late SharedPreferences prefs;
-    final local=[MediaEntry(id:'local',title:'Local',kind:MediaKind.film,privateReview:true,review:'Personal')];
-    setUp(()async{
-      FlutterSecureStorage.setMockInitialValues({MiauCloud.sessionKey:jsonEncode({
-        'user':{'id':'user-1'},'access_token':'access','refresh_token':'refresh',
-        'local_expiry':DateTime.now().add(const Duration(hours:1)).millisecondsSinceEpoch,
-      })});
+    final local = [
+      MediaEntry(
+        id: 'local',
+        title: 'Local',
+        kind: MediaKind.film,
+        privateReview: true,
+        review: 'Personal',
+      ),
+    ];
+    setUp(() async {
+      FlutterSecureStorage.setMockInitialValues({
+        MiauCloud.sessionKey: jsonEncode({
+          'user': {'id': 'user-1'},
+          'access_token': 'access',
+          'refresh_token': 'refresh',
+          'local_expiry': DateTime.now()
+              .add(const Duration(hours: 1))
+              .millisecondsSinceEpoch,
+        }),
+      });
       SharedPreferences.setMockInitialValues({});
-      prefs=await SharedPreferences.getInstance();
+      prefs = await SharedPreferences.getInstance();
     });
-    test('backup is written and verified before logout is allowed',()async{
-      Map<String,dynamic>? saved;
-      var reads=0;
-      final client=MockClient((request)async{
-        if(request.method=='GET'){
+    test('backup is written and verified before logout is allowed', () async {
+      Map<String, dynamic>? saved;
+      var reads = 0;
+      final client = MockClient((request) async {
+        if (request.method == 'GET') {
           reads++;
-          return http.Response(jsonEncode([if(saved!=null){'revision':1,'payload':saved}]),200);
+          return http.Response(
+            jsonEncode([
+              if (saved != null) {'revision': 1, 'payload': saved},
+            ]),
+            200,
+          );
         }
-        expect(request.method,'POST');
-        saved=Map<String,dynamic>.from((jsonDecode(request.body) as Map)['payload'] as Map);
-        return http.Response('[{"revision":1}]',201);
+        expect(request.method, 'POST');
+        saved = Map<String, dynamic>.from(
+          (jsonDecode(request.body) as Map)['payload'] as Map,
+        );
+        return http.Response('[{"revision":1}]', 201);
       });
       addTearDown(client.close);
-      await protectBeforeLogout(MiauCloud(client),local,prefs,user:'user-1');
-      expect(reads,2);
-      expect(validateCloudPayload(saved!).single.privateReview,isTrue);
+      await protectBeforeLogout(
+        MiauCloud(client),
+        local,
+        prefs,
+        user: 'user-1',
+      );
+      expect(reads, 2);
+      expect(validateCloudPayload(saved!).single.privateReview, isTrue);
     });
-    test('different unknown remote backup blocks logout without overwrite',()async{
-      final remote=cloudPayload([MediaEntry(id:'remote',title:'Remote',kind:MediaKind.film)],prefs);
-      final client=MockClient((request)async{
-        expect(request.method,'GET');
-        return http.Response(jsonEncode([{'revision':4,'payload':remote}]),200);
-      });
+    test(
+      'different unknown remote backup blocks logout without overwrite',
+      () async {
+        final remote = cloudPayload([
+          MediaEntry(id: 'remote', title: 'Remote', kind: MediaKind.film),
+        ], prefs);
+        final client = MockClient((request) async {
+          expect(request.method, 'GET');
+          return http.Response(
+            jsonEncode([
+              {'revision': 4, 'payload': remote},
+            ]),
+            200,
+          );
+        });
+        addTearDown(client.close);
+        await expectLater(
+          protectBeforeLogout(MiauCloud(client), local, prefs, user: 'user-1'),
+          throwsA(isA<CloudFailure>()),
+        );
+        expect(local.single.id, 'local');
+      },
+    );
+    test(
+      'empty library restores account backup, including preferences',
+      () async {
+        final remote = cloudPayload(local, prefs);
+        (remote['preferences'] as Map)['library_pinned_ids'] = ['local'];
+        final client = MockClient((request) async {
+          expect(request.method, 'GET');
+          return http.Response(
+            jsonEncode([
+              {'revision': 4, 'payload': remote},
+            ]),
+            200,
+          );
+        });
+        addTearDown(client.close);
+        List<MediaEntry>? restored;
+        expect(
+          await restoreEmptyAccount(
+            MiauCloud(client),
+            [],
+            prefs,
+            user: 'user-1',
+            restore: (next) async {
+              restored = next;
+              return true;
+            },
+          ),
+          isTrue,
+        );
+        expect(restored!.single.review, 'Personal');
+        expect(restored!.single.privateReview, isTrue);
+        expect(prefs.getStringList('library_pinned_ids'), ['local']);
+        expect(prefs.getString(cloudLocalOwnerKey), 'user-1');
+        expect(prefs.getInt(cloudRevisionKey('user-1')), 4);
+      },
+    );
+    test('nonempty guest library is never replaced automatically', () async {
+      final client = MockClient(
+        (_) async => throw StateError('No request expected'),
+      );
       addTearDown(client.close);
-      await expectLater(protectBeforeLogout(MiauCloud(client),local,prefs,user:'user-1'),throwsA(isA<CloudFailure>()));
-      expect(local.single.id,'local');
+      expect(
+        await restoreEmptyAccount(
+          MiauCloud(client),
+          local,
+          prefs,
+          user: 'user-1',
+          restore: (_) async => throw StateError('Must not restore'),
+        ),
+        isFalse,
+      );
     });
-    test('empty library restores account backup, including preferences',()async{
-      final remote=cloudPayload(local,prefs);
-      (remote['preferences'] as Map)['library_pinned_ids']=['local'];
-      final client=MockClient((request)async{
-        expect(request.method,'GET');
-        return http.Response(jsonEncode([{'revision':4,'payload':remote}]),200);
-      });
-      addTearDown(client.close);
-      List<MediaEntry>? restored;
-      expect(await restoreEmptyAccount(MiauCloud(client),[],prefs,user:'user-1',restore:(next)async{restored=next;return true;}),isTrue);
-      expect(restored!.single.review,'Personal');
-      expect(restored!.single.privateReview,isTrue);
-      expect(prefs.getStringList('library_pinned_ids'),['local']);
-      expect(prefs.getString(cloudLocalOwnerKey),'user-1');
-      expect(prefs.getInt(cloudRevisionKey('user-1')),4);
-    });
-    test('nonempty guest library is never replaced automatically',()async{
-      final client=MockClient((_)async=>throw StateError('No request expected'));
-      addTearDown(client.close);
-      expect(await restoreEmptyAccount(MiauCloud(client),local,prefs,user:'user-1',restore:(_)async=>throw StateError('Must not restore')),isFalse);
-    });
-    test('reset clears previous account bases and keeps device appearance',()async{
-      await prefs.setString(cloudBaseKey('user-1'),'private-data');
-      await prefs.setString(cloudLocalOwnerKey,'user-1');
-      await prefs.setStringList('library_pinned_ids',['local']);
-      await prefs.setString('social_sync_cursor:user-1','cursor');
-      await prefs.setString('theme_mode','dark');
-      await clearAccountPreferences(prefs);
-      expect(prefs.getString(cloudBaseKey('user-1')),isNull);
-      expect(prefs.getString(cloudLocalOwnerKey),isNull);
-      expect(prefs.getStringList('library_pinned_ids'),isNull);
-      expect(prefs.getString('social_sync_cursor:user-1'),isNull);
-      expect(prefs.getString('theme_mode'),'dark');
-    });
+    test(
+      'reset clears previous account bases and keeps device appearance',
+      () async {
+        await prefs.setString(cloudBaseKey('user-1'), 'private-data');
+        await prefs.setString(cloudLocalOwnerKey, 'user-1');
+        await prefs.setStringList('library_pinned_ids', ['local']);
+        await prefs.setString('social_sync_cursor:user-1', 'cursor');
+        await prefs.setString('theme_mode', 'dark');
+        await clearAccountPreferences(prefs);
+        expect(prefs.getString(cloudBaseKey('user-1')), isNull);
+        expect(prefs.getString(cloudLocalOwnerKey), isNull);
+        expect(prefs.getStringList('library_pinned_ids'), isNull);
+        expect(prefs.getString('social_sync_cursor:user-1'), isNull);
+        expect(prefs.getString('theme_mode'), 'dark');
+      },
+    );
   });
 }

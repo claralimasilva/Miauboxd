@@ -257,13 +257,22 @@ class MiauboxdApp extends StatefulWidget {
 }
 
 class _MiauboxdAppState extends State<MiauboxdApp> {
-  late List<MediaEntry>? currentEntries=widget.initialEntries;
+  late List<MediaEntry>? currentEntries = widget.initialEntries;
   Future<bool> restoreWelcome(List<MediaEntry> next) async {
-    if(!await LibraryRepository(widget.prefs,store:widget.store).save(next))return false;
-    if(mounted)setState(()=>currentEntries=List.of(next));
+    if (!await LibraryRepository(widget.prefs, store: widget.store).save(next))
+      return false;
+    if (mounted) setState(() => currentEntries = List.of(next));
     return true;
   }
-  void accountReset(){if(mounted)setState((){currentEntries=[];showOnboarding=true;});}
+
+  void accountReset() {
+    if (mounted)
+      setState(() {
+        currentEntries = [];
+        showOnboarding = true;
+      });
+  }
+
   late bool showOnboarding =
       widget.enableOnboarding &&
       !(widget.prefs.getBool(onboardingKey) ?? false);
@@ -312,14 +321,14 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
         ? MiauOnboarding(
             prefs: widget.prefs,
             entries: currentEntries ?? const [],
-            restore:restoreWelcome,
+            restore: restoreWelcome,
             onFinished: () => setState(() => showOnboarding = false),
           )
         : LibraryScreen(
             prefs: widget.prefs,
             store: widget.store,
             initialEntries: currentEntries,
-            onAccountReset:accountReset,
+            onAccountReset: accountReset,
             themeMode: mode,
             onThemeChanged: changeTheme,
             palette: palette,

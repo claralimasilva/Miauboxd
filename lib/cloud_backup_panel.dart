@@ -142,8 +142,17 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     final user = await cloud.requireAccount();
     final prefs = await SharedPreferences.getInstance();
     try {
-      if(await restoreEmptyAccount(cloud,widget.entries,prefs,user:user,restore:widget.restore)){
-        if(mounted)setState(()=>message='Conta conectada. Seu backup foi restaurado.');
+      if (await restoreEmptyAccount(
+        cloud,
+        widget.entries,
+        prefs,
+        user: user,
+        restore: widget.restore,
+      )) {
+        if (mounted)
+          setState(
+            () => message = 'Conta conectada. Seu backup foi restaurado.',
+          );
         return;
       }
       final result = await preserveFirstCloudBackup(
@@ -176,24 +185,43 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
   }
 
   Future<void> signOutAndReset() async {
-    final user=await cloud.requireAccount();
-    final prefs=await SharedPreferences.getInstance();
-    if(widget.resetLocal==null)return;
-    if(!mounted || !await confirm('Sair da Conta Miau?',
-      'O backup será conferido e os dados pessoais deste Miauboxd serão removidos do aparelho. Seu perfil e backup continuam na nuvem. Ao entrar novamente, a biblioteca será restaurada. Conexões Steam e PlayStation precisarão ser configuradas novamente.'))return;
-    if(!mounted)return;
-    final original=cloudDigest(cloudPayload(widget.entries,prefs));
-    await protectBeforeLogout(cloud,List.of(widget.entries),prefs,user:user);
-    await cloud.requireAccount(expectedUser:user);
-    if(!mounted||cloudDigest(cloudPayload(widget.entries,prefs))!=original)throw const CloudFailure('A biblioteca mudou. Tente sair novamente.');
-    if(!await prefs.setBool(cloudResetPendingKey,true))throw const CloudFailure('Não foi possível preparar a saída.');
-    if(!await widget.resetLocal!()){
+    final user = await cloud.requireAccount();
+    final prefs = await SharedPreferences.getInstance();
+    if (widget.resetLocal == null) return;
+    if (!mounted ||
+        !await confirm(
+          'Sair da Conta Miau?',
+          'O backup será conferido e os dados pessoais deste Miauboxd serão removidos do aparelho. Seu perfil e backup continuam na nuvem. Ao entrar novamente, a biblioteca será restaurada. Conexões Steam e PlayStation precisarão ser configuradas novamente.',
+        )) {
+      return;
+    }
+    if (!mounted) return;
+    final original = cloudDigest(cloudPayload(widget.entries, prefs));
+    await protectBeforeLogout(
+      cloud,
+      List.of(widget.entries),
+      prefs,
+      user: user,
+    );
+    await cloud.requireAccount(expectedUser: user);
+    if (!mounted ||
+        cloudDigest(cloudPayload(widget.entries, prefs)) != original)
+      throw const CloudFailure('A biblioteca mudou. Tente sair novamente.');
+    if (!await prefs.setBool(cloudResetPendingKey, true))
+      throw const CloudFailure('Não foi possível preparar a saída.');
+    if (!await widget.resetLocal!()) {
       await prefs.remove(cloudResetPendingKey);
-      throw const CloudFailure('Não foi possível limpar o aparelho agora. O backup está protegido; tente novamente.');
+      throw const CloudFailure(
+        'Não foi possível limpar o aparelho agora. O backup está protegido; tente novamente.',
+      );
     }
     await cloud.signOut();
     await prefs.remove(cloudResetPendingKey);
-    if(mounted)setState((){automatic=false;message='Conta desconectada. Seu backup está seguro.';});
+    if (mounted)
+      setState(() {
+        automatic = false;
+        message = 'Conta desconectada. Seu backup está seguro.';
+      });
     widget.onSignedOut?.call();
   }
 
@@ -524,12 +552,13 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
             title: const Text('Excluir Conta Miau'),
             onTap: busy ? null : () => run(deleteAccount),
           ),
-          if(widget.resetLocal!=null) ListTile(
-            leading:const Icon(Icons.logout_rounded),
-            title:const Text('Sair da Conta Miau'),
-            subtitle:const Text('Salvar backup e limpar este aparelho'),
-            onTap:busy?null:()=>run(signOutAndReset),
-          ),
+          if (widget.resetLocal != null)
+            ListTile(
+              leading: const Icon(Icons.logout_rounded),
+              title: const Text('Sair da Conta Miau'),
+              subtitle: const Text('Salvar backup e limpar este aparelho'),
+              onTap: busy ? null : () => run(signOutAndReset),
+            ),
         ],
         if (sessionReady && cloud.userId != null)
           ListTile(
