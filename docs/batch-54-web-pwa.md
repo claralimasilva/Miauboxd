@@ -36,7 +36,7 @@ Objetivo: disponibilizar a versão instalável no navegador (inclusive iOS/iPadO
 - [ ] Notificações de episódios, atividades sociais e lembretes com abertura da obra/perfil; documentar limites de entrega offline, execução em background, widgets e alarmes Android.
 
 ## 54.7 — Deploy e validação
-- [ ] Definir origem HTTPS do web app (preferência: Vercel, sem alterar portal de autenticação); preservar release Android e version.json.
+- [ ] Publicar em GitHub Pages: https://claralimasilva.github.io/Miauboxd/ com base href /Miauboxd/; manter o portal de autenticação na Vercel. Unificar artefato de Pages com version.json e perfil/ existentes, sem concorrência entre deploys. Não publicar preview até a validação do navegador.
 - [ ] CI: formatação, análise, testes Dart, build web, build Android, smoke tests de navegador; validar instalação e persistência em iPhone/Safari e desktop.
 - [ ] README, link web, instruções iOS/Android, matriz de funcionalidades e changelog.
 - [ ] Finalizar só após merge do Batch 53 e verificações; registrar limitações reais de plataforma, sem declarar paridade não testada.
@@ -50,3 +50,7 @@ Objetivo: disponibilizar a versão instalável no navegador (inclusive iOS/iPadO
 - Testes de breakpoints e navegação enviados.
 
 Status: implementação inicial, **não aprovada** até CI e smoke test de navegador. Não declarar persistência multiaba, instalação offline, autenticação web, compartilhamento de arquivos, APIs/CORS ou paridade como concluídos. SQLite web é experimental: testar concorrência, restauração, quotas e Safari antes do deploy. Para desenvolvimento local: instalar Pillow, executar `bash scripts/bootstrap-web.sh` e `flutter run -d chrome --web-port=8080`; manter a mesma origem/porta para a persistência.
+
+## 54.2 — continuação
+- Implementação inicial de cards do Início em colunas, Lista em pôsteres, Descobrir em grade e detalhes de obra com duas colunas no desktop. Validação em navegador pendente.
+- Hospedagem escolhida: GitHub Pages; publicação ainda pendente.
