@@ -20,3 +20,13 @@ Deno.test("rejects arbitrary URLs, account routes, keys and unbounded queries", 
     check(rejected);
   }
 });
+
+Deno.test("allows episode external IDs and public storefronts only", () => {
+  check(catalogRoute("tmdb", "/3/tv/42/season/1/episode/2", {language:"pt-BR"}).pathname.endsWith("/episode/2"));
+  check(catalogRoute("tmdb", "/3/tv/42/external_ids", {}).pathname.endsWith("/external_ids"));
+  check(catalogRoute("tmdb", "/3/movie/42/watch/providers", {}).pathname.endsWith("/watch/providers"));
+  check(catalogRoute("rawg", "/api/games/42/stores", {}).pathname.endsWith("/stores"));
+  let rejected = false;
+  try { catalogRoute("rawg", "/api/games/42/achievements", {}); } catch { rejected = true; }
+  check(rejected);
+});
