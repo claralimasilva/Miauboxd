@@ -40,15 +40,17 @@ object WorkReminderAlarms {
         val previous = rows(context)
         val nextIds = (0 until next.length()).map { next.getJSONObject(it).getString("id") }.toSet()
         if (prefs(context).getString("rows", "[]") == next.toString()) {
-            if (force) restore(context)
+            if (force || previous.any { prefs(context).getLong("at:${it.getString("id")}", 0) <= System.currentTimeMillis() }) restore(context)
             return
         }
+        // Persist the new authoritative rows before cancelling old alarms.
+        // A failed preference write must not silently disable reminders.
+        check(prefs(context).edit().clear().putString("rows", next.toString()).commit())
         for (row in previous) {
             val id = row.getString("id")
             alarm(context).cancel(pending(context, id, 0))
             if (!nextIds.contains(id)) manager(context).cancel("work:$id", 7305)
         }
-        check(prefs(context).edit().clear().putString("rows", next.toString()).commit())
         restore(context)
     }
 

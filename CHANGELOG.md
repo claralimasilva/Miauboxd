@@ -256,3 +256,4 @@
 - Ordenação da biblioteca por atividade e progresso evita recalcular históricos durante comparações; o Diário reflete edições de atividades sem manter uma cópia desatualizada.
 - Conta Miau valida a sessão e interrompe operações quando a conta muda; restauração e mesclagem protegem alterações locais feitas durante a confirmação.
 - Catálogo offline informa a data dos dados vencidos, respeita políticas de cache privado e preserva resultados em erros explícitos de limite de requisições.
+- Atualizador protege downloads simultâneos e incompletos; widgets limitam a fila de imagens e lembretes reforçam recuperação de agendamento.

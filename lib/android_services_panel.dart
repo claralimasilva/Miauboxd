@@ -232,9 +232,12 @@ class _UpdateDialogState extends State<UpdateDialog> {
         progress: (value) {
           if (mounted) setState(() => progress = value);
         },
-        cancelled: () => cancelled,
+        cancelled: () => cancelled || !mounted,
       );
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        setState(() => downloading = false);
+        Navigator.pop(context);
+      }
     } catch (failure) {
       if (mounted) {
         setState(() {

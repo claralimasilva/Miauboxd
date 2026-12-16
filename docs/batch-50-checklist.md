@@ -44,3 +44,10 @@ Batches 48 e 49 mesclados; branch integrada.
 - Cache preserva parâmetros repetidos de consulta, não persiste respostas marcadas private/no-store ou com Set-Cookie, e amplia exclusão de requisições com credenciais. Deduplicação de requisições em curso limitada ao mesmo cliente para impedir cancelamento cruzado de transportes; cache persistente continua compartilhado.
 - Cooldown nunca é encurtado por resposta concorrente; resposta HTTP 200 com erro de quota explícito usa dados vencidos se disponíveis. Fila mede intervalos com relógio monotônico. Indicador do Descobrir informa data do cache mais antigo utilizado nesta sessão. Testes de colisão, política de cache e quota adicionados.
 - Limites locais configuráveis já existem e não garantem quota global da chave. CI do novo HEAD e teste de retorno à aba em aparelho pendentes.
+
+## Etapa 5 — integrações Android
+
+- Release estável v1.0.58 consultada no GitHub: APK, SHA-256 e version.json presentes. Publicação Pages não confirmada. #105 permanece aberta até confirmar disponibilidade do manifesto e CI.
+- Atualizador impede downloads concorrentes no mesmo processo, valida comprimento declarado/recebido, cancela antes de abrir arquivo ou quando diálogo é descartado, preserva erro original durante limpeza; assinatura e SHA-256 continuam obrigatórios. Testes simulam cancelamento inicial e download concorrente.
+- Widgets limitam fila de imagens a 16, aplicam espera de cinco minutos em falhas (máximo 100 registros), escrevem PNG de forma atômica, fecham conexão HTTP e não seguem redirects para destinos desconhecidos. Imagem indisponível mantém fallback. Lembretes persistem configuração antes de cancelar alarmes antigos e tentam rearmar horários vencidos/ausentes quando configuração é republicada.
+- Compartilhamento nativo revisado: limpeza temporária por prefixo e idade já existe. Sem mudanças no layout de cards. Kotlin requer build Android; entrega física de alarmes e launcher não foi testada. CI Dart pendente.

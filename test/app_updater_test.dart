@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -163,6 +164,51 @@ void main() {
       );
     },
   );
+
+  test('cancelled update does not start a download', () async {
+    final dir = await Directory.systemTemp.createTemp('miauboxd-cancel-test');
+    addTearDown(() => dir.delete(recursive: true));
+    final client = MockClient((_) async => throw StateError('Unexpected request'));
+    addTearDown(client.close);
+    await expectLater(
+      AppUpdater().install(
+        ReleaseUpdate.fromManifest(manifest('v1.0.20')),
+        progress: (_) {},
+        cancelled: () => true,
+        transport: client,
+        downloadDirectory: dir,
+      ),
+      throwsA(isA<HttpException>()),
+    );
+    expect(await dir.list().isEmpty, isTrue);
+  });
+
+  test('concurrent update cannot overwrite active download', () async {
+    final dir = await Directory.systemTemp.createTemp('miauboxd-lock-test');
+    addTearDown(() => dir.delete(recursive: true));
+    final response = Completer<http.Response>();
+    final started = Completer<void>();
+    final client = MockClient((_) {
+      started.complete();
+      return response.future;
+    });
+    addTearDown(client.close);
+    final update = ReleaseUpdate.fromManifest(manifest('v1.0.20'));
+    Future<void> install() => AppUpdater().install(
+      update,
+      progress: (_) {},
+      cancelled: () => false,
+      transport: client,
+      downloadDirectory: dir,
+    );
+    final first = install();
+    final firstAssertion = expectLater(first, throwsFormatException);
+    await started.future;
+    await expectLater(install(), throwsStateError);
+    response.complete(http.Response('invalid digest', 200));
+    await firstAssertion;
+    expect(await dir.list().isEmpty, isTrue);
+  });
 
   test(
     'download digest rejects corruption before native installation',
