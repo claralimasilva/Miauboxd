@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'igdb.dart';
+import 'shared_catalog.dart';
 import 'library.dart';
 
 class IgdbSettings extends StatefulWidget {
@@ -36,6 +37,8 @@ class _IgdbSettingsState extends State<IgdbSettings> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (sharedCatalogEnabled)
+                const Text('O tempo estimado usa o catálogo Miau automaticamente. Credenciais próprias são opcionais e têm prioridade; ao atingir seu limite, o app tenta o catálogo compartilhado.'),
               const Text(
                 '1. Crie uma conta Twitch e habilite a autenticação em dois fatores.\n2. No console de desenvolvedor, registre uma aplicação do tipo confidencial, com categoria Application Integration e URL de redirecionamento http://localhost.\n3. Copie o Client ID e gere um Client Secret. Cole os dois abaixo. Use credenciais próprias e não as compartilhe.',
               ),
@@ -77,7 +80,7 @@ class _IgdbSettingsState extends State<IgdbSettings> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, 'disconnect'),
-            child: const Text('Desconectar'),
+            child: const Text('Remover credenciais pessoais'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, 'save'),
@@ -159,17 +162,10 @@ class _GameEstimatePanelState extends State<GameEstimatePanel> {
   Future<({bool? configured, GameEstimate? estimate})> load() async {
     bool? configured;
     try {
-      const storage = FlutterSecureStorage();
-      final id = await storage.read(key: IgdbClient.clientIdKey);
-      final secret = await storage.read(key: IgdbClient.secretKey);
-      configured =
-          (id?.trim().isNotEmpty ?? false) &&
-          (secret?.trim().isNotEmpty ?? false);
+      final igdb = IgdbClient(client, await SharedPreferences.getInstance());
+      configured = await igdb.configured();
       if (!configured) return (configured: false, estimate: null);
-      final estimate = await IgdbClient(
-        client,
-        await SharedPreferences.getInstance(),
-      ).estimate(widget.entry);
+      final estimate = await igdb.estimate(widget.entry);
       return (configured: true, estimate: estimate);
     } catch (_) {
       return (configured: configured, estimate: null);
