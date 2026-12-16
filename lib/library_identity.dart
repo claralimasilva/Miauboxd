@@ -15,8 +15,7 @@ String? _catalogId(String raw) {
 }
 
 Set<String> catalogIdentifiers(MediaEntry entry) => {
-  for (final raw in [entry.id, ...entry.externalIds])
-    ?_catalogId(raw),
+  for (final raw in [entry.id, ...entry.externalIds]) ?_catalogId(raw),
   if (entry.steamAppId case final id? when id > 0) 'steam:$id',
 };
 

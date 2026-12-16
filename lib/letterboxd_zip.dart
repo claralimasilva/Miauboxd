@@ -123,7 +123,10 @@ ImportPreview decodeLetterboxdZip(List<int> bytes) {
 bool _isLog(String name) => name == 'diary.csv' || name == 'reviews.csv';
 
 String _titleKey(MediaEntry entry) {
-  final title = entry.title.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  final title = entry.title.trim().toLowerCase().replaceAll(
+    RegExp(r'\s+'),
+    ' ',
+  );
   return '$title|${entry.releaseYear}';
 }
 
