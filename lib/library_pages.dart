@@ -2,6 +2,7 @@ part of 'main.dart';
 
 extension _LibraryPages on _LibraryScreenState {
   Widget buildPage(BuildContext context, int tab) {
+    if (tab == 4) return _SettingsTab(sections: settingsSections);
     if (tab == 1) {
       return DiscoverPage(
         active: this.tab == 1,
@@ -152,6 +153,19 @@ extension _LibraryPages on _LibraryScreenState {
           ),
           icon: const Icon(Icons.emoji_events_outlined),
           label: const Text('Conquistas Miauboxd'),
+        ),
+      if (tab == 3)
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => PersonalProfilePage(
+                entries: List.of(items),
+                prefs: view.prefs,
+              ),
+            ),
+          ),
+          icon: const Icon(Icons.person_outline_rounded),
+          label: const Text('Meu perfil'),
         ),
       if (tab == 3)
         OutlinedButton.icon(

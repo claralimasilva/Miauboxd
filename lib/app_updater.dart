@@ -1,3 +1,4 @@
+import 'app_failure.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -127,21 +128,13 @@ class AppUpdater {
     } on UpdateCheckException {
       rethrow;
     } on TimeoutException {
-      throw const UpdateCheckException(
-        'A consulta demorou demais. Verifique sua conexão e tente novamente.',
-      );
+      throw UpdateCheckException(AppFailure.message(FailureKind.timeout));
     } on SocketException {
-      throw const UpdateCheckException(
-        'Não foi possível conectar ao GitHub. Verifique sua internet.',
-      );
+      throw UpdateCheckException(AppFailure.message(FailureKind.connection));
     } on http.ClientException {
-      throw const UpdateCheckException(
-        'Não foi possível conectar ao GitHub. Verifique sua internet.',
-      );
+      throw UpdateCheckException(AppFailure.message(FailureKind.connection));
     } catch (_) {
-      throw const UpdateCheckException(
-        'Não foi possível consultar as versões no GitHub. Tente novamente.',
-      );
+      throw UpdateCheckException(AppFailure.message(FailureKind.unavailable));
     } finally {
       if (client == null) transport.close();
     }

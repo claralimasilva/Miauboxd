@@ -26,6 +26,8 @@ import 'library_repository.dart';
 import 'library_mutations.dart';
 import 'cache_store.dart';
 import 'miau_dev.dart';
+import 'dev_events.dart';
+import 'app_failure.dart';
 import 'performance_diagnostics.dart';
 import 'igdb_panel.dart';
 import 'steam_page.dart';
@@ -36,8 +38,10 @@ import 'playstation_page.dart';
 import 'package:http/http.dart' as http;
 import 'app_updater.dart';
 import 'release_calendar.dart';
+import 'work_reminders.dart';
 import 'releases.dart';
 import 'statistics_page.dart';
+import 'personal_profile.dart';
 import 'statistics.dart';
 import 'share_card.dart';
 import 'episode_preview.dart';
@@ -76,6 +80,7 @@ Future<void> main() async {
   final startup = Stopwatch()..start();
   WidgetsFlutterBinding.ensureInitialized();
   PerformanceDiagnostics.attach();
+  DevEvents.attach();
   // Bound decoded image retention; disk-backed posters remain available.
   PaintingBinding.instance.imageCache.maximumSizeBytes = 48 * 1024 * 1024;
   final prefs = await SharedPreferences.getInstance();
