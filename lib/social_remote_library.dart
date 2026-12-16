@@ -43,7 +43,8 @@ String sharedKind(MediaKind kind) => switch (kind) {
 /// A friend's stored title is never enough to choose a different work.
 // Cache only public catalog metadata, not a visitor's library or progress.
 // Reuse pending requests as well as recently resolved results.
-final _sharedCatalogCache = <(MediaKind, String), (DateTime, Future<MediaEntry?>)>{};
+final _sharedCatalogCache =
+    <(MediaKind, String), (DateTime, Future<MediaEntry?>)>{};
 
 Future<MediaEntry?> resolveSharedCatalog(SharedWork work) {
   if (work.catalogId.isEmpty) return Future.value(null);
@@ -434,7 +435,8 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
               if (accessLost ||
                   _loadedRevision != SocialConnections.revision ||
                   loadedAt == null ||
-                  DateTime.now().difference(loadedAt) >= const Duration(minutes: 2)) {
+                  DateTime.now().difference(loadedAt) >=
+                      const Duration(minutes: 2)) {
                 await _load();
               }
             },

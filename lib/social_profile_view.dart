@@ -809,14 +809,17 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
       person,
     ], expectedUser: widget.expectedUser);
     final status = statuses[person.id];
-    final allowed = person.id == widget.expectedUser ||
-        !person.isPrivate || status == true;
+    final allowed =
+        person.id == widget.expectedUser || !person.isPrivate || status == true;
     final (counts, works) = await (
       allowed
           ? _library.counts(widget.profileId, expectedUser: widget.expectedUser)
           : Future<(int, int)?>.value(null),
       allowed && person.shareLibrary != false
-          ? _library.summary(widget.profileId, expectedUser: widget.expectedUser)
+          ? _library.summary(
+              widget.profileId,
+              expectedUser: widget.expectedUser,
+            )
           : Future<List<SharedWorkCount>>.value(const []),
     ).wait;
     _loadedAt = DateTime.now();
@@ -987,9 +990,12 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
             }
             final works = snapshot.data!.$3;
             final status = snapshot.data!.$4;
-            final allowed = person.id == widget.expectedUser ||
-                !person.isPrivate || status == true;
-            final showLibrary = allowed &&
+            final allowed =
+                person.id == widget.expectedUser ||
+                !person.isPrivate ||
+                status == true;
+            final showLibrary =
+                allowed &&
                 !_relationshipUnknown &&
                 !_libraryReadFailed &&
                 (!refreshing || !person.isPrivate) &&
