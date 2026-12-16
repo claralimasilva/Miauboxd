@@ -23,6 +23,15 @@ String sharedStatus(MediaStatus status) => switch (status) {
   MediaStatus.paused => 'Pausado',
   MediaStatus.dropped => 'Abandonado',
 };
+String profileLibraryStatus(MediaStatus? status) => switch (status) {
+  MediaStatus.active => 'Assistindo / Jogando',
+  MediaStatus.planned => 'Quero assistir / jogar',
+  MediaStatus.completed => 'Concluído / Zerado',
+  MediaStatus.paused => 'Pausado',
+  MediaStatus.dropped => 'Abandonado',
+  null => 'Favoritos',
+};
+
 String sharedKind(MediaKind kind) => switch (kind) {
   MediaKind.series => 'Séries',
   MediaKind.film => 'Filmes',
@@ -248,7 +257,7 @@ class RemoteLibrarySections extends StatelessWidget {
               MediaStatus.dropped => Icons.cancel_outlined,
               null => Icons.favorite_border,
             }),
-            title: Text(status == null ? 'Favoritos' : sharedStatus(status)),
+            title: Text(profileLibraryStatus(status)),
             trailing: Text('${_count(status)}'),
             children: [
               for (final kind in MediaKind.values)
@@ -352,7 +361,7 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(
-        '${widget.status == null ? 'Favoritos' : sharedStatus(widget.status!)} · ${sharedKind(widget.kind)}',
+        '${profileLibraryStatus(widget.status)} · ${sharedKind(widget.kind)}',
       ),
       actions: [
         IconButton(
