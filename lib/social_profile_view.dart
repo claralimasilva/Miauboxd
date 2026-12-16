@@ -173,10 +173,7 @@ class _ProfileShortcut extends StatelessWidget {
               textAlign: TextAlign.center,
               child: SizedBox(
                 width: double.infinity,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: label,
-                ),
+                child: FittedBox(fit: BoxFit.scaleDown, child: label),
               ),
             ),
           ],

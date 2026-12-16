@@ -660,30 +660,34 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                               },
                       )
                     : TextButton(
-                        onPressed: _busy ? null : () async {
-                          if (show) {
-                            setState(() => _revealed.remove(key));
-                            return;
-                          }
-                          try {
-                            final allowed = await _library.activityVisible(
-                              event.owner,
-                              event.work.key,
-                              expectedUser: widget.user,
-                              at: event.at,
-                            );
-                            if (!mounted) return;
-                            setState(() {
-                              if (allowed) {
-                                _revealed.add(key);
-                              } else {
-                                _events.remove(event);
-                              }
-                            });
-                          } catch (_) {
-                            if (mounted) setState(() => _events.remove(event));
-                          }
-                        },
+                        onPressed: _busy
+                            ? null
+                            : () async {
+                                if (show) {
+                                  setState(() => _revealed.remove(key));
+                                  return;
+                                }
+                                try {
+                                  final allowed = await _library
+                                      .activityVisible(
+                                        event.owner,
+                                        event.work.key,
+                                        expectedUser: widget.user,
+                                        at: event.at,
+                                      );
+                                  if (!mounted) return;
+                                  setState(() {
+                                    if (allowed) {
+                                      _revealed.add(key);
+                                    } else {
+                                      _events.remove(event);
+                                    }
+                                  });
+                                } catch (_) {
+                                  if (mounted)
+                                    setState(() => _events.remove(event));
+                                }
+                              },
                         child: Text(show ? 'Ocultar' : 'Revelar'),
                       ),
               ),

@@ -212,12 +212,11 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
               : () async {
                   await Navigator.of(context).push<void>(
                     MaterialPageRoute(
-                      builder: (_) =>
-                          SocialFeedPage(
-                            user: _user,
-                            onOpen: widget.onOpen,
-                            cache: _feedCache,
-                          ),
+                      builder: (_) => SocialFeedPage(
+                        user: _user,
+                        onOpen: widget.onOpen,
+                        cache: _feedCache,
+                      ),
                     ),
                   );
                   if (mounted && _mode != _Mode.search) await _load();
