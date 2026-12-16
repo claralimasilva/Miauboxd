@@ -1074,7 +1074,7 @@ class _DiscoverPageState extends State<DiscoverPage>
       children: [
         const SizedBox(height: 16),
         Text(
-          '${labels[kind.index]} — ${submitted.isNotEmpty
+          '${searchCategories[kind.index + 1]} — ${submitted.isNotEmpty
               ? 'resultados'
               : recent
               ? 'lançamentos recentes'
