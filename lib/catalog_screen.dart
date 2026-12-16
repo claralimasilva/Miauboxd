@@ -1501,7 +1501,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                       const Padding(
                         padding: EdgeInsets.all(8),
                         child: Text(
-                          'Até 40 obras por consulta, distribuídas entre categorias. Disponibilidade regional pode variar. Jogos não são filtrados por streaming.',
+                          'Até 12 novas verificações por vez; resultados recentes são reaproveitados. Disponibilidade regional pode variar. Jogos não são filtrados por streaming.',
                           style: TextStyle(fontSize: 12),
                         ),
                       ),
