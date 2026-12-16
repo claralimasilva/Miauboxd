@@ -15,8 +15,10 @@ class MiauOnboarding extends StatefulWidget {
     required this.prefs,
     required this.onFinished,
     this.entries = const [],
+    this.restore,
   });
   final List<MediaEntry> entries;
+  final Future<bool> Function(List<MediaEntry>)? restore;
 
   final SharedPreferences prefs;
   final VoidCallback onFinished;
@@ -133,7 +135,7 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                       const SizedBox(height: 12),
                       CloudBackupPanel(
                         entries: widget.entries,
-                        restore: (_) async => false,
+                        restore: widget.restore ?? (_) async => false,
                         accountOnly: true,
                       ),
                     ],

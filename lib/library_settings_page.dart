@@ -59,6 +59,8 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         children: [
           BackupPanel(
             entries: items,
+            resetLocal: resetAccountLibrary,
+            onSignedOut: view.onAccountReset,
             restore: (next) async {
               if (savingProgress) return false;
               final ok = await writeLibrary(next);

@@ -10,6 +10,7 @@ class LibraryScreen extends StatefulWidget {
     this.onThemeChanged,
     this.palette = MiauPalette.original,
     this.onPaletteChanged,
+    this.onAccountReset,
   });
 
   final SharedPreferences prefs;
@@ -19,6 +20,7 @@ class LibraryScreen extends StatefulWidget {
   final ValueChanged<ThemeMode>? onThemeChanged;
   final MiauPalette palette;
   final ValueChanged<MiauPalette>? onPaletteChanged;
+  final VoidCallback? onAccountReset;
 
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
@@ -131,6 +133,31 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   final pages = PageController();
   final searchController = TextEditingController();
+
+  Future<bool> resetAccountLibrary() async {
+    if(!mounted||savingProgress||socialSyncBusy||syncingSteam||syncingPlayStation||rewardsBusy||calendar.busy)return false;
+    rebuild(()=>savingProgress=true);
+    cloudTimer?.cancel();
+    socialTimer?.cancel();
+    try {
+      // Stop device-scoped synchronization before removing the library.
+      if(!await widget.prefs.setBool(cloudAutoKey,false))return false;
+      await widget.prefs.remove(SocialLibrary.autoOwnerKey);
+      for(final key in ['steam_api_key','steam_id','psn_access_token','psn_authorization_v1']){
+        await storage.delete(key:key);
+      }
+      if(!await repository.save([]))return false;
+      if(mounted)rebuild((){items.clear();_libraryIndex=null;revealedId=null;});
+      await clearAccountPreferences(widget.prefs);
+      await widget.prefs.remove(profileNameKey);
+      await widget.prefs.remove(onboardingKey);
+      await syncWorkReminders([],widget.prefs,force:true);
+      await calendar.schedule([]);
+      return true;
+    } finally {
+      if(mounted)rebuild(()=>savingProgress=false);
+    }
+  }
 
   @override
   void dispose() {

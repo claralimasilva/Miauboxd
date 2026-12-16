@@ -25,3 +25,5 @@ A implementação e os testes automatizados pertencem ao PR #104. Os testes abai
 - [ ] Avaliar o aviso preexistente de proteção contra senhas vazadas do Supabase, sem alterar configurações compartilhadas sem avaliação.
 
 Benchmarks dedicados dispensados por decisão da mantenedora. Falhas funcionais encontradas devem ser registradas e corrigidas, não tratadas como validadas.
+
+- [ ] Sair da Conta Miau após alterar a biblioteca; verificar backup, welcome, biblioteca vazia, widgets e remoção das conexões pessoais. Entrar de novo e conferir restauração. Testar conflito e falha de rede: nenhuma limpeza antes de confirmar o backup.

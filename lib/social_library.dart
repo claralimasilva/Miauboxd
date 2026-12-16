@@ -514,6 +514,7 @@ class SocialLibrary {
     required SharedPreferences prefs,
     bool force = false,
   }) async {
+    if(prefs.getBool(cloudResetPendingKey)==true)throw const CloudFailure('Saída da conta em andamento.');
     final localOwner = prefs.getString(cloudLocalOwnerKey);
     if (localOwner != null && localOwner != expectedUser) {
       throw const CloudFailure(

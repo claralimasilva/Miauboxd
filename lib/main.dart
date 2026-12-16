@@ -257,6 +257,13 @@ class MiauboxdApp extends StatefulWidget {
 }
 
 class _MiauboxdAppState extends State<MiauboxdApp> {
+  late List<MediaEntry>? currentEntries=widget.initialEntries;
+  Future<bool> restoreWelcome(List<MediaEntry> next) async {
+    if(!await LibraryRepository(widget.prefs,store:widget.store).save(next))return false;
+    if(mounted)setState(()=>currentEntries=List.of(next));
+    return true;
+  }
+  void accountReset(){if(mounted)setState((){currentEntries=[];showOnboarding=true;});}
   late bool showOnboarding =
       widget.enableOnboarding &&
       !(widget.prefs.getBool(onboardingKey) ?? false);
@@ -304,13 +311,15 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
     home: showOnboarding
         ? MiauOnboarding(
             prefs: widget.prefs,
-            entries: widget.initialEntries ?? const [],
+            entries: currentEntries ?? const [],
+            restore:restoreWelcome,
             onFinished: () => setState(() => showOnboarding = false),
           )
         : LibraryScreen(
             prefs: widget.prefs,
             store: widget.store,
-            initialEntries: widget.initialEntries,
+            initialEntries: currentEntries,
+            onAccountReset:accountReset,
             themeMode: mode,
             onThemeChanged: changeTheme,
             palette: palette,

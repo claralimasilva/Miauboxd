@@ -211,3 +211,8 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 - [x] Cenário integrado SQL com três contas: perfil privado, solicitação pendente, aprovação, resenha/atividade, curtida/resposta, notificação, isolamento de terceiro e revogação por bloqueio. Fixture descartável, sem tocar usuários reais.
 - [x] Migrações sociais até 51.5g aplicadas; SQL da revisão anterior aprovado. Benchmarks dispensados. E-mail, REST real e Android movidos para `docs/batch-51-post-merge.md` conforme decisão da mantenedora. Nenhuma entrega SMTP foi simulada como real.
 - [ ] Aguardar CI final da revisão corrente antes do merge; manter registro de falhas e não desativar testes.
+
+## 51.5j — sair e restaurar a Conta Miau
+- [x] Sair em Conta e backup: confirmação, backup remoto validado, conflito impede limpeza, desativa sincronização, limpa biblioteca e preferências pessoais, desconecta e volta ao welcome. Tema e chaves de catálogo permanecem; integrações pessoais de jogos são removidas (não fazem parte do backup).
+- [x] Login em aparelho vazio restaura backup existente automaticamente; biblioteca offline não vazia mantém fluxo de mesclagem. Testes de regressão.
+- [ ] Flutter e validação em APK, incluindo saída interrompida e widgets.

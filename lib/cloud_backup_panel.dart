@@ -14,8 +14,12 @@ class CloudBackupPanel extends StatefulWidget {
     required this.entries,
     required this.restore,
     this.accountOnly = false,
+    this.resetLocal,
+    this.onSignedOut,
   });
   final bool accountOnly;
+  final Future<bool> Function()? resetLocal;
+  final VoidCallback? onSignedOut;
   final List<MediaEntry> entries;
   final Future<bool> Function(List<MediaEntry>) restore;
   @override
@@ -138,6 +142,10 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     final user = await cloud.requireAccount();
     final prefs = await SharedPreferences.getInstance();
     try {
+      if(await restoreEmptyAccount(cloud,widget.entries,prefs,user:user,restore:widget.restore)){
+        if(mounted)setState(()=>message='Conta conectada. Seu backup foi restaurado.');
+        return;
+      }
       final result = await preserveFirstCloudBackup(
         cloud,
         List.of(widget.entries),
@@ -165,6 +173,25 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
         );
       }
     }
+  }
+
+  Future<void> signOutAndReset() async {
+    final user=await cloud.requireAccount();
+    final prefs=await SharedPreferences.getInstance();
+    if(widget.resetLocal==null)return;
+    if(!mounted || !await confirm('Sair da Conta Miau?',
+      'O backup será conferido e os dados pessoais deste Miauboxd serão removidos do aparelho. Seu perfil e backup continuam na nuvem. Ao entrar novamente, a biblioteca será restaurada. Conexões Steam e PlayStation precisarão ser configuradas novamente.'))return;
+    if(!mounted)return;
+    final original=cloudDigest(cloudPayload(widget.entries,prefs));
+    await protectBeforeLogout(cloud,List.of(widget.entries),prefs,user:user);
+    await cloud.requireAccount(expectedUser:user);
+    if(!mounted||cloudDigest(cloudPayload(widget.entries,prefs))!=original)throw const CloudFailure('A biblioteca mudou. Tente sair novamente.');
+    if(!await prefs.setBool(cloudResetPendingKey,true))throw const CloudFailure('Não foi possível preparar a saída.');
+    if(!await widget.resetLocal!())throw const CloudFailure('Não foi possível limpar o aparelho. O backup está protegido; tente novamente.');
+    await cloud.signOut();
+    await prefs.remove(cloudResetPendingKey);
+    if(mounted)setState((){automatic=false;message='Conta desconectada. Seu backup está seguro.';});
+    widget.onSignedOut?.call();
   }
 
   Future<void> upload() async {
@@ -458,7 +485,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
             title: const Text('Backup automático'),
             subtitle: Text(
               autoStatus.isEmpty
-                  ? 'Ao abrir o app ou salvar alterações; requer primeiro backup manual.'
+                  ? 'Ao abrir o app ou salvar alterações; requer um backup confirmado.'
                   : autoStatus,
             ),
             value: automatic,
@@ -494,16 +521,11 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
             title: const Text('Excluir Conta Miau'),
             onTap: busy ? null : () => run(deleteAccount),
           ),
-          ListTile(
-            title: const Text('Sair neste aparelho'),
-            onTap: busy
-                ? null
-                : () => run(() async {
-                    await cloud.signOut();
-                    final prefs = await SharedPreferences.getInstance();
-                    await prefs.setBool(cloudAutoKey, false);
-                    if (mounted) setState(() => automatic = false);
-                  }),
+          if(widget.resetLocal!=null) ListTile(
+            leading:const Icon(Icons.logout_rounded),
+            title:const Text('Sair da Conta Miau'),
+            subtitle:const Text('Salvar backup e limpar este aparelho'),
+            onTap:busy?null:()=>run(signOutAndReset),
           ),
         ],
         if (sessionReady && cloud.userId != null)
@@ -517,7 +539,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
         const Padding(
           padding: EdgeInsets.all(12),
           child: Text(
-            'A nuvem guarda uma cópia dos seus dados pessoais de mídia. Não envia senhas de outras plataformas nem chaves de API. Os dados locais permanecem ao sair.',
+            'A nuvem guarda uma cópia dos seus dados pessoais de mídia. Não envia senhas de outras plataformas nem chaves de API. Ao sair, os dados pessoais locais são limpos somente após confirmar o backup.',
           ),
         ),
         if (message.isNotEmpty)

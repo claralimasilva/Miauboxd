@@ -485,13 +485,95 @@ Future<FirstCloudBackup> preserveFirstCloudBackup(
   return FirstCloudBackup.saved;
 }
 
+
+const cloudResetPendingKey = 'miauboxd_logout_reset_pending';
+
+/// Save only when the existing revision is known, or when the cloud is empty.
+/// Never overwrite a divergent backup merely because the user is signing out.
+Future<void> protectBeforeLogout(MiauCloud cloud, List<MediaEntry> entries,
+    SharedPreferences prefs, {required String user}) async {
+  await cloud.requireAccount(expectedUser:user);
+  final owner=prefs.getString(cloudLocalOwnerKey);
+  if(owner!=null && owner!=user) {
+    throw const CloudFailure('Esta biblioteca pertence a outra conta. Resolva a vinculação antes de sair.');
+  }
+  final payload=cloudPayload(entries,prefs);
+  final digest=cloudDigest(payload);
+  final remote=await cloud.fetch(expectedUser:user);
+  await cloud.requireAccount(expectedUser:user);
+  if(remote!=null) {
+    validateCloudPayload(remote.payload);
+    final knownDigest=prefs.getString(cloudDigestKey(user));
+    final knownRevision=prefs.getInt(cloudRevisionKey(user));
+    if(cloudDigest(remote.payload)==digest || (knownDigest!=null && knownDigest==digest) ||
+       (prefs.getBool(cloudResetPendingKey)==true && entries.isEmpty)) return;
+    if(knownRevision!=remote.revision || knownDigest==null) {
+      throw const CloudFailure('Existem dados diferentes na nuvem. Use Mesclar dispositivos antes de sair.');
+    }
+  } else if(prefs.getBool(cloudResetPendingKey)==true) {
+    throw const CloudFailure('Não foi possível encontrar o backup protegido. Não limpe os dados restantes.');
+  }
+  final revision=await cloud.upload(payload,expectedRevision:remote?.revision,expectedUser:user);
+  await cloud.requireAccount(expectedUser:user);
+  // Confirm that the stored copy is actually readable before clearing locally.
+  final saved=await cloud.fetch(expectedUser:user);
+  if(saved==null || saved.revision!=revision || cloudDigest(saved.payload)!=digest) {
+    throw const CloudFailure('Não foi possível confirmar o backup. Os dados locais foram mantidos.');
+  }
+}
+
+bool emptyAccountLibrary(List<MediaEntry> entries, SharedPreferences prefs) {
+  if(entries.isNotEmpty)return false;
+  for(final key in cloudStringKeys) {
+    final raw=prefs.getString(key);
+    if(raw!=null && raw!='[]' && raw!='{}' && raw.isNotEmpty)return false;
+  }
+  return cloudListKeys.every((key)=>(prefs.getStringList(key)??[]).isEmpty);
+}
+
+/// Restore only into a genuinely empty device. Existing offline data must
+/// follow the explicit first-backup/merge flow.
+Future<bool> restoreEmptyAccount(MiauCloud cloud,List<MediaEntry> entries,
+    SharedPreferences prefs,{required String user,
+    required Future<bool> Function(List<MediaEntry>) restore}) async {
+  final owner=prefs.getString(cloudLocalOwnerKey);
+  if((owner!=null&&owner!=user)||!emptyAccountLibrary(entries,prefs))return false;
+  final remote=await cloud.fetch(expectedUser:user);
+  await cloud.requireAccount(expectedUser:user);
+  if(remote==null)return false;
+  final next=validateCloudPayload(remote.payload);
+  if(!emptyAccountLibrary(entries,prefs))return false;
+  if(!await prefs.setString(cloudLocalOwnerKey,user))throw const CloudFailure('Não foi possível vincular a biblioteca.');
+  if(!await restore(next))throw const CloudFailure('Não foi possível restaurar o backup. Tente novamente.');
+  await restoreCloudExtras(remote.payload,prefs);
+  await recordCloudSync(prefs,user,remote.revision,remote.payload);
+  await prefs.setBool(cloudFirstBackupKey(user),true);
+  return true;
+}
+
+/// Account-owned preferences only; preserve device theme and catalog keys.
+Future<void> clearAccountPreferences(SharedPreferences prefs) async {
+  final keys=prefs.getKeys().where((key)=>
+    cloudStringKeys.contains(key)||cloudListKeys.contains(key)||
+    const {'library_v1','release_calendar','release_muted','social_local_library_version',
+      'social_sync_device_owner','steam_last_sync','steam_achievement_pending','psn_last_sync','psn_last_full_sync',
+      'miauboxd_cloud_local_owner_v1','miauboxd_cloud_auto_v1','miauboxd_cloud_status_v1'}.contains(key)||
+    key.startsWith('miauboxd_cloud_revision_')||key.startsWith('miauboxd_cloud_digest_')||
+    key.startsWith('miauboxd_cloud_base_')||key.startsWith('miauboxd_cloud_first_backup_')||
+    key.startsWith('social_sync_cursor:')||key.startsWith('social_sync_conflict:')||
+    key.startsWith('social_private_withdrawal_pending:')||key.startsWith('steam_full_sync:')).toList();
+  for(final key in keys) {
+    if(!await prefs.remove(key))throw const CloudFailure('Não foi possível limpar todos os dados locais. Tente novamente.');
+  }
+}
+
 bool cloudOperationBusy = false;
 Future<void> automaticCloudBackup(
   List<MediaEntry> entries,
   SharedPreferences prefs, {
   Future<bool> Function(Map<String, dynamic>, String)? applyRemote,
 }) async {
-  if (cloudOperationBusy || !(prefs.getBool(cloudAutoKey) ?? false)) return;
+  if (cloudOperationBusy || prefs.getBool(cloudResetPendingKey)==true || !(prefs.getBool(cloudAutoKey) ?? false)) return;
   cloudOperationBusy = true;
   final client = http.Client();
   try {

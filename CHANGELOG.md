@@ -1,5 +1,7 @@
 # Novidades — Batch 51
 
+- Sair da Conta Miau protege o backup, limpa a biblioteca deste aparelho e volta ao welcome. Ao entrar novamente em uma biblioteca vazia, restaura o backup automaticamente.
+
 - Conta Miau no welcome, com cadastro, login e recuperação de senha por código em telas que acompanham o tema do aplicativo. Primeiro backup protegido da biblioteca anterior, sem sobrescrever uma cópia diferente na nuvem.
 - Perfil social opcional, busca por nome ou @username, seguidores, aprovação de solicitações e bloqueios.
 - Descobrir mostra atividades recentes de amigos, com proteção contra spoilers e acesso ao feed completo.
