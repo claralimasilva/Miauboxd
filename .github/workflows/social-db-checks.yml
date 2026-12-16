@@ -56,3 +56,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_reviews_test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_04b_review_interactions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_review_interactions_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_51_04c_activity_interactions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_activity_interactions_test.sql
