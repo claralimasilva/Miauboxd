@@ -323,7 +323,7 @@ class ApiCacheClient extends http.BaseClient {
       } else if (!failed && response.statusCode != 200) {
         _recordSuccess(budgetHost);
       }
-      if (response.statusCode == 429) {
+      if (response.statusCode == 429 && response.headers['x-miau-local-quota'] != '1') {
         final next = retryAt(clock(), response.headers);
         final previous = prefs.getInt(cooldownKey) ?? 0;
         if (next > previous) {
