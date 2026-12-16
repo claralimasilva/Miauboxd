@@ -458,14 +458,17 @@ class _LibraryScreenState extends State<LibraryScreen>
                   onPressed: () => toggleSettings(false),
                   icon: const Icon(Icons.arrow_back_rounded),
                 )
-              : null,
+              : IconButton(
+                  tooltip: 'Buscar na biblioteca',
+                  color: Colors.white,
+                  onPressed: openLibraryBrowser,
+                  icon: const Icon(Icons.search_rounded),
+                ),
           actions: [
-            if (!settingsOpen)
-              IconButton(
-                tooltip: 'Buscar na biblioteca',
-                color: Colors.white,
-                onPressed: openLibraryBrowser,
-                icon: const Icon(Icons.search_rounded),
+            if (!settingsOpen && tab == 0)
+              HomeSocialInboxButton(
+                onOpen: (entry) => edit(entry),
+                onAccount: () => toggleSettings(true),
               ),
             if (!settingsOpen)
               IconButton(
