@@ -111,8 +111,9 @@ class SocialReviews {
       if (author is! Map ||
           author['username'] is! String ||
           author['display_name'] is! String ||
-          author['avatar'] is! int)
+          author['avatar'] is! int) {
         continue;
+      }
       reviews.add(
         SocialReview(
           id: row['id'] as String,
