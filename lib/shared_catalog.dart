@@ -75,6 +75,7 @@ Future<http.Response> requestSharedCatalog(Map<String, Object> request) async {
       final tomorrow = DateTime.utc(now.year, now.month, now.day + 1);
       return http.Response('{"error":"local_catalog_quota"}', 429, headers: {
         'retry-after': '${tomorrow.difference(now).inSeconds}',
+        'x-miau-local-quota': '1',
       });
     }
     final headers = cloud.userId == null
