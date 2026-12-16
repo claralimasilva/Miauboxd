@@ -31,6 +31,7 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
   String? _user;
   List<SocialActivity> _events = [];
   final _revealed = <String>{};
+  final _feedCache = SocialFeedCache();
   bool _busy = false, _error = false;
   int _generation = 0;
   bool _verified = false;
@@ -73,6 +74,7 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
       if (!mounted || generation != _generation) return;
       setState(() {
         if (user != _user) {
+          _feedCache.clear();
           _events = [];
           _loadedAt = null;
           _revealed.clear();
@@ -163,7 +165,11 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
       MaterialPageRoute(
         builder: (_) => people
             ? SocialConnectionsPage(expectedUser: user, onOpen: widget.onOpen)
-            : SocialFeedPage(user: user, onOpen: widget.onOpen),
+            : SocialFeedPage(
+                user: user,
+                onOpen: widget.onOpen,
+                cache: _feedCache,
+              ),
       ),
     );
     if (mounted) await _load(force: true);
