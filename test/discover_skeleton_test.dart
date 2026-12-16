@@ -113,6 +113,10 @@ void main() {
   testWidgets('repeated selection opens only one work while loading', (
     tester,
   ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1200);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     FlutterSecureStorage.setMockInitialValues({});
     final pending = Completer<void>();
     var opens = 0;
@@ -142,6 +146,8 @@ void main() {
     await tester.pumpAndSettle();
     final title = find.text('Cached Anime');
     await tester.ensureVisible(title);
+    await tester.pumpAndSettle();
+    expect(title.hitTestable(), findsOneWidget);
     await tester.tap(title);
     await tester.tap(title);
     await tester.tap(title);
