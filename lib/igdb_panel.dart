@@ -133,7 +133,7 @@ class _IgdbSettingsState extends State<IgdbSettings> {
   Widget build(BuildContext context) => ListTile(
     leading: const Icon(Icons.timer_outlined),
     title: const Text('IGDB — tempo estimado de jogo'),
-    subtitle: const Text('Configuração, instruções e teste de conexão'),
+    subtitle: const Text('Credenciais pessoais · configuração e teste de conexão'),
     onTap: configure,
   );
 }
