@@ -253,7 +253,14 @@ class _ReviewTileState extends State<_ReviewTile> {
               ],
             ),
             if (review.author != widget.user)
-              Align(alignment:Alignment.centerRight,child:SocialReportButton(user:widget.user,target:review.id,scope:0)),
+              Align(
+                alignment: Alignment.centerRight,
+                child: SocialReportButton(
+                  user: widget.user,
+                  target: review.id,
+                  scope: 0,
+                ),
+              ),
             if (review.rating != null)
               RatingStars(rating: review.rating!, size: 18)
             else
@@ -274,7 +281,12 @@ class _ReviewTileState extends State<_ReviewTile> {
                   size: 36,
                 ),
               if (review.review.isNotEmpty)
-                SocialMentionText(body: review.review, user: widget.user,source:review.id,scope:0),
+                SocialMentionText(
+                  body: review.review,
+                  user: widget.user,
+                  source: review.id,
+                  scope: 0,
+                ),
             ],
             if (_show || (review.review.isEmpty && review.emotion == null))
               OutlinedButton.icon(

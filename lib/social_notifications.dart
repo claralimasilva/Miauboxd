@@ -20,7 +20,7 @@ class SocialNotice {
   final int avatar, kind;
   final bool seen;
   final DateTime at;
-  final String? review, activity,reply;
+  final String? review, activity, reply;
   factory SocialNotice.fromJson(Map row) {
     final author = row['sender'] as Map;
     return SocialNotice(
@@ -33,7 +33,7 @@ class SocialNotice {
       at: DateTime.parse(row['created_at'] as String),
       review: row['review_id'] as String?,
       activity: row['activity_id'] as String?,
-      reply:(row['review_reply']??row['activity_reply']) as String?,
+      reply: (row['review_reply'] ?? row['activity_reply']) as String?,
     );
   }
   String get label => switch (kind) {
@@ -48,10 +48,17 @@ class SocialNotice {
 }
 
 class SocialNoticeTarget {
-  const SocialNoticeTarget(this.root, this.author, this.handle, this.activity,this.focus,this.contextLabel);
+  const SocialNoticeTarget(
+    this.root,
+    this.author,
+    this.handle,
+    this.activity,
+    this.focus,
+    this.contextLabel,
+  );
   final String root, author, handle;
   final bool activity;
-  final String? focus,contextLabel;
+  final String? focus, contextLabel;
 }
 
 class SocialNotifications {
@@ -184,7 +191,11 @@ class SocialNotifications {
     final rows = await _request(
       isActivity ? 'miauboxd_social_activity' : 'miauboxd_social_reviews',
       user,
-      query: {'select': 'user_id,episode,work:miauboxd_social_works(title)', 'id': 'eq.$root', 'limit': '1'},
+      query: {
+        'select': 'user_id,episode,work:miauboxd_social_works(title)',
+        'id': 'eq.$root',
+        'limit': '1',
+      },
     );
     if (rows is! List || rows.length != 1) return null;
     final author = rows.single['user_id'] as String;
@@ -203,11 +214,14 @@ class SocialNotifications {
       _contextLabel(rows.single as Map),
     );
   }
-  String? _contextLabel(Map row){
-    final work=row['work'];
-    final title=work is Map?work['title'] as String?:null;
-    final episode=row['episode'] as int?;
-    if(title==null)return null;
-    return episode!=null&&episode>0?'$title · episódio $episode':title;
+
+  String? _contextLabel(Map row) {
+    final work = row['work'];
+    final title = work is Map ? work['title'] as String? : null;
+    final episode = row['episode'] as int?;
+    if (title == null) return null;
+    return episode != null && episode > 0
+        ? '$title · episódio $episode'
+        : title;
   }
 }

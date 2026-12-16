@@ -48,14 +48,26 @@ class _SocialMentionTextState extends State<SocialMentionText> {
     final client = widget.cloud == null ? http.Client() : null;
     try {
       final cloud = widget.cloud ?? MiauCloud(client!);
-      final headers=await cloud.headers(expectedUser:widget.user);
-      final response=await IntegrationHttp(cloud.client,const Duration(seconds:20)).post(
-        Uri.parse('$cloudUrl/rest/v1/rpc/miauboxd_social_resolve_mention'),
-        headers:headers,body:jsonEncode({'scope':widget.scope,'source_id':widget.source,'mentioned_handle':handle}),
-      );
-      await cloud.requireAccount(expectedUser:widget.user);
-      final target=response.statusCode==200?jsonDecode(response.body):null;
-      final profile=target is String?await SocialConnections(cloud).profile(target,expectedUser:widget.user):null;
+      final headers = await cloud.headers(expectedUser: widget.user);
+      final response =
+          await IntegrationHttp(cloud.client, const Duration(seconds: 20)).post(
+            Uri.parse('$cloudUrl/rest/v1/rpc/miauboxd_social_resolve_mention'),
+            headers: headers,
+            body: jsonEncode({
+              'scope': widget.scope,
+              'source_id': widget.source,
+              'mentioned_handle': handle,
+            }),
+          );
+      await cloud.requireAccount(expectedUser: widget.user);
+      final target = response.statusCode == 200
+          ? jsonDecode(response.body)
+          : null;
+      final profile = target is String
+          ? await SocialConnections(
+              cloud,
+            ).profile(target, expectedUser: widget.user)
+          : null;
       if (!mounted) return;
       if (profile == null) {
         ScaffoldMessenger.of(

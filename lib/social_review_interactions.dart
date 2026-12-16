@@ -114,7 +114,10 @@ class SocialReviewInteractions {
         _rootColumn: 'eq.$root',
         'order': 'id.asc',
         'limit': '$pageSize',
-        if (only != null) 'id': 'eq.$only' else if (after != null) 'id': 'gt.$after',
+        if (only != null)
+          'id': 'eq.$only'
+        else if (after != null)
+          'id': 'gt.$after',
       },
     );
     if (raw is! List || raw.length > pageSize) {
