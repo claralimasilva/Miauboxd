@@ -169,3 +169,15 @@ jobs:
         with:
           name: miauboxd-web-preview
           path: build/web/
+
+  catalog-service:
+    name: Shared catalog route checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/miau-catalog/index.ts
+      - run: deno test supabase/functions/miau-catalog/routes_test.ts
