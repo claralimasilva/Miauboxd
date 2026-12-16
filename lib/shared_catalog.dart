@@ -47,19 +47,29 @@ int sharedDailyLimit({required bool signedIn}) => signedIn ? 150 : 35;
 
 Future<void> _budgetQueue = Future<void>.value();
 
-Future<bool> reserveSharedLocal(SharedPreferences prefs, {
+Future<bool> reserveSharedLocal(
+  SharedPreferences prefs, {
   required bool signedIn,
   DateTime? now,
 }) {
   final result = _budgetQueue.then((_) async {
-    final day = (now ?? DateTime.now()).toUtc().toIso8601String().split('T').first;
+    final day = (now ?? DateTime.now())
+        .toUtc()
+        .toIso8601String()
+        .split('T')
+        .first;
     final key = 'miau_catalog_budget_v1:${signedIn ? 'account' : 'guest'}';
-    final count = prefs.getString('$key:day') == day ? prefs.getInt(key) ?? 0 : 0;
+    final count = prefs.getString('$key:day') == day
+        ? prefs.getInt(key) ?? 0
+        : 0;
     if (count >= sharedDailyLimit(signedIn: signedIn)) return false;
     await prefs.setString('$key:day', day);
     return prefs.setInt(key, count + 1);
   });
-  _budgetQueue = result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+  _budgetQueue = result.then<void>(
+    (_) {},
+    onError: (Object _, StackTrace __) {},
+  );
   return result;
 }
 
@@ -73,10 +83,14 @@ Future<http.Response> requestSharedCatalog(Map<String, Object> request) async {
     if (!await reserveSharedLocal(prefs, signedIn: signedIn)) {
       final now = DateTime.now().toUtc();
       final tomorrow = DateTime.utc(now.year, now.month, now.day + 1);
-      return http.Response('{"error":"local_catalog_quota"}', 429, headers: {
-        'retry-after': '${tomorrow.difference(now).inSeconds}',
-        'x-miau-local-quota': '1',
-      });
+      return http.Response(
+        '{"error":"local_catalog_quota"}',
+        429,
+        headers: {
+          'retry-after': '${tomorrow.difference(now).inSeconds}',
+          'x-miau-local-quota': '1',
+        },
+      );
     }
     final headers = cloud.userId == null
         ? <String, String>{}

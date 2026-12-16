@@ -257,7 +257,9 @@ class ApiCacheClient extends http.BaseClient {
     Map<String, dynamic>? stale,
     int generation,
   ) async {
-    final shared = request.method == 'GET' ? sharedCatalogRequest(request.url) : null;
+    final shared = request.method == 'GET'
+        ? sharedCatalogRequest(request.url)
+        : null;
     final host = request.url.host;
     // A shared quota must not block a user's own API key, or vice versa.
     final budgetHost = shared == null ? host : 'miau-catalog:$host';
@@ -281,7 +283,8 @@ class ApiCacheClient extends http.BaseClient {
     _checkCancelled();
     if (recent != null &&
         clock().millisecondsSinceEpoch >= (recent['time'] as int) &&
-        clock().millisecondsSinceEpoch - (recent['time'] as int) < _ttl(request).inMilliseconds) {
+        clock().millisecondsSinceEpoch - (recent['time'] as int) <
+            _ttl(request).inMilliseconds) {
       ApiDiagnostics.cache(host);
       return _cached(recent);
     }
@@ -323,7 +326,8 @@ class ApiCacheClient extends http.BaseClient {
       } else if (!failed && response.statusCode != 200) {
         _recordSuccess(budgetHost);
       }
-      if (response.statusCode == 429 && response.headers['x-miau-local-quota'] != '1') {
+      if (response.statusCode == 429 &&
+          response.headers['x-miau-local-quota'] != '1') {
         final next = retryAt(clock(), response.headers);
         final previous = prefs.getInt(cooldownKey) ?? 0;
         if (next > previous) {

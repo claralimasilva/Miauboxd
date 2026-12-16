@@ -3,17 +3,32 @@ import 'package:miauboxd/shared_catalog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  test('guest quota is smaller, independent and resets on next UTC day', () async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    final now = DateTime.utc(2040, 1, 1);
-    expect(sharedDailyLimit(signedIn: false), 35);
-    expect(sharedDailyLimit(signedIn: true), 150);
-    final results = await Future.wait(List.generate(40, (_) => reserveSharedLocal(prefs, signedIn: false, now: now)));
-    expect(results.where((value) => value).length, 35);
-    expect(await reserveSharedLocal(prefs, signedIn: true, now: now), isTrue);
-    expect(await reserveSharedLocal(prefs, signedIn: false, now: now.add(const Duration(days: 1))), isTrue);
-  });
+  test(
+    'guest quota is smaller, independent and resets on next UTC day',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final now = DateTime.utc(2040, 1, 1);
+      expect(sharedDailyLimit(signedIn: false), 35);
+      expect(sharedDailyLimit(signedIn: true), 150);
+      final results = await Future.wait(
+        List.generate(
+          40,
+          (_) => reserveSharedLocal(prefs, signedIn: false, now: now),
+        ),
+      );
+      expect(results.where((value) => value).length, 35);
+      expect(await reserveSharedLocal(prefs, signedIn: true, now: now), isTrue);
+      expect(
+        await reserveSharedLocal(
+          prefs,
+          signedIn: false,
+          now: now.add(const Duration(days: 1)),
+        ),
+        isTrue,
+      );
+    },
+  );
 
   test('pilot is optional and personal API keys retain priority', () {
     expect(catalogAccessKey('', enabled: false), '');

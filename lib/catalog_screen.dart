@@ -913,22 +913,28 @@ class _DiscoverPageState extends State<DiscoverPage>
       final missing = <MediaEntry>[];
       for (final entry in candidates) {
         final memo = _offerMemo['$country:${entry.id}'];
-        if (memo != null && now.difference(memo.$1) < const Duration(hours: 24)) {
-          confirmedOffers[entry.id] = matchesDiscoverSubscriptions(memo.$2, subscriptions);
+        if (memo != null &&
+            now.difference(memo.$1) < const Duration(hours: 24)) {
+          confirmedOffers[entry.id] = matchesDiscoverSubscriptions(
+            memo.$2,
+            subscriptions,
+          );
         } else {
           missing.add(entry);
         }
       }
       if (mounted && request == offerGeneration) setState(() {});
       final batch = missing.take(_offerBatchSize).toList();
-      final transport = ApiCacheClient(client, prefs, closeInner: false,
-          isCancelled: () => !mounted || request != offerGeneration);
+      final transport = ApiCacheClient(
+        client,
+        prefs,
+        closeInner: false,
+        isCancelled: () => !mounted || request != offerGeneration,
+      );
       final service = WorkAvailability(transport);
       var cursor = 0;
       Future<void> worker() async {
-        while (cursor < batch.length &&
-            mounted &&
-            request == offerGeneration) {
+        while (cursor < batch.length && mounted && request == offerGeneration) {
           final entry = batch[cursor++];
           try {
             final offers = await service.load(
@@ -938,7 +944,9 @@ class _DiscoverPageState extends State<DiscoverPage>
             );
             if (!mounted || request != offerGeneration) return;
             _offerMemo['$country:${entry.id}'] = (DateTime.now(), offers);
-            while (_offerMemo.length > 120) { _offerMemo.remove(_offerMemo.keys.first); }
+            while (_offerMemo.length > 120) {
+              _offerMemo.remove(_offerMemo.keys.first);
+            }
             setState(
               () => confirmedOffers[entry.id] = matchesDiscoverSubscriptions(
                 offers,
