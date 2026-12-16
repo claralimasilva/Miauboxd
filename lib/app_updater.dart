@@ -35,7 +35,13 @@ int compareVersions(String a, String b) {
 }
 
 class ReleaseUpdate {
-  const ReleaseUpdate(this.version, this.notes, this.apk, this.checksum, this.sha256Digest);
+  const ReleaseUpdate(
+    this.version,
+    this.notes,
+    this.apk,
+    this.checksum,
+    this.sha256Digest,
+  );
   final String version;
   final String notes;
   final Uri apk;
@@ -50,7 +56,8 @@ class ReleaseUpdate {
         !RegExp(r'^v\d+\.\d+\.\d+$').hasMatch(tag)) {
       throw const FormatException('Manifesto de atualização inválido.');
     }
-    final url = 'https://github.com/claralimasilva/Miauboxd/releases/download/$tag/miauboxd.apk';
+    final url =
+        'https://github.com/claralimasilva/Miauboxd/releases/download/$tag/miauboxd.apk';
     final digest = data['sha256'];
     final notes = data['notes'];
     if (data['apkUrl'] != url ||
@@ -61,8 +68,13 @@ class ReleaseUpdate {
         notes.length > 16000) {
       throw const FormatException('Arquivos da atualização inválidos.');
     }
-    return ReleaseUpdate(tag.substring(1), notes, Uri.parse(url),
-        Uri.parse('$url.sha256'), digest);
+    return ReleaseUpdate(
+      tag.substring(1),
+      notes,
+      Uri.parse(url),
+      Uri.parse('$url.sha256'),
+      digest,
+    );
   }
 }
 
@@ -103,7 +115,9 @@ int updateRetryAt(DateTime now, Map<String, String> headers) {
 class AppUpdater {
   static final sources = [
     Uri.parse('https://claralimasilva.github.io/Miauboxd/version.json'),
-    Uri.parse('https://github.com/claralimasilva/Miauboxd/releases/latest/download/version.json'),
+    Uri.parse(
+      'https://github.com/claralimasilva/Miauboxd/releases/latest/download/version.json',
+    ),
   ];
   static const _cacheKey = 'miauboxd_update_manifest_v1';
   static const _timeKey = 'miauboxd_update_manifest_checked_at_v1';
@@ -116,7 +130,8 @@ class AppUpdater {
     SharedPreferences? preferences,
     DateTime Function()? clock,
   }) async {
-    final installed = installedVersion ?? (await PackageInfo.fromPlatform()).version;
+    final installed =
+        installedVersion ?? (await PackageInfo.fromPlatform()).version;
     final prefs = preferences ?? await SharedPreferences.getInstance();
     final future = _pending ??= _latest(prefs, client, clock ?? DateTime.now);
     try {
@@ -136,10 +151,14 @@ class AppUpdater {
     final timestamp = now.millisecondsSinceEpoch;
     final cachedAt = prefs.getInt(_timeKey);
     final cached = prefs.getString(_cacheKey);
-    if (cachedAt != null && cached != null && timestamp >= cachedAt &&
+    if (cachedAt != null &&
+        cached != null &&
+        timestamp >= cachedAt &&
         timestamp - cachedAt < _ttl.inMilliseconds) {
       try {
-        return ReleaseUpdate.fromManifest(jsonDecode(cached) as Map<String, dynamic>);
+        return ReleaseUpdate.fromManifest(
+          jsonDecode(cached) as Map<String, dynamic>,
+        );
       } catch (_) {
         // Invalid local cache: fetch the manifests again.
       }
@@ -157,20 +176,29 @@ class AppUpdater {
           continue;
         }
         try {
-          final response = await transport.get(sources[i], headers: {
-            'Accept': 'application/json',
-            'Cache-Control': 'no-cache',
-            'User-Agent': 'Miauboxd-Android',
-          }).timeout(const Duration(seconds: 10));
+          final response = await transport
+              .get(
+                sources[i],
+                headers: {
+                  'Accept': 'application/json',
+                  'Cache-Control': 'no-cache',
+                  'User-Agent': 'Miauboxd-Android',
+                },
+              )
+              .timeout(const Duration(seconds: 10));
           if (response.statusCode == 403 || response.statusCode == 429) {
             limited = true;
             await prefs.setInt(key, updateRetryAt(clock(), response.headers));
             continue;
           }
-          if (response.statusCode != 200 || response.bodyBytes.length > 200000) continue;
+          if (response.statusCode != 200 || response.bodyBytes.length > 200000)
+            continue;
           final payload = utf8.decode(response.bodyBytes);
-          final manifest = ReleaseUpdate.fromManifest(jsonDecode(payload) as Map<String, dynamic>);
-          if (best == null || compareVersions(manifest.version, best.version) > 0) {
+          final manifest = ReleaseUpdate.fromManifest(
+            jsonDecode(payload) as Map<String, dynamic>,
+          );
+          if (best == null ||
+              compareVersions(manifest.version, best.version) > 0) {
             best = manifest;
             bestPayload = payload;
           }
@@ -180,9 +208,11 @@ class AppUpdater {
         }
       }
       if (best == null || bestPayload == null) {
-        throw UpdateCheckException(limited
-            ? 'O serviço limitou as consultas. Tente novamente mais tarde.'
-            : 'Não foi possível consultar as atualizações. Verifique sua conexão e tente novamente.');
+        throw UpdateCheckException(
+          limited
+              ? 'O serviço limitou as consultas. Tente novamente mais tarde.'
+              : 'Não foi possível consultar as atualizações. Verifique sua conexão e tente novamente.',
+        );
       }
       await prefs.setString(_cacheKey, bestPayload);
       await prefs.setInt(_timeKey, clock().millisecondsSinceEpoch);

@@ -92,9 +92,9 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
         _showingUpdate = true;
         try {
           await showDialog<void>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => UpdateDialog(update: release, updater: updater),
+            context: context,
+            barrierDismissible: false,
+            builder: (_) => UpdateDialog(update: release, updater: updater),
           );
         } finally {
           _showingUpdate = false;
