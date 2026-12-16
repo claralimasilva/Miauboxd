@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import 'library.dart';
 import 'shared_catalog.dart';
+import 'api_cache.dart';
 
 typedef JsonMap = Map<String, dynamic>;
 
@@ -34,9 +35,11 @@ class Catalog {
   Future<dynamic> get(Uri uri) async {
     try {
       final shared = sharedCatalogRequest(uri);
-      final response = shared != null
+      final response = shared != null && client is! ApiCacheClient
           ? await requestSharedCatalog(shared)
-          : await client.get(uri).timeout(const Duration(seconds: 15));
+          : await client.get(uri).timeout(shared != null
+              ? const Duration(seconds: 45)
+              : const Duration(seconds: 15));
       if (response.statusCode == 429) {
         throw CatalogException(AppFailure.message(FailureKind.rateLimited));
       }
