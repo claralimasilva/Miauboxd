@@ -202,13 +202,14 @@ class ApiCacheClient extends http.BaseClient {
   }
 
   int _budget(String host) {
-    final limit = switch (host) {
+    final provider = host.replaceFirst('miau-catalog:', '');
+    final limit = switch (provider) {
       'www.omdbapi.com' => 800,
       'api.rawg.io' => 500,
       'api.themoviedb.org' => 800,
       _ => 500,
     };
-    final configured = prefs.getInt('api_budget_limit:$host');
+    final configured = prefs.getInt('api_budget_limit:$provider');
     return configured == null ? limit : configured.clamp(0, limit).toInt();
   }
 
@@ -256,14 +257,17 @@ class ApiCacheClient extends http.BaseClient {
     Map<String, dynamic>? stale,
     int generation,
   ) async {
+    final shared = request.method == 'GET' ? sharedCatalogRequest(request.url) : null;
     final host = request.url.host;
+    // A shared quota must not block a user's own API key, or vice versa.
+    final budgetHost = shared == null ? host : 'miau-catalog:$host';
     _checkCancelled();
-    if (_paused(host)) {
+    if (_paused(budgetHost)) {
       return stale != null
           ? _cached(stale, stale: true)
           : http.Response('', 503);
     }
-    if (_blocked(host)) {
+    if (_blocked(budgetHost)) {
       return stale != null
           ? _cached(stale, stale: true)
           : http.Response('', 429);
@@ -272,21 +276,30 @@ class ApiCacheClient extends http.BaseClient {
         .putIfAbsent(host, () => RequestQueue(interval: intervalFor(host)))
         .acquire(background: background, cancelled: () => cancelled);
     _checkCancelled();
-    if (_paused(host)) {
+    // Another screen may have filled the cache while we waited in the queue.
+    final recent = await _readCache(key);
+    _checkCancelled();
+    if (recent != null &&
+        clock().millisecondsSinceEpoch >= (recent['time'] as int) &&
+        clock().millisecondsSinceEpoch - (recent['time'] as int) < _ttl(request).inMilliseconds) {
+      ApiDiagnostics.cache(host);
+      return _cached(recent);
+    }
+    if (_paused(budgetHost)) {
       return stale != null
           ? _cached(stale, stale: true)
           : http.Response('', 503);
     }
     final now = clock();
     final day = now.toUtc().toIso8601String().split('T').first;
-    final countKey = 'api_budget_v1:$host';
-    final dayKey = 'api_budget_day_v1:$host';
-    final cooldownKey = 'api_cooldown_v1:$host';
+    final countKey = 'api_budget_v1:$budgetHost';
+    final dayKey = 'api_budget_day_v1:$budgetHost';
+    final cooldownKey = 'api_cooldown_v1:$budgetHost';
     final count = prefs.getString(dayKey) == day
         ? prefs.getInt(countKey) ?? 0
         : 0;
     final cooldown = prefs.getInt(cooldownKey) ?? 0;
-    if (count >= _budget(host) || cooldown > now.millisecondsSinceEpoch) {
+    if (count >= _budget(budgetHost) || cooldown > now.millisecondsSinceEpoch) {
       return stale != null
           ? _cached(stale, stale: true)
           : http.Response('', 429);
@@ -299,9 +312,6 @@ class ApiCacheClient extends http.BaseClient {
     final timer = Stopwatch()..start();
     var failed = true;
     try {
-      final shared = request.method == 'GET'
-          ? sharedCatalogRequest(request.url)
-          : null;
       final response = shared == null
           ? await http.Response.fromStream(
               await inner.send(request).timeout(_networkTimeout(host)),
@@ -309,9 +319,9 @@ class ApiCacheClient extends http.BaseClient {
           : await sharedTransport(shared).timeout(const Duration(seconds: 40));
       failed = response.statusCode >= 400;
       if (response.statusCode >= 500) {
-        _recordFailure(host);
+        _recordFailure(budgetHost);
       } else if (!failed && response.statusCode != 200) {
-        _recordSuccess(host);
+        _recordSuccess(budgetHost);
       }
       if (response.statusCode == 429) {
         final next = retryAt(clock(), response.headers);
@@ -338,7 +348,7 @@ class ApiCacheClient extends http.BaseClient {
           }
           return response;
         }
-        _recordSuccess(host);
+        _recordSuccess(budgetHost);
         final publicSharedMetadata =
             shared != null && response.headers['x-miau-public-catalog'] == '1';
         if (!response.headers.containsKey('set-cookie') &&
@@ -365,7 +375,7 @@ class ApiCacheClient extends http.BaseClient {
     } catch (_) {
       _checkCancelled();
       failed = true;
-      _recordFailure(host);
+      _recordFailure(budgetHost);
       if (stale != null) return _cached(stale, stale: true);
       rethrow;
     } finally {
