@@ -355,18 +355,25 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
   }
 
   Future<void> _editProfile() async {
+    final previousUser = _user;
+    final creating = _profile == null;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => SocialProfilePage(onOpen: widget.onOpen),
       ),
     );
-    if (mounted && widget.active) await _load();
+    if (!mounted || !widget.active) return;
+    await _load();
+    if (mounted && widget.active && creating && previousUser != null &&
+        _user == previousUser && _profile?.shareLibrary == true) {
+      await _publish(automatic: true, confirmedCreation: true);
+    }
   }
 
-  Future<void> _publish({bool automatic = false}) async {
+  Future<void> _publish({bool automatic = false, bool confirmedCreation = false}) async {
     final user = _user;
     if (user == null || _publishing || _profile?.shareLibrary != true) return;
-    if (automatic) {
+    if (automatic && !confirmedCreation) {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
