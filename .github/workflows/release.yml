@@ -56,7 +56,7 @@ jobs:
         env:
           MIAU_DEV_PASSWORD_HASH: ${{ secrets.MIAU_DEV_PASSWORD_HASH }}
           MIAU_OAUTH_ENABLED: ${{ vars.MIAU_OAUTH_ENABLED || 'true' }}
-          MIAU_SHARED_CATALOG_ENABLED: ${{ vars.MIAU_SHARED_CATALOG_ENABLED || 'false' }}
+          MIAU_SHARED_CATALOG_ENABLED: ${{ vars.MIAU_SHARED_CATALOG_ENABLED || 'true' }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -103,7 +103,7 @@ jobs:
         env:
           MIAU_OAUTH_WEB_ENABLED: ${{ vars.MIAU_OAUTH_WEB_ENABLED || 'false' }}
           MIAU_OAUTH_WEB_CLIENT_ID: ${{ vars.MIAU_OAUTH_WEB_CLIENT_ID }}
-          MIAU_SHARED_CATALOG_ENABLED: ${{ vars.MIAU_SHARED_CATALOG_ENABLED || 'false' }}
+          MIAU_SHARED_CATALOG_ENABLED: ${{ vars.MIAU_SHARED_CATALOG_ENABLED || 'true' }}
         run: |
           set -euo pipefail
           python -m pip install Pillow
