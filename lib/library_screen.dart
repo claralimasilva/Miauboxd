@@ -11,6 +11,7 @@ class LibraryScreen extends StatefulWidget {
     this.palette = MiauPalette.original,
     this.onPaletteChanged,
     this.onAccountReset,
+    this.initialTab = 0,
   });
 
   final SharedPreferences prefs;
@@ -21,6 +22,7 @@ class LibraryScreen extends StatefulWidget {
   final MiauPalette palette;
   final ValueChanged<MiauPalette>? onPaletteChanged;
   final VoidCallback? onAccountReset;
+  final int initialTab;
 
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
@@ -233,7 +235,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   Set<String> get pinnedIds =>
       (widget.prefs.getStringList('library_pinned_ids') ?? []).toSet();
 
-  int tab = 0;
+  late int tab = widget.initialTab;
   bool settingsOpen = false;
   bool settingsVisited = false;
 
@@ -253,7 +255,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
-  final pages = PageController();
+  late final pages = PageController(initialPage: widget.initialTab);
   final searchController = TextEditingController();
 
   Future<bool> resetAccountLibrary() async {
