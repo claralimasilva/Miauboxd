@@ -158,7 +158,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
         ),
       ) ==
       true;
-  Future<void> login(bool create) async {
+  Future<void> login(bool create, {bool centralOnly = false}) async {
     if (cloud.userId != null) {
       if (mounted) setState(() => message = 'Conta Miau conectada.');
       return;
@@ -169,6 +169,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       builder: (_) => MiauAuthDialog(
         cloud: cloud,
         mode: create ? MiauAuthMode.signUp : MiauAuthMode.signIn,
+        centralOnly: centralOnly,
       ),
     );
     if (ok != true || !mounted) return;
@@ -577,17 +578,37 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                FilledButton.icon(
-                  onPressed: busy ? null : () => run(() => login(true)),
-                  icon: const Icon(Icons.person_add_alt_1_rounded),
-                  label: const Text('Criar Conta Miau'),
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: busy ? null : () => run(() => login(false)),
-                  icon: const Icon(Icons.login_rounded),
-                  label: const Text('Já tenho uma conta'),
-                ),
+                if (MiauAuthDialog.centralAvailable(cloud)) ...[
+                  FilledButton.icon(
+                    onPressed: busy
+                        ? null
+                        : () => run(() => login(false, centralOnly: true)),
+                    icon: const Icon(Icons.pets_rounded),
+                    label: const Text('Entrar ou criar Conta Miau'),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Continue com Google ou e-mail pelo acesso central.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    onPressed: busy ? null : () => run(() => login(false)),
+                    child: const Text('Outras opções de acesso'),
+                  ),
+                ] else ...[
+                  FilledButton.icon(
+                    onPressed: busy ? null : () => run(() => login(true)),
+                    icon: const Icon(Icons.person_add_alt_1_rounded),
+                    label: const Text('Criar Conta Miau'),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : () => run(() => login(false)),
+                    icon: const Icon(Icons.login_rounded),
+                    label: const Text('Já tenho uma conta'),
+                  ),
+                ],
               ],
             ),
           ),
