@@ -255,20 +255,48 @@ class ProfileArtwork extends StatelessWidget {
     )!;
     final tileInk = Color.lerp(Colors.black, dark ? base : ink, .55)!;
     final rows = <(String, String, IconData)>[
-      ('Séries concluídas', '${summary.completed[MediaKind.series]}', Icons.tv_rounded),
-      ('Filmes concluídos', '${summary.completed[MediaKind.film]}', Icons.movie_creation_outlined),
-      ('Animes concluídos', '${summary.completed[MediaKind.anime]}', Icons.pets_rounded),
-      ('Jogos concluídos', '${summary.completed[MediaKind.game]}', Icons.sports_esports_outlined),
+      (
+        'Séries concluídas',
+        '${summary.completed[MediaKind.series]}',
+        Icons.tv_rounded,
+      ),
+      (
+        'Filmes concluídos',
+        '${summary.completed[MediaKind.film]}',
+        Icons.movie_creation_outlined,
+      ),
+      (
+        'Animes concluídos',
+        '${summary.completed[MediaKind.anime]}',
+        Icons.pets_rounded,
+      ),
+      (
+        'Jogos concluídos',
+        '${summary.completed[MediaKind.game]}',
+        Icons.sports_esports_outlined,
+      ),
       ('Episódios registrados', '${summary.episodes}', Icons.layers_outlined),
       ('Em andamento', '${summary.active}', Icons.menu_book_rounded),
     ];
     String hours(int minutes) => '${minutes ~/ 60}h ${minutes % 60}min';
     final extra = <(IconData, String)>[
-      if (includeTime) (Icons.schedule_rounded, 'Assistidas: ${hours(summary.watchedMinutes)}'),
-      if (includeTime) (Icons.sports_esports_outlined, 'Jogadas: ${hours(summary.manualGameMinutes)}'),
+      if (includeTime)
+        (
+          Icons.schedule_rounded,
+          'Assistidas: ${hours(summary.watchedMinutes)}',
+        ),
+      if (includeTime)
+        (
+          Icons.sports_esports_outlined,
+          'Jogadas: ${hours(summary.manualGameMinutes)}',
+        ),
       if (includeRating)
-        (Icons.star_border_rounded, 'Nota média: ${summary.averageRating?.toStringAsFixed(1).replaceAll('.', ',') ?? '—'}'),
-      if (includeFavorites) (Icons.favorite_rounded, 'Favoritos: ${summary.favorites}'),
+        (
+          Icons.star_border_rounded,
+          'Nota média: ${summary.averageRating?.toStringAsFixed(1).replaceAll('.', ',') ?? '—'}',
+        ),
+      if (includeFavorites)
+        (Icons.favorite_rounded, 'Favoritos: ${summary.favorites}'),
     ];
     return MediaQuery(
       data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
@@ -286,18 +314,30 @@ class ProfileArtwork extends StatelessWidget {
               ),
             ),
             child: CustomPaint(
-              painter: _ProfileDecorations(accent: accent, base: base, ink: ink),
+              painter: _ProfileDecorations(
+                accent: accent,
+                base: base,
+                ink: ink,
+              ),
               child: Padding(
                 padding: EdgeInsets.fromLTRB(18, story ? 38 : 27, 18, 10),
                 child: DefaultTextStyle(
-                  style: TextStyle(fontFamily: 'Nunito', color: ink, fontSize: 12),
+                  style: TextStyle(
+                    fontFamily: 'Nunito',
+                    color: ink,
+                    fontSize: 12,
+                  ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Row(
                         children: [
-                          Icon(Icons.favorite_border_rounded, color: ink, size: 17),
+                          Icon(
+                            Icons.favorite_border_rounded,
+                            color: ink,
+                            size: 17,
+                          ),
                           Expanded(
                             child: Text(
                               name ?? 'Minha biblioteca',
@@ -312,28 +352,48 @@ class ProfileArtwork extends StatelessWidget {
                               ),
                             ),
                           ),
-                          Icon(Icons.favorite_border_rounded, color: ink, size: 17),
+                          Icon(
+                            Icons.favorite_border_rounded,
+                            color: ink,
+                            size: 17,
+                          ),
                         ],
                       ),
                       Center(
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
                             color: tile,
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: accent.withValues(alpha: .65)),
+                            border: Border.all(
+                              color: accent.withValues(alpha: .65),
+                            ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.pets_rounded, size: 12, color: tileInk),
+                              Icon(
+                                Icons.pets_rounded,
+                                size: 12,
+                                color: tileInk,
+                              ),
                               const SizedBox(width: 6),
                               Text(
                                 '${summary.total} obras na biblioteca',
-                                style: TextStyle(color: tileInk, fontWeight: FontWeight.bold),
+                                style: TextStyle(
+                                  color: tileInk,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                               const SizedBox(width: 6),
-                              Icon(Icons.pets_rounded, size: 12, color: tileInk),
+                              Icon(
+                                Icons.pets_rounded,
+                                size: 12,
+                                color: tileInk,
+                              ),
                             ],
                           ),
                         ),
@@ -345,12 +405,22 @@ class ProfileArtwork extends StatelessWidget {
                               Expanded(
                                 child: Container(
                                   height: story ? 72 : 42,
-                                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 3,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: 3,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: tile,
-                                    borderRadius: BorderRadius.circular(story ? 22 : 16),
-                                    border: Border.all(color: accent.withValues(alpha: .7), width: 1.5),
+                                    borderRadius: BorderRadius.circular(
+                                      story ? 22 : 16,
+                                    ),
+                                    border: Border.all(
+                                      color: accent.withValues(alpha: .7),
+                                      width: 1.5,
+                                    ),
                                   ),
                                   child: Row(
                                     children: [
@@ -359,14 +429,21 @@ class ProfileArtwork extends StatelessWidget {
                                         height: story ? 40 : 27,
                                         decoration: BoxDecoration(
                                           color: Color.lerp(tile, accent, .28),
-                                          borderRadius: BorderRadius.circular(12),
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
                                         ),
-                                        child: Icon(row.$3, size: story ? 24 : 16, color: tileInk),
+                                        child: Icon(
+                                          row.$3,
+                                          size: story ? 24 : 16,
+                                          color: tileInk,
+                                        ),
                                       ),
                                       const SizedBox(width: 5),
                                       Expanded(
                                         child: Column(
-                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
                                           children: [
                                             Flexible(
                                               child: FittedBox(
@@ -405,11 +482,16 @@ class ProfileArtwork extends StatelessWidget {
                         ),
                       if (extra.isNotEmpty)
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 5,
+                          ),
                           decoration: BoxDecoration(
                             color: colors.surface.withValues(alpha: .3),
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: accent.withValues(alpha: .7)),
+                            border: Border.all(
+                              color: accent.withValues(alpha: .7),
+                            ),
                           ),
                           child: Wrap(
                             alignment: WrapAlignment.center,
@@ -422,7 +504,13 @@ class ProfileArtwork extends StatelessWidget {
                                   children: [
                                     Icon(item.$1, size: 12, color: ink),
                                     const SizedBox(width: 4),
-                                    Text(item.$2, style: TextStyle(color: ink, fontSize: 11)),
+                                    Text(
+                                      item.$2,
+                                      style: TextStyle(
+                                        color: ink,
+                                        fontSize: 11,
+                                      ),
+                                    ),
                                   ],
                                 ),
                             ],
@@ -519,8 +607,16 @@ class _ProfileDecorations extends CustomPainter {
 
     void paw(double x, double y) {
       paint.color = accent.withValues(alpha: .65);
-      canvas.drawOval(Rect.fromCenter(center: Offset(x, y + 3), width: 11, height: 8), paint);
-      for (final offset in const [Offset(-6, -3), Offset(-2, -6), Offset(3, -6), Offset(7, -2)]) {
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(x, y + 3), width: 11, height: 8),
+        paint,
+      );
+      for (final offset in const [
+        Offset(-6, -3),
+        Offset(-2, -6),
+        Offset(3, -6),
+        Offset(7, -2),
+      ]) {
         canvas.drawCircle(Offset(x, y) + offset, 2.6, paint);
       }
     }
