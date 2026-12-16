@@ -2,6 +2,41 @@ part of 'main.dart';
 
 extension _LibraryCards on _LibraryScreenState {
   BuildContext get context => viewContext;
+  Widget desktopPosterCard(MediaEntry item) => Card(
+    key: ValueKey('desktop-work-${item.id}'),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: savingProgress ? null : () => edit(item),
+      onLongPress: savingProgress ? null : () => showWorkActions(item),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          children: [
+            MediaPoster(url: item.poster, height: 150, kind: item.kind),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 44,
+              child: Text(
+                item.title,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
+            Text(statusLabel(item.kind, item.status),
+                maxLines: 1, overflow: TextOverflow.ellipsis),
+            IconButton(
+              tooltip: 'Opções da obra',
+              onPressed: savingProgress ? null : () => showWorkActions(item),
+              icon: const Icon(Icons.more_horiz_rounded),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
   Widget entryCard(
     MediaEntry item, {
     bool home = false,
