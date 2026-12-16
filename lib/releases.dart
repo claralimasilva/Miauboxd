@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'catalog.dart';
+import 'shared_catalog.dart';
 import 'library.dart';
 
 class EpisodeRelease {
@@ -74,6 +75,7 @@ Future<EpisodeRelease?> upcomingRelease(
   String tmdb = '',
   int reminderHour = 18,
 }) async {
+  tmdb = catalogAccessKey(tmdb);
   if (!entry.episodic || entry.status != MediaStatus.active) return null;
   final id = entry.id.split(':').last;
   EpisodeRelease? make(String episode, DateTime? at, bool exact) {
