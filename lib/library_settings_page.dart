@@ -53,11 +53,12 @@ extension _LibrarySettingsPage on _LibraryScreenState {
   }
 
   List<Widget> settingsSections(BuildContext context) => [
-    AndroidServicesPanel(
-      prefs: view.prefs,
-      active: false,
-      showNotifications: false,
-    ),
+    if (!isWebRuntime)
+      AndroidServicesPanel(
+        prefs: view.prefs,
+        active: false,
+        showNotifications: false,
+      ),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-account'),
@@ -204,7 +205,8 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               ),
             ),
           ),
-          AndroidServicesPanel(
+          if (!isWebRuntime)
+            AndroidServicesPanel(
             prefs: view.prefs,
             active: false,
             showUpdates: false,
