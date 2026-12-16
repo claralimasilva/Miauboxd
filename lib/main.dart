@@ -11,6 +11,7 @@ import 'web_share_navigation.dart';
 import 'platform_support.dart';
 import 'adaptive_library_sidebar.dart';
 import 'database_bootstrap.dart';
+import 'web_startup_status.dart';
 import 'integration_credential_backup.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -121,6 +122,7 @@ Future<void> main() async {
     final entries = await store.read();
     PerformanceDiagnostics.databaseMs = database.elapsedMilliseconds;
     unawaited(CacheStore.initialize(prefs));
+    markWebStartupReady();
     runApp(
       MiauboxdApp(
         prefs: prefs,
