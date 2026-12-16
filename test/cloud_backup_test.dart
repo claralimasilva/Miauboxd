@@ -280,36 +280,62 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     final client = MockClient((request) async {
       expect(request.url.path, '/auth/v1/signup');
-      return http.Response('{"id":"test-user","email":"test@example.com"}', 200);
+      return http.Response(
+        '{"id":"test-user","email":"test@example.com"}',
+        200,
+      );
     });
     addTearDown(client.close);
-    expect(await MiauCloud(client).signUp('test@example.com','test-password'),isFalse);
-    expect(await const FlutterSecureStorage().read(key:MiauCloud.sessionKey),isNull);
+    expect(
+      await MiauCloud(client).signUp('test@example.com', 'test-password'),
+      isFalse,
+    );
+    expect(
+      await const FlutterSecureStorage().read(key: MiauCloud.sessionKey),
+      isNull,
+    );
   });
-  test('recovery rate limit does not create session or retry automatically', () async {
-    FlutterSecureStorage.setMockInitialValues({});
-    var calls=0;
-    final client=MockClient((request)async{
-      calls++;
-      expect(request.url.path,'/auth/v1/recover');
-      return http.Response('{}',429);
-    });
-    addTearDown(client.close);
-    await expectLater(MiauCloud(client).requestRecovery('test@example.com'),throwsA(isA<CloudFailure>()));
-    expect(calls,1);
-    expect(await const FlutterSecureStorage().read(key:MiauCloud.sessionKey),isNull);
-  });
+  test(
+    'recovery rate limit does not create session or retry automatically',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      var calls = 0;
+      final client = MockClient((request) async {
+        calls++;
+        expect(request.url.path, '/auth/v1/recover');
+        return http.Response('{}', 429);
+      });
+      addTearDown(client.close);
+      await expectLater(
+        MiauCloud(client).requestRecovery('test@example.com'),
+        throwsA(isA<CloudFailure>()),
+      );
+      expect(calls, 1);
+      expect(
+        await const FlutterSecureStorage().read(key: MiauCloud.sessionKey),
+        isNull,
+      );
+    },
+  );
   test('rejected recovery code never updates password', () async {
     FlutterSecureStorage.setMockInitialValues({});
-    var calls=0;
-    final client=MockClient((request)async{
+    var calls = 0;
+    final client = MockClient((request) async {
       calls++;
-      expect(request.url.path,'/auth/v1/verify');
-      return http.Response('{}',400);
+      expect(request.url.path, '/auth/v1/verify');
+      return http.Response('{}', 400);
     });
     addTearDown(client.close);
-    await expectLater(MiauCloud(client).resetPassword('test@example.com','123456','new-password'),throwsA(isA<CloudFailure>()));
-    expect(calls,1);
-    expect(await const FlutterSecureStorage().read(key:MiauCloud.sessionKey),isNull);
+    await expectLater(
+      MiauCloud(
+        client,
+      ).resetPassword('test@example.com', '123456', 'new-password'),
+      throwsA(isA<CloudFailure>()),
+    );
+    expect(calls, 1);
+    expect(
+      await const FlutterSecureStorage().read(key: MiauCloud.sessionKey),
+      isNull,
+    );
   });
 }
