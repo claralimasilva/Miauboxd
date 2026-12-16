@@ -1,5 +1,7 @@
 # Novidades — Batch 51
 
+- Backup privado das chaves TMDB, OMDb, RAWG, IGDB, Steam e autorizações PlayStation, restaurado no login. Credenciais expiradas ou revogadas podem exigir reconexão.
+
 - Sair da Conta Miau protege o backup, limpa a biblioteca deste aparelho e volta ao welcome. Ao entrar novamente em uma biblioteca vazia, restaura o backup automaticamente.
 
 - Conta Miau no welcome, com cadastro, login e recuperação de senha por código em telas que acompanham o tema do aplicativo. Primeiro backup protegido da biblioteca anterior, sem sobrescrever uma cópia diferente na nuvem.

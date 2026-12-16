@@ -216,3 +216,9 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 - [x] Sair em Conta e backup: confirmação, backup remoto validado, conflito impede limpeza, desativa sincronização, limpa biblioteca e preferências pessoais, desconecta e volta ao welcome. Tema e chaves de catálogo permanecem; integrações pessoais de jogos são removidas (não fazem parte do backup).
 - [x] Login em aparelho vazio restaura backup existente automaticamente; biblioteca offline não vazia mantém fluxo de mesclagem. Testes de regressão.
 - [ ] Flutter e validação em APK, incluindo saída interrompida e widgets.
+
+## 51.5k — backup privado de integrações
+- [x] Credenciais permitidas em `LibraryBackup.credentialKeys` sincronizadas separadamente, sem sessão/senha Miau, sem exposição na camada social e sem conteúdo secreto em SharedPreferences. RLS por proprietário, sem acesso anônimo, revisão otimista e exclusão em cascata com backup/conta.
+- [x] Login, envio, restauração, mesclagem, backup automático e saída protegida integram a sincronização de credenciais. Conflitos bloqueiam saída; usuário escolhe Enviar/Restaurar. Tokens IGDB de curta duração são regenerados; PSN expirado/revogado pode exigir reconexão. Tema permanece no dispositivo.
+- [x] SQL aprovado na revisão 413cdff e migração aplicada no projeto hospedado.
+- [ ] CI Flutter final e teste real. Proteção por RLS/TLS e armazenamento seguro local; não é criptografia ponta a ponta. Operadores privilegiados do banco podem acessar os valores armazenados. Não registrar credenciais em logs nem issues.

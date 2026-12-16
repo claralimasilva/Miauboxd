@@ -246,6 +246,10 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       return;
     }
     final prefs = await SharedPreferences.getInstance();
+    final owner = prefs.getString(cloudLocalOwnerKey);
+    if (owner != null && owner != user) {
+      throw const CloudFailure('Os dados locais pertencem a outra Conta Miau. Entre nela e saia com backup antes de trocar de conta.');
+    }
     final payload = cloudPayload(widget.entries, prefs);
     final revision = await cloud.upload(
       payload,
@@ -268,6 +272,10 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     }
     final entries = validateCloudPayload(snapshot.payload);
     final prefs = await SharedPreferences.getInstance();
+    final owner = prefs.getString(cloudLocalOwnerKey);
+    if (owner != null && owner != user) {
+      throw const CloudFailure('Os dados locais pertencem a outra Conta Miau. Entre nela e saia com backup antes de trocar de conta.');
+    }
     final originalDigest = cloudDigest(cloudPayload(widget.entries, prefs));
     if (!mounted) return;
     if (!await confirm(
@@ -301,6 +309,10 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     final remote = await cloud.fetch(expectedUser: user);
     if (remote == null) throw const CloudFailure('Não há backup na nuvem.');
     final prefs = await SharedPreferences.getInstance();
+    final owner = prefs.getString(cloudLocalOwnerKey);
+    if (owner != null && owner != user) {
+      throw const CloudFailure('Os dados locais pertencem a outra Conta Miau. Entre nela e saia com backup antes de trocar de conta.');
+    }
     final local = cloudPayload(widget.entries, prefs);
     final savedBase = prefs.getString(cloudBaseKey(user));
     final plan = CloudMergePlan(

@@ -27,3 +27,5 @@ A implementação e os testes automatizados pertencem ao PR #104. Os testes abai
 Benchmarks dedicados dispensados por decisão da mantenedora. Falhas funcionais encontradas devem ser registradas e corrigidas, não tratadas como validadas.
 
 - [ ] Sair da Conta Miau após alterar a biblioteca; verificar backup, welcome, biblioteca vazia, widgets e remoção das conexões pessoais. Entrar de novo e conferir restauração. Testar conflito e falha de rede: nenhuma limpeza antes de confirmar o backup.
+
+- [ ] Configurar as integrações de teste, enviar backup, sair e verificar que todas as chaves foram removidas localmente. Entrar e conferir restauração das chaves/autorizações válidas. Testar troca de conta e conflito sem divulgar segredos.
