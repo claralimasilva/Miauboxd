@@ -1,6 +1,6 @@
 # Batch 50 — Auditoria geral e estabilidade
 
-**Em implementação — NÃO MESCLAR por enquanto.**
+**Escopo de implementação finalizado. Aguardar os checks do HEAD e revisar os relatórios antes de mesclar.**
 
 ## Checklist de acompanhamento
 - [ ] Auditoria de código, dependências, licenças e segurança.
@@ -63,3 +63,11 @@ Batches 48 e 49 mesclados; branch integrada.
 - Artefato dependency-audit do CI 49687742670 baixado e inspecionado: 115 dependências resolvidas, incluindo SDK e transitivas. Nenhuma atualização indiscriminada. Fredoka/Nunito possuem arquivos OFL no repositório; UIcons tem atribuição existente no README e Ajustes.
 - CI agora gera inventário de arquivos de licença com hash e texto e consulta advisories OSV por versão exata de cada pacote hospedado; distingue ausência de aviso conhecido, scan indisponível e SDK fora de escopo. Três testes Python cobrem resposta, falha e versão exata. Consulta não bloqueia por indisponibilidade externa e não declara ausência de vulnerabilidades.
 - Tela de licenças de código aberto integrada em Sobre e manutenção. README e CI documentam créditos, relatórios e limites. Resultado OSV do novo CI ainda pendente; licenças transitivas precisam de revisão humana e auditoria Gradle/SDK separada.
+
+## Etapa final — revisão e entrega
+
+- README, arquitetura, CI, créditos e referências de screenshots revisados. Os quatro PNGs existentes no repositório não foram substituídos por capturas fictícias.
+- CI acrescenta job Android nativo condicional, sem secrets de release: bootstrap, dependências, compilação debug, verificação do WAV original e artefato de tamanho/hash. Workflow de release executa todos os testes Python antes de assinar. Gates Dart e assinatura mantidos.
+- Teste existente test/discover_skeleton_test.dart valida retorno à aba sem novas requisições; teste api_cache_test.dart cobre quota, cooldown e fallback. Issue #33 pode ser encerrada após CI aprovado; #105 depende de checks e confirmação dos manifestos, com validação física dispensada como condição de encerramento pela mantenedora. #101 fica para Batch 51.
+- Assets da release v1.0.58 confirmados pela API do GitHub; tentativa de acesso ao Pages e ao asset por HTTP não foi verificável neste ambiente. Não declarar endpoints operacionais sem evidência.
+- As implementações das oito etapas anteriores estão no PR. Não há medição real de RAM/CPU/FPS, comparação de tamanho release, screenshots novas ou teste Android em aparelho. Auditoria OSV do HEAD e revisão dos avisos/licenças, checks e compilação Android pendentes. Sem mudanças no Supabase, sem iniciar Batch 51.

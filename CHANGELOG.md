@@ -259,3 +259,4 @@
 - Atualizador protege downloads simultâneos e incompletos; widgets limitam a fila de imagens e lembretes reforçam recuperação de agendamento.
 - Interface adapta navegação e avaliações a telas estreitas e texto ampliado, respeita alto contraste do Android e melhora o acesso aos campos de login.
 - Licenças de código aberto disponíveis nos Ajustes e relatório automatizado de dependências e advisories no CI.
+- Verificação de compilação Android em PRs com mudanças nativas e documentação consolidada de estabilidade, privacidade e manutenção.

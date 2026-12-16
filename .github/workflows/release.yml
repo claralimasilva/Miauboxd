@@ -31,6 +31,8 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
       - run: flutter test
+      - name: Test release and audit scripts
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -67,8 +69,6 @@ jobs:
           "$verifier" verify --print-certs miauboxd.apk
           python3 scripts/verify-notification-audio.py miauboxd.apk
           sha256sum miauboxd.apk > miauboxd.apk.sha256
-      - name: Test manifest generator
-        run: python3 -m unittest discover -s scripts -p 'test_android_version_manifest.py'
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}

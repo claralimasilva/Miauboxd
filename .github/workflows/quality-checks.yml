@@ -82,3 +82,61 @@ jobs:
         with:
           name: coverage
           path: coverage/lcov.info
+
+  android:
+    name: Android native build
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect native changes
+        id: native
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT" != "pull_request" || -z "$BASE_SHA" ]] ||
+             ! git diff --quiet "$BASE_SHA" HEAD -- android-res/ android/ scripts/bootstrap-android.sh scripts/verify-notification-audio.py pubspec.yaml pubspec.lock .github/workflows/quality-checks.yml; then
+            echo 'required=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'required=false' >> "$GITHUB_OUTPUT"
+            echo 'No native or dependency changes; APK build not required.'
+          fi
+      - uses: subosito/flutter-action@v2
+        if: steps.native.outputs.required == 'true'
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - uses: actions/setup-java@v4
+        if: steps.native.outputs.required == 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.native.outputs.required == 'true'
+        with:
+          cache-read-only: true
+      - name: Compile Android without release credentials
+        if: steps.native.outputs.required == 'true'
+        run: |
+          set -euo pipefail
+          bash scripts/bootstrap-android.sh
+          flutter pub get
+          flutter build apk --debug
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          python3 scripts/verify-notification-audio.py "$apk"
+          mkdir -p "$RUNNER_TEMP/android-build"
+          stat --printf='debug_apk_bytes=%s\n' "$apk" > "$RUNNER_TEMP/android-build/size.txt"
+          sha256sum "$apk" > "$RUNNER_TEMP/android-build/sha256.txt"
+          flutter --version > "$RUNNER_TEMP/android-build/flutter-version.txt"
+          cat "$RUNNER_TEMP/android-build/size.txt"
+      - uses: actions/upload-artifact@v4
+        if: steps.native.outputs.required == 'true'
+        with:
+          name: android-build-report
+          path: ${{ runner.temp }}/android-build/
