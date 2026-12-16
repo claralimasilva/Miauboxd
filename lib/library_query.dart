@@ -48,9 +48,7 @@ List<MediaEntry> queryLibrary(
       .toList();
   // Compute sort keys once per work rather than rescanning histories
   // and allocating lowercase titles on every comparison.
-  final titles = {
-    for (final item in result) item: item.title.toLowerCase(),
-  };
+  final titles = {for (final item in result) item: item.title.toLowerCase()};
   final activity = sort == LibrarySort.activity
       ? {
           for (final item in result)
