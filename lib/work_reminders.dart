@@ -1,5 +1,5 @@
+import 'platform_support.dart';
 import 'dart:convert';
-import 'dart:io';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -42,7 +42,7 @@ Future<bool> syncWorkReminders(
   SharedPreferences prefs, {
   bool force = false,
 }) async {
-  if (!Platform.isAndroid) return true;
+  if (!isAndroidNative) return true;
   try {
     return await androidServices.invokeMethod<bool>('scheduleWorkReminders', {
           'json': jsonEncode(
