@@ -561,8 +561,9 @@ class SocialLibrary {
           prefs: prefs,
         );
         if (withdrawn &&
-            SocialLocalVersion.read(prefs)?.digest == version.digest)
+            SocialLocalVersion.read(prefs)?.digest == version.digest) {
           await prefs.remove(pending);
+        }
       }
       final hidden = await SocialHiddenWorks(
         cloud,
@@ -685,8 +686,9 @@ class SocialLibrary {
     if (keys.isEmpty) return true;
     final version = SocialLocalVersion.read(prefs);
     if (version == null ||
-        version.digest != SocialLocalVersion.fingerprint(entries))
+        version.digest != SocialLocalVersion.fingerprint(entries)) {
       return false;
+    }
     final result = await _request(
       'rpc/miauboxd_social_withdraw_reviews',
       expectedUser,

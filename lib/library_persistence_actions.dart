@@ -33,7 +33,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
               SocialLocalVersion.fingerprint(snapshot)) {
         await prefs.remove(key);
       }
-      if (!allowed && mounted)
+      if (!allowed && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -41,8 +41,9 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
             ),
           ),
         );
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -50,6 +51,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
             ),
           ),
         );
+      }
     } finally {
       client.close();
     }
