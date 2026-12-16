@@ -119,6 +119,30 @@ void main() {
     });
   }
 
+  test('inbox status checks outgoing relationships only', () async {
+    final client = MockClient((request) async {
+      expect(request.method, 'GET');
+      final query = request.url.queryParameters;
+      expect(query['follower_id'], 'eq.owner');
+      expect(query['followed_id'], 'in.(peer,other,missing)');
+      return http.Response(
+        jsonEncode([
+          {'followed_id': _peer, 'accepted': true},
+          {'followed_id': 'other', 'accepted': false},
+        ]),
+        200,
+      );
+    });
+    addTearDown(client.close);
+    final status = await SocialConnections(MiauCloud(client))
+        .followingStatusForIds(
+          [_peer, 'other', 'missing', _peer],
+          expectedUser: _owner,
+        );
+    expect(status, {_peer: true, 'other': false});
+    expect(status.containsKey('missing'), isFalse);
+  });
+
   test('follow cannot set owner or approve itself', () async {
     final client = MockClient((request) async {
       expect(request.method, 'POST');
