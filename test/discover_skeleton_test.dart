@@ -109,4 +109,78 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     catalog.client.close();
   });
+
+  testWidgets('repeated selection opens only one work while loading', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final pending = Completer<void>();
+    var opens = 0;
+    final catalog = Catalog(
+      MockClient((_) async => http.Response(
+        '{"data":{"Page":{"media":[{"id":1,"idMal":1,"title":{"romaji":"Cached Anime"},"episodes":12}]}}}',
+        200,
+      )),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DiscoverPage(
+            catalogOverride: catalog,
+            savedIds: const {},
+            deferDetails: true,
+            onSelect: (_) async {
+              opens++;
+              await pending.future;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final title = find.text('Cached Anime');
+    await tester.ensureVisible(title);
+    await tester.tap(title);
+    await tester.tap(title);
+    await tester.tap(title);
+    expect(opens, 1);
+    pending.complete();
+    await tester.pumpAndSettle();
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    expect(opens, 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+    catalog.client.close();
+  });
+
+  testWidgets('work details skeleton is dismissible in both themes', (
+    tester,
+  ) async {
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(brightness: brightness),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => const WorkDetailsSkeleton(),
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkDetailsSkeleton), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Fechar'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkDetailsSkeleton), findsNothing);
+    }
+  });
+
 }
