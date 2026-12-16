@@ -329,8 +329,9 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
         force: true,
       );
       await widget.prefs.remove('social_sync_conflict:$user');
-      if (automatic)
+      if (automatic) {
         await widget.prefs.setString(SocialLibrary.autoOwnerKey, user);
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

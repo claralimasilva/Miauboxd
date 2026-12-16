@@ -269,8 +269,9 @@ class SocialLocalVersion {
   ) async {
     final previous = read(prefs);
     final initial = SocialLocalVersion.initial(entries);
-    if (previous == null || previous.digest != initial.digest)
+    if (previous == null || previous.digest != initial.digest) {
       await initial.save(prefs);
+    }
   }
 
   static Future<void> record(
@@ -280,8 +281,9 @@ class SocialLocalVersion {
     final previous = read(prefs);
     final next =
         previous?.changed(entries) ?? SocialLocalVersion.initial(entries);
-    if (previous == null || next.digest != previous.digest)
+    if (previous == null || next.digest != previous.digest) {
       await next.save(prefs);
+    }
   }
 }
 
@@ -581,8 +583,9 @@ class SocialLibrary {
         expectedUser,
         body: {},
       );
-      if (remote is! String)
+      if (remote is! String) {
         throw const FormatException('Revisão social inválida.');
+      }
       var cursor = SocialSyncCursor.decode(
         prefs.getString(key),
       ).acknowledge(remote);
@@ -623,8 +626,9 @@ class SocialLibrary {
         return false;
       }
       final revision = result['revision'] as String;
-      if (revision != cursor.pendingId)
+      if (revision != cursor.pendingId) {
         throw const FormatException('Revisão inesperada.');
+      }
       await cursorSave(
         prefs,
         key,
