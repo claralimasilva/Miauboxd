@@ -303,7 +303,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
         builder: (context) => AlertDialog(
           title: const Text('Sincronizar neste dispositivo?'),
           content: const Text(
-            'Este dispositivo será a fonte da biblioteca social. Alterações locais serão enviadas quando houver conexão. Use apenas um dispositivo para evitar substituir dados compartilhados por outra biblioteca.',
+            'Alterações locais serão enviadas quando houver conexão. Se outro dispositivo publicar uma versão mais recente, a sincronização será pausada até você confirmar qual biblioteca deseja publicar.',
           ),
           actions: [
             TextButton(
@@ -322,12 +322,27 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
     setState(() => _publishing = true);
     final client = http.Client();
     try {
-      await SocialLibrary(MiauCloud(client)).sync(
-        List.of(widget.entries),
-        expectedUser: user,
-        prefs: widget.prefs,
-        force: true,
-      );
+      final library=SocialLibrary(MiauCloud(client));
+      try {
+        await library.sync(List.of(widget.entries),expectedUser:user,prefs:widget.prefs,force:true);
+      } on SocialSyncConflict catch(conflict) {
+        if(!mounted || _user!=user) return;
+        final confirmed=await showDialog<bool>(
+          context:context,
+          builder:(context)=>AlertDialog(
+            title:const Text('Biblioteca publicada em outro dispositivo'),
+            content:const Text('A versão social mudou. A biblioteca local não será modificada. Confira seus dados e confirme somente se deseja substituir a versão compartilhada pela biblioteca deste dispositivo.'),
+            actions:[
+              TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancelar')),
+              FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Publicar esta versão')),
+            ],
+          ),
+        );
+        if(!mounted || confirmed!=true || _user!=user) return;
+        await library.sync(List.of(widget.entries),expectedUser:user,prefs:widget.prefs,
+          force:true,replaceRevision:conflict.revision);
+      }
+      await widget.prefs.remove('social_sync_conflict:$user');
       if (automatic) {
         await widget.prefs.setString(SocialLibrary.autoOwnerKey, user);
       }
@@ -336,11 +351,13 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
           const SnackBar(content: Text('Biblioteca social sincronizada.')),
         );
       }
+    } on SocialSyncConflict {
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('A versão mudou novamente. Atualize antes de publicar.')));
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+        ).showSnackBar(SnackBar(content: Text(error is CloudFailure ? error.message : AppFailure.describe(error))));
       }
     } finally {
       client.close();
@@ -399,6 +416,8 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
             profile == null ? 'Configurar perfil online' : 'Editar perfil',
           ),
         ),
+        if (_user != null && widget.prefs.getBool('social_sync_conflict:$_user')==true)
+          const Padding(padding:EdgeInsets.symmetric(vertical:8),child:Text('Sincronização pausada: a versão social mudou. Publique manualmente após conferir sua biblioteca.')),
         if (_user != null && profile?.shareLibrary == true)
           SwitchListTile(
             title: const Text('Sincronização automática neste dispositivo'),

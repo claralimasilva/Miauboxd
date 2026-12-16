@@ -102,3 +102,8 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 - [x] Feed de episódio recente quando uma obra previamente publicada aumenta em um episódio com registro local ainda válido. Sem publicação retroativa inicial; lote de mais de cinco obras alteradas não gera atividades. Mantém apenas o último evento por obra; sincronizações idênticas não recriam evento removido.
 - [x] Minha atividade pode ser removida individualmente, sem apagar a obra. Feed alheio oculta detalhes até revelação e revalidação do evento exato; progresso visível somente quando autorizado.
 - [ ] CI, migração e teste real. Coordenação multi-dispositivo e fila de eventos individuais completa ainda pendentes; as alterações intermediárias são coalescidas e não preservam histórico social de cada episódio.
+
+## 51.3c — coordenação entre dispositivos
+- [x] Revisão atômica por conta no schema privado, CAS no RPC v3 e revogação dos endpoints de escrita antigos; dispositivo desatualizado não substitui publicação automaticamente. Confirmação explícita para escolher a versão local, sem modificar a biblioteca SQLite.
+- [x] Cursor persistente por conta com ID de tentativa e digest; resposta perdida pode ser reconciliada sem duplicar publicação; alterações offline permanecem na biblioteca local e são reenviadas na próxima sincronização autorizada.
+- [ ] CI e implantação. Não é merge bidirecional de bibliotecas: conflitos requerem escolha explícita, e feed conserva apenas o evento mais recente por obra. Fila histórica de todos os eventos individuais ainda não implementada.

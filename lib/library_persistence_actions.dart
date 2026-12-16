@@ -42,6 +42,12 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
           cloud,
         ).sync(List.of(items), expectedUser: owner, prefs: view.prefs);
         socialFailures = 0;
+      } on SocialSyncConflict {
+        // A newer remote projection must never be silently overwritten.
+        if(view.prefs.getString(SocialLibrary.autoOwnerKey)==owner) {
+          await view.prefs.remove(SocialLibrary.autoOwnerKey);
+          await view.prefs.setBool('social_sync_conflict:$owner',true);
+        }
       } catch (_) {
         socialFailures = (socialFailures + 1).clamp(0, 4).toInt();
         if (mounted) scheduleSocialSync(retry: true);

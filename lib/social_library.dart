@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
@@ -213,6 +214,58 @@ class SocialActivity {
   final int? episode;
 }
 
+class SocialSyncConflict implements Exception {
+  const SocialSyncConflict(this.revision);
+  final String revision;
+}
+
+/// Stable request IDs survive a lost HTTP response, without persisting a
+/// second copy of the library. Only the account-scoped sync cursor is saved.
+class SocialSyncCursor {
+  const SocialSyncCursor({
+    this.revision = zero,
+    this.digest,
+    this.pendingId,
+    this.pendingDigest,
+    this.pendingBase,
+  });
+  static const zero = '00000000-0000-0000-0000-000000000000';
+  final String revision;
+  final String? digest,pendingId,pendingDigest,pendingBase;
+
+  factory SocialSyncCursor.decode(String? raw) {
+    if(raw==null) return const SocialSyncCursor();
+    try {
+      final row=jsonDecode(raw) as Map;
+      return SocialSyncCursor(revision:row['revision'] as String,
+        digest:row['digest'] as String?,pendingId:row['pending_id'] as String?,
+        pendingDigest:row['pending_digest'] as String?,pendingBase:row['pending_base'] as String?);
+    } catch (_) {return const SocialSyncCursor();}
+  }
+
+  String encode()=>jsonEncode({
+    'revision':revision,'digest':digest,'pending_id':pendingId,
+    'pending_digest':pendingDigest,'pending_base':pendingBase,
+  });
+
+  SocialSyncCursor acknowledge(String server) =>
+    pendingId==server && pendingDigest!=null
+      ? SocialSyncCursor(revision:server,digest:pendingDigest)
+      : this;
+
+  SocialSyncCursor prepare(String base,String nextDigest) {
+    if(pendingId!=null && pendingBase==base && pendingDigest==nextDigest) return this;
+    final rng=Random.secure();
+    final bytes=List.generate(16,(_)=>rng.nextInt(256));
+    bytes[6]=(bytes[6]&15)|64;
+    bytes[8]=(bytes[8]&63)|128;
+    final hex=bytes.map((b)=>b.toRadixString(16).padLeft(2,'0')).join();
+    final id='${hex.substring(0,8)}-${hex.substring(8,12)}-${hex.substring(12,16)}-${hex.substring(16,20)}-${hex.substring(20)}';
+    return SocialSyncCursor(revision:revision,digest:digest,pendingId:id,
+      pendingDigest:nextDigest,pendingBase:base);
+  }
+}
+
 class SocialLibrary {
   SocialLibrary(this.cloud)
     : transport = IntegrationHttp(cloud.client, const Duration(seconds: 30));
@@ -383,13 +436,14 @@ class SocialLibrary {
     return results;
   }
 
-  /// A single coalescing sync per account; the durable local library is the
-  /// offline queue. Only the successful digest and device consent are stored.
+  /// Local library remains authoritative. CAS prevents stale devices from
+  /// replacing a newer publication; retries reuse an account-scoped request ID.
   Future<void> sync(
     List<MediaEntry> entries, {
     required String expectedUser,
     required SharedPreferences prefs,
     bool force = false,
+    String? replaceRevision,
   }) async {
     if (!_syncing.add(expectedUser)) {
       throw const CloudFailure('Sincronização social em andamento.');
@@ -420,18 +474,37 @@ class SocialLibrary {
           : <Map<String, Object>>[];
       final encoded = jsonEncode({'works': works, 'progress_rows': progress});
       final digest = sha256.convert(utf8.encode(encoded)).toString();
-      final digestKey = 'social_projection_v2_digest:$expectedUser';
-      if (!force && prefs.getString(digestKey) == digest) return;
       if (utf8.encode(encoded).length > 1800000) {
         throw const CloudFailure('Biblioteca social muito grande.');
       }
       if (!force && prefs.getString(autoOwnerKey) != expectedUser) return;
-      await _request(
-        'rpc/miauboxd_social_sync_v2',
-        expectedUser,
-        body: {'works': works, 'progress_rows': progress},
-      );
-      await prefs.setString(digestKey, digest);
+      final key='social_sync_cursor:$expectedUser';
+      final remote=await _request('rpc/miauboxd_social_revision',expectedUser,body:{});
+      if(remote is! String) throw const FormatException('Revisão social inválida.');
+      var cursor=SocialSyncCursor.decode(prefs.getString(key)).acknowledge(remote);
+      if (!await prefs.setString(key,cursor.encode())) {
+        throw const CloudFailure('Não foi possível salvar o estado da sincronização.');
+      }
+      if(remote!=cursor.revision && replaceRevision!=remote) {
+        throw SocialSyncConflict(remote);
+      }
+      if(!force && cursor.digest==digest && remote==cursor.revision && cursor.pendingId==null) return;
+      cursor=cursor.prepare(remote,digest);
+      if (!await prefs.setString(key,cursor.encode())) {
+        throw const CloudFailure('Não foi possível salvar a tentativa de sincronização.');
+      }
+      if (!force && prefs.getString(autoOwnerKey) != expectedUser) return;
+      final result=await _request('rpc/miauboxd_social_sync_v3',expectedUser,body:{
+        'expected':remote,'request_id':cursor.pendingId!,
+        'works':works,'progress_rows':progress,
+      });
+      if(result is! Map || result['revision'] is! String || result['applied'] is! bool) {
+        throw const FormatException('Resposta de sincronização inválida.');
+      }
+      final revision=result['revision'] as String;
+      if(result['applied']!=true) throw SocialSyncConflict(revision);
+      if(revision!=cursor.pendingId) throw const FormatException('Revisão inesperada.');
+      await prefs.setString(key,SocialSyncCursor(revision:revision,digest:digest).encode());
     } finally {
       _syncing.remove(expectedUser);
     }
