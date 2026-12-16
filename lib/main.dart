@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'cloud_backup.dart';
 import 'miau_oauth_browser.dart';
+import 'web_share_navigation.dart';
 import 'platform_support.dart';
 import 'adaptive_library_sidebar.dart';
 import 'database_bootstrap.dart';
@@ -110,6 +111,7 @@ Future<void> main() async {
       client.close();
     }
   }
+  final sharedDestination = captureWebShareLink();
   try {
     initializeDatabaseBackend();
     final database = Stopwatch()..start();
@@ -124,6 +126,7 @@ Future<void> main() async {
         initialEntries: entries,
         enableOnboarding: true,
         returningAccount: returningAccount,
+        sharedDestination: sharedDestination,
       ),
     );
     unawaited(
@@ -192,9 +195,11 @@ class MiauboxdApp extends StatefulWidget {
     this.initialEntries,
     this.enableOnboarding = false,
     this.returningAccount = false,
+    this.sharedDestination,
   });
   final bool enableOnboarding;
   final bool returningAccount;
+  final Uri? sharedDestination;
   final LibraryStore? store;
   final List<MediaEntry>? initialEntries;
 
@@ -285,6 +290,7 @@ class MiauboxdApp extends StatefulWidget {
 class _MiauboxdAppState extends State<MiauboxdApp> {
   late List<MediaEntry>? currentEntries = widget.initialEntries;
   late bool returningAccount = widget.returningAccount;
+  late Uri? sharedDestination = widget.sharedDestination;
   Future<bool> restoreWelcome(List<MediaEntry> next) async {
     if (!await LibraryRepository(
       widget.prefs,
@@ -302,12 +308,15 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
         currentEntries = [];
         showOnboarding = true;
         returningAccount = false;
+        sharedDestination = null;
+        clearWebShareLink();
       });
     }
   }
 
   late bool showOnboarding =
       widget.enableOnboarding &&
+      widget.sharedDestination == null &&
       !(widget.prefs.getBool(onboardingKey) ?? false);
   late ThemeMode mode = ThemeMode.values.firstWhere(
     (value) => value.name == widget.prefs.getString('theme_mode'),
@@ -366,6 +375,11 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
             initialEntries: currentEntries,
             onAccountReset: accountReset,
             initialTab: returningAccount ? 4 : 0,
+            sharedDestination: sharedDestination,
+            onSharedDestinationConsumed: () {
+              sharedDestination = null;
+              clearWebShareLink();
+            },
             themeMode: mode,
             onThemeChanged: changeTheme,
             palette: palette,
