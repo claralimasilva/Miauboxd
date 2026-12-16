@@ -33,7 +33,12 @@ class AdaptiveLibrarySidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final expanded = width >= 1100;
     final colors = Theme.of(context).colorScheme;
-    Widget destination(IconData icon, String label, bool selected, VoidCallback onTap) {
+    Widget destination(
+      IconData icon,
+      String label,
+      bool selected,
+      VoidCallback onTap,
+    ) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         child: Tooltip(
@@ -49,17 +54,36 @@ class AdaptiveLibrarySidebar extends StatelessWidget {
                 selected: selected,
                 label: label,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 13,
+                  ),
                   child: Row(
-                    mainAxisAlignment: expanded ? MainAxisAlignment.start : MainAxisAlignment.center,
+                    mainAxisAlignment: expanded
+                        ? MainAxisAlignment.start
+                        : MainAxisAlignment.center,
                     children: [
-                      Icon(icon, color: selected ? colors.onSecondaryContainer : colors.onSurface),
+                      Icon(
+                        icon,
+                        color: selected
+                            ? colors.onSecondaryContainer
+                            : colors.onSurface,
+                      ),
                       if (expanded) ...[
                         const SizedBox(width: 12),
-                        Expanded(child: Text(label, style: TextStyle(
-                          color: selected ? colors.onSecondaryContainer : colors.onSurface,
-                          fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-                        ))),
+                        Expanded(
+                          child: Text(
+                            label,
+                            style: TextStyle(
+                              color: selected
+                                  ? colors.onSecondaryContainer
+                                  : colors.onSurface,
+                              fontWeight: selected
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                            ),
+                          ),
+                        ),
                       ],
                     ],
                   ),
@@ -70,6 +94,7 @@ class AdaptiveLibrarySidebar extends StatelessWidget {
         ),
       );
     }
+
     return SizedBox(
       width: expanded ? 218 : 76,
       child: Material(
@@ -81,11 +106,21 @@ class AdaptiveLibrarySidebar extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 children: [
                   for (var i = 0; i < destinations.length; i++)
-                    destination(destinations[i].$1, destinations[i].$2, selectedIndex == i, () => onSelected(i)),
+                    destination(
+                      destinations[i].$1,
+                      destinations[i].$2,
+                      selectedIndex == i,
+                      () => onSelected(i),
+                    ),
                 ],
               ),
             ),
-            destination(Icons.settings_outlined, 'Ajustes', settingsSelected, onSettings),
+            destination(
+              Icons.settings_outlined,
+              'Ajustes',
+              settingsSelected,
+              onSettings,
+            ),
             const SizedBox(height: 12),
           ],
         ),

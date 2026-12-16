@@ -708,53 +708,57 @@ class _LibraryScreenState extends State<LibraryScreen>
             Expanded(
               key: const ValueKey('library-content'),
               child: Stack(
-          children: [
-            Offstage(
-              offstage: settingsOpen,
-              child: TickerMode(
-                enabled: !settingsOpen,
-                child: PageView.builder(
-                  controller: pages,
-                  onPageChanged: (value) {
-                    DevEvents.setTab(value);
-                    setState(() {
-                      tab = value;
-                      revealedId = null;
-                    });
-                    final timer = _tabTimer;
-                    if (_tabTarget == value && timer != null) {
-                      _tabTimer = null;
-                      _tabTarget = null;
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        PerformanceDiagnostics.navigationMs[[
-                              'Início',
-                              'Descobrir',
-                              'Lista',
-                              'Diário',
-                              'Perfil',
-                            ][value]] =
-                            timer.elapsedMilliseconds;
-                      });
-                    }
-                  },
-                  itemCount: 5,
-                  itemBuilder: (context, index) => buildPage(context, index),
-                ),
-              ),
-            ),
-            if (settingsVisited)
-              Offstage(
-                offstage: !settingsOpen,
-                child: TickerMode(
-                  enabled: settingsOpen,
-                  child: _SettingsTab(sections: settingsSections),
-                ),
-              ),
-            if (!isWebRuntime)
-              Offstage(
-                child: AndroidServicesPanel(prefs: widget.prefs, active: true),
-              ),
-          ],
+                children: [
+                  Offstage(
+                    offstage: settingsOpen,
+                    child: TickerMode(
+                      enabled: !settingsOpen,
+                      child: PageView.builder(
+                        controller: pages,
+                        onPageChanged: (value) {
+                          DevEvents.setTab(value);
+                          setState(() {
+                            tab = value;
+                            revealedId = null;
+                          });
+                          final timer = _tabTimer;
+                          if (_tabTarget == value && timer != null) {
+                            _tabTimer = null;
+                            _tabTarget = null;
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              PerformanceDiagnostics.navigationMs[[
+                                    'Início',
+                                    'Descobrir',
+                                    'Lista',
+                                    'Diário',
+                                    'Perfil',
+                                  ][value]] =
+                                  timer.elapsedMilliseconds;
+                            });
+                          }
+                        },
+                        itemCount: 5,
+                        itemBuilder: (context, index) =>
+                            buildPage(context, index),
+                      ),
+                    ),
+                  ),
+                  if (settingsVisited)
+                    Offstage(
+                      offstage: !settingsOpen,
+                      child: TickerMode(
+                        enabled: settingsOpen,
+                        child: _SettingsTab(sections: settingsSections),
+                      ),
+                    ),
+                  if (!isWebRuntime)
+                    Offstage(
+                      child: AndroidServicesPanel(
+                        prefs: widget.prefs,
+                        active: true,
+                      ),
+                    ),
+                ],
               ),
             ),
           ],

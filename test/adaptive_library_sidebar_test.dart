@@ -12,23 +12,29 @@ void main() {
     expect(useSideNavigation(1920, web: false), isFalse);
   });
 
-  testWidgets('desktop sidebar navigates without recreating the host', (tester) async {
+  testWidgets('desktop sidebar navigates without recreating the host', (
+    tester,
+  ) async {
     var index = 0;
     var settings = false;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: Row(children: [
-          AdaptiveLibrarySidebar(
-            width: 1440,
-            selectedIndex: index,
-            onSelected: (next) => index = next,
-            onSettings: () => settings = true,
-            settingsSelected: false,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Row(
+            children: [
+              AdaptiveLibrarySidebar(
+                width: 1440,
+                selectedIndex: index,
+                onSelected: (next) => index = next,
+                onSettings: () => settings = true,
+                settingsSelected: false,
+              ),
+              const Expanded(child: Text('Conteúdo')),
+            ],
           ),
-          const Expanded(child: Text('Conteúdo')),
-        ]),
+        ),
       ),
-    ));
+    );
     expect(find.text('Conteúdo'), findsOneWidget);
     await tester.tap(find.text('Diário'));
     expect(index, 3);

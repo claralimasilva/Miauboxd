@@ -115,10 +115,7 @@ extension _LibrarySync on _LibraryScreenState {
   }
 
   Future<void> syncPlayStationOnOpen({bool force = false}) async {
-    if (!isAndroidNative ||
-        syncingPlayStation ||
-        !mounted ||
-        savingProgress) {
+    if (!isAndroidNative || syncingPlayStation || !mounted || savingProgress) {
       return;
     }
     final last = widget.prefs.getInt('psn_last_sync') ?? 0;
