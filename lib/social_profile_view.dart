@@ -156,7 +156,9 @@ class _ProfileShortcut extends StatelessWidget {
             CircleAvatar(
               radius: 24,
               backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
-              foregroundColor: Theme.of(context).colorScheme.onSecondaryContainer,
+              foregroundColor: Theme.of(
+                context,
+              ).colorScheme.onSecondaryContainer,
               child: icon,
             ),
             const SizedBox(height: 5),
@@ -364,13 +366,20 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
     );
     if (!mounted || !widget.active) return;
     await _load();
-    if (mounted && widget.active && creating && previousUser != null &&
-        _user == previousUser && _profile?.shareLibrary == true) {
+    if (mounted &&
+        widget.active &&
+        creating &&
+        previousUser != null &&
+        _user == previousUser &&
+        _profile?.shareLibrary == true) {
       await _publish(automatic: true, confirmedCreation: true);
     }
   }
 
-  Future<void> _publish({bool automatic = false, bool confirmedCreation = false}) async {
+  Future<void> _publish({
+    bool automatic = false,
+    bool confirmedCreation = false,
+  }) async {
     final user = _user;
     if (user == null || _publishing || _profile?.shareLibrary != true) return;
     if (automatic && !confirmedCreation) {
@@ -481,7 +490,9 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
                 onPressed: _busy ? null : _editProfile,
                 icon: const Icon(Icons.edit_outlined),
                 label: Text(
-                  profile == null ? 'Configurar perfil online' : 'Editar perfil',
+                  profile == null
+                      ? 'Configurar perfil online'
+                      : 'Editar perfil',
                 ),
               ),
               const SizedBox(height: 10),
@@ -495,8 +506,10 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
                       onPressed: () async {
                         await Navigator.of(context).push<void>(
                           MaterialPageRoute(
-                            builder: (_) =>
-                                SocialFeedPage(user: _user!, onOpen: widget.onOpen),
+                            builder: (_) => SocialFeedPage(
+                              user: _user!,
+                              onOpen: widget.onOpen,
+                            ),
                           ),
                         );
                         if (mounted && widget.active) await _load();
@@ -567,40 +580,45 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
         ),
         const SizedBox(height: 12),
         if (_user != null && profile?.shareLibrary == true)
-        ExpansionTile(
-          title: const Text('Sincronização da biblioteca'),
-          children: [
-            if (_user != null && profile?.shareLibrary == true)
-              SwitchListTile(
-                title: const Text('Sincronização automática neste dispositivo'),
-                subtitle: const Text(
-                  'Reenvia somente alterações; tenta novamente quando houver conexão.',
+          ExpansionTile(
+            title: const Text('Sincronização da biblioteca'),
+            children: [
+              if (_user != null && profile?.shareLibrary == true)
+                SwitchListTile(
+                  title: const Text(
+                    'Sincronização automática neste dispositivo',
+                  ),
+                  subtitle: const Text(
+                    'Reenvia somente alterações; tenta novamente quando houver conexão.',
+                  ),
+                  value:
+                      widget.prefs.getString(SocialLibrary.autoOwnerKey) ==
+                      _user,
+                  onChanged: _busy || _publishing
+                      ? null
+                      : (value) async {
+                          if (value) {
+                            await _publish(automatic: true);
+                          } else {
+                            await widget.prefs.remove(
+                              SocialLibrary.autoOwnerKey,
+                            );
+                            if (mounted) setState(() {});
+                          }
+                        },
                 ),
-                value:
-                    widget.prefs.getString(SocialLibrary.autoOwnerKey) == _user,
-                onChanged: _busy || _publishing
-                    ? null
-                    : (value) async {
-                        if (value) {
-                          await _publish(automatic: true);
-                        } else {
-                          await widget.prefs.remove(SocialLibrary.autoOwnerKey);
-                          if (mounted) setState(() {});
-                        }
-                      },
-              ),
-            if (_user != null && profile?.shareLibrary == true)
-              OutlinedButton.icon(
-                onPressed: _busy || _publishing ? null : () => _publish(),
-                icon: const Icon(Icons.sync_rounded),
-                label: Text(
-                  _publishing
-                      ? 'Sincronizando…'
-                      : 'Publicar / sincronizar biblioteca',
+              if (_user != null && profile?.shareLibrary == true)
+                OutlinedButton.icon(
+                  onPressed: _busy || _publishing ? null : () => _publish(),
+                  icon: const Icon(Icons.sync_rounded),
+                  label: Text(
+                    _publishing
+                        ? 'Sincronizando…'
+                        : 'Publicar / sincronizar biblioteca',
+                  ),
                 ),
-              ),
-          ],
-        ),
+            ],
+          ),
       ],
     );
   }

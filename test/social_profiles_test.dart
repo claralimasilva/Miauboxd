@@ -64,15 +64,19 @@ void main() {
         'notify_social',
       });
       expect(body['is_private'], isFalse);
-      for (final key in ['discoverable', 'share_activity', 'share_reviews', 'share_progress', 'share_library', 'notify_social']) {
+      for (final key in [
+        'discoverable',
+        'share_activity',
+        'share_reviews',
+        'share_progress',
+        'share_library',
+        'notify_social',
+      ]) {
         expect(body[key], isTrue);
       }
       return http.Response(
         jsonEncode([
-          {
-            ...body,
-            'user_id': 'owner',
-          },
+          {...body, 'user_id': 'owner'},
         ]),
         201,
       );

@@ -12,7 +12,12 @@ import 'social_remote_library.dart';
 import 'social_review_thread.dart';
 
 class SocialInboxButton extends StatefulWidget {
-  const SocialInboxButton({super.key, required this.user, this.onOpen, this.color});
+  const SocialInboxButton({
+    super.key,
+    required this.user,
+    this.onOpen,
+    this.color,
+  });
   final Color? color;
   final String user;
   final SocialOpenWork? onOpen;
@@ -77,7 +82,11 @@ class _SocialInboxButtonState extends State<SocialInboxButton> {
 
 /// Home entry point: resolves the current session without retaining credentials.
 class HomeSocialInboxButton extends StatefulWidget {
-  const HomeSocialInboxButton({super.key, this.onOpen, required this.onAccount});
+  const HomeSocialInboxButton({
+    super.key,
+    this.onOpen,
+    required this.onAccount,
+  });
   final SocialOpenWork? onOpen;
   final VoidCallback onAccount;
 

@@ -268,9 +268,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
           ),
           SwitchListTile(
             title: const Text('Progresso'),
-            subtitle: const Text(
-              'Episódios assistidos e progresso das obras',
-            ),
+            subtitle: const Text('Episódios assistidos e progresso das obras'),
             value: _shareProgress,
             onChanged: _busy || !_shareLibrary
                 ? null
