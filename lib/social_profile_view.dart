@@ -171,7 +171,13 @@ class _ProfileShortcut extends StatelessWidget {
                 context,
               ).textTheme.labelSmall!.copyWith(fontSize: 12),
               textAlign: TextAlign.center,
-              child: label,
+              child: SizedBox(
+                width: double.infinity,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: label,
+                ),
+              ),
             ),
           ],
         ),
@@ -336,6 +342,8 @@ class MySocialProfileTab extends StatefulWidget {
 
 class _MySocialProfileTabState extends State<MySocialProfileTab>
     with AutomaticKeepAliveClientMixin<MySocialProfileTab> {
+  final _feedCache = SocialFeedCache();
+  final _hiddenCache = HiddenWorksCache();
   SocialProfileDraft? _profile;
   (int, int)? _counts;
   bool _publishing = false;
@@ -380,6 +388,8 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
       final user = cloud.userId;
       sessionVerified = true;
       if (_user != user) {
+        _feedCache.clear();
+        _hiddenCache.clear();
         setState(() {
           _user = user;
           _profile = null;
@@ -433,6 +443,8 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
       if (!mounted || generation != _generation) return;
       setState(() {
         if (!sessionVerified) {
+          _feedCache.clear();
+          _hiddenCache.clear();
           _user = null;
           _profile = null;
           _counts = null;
@@ -635,11 +647,14 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
                           MaterialPageRoute(
                             builder: (_) => SocialFeedPage(
                               user: _user!,
+                              cache: _feedCache,
                               onOpen: widget.onOpen,
                             ),
                           ),
                         );
-                        if (mounted && widget.active) await _load();
+                        if (mounted && widget.active) {
+                          await _load(force: false);
+                        }
                       },
                       icon: const Icon(Icons.dynamic_feed_rounded),
                       label: const Text('Atividades'),
@@ -671,10 +686,14 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
                                   builder: (_) => SocialHiddenWorksPage(
                                     expectedUser: user,
                                     entries: List.of(widget.entries),
+                                    cache: _hiddenCache,
+                                    onChanged: _feedCache.clear,
                                   ),
                                 ),
                               );
-                              if (mounted && widget.active) await _load();
+                              if (mounted && widget.active) {
+                                await _load(force: false);
+                              }
                             },
                       icon: const Icon(Icons.visibility_off_outlined),
                       label: const Text('Ocultas'),
