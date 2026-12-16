@@ -142,8 +142,9 @@ class _LibraryScreenState extends State<LibraryScreen>
           work == null ||
           _openingEntry ||
           savingProgress ||
-          settingsOpen)
+          settingsOpen) {
         return;
+      }
       _pendingWorkLink = null;
       final existing = items
           .where(

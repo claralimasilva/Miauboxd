@@ -280,9 +280,9 @@ class _EntryDialogState extends State<EntryDialog> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Material(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .surfaceContainerHighest,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.surfaceContainerHighest,
                                 shape: const CircleBorder(),
                                 child: IconButton(
                                   tooltip: favorite
@@ -291,11 +291,14 @@ class _EntryDialogState extends State<EntryDialog> {
                                   isSelected: favorite,
                                   icon: Icon(
                                     Icons.favorite_border_rounded,
-                                    color: Theme.of(context).colorScheme.onSurface,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurface,
                                   ),
                                   selectedIcon: Icon(
                                     Icons.favorite_rounded,
-                                    color: Theme.of(context).brightness ==
+                                    color:
+                                        Theme.of(context).brightness ==
                                             Brightness.dark
                                         ? const Color(0xFFFFACC9)
                                         : Theme.of(context).colorScheme.primary,
@@ -307,15 +310,17 @@ class _EntryDialogState extends State<EntryDialog> {
                               if (workShareUrl(currentEntry!) != null) ...[
                                 const SizedBox(height: 6),
                                 Material(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .surfaceContainerHighest,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.surfaceContainerHighest,
                                   shape: const CircleBorder(),
                                   child: IconButton(
                                     tooltip: 'Compartilhar link da obra',
                                     icon: Icon(
                                       Icons.share_outlined,
-                                      color: Theme.of(context).colorScheme.onSurface,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurface,
                                     ),
                                     onPressed: () {
                                       final entry = currentEntry!;
@@ -323,7 +328,8 @@ class _EntryDialogState extends State<EntryDialog> {
                                       if (url != null) {
                                         SharePlus.instance.share(
                                           ShareParams(
-                                            text: '${entry.title} no Miauboxd: $url',
+                                            text:
+                                                '${entry.title} no Miauboxd: $url',
                                           ),
                                         );
                                       }
