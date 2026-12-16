@@ -43,7 +43,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   void refreshCalendar({bool force = false}) {
-    if (!Platform.isAndroid || !mounted) return;
+    if (!isAndroidNative || !mounted) return;
     if (calendar.busy && !force) return;
     final now = DateTime.now();
     if (force ||
@@ -58,7 +58,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   bool _openingProfileLink = false;
 
   Future<void> openSharedProfile() async {
-    if (!Platform.isAndroid || !mounted || _openingProfileLink) return;
+    if (!isAndroidNative || !mounted || _openingProfileLink) return;
     _openingProfileLink = true;
     final client = http.Client();
     try {
@@ -130,7 +130,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   bool _readingWorkLink = false;
 
   Future<void> openSharedWorkLink() async {
-    if (!Platform.isAndroid || !mounted || _readingWorkLink) return;
+    if (!isAndroidNative || !mounted || _readingWorkLink) return;
     _readingWorkLink = true;
     try {
       final incoming = await androidServices.invokeMethod<String>(
@@ -168,7 +168,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   Future<void> openReleaseNotification() async {
-    if (!Platform.isAndroid || !mounted) return;
+    if (!isAndroidNative || !mounted) return;
     try {
       final id = await androidServices.invokeMethod<String>(
         'consumeReleaseEntry',
@@ -301,7 +301,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    if (Platform.isAndroid) androidServices.setMethodCallHandler(null);
+    if (isAndroidNative) androidServices.setMethodCallHandler(null);
     cloudTimer?.cancel();
     socialTimer?.cancel();
     calendar.dispose();
@@ -385,7 +385,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (Platform.isAndroid) {
+      if (isAndroidNative) {
         androidServices.setMethodCallHandler((call) async {
           if (call.method == 'releaseOpened') await openReleaseNotification();
           if (call.method == 'profileOpened') await openSharedProfile();
