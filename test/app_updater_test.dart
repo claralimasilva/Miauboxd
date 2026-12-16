@@ -168,7 +168,9 @@ void main() {
   test('cancelled update does not start a download', () async {
     final dir = await Directory.systemTemp.createTemp('miauboxd-cancel-test');
     addTearDown(() => dir.delete(recursive: true));
-    final client = MockClient((_) async => throw StateError('Unexpected request'));
+    final client = MockClient(
+      (_) async => throw StateError('Unexpected request'),
+    );
     addTearDown(client.close);
     await expectLater(
       AppUpdater().install(
