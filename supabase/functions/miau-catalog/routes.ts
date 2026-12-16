@@ -5,8 +5,8 @@ export function catalogRoute(provider: string, path: string, params: Record<stri
   if (!Object.hasOwn(hosts, provider)) throw new Error("provider");
   const p = provider as Provider;
   const allowedPath = p === "tmdb"
-    ? /^\/3\/(?:trending\/(?:tv|movie)\/week|search\/(?:tv|movie)|(?:tv|movie)\/(?:popular|now_playing|on_the_air|[1-9][0-9]{0,11}(?:\/watch\/providers|\/season\/[0-9]{1,4}(?:\/episode\/[0-9]{1,4})?)?)|find\/tt[0-9]{1,12})$/.test(path)
-    : p === "rawg" ? /^\/api\/games(?:\/[1-9][0-9]{0,11})?$/.test(path) : path === "/";
+    ? /^\/3\/(?:trending\/(?:tv|movie)\/week|search\/(?:tv|movie)|(?:tv|movie)\/(?:popular|now_playing|on_the_air|[1-9][0-9]{0,11}(?:\/watch\/providers|\/external_ids|\/season\/[0-9]{1,4}(?:\/episode\/[0-9]{1,4})?)?)|find\/tt[0-9]{1,12})$/.test(path)
+    : p === "rawg" ? /^\/api\/games(?:\/[1-9][0-9]{0,11}(?:\/stores)?)?$/.test(path) : path === "/";
   if (!allowedPath) throw new Error("path");
   const validators: Record<string, RegExp> = p === "tmdb" ? {
     language: /^(pt-BR|en-US)$/, page: /^(?:[1-9]|[1-4][0-9]|50)$/,
