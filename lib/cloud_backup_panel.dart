@@ -60,7 +60,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
           cloud.userId == null &&
           (kIsWeb
               ? const bool.fromEnvironment('MIAU_OAUTH_WEB_ENABLED') &&
-                  MiauOAuthBrowser.available
+                    MiauOAuthBrowser.available
               : defaultTargetPlatform == TargetPlatform.android)) {
         try {
           final Uri? callback;

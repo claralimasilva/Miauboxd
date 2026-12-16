@@ -4,10 +4,22 @@ import 'package:miauboxd/miau_oauth_browser.dart';
 void main() {
   final redirect = Uri.parse('https://app.example.test/auth/callback');
   test('matches only the configured HTTPS callback', () {
-    expect(MiauOAuthBrowser.isCallback(
-      redirect.replace(queryParameters: {'state':'s','code':'c'}), redirect), isTrue);
-    expect(MiauOAuthBrowser.isCallback(
-      redirect.replace(queryParameters: {'state':'s','error':'access_denied'}), redirect), isTrue);
+    expect(
+      MiauOAuthBrowser.isCallback(
+        redirect.replace(queryParameters: {'state': 's', 'code': 'c'}),
+        redirect,
+      ),
+      isTrue,
+    );
+    expect(
+      MiauOAuthBrowser.isCallback(
+        redirect.replace(
+          queryParameters: {'state': 's', 'error': 'access_denied'},
+        ),
+        redirect,
+      ),
+      isTrue,
+    );
     for (final url in [
       'https://other.example.test/auth/callback?state=s&code=c',
       'https://app.example.test/other?state=s&code=c',

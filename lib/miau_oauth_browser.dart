@@ -1,5 +1,6 @@
 import 'miau_oauth_browser_stub.dart'
-    if (dart.library.js_interop) 'miau_oauth_browser_web.dart' as platform;
+    if (dart.library.js_interop) 'miau_oauth_browser_web.dart'
+    as platform;
 
 /// Browser callbacks are deliberately isolated from the native Android channel.
 /// The caller still must validate state and PKCE through MiauCloud.

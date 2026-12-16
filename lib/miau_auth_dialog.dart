@@ -26,7 +26,7 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
       widget.cloud.oauth != null &&
       (kIsWeb
           ? const bool.fromEnvironment('MIAU_OAUTH_WEB_ENABLED') &&
-              MiauOAuthBrowser.available
+                MiauOAuthBrowser.available
           : defaultTargetPlatform == TargetPlatform.android);
 
   @override
