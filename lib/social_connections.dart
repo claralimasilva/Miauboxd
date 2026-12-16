@@ -59,6 +59,8 @@ class SocialConnections {
     : transport = IntegrationHttp(cloud.client, const Duration(seconds: 20));
 
   static const pageSize = 20;
+  // A revision signal only; no personal data is stored globally.
+  static int revision = 0;
   static const _fields =
       'user_id,username,display_name,avatar,biography,is_private';
   final MiauCloud cloud;
@@ -333,5 +335,6 @@ class SocialConnections {
     if (rows.isEmpty && method != 'DELETE') {
       throw const CloudFailure('A relação mudou. Atualize e tente novamente.');
     }
+    revision++;
   }
 }
