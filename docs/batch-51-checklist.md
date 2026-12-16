@@ -75,3 +75,8 @@ Não criar buckets de imagens: avatares são presets do APK, guardando só um sm
 - [x] Abrir cabeçalho de outros perfis pelas relações sociais, consultando o servidor com a conta esperada.
 - [ ] Carregar biblioteca autorizada do visitante e prévia fiel das permissões (51.3). A versão atual é explicitamente prévia local, não afirmar que dados já foram publicados. Capas, contadores sociais e detalhes de obras alheias ainda pendentes.
 - [ ] Validar testes de navegação e CI.
+
+## Cartão de estatísticas — redesign aprovado
+- [x] Cartão dinâmico quadrado/Stories com laço vetorial, bordas arredondadas, patinhas, corações, brilho, seis indicadores com ícones e rodapé decorativo. Mantém apenas o logo original, sem gatinho adicional acima dele.
+- [x] Cores derivadas do ColorScheme atual em qualquer paleta e modo claro/escuro. Renderização local do PNG, sem novo asset de imagem, upload ou consumo Supabase. Controles de privacidade existentes preservados.
+- [x] Testes de renderização em múltiplas paletas, ambas as luminosidades e formatos, e verificação de logo único; CI pendente.

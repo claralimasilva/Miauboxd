@@ -244,117 +244,298 @@ class ProfileArtwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final dark = colors.brightness == Brightness.dark;
+    final accent = colors.primary;
+    final base = colors.primaryContainer;
     final ink = colors.onPrimaryContainer;
-    final rows = <(String, String)>[
-      ('Séries concluídas', '${summary.completed[MediaKind.series]}'),
-      ('Filmes concluídos', '${summary.completed[MediaKind.film]}'),
-      ('Animes concluídos', '${summary.completed[MediaKind.anime]}'),
-      ('Jogos concluídos', '${summary.completed[MediaKind.game]}'),
-      ('Episódios registrados', '${summary.episodes}'),
-      ('Em andamento', '${summary.active}'),
+    final tile = Color.lerp(
+      Colors.white,
+      dark ? accent : base,
+      dark ? .18 : .28,
+    )!;
+    final tileInk = Color.lerp(Colors.black, dark ? base : ink, .55)!;
+    final rows = <(String, String, IconData)>[
+      ('Séries concluídas', '${summary.completed[MediaKind.series]}', Icons.tv_rounded),
+      ('Filmes concluídos', '${summary.completed[MediaKind.film]}', Icons.movie_creation_outlined),
+      ('Animes concluídos', '${summary.completed[MediaKind.anime]}', Icons.pets_rounded),
+      ('Jogos concluídos', '${summary.completed[MediaKind.game]}', Icons.sports_esports_outlined),
+      ('Episódios registrados', '${summary.episodes}', Icons.layers_outlined),
+      ('Em andamento', '${summary.active}', Icons.menu_book_rounded),
     ];
     String hours(int minutes) => '${minutes ~/ 60}h ${minutes % 60}min';
-    final extra = [
-      if (includeTime) 'Assistidas: ${hours(summary.watchedMinutes)}',
-      if (includeTime) 'Jogadas: ${hours(summary.manualGameMinutes)}',
+    final extra = <(IconData, String)>[
+      if (includeTime) (Icons.schedule_rounded, 'Assistidas: ${hours(summary.watchedMinutes)}'),
+      if (includeTime) (Icons.sports_esports_outlined, 'Jogadas: ${hours(summary.manualGameMinutes)}'),
       if (includeRating)
-        'Nota média: ${summary.averageRating?.toStringAsFixed(1).replaceAll('.', ',') ?? '—'}',
-      if (includeFavorites) 'Favoritos: ${summary.favorites}',
+        (Icons.star_border_rounded, 'Nota média: ${summary.averageRating?.toStringAsFixed(1).replaceAll('.', ',') ?? '—'}'),
+      if (includeFavorites) (Icons.favorite_rounded, 'Favoritos: ${summary.favorites}'),
     ];
     return MediaQuery(
       data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
-      child: Container(
+      child: SizedBox(
         width: 360,
         height: story ? 640 : 360,
-        color: colors.primaryContainer,
-        padding: const EdgeInsets.all(16),
-        child: DefaultTextStyle(
-          style: TextStyle(fontFamily: 'Nunito', color: ink, fontSize: 12),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (story)
-                Image.asset(
-                  'assets/icon.png',
-                  height: 84,
-                  fit: BoxFit.contain,
-                  excludeFromSemantics: true,
-                ),
-              Text(
-                name ?? 'Minha biblioteca',
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: story ? 25 : 20,
-                  fontWeight: FontWeight.bold,
-                  color: ink,
-                ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [base, Color.lerp(base, colors.surface, .24)!],
               ),
-              Text(
-                '${summary.total} obras na biblioteca',
-                textAlign: TextAlign.center,
-              ),
-              for (var i = 0; i < rows.length; i += 2)
-                Row(
-                  children: [
-                    for (final row in rows.skip(i).take(2))
-                      Expanded(
+            ),
+            child: CustomPaint(
+              painter: _ProfileDecorations(accent: accent, base: base, ink: ink),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(18, story ? 38 : 27, 18, 10),
+                child: DefaultTextStyle(
+                  style: TextStyle(fontFamily: 'Nunito', color: ink, fontSize: 12),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.favorite_border_rounded, color: ink, size: 17),
+                          Expanded(
+                            child: Text(
+                              name ?? 'Minha biblioteca',
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: 'Fredoka',
+                                fontSize: story ? 26 : 21,
+                                fontWeight: FontWeight.w600,
+                                color: ink,
+                              ),
+                            ),
+                          ),
+                          Icon(Icons.favorite_border_rounded, color: ink, size: 17),
+                        ],
+                      ),
+                      Center(
                         child: Container(
-                          margin: const EdgeInsets.all(3),
-                          padding: EdgeInsets.symmetric(
-                            vertical: story ? 12 : 4,
-                            horizontal: 4,
-                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                           decoration: BoxDecoration(
-                            color: colors.surface,
-                            borderRadius: BorderRadius.circular(12),
+                            color: tile,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: accent.withValues(alpha: .65)),
                           ),
-                          child: Column(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
+                              Icon(Icons.pets_rounded, size: 12, color: tileInk),
+                              const SizedBox(width: 6),
                               Text(
-                                row.$2,
-                                style: TextStyle(
-                                  fontSize: story ? 25 : 19,
-                                  fontWeight: FontWeight.bold,
-                                  color: colors.onSurface,
-                                ),
+                                '${summary.total} obras na biblioteca',
+                                style: TextStyle(color: tileInk, fontWeight: FontWeight.bold),
                               ),
-                              Text(
-                                row.$1,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: colors.onSurface,
-                                ),
-                              ),
+                              const SizedBox(width: 6),
+                              Icon(Icons.pets_rounded, size: 12, color: tileInk),
                             ],
                           ),
                         ),
                       ),
-                  ],
+                      for (var i = 0; i < rows.length; i += 2)
+                        Row(
+                          children: [
+                            for (final row in rows.skip(i).take(2))
+                              Expanded(
+                                child: Container(
+                                  height: story ? 72 : 42,
+                                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: tile,
+                                    borderRadius: BorderRadius.circular(story ? 22 : 16),
+                                    border: Border.all(color: accent.withValues(alpha: .7), width: 1.5),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: story ? 40 : 27,
+                                        height: story ? 40 : 27,
+                                        decoration: BoxDecoration(
+                                          color: Color.lerp(tile, accent, .28),
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                        child: Icon(row.$3, size: story ? 24 : 16, color: tileInk),
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Expanded(
+                                        child: Column(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Flexible(
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: Text(
+                                                  row.$2,
+                                                  style: TextStyle(
+                                                    fontFamily: 'Fredoka',
+                                                    fontSize: story ? 27 : 18,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: tileInk,
+                                                    height: 1,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Text(
+                                                row.$1,
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  color: tileInk,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      if (extra.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: colors.surface.withValues(alpha: .3),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: accent.withValues(alpha: .7)),
+                          ),
+                          child: Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 12,
+                            runSpacing: 4,
+                            children: [
+                              for (final item in extra)
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(item.$1, size: 12, color: ink),
+                                    const SizedBox(width: 4),
+                                    Text(item.$2, style: TextStyle(color: ink, fontSize: 11)),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ),
+                      // Use only the original brand asset; no extra mascot.
+                      Image.asset(
+                        'assets/logo.png',
+                        height: story ? 63 : 36,
+                        fit: BoxFit.contain,
+                        excludeFromSemantics: true,
+                      ),
+                    ],
+                  ),
                 ),
-              if (extra.isNotEmpty)
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 12,
-                  runSpacing: 3,
-                  children: [
-                    for (final item in extra)
-                      Text(item, style: TextStyle(color: ink, fontSize: 12)),
-                  ],
-                ),
-              Image.asset(
-                'assets/logo.png',
-                height: story ? 48 : 29,
-                fit: BoxFit.contain,
-                excludeFromSemantics: true,
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Vector ornaments share the current palette and add no image assets.
+class _ProfileDecorations extends CustomPainter {
+  const _ProfileDecorations({
+    required this.accent,
+    required this.base,
+    required this.ink,
+  });
+
+  final Color accent;
+  final Color base;
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..isAntiAlias = true;
+    paint
+      ..color = accent.withValues(alpha: .7)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Offset.zero & size,
+        const Radius.circular(24),
+      ).deflate(2),
+      paint,
+    );
+    paint
+      ..strokeWidth = 1
+      ..color = accent.withValues(alpha: .35);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Offset.zero & size,
+        const Radius.circular(24),
+      ).deflate(6),
+      paint,
+    );
+    paint.style = PaintingStyle.fill;
+    // Small scalloped edge, with enough room for the original logo.
+    paint.color = Color.lerp(base, accent, .22)!;
+    for (var x = -12.0; x < size.width + 20; x += 32) {
+      canvas.drawCircle(Offset(x, size.height + 10), 25, paint);
+    }
+
+    final cx = size.width / 2;
+    final y = 13.0;
+    final ribbon = Path()
+      ..moveTo(cx - 5, y)
+      ..cubicTo(cx - 21, y - 15, cx - 48, y - 12, cx - 43, y + 2)
+      ..cubicTo(cx - 39, y + 14, cx - 18, y + 10, cx - 5, y + 2)
+      ..moveTo(cx + 5, y)
+      ..cubicTo(cx + 21, y - 15, cx + 48, y - 12, cx + 43, y + 2)
+      ..cubicTo(cx + 39, y + 14, cx + 18, y + 10, cx + 5, y + 2)
+      ..close();
+    paint.color = Color.lerp(base, accent, .8)!;
+    canvas.drawPath(ribbon, paint);
+    paint.color = ink.withValues(alpha: .85);
+    canvas.drawCircle(Offset(cx, y), 5, paint);
+
+    void sparkle(double x, double y, double radius) {
+      final shape = Path()
+        ..moveTo(x, y - radius)
+        ..quadraticBezierTo(x + 1, y - 1, x + radius, y)
+        ..quadraticBezierTo(x + 1, y + 1, x, y + radius)
+        ..quadraticBezierTo(x - 1, y + 1, x - radius, y)
+        ..quadraticBezierTo(x - 1, y - 1, x, y - radius)
+        ..close();
+      paint.color = ink.withValues(alpha: .75);
+      canvas.drawPath(shape, paint);
+    }
+
+    void paw(double x, double y) {
+      paint.color = accent.withValues(alpha: .65);
+      canvas.drawOval(Rect.fromCenter(center: Offset(x, y + 3), width: 11, height: 8), paint);
+      for (final offset in const [Offset(-6, -3), Offset(-2, -6), Offset(3, -6), Offset(7, -2)]) {
+        canvas.drawCircle(Offset(x, y) + offset, 2.6, paint);
+      }
+    }
+
+    sparkle(24, 20, 7);
+    sparkle(size.width - 24, 20, 7);
+    paw(22, size.height - 37);
+    paw(size.width - 22, size.height - 37);
+    sparkle(46, size.height - 15, 5);
+    sparkle(size.width - 46, size.height - 15, 5);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ProfileDecorations oldDelegate) =>
+      accent != oldDelegate.accent ||
+      base != oldDelegate.base ||
+      ink != oldDelegate.ink;
 }

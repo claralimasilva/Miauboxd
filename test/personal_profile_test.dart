@@ -153,4 +153,37 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets('artwork adapts to light and dark palettes without extra assets', (
+    tester,
+  ) async {
+    for (final seed in [Colors.pink, Colors.purple, Colors.teal, Colors.green, Colors.orange, Colors.blue]) {
+      for (final brightness in Brightness.values) {
+        for (final story in [false, true]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: seed, brightness: brightness)),
+              home: Scaffold(
+                body: Center(
+                  child: FittedBox(
+                    child: ProfileArtwork(
+                      summary: ProfileSummary([]),
+                      story: story,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final artwork = find.byType(ProfileArtwork);
+          final images = find.descendant(of: artwork, matching: find.byType(Image));
+          expect(images, findsOneWidget);
+          expect((tester.widget<Image>(images).image as AssetImage).assetName, 'assets/logo.png');
+          expect(tester.takeException(), isNull);
+        }
+      }
+    }
+  });
+
 }
