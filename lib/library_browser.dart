@@ -235,6 +235,43 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
     final planned = visible
         .where((item) => item.status == MediaStatus.planned)
         .toList();
+    final wideFilters = useSideNavigation(MediaQuery.sizeOf(context).width) &&
+        MediaQuery.sizeOf(context).width >= 1000 && !usersOnly;
+    Widget filters() => ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  children: [
+                    filter<String>(
+                      'Gênero',
+                      genres.contains(genre) ? genre : null,
+                      genres,
+                      (v) => v,
+                      (v) => setState(() => genre = v),
+                    ),
+                    filter<String>(
+                      'Ano',
+                      years.contains(year) ? year : null,
+                      years,
+                      (v) => v,
+                      (v) => setState(() => year = v),
+                    ),
+                    filter<double>(
+                      'Nota mínima',
+                      rating,
+                      [1, 2, 3, 4, 5],
+                      (v) => v.toString(),
+                      (v) => setState(() => rating = v),
+                    ),
+                    filter<int>(
+                      'Duração máxima',
+                      minutes,
+                      [30, 60, 90, 120, 180],
+                      (v) => '$v min',
+                      (v) => setState(() => minutes = v),
+                    ),
+                  ],
+                );
+
     return Scaffold(
       appBar: AppBar(
         title: Text(selecting ? '${selected.length} selecionados' : 'Buscar'),
@@ -345,43 +382,8 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                 ],
               ),
             ),
-            if (expanded)
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  children: [
-                    filter<String>(
-                      'Gênero',
-                      genres.contains(genre) ? genre : null,
-                      genres,
-                      (v) => v,
-                      (v) => setState(() => genre = v),
-                    ),
-                    filter<String>(
-                      'Ano',
-                      years.contains(year) ? year : null,
-                      years,
-                      (v) => v,
-                      (v) => setState(() => year = v),
-                    ),
-                    filter<double>(
-                      'Nota mínima',
-                      rating,
-                      [1, 2, 3, 4, 5],
-                      (v) => v.toString(),
-                      (v) => setState(() => rating = v),
-                    ),
-                    filter<int>(
-                      'Duração máxima',
-                      minutes,
-                      [30, 60, 90, 120, 180],
-                      (v) => '$v min',
-                      (v) => setState(() => minutes = v),
-                    ),
-                  ],
-                ),
-              ),
+            if (expanded && !wideFilters)
+              Flexible(child: filters()),
             if (selecting)
               Wrap(
                 children: [
@@ -426,7 +428,16 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
             if (busy) const LinearProgressIndicator(),
           ],
           Expanded(
-            child: usersOnly
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (expanded && wideFilters)
+                  SizedBox(
+                    width: 260,
+                    child: filters(),
+                  ),
+                Expanded(
+                  child: usersOnly
                 ? ListView(
                     padding: const EdgeInsets.all(16),
                     children: [peopleResults()],
@@ -585,6 +596,9 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                       );
                     },
                   ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
