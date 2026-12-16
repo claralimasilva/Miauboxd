@@ -282,7 +282,9 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
         if (profile != null)
           SwitchListTile(
             title: const Text('Prévia para visitantes'),
-            subtitle: const Text('Considera as permissões salvas e obras ocultas'),
+            subtitle: const Text(
+              'Considera as permissões salvas e obras ocultas',
+            ),
             value: _visitorPreview,
             onChanged: _busy || _hidden == null
                 ? null
@@ -298,7 +300,9 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
           entries: !_visitorPreview
               ? widget.entries
               : profile?.shareLibrary == true && _hidden != null
-              ? widget.entries.where((e) => !_hidden!.contains(socialWorkKey(e))).toList()
+              ? widget.entries
+                    .where((e) => !_hidden!.contains(socialWorkKey(e)))
+                    .toList()
               : null,
           onOpen: widget.onOpen,
         ),
@@ -328,18 +332,20 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
           ),
         if (_user != null && profile != null)
           OutlinedButton.icon(
-            onPressed: _busy ? null : () async {
-              final user = _user!;
-              await Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => SocialHiddenWorksPage(
-                    expectedUser: user,
-                    entries: List.of(widget.entries),
-                  ),
-                ),
-              );
-              if (mounted && widget.active) await _load();
-            },
+            onPressed: _busy
+                ? null
+                : () async {
+                    final user = _user!;
+                    await Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => SocialHiddenWorksPage(
+                          expectedUser: user,
+                          entries: List.of(widget.entries),
+                        ),
+                      ),
+                    );
+                    if (mounted && widget.active) await _load();
+                  },
             icon: const Icon(Icons.visibility_off_outlined),
             label: const Text('Obras ocultas'),
           ),

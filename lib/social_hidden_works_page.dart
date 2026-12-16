@@ -91,8 +91,9 @@ class _SocialHiddenWorksPageState extends State<SocialHiddenWorksPage> {
 
   @override
   Widget build(BuildContext context) {
-    final entries = widget.entries.where((entry) =>
-        entry.title.toLowerCase().contains(_query)).toList();
+    final entries = widget.entries
+        .where((entry) => entry.title.toLowerCase().contains(_query))
+        .toList();
     return Scaffold(
       appBar: AppBar(title: const Text('Obras ocultas')),
       body: Column(
@@ -111,16 +112,17 @@ class _SocialHiddenWorksPageState extends State<SocialHiddenWorksPage> {
                 labelText: 'Buscar na biblioteca',
                 prefixIcon: Icon(Icons.search_rounded),
               ),
-              onChanged: (value) => setState(() => _query = value.trim().toLowerCase()),
+              onChanged: (value) =>
+                  setState(() => _query = value.trim().toLowerCase()),
             ),
           ),
           if (_busy) const LinearProgressIndicator(),
           if (_error != null) ...[
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(_error!),
+            Padding(padding: const EdgeInsets.all(12), child: Text(_error!)),
+            TextButton(
+              onPressed: _busy ? null : _load,
+              child: const Text('Tentar novamente'),
             ),
-            TextButton(onPressed: _busy ? null : _load, child: const Text('Tentar novamente')),
           ],
           if (_hidden != null)
             Expanded(
@@ -133,10 +135,20 @@ class _SocialHiddenWorksPageState extends State<SocialHiddenWorksPage> {
                         final hidden = _hidden!.contains(socialWorkKey(entry));
                         return SwitchListTile(
                           title: Text(entry.title),
-                          subtitle: Text(entry.source.isEmpty ? entry.kind.name : entry.source),
+                          subtitle: Text(
+                            entry.source.isEmpty
+                                ? entry.kind.name
+                                : entry.source,
+                          ),
                           value: hidden,
-                          onChanged: _busy ? null : (value) => _change(entry, value),
-                          secondary: Icon(hidden ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                          onChanged: _busy
+                              ? null
+                              : (value) => _change(entry, value),
+                          secondary: Icon(
+                            hidden
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                          ),
                         );
                       },
                     ),

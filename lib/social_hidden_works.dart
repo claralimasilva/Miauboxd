@@ -21,9 +21,9 @@ class SocialHiddenWorks {
   static const _pageSize = 100;
   static final _keyPattern = RegExp(r'^[0-9a-f]{64}$');
 
-  Uri _uri(Map<String, String> query) =>
-      Uri.parse('$cloudUrl/rest/v1/miauboxd_social_hidden_works')
-          .replace(queryParameters: query);
+  Uri _uri(Map<String, String> query) => Uri.parse(
+    '$cloudUrl/rest/v1/miauboxd_social_hidden_works',
+  ).replace(queryParameters: query);
 
   void _check(http.Response response) {
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -58,7 +58,8 @@ class SocialHiddenWorks {
       }
       for (final row in rows) {
         final key = row is Map ? row['work_key'] : null;
-        if (key is! String || !_keyPattern.hasMatch(key) ||
+        if (key is! String ||
+            !_keyPattern.hasMatch(key) ||
             (after != null && key.compareTo(after) <= 0)) {
           throw const FormatException('Obra oculta inválida.');
         }

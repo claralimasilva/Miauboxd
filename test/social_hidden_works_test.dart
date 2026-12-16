@@ -10,14 +10,20 @@ import 'package:miauboxd/social_hidden_works.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final entry = MediaEntry(id: 'steam:123', title: 'Título privado', kind: MediaKind.game);
+  final entry = MediaEntry(
+    id: 'steam:123',
+    title: 'Título privado',
+    kind: MediaKind.game,
+  );
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({
       MiauCloud.sessionKey: jsonEncode({
         'user': {'id': 'owner'},
         'access_token': 'access',
         'refresh_token': 'refresh',
-        'local_expiry': DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch,
+        'local_expiry': DateTime.now()
+            .add(const Duration(hours: 1))
+            .millisecondsSinceEpoch,
       }),
     });
   });
@@ -25,8 +31,18 @@ void main() {
   test('instance keys are stable and independent of titles', () {
     final key = socialWorkKey(entry);
     expect(key.length, 64);
-    expect(socialWorkKey(MediaEntry(id: entry.id, title: 'Outro nome', kind: entry.kind)), key);
-    expect(socialWorkKey(MediaEntry(id: 'psn:123', title: entry.title, kind: entry.kind)), isNot(key));
+    expect(
+      socialWorkKey(
+        MediaEntry(id: entry.id, title: 'Outro nome', kind: entry.kind),
+      ),
+      key,
+    );
+    expect(
+      socialWorkKey(
+        MediaEntry(id: 'psn:123', title: entry.title, kind: entry.kind),
+      ),
+      isNot(key),
+    );
   });
 
   test('hide sends only digest and removal is scoped to the account', () async {
@@ -34,7 +50,12 @@ void main() {
     final client = MockClient((request) async {
       if (request.method == 'POST') {
         expect(jsonDecode(request.body), {'work_key': key});
-        return http.Response(jsonEncode([{'work_key': key}]), 201);
+        return http.Response(
+          jsonEncode([
+            {'work_key': key},
+          ]),
+          201,
+        );
       }
       expect(request.method, 'DELETE');
       expect(request.url.queryParameters['user_id'], 'eq.owner');
@@ -51,7 +72,12 @@ void main() {
     final client = MockClient((request) async {
       expect(request.url.queryParameters['user_id'], 'eq.owner');
       await const FlutterSecureStorage().delete(key: MiauCloud.sessionKey);
-      return http.Response(jsonEncode([{'work_key': socialWorkKey(entry)}]), 200);
+      return http.Response(
+        jsonEncode([
+          {'work_key': socialWorkKey(entry)},
+        ]),
+        200,
+      );
     });
     addTearDown(client.close);
     await expectLater(

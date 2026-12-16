@@ -179,7 +179,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
       children: [
         const Text(
           'O perfil online é opcional e privado por padrão. Seu perfil local '
-          'e sua biblioteca só serão compartilhados se você autorizar. ' 
+          'e sua biblioteca só serão compartilhados se você autorizar. '
           'A publicação da biblioteca será ativada em uma próxima etapa.',
         ),
         const SizedBox(height: 16),
@@ -265,7 +265,9 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
             ),
             SwitchListTile(
               title: const Text('Progresso'),
-              subtitle: const Text('Episódios assistidos e progresso das obras'),
+              subtitle: const Text(
+                'Episódios assistidos e progresso das obras',
+              ),
               value: _shareProgress,
               onChanged: _busy || !_shareLibrary
                   ? null
@@ -281,7 +283,9 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
             ),
             SwitchListTile(
               title: const Text('Atividades'),
-              subtitle: const Text('Novas atividades no feed; sem publicar histórico'),
+              subtitle: const Text(
+                'Novas atividades no feed; sem publicar histórico',
+              ),
               value: _shareActivity,
               onChanged: _busy || !_shareLibrary
                   ? null
