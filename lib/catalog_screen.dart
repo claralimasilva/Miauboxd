@@ -17,8 +17,7 @@ import 'igdb_panel.dart';
 import 'discover_preferences.dart';
 import 'work_availability.dart';
 import 'discover_friends.dart';
-import 'cloud_backup.dart';
-import 'social_connections_page.dart';
+import 'social_search_results.dart';
 
 const storage = FlutterSecureStorage();
 
@@ -663,7 +662,10 @@ class _DiscoverPageState extends State<DiscoverPage>
   String submitted = '';
   int page = 1;
   int generation = 0;
-  static const labels = ['Séries', 'Filmes', 'Animes', 'Jogos'];
+  bool usersOnly = false;
+  int get selectedSearchCategory => usersOnly
+      ? usersSearchCategory
+      : (category == null ? 0 : category!.index + 1);
   String mode = 'popular';
   bool hideSpecials = false;
   bool advancedFilters = false;
@@ -852,6 +854,13 @@ class _DiscoverPageState extends State<DiscoverPage>
     checkingOffers = false;
     searchClient?.close();
     searchClient = null;
+    if (usersOnly) {
+      setState(() {
+        busy = false;
+        loading.clear();
+      });
+      return;
+    }
     final selected = category;
     final search = submitted;
     final currentPage = page;
@@ -981,19 +990,27 @@ class _DiscoverPageState extends State<DiscoverPage>
 
   void scheduleSearch(String value) {
     debounce?.cancel();
-    if (value.trim().startsWith('@')) return;
-    if (value.trim().isNotEmpty && value.trim().length < 3) return;
+    if (value.trim().startsWith('@') && !usersOnly) {
+      setState(() {
+        usersOnly = true;
+        category = null;
+        submitted = '';
+      });
+      load();
+    }
     debounce = Timer(const Duration(milliseconds: 450), search);
   }
 
   void search() {
     debounce?.cancel();
     final value = query.text.trim();
-    if (value.startsWith('@')) {
-      openPeople(initialQuery: value.length >= 4 ? value : '');
-      return;
+    if (value.startsWith('@') && !usersOnly) {
+      setState(() {
+        usersOnly = true;
+        category = null;
+      });
     }
-    if (value.isNotEmpty && value.length < 3) return;
+    if (!usersOnly && value.isNotEmpty && value.length < 3) return;
     if (submitted == value && !busy) return;
     setState(() {
       submitted = value;
@@ -1002,47 +1019,18 @@ class _DiscoverPageState extends State<DiscoverPage>
     load();
   }
 
-  Future<void> openPeople({String initialQuery = ''}) async {
-    if (_openingPeople) return;
-    _openingPeople = true;
-    try {
-      final cloud = MiauCloud(client);
-      await cloud.readSession();
-      if (!mounted || !widget.active) return;
-      final user = cloud.userId;
-      if (user == null) {
-        widget.onAccount?.call();
-        return;
-      }
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => SocialConnectionsPage(
-            expectedUser: user,
-            initialQuery: initialQuery,
-            onOpen: widget.onSelect,
-          ),
-        ),
-      );
-      if (mounted && query.text.trim().startsWith('@')) {
-        query.clear();
-        setState(() {
-          submitted = '';
-          page = 1;
-        });
-        load();
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
-      }
-    } finally {
-      _openingPeople = false;
-    }
+  void selectSearchCategory(int index) {
+    debounce?.cancel();
+    final value = query.text.trim();
+    setState(() {
+      usersOnly = index == usersSearchCategory;
+      category = index == 0 || usersOnly ? null : MediaKind.values[index - 1];
+      submitted = value.startsWith('@') && !usersOnly ? '' : value;
+      if (value.startsWith('@') && !usersOnly) query.clear();
+      page = 1;
+    });
+    load();
   }
-
-  bool _openingPeople = false;
 
   Future<void> select(MediaEntry entry) async {
     if (entry.id.startsWith('rawg:') ||
@@ -1086,7 +1074,7 @@ class _DiscoverPageState extends State<DiscoverPage>
       children: [
         const SizedBox(height: 16),
         Text(
-          '${labels[kind.index]} — ${submitted.isNotEmpty
+          '${searchCategories[kind.index + 1]} — ${submitted.isNotEmpty
               ? 'resultados'
               : recent
               ? 'lançamentos recentes'
@@ -1242,189 +1230,175 @@ class _DiscoverPageState extends State<DiscoverPage>
               ),
             ),
           ),
-          TextButton.icon(
-            onPressed: () => openPeople(),
-            icon: const Icon(Icons.person_search_outlined),
-            label: const Text('Buscar pessoas'),
-          ),
           const SizedBox(height: 6),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final kind in <MediaKind?>[null, ...MediaKind.values])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
-                      visualDensity: VisualDensity.compact,
-                      showCheckmark: false,
-                      label: Text(kind == null ? 'Todos' : labels[kind.index]),
-                      selected: category == kind,
-                      onSelected: (_) {
-                        setState(() {
-                          category = kind;
-                          page = 1;
-                        });
-                        load();
-                      },
-                    ),
-                  ),
-              ],
-            ),
+          SearchCategoryBar(
+            selected: selectedSearchCategory,
+            onChanged: selectSearchCategory,
           ),
-          Row(
-            children: [
-              if (submitted.isEmpty)
-                Expanded(
-                  child: DropdownButton<String>(
-                    isExpanded: true,
-                    value: mode,
-                    items: [
-                      for (final option in const {
-                        'popular': 'Populares',
-                        'trending': 'Em alta',
-                        'recent': 'Lançamentos',
-                        'recommended': 'Para você',
-                      }.entries)
-                        DropdownMenuItem(
-                          value: option.key,
-                          child: Text(option.value),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) {
-                        setState(() {
-                          mode = value;
-                          page = 1;
-                        });
-                        load();
-                      }
-                    },
-                  ),
-                )
-              else
-                const Spacer(),
-              TextButton.icon(
-                onPressed: () =>
-                    setState(() => advancedFilters = !advancedFilters),
-                icon: const Icon(Icons.tune_rounded, size: 18),
-                label: Text(
-                  onlySubscriptions || hideSpecials
-                      ? 'Filtros ativos'
-                      : 'Filtros',
-                ),
-              ),
-            ],
-          ),
-          if (advancedFilters)
-            Card(
-              child: Column(
-                children: [
-                  ListTile(
-                    dense: true,
-                    title: const Text('Meus streamings'),
-                    subtitle: Text('${subscriptions.length} selecionados'),
-                    trailing: const Icon(Icons.settings_outlined),
-                    onTap: configureSubscriptions,
-                  ),
-                  if (category != MediaKind.game)
-                    SwitchListTile(
-                      dense: true,
-                      title: const Text('Nas minhas assinaturas'),
-                      value: onlySubscriptions,
-                      onChanged: busy || checkingOffers
-                          ? null
-                          : (value) async {
-                              if (value) {
-                                await filterOffers();
-                              } else {
-                                setState(() {
-                                  onlySubscriptions = false;
-                                  offerGeneration++;
-                                });
-                              }
-                            },
-                    ),
-                  if (category == null || category == MediaKind.anime)
-                    SwitchListTile(
-                      dense: true,
-                      title: const Text('Ocultar OVAs e especiais'),
-                      value: hideSpecials,
-                      onChanged: (value) async {
-                        setState(() => hideSpecials = value);
-                        final prefs = await SharedPreferences.getInstance();
-                        await prefs.setBool('discover_hide_specials', value);
-                      },
-                    ),
-                  if (onlySubscriptions)
-                    const Padding(
-                      padding: EdgeInsets.all(8),
-                      child: Text(
-                        'Até 40 obras por consulta, distribuídas entre categorias. Disponibilidade regional pode variar. Jogos não são filtrados por streaming.',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          if (checkingOffers) const LinearProgressIndicator(),
-          if (mode == 'recommended' && submitted.isEmpty && advancedFilters)
-            const Text(
-              'Sugestões baseadas nos seus gêneros, avaliações e histórico.',
-              style: TextStyle(fontSize: 12),
-            ),
-          FutureBuilder<Catalog>(
-            future: catalogFuture,
-            builder: (context, snapshot) {
-              final client = snapshot.data?.client;
-              if ((client is ApiCacheClient && client.usedStaleData) ||
-                  (searchClient?.usedStaleData ?? false)) {
-                final dates = [
-                  if (client is ApiCacheClient) client.oldestStaleData,
-                  searchClient?.oldestStaleData,
-                ].whereType<DateTime>().toList()..sort();
-                final oldest = dates.firstOrNull;
-                final date = oldest == null
-                    ? ''
-                    : ' Cache mais antigo: ${MaterialLocalizations.of(context).formatCompactDate(oldest)}.';
-                return Text('Alguns dados podem estar desatualizados.$date');
-              }
-              return const SizedBox.shrink();
-            },
-          ),
-          for (final kind
-              in category == null ? MediaKind.values : [category!]) ...[
-            if (mode != 'recent' || submitted.isNotEmpty) section(kind, false),
-            if (submitted.isEmpty && (category != null || mode == 'recent'))
-              section(kind, true),
-          ],
-          TextButton(
-            onPressed: busy
-                ? null
-                : () {
-                    page++;
-                    load(append: true);
-                  },
-            child: const Text('Carregar mais'),
-          ),
-          TextButton(
-            onPressed: busy
-                ? null
-                : () {
-                    page = 1;
-                    load(refresh: true);
-                  },
-            child: const Text('Atualizar catálogo'),
-          ),
-          if (submitted.isEmpty)
-            DiscoverFriends(
-              active: widget.active,
+          if (usersOnly || (category == null && submitted.isNotEmpty))
+            SocialSearchResults(
+              query: submitted,
               onOpen: widget.onSelect,
               onAccount: widget.onAccount,
+              preview: !usersOnly,
+              onShowAll: () => selectSearchCategory(usersSearchCategory),
             ),
-          const Text(
-            'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb e TVmaze. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
-          ),
+          if (!usersOnly) ...[
+            Row(
+              children: [
+                if (submitted.isEmpty)
+                  Expanded(
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      value: mode,
+                      items: [
+                        for (final option in const {
+                          'popular': 'Populares',
+                          'trending': 'Em alta',
+                          'recent': 'Lançamentos',
+                          'recommended': 'Para você',
+                        }.entries)
+                          DropdownMenuItem(
+                            value: option.key,
+                            child: Text(option.value),
+                          ),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) {
+                          setState(() {
+                            mode = value;
+                            page = 1;
+                          });
+                          load();
+                        }
+                      },
+                    ),
+                  )
+                else
+                  const Spacer(),
+                TextButton.icon(
+                  onPressed: () =>
+                      setState(() => advancedFilters = !advancedFilters),
+                  icon: const Icon(Icons.tune_rounded, size: 18),
+                  label: Text(
+                    onlySubscriptions || hideSpecials
+                        ? 'Filtros ativos'
+                        : 'Filtros',
+                  ),
+                ),
+              ],
+            ),
+            if (advancedFilters)
+              Card(
+                child: Column(
+                  children: [
+                    ListTile(
+                      dense: true,
+                      title: const Text('Meus streamings'),
+                      subtitle: Text('${subscriptions.length} selecionados'),
+                      trailing: const Icon(Icons.settings_outlined),
+                      onTap: configureSubscriptions,
+                    ),
+                    if (category != MediaKind.game)
+                      SwitchListTile(
+                        dense: true,
+                        title: const Text('Nas minhas assinaturas'),
+                        value: onlySubscriptions,
+                        onChanged: busy || checkingOffers
+                            ? null
+                            : (value) async {
+                                if (value) {
+                                  await filterOffers();
+                                } else {
+                                  setState(() {
+                                    onlySubscriptions = false;
+                                    offerGeneration++;
+                                  });
+                                }
+                              },
+                      ),
+                    if (category == null || category == MediaKind.anime)
+                      SwitchListTile(
+                        dense: true,
+                        title: const Text('Ocultar OVAs e especiais'),
+                        value: hideSpecials,
+                        onChanged: (value) async {
+                          setState(() => hideSpecials = value);
+                          final prefs = await SharedPreferences.getInstance();
+                          await prefs.setBool('discover_hide_specials', value);
+                        },
+                      ),
+                    if (onlySubscriptions)
+                      const Padding(
+                        padding: EdgeInsets.all(8),
+                        child: Text(
+                          'Até 40 obras por consulta, distribuídas entre categorias. Disponibilidade regional pode variar. Jogos não são filtrados por streaming.',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            if (checkingOffers) const LinearProgressIndicator(),
+            if (mode == 'recommended' && submitted.isEmpty && advancedFilters)
+              const Text(
+                'Sugestões baseadas nos seus gêneros, avaliações e histórico.',
+                style: TextStyle(fontSize: 12),
+              ),
+            FutureBuilder<Catalog>(
+              future: catalogFuture,
+              builder: (context, snapshot) {
+                final client = snapshot.data?.client;
+                if ((client is ApiCacheClient && client.usedStaleData) ||
+                    (searchClient?.usedStaleData ?? false)) {
+                  final dates = [
+                    if (client is ApiCacheClient) client.oldestStaleData,
+                    searchClient?.oldestStaleData,
+                  ].whereType<DateTime>().toList()..sort();
+                  final oldest = dates.firstOrNull;
+                  final date = oldest == null
+                      ? ''
+                      : ' Cache mais antigo: ${MaterialLocalizations.of(context).formatCompactDate(oldest)}.';
+                  return Text('Alguns dados podem estar desatualizados.$date');
+                }
+                return const SizedBox.shrink();
+              },
+            ),
+            for (final kind
+                in category == null ? MediaKind.values : [category!]) ...[
+              if (mode != 'recent' || submitted.isNotEmpty)
+                section(kind, false),
+              if (submitted.isEmpty && (category != null || mode == 'recent'))
+                section(kind, true),
+            ],
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () {
+                      page++;
+                      load(append: true);
+                    },
+              child: const Text('Carregar mais'),
+            ),
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () {
+                      page = 1;
+                      load(refresh: true);
+                    },
+              child: const Text('Atualizar catálogo'),
+            ),
+            if (submitted.isEmpty)
+              DiscoverFriends(
+                active: widget.active,
+                onOpen: widget.onSelect,
+                onAccount: widget.onAccount,
+              ),
+            const Text(
+              'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb e TVmaze. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
+            ),
+          ],
         ],
       ),
     );

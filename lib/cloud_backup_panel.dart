@@ -21,10 +21,12 @@ class CloudBackupPanel extends StatefulWidget {
     this.accountOnly = false,
     this.resetLocal,
     this.onSignedOut,
+    this.onConnected,
   });
   final bool accountOnly;
   final Future<bool> Function()? resetLocal;
   final VoidCallback? onSignedOut;
+  final VoidCallback? onConnected;
   final List<MediaEntry> entries;
   final Future<bool> Function(List<MediaEntry>) restore;
   @override
@@ -95,7 +97,12 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
           autoStatus = prefs.getString(cloudStatusKey) ?? '';
           sessionReady = true;
         });
-        if (recoveredOAuth) await firstBackup();
+        if (recoveredOAuth) {
+          await firstBackup();
+          if (mounted) widget.onConnected?.call();
+        } else if (cloud.userId != null) {
+          widget.onConnected?.call();
+        }
       }
     } catch (_) {
       if (mounted) {
@@ -176,6 +183,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     if (ok != true || !mounted) return;
     setState(() => message = 'Conta Miau conectada. Protegendo dados locais…');
     await firstBackup();
+    if (mounted) widget.onConnected?.call();
   }
 
   Future<void> firstBackup() async {

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_failure.dart';
 import 'cloud_backup.dart';
+import 'cloud_backup_panel.dart';
 import 'library.dart';
 import 'personal_profile.dart';
 import 'profile_summary.dart';
@@ -147,7 +148,7 @@ class _ProfileShortcut extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 76,
+    width: 98,
     child: InkWell(
       onTap: onPressed,
       borderRadius: BorderRadius.circular(16),
@@ -165,13 +166,64 @@ class _ProfileShortcut extends StatelessWidget {
             ),
             const SizedBox(height: 5),
             DefaultTextStyle(
-              style: Theme.of(context).textTheme.labelSmall!,
+              style: Theme.of(
+                context,
+              ).textTheme.labelSmall!.copyWith(fontSize: 12),
               textAlign: TextAlign.center,
               child: label,
             ),
           ],
         ),
       ),
+    ),
+  );
+}
+
+/// Compact, explicitly sized sync settings; no hidden expanded subtree.
+class ProfileSyncOptions extends StatelessWidget {
+  const ProfileSyncOptions({
+    super.key,
+    required this.expanded,
+    required this.automatic,
+    required this.busy,
+    required this.publishing,
+    required this.onToggle,
+    required this.onAutomatic,
+    required this.onSync,
+  });
+
+  final bool expanded, automatic, busy, publishing;
+  final VoidCallback onToggle, onSync;
+  final ValueChanged<bool> onAutomatic;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          leading: const Icon(Icons.sync_rounded),
+          title: const Text('Sincronização da biblioteca'),
+          trailing: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+          onTap: onToggle,
+        ),
+        if (expanded) ...[
+          SwitchListTile(
+            title: const Text('Sincronização automática'),
+            subtitle: const Text('Reenvia alterações quando houver conexão.'),
+            value: automatic,
+            onChanged: busy ? null : onAutomatic,
+          ),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: OutlinedButton.icon(
+              onPressed: busy ? null : onSync,
+              icon: const Icon(Icons.sync_rounded),
+              label: Text(publishing ? 'Sincronizando…' : 'Sincronizar agora'),
+            ),
+          ),
+        ],
+      ],
     ),
   );
 }
@@ -265,6 +317,8 @@ class MySocialProfileTab extends StatefulWidget {
     required this.prefs,
     required this.onOpen,
     required this.onSettings,
+    this.clientFactory,
+    this.restoreAccountLibrary,
   });
 
   final bool active;
@@ -272,72 +326,122 @@ class MySocialProfileTab extends StatefulWidget {
   final SharedPreferences prefs;
   final SocialOpenWork onOpen;
   final VoidCallback onSettings;
+  final http.Client Function()? clientFactory;
+  final Future<bool> Function(List<MediaEntry>)? restoreAccountLibrary;
 
   @override
   State<MySocialProfileTab> createState() => _MySocialProfileTabState();
 }
 
-class _MySocialProfileTabState extends State<MySocialProfileTab> {
+class _MySocialProfileTabState extends State<MySocialProfileTab>
+    with AutomaticKeepAliveClientMixin<MySocialProfileTab> {
   SocialProfileDraft? _profile;
   (int, int)? _counts;
   bool _publishing = false;
+  bool _showSyncOptions = false;
   String? _user;
   String? _error;
   bool _busy = false;
   int _generation = 0;
+  DateTime? _lastLoaded;
+  static const _refreshInterval = Duration(minutes: 2);
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
     super.initState();
-    if (widget.active) _load();
+    if (widget.active) _load(force: false);
   }
 
   @override
   void didUpdateWidget(covariant MySocialProfileTab oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.active && !oldWidget.active) _load();
-    if (!widget.active && oldWidget.active) {
-      _generation++;
-      _profile = null;
-      _counts = null;
-      _user = null;
-      _busy = false;
-      _error = null;
-    }
+    if (widget.active && !oldWidget.active) _load(force: false);
   }
 
-  Future<void> _load() async {
+  @override
+  void dispose() {
+    _generation++;
+    super.dispose();
+  }
+
+  Future<void> _load({bool force = true}) async {
     final generation = ++_generation;
-    setState(() {
-      _busy = true;
-      _profile = null;
-      _counts = null;
-      _user = null;
-      _error = null;
-    });
-    final client = http.Client();
+    final client = widget.clientFactory?.call() ?? http.Client();
+    var sessionVerified = false;
     try {
+      // Revalidate the local account on activation before reusing its cache.
       final cloud = MiauCloud(client);
       await cloud.readSession();
+      if (!mounted || generation != _generation) return;
       final user = cloud.userId;
-      final profile = user == null
-          ? null
-          : await SocialProfiles(cloud).read(expectedUser: user);
-      final counts = user == null || profile == null
+      sessionVerified = true;
+      if (_user != user) {
+        setState(() {
+          _user = user;
+          _profile = null;
+          _counts = null;
+          _lastLoaded = null;
+          _showSyncOptions = false;
+          _error = null;
+        });
+      }
+      final lastLoaded = _lastLoaded;
+      if (!force &&
+          lastLoaded != null &&
+          DateTime.now().difference(lastLoaded) < _refreshInterval) {
+        return;
+      }
+      if (user == null) {
+        setState(() {
+          _profile = null;
+          _counts = null;
+          _error = null;
+          _lastLoaded = DateTime.now();
+        });
+        return;
+      }
+      setState(() {
+        _busy = true;
+        _error = null;
+      });
+      final profile = await SocialProfiles(cloud).read(expectedUser: user);
+      final counts = profile == null
           ? null
           : await SocialLibrary(cloud).counts(user, expectedUser: user);
       if (!mounted || generation != _generation) return;
+      await cloud.requireAccount(expectedUser: user);
+      if (!mounted || generation != _generation) return;
       setState(() {
-        _user = user;
         _profile = profile;
         _counts = counts;
+        _lastLoaded = DateTime.now();
       });
     } catch (error) {
       if (!mounted || generation != _generation) return;
-      setState(() => _error = AppFailure.describe(error));
+      // Keep the last successful view only while the same account is verified.
+      if (sessionVerified && _user != null) {
+        try {
+          await MiauCloud(client).requireAccount(expectedUser: _user);
+        } catch (_) {
+          sessionVerified = false;
+        }
+      }
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        if (!sessionVerified) {
+          _user = null;
+          _profile = null;
+          _counts = null;
+          _lastLoaded = null;
+        }
+        _error = AppFailure.describe(error);
+      });
     } finally {
       client.close();
-      if (mounted && generation == _generation) {
+      if (mounted && generation == _generation && _busy) {
         setState(() => _busy = false);
       }
     }
@@ -451,6 +555,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final profile = _profile;
     return ListView(
       key: const PageStorageKey('my-profile-scroll'),
@@ -465,16 +570,34 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
               ),
             ),
             if (_user != null && profile != null)
-              SocialInboxButton(user: _user!, onOpen: widget.onOpen),
+              SocialInboxButton(
+                user: _user!,
+                onOpen: widget.onOpen,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
             IconButton(
               tooltip: 'Atualizar perfil',
+              color: Theme.of(context).colorScheme.onSurface,
               onPressed: _busy || _publishing ? null : _load,
               icon: const Icon(Icons.refresh_rounded),
             ),
           ],
         ),
-        if (_busy) const LinearProgressIndicator(),
-        if (_error != null) Text('Perfil online indisponível. $_error'),
+        if (_busy && profile == null) const LinearProgressIndicator(),
+        if (_error != null)
+          Text('Não foi possível atualizar o perfil. $_error'),
+        if (_user == null &&
+            !_busy &&
+            _lastLoaded != null &&
+            widget.restoreAccountLibrary != null) ...[
+          CloudBackupPanel(
+            entries: widget.entries,
+            restore: widget.restoreAccountLibrary!,
+            accountOnly: true,
+            onConnected: () => _load(),
+          ),
+          const SizedBox(height: 12),
+        ],
         SocialProfileView(
           name:
               profile?.displayName ??
@@ -488,15 +611,16 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
           onFollowing: () => _openConnections(SocialConnectionList.following),
           headerAction: Column(
             children: [
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _editProfile,
-                icon: const Icon(Icons.edit_outlined),
-                label: Text(
-                  profile == null
-                      ? 'Configurar perfil online'
-                      : 'Editar perfil',
+              if (_user != null)
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _editProfile,
+                  icon: const Icon(Icons.edit_outlined),
+                  label: Text(
+                    profile == null
+                        ? 'Configurar perfil online'
+                        : 'Editar perfil',
+                  ),
                 ),
-              ),
               const SizedBox(height: 10),
               Wrap(
                 alignment: WrapAlignment.center,
@@ -552,7 +676,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
                               if (mounted && widget.active) await _load();
                             },
                       icon: const Icon(Icons.visibility_off_outlined),
-                      label: const Text('Obras ocultas'),
+                      label: const Text('Ocultas'),
                     ),
                   _ProfileShortcut(
                     onPressed: () async {
@@ -566,7 +690,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
                       );
                       if (mounted) setState(() {});
                     },
-                    icon: const Icon(Icons.share_outlined),
+                    icon: const Icon(Icons.bar_chart_rounded),
                     label: const Text('Estatísticas'),
                   ),
                   if (profile != null)
@@ -590,44 +714,23 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
         ),
         const SizedBox(height: 12),
         if (_user != null && profile?.shareLibrary == true)
-          ExpansionTile(
-            title: const Text('Sincronização da biblioteca'),
-            children: [
-              if (_user != null && profile?.shareLibrary == true)
-                SwitchListTile(
-                  title: const Text(
-                    'Sincronização automática neste dispositivo',
-                  ),
-                  subtitle: const Text(
-                    'Reenvia somente alterações; tenta novamente quando houver conexão.',
-                  ),
-                  value:
-                      widget.prefs.getString(SocialLibrary.autoOwnerKey) ==
-                      _user,
-                  onChanged: _busy || _publishing
-                      ? null
-                      : (value) async {
-                          if (value) {
-                            await _publish(automatic: true);
-                          } else {
-                            await widget.prefs.remove(
-                              SocialLibrary.autoOwnerKey,
-                            );
-                            if (mounted) setState(() {});
-                          }
-                        },
-                ),
-              if (_user != null && profile?.shareLibrary == true)
-                OutlinedButton.icon(
-                  onPressed: _busy || _publishing ? null : () => _publish(),
-                  icon: const Icon(Icons.sync_rounded),
-                  label: Text(
-                    _publishing
-                        ? 'Sincronizando…'
-                        : 'Publicar / sincronizar biblioteca',
-                  ),
-                ),
-            ],
+          ProfileSyncOptions(
+            expanded: _showSyncOptions,
+            automatic:
+                widget.prefs.getString(SocialLibrary.autoOwnerKey) == _user,
+            busy: _busy || _publishing,
+            publishing: _publishing,
+            onToggle: () =>
+                setState(() => _showSyncOptions = !_showSyncOptions),
+            onAutomatic: (value) async {
+              if (value) {
+                await _publish(automatic: true);
+              } else {
+                await widget.prefs.remove(SocialLibrary.autoOwnerKey);
+                if (mounted) setState(() {});
+              }
+            },
+            onSync: () => _publish(),
           ),
       ],
     );

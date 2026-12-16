@@ -42,6 +42,16 @@ class _SettingsTabState extends State<_SettingsTab>
 }
 
 extension _LibrarySettingsPage on _LibraryScreenState {
+  Future<bool> restoreAccountLibrary(List<MediaEntry> next) async {
+    if (savingProgress || !mounted) return false;
+    final ok = await saveSteamLibrary(next);
+    if (ok && mounted) {
+      await calendar.schedule(items);
+      refreshCalendar(force: true);
+    }
+    return ok;
+  }
+
   List<Widget> settingsSections(BuildContext context) => [
     AndroidServicesPanel(
       prefs: view.prefs,
@@ -61,19 +71,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             entries: items,
             resetLocal: resetAccountLibrary,
             onSignedOut: view.onAccountReset,
-            restore: (next) async {
-              if (savingProgress) return false;
-              final ok = await writeLibrary(next);
-              if (ok && mounted) {
-                rebuild(() {
-                  items.clear();
-                  items.addAll(next);
-                });
-                await calendar.schedule(items);
-                refreshCalendar(force: true);
-              }
-              return ok;
-            },
+            restore: restoreAccountLibrary,
           ),
         ],
       ),

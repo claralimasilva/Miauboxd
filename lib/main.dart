@@ -47,6 +47,7 @@ import 'personal_profile.dart';
 import 'profile_summary.dart';
 import 'social_profile_view.dart';
 import 'social_profile_link.dart';
+import 'social_search_results.dart';
 import 'social_connections.dart';
 import 'social_profiles.dart';
 import 'social_notifications_page.dart';

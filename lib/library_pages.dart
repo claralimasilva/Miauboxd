@@ -7,6 +7,7 @@ extension _LibraryPages on _LibraryScreenState {
         active: this.tab == 4 && !settingsOpen,
         entries: items,
         prefs: view.prefs,
+        restoreAccountLibrary: restoreAccountLibrary,
         onOpen: (entry) async {
           final existing = items.where((item) => sameCatalogWork(item, entry));
           await edit(existing.isEmpty ? entry : existing.first);
@@ -122,6 +123,7 @@ extension _LibraryPages on _LibraryScreenState {
           if ((tab == 2 || tab == 3) && bulkCandidates.isNotEmpty)
             IconButton(
               tooltip: 'Selecionar obras',
+              color: Theme.of(context).colorScheme.onSurface,
               onPressed: savingProgress
                   ? null
                   : () => deleteWorksInBulk(bulkCandidates),
@@ -155,7 +157,7 @@ extension _LibraryPages on _LibraryScreenState {
           icon: const Icon(Icons.collections_bookmark_outlined),
           label: const Text('Minhas coleções'),
         ),
-      if (tab == 3)
+      if (tab == 3) ...[
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).push<void>(
             MaterialPageRoute(
@@ -166,7 +168,7 @@ extension _LibraryPages on _LibraryScreenState {
           icon: const Icon(Icons.emoji_events_outlined),
           label: const Text('Conquistas Miauboxd'),
         ),
-      if (tab == 3)
+        const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).push<void>(
             MaterialPageRoute(
@@ -177,9 +179,9 @@ extension _LibraryPages on _LibraryScreenState {
             ),
           ),
           icon: const Icon(Icons.person_outline_rounded),
-          label: const Text('Meu perfil'),
+          label: const Text('Cartão do perfil'),
         ),
-      if (tab == 3)
+        const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).push<void>(
             MaterialPageRoute(
@@ -189,11 +191,14 @@ extension _LibraryPages on _LibraryScreenState {
           icon: const Icon(Icons.bar_chart_rounded),
           label: const Text('Minhas estatísticas'),
         ),
+        const SizedBox(height: 16),
+      ],
       if (tab == 4)
         ...settingsSections(context)
       else ...[
         Wrap(
-          spacing: 6,
+          spacing: 8,
+          runSpacing: 6,
           children: [
             if (!favorites && (tab == 0 || tab == 2 || tab == 3))
               ChoiceChip(
