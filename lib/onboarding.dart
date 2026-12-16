@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'catalog_screen.dart';
+import 'shared_catalog.dart';
 import 'cloud_backup_panel.dart';
 import 'discover_preferences.dart';
 import 'library.dart';
@@ -143,7 +144,9 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                   slide(
                     Icons.key_rounded,
                     'Configure os catálogos',
-                    'Para filmes e séries, configure a chave TMDB e, se quiser, OMDb para notas IMDb. Para jogos, use RAWG. TVmaze, Jikan e AniList não precisam de chave. Toque em Como conseguir as chaves para abrir os sites e siga as instruções. Você pode configurar agora ou depois.',
+                    sharedCatalogEnabled
+                        ? 'Entre na Conta Miau para usar o catálogo compartilhado de filmes, séries e jogos. Chaves pessoais são opcionais. TVmaze, Jikan e AniList continuam disponíveis sem chave.'
+                        : 'Para filmes e séries, configure a chave TMDB e, se quiser, OMDb para notas IMDb. Para jogos, use RAWG. TVmaze, Jikan e AniList não precisam de chave. Toque em Como conseguir as chaves para abrir os sites e siga as instruções. Você pode configurar agora ou depois.',
                     [const CatalogSettings()],
                   ),
                   slide(
