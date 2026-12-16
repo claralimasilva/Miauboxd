@@ -61,6 +61,7 @@ class _LibraryBrowserPage extends StatefulWidget {
 class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
   String query = '';
   String peopleQuery = '';
+  final peopleCache = PeopleSearchCache();
   int searchCategory = 0;
   Timer? peopleDebounce;
   final searchField = TextEditingController();
@@ -109,6 +110,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
 
   Widget peopleResults({bool preview = false}) => SocialSearchResults(
     query: peopleQuery,
+    cache: peopleCache,
     onOpen: widget.onOpen,
     onAccount: widget.onAccount,
     preview: preview,
