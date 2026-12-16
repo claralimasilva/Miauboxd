@@ -9,15 +9,18 @@ MediaEntry film(String id, {List<String> aliases = const []}) => MediaEntry(
 );
 
 void main() {
-  test('catalog duplicates retain verified aliases without changing first ID', () {
-    final first = film('imdb:tt123');
-    final bridge = film('tmdb:movie:42', aliases: ['IMDB:TT123']);
-    final last = film('tmdb:movie:42');
-    final rows = uniqueCatalogWorks([first, bridge, last]);
-    expect(rows.single.id, first.id);
-    expect(rows.single.externalIds, contains('tmdb:movie:42'));
-    expect(first.externalIds, isEmpty);
-  });
+  test(
+    'catalog duplicates retain verified aliases without changing first ID',
+    () {
+      final first = film('imdb:tt123');
+      final bridge = film('tmdb:movie:42', aliases: ['IMDB:TT123']);
+      final last = film('tmdb:movie:42');
+      final rows = uniqueCatalogWorks([first, bridge, last]);
+      expect(rows.single.id, first.id);
+      expect(rows.single.externalIds, contains('tmdb:movie:42'));
+      expect(first.externalIds, isEmpty);
+    },
+  );
 
   test('contradictory provider IDs prevent automatic deduplication', () {
     final a = film('imdb:tt123', aliases: ['tmdb:movie:42']);

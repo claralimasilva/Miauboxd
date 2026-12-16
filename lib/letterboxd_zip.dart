@@ -11,8 +11,10 @@ const _maxFiles = 2000;
 const _maxRows = 30000;
 
 ImportPreview decodeLetterboxdZip(List<int> bytes) {
-  if (bytes.length > _maxBytes || bytes.length < 4 ||
-      bytes[0] != 0x50 || bytes[1] != 0x4b) {
+  if (bytes.length > _maxBytes ||
+      bytes.length < 4 ||
+      bytes[0] != 0x50 ||
+      bytes[1] != 0x4b) {
     throw const FormatException('ZIP inválido ou muito grande.');
   }
   const names = [
@@ -32,8 +34,10 @@ ImportPreview decodeLetterboxdZip(List<int> bytes) {
       callback: (file) {
         count++;
         total += file.size;
-        if (count > _maxFiles || file.size < 0 ||
-            file.size > _maxBytes || total > _maxTotal) {
+        if (count > _maxFiles ||
+            file.size < 0 ||
+            file.size > _maxBytes ||
+            total > _maxTotal) {
           throw const FormatException('ZIP excede os limites de importação.');
         }
         final name = file.name.toLowerCase();
@@ -42,7 +46,8 @@ ImportPreview decodeLetterboxdZip(List<int> bytes) {
           throw const FormatException('Entrada ZIP inválida ou duplicada.');
         }
         final content = file.readBytes();
-        if (content == null || content.length != file.size ||
+        if (content == null ||
+            content.length != file.size ||
             getCrc32(content) != file.crc32) {
           throw const FormatException('CSV corrompido no ZIP.');
         }
@@ -76,7 +81,8 @@ ImportPreview decodeLetterboxdZip(List<int> bytes) {
     skipped += decoded.skipped;
     for (final entry in decoded.entries) {
       pending.add((name, entry));
-      if (!_isLog(name) && entry.sourceUrl.isNotEmpty &&
+      if (!_isLog(name) &&
+          entry.sourceUrl.isNotEmpty &&
           entry.releaseYear.isNotEmpty) {
         final key = _titleKey(entry);
         byTitle.putIfAbsent(key, () => {}).add(entry.id);
@@ -104,7 +110,8 @@ ImportPreview decodeLetterboxdZip(List<int> bytes) {
               ..['sourceUrl'] = '',
           )
         : entry;
-    movies.putIfAbsent(key, () => _FilmImport(normalized))
+    movies
+        .putIfAbsent(key, () => _FilmImport(normalized))
         .add(name, normalized);
   }
   return ImportPreview(
@@ -117,7 +124,8 @@ bool _isLog(String name) => name == 'diary.csv' || name == 'reviews.csv';
 
 String _titleKey(MediaEntry entry) =>
     entry.title.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ') +
-    '|' + entry.releaseYear;
+    '|' +
+    entry.releaseYear;
 
 class _FilmImport {
   _FilmImport(this.first);
@@ -135,7 +143,8 @@ class _FilmImport {
     if (entry.rating > 0) rating = entry.rating;
     final date = entry.history.firstOrNull?.at;
     if (entry.review.isNotEmpty &&
-        (review.isEmpty || reviewDate == null ||
+        (review.isEmpty ||
+            reviewDate == null ||
             (date != null && !date.isBefore(reviewDate!)))) {
       review = entry.review;
       reviewDate = date;

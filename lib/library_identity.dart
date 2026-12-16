@@ -71,7 +71,9 @@ MediaEntry withCatalogAliases(MediaEntry first, MediaEntry other) {
       aliases.containsAll(first.externalIds)) {
     return first;
   }
-  return MediaEntry.fromJson(first.toJson()..['externalIds'] = aliases.toList());
+  return MediaEntry.fromJson(
+    first.toJson()..['externalIds'] = aliases.toList(),
+  );
 }
 
 List<MediaEntry> uniqueCatalogWorks(Iterable<MediaEntry> entries) {
@@ -86,10 +88,9 @@ List<MediaEntry> uniqueCatalogWorks(Iterable<MediaEntry> entries) {
     }
     // A bridge can join multiple results only if their provider IDs agree.
     var merged = withCatalogAliases(matches.first.$2, entry);
-    if (matches.skip(1).any((pair) => conflictingCatalogIdentity(
-      merged,
-      pair.$2,
-    ))) {
+    if (matches
+        .skip(1)
+        .any((pair) => conflictingCatalogIdentity(merged, pair.$2))) {
       result.add(entry);
       continue;
     }

@@ -37,7 +37,10 @@ void main() {
       ConflictPolicy.keepLocal,
     ).entries.single;
     expect(result.rating, 4);
-    expect(result.externalIds, containsAll(['tmdb:movie:42', 'trakt:movie:99']));
+    expect(
+      result.externalIds,
+      containsAll(['tmdb:movie:42', 'trakt:movie:99']),
+    );
   });
 
   test('CSV round trip preserves escaped text and progress', () {
