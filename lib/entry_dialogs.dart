@@ -348,6 +348,7 @@ class _EntryDialogState extends State<EntryDialog> {
                 ],
                 if (currentEntry != null && imported)
                   WorkAvailabilityPanel(entry: currentEntry!),
+                if(currentEntry != null) CommunityReviewButton(entry:currentEntry!),
                 const SizedBox(height: 12),
                 if (currentEntry == null)
                   Align(

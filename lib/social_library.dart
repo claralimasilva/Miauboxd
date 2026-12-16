@@ -10,6 +10,7 @@ import 'integration_http.dart';
 import 'library.dart';
 import 'social_hidden_works.dart';
 import 'social_profiles.dart';
+import 'social_review_projection.dart';
 
 /// Only these fields may be published. Enum ordinals are a versioned wire
 /// contract: kind series/film/anime/game, status planned/active/completed/paused/dropped.
@@ -27,7 +28,6 @@ class SharedWork {
   });
 
   factory SharedWork.fromEntry(MediaEntry entry) {
-    final ids = catalogIdentifiers(entry).toList()..sort();
     final platform = entry.kind != MediaKind.game
         ? 0
         : entry.source == 'Steam' ||
@@ -39,10 +39,7 @@ class SharedWork {
               entry.id.startsWith('psn:')
         ? 2
         : 0;
-    // Prefer the provider used by this entry, then a verified alias.
-    final id = ids.contains(entry.id)
-        ? entry.id
-        : (ids.isEmpty ? '' : ids.first);
+    final id = socialCatalogId(entry);
     return SharedWork(
       key: socialWorkKey(entry),
       kind: entry.kind,
@@ -567,7 +564,10 @@ class SocialLibrary {
               includeActivity: profile.shareActivity,
             )
           : <Map<String, Object>>[];
+      final reviews=profile.shareReviews ? socialReviewProjection(snapshot,hidden) : <Map<String,Object?>>[];
+      if(reviews.length>10000) throw const CloudFailure('Limite social de 10.000 avaliações excedido.');
       final encoded = jsonEncode({
+        'reviews':reviews,
         'works': works,
         'progress_rows': progress,
         'modified_at': version.modifiedAt.toIso8601String(),
@@ -600,7 +600,7 @@ class SocialLibrary {
       await cursorSave(prefs, key, cursor);
       if (!force && prefs.getString(autoOwnerKey) != expectedUser) return false;
       final result = await _request(
-        'rpc/miauboxd_social_sync_v4',
+        'rpc/miauboxd_social_sync_v5',
         expectedUser,
         body: {
           'expected': cursor.revision,
@@ -608,6 +608,7 @@ class SocialLibrary {
           'modified_at': version.modifiedAt.toIso8601String(),
           'works': works,
           'progress_rows': progress,
+          'reviews':reviews,
         },
       );
       if (result is! Map ||

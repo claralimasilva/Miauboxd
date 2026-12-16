@@ -124,3 +124,9 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 - [ ] Exibir respostas encadeadas de forma compacta (um nível visual, respostas adicionais agrupadas/paginadas), com edição/exclusão de conteúdo próprio, denúncia, antisspoiler, RLS, limites de tamanho/frequência e revogação de acesso em toda a conversa.
 - [ ] Notificações opt-in de curtidas, respostas e menções, sem duplicatas, sem notificar a própria ação e sem entregar conteúdo de contas bloqueadas/ocultas. Tocar em @handle abre perfil autorizado; tocar na notificação abre o contexto da obra/episódio/atividade e comentário, se ainda acessível.
 - [ ] Armazenar relações compactas por IDs (sem copiar texto, avatar ou handle em cada curtida/notificação), carregar respostas sob demanda e testar remoção do comentário pai, alteração de username, bloqueios, spoilers, concorrência e idempotência.
+
+## 51.4a — avaliações sociais
+- [x] Projeção consentida de notas/resenhas de obras e episódios, emoções locais, meia estrela em smallint e ausência de nota null. Identidade por catálogo/tipo/episódio, uma linha por conta; obras manuais sem ID verificado excluídas da média; instâncias com alias canônico comum deduplicadas. Empate de instâncias escolhe o primeiro ID local em ordem estável, sem alterar avaliações locais.
+- [x] RPC v5 integra projeção de avaliações à publicação mais recente; RLS e revogação, média calculada sob demanda, sem duplicação de imagens ou médias persistidas.
+- [x] Botão sob demanda nos detalhes e episódios, autores @handle/avatar, nota individual com RatingStars (assets/star.png e assets/star_half.png), EmotionCat existente, média separada, comentário e emoção ocultos até revelar; episódios exigem revelação antes de carregar.
+- [ ] Validação SQL/Flutter, implantação, identidade entre provedores sem alias comum, origem do perfil em destaque, curtidas/respostas/menções, notificações e denúncias.

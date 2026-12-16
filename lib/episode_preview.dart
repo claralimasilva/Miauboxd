@@ -16,6 +16,7 @@ import 'emotions.dart';
 import 'rating_stars.dart';
 import 'share_card.dart';
 import 'experience_preferences.dart';
+import 'social_review_widgets.dart';
 
 class EpisodeInfo {
   const EpisodeInfo(
@@ -1289,6 +1290,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                             style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(color: colors.onSurfaceVariant),
                           ),
+                        CommunityReviewButton(entry:entry,episode:number,key:ValueKey('community-$number')),
                         if (watched && widget.onReaction != null) ...[
                           const Divider(height: 24),
                           const Text('Como você se sentiu?'),
