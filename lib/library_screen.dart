@@ -12,6 +12,8 @@ class LibraryScreen extends StatefulWidget {
     this.onPaletteChanged,
     this.onAccountReset,
     this.initialTab = 0,
+    this.sharedDestination,
+    this.onSharedDestinationConsumed,
   });
 
   final SharedPreferences prefs;
@@ -23,6 +25,8 @@ class LibraryScreen extends StatefulWidget {
   final ValueChanged<MiauPalette>? onPaletteChanged;
   final VoidCallback? onAccountReset;
   final int initialTab;
+  final Uri? sharedDestination;
+  final VoidCallback? onSharedDestinationConsumed;
 
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
@@ -56,19 +60,18 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
-  String? _pendingProfileHandle;
+  late String? _pendingProfileHandle = widget.sharedDestination == null
+      ? null : parseWebProfileLink(widget.sharedDestination!);
   bool _openingProfileLink = false;
 
   Future<void> openSharedProfile() async {
-    if (!isAndroidNative || !mounted || _openingProfileLink) return;
+    if ((!isAndroidNative && !isWebRuntime) || !mounted || _openingProfileLink) return;
     _openingProfileLink = true;
     final client = http.Client();
     try {
-      final incoming = await androidServices.invokeMethod<String>(
-        'consumeProfileHandle',
-      );
-      if (incoming != null) {
-        _pendingProfileHandle = normalizeProfileHandle(incoming);
+      if (isAndroidNative) {
+        final incoming = await androidServices.invokeMethod<String>('consumeProfileHandle');
+        if (incoming != null) _pendingProfileHandle = normalizeProfileHandle(incoming);
       }
       final handle = _pendingProfileHandle;
       if (!mounted || handle == null || settingsOpen) return;
@@ -89,6 +92,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (!mounted) return;
       if (own?.username == handle) {
         _pendingProfileHandle = null;
+        widget.onSharedDestinationConsumed?.call();
         selectTab(4);
         return;
       }
@@ -97,6 +101,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       ).find(handle, expectedUser: user);
       if (!mounted) return;
       _pendingProfileHandle = null;
+      widget.onSharedDestinationConsumed?.call();
       if (person == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -128,17 +133,18 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
-  MediaEntry? _pendingWorkLink;
+  late MediaEntry? _pendingWorkLink = widget.sharedDestination == null
+      ? null : parseSharedWorkLink(widget.sharedDestination.toString());
   bool _readingWorkLink = false;
 
   Future<void> openSharedWorkLink() async {
-    if (!isAndroidNative || !mounted || _readingWorkLink) return;
+    if ((!isAndroidNative && !isWebRuntime) || !mounted || _readingWorkLink) return;
     _readingWorkLink = true;
     try {
-      final incoming = await androidServices.invokeMethod<String>(
-        'consumeWorkLink',
-      );
-      if (incoming != null) _pendingWorkLink = parseSharedWorkLink(incoming);
+      if (isAndroidNative) {
+        final incoming = await androidServices.invokeMethod<String>('consumeWorkLink');
+        if (incoming != null) _pendingWorkLink = parseSharedWorkLink(incoming);
+      }
       final work = _pendingWorkLink;
       if (!mounted ||
           work == null ||
@@ -148,6 +154,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         return;
       }
       _pendingWorkLink = null;
+      widget.onSharedDestinationConsumed?.call();
       final existing = items
           .where(
             (item) =>
