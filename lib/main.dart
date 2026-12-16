@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math';
 import 'dart:async';
 
@@ -7,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'cloud_backup.dart';
+import 'platform_support.dart';
+import 'database_bootstrap.dart';
 import 'integration_credential_backup.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -98,6 +99,7 @@ Future<void> main() async {
   PaintingBinding.instance.imageCache.maximumSizeBytes = 48 * 1024 * 1024;
   final prefs = await SharedPreferences.getInstance();
   try {
+    initializeDatabaseBackend();
     final database = Stopwatch()..start();
     final store = await LibraryStore.open(prefs, preload: false);
     final entries = await store.read();
