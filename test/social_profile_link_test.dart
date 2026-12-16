@@ -62,11 +62,15 @@ void main() {
     ]) {
       expect(parseSharedWorkLink(raw), isNull);
     }
-    expect(workShareUrl(MediaEntry(
-      id: 'local-only',
-      title: 'Obra manual',
-      kind: MediaKind.film,
-    )), isNull);
+    expect(
+      workShareUrl(
+        MediaEntry(
+          id: 'local-only',
+          title: 'Obra manual',
+          kind: MediaKind.film,
+        ),
+      ),
+      isNull,
+    );
   });
-
 }

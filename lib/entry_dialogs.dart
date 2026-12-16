@@ -292,7 +292,9 @@ class _EntryDialogState extends State<EntryDialog> {
                               ),
                               selectedIcon: Icon(
                                 Icons.favorite_rounded,
-                                color: Theme.of(context).brightness == Brightness.dark
+                                color:
+                                    Theme.of(context).brightness ==
+                                        Brightness.dark
                                     ? const Color(0xFFFFACC9)
                                     : Theme.of(context).colorScheme.primary,
                               ),
@@ -362,7 +364,9 @@ class _EntryDialogState extends State<EntryDialog> {
                       final entry = currentEntry!;
                       final url = workShareUrl(entry);
                       if (url != null) {
-                        SharePlus.instance.share(ShareParams(text: '${entry.title} no Miauboxd: $url'));
+                        SharePlus.instance.share(
+                          ShareParams(text: '${entry.title} no Miauboxd: $url'),
+                        );
                       }
                     },
                     icon: const Icon(Icons.share_outlined),
@@ -378,9 +382,9 @@ class _EntryDialogState extends State<EntryDialog> {
                           : 'Adicionar aos favoritos',
                       isSelected: favorite,
                       icon: Icon(
-                                Icons.favorite_border_rounded,
-                                color: Theme.of(context).colorScheme.onSurface,
-                              ),
+                        Icons.favorite_border_rounded,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
                       selectedIcon: Icon(
                         Icons.favorite_rounded,
                         color: Theme.of(context).colorScheme.primary,

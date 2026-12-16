@@ -133,21 +133,33 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (!Platform.isAndroid || !mounted || _readingWorkLink) return;
     _readingWorkLink = true;
     try {
-      final incoming = await androidServices.invokeMethod<String>('consumeWorkLink');
+      final incoming = await androidServices.invokeMethod<String>(
+        'consumeWorkLink',
+      );
       if (incoming != null) _pendingWorkLink = parseSharedWorkLink(incoming);
       final work = _pendingWorkLink;
-      if (!mounted || work == null || _openingEntry || savingProgress || settingsOpen) return;
+      if (!mounted ||
+          work == null ||
+          _openingEntry ||
+          savingProgress ||
+          settingsOpen)
+        return;
       _pendingWorkLink = null;
-      final existing = items.where((item) =>
-          item.kind == work.kind && catalogIdentifiers(item).contains(work.id)).firstOrNull;
+      final existing = items
+          .where(
+            (item) =>
+                item.kind == work.kind &&
+                catalogIdentifiers(item).contains(work.id),
+          )
+          .firstOrNull;
       await edit(existing ?? work, null, null, existing == null);
     } on MissingPluginException {
       // Native links are unavailable in this build.
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppFailure.describe(error))),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
       }
     } finally {
       _readingWorkLink = false;

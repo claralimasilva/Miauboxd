@@ -1049,7 +1049,9 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
                       if (normalizeProfileHandle(person.username) != null)
                         OutlinedButton.icon(
                           onPressed: () => SharePlus.instance.share(
-                            ShareParams(text: profileShareMessage(person.username)),
+                            ShareParams(
+                              text: profileShareMessage(person.username),
+                            ),
                           ),
                           icon: const Icon(Icons.share_outlined),
                           label: const Text('Compartilhar perfil'),
