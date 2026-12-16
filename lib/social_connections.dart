@@ -143,15 +143,27 @@ class SocialConnections {
   Future<Map<String, bool>> followingStatus(
     List<SocialPerson> people, {
     required String expectedUser,
+  }) => followingStatusForIds(
+    people.map((person) => person.id),
+    expectedUser: expectedUser,
+  );
+
+  Future<Map<String, bool>> followingStatusForIds(
+    Iterable<String> ids, {
+    required String expectedUser,
   }) async {
-    if (people.isEmpty) return {};
+    final peers = ids.toSet();
+    if (peers.isEmpty) return {};
+    if (peers.length > pageSize) {
+      throw const FormatException('Consulta de relações muito grande.');
+    }
     final headers = await cloud.headers(expectedUser: expectedUser);
     final rows = await _rows(
       await transport.get(
         _uri('follows', {
           'select': 'followed_id,accepted',
           'follower_id': 'eq.$expectedUser',
-          'followed_id': 'in.(${people.map((p) => p.id).join(',')})',
+          'followed_id': 'in.(${peers.join(',')})',
           'limit': '$pageSize',
         }),
         headers: headers,
