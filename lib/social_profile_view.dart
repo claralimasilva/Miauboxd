@@ -370,7 +370,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
         );
       }
     } on SocialSyncConflict {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -378,6 +378,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
             ),
           ),
         );
+      }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

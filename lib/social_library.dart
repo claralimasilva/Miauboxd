@@ -262,8 +262,11 @@ class SocialSyncCursor {
       : this;
 
   SocialSyncCursor prepare(String base, String nextDigest) {
-    if (pendingId != null && pendingBase == base && pendingDigest == nextDigest)
+    if (pendingId != null &&
+        pendingBase == base &&
+        pendingDigest == nextDigest) {
       return this;
+    }
     final rng = Random.secure();
     final bytes = List.generate(16, (_) => rng.nextInt(256));
     bytes[6] = (bytes[6] & 15) | 64;
@@ -499,8 +502,9 @@ class SocialLibrary {
         expectedUser,
         body: {},
       );
-      if (remote is! String)
+      if (remote is! String) {
         throw const FormatException('Revisão social inválida.');
+      }
       var cursor = SocialSyncCursor.decode(
         prefs.getString(key),
       ).acknowledge(remote);
@@ -515,8 +519,9 @@ class SocialLibrary {
       if (!force &&
           cursor.digest == digest &&
           remote == cursor.revision &&
-          cursor.pendingId == null)
+          cursor.pendingId == null) {
         return;
+      }
       cursor = cursor.prepare(remote, digest);
       if (!await prefs.setString(key, cursor.encode())) {
         throw const CloudFailure(
@@ -541,8 +546,9 @@ class SocialLibrary {
       }
       final revision = result['revision'] as String;
       if (result['applied'] != true) throw SocialSyncConflict(revision);
-      if (revision != cursor.pendingId)
+      if (revision != cursor.pendingId) {
         throw const FormatException('Revisão inesperada.');
+      }
       await prefs.setString(
         key,
         SocialSyncCursor(revision: revision, digest: digest).encode(),
