@@ -41,4 +41,12 @@ Objetivo: disponibilizar a versão instalável no navegador (inclusive iOS/iPadO
 - [ ] README, link web, instruções iOS/Android, matriz de funcionalidades e changelog.
 - [ ] Finalizar só após merge do Batch 53 e verificações; registrar limitações reais de plataforma, sem declarar paridade não testada.
 
-Status: planejamento. Nenhuma alteração funcional nesta etapa.
+## Progresso inicial (54.1 + início de 54.2)
+
+- Implementado bootstrap SQLite web usando sqflite_common_ffi_web, com IndexedDB e worker gerados no build; esquema e migração reutilizados. Android mantém a fábrica existente.
+- Separadas verificações de plataforma; serviços de APK/widgets/alarmes não executam no browser. Métricas nativas de RAM indisponíveis no web.
+- Adicionados entrypoint web, manifesto, geração dos ícones existentes e job de CI para compilar e arquivar a prévia; não há deploy público ainda.
+- Sidebar web: navegação inferior abaixo de 768 px, rail compacto a partir de 768 px, menu com rótulos a partir de 1100 px. Estado do conteúdo preservado na mudança de largura via chave estável.
+- Testes de breakpoints e navegação enviados.
+
+Status: implementação inicial, **não aprovada** até CI e smoke test de navegador. Não declarar persistência multiaba, instalação offline, autenticação web, compartilhamento de arquivos, APIs/CORS ou paridade como concluídos. SQLite web é experimental: testar concorrência, restauração, quotas e Safari antes do deploy. Para desenvolvimento local: instalar Pillow, executar `bash scripts/bootstrap-web.sh` e `flutter run -d chrome --web-port=8080`; manter a mesma origem/porta para a persistência.
