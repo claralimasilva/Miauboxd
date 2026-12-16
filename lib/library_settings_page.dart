@@ -315,6 +315,30 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         title: const Text('Sobre e manutenção'),
         subtitle: const Text('Versão, cache e créditos'),
         children: [
+          if (isWebRuntime)
+            ListTile(
+              leading: const Icon(Icons.install_mobile_outlined),
+              title: const Text('Instalar Miauboxd'),
+              subtitle: const Text('Usar como aplicativo no celular ou computador'),
+              onTap: () => showDialog<void>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('Instalar Miauboxd'),
+                  content: const Text(
+                    'iPhone/iPad: abra no Safari, toque em Compartilhar e em Adicionar à Tela de Início.\n\n'
+                    'Android: abra no Chrome e use Instalar app ou Adicionar à tela inicial.\n\n'
+                    'Computador: use o ícone de instalação na barra de endereço ou a opção de instalar site como aplicativo, quando disponível.\n\n'
+                    'Você também pode continuar usando normalmente no navegador.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Fechar'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ListTile(
             leading: const Icon(Icons.help_outline_rounded),
             title: const Text('Ver tutorial novamente'),
