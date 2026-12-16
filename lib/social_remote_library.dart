@@ -10,6 +10,7 @@ import 'catalog_screen.dart';
 import 'cloud_backup.dart';
 import 'library.dart';
 import 'social_library.dart';
+import 'social_connections.dart';
 import 'social_review_thread.dart';
 import 'social_report_button.dart';
 
@@ -410,8 +411,54 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
   );
 }
 
+/// Two first pages at most (friends and own), scoped to the current account.
+class SocialFeedCache {
+  String? _user;
+  final _pages = <bool, (DateTime, int, List<SocialActivity>, int)>{};
+
+  (List<SocialActivity>, int)? read(String user, bool own) {
+    if (_user != user) {
+      clear();
+      _user = user;
+      return null;
+    }
+    final value = _pages[own];
+    if (value == null ||
+        value.$2 != SocialConnections.revision ||
+        DateTime.now().difference(value.$1) >= const Duration(minutes: 2)) {
+      _pages.remove(own);
+      return null;
+    }
+    return (List.of(value.$3), value.$4);
+  }
+
+  void store(String user, bool own, List<SocialActivity> rows, int count) {
+    if (_user != user) clear();
+    _user = user;
+    _pages[own] = (
+      DateTime.now(),
+      SocialConnections.revision,
+      List.of(rows),
+      count,
+    );
+  }
+
+  void clear() {
+    _user = null;
+    _pages.clear();
+  }
+}
+
 class SocialFeedPage extends StatefulWidget {
-  const SocialFeedPage({super.key, required this.user, this.onOpen});
+  const SocialFeedPage({
+    super.key,
+    required this.user,
+    this.onOpen,
+    this.cache,
+    this.clientFactory,
+  });
+  final SocialFeedCache? cache;
+  final http.Client Function()? clientFactory;
   final String user;
   final SocialOpenWork? onOpen;
 
@@ -420,8 +467,11 @@ class SocialFeedPage extends StatefulWidget {
 }
 
 class _SocialFeedPageState extends State<SocialFeedPage> {
-  final _client = http.Client();
-  late final _library = SocialLibrary(MiauCloud(_client));
+  late final _client = widget.clientFactory?.call() ?? http.Client();
+  late final _cloud = MiauCloud(_client);
+  late final _library = SocialLibrary(_cloud);
+  late final _cache = widget.cache ?? SocialFeedCache();
+  bool _hasData = false;
   final _events = <SocialActivity>[];
   final _revealed = <String>{};
   bool _own = false;
@@ -448,6 +498,19 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
       _error = null;
     });
     try {
+      await _cloud.requireAccount(expectedUser: widget.user);
+      if (!mounted) return;
+      if (!append && !_hasData) {
+        final cached = _cache.read(widget.user, _own);
+        if (cached != null) {
+          setState(() {
+            _events.addAll(cached.$1);
+            _offset = cached.$2;
+            _more = _offset == SocialLibrary.pageSize;
+            _hasData = true;
+          });
+        }
+      }
       final rows = await _library.feed(
         expectedUser: widget.user,
         offset: append ? _offset : 0,
@@ -455,6 +518,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
       );
       if (!mounted) return;
       setState(() {
+        _hasData = true;
         if (!append) {
           _events.clear();
           _revealed.clear();
@@ -470,10 +534,13 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
           }
         }
       });
+      if (!append) _cache.store(widget.user, _own, _events, rows.length);
     } catch (error) {
+      _cache.clear();
       if (mounted) {
         setState(() {
           _events.clear();
+          _hasData = false;
           _more = false;
           _error = AppFailure.describe(error);
         });
@@ -495,6 +562,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
               : () {
                   setState(() {
                     _own = !_own;
+                    _hasData = false;
                     _events.clear();
                     _revealed.clear();
                     _offset = 0;
@@ -515,7 +583,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
       itemCount: _events.length + 1,
       itemBuilder: (context, index) {
         if (index == _events.length) {
-          if (_busy) return const LinearProgressIndicator();
+          if (_busy && !_hasData) return const LinearProgressIndicator();
           if (_error != null) {
             return Column(
               children: [
@@ -532,7 +600,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
           }
           if (_more) {
             return TextButton(
-              onPressed: () => _load(append: true),
+              onPressed: _busy ? null : () => _load(append: true),
               child: const Text('Carregar mais'),
             );
           }
@@ -541,7 +609,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
         final event = _events[index];
         final key =
             '${event.owner}:${event.work.key}:${event.at.toIso8601String()}';
-        final show = _own || _revealed.contains(key);
+        final show = !_busy && (_own || _revealed.contains(key));
         return Card(
           key: ValueKey(key),
           child: Column(
@@ -570,6 +638,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                                     expectedUser: widget.user,
                                   );
                                   if (mounted) {
+                                    _cache.clear();
                                     setState(() {
                                       _events.remove(event);
                                       if (_offset > 0) _offset--;
@@ -591,7 +660,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                               },
                       )
                     : TextButton(
-                        onPressed: () async {
+                        onPressed: _busy ? null : () async {
                           if (show) {
                             setState(() => _revealed.remove(key));
                             return;
