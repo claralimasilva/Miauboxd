@@ -161,15 +161,19 @@ class _SocialSearchResultsState extends State<SocialSearchResults> {
     super.dispose();
   }
 
-  Future<void> _load({bool append = false, bool force = false}) async {
+  Future<void> _load({
+    bool append = false,
+    bool force = false,
+    bool retain = false,
+  }) async {
     if (!widget.active || (append && _busy)) return;
     final request = ++_generation;
     final term = peopleSearchTerm(widget.query);
     setState(() {
-      _busy = canSearchPeople(term);
+      _busy = canSearchPeople(widget.query);
       _error = null;
       _needsAccount = false;
-      if (!append) {
+      if (!append && !retain) {
         _people = [];
         _more = false;
         _user = null;
@@ -190,6 +194,13 @@ class _SocialSearchResultsState extends State<SocialSearchResults> {
           _user = null;
         });
         return;
+      }
+      if (retain && user != _user) {
+        setState(() {
+          _people = [];
+          _more = false;
+          _user = null;
+        });
       }
       final cached = !append && !force ? _cache.read(term) : null;
       if (cached != null) {
@@ -275,7 +286,7 @@ class _SocialSearchResultsState extends State<SocialSearchResults> {
               title: Text(person.name),
               subtitle: Text('@${person.username}'),
               trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _user == null
+              onTap: _user == null || _busy
                   ? null
                   : () async {
                       final user = _user!;
@@ -290,7 +301,7 @@ class _SocialSearchResultsState extends State<SocialSearchResults> {
                       );
                       if (mounted) {
                         _cache.clear();
-                        await _load(force: true);
+                        await _load(force: true, retain: true);
                       }
                     },
             ),
