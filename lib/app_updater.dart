@@ -214,7 +214,9 @@ class AppUpdater {
                 source,
                 headers: {
                   'Accept': 'application/json',
-                  'Cache-Control': forceRefresh ? 'no-cache, no-store' : 'no-cache',
+                  'Cache-Control': forceRefresh
+                      ? 'no-cache, no-store'
+                      : 'no-cache',
                   'User-Agent': 'Miauboxd-Android',
                 },
               )
