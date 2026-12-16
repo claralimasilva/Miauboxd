@@ -52,7 +52,11 @@ class WorkDetailsSkeleton extends StatelessWidget {
         ? block(126, 180)
         : Hero(
             tag: heroTag!,
-            child: MediaPoster(url: entry!.poster, kind: entry!.kind, height: 180),
+            child: MediaPoster(
+              url: entry!.poster,
+              kind: entry!.kind,
+              height: 180,
+            ),
           );
     return AlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
@@ -70,7 +74,9 @@ class WorkDetailsSkeleton extends StatelessWidget {
                 Center(child: poster),
                 const SizedBox(height: 16),
                 if (entry?.title.isNotEmpty == true)
-                  Center(child: Text(entry!.title, textAlign: TextAlign.center)),
+                  Center(
+                    child: Text(entry!.title, textAlign: TextAlign.center),
+                  ),
                 const SizedBox(height: 12),
                 block(double.infinity, 16),
                 const SizedBox(height: 8),

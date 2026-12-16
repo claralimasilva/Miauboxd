@@ -24,7 +24,12 @@ extension _LibraryPages on _LibraryScreenState {
         library: List.of(items),
         onSelect: (entry) async {
           final existing = items.where((item) => sameCatalogWork(item, entry));
-          await edit(existing.isEmpty ? entry : existing.first, null, null, true);
+          await edit(
+            existing.isEmpty ? entry : existing.first,
+            null,
+            null,
+            true,
+          );
         },
       );
     }
@@ -298,7 +303,12 @@ extension _LibraryPages on _LibraryScreenState {
               final existing = items.where(
                 (item) => sameCatalogWork(item, result),
               );
-              await edit(existing.isEmpty ? result : existing.first, null, null, true);
+              await edit(
+                existing.isEmpty ? result : existing.first,
+                null,
+                null,
+                true,
+              );
             },
           ),
         ],

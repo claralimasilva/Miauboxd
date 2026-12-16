@@ -402,7 +402,8 @@ class _LibraryScreenState extends State<LibraryScreen>
     final initial = entry;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final animateCover = heroTag != null && initial != null && !reduceMotion;
-    final selectedKind = initial?.kind ?? customKind ?? (singleCategory(tab) ?? kind);
+    final selectedKind =
+        initial?.kind ?? customKind ?? (singleCategory(tab) ?? kind);
     MediaEntry? savedEntry;
     String? deletionSnapshot;
     var deleteRequested = false;
@@ -424,11 +425,13 @@ class _LibraryScreenState extends State<LibraryScreen>
       );
     }
 
-    final needsCatalog = initial != null &&
+    final needsCatalog =
+        initial != null &&
         loadCatalogDetails &&
         !items.any((item) => item.id == initial.id) &&
         isOnlineCatalogEntry(initial);
-    final needsRuntime = initial != null &&
+    final needsRuntime =
+        initial != null &&
         initial.kind == MediaKind.film &&
         initial.source.isNotEmpty &&
         (initial.runtimeMinutes ?? 0) <= 0;

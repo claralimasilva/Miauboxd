@@ -117,10 +117,12 @@ void main() {
     final pending = Completer<void>();
     var opens = 0;
     final catalog = Catalog(
-      MockClient((_) async => http.Response(
-        '{"data":{"Page":{"media":[{"id":1,"idMal":1,"title":{"romaji":"Cached Anime"},"episodes":12}]}}}',
-        200,
-      )),
+      MockClient(
+        (_) async => http.Response(
+          '{"data":{"Page":{"media":[{"id":1,"idMal":1,"title":{"romaji":"Cached Anime"},"episodes":12}]}}}',
+          200,
+        ),
+      ),
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -182,5 +184,4 @@ void main() {
       expect(find.byType(WorkDetailsSkeleton), findsNothing);
     }
   });
-
 }
