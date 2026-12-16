@@ -16,7 +16,8 @@ insert into public.miauboxd_social_follows(followed_id) values('00000000-0000-00
 do $test$
 begin
  if (select count(*) from public.miauboxd_social_works) <> 1 then raise exception 'Library invisible'; end if;
- if (select followers from public.miauboxd_social_counts('00000000-0000-0000-0000-000000000001')) <> 1 then raise exception 'Wrong count'; end if;
+ if (select (followers, following) from public.miauboxd_social_counts('00000000-0000-0000-0000-000000000001')) is distinct from row(1::bigint,0::bigint) then raise exception 'Wrong target counts'; end if;
+ if (select (followers, following) from public.miauboxd_social_counts(auth.uid())) is distinct from row(0::bigint,1::bigint) then raise exception 'Wrong follower counts'; end if;
  update public.miauboxd_social_works set title='forged';
  if exists(select 1 from public.miauboxd_social_works where title='forged') then raise exception 'Other user mutation'; end if;
 end $test$;

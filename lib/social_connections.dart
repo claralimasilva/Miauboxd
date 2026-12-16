@@ -6,7 +6,13 @@ import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'integration_http.dart';
 
-enum SocialConnectionList { following, followers, requests, blocked }
+enum SocialConnectionList {
+  following,
+  followers,
+  requests,
+  sentRequests,
+  blocked,
+}
 
 class SocialPerson {
   const SocialPerson({
@@ -143,15 +149,27 @@ class SocialConnections {
   Future<Map<String, bool>> followingStatus(
     List<SocialPerson> people, {
     required String expectedUser,
+  }) => followingStatusForIds(
+    people.map((person) => person.id),
+    expectedUser: expectedUser,
+  );
+
+  Future<Map<String, bool>> followingStatusForIds(
+    Iterable<String> ids, {
+    required String expectedUser,
   }) async {
-    if (people.isEmpty) return {};
+    final peers = ids.toSet();
+    if (peers.isEmpty) return {};
+    if (peers.length > pageSize) {
+      throw const FormatException('Consulta de relações muito grande.');
+    }
     final headers = await cloud.headers(expectedUser: expectedUser);
     final rows = await _rows(
       await transport.get(
         _uri('follows', {
           'select': 'followed_id,accepted',
           'follower_id': 'eq.$expectedUser',
-          'followed_id': 'in.(${people.map((p) => p.id).join(',')})',
+          'followed_id': 'in.(${peers.join(',')})',
           'limit': '$pageSize',
         }),
         headers: headers,
@@ -187,7 +205,9 @@ class SocialConnections {
   }) async {
     final headers = await cloud.headers(expectedUser: expectedUser);
     final blocked = kind == SocialConnectionList.blocked;
-    final outgoing = kind == SocialConnectionList.following;
+    final outgoing =
+        kind == SocialConnectionList.following ||
+        kind == SocialConnectionList.sentRequests;
     final peer = blocked
         ? 'blocked_id'
         : outgoing
@@ -205,8 +225,12 @@ class SocialConnections {
             : '$peer,accepted,member:miauboxd_social_profiles!'
                   'miauboxd_social_follows_${peer}_fkey($_fields)',
         owner: 'eq.$expectedUser',
-        if (kind == SocialConnectionList.requests) 'accepted': 'eq.false',
-        if (kind == SocialConnectionList.followers) 'accepted': 'eq.true',
+        if (!blocked)
+          'accepted':
+              kind == SocialConnectionList.requests ||
+                  kind == SocialConnectionList.sentRequests
+              ? 'eq.false'
+              : 'eq.true',
         if (after != null) peer: 'gt.$after',
         'order': '$peer.asc',
         'limit': '$pageSize',

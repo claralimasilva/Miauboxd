@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'social_avatar.dart';
+import 'social_connections.dart';
 import 'social_connections_page.dart';
 import 'social_notifications.dart';
 import 'social_profile_view.dart';
@@ -84,7 +85,9 @@ class SocialNotificationsPage extends StatefulWidget {
 class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
   final _client = http.Client();
   late final _service = SocialNotifications(MiauCloud(_client));
+  late final _connections = SocialConnections(MiauCloud(_client));
   final _rows = <SocialNotice>[];
+  final _following = <String, bool>{};
   bool? _enabled;
   bool _busy = false, _more = false;
   int _offset = 0;
@@ -112,6 +115,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
       _error = null;
       if (!append) {
         _rows.clear();
+        _following.clear();
         _offset = 0;
         _more = false;
         _enabled = null;
@@ -122,8 +126,13 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
       final data = enabled
           ? await _service.list(widget.user, offset: _offset)
           : <SocialNotice>[];
+      final following = await _connections.followingStatusForIds(
+        data.where((row) => row.kind <= 1).map((row) => row.actor),
+        expectedUser: widget.user,
+      );
       if (!mounted) return;
       setState(() {
+        _following.addAll(following);
         _enabled = enabled;
         _offset += data.length;
         _more = data.length == SocialNotifications.pageSize;
@@ -161,6 +170,81 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
         });
       }
     }
+  }
+
+  Future<void> _followBack(SocialNotice row) async {
+    final status = await _connections.followingStatusForIds([
+      row.actor,
+    ], expectedUser: widget.user);
+    if (!status.containsKey(row.actor)) {
+      await _connections.follow(row.actor, expectedUser: widget.user);
+    }
+  }
+
+  Future<void> _accept(SocialNotice row) => _change(() async {
+    await _connections.accept(row.actor, expectedUser: widget.user);
+    if (!mounted || _following.containsKey(row.actor)) return;
+    final followBack = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Solicitação aceita'),
+        content: Text('Deseja seguir @${row.username} de volta?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Agora não'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Seguir de volta'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && followBack == true) await _followBack(row);
+  });
+
+  Widget _followActions(SocialNotice row) {
+    final status = _following[row.actor];
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        if (row.kind == 0) ...[
+          FilledButton(
+            onPressed: _busy ? null : () => _accept(row),
+            child: const Text('Aceitar'),
+          ),
+          OutlinedButton(
+            onPressed: _busy
+                ? null
+                : () => _change(
+                    () => _connections.remove(
+                      row.actor,
+                      expectedUser: widget.user,
+                      incoming: true,
+                    ),
+                  ),
+            child: const Text('Recusar'),
+          ),
+        ] else
+          FilledButton.tonal(
+            onPressed: _busy || status != null
+                ? null
+                : () => _change(() async {
+                    await _followBack(row);
+                    await _service.mark(widget.user, row.id);
+                  }),
+            child: Text(
+              status == true
+                  ? 'Seguindo'
+                  : status == false
+                  ? 'Solicitado'
+                  : 'Seguir de volta',
+            ),
+          ),
+      ],
+    );
   }
 
   Future<void> _open(SocialNotice row) async {
@@ -307,7 +391,13 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
                 fontWeight: row.seen ? FontWeight.normal : FontWeight.bold,
               ),
             ),
-            subtitle: Text(_date(row.at)),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_date(row.at)),
+                if (row.kind <= 1) _followActions(row),
+              ],
+            ),
             trailing: row.seen
                 ? null
                 : Icon(
