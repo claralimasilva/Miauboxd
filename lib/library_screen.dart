@@ -641,6 +641,8 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   Widget build(BuildContext context) {
     PerformanceDiagnostics.refreshRate = View.of(context).display.refreshRate;
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    final sideNavigation = useSideNavigation(viewportWidth);
     final narrowNavigation =
         MediaQuery.sizeOf(context).width < 340 ||
         MediaQuery.textScalerOf(context).scale(14) > 19;
@@ -690,7 +692,22 @@ class _LibraryScreenState extends State<LibraryScreen>
                   semanticLabel: 'Miauboxd',
                 ),
         ),
-        body: Stack(
+        body: Row(
+          children: [
+            if (sideNavigation)
+              AdaptiveLibrarySidebar(
+                width: viewportWidth,
+                selectedIndex: settingsOpen ? null : tab,
+                onSelected: (index) {
+                  if (settingsOpen) toggleSettings(false);
+                  selectTab(index);
+                },
+                onSettings: () => toggleSettings(true),
+                settingsSelected: settingsOpen,
+              ),
+            Expanded(
+              key: const ValueKey('library-content'),
+              child: Stack(
           children: [
             Offstage(
               offstage: settingsOpen,
@@ -733,8 +750,12 @@ class _LibraryScreenState extends State<LibraryScreen>
                   child: _SettingsTab(sections: settingsSections),
                 ),
               ),
-            Offstage(
-              child: AndroidServicesPanel(prefs: widget.prefs, active: true),
+            if (isAndroidNative)
+              Offstage(
+                child: AndroidServicesPanel(prefs: widget.prefs, active: true),
+              ),
+          ],
+              ),
             ),
           ],
         ),
@@ -745,7 +766,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                 tooltip: 'Nova obra',
                 child: Icon(const UIconsRR().plus),
               ),
-        bottomNavigationBar: settingsOpen
+        bottomNavigationBar: settingsOpen || sideNavigation
             ? null
             : NavigationBar(
                 labelBehavior: narrowNavigation
