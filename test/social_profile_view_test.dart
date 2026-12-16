@@ -13,24 +13,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/social_profile_view.dart';
 
 void main() {
-  testWidgets('signed-out profile offers the shared account panel', (tester) async {
+  testWidgets('signed-out profile offers the shared account panel', (
+    tester,
+  ) async {
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: MySocialProfileTab(
-          active: true,
-          entries: const [],
-          prefs: prefs,
-          onOpen: (_) async {},
-          onSettings: () {},
-          restoreAccountLibrary: (_) async => true,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MySocialProfileTab(
+            active: true,
+            entries: const [],
+            prefs: prefs,
+            onOpen: (_) async {},
+            onSettings: () {},
+            restoreAccountLibrary: (_) async => true,
+          ),
         ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
-    final panel = tester.widget<CloudBackupPanel>(find.byType(CloudBackupPanel));
+    final panel = tester.widget<CloudBackupPanel>(
+      find.byType(CloudBackupPanel),
+    );
     expect(panel.accountOnly, isTrue);
     expect(panel.onConnected, isNotNull);
     expect(find.text('Conta Miau e nuvem'), findsOneWidget);

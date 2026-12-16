@@ -586,7 +586,9 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
         if (_busy && profile == null) const LinearProgressIndicator(),
         if (_error != null)
           Text('Não foi possível atualizar o perfil. $_error'),
-        if (_user == null && !_busy && _lastLoaded != null &&
+        if (_user == null &&
+            !_busy &&
+            _lastLoaded != null &&
             widget.restoreAccountLibrary != null) ...[
           CloudBackupPanel(
             entries: widget.entries,
@@ -610,15 +612,15 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
           headerAction: Column(
             children: [
               if (_user != null)
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _editProfile,
-                icon: const Icon(Icons.edit_outlined),
-                label: Text(
-                  profile == null
-                      ? 'Configurar perfil online'
-                      : 'Editar perfil',
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _editProfile,
+                  icon: const Icon(Icons.edit_outlined),
+                  label: Text(
+                    profile == null
+                        ? 'Configurar perfil online'
+                        : 'Editar perfil',
+                  ),
                 ),
-              ),
               const SizedBox(height: 10),
               Wrap(
                 alignment: WrapAlignment.center,
