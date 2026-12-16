@@ -27,7 +27,8 @@ class AndroidServicesPanel extends StatefulWidget {
 }
 
 class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
-  final updater = AppUpdater();
+  static final updater = AppUpdater();
+  static bool _showingUpdate = false;
   bool checking = false;
   bool started = false;
   bool get enabled => widget.prefs.getBool('notifications_enabled') ?? true;
@@ -89,14 +90,20 @@ class _AndroidServicesPanelState extends State<AndroidServicesPanel> {
     if (checking) return;
     setState(() => checking = true);
     try {
-      final release = await updater.check();
+      final release = await updater.check(preferences: widget.prefs);
       if (!mounted) return;
       if (release != null) {
-        await showDialog<void>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => UpdateDialog(update: release, updater: updater),
-        );
+        if (_showingUpdate) return;
+        _showingUpdate = true;
+        try {
+          await showDialog<void>(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) => UpdateDialog(update: release, updater: updater),
+          );
+        } finally {
+          _showingUpdate = false;
+        }
       } else if (!silent) {
         await message('Você já está usando a versão mais recente!');
       }
@@ -228,12 +235,14 @@ class _UpdateDialogState extends State<UpdateDialog> {
         cancelled: () => cancelled,
       );
       if (mounted) Navigator.pop(context);
-    } catch (_) {
+    } catch (failure) {
       if (mounted) {
         setState(() {
           downloading = false;
           error = cancelled
               ? 'Download cancelado.'
+              : failure is FormatException
+              ? failure.message
               : 'Falha na atualização. Confira a conexão e a permissão de instalação do Android.';
         });
       }

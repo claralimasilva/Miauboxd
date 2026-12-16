@@ -309,8 +309,14 @@ class Catalog {
         return data.cast<JsonMap>().map((row) {
           final show = row['show'] as JsonMap;
           final id = show['id'];
+          final imdb = (show['externals'] as JsonMap?)?['imdb'];
           return MediaEntry(
             id: 'tvmaze:$id',
+            externalIds: [
+              if (imdb is String && RegExp(r'^tt[0-9]+$').hasMatch(imdb))
+                'imdb:$imdb',
+            ],
+            releaseYear: cleanText(show['premiered']).split('-').first,
             title: cleanText(show['name']),
             kind: kind,
             synopsis: cleanText(show['summary']),

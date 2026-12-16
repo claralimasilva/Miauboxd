@@ -5,11 +5,57 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/api_cache.dart';
 
 void main() {
+  test('Retry-After honors seconds, HTTP dates and malformed headers', () {
+    final now = DateTime.utc(2042, 1, 1);
+    final expected = now.add(const Duration(hours: 48));
+    expect(
+      ApiCacheClient.retryAt(now, {'retry-after': '172800'}),
+      expected.millisecondsSinceEpoch,
+    );
+    expect(
+      ApiCacheClient.retryAt(now, {
+        'retry-after': 'Fri, 03 Jan 2042 00:00:00 GMT',
+      }),
+      expected.millisecondsSinceEpoch,
+    );
+    for (final value in ['', 'invalid', '-1', '0']) {
+      expect(
+        ApiCacheClient.retryAt(now, {'retry-after': value}),
+        now.add(const Duration(minutes: 1)).millisecondsSinceEpoch,
+      );
+    }
+  });
+
+  test('rate limit cooldown persists across cache clients', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final now = DateTime.utc(2042, 1, 1);
+    var calls = 0;
+    final inner = MockClient((_) async {
+      calls++;
+      return http.Response('', 429, headers: {'retry-after': '172800'});
+    });
+    final first = ApiCacheClient(inner, prefs, clock: () => now);
+    final second = ApiCacheClient(
+      inner,
+      prefs,
+      clock: () => now.add(const Duration(hours: 25)),
+    );
+    final uri = Uri.https('retry-cache.example', '/data');
+    expect((await first.get(uri)).statusCode, 429);
+    expect((await second.get(uri)).statusCode, 429);
+    expect(calls, 1);
+    expect(
+      prefs.getInt('api_cooldown_v1:retry-cache.example'),
+      now.add(const Duration(hours: 48)).millisecondsSinceEpoch,
+    );
+  });
+
   test('cache persists across clients and excludes API keys', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     var calls = 0;
-    final uri = Uri.parse('https://www.omdbapi.com/?apikey=secret&i=tt123');
+    final uri = Uri.parse('https://www.omdbapi.com/?APIKEY=secret&i=tt123');
     final inner = MockClient((_) async {
       calls++;
       return http.Response('{"Title":"Example"}', 200);

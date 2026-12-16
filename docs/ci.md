@@ -45,3 +45,11 @@ Capturas reais do app devem ser produzidas em claro e escuro com a mesma versão
 ## Auditoria de dependências
 
 Execute `flutter pub outdated` e `flutter pub deps --style=compact` na versão Flutter do CI. Avalie versões, licenças, changelogs e compatibilidade Android antes de atualizar cada grupo. Não substitua dependências em massa nem altere a assinatura do APK. A saída é um relatório, não prova de ausência de vulnerabilidades.
+
+## Manifesto de atualização Android
+
+Configure Settings → Pages → Build and deployment → Source: GitHub Actions uma vez. O job `release` gera `version.json` somente a partir do APK assinado e verificado, com tag estável, URLs fixadas à tag, SHA-256 e notas da versão. A release é criada como rascunho para carregar os três arquivos e depois publicada. O job `pages` implanta somente o manifesto, após o sucesso da publicação. Caso Pages falhe, o asset da release continua disponível; reexecute o job de deploy. Não use um `version.json` manual na main. O app atual é Android; não há PWA neste pipeline. Se uma PWA for adicionada, exclua esse manifesto do cache offline e preserve-o em cada deploy web.
+
+O aplicativo consulta ambas as fontes e escolhe a versão numericamente mais recente, guarda o resultado por cinco minutos, respeita `Retry-After`/`X-RateLimit-Reset` (403/429) por fonte e diferencia erro de consulta de versão atualizada. Sem token no APK. O download verifica SHA-256 e o método nativo verifica pacote, assinatura e versão antes da instalação. Não há alteração no armazenamento da biblioteca ou Conta Miau. Valide em Android com dois APKs assinados consecutivos, progresso, cancelamento, falha de rede, autorização e dados preservados.
+
+Teste do gerador: `python3 -m unittest discover -s scripts -p 'test_android_version_manifest.py'`.
