@@ -630,7 +630,8 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                               user: widget.user,
                             ),
                           );
-                          // The thread owns its reactions and replies; no feed reload.
+                          // Revalidate visibility on return, without clearing the feed.
+                          if (mounted) await _load();
                         },
                 ),
             ],
