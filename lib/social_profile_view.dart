@@ -104,7 +104,7 @@ class SocialProfileView extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(biography, textAlign: TextAlign.center),
               ],
-              if (headerAction != null) headerAction!,
+              ?headerAction,
             ],
           ),
         ),
