@@ -243,4 +243,18 @@ begin
 end;
 $fn$;
 
+create or replace function miauboxd_private.rotate_activity_id()
+returns trigger language plpgsql security definer set search_path=''
+as $fn$
+begin
+ if old.happened_at is distinct from new.happened_at or old.episode is distinct from new.episode then
+   if auth.uid() is distinct from new.user_id then raise exception 'Invalid actor' using errcode='42501'; end if;
+   delete from public.miauboxd_social_activity_likes where activity_id=old.id;
+   delete from public.miauboxd_social_activity_replies where activity_id=old.id;
+   new.id:=gen_random_uuid();
+   new.moderated:=false;
+ end if;
+ return new;
+end;
+$fn$;
 commit;

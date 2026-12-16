@@ -11,6 +11,7 @@ import 'cloud_backup.dart';
 import 'library.dart';
 import 'social_library.dart';
 import 'social_review_thread.dart';
+import 'social_report_button.dart';
 
 typedef SocialOpenWork = Future<void> Function(MediaEntry entry);
 
@@ -592,6 +593,8 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                     widget.onOpen,
                   ),
                 ),
+              if(show && !_own && event.id.isNotEmpty)
+                Align(alignment:Alignment.centerRight,child:SocialReportButton(user:widget.user,target:event.id,scope:3)),
               if (show && event.id.isNotEmpty)
                 TextButton.icon(
                   icon: const Icon(Icons.favorite_border_rounded, size: 18),

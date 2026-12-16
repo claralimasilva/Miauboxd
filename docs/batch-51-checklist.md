@@ -146,3 +146,9 @@ Migração `miauboxd_batch_51_profiles_relationships_privacy` aplicada ao projet
 - [x] Central acessível pelo sino do Perfil, indicador de novas notificações, marcar uma/todas como lidas, opt-in por conta (desativado inicialmente), sem push. Solicitações, seguidores, curtidas, respostas e menções geram registros compactos de IDs, sem duplicar texto ou imagens.
 - [x] Retenção visível de 30 dias, teto de 200 por destinatário, paginação de 20. RLS, deduplicação, limpeza em revogação e exclusão de alvos, sem alertar o próprio autor. Abrir a conversa requer revelar spoilers e revalidar acesso; solicitações abrem a lista correspondente.
 - [ ] CI, implantação e validação real. Menções têm destinatário persistente na notificação, mas o link textual continua resolvendo o handle atual; destaque de resposta específica, contexto completo de obra/episódio e push ficam pendentes. Não há notificação retroativa para usuários que ativarem a opção.
+
+## 51.4e — denúncias, moderação e referências permanentes
+- [x] Denúncias de resenhas, atividades e respostas, motivos fixos, uma por conta/alvo, teto de 20/dia e 500 por conta. Só denunciante vê seu registro; moderação exclusivamente pelo operador no SQL Editor (sem senha de administrador no APK). Decisão humana pode ocultar ou arquivar; RLS filtra conteúdo oculto, reações e notificações associadas. Supressão de resenha resiste a ressincronização com mesmo ID canônico.
+- [x] Menções em novos textos/editados vinculadas a UUID no servidor (até 10 handles por texto), sem reatribuir ao dono posterior de um handle. Consulta sob RLS; menções antigas sem vínculo não abrem perfil até nova edição/publicação.
+- [x] Notificação abre contexto de obra/episódio e carrega/destaca a resposta alvo diretamente, inclusive fora da primeira página.
+- [ ] CI final, migração e validação real; sem dashboard administrativo no aplicativo, push ou fila offline de respostas. A moderação opera no SQL Editor; ver docs/social-moderation.md.

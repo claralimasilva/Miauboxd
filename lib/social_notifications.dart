@@ -14,12 +14,13 @@ class SocialNotice {
     required this.at,
     this.review,
     this.activity,
+    this.reply,
   });
   final String id, actor, username;
   final int avatar, kind;
   final bool seen;
   final DateTime at;
-  final String? review, activity;
+  final String? review, activity,reply;
   factory SocialNotice.fromJson(Map row) {
     final author = row['sender'] as Map;
     return SocialNotice(
@@ -32,6 +33,7 @@ class SocialNotice {
       at: DateTime.parse(row['created_at'] as String),
       review: row['review_id'] as String?,
       activity: row['activity_id'] as String?,
+      reply:(row['review_reply']??row['activity_reply']) as String?,
     );
   }
   String get label => switch (kind) {
@@ -46,9 +48,10 @@ class SocialNotice {
 }
 
 class SocialNoticeTarget {
-  const SocialNoticeTarget(this.root, this.author, this.handle, this.activity);
+  const SocialNoticeTarget(this.root, this.author, this.handle, this.activity,this.focus,this.contextLabel);
   final String root, author, handle;
   final bool activity;
+  final String? focus,contextLabel;
 }
 
 class SocialNotifications {
@@ -131,7 +134,7 @@ class SocialNotifications {
       user,
       query: {
         'select':
-            'id,actor,kind,seen,created_at,review_id,activity_id,sender:miauboxd_social_profiles!miauboxd_social_notifications_actor_fkey(username,avatar)',
+            'id,actor,kind,seen,created_at,review_id,activity_id,review_reply,activity_reply,sender:miauboxd_social_profiles!miauboxd_social_notifications_actor_fkey(username,avatar)',
         'recipient': 'eq.$user',
         'order': 'created_at.desc,id.desc',
         'limit': '$pageSize',
@@ -181,7 +184,7 @@ class SocialNotifications {
     final rows = await _request(
       isActivity ? 'miauboxd_social_activity' : 'miauboxd_social_reviews',
       user,
-      query: {'select': 'user_id', 'id': 'eq.$root', 'limit': '1'},
+      query: {'select': 'user_id,episode,work:miauboxd_social_works(title)', 'id': 'eq.$root', 'limit': '1'},
     );
     if (rows is! List || rows.length != 1) return null;
     final author = rows.single['user_id'] as String;
@@ -196,6 +199,15 @@ class SocialNotifications {
       author,
       people.single['username'] as String,
       isActivity,
+      notice.reply,
+      _contextLabel(rows.single as Map),
     );
+  }
+  String? _contextLabel(Map row){
+    final work=row['work'];
+    final title=work is Map?work['title'] as String?:null;
+    final episode=row['episode'] as int?;
+    if(title==null)return null;
+    return episode!=null&&episode>0?'$title · episódio $episode':title;
   }
 }

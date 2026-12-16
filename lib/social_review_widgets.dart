@@ -12,6 +12,7 @@ import 'social_reviews.dart';
 import 'social_review_thread.dart';
 import 'social_profile_view.dart';
 import 'social_mention_text.dart';
+import 'social_report_button.dart';
 
 /// Load only on explicit tap. Avoid network work in offline/local details.
 class CommunityReviewButton extends StatelessWidget {
@@ -251,6 +252,8 @@ class _ReviewTileState extends State<_ReviewTile> {
                 ),
               ],
             ),
+            if (review.author != widget.user)
+              Align(alignment:Alignment.centerRight,child:SocialReportButton(user:widget.user,target:review.id,scope:0)),
             if (review.rating != null)
               RatingStars(rating: review.rating!, size: 18)
             else
@@ -271,7 +274,7 @@ class _ReviewTileState extends State<_ReviewTile> {
                   size: 36,
                 ),
               if (review.review.isNotEmpty)
-                SocialMentionText(body: review.review, user: widget.user),
+                SocialMentionText(body: review.review, user: widget.user,source:review.id,scope:0),
             ],
             if (_show || (review.review.isEmpty && review.emotion == null))
               OutlinedButton.icon(

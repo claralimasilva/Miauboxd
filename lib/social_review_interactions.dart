@@ -95,6 +95,7 @@ class SocialReviewInteractions {
     String root, {
     required String user,
     String? after,
+    String? only,
   }) async {
     final visible = await _request(
       _rootTable,
@@ -113,7 +114,7 @@ class SocialReviewInteractions {
         _rootColumn: 'eq.$root',
         'order': 'id.asc',
         'limit': '$pageSize',
-        if (after != null) 'id': 'gt.$after',
+        if (only != null) 'id': 'eq.$only' else if (after != null) 'id': 'gt.$after',
       },
     );
     if (raw is! List || raw.length > pageSize) {

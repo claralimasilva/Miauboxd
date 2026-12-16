@@ -224,6 +224,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
             handle: target.handle,
             user: widget.user,
             activity: target.activity,
+            focus:target.focus,contextLabel:target.contextLabel,
           ),
         );
       }

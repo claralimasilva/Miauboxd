@@ -10,6 +10,7 @@ import 'social_review_interactions.dart';
 import 'social_reviews.dart';
 import 'social_library.dart';
 import 'social_mention_text.dart';
+import 'social_report_button.dart';
 
 class SocialReviewThreadDialog extends StatefulWidget {
   SocialReviewThreadDialog({
@@ -19,7 +20,7 @@ class SocialReviewThreadDialog extends StatefulWidget {
   }) : root = review.id,
        author = review.author,
        handle = review.username,
-       activity = false;
+       activity = false, focus=null, contextLabel=null;
   SocialReviewThreadDialog.activity({
     super.key,
     required SocialActivity event,
@@ -27,7 +28,7 @@ class SocialReviewThreadDialog extends StatefulWidget {
   }) : root = event.id,
        author = event.owner,
        handle = event.username,
-       activity = true;
+       activity = true, focus=null, contextLabel=null;
   const SocialReviewThreadDialog.fromNotice({
     super.key,
     required this.root,
@@ -35,9 +36,12 @@ class SocialReviewThreadDialog extends StatefulWidget {
     required this.handle,
     required this.user,
     required this.activity,
+    this.focus,
+    this.contextLabel,
   });
   final String root, author, handle, user;
   final bool activity;
+  final String? focus,contextLabel;
   @override
   State<SocialReviewThreadDialog> createState() =>
       _SocialReviewThreadDialogState();
@@ -89,6 +93,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
       }
     });
     try {
+      final focused = !append && widget.focus!=null ? await _service.read(widget.root,user:widget.user,only:widget.focus) : null;
       final data = await _service.read(
         widget.root,
         user: widget.user,
@@ -97,7 +102,8 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
       if (!mounted) return;
       setState(() {
         _visible = true;
-        _rows.addAll(data.replies);
+        if(focused!=null){_rows.addAll(focused.replies);_likes.addAll(focused.reactions);}
+        for(final row in data.replies){if(!_rows.any((existing)=>existing.id==row.id))_rows.add(row);}
         _likes.addAll(data.reactions);
         _cursor = data.nextCursor;
         _more = data.more;
@@ -234,6 +240,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
               ),
             ],
             if (_visible) ...[
+              if(widget.contextLabel!=null) Text(widget.contextLabel!,style:Theme.of(context).textTheme.titleSmall),
               Row(
                 children: [
                   Expanded(
@@ -243,6 +250,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
                     ),
                   ),
                   _like(widget.root),
+                  if(widget.author!=widget.user)SocialReportButton(user:widget.user,target:widget.root,scope:widget.activity?3:0),
                 ],
               ),
               const Divider(),
@@ -251,6 +259,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Card(
+                    color:row.id==widget.focus?Theme.of(context).colorScheme.secondaryContainer:null,
                     child: Padding(
                       padding: const EdgeInsets.all(8),
                       child: Column(
@@ -344,7 +353,9 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
                                 ),
                               ),
                             ),
+                          if(row.id==widget.focus) const Text('Resposta da notificação'),
                           SocialMentionText(
+                            source:row.id,scope:widget.activity?2:1,
                             body: row.body,
                             user: widget.user,
                             cloud: MiauCloud(_client),
@@ -352,6 +363,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
                           Wrap(
                             children: [
                               _like(row.id),
+                              if(row.author!=widget.user)SocialReportButton(user:widget.user,target:row.id,scope:widget.activity?2:1),
                               TextButton(
                                 onPressed: _busy ? null : () => _reply(row),
                                 child: const Text('Responder'),
