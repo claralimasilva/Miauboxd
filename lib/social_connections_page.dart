@@ -222,11 +222,11 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
             controller: _query,
             enabled: !_busy,
             autocorrect: false,
-            maxLength: 25,
+            maxLength: 50,
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => _load(),
             decoration: InputDecoration(
-              labelText: 'Buscar por @username',
+              labelText: 'Nome ou @username',
               helperText:'Digite pelo menos 3 caracteres',
               suffixIcon: IconButton(
                 tooltip: 'Buscar',
