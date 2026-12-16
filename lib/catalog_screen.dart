@@ -789,11 +789,16 @@ class _DiscoverPageState extends State<DiscoverPage>
   bool checkingOffers = false;
   int offerGeneration = 0;
   final confirmedOffers = <String, bool>{};
+  final _offerMemo = <String, (DateTime, List<AvailabilityOffer>)>{};
+  static const _offerBatchSize = 12;
 
   @override
   void didUpdateWidget(covariant DiscoverPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.active && !oldWidget.active) readPreferences();
+    if (widget.active && !oldWidget.active) {
+      readPreferences();
+      if (cache.isEmpty && !busy) load();
+    }
   }
 
   Future<void> readPreferences() async {
@@ -866,6 +871,7 @@ class _DiscoverPageState extends State<DiscoverPage>
   }
 
   Future<void> filterOffers() async {
+    if (checkingOffers) return;
     final request = ++offerGeneration;
     if (subscriptions.isEmpty) {
       await configureSubscriptions();
@@ -903,15 +909,27 @@ class _DiscoverPageState extends State<DiscoverPage>
           for (final group in groups)
             if (i < group.length) group[i],
       ].take(40).toList();
-      final service = WorkAvailability(
-        ApiCacheClient(client, prefs, closeInner: false),
-      );
+      final now = DateTime.now();
+      final missing = <MediaEntry>[];
+      for (final entry in candidates) {
+        final memo = _offerMemo['$country:${entry.id}'];
+        if (memo != null && now.difference(memo.$1) < const Duration(hours: 24)) {
+          confirmedOffers[entry.id] = matchesDiscoverSubscriptions(memo.$2, subscriptions);
+        } else {
+          missing.add(entry);
+        }
+      }
+      if (mounted && request == offerGeneration) setState(() {});
+      final batch = missing.take(_offerBatchSize).toList();
+      final transport = ApiCacheClient(client, prefs, closeInner: false,
+          isCancelled: () => !mounted || request != offerGeneration);
+      final service = WorkAvailability(transport);
       var cursor = 0;
       Future<void> worker() async {
-        while (cursor < candidates.length &&
+        while (cursor < batch.length &&
             mounted &&
             request == offerGeneration) {
-          final entry = candidates[cursor++];
+          final entry = batch[cursor++];
           try {
             final offers = await service.load(
               entry,
@@ -919,6 +937,8 @@ class _DiscoverPageState extends State<DiscoverPage>
               country: country,
             );
             if (!mounted || request != offerGeneration) return;
+            _offerMemo['$country:${entry.id}'] = (DateTime.now(), offers);
+            while (_offerMemo.length > 120) { _offerMemo.remove(_offerMemo.keys.first); }
             setState(
               () => confirmedOffers[entry.id] = matchesDiscoverSubscriptions(
                 offers,
@@ -931,7 +951,11 @@ class _DiscoverPageState extends State<DiscoverPage>
         }
       }
 
-      await Future.wait(List.generate(3, (_) => worker()));
+      try {
+        await Future.wait(List.generate(2, (_) => worker()));
+      } finally {
+        transport.close();
+      }
     } catch (_) {
       /* Keep unverified results excluded. */
     } finally {
@@ -947,7 +971,11 @@ class _DiscoverPageState extends State<DiscoverPage>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         readPreferences();
-        load();
+        if (widget.active) {
+          load();
+        } else {
+          setState(() => busy = false);
+        }
       }
     });
   }
@@ -1113,7 +1141,7 @@ class _DiscoverPageState extends State<DiscoverPage>
       });
       load();
     }
-    debounce = Timer(const Duration(milliseconds: 450), search);
+    debounce = Timer(const Duration(milliseconds: 900), search);
   }
 
   void search() {
@@ -1126,7 +1154,7 @@ class _DiscoverPageState extends State<DiscoverPage>
       });
     }
     if (!usersOnly && value.isNotEmpty && value.length < 3) return;
-    if (submitted == value && !busy) return;
+    if (submitted == value) return;
     setState(() {
       submitted = value;
       page = 1;
