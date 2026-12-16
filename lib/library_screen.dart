@@ -370,7 +370,8 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   Widget build(BuildContext context) {
     PerformanceDiagnostics.refreshRate = View.of(context).display.refreshRate;
-    final narrowNavigation = MediaQuery.sizeOf(context).width < 340 ||
+    final narrowNavigation =
+        MediaQuery.sizeOf(context).width < 340 ||
         MediaQuery.textScalerOf(context).scale(14) > 19;
     return Scaffold(
       appBar: AppBar(

@@ -6,7 +6,9 @@ import 'package:miauboxd/rating_stars.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('large text reflows emotion choices into two columns', (tester) async {
+  testWidgets('large text reflows emotion choices into two columns', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       MaterialApp(
         home: MediaQuery(
@@ -25,8 +27,14 @@ void main() {
     await tester.pumpAndSettle();
     final chips = find.byType(ChoiceChip);
     expect(chips, findsNWidgets(6));
-    expect(tester.getTopLeft(chips.at(0)).dy, tester.getTopLeft(chips.at(1)).dy);
-    expect(tester.getTopLeft(chips.at(2)).dy, greaterThan(tester.getTopLeft(chips.at(0)).dy));
+    expect(
+      tester.getTopLeft(chips.at(0)).dy,
+      tester.getTopLeft(chips.at(1)).dy,
+    );
+    expect(
+      tester.getTopLeft(chips.at(2)).dy,
+      greaterThan(tester.getTopLeft(chips.at(0)).dy),
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -44,7 +52,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('compact navigation keeps all destination labels available', (tester) async {
+  testWidgets('compact navigation keeps all destination labels available', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     tester.view.physicalSize = const Size(320, 720);
@@ -55,8 +65,13 @@ void main() {
     await tester.pumpAndSettle();
     final bar = tester.widget<NavigationBar>(find.byType(NavigationBar));
     expect(bar.labelBehavior, NavigationDestinationLabelBehavior.alwaysHide);
-    expect(bar.destinations.cast<NavigationDestination>().map((d) => d.label),
-        ['Início', 'Descobrir', 'Lista', 'Diário', 'Ajustes']);
+    expect(bar.destinations.cast<NavigationDestination>().map((d) => d.label), [
+      'Início',
+      'Descobrir',
+      'Lista',
+      'Diário',
+      'Ajustes',
+    ]);
     expect(tester.takeException(), isNull);
   });
 
@@ -65,7 +80,11 @@ void main() {
     final app = MiauboxdApp(prefs: await SharedPreferences.getInstance());
     for (final palette in MiauPalette.values) {
       for (final brightness in Brightness.values) {
-        final theme = app.theme(brightness, palette: palette, highContrast: true);
+        final theme = app.theme(
+          brightness,
+          palette: palette,
+          highContrast: true,
+        );
         final foreground = theme.colorScheme.onPrimary.computeLuminance();
         final background = theme.colorScheme.primary.computeLuminance();
         final ratio = foreground > background
