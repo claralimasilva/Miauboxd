@@ -34,9 +34,7 @@ class _SettingsTabState extends State<_SettingsTab>
           controller: scroll,
           primary: false,
           padding: const EdgeInsets.all(16),
-          children: [
-            ...widget.sections(context),
-          ],
+          children: [...widget.sections(context)],
         ),
       ),
     );

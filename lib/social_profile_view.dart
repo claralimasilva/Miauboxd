@@ -252,9 +252,9 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
   }
 
   Future<void> _editProfile() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => const SocialProfilePage()),
-    );
+    await Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => const SocialProfilePage()));
     if (mounted && widget.active) await _load();
   }
 
@@ -266,10 +266,10 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
       padding: const EdgeInsets.all(16),
       children: [
         if (_busy) const LinearProgressIndicator(),
-        if (_error != null)
-          Text('Perfil online indisponível. $_error'),
+        if (_error != null) Text('Perfil online indisponível. $_error'),
         SocialProfileView(
-          name: profile?.displayName ??
+          name:
+              profile?.displayName ??
               profileDisplayName(widget.prefs.getString(profileNameKey) ?? ''),
           username: profile?.username,
           biography: profile?.biography ?? '',
@@ -344,10 +344,8 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
   late final _connections = SocialConnections(MiauCloud(_client));
   late Future<SocialPerson?> _person = _load();
 
-  Future<SocialPerson?> _load() => _connections.profile(
-    widget.profileId,
-    expectedUser: widget.expectedUser,
-  );
+  Future<SocialPerson?> _load() =>
+      _connections.profile(widget.profileId, expectedUser: widget.expectedUser);
 
   @override
   void dispose() {

@@ -126,6 +126,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       revealedId = null;
     });
   }
+
   final pages = PageController();
   final searchController = TextEditingController();
 
@@ -390,127 +391,130 @@ class _LibraryScreenState extends State<LibraryScreen>
         if (!didPop && settingsOpen) toggleSettings(false);
       },
       child: Scaffold(
-      appBar: AppBar(
-        backgroundColor: Color(widget.palette.header),
-        centerTitle: true,
-        leading: settingsOpen
-            ? IconButton(
-                tooltip: 'Voltar',
+        appBar: AppBar(
+          backgroundColor: Color(widget.palette.header),
+          centerTitle: true,
+          leading: settingsOpen
+              ? IconButton(
+                  tooltip: 'Voltar',
+                  color: Colors.white,
+                  onPressed: () => toggleSettings(false),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                )
+              : null,
+          actions: [
+            if (!settingsOpen)
+              IconButton(
+                tooltip: 'Buscar na biblioteca',
                 color: Colors.white,
-                onPressed: () => toggleSettings(false),
-                icon: const Icon(Icons.arrow_back_rounded),
-              )
-            : null,
-        actions: [
-          if (!settingsOpen) IconButton(
-            tooltip: 'Buscar na biblioteca',
-            color: Colors.white,
-            onPressed: openLibraryBrowser,
-            icon: const Icon(Icons.search_rounded),
-          ),
-          if (!settingsOpen)
-            IconButton(
-              tooltip: 'Ajustes',
-              color: Colors.white,
-              onPressed: () => toggleSettings(true),
-              icon: Icon(const UIconsRR().settings),
-            ),
-        ],
-        toolbarHeight: 76,
-        title: settingsOpen
-            ? const Text('Ajustes', style: TextStyle(color: Colors.white))
-            : Image.asset(
-                'assets/logo.png',
-                width: 184,
-                fit: BoxFit.contain,
-                semanticLabel: 'Miauboxd',
+                onPressed: openLibraryBrowser,
+                icon: const Icon(Icons.search_rounded),
               ),
-      ),
-      body: Stack(
-        children: [
-          Offstage(
-            offstage: settingsOpen,
-            child: TickerMode(
-              enabled: !settingsOpen,
-              child: PageView.builder(
-            controller: pages,
-            onPageChanged: (value) {
-              DevEvents.setTab(value);
-              setState(() {
-                tab = value;
-                revealedId = null;
-              });
-              final timer = _tabTimer;
-              if (_tabTarget == value && timer != null) {
-                _tabTimer = null;
-                _tabTarget = null;
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  PerformanceDiagnostics.navigationMs[[
-                        'Início',
-                        'Descobrir',
-                        'Lista',
-                        'Diário',
-                        'Perfil',
-                      ][value]] =
-                      timer.elapsedMilliseconds;
-                });
-              }
-            },
-            itemCount: 5,
-            itemBuilder: (context, index) => buildPage(context, index),
+            if (!settingsOpen)
+              IconButton(
+                tooltip: 'Ajustes',
+                color: Colors.white,
+                onPressed: () => toggleSettings(true),
+                icon: Icon(const UIconsRR().settings),
               ),
-            ),
-          ),
-          if (settingsVisited)
+          ],
+          toolbarHeight: 76,
+          title: settingsOpen
+              ? const Text('Ajustes', style: TextStyle(color: Colors.white))
+              : Image.asset(
+                  'assets/logo.png',
+                  width: 184,
+                  fit: BoxFit.contain,
+                  semanticLabel: 'Miauboxd',
+                ),
+        ),
+        body: Stack(
+          children: [
             Offstage(
-              offstage: !settingsOpen,
+              offstage: settingsOpen,
               child: TickerMode(
-                enabled: settingsOpen,
-                child: _SettingsTab(sections: settingsSections),
+                enabled: !settingsOpen,
+                child: PageView.builder(
+                  controller: pages,
+                  onPageChanged: (value) {
+                    DevEvents.setTab(value);
+                    setState(() {
+                      tab = value;
+                      revealedId = null;
+                    });
+                    final timer = _tabTimer;
+                    if (_tabTarget == value && timer != null) {
+                      _tabTimer = null;
+                      _tabTarget = null;
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        PerformanceDiagnostics.navigationMs[[
+                              'Início',
+                              'Descobrir',
+                              'Lista',
+                              'Diário',
+                              'Perfil',
+                            ][value]] =
+                            timer.elapsedMilliseconds;
+                      });
+                    }
+                  },
+                  itemCount: 5,
+                  itemBuilder: (context, index) => buildPage(context, index),
+                ),
               ),
             ),
-          Offstage(
-            child: AndroidServicesPanel(prefs: widget.prefs, active: true),
-          ),
-        ],
-      ),
-      floatingActionButton: settingsOpen || tab != 1
-          ? null
-          : FloatingActionButton(
-              onPressed: addOnline,
-              tooltip: 'Nova obra',
-              child: Icon(const UIconsRR().plus),
+            if (settingsVisited)
+              Offstage(
+                offstage: !settingsOpen,
+                child: TickerMode(
+                  enabled: settingsOpen,
+                  child: _SettingsTab(sections: settingsSections),
+                ),
+              ),
+            Offstage(
+              child: AndroidServicesPanel(prefs: widget.prefs, active: true),
             ),
-      bottomNavigationBar: settingsOpen ? null : NavigationBar(
-        labelBehavior: narrowNavigation
-            ? NavigationDestinationLabelBehavior.alwaysHide
-            : NavigationDestinationLabelBehavior.alwaysShow,
-        selectedIndex: tab,
-        onDestinationSelected: selectTab,
-        destinations: [
-          NavigationDestination(
-            icon: Icon(const UIconsRR().home),
-            label: 'Início',
-          ),
-          NavigationDestination(
-            icon: Icon(const UIconsRR().search),
-            label: 'Descobrir',
-          ),
-          NavigationDestination(
-            icon: Icon(const UIconsRR().heart),
-            label: 'Lista',
-          ),
-          NavigationDestination(
-            icon: Icon(const UIconsRR().book_open_reader),
-            label: 'Diário',
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.person_outline_rounded),
-            label: 'Perfil',
-          ),
-        ],
+          ],
+        ),
+        floatingActionButton: settingsOpen || tab != 1
+            ? null
+            : FloatingActionButton(
+                onPressed: addOnline,
+                tooltip: 'Nova obra',
+                child: Icon(const UIconsRR().plus),
+              ),
+        bottomNavigationBar: settingsOpen
+            ? null
+            : NavigationBar(
+                labelBehavior: narrowNavigation
+                    ? NavigationDestinationLabelBehavior.alwaysHide
+                    : NavigationDestinationLabelBehavior.alwaysShow,
+                selectedIndex: tab,
+                onDestinationSelected: selectTab,
+                destinations: [
+                  NavigationDestination(
+                    icon: Icon(const UIconsRR().home),
+                    label: 'Início',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(const UIconsRR().search),
+                    label: 'Descobrir',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(const UIconsRR().heart),
+                    label: 'Lista',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(const UIconsRR().book_open_reader),
+                    label: 'Diário',
+                  ),
+                  NavigationDestination(
+                    icon: const Icon(Icons.person_outline_rounded),
+                    label: 'Perfil',
+                  ),
+                ],
+              ),
       ),
-    ),
     );
   }
 }
