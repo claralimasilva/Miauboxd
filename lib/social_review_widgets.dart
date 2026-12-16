@@ -213,7 +213,13 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         throw const CloudFailure('As permissões mudaram. Atualize novamente.');
       }
       if (!append) {
-        widget.cache.store(user, widget.kind, widget.catalog, widget.episode, data);
+        widget.cache.store(
+          user,
+          widget.kind,
+          widget.catalog,
+          widget.episode,
+          data,
+        );
       }
       setState(() => _apply(data, append: append));
     } catch (error) {
@@ -340,14 +346,16 @@ class _ReviewTileState extends State<_ReviewTile> {
                     children: [
                       Text(review.name),
                       InkWell(
-                        onTap: !widget.verified ? null : () => Navigator.of(context).push<void>(
-                          MaterialPageRoute(
-                            builder: (_) => VisitorSocialProfilePage(
-                              profileId: review.author,
-                              expectedUser: widget.user,
-                            ),
-                          ),
-                        ),
+                        onTap: !widget.verified
+                            ? null
+                            : () => Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) => VisitorSocialProfilePage(
+                                    profileId: review.author,
+                                    expectedUser: widget.user,
+                                  ),
+                                ),
+                              ),
                         child: Text(
                           '@${review.username}',
                           style: Theme.of(context).textTheme.bodySmall,
@@ -373,7 +381,9 @@ class _ReviewTileState extends State<_ReviewTile> {
               const Text('Não avaliou'),
             if (review.review.isNotEmpty || review.emotion != null)
               TextButton(
-                onPressed: !widget.verified ? null : () => setState(() => _show = !_show),
+                onPressed: !widget.verified
+                    ? null
+                    : () => setState(() => _show = !_show),
                 child: Text(
                   _show ? 'Ocultar comentário' : 'Revelar comentário / emoção',
                 ),

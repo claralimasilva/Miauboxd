@@ -37,7 +37,9 @@ void main() {
               kind: MediaKind.anime,
             ),
             clientFactory: () => MockClient((request) async {
-              if (request.url.path.endsWith('/miauboxd_social_review_summary')) {
+              if (request.url.path.endsWith(
+                '/miauboxd_social_review_summary',
+              )) {
                 reads++;
                 if (reads == 2) await pending.future;
                 return http.Response(
