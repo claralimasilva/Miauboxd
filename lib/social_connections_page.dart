@@ -9,7 +9,7 @@ import 'social_connections.dart';
 import 'social_profile_view.dart';
 import 'social_remote_library.dart';
 
-enum _Mode { search, following, followers, requests, blocked }
+enum _Mode { search, following, followers, requests, sentRequests, blocked }
 
 class SocialConnectionsPage extends StatefulWidget {
   const SocialConnectionsPage({
@@ -147,7 +147,7 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
           await _connections.remove(
             person.id,
             expectedUser: _user,
-            incoming: _mode != _Mode.following && _mode != _Mode.search,
+            incoming: _mode == _Mode.followers || _mode == _Mode.requests,
           );
         case 'block':
           await _connections.block(person.id, expectedUser: _user);
@@ -177,7 +177,8 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
     _Mode.search => 'Buscar',
     _Mode.following => 'Seguindo',
     _Mode.followers => 'Seguidores',
-    _Mode.requests => 'Solicitações',
+    _Mode.requests => 'Recebidas',
+    _Mode.sentRequests => 'Enviadas',
     _Mode.blocked => 'Bloqueados',
   };
 
@@ -277,7 +278,7 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
               subtitle: Text(
                 [
                   if (person.username.isNotEmpty) '@${person.username}',
-                  if (_mode == _Mode.following && !person.accepted)
+                  if (_mode == _Mode.sentRequests)
                     'Aguardando aprovação',
                   if (person.biography.isNotEmpty) person.biography,
                 ].join('\n'),
@@ -322,6 +323,8 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                             child: Text(
                               _mode == _Mode.requests
                                   ? 'Recusar'
+                                  : _mode == _Mode.sentRequests
+                                  ? 'Cancelar solicitação'
                                   : _mode == _Mode.following
                                   ? 'Deixar de seguir'
                                   : 'Remover seguidor',
