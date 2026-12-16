@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -206,4 +207,117 @@ void main() {
     await tester.tap(find.text('Seguir'));
     expect(follows, 1);
   });
+
+  for (final isPrivate in [false, true]) {
+    testWidgets(
+      'visitor follow and removal keep profile visible (private: $isPrivate)',
+      (tester) async {
+        FlutterSecureStorage.setMockInitialValues({
+          MiauCloud.sessionKey: jsonEncode({
+            'user': {'id': 'owner'},
+            'access_token': 'access',
+            'refresh_token': 'refresh',
+            'local_expiry': DateTime.now()
+                .add(const Duration(hours: 1))
+                .millisecondsSinceEpoch,
+          }),
+        });
+        SharedPreferences.setMockInitialValues({});
+        bool? status;
+        var profileReads = 0;
+        var countReads = 0;
+        var libraryReads = 0;
+        final followGate = Completer<void>();
+        final removeGate = Completer<void>();
+        final client = MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('/miauboxd_social_profiles')) {
+            profileReads++;
+            return http.Response(
+              jsonEncode([
+                {
+                  'user_id': 'peer',
+                  'username': 'jessy',
+                  'display_name': 'Jessy',
+                  'avatar': 0,
+                  'biography': '',
+                  'is_private': isPrivate,
+                },
+              ]),
+              200,
+            );
+          }
+          if (path.endsWith('/miauboxd_social_follows')) {
+            if (request.method == 'POST') {
+              await followGate.future;
+              status = !isPrivate;
+            } else if (request.method == 'DELETE') {
+              await removeGate.future;
+              status = null;
+            }
+            return http.Response(
+              jsonEncode([
+                if (status != null)
+                  {'followed_id': 'peer', 'accepted': status},
+              ]),
+              200,
+            );
+          }
+          if (path.endsWith('/miauboxd_social_counts')) {
+            countReads++;
+            return http.Response(
+              jsonEncode([
+                if (!isPrivate || status == true)
+                  {'followers': status == true ? 3 : 2, 'following': 5},
+              ]),
+              200,
+            );
+          }
+          if (path.endsWith('/miauboxd_social_library_summary')) {
+            libraryReads++;
+            return http.Response('[]', 200);
+          }
+          throw StateError('Unexpected request: $path');
+        });
+        await tester.pumpWidget(
+          MaterialApp(
+            home: VisitorSocialProfilePage(
+              profileId: 'peer',
+              expectedUser: 'owner',
+              clientFactory: () => client,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final follow = isPrivate ? 'Solicitar para seguir' : 'Seguir';
+        final following = isPrivate ? 'Solicitado' : 'Seguindo';
+        await tester.tap(find.text(follow));
+        await tester.pump();
+        expect(find.text('Jessy'), findsOneWidget);
+        expect(find.text('Biblioteca'), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        followGate.complete();
+        await tester.pumpAndSettle();
+        expect(find.text(following), findsOneWidget);
+        if (!isPrivate) {
+          expect(find.text('3 seguidores · 5 seguindo'), findsOneWidget);
+        }
+        await tester.tap(find.text(following));
+        await tester.pump();
+        expect(find.text('Jessy'), findsOneWidget);
+        expect(find.text('Biblioteca'), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        removeGate.complete();
+        await tester.pumpAndSettle();
+        expect(find.text(follow), findsOneWidget);
+        if (!isPrivate) {
+          expect(find.text('2 seguidores · 5 seguindo'), findsOneWidget);
+        }
+        expect(profileReads, 1);
+        expect(countReads, isPrivate ? 1 : 3);
+        expect(libraryReads, isPrivate ? 1 : 3);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }
