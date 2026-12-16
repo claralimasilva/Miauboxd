@@ -80,3 +80,10 @@ Não criar buckets de imagens: avatares são presets do APK, guardando só um sm
 - [x] Cartão dinâmico quadrado/Stories com laço vetorial, bordas arredondadas, patinhas, corações, brilho, seis indicadores com ícones e rodapé decorativo. Mantém apenas o logo original, sem gatinho adicional acima dele.
 - [x] Cores derivadas do ColorScheme atual em qualquer paleta e modo claro/escuro. Renderização local do PNG, sem novo asset de imagem, upload ou consumo Supabase. Controles de privacidade existentes preservados.
 - [x] Testes de renderização em múltiplas paletas, ambas as luminosidades e formatos, e verificação de logo único; CI pendente.
+
+## Fechamento 51.1–51.2: preferências e exclusões
+- [x] Editor de perfil salva permissões granulares de biblioteca, progresso, notas/comentários e atividades; desativadas por padrão.
+- [x] Obras ocultas por chave SHA-256 de instância (tipo + ID local), sem enviar títulos; tabela owner-only e exclusão em cascata.
+- [x] Prévia local para visitante autorizado filtra obras ocultas e respeita o compartilhamento da biblioteca. Não é publicação real.
+- [x] Helper de autorização no schema privado para as futuras projeções da etapa 51.3: biblioteca como permissão mestra, escopo específico, aprovação de seguidor e bloqueio, exclusões individuais. Não expor como RPC.
+- [x] Testes de privacidade SQL e cliente; integração final depende de execução do CI e implantação.

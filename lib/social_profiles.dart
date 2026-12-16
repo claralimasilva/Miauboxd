@@ -14,6 +14,10 @@ class SocialProfileDraft {
     int avatar = 0,
     bool isPrivate = true,
     bool discoverable = false,
+    bool shareActivity = false,
+    bool shareReviews = false,
+    bool shareProgress = false,
+    bool shareLibrary = false,
   }) {
     final normalized = username.trim().toLowerCase();
     final name = displayName.trim();
@@ -36,6 +40,10 @@ class SocialProfileDraft {
       avatar,
       isPrivate,
       discoverable,
+      shareActivity,
+      shareReviews,
+      shareProgress,
+      shareLibrary,
     );
   }
 
@@ -46,6 +54,10 @@ class SocialProfileDraft {
     this.avatar,
     this.isPrivate,
     this.discoverable,
+    this.shareActivity,
+    this.shareReviews,
+    this.shareProgress,
+    this.shareLibrary,
   );
 
   final String username;
@@ -55,6 +67,10 @@ class SocialProfileDraft {
   final int avatar;
   final bool isPrivate;
   final bool discoverable;
+  final bool shareActivity;
+  final bool shareReviews;
+  final bool shareProgress;
+  final bool shareLibrary;
 
   Map<String, Object> toJson({required bool create}) => {
     'username': username,
@@ -63,6 +79,10 @@ class SocialProfileDraft {
     'avatar': avatar,
     if (!create) 'is_private': isPrivate,
     if (!create) 'discoverable': discoverable,
+    if (!create) 'share_activity': shareActivity,
+    if (!create) 'share_reviews': shareReviews,
+    if (!create) 'share_progress': shareProgress,
+    if (!create) 'share_library': shareLibrary,
   };
 }
 
@@ -80,7 +100,8 @@ class SocialProfiles {
     queryParameters: {
       'user_id': 'eq.$user',
       'select':
-          'user_id,username,display_name,biography,avatar,is_private,discoverable',
+          'user_id,username,display_name,biography,avatar,is_private,discoverable,'
+          'share_library,share_progress,share_reviews,share_activity',
     },
   );
 
@@ -156,6 +177,10 @@ class SocialProfiles {
         row['user_id'] != expectedUser ||
         row['is_private'] is! bool ||
         row['discoverable'] is! bool ||
+        row['share_activity'] is! bool ||
+        row['share_reviews'] is! bool ||
+        row['share_progress'] is! bool ||
+        row['share_library'] is! bool ||
         row['avatar'] is! int ||
         row['username'] is! String ||
         row['display_name'] is! String ||
@@ -169,6 +194,10 @@ class SocialProfiles {
       avatar: row['avatar'] as int,
       isPrivate: row['is_private'] as bool,
       discoverable: row['discoverable'] as bool,
+      shareActivity: row['share_activity'] as bool,
+      shareReviews: row['share_reviews'] as bool,
+      shareProgress: row['share_progress'] as bool,
+      shareLibrary: row['share_library'] as bool,
     );
   }
 }

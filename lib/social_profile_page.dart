@@ -31,6 +31,10 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
   int _avatar = 0;
   bool _private = true;
   bool _discoverable = false;
+  bool _shareActivity = false;
+  bool _shareReviews = false;
+  bool _shareProgress = false;
+  bool _shareLibrary = false;
   String? _savedUsername;
 
   @override
@@ -54,6 +58,10 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
     _avatar = profile?.avatar ?? 0;
     _private = profile?.isPrivate ?? true;
     _discoverable = profile?.discoverable ?? false;
+    _shareActivity = profile?.shareActivity ?? false;
+    _shareReviews = profile?.shareReviews ?? false;
+    _shareProgress = profile?.shareProgress ?? false;
+    _shareLibrary = profile?.shareLibrary ?? false;
     _username.text = profile?.username ?? '';
     _name.text = profile?.displayName ?? '';
     _bio.text = profile?.biography ?? '';
@@ -105,6 +113,10 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
           avatar: _avatar,
           isPrivate: _private,
           discoverable: _discoverable,
+          shareActivity: _shareActivity,
+          shareReviews: _shareReviews,
+          shareProgress: _shareProgress,
+          shareLibrary: _shareLibrary,
         );
         saved = await _profiles.save(
           draft,
@@ -167,7 +179,8 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
       children: [
         const Text(
           'O perfil online é opcional e privado por padrão. Seu perfil local '
-          'e sua biblioteca não serão publicados.',
+          'e sua biblioteca só serão compartilhados se você autorizar. ' 
+          'A publicação da biblioteca será ativada em uma próxima etapa.',
         ),
         const SizedBox(height: 16),
         if (_busy) const LinearProgressIndicator(),
@@ -235,6 +248,44 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
               onChanged: _busy || !_private
                   ? null
                   : (value) => setState(() => _discoverable = value),
+            ),
+            const Divider(),
+            const Text('Compartilhamento'),
+            const Text(
+              'Estas preferências são salvas agora. A biblioteca e as atividades '
+              'serão publicadas somente após a implementação da área social.',
+            ),
+            SwitchListTile(
+              title: const Text('Biblioteca'),
+              subtitle: const Text('Permite mostrar obras, status e favoritos'),
+              value: _shareLibrary,
+              onChanged: _busy
+                  ? null
+                  : (value) => setState(() => _shareLibrary = value),
+            ),
+            SwitchListTile(
+              title: const Text('Progresso'),
+              subtitle: const Text('Episódios assistidos e progresso das obras'),
+              value: _shareProgress,
+              onChanged: _busy || !_shareLibrary
+                  ? null
+                  : (value) => setState(() => _shareProgress = value),
+            ),
+            SwitchListTile(
+              title: const Text('Avaliações e comentários'),
+              subtitle: const Text('Notas, resenhas e emoções registradas'),
+              value: _shareReviews,
+              onChanged: _busy || !_shareLibrary
+                  ? null
+                  : (value) => setState(() => _shareReviews = value),
+            ),
+            SwitchListTile(
+              title: const Text('Atividades'),
+              subtitle: const Text('Novas atividades no feed; sem publicar histórico'),
+              value: _shareActivity,
+              onChanged: _busy || !_shareLibrary
+                  ? null
+                  : (value) => setState(() => _shareActivity = value),
             ),
           ],
           const SizedBox(height: 12),

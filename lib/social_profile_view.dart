@@ -13,6 +13,8 @@ import 'social_connections.dart';
 import 'social_connections_page.dart';
 import 'social_profile_page.dart';
 import 'social_profiles.dart';
+import 'social_hidden_works.dart';
+import 'social_hidden_works_page.dart';
 
 const _sections = <(String, MediaStatus?, IconData)>[
   ('Assistindo / Jogando', MediaStatus.active, Icons.play_circle_outline),
@@ -195,6 +197,8 @@ class MySocialProfileTab extends StatefulWidget {
 
 class _MySocialProfileTabState extends State<MySocialProfileTab> {
   SocialProfileDraft? _profile;
+  Set<String>? _hidden;
+  bool _visitorPreview = false;
   String? _user;
   String? _error;
   bool _busy = false;
@@ -213,6 +217,8 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
     if (!widget.active && oldWidget.active) {
       _generation++;
       _profile = null;
+      _hidden = null;
+      _visitorPreview = false;
       _user = null;
       _busy = false;
       _error = null;
@@ -224,6 +230,8 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
     setState(() {
       _busy = true;
       _profile = null;
+      _hidden = null;
+      _visitorPreview = false;
       _user = null;
       _error = null;
     });
@@ -235,10 +243,14 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
       final profile = user == null
           ? null
           : await SocialProfiles(cloud).read(expectedUser: user);
+      final hidden = user == null || profile == null
+          ? null
+          : await SocialHiddenWorks(cloud).read(expectedUser: user);
       if (!mounted || generation != _generation) return;
       setState(() {
         _user = user;
         _profile = profile;
+        _hidden = hidden;
       });
     } catch (error) {
       if (!mounted || generation != _generation) return;
@@ -267,6 +279,15 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
       children: [
         if (_busy) const LinearProgressIndicator(),
         if (_error != null) Text('Perfil online indisponível. $_error'),
+        if (profile != null)
+          SwitchListTile(
+            title: const Text('Prévia para visitantes'),
+            subtitle: const Text('Considera as permissões salvas e obras ocultas'),
+            value: _visitorPreview,
+            onChanged: _busy || _hidden == null
+                ? null
+                : (value) => setState(() => _visitorPreview = value),
+          ),
         SocialProfileView(
           name:
               profile?.displayName ??
@@ -274,13 +295,18 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
           username: profile?.username,
           biography: profile?.biography ?? '',
           avatar: profile?.avatar ?? 0,
-          entries: widget.entries,
+          entries: !_visitorPreview
+              ? widget.entries
+              : profile?.shareLibrary == true && _hidden != null
+              ? widget.entries.where((e) => !_hidden!.contains(socialWorkKey(e))).toList()
+              : null,
           onOpen: widget.onOpen,
         ),
         const SizedBox(height: 8),
-        const Text(
-          'Prévia local da biblioteca. O conteúdo publicado dependerá das '
-          'permissões de compartilhamento.',
+        Text(
+          _visitorPreview
+              ? 'Simulação para visitante autorizado; não representa publicação real.'
+              : 'Biblioteca local. Ative a prévia para conferir suas permissões.',
         ),
         const SizedBox(height: 12),
         OutlinedButton.icon(
@@ -299,6 +325,23 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
             ),
             icon: const Icon(Icons.people_outline_rounded),
             label: const Text('Amigos e solicitações'),
+          ),
+        if (_user != null && profile != null)
+          OutlinedButton.icon(
+            onPressed: _busy ? null : () async {
+              final user = _user!;
+              await Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => SocialHiddenWorksPage(
+                    expectedUser: user,
+                    entries: List.of(widget.entries),
+                  ),
+                ),
+              );
+              if (mounted && widget.active) await _load();
+            },
+            icon: const Icon(Icons.visibility_off_outlined),
+            label: const Text('Obras ocultas'),
           ),
         OutlinedButton.icon(
           onPressed: () async {

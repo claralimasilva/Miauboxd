@@ -185,4 +185,66 @@ create trigger miauboxd_revoke_follows before insert
   on public.miauboxd_social_blocks for each row
   execute function miauboxd_private.revoke_follows_on_block();
 
+-- Only explicit exclusions occupy storage; no title, poster or review is sent.
+create table public.miauboxd_social_hidden_works (
+  user_id uuid not null default auth.uid()
+    references public.miauboxd_social_profiles(user_id) on delete cascade,
+  work_key text not null check (work_key ~ '^[0-9a-f]{64}),
+  primary key (user_id, work_key)
+);
+alter table public.miauboxd_social_hidden_works enable row level security;
+revoke all on public.miauboxd_social_hidden_works from public, anon, authenticated;
+grant select, delete on public.miauboxd_social_hidden_works to authenticated;
+grant insert (work_key) on public.miauboxd_social_hidden_works to authenticated;
+create policy miauboxd_hidden_read_own
+  on public.miauboxd_social_hidden_works for select to authenticated
+  using ((select auth.uid()) = user_id);
+create policy miauboxd_hidden_insert_own
+  on public.miauboxd_social_hidden_works for insert to authenticated
+  with check ((select auth.uid()) = user_id);
+create policy miauboxd_hidden_delete_own
+  on public.miauboxd_social_hidden_works for delete to authenticated
+  using ((select auth.uid()) = user_id);
+
+-- Future projections must pass the same stable instance key used by the
+-- exclusion list. This helper is not exposed as a REST RPC.
+create function miauboxd_private.can_share_work(
+  owner_id uuid, instance_key text, scope text
+)
+returns boolean language sql stable security definer
+set search_path = ''
+as $
+  select auth.uid() is not null
+    and instance_key ~ '^[0-9a-f]{64}
+    and not miauboxd_private.is_blocked(owner_id)
+    and exists (
+      select 1 from public.miauboxd_social_profiles p
+      where p.user_id = owner_id
+        and p.share_library
+        and case scope
+          when 'library' then true
+          when 'progress' then p.share_progress
+          when 'reviews' then p.share_reviews
+          when 'activity' then p.share_activity
+          else false
+        end
+        and (
+          not p.is_private or p.user_id = auth.uid()
+          or exists (
+            select 1 from public.miauboxd_social_follows f
+            where f.follower_id = auth.uid()
+              and f.followed_id = p.user_id and f.accepted
+          )
+        )
+        and not exists (
+          select 1 from public.miauboxd_social_hidden_works h
+          where h.user_id = p.user_id and h.work_key = instance_key
+        )
+    );
+$;
+revoke all on function miauboxd_private.can_share_work(uuid,text,text)
+  from public, anon, authenticated;
+grant execute on function miauboxd_private.can_share_work(uuid,text,text)
+  to authenticated;
+
 commit;

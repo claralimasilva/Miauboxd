@@ -101,6 +101,66 @@ begin
     raise exception 'Non-discoverable private profile leaked';
   end if;
 end $$;
+-- Privacy defaults, granular settings, and per-instance exclusions.
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+update public.miauboxd_social_profiles
+  set is_private=true, share_library=true, share_reviews=true
+  where username='alpha';
+insert into public.miauboxd_social_hidden_works(work_key) values (repeat('a',64));
+do $
+begin
+  if miauboxd_private.can_share_work(auth.uid(), repeat('a',64), 'library') then
+    raise exception 'Hidden work visible in owner preview';
+  end if;
+end $;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
+do $
+declare owner uuid := '00000000-0000-0000-0000-000000000001';
+begin
+  if exists(select 1 from public.miauboxd_social_hidden_works) then
+    raise exception 'Hidden work identifiers leaked';
+  end if;
+  if not miauboxd_private.can_share_work(owner, repeat('b',64), 'library')
+     or not miauboxd_private.can_share_work(owner, repeat('b',64), 'reviews')
+     or miauboxd_private.can_share_work(owner, repeat('b',64), 'progress')
+     or miauboxd_private.can_share_work(owner, repeat('b',64), 'activity')
+     or miauboxd_private.can_share_work(owner, repeat('a',64), 'library')
+     or miauboxd_private.can_share_work(owner, repeat('a',64), 'reviews') then
+    raise exception 'Granular privacy failed';
+  end if;
+  begin
+    insert into public.miauboxd_social_hidden_works(user_id, work_key)
+      values (owner, repeat('c',64));
+    raise exception 'Could hide another users work';
+  exception when insufficient_privilege then null;
+  end;
+end $;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',true);
+do $
+begin
+  if miauboxd_private.can_share_work(
+    '00000000-0000-0000-0000-000000000001', repeat('b',64), 'library'
+  ) then raise exception 'Private library visible to stranger'; end if;
+end $;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+update public.miauboxd_social_profiles set share_library=false where username='alpha';
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
+do $
+begin
+  if miauboxd_private.can_share_work(
+    '00000000-0000-0000-0000-000000000001', repeat('b',64), 'reviews'
+  ) then raise exception 'Revoked sharing still visible'; end if;
+end $;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+delete from public.miauboxd_social_profiles where username='alpha';
+do $
+begin
+  if exists(select 1 from public.miauboxd_social_hidden_works)
+     or exists(select 1 from public.miauboxd_social_follows) then
+    raise exception 'Profile deletion did not cascade';
+  end if;
+end $;
+
 reset role;
 set local role anon;
 do $$

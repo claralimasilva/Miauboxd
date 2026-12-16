@@ -63,6 +63,10 @@ void main() {
             'user_id': 'owner',
             'is_private': true,
             'discoverable': false,
+            'share_activity': false,
+            'share_reviews': false,
+            'share_progress': false,
+            'share_library': false,
           },
         ]),
         201,
@@ -99,5 +103,24 @@ void main() {
       profiles.read(expectedUser: 'owner'),
       throwsA(isA<CloudFailure>()),
     );
+  });
+  test('sharing defaults off and explicit updates include only settings', () {
+    final draft = SocialProfileDraft(username: 'miau', displayName: 'Miau');
+    expect(draft.shareLibrary, isFalse);
+    expect(draft.shareProgress, isFalse);
+    expect(draft.shareReviews, isFalse);
+    expect(draft.shareActivity, isFalse);
+    expect(draft.toJson(create: true).containsKey('share_library'), isFalse);
+    final selected = SocialProfileDraft(
+      username: 'miau',
+      displayName: 'Miau',
+      shareLibrary: true,
+      shareReviews: true,
+    ).toJson(create: false);
+    expect(selected['share_library'], isTrue);
+    expect(selected['share_reviews'], isTrue);
+    expect(selected['share_progress'], isFalse);
+    expect(selected['share_activity'], isFalse);
+    expect(selected.containsKey('user_id'), isFalse);
   });
 }
