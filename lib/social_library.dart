@@ -225,40 +225,63 @@ class SocialLocalVersion {
       sha256.convert(utf8.encode(encodeLibrary(entries))).toString();
 
   factory SocialLocalVersion.initial(List<MediaEntry> entries) =>
-      SocialLocalVersion(fingerprint(entries),DateTime.fromMillisecondsSinceEpoch(0,isUtc:true));
+      SocialLocalVersion(
+        fingerprint(entries),
+        DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      );
 
   static SocialLocalVersion? read(SharedPreferences prefs) {
     try {
-      final raw=prefs.getString(key);
-      if(raw==null) return null;
-      final row=jsonDecode(raw) as Map;
-      return SocialLocalVersion(row['digest'] as String,DateTime.parse(row['modified_at'] as String).toUtc());
-    } catch (_) {return null;}
+      final raw = prefs.getString(key);
+      if (raw == null) return null;
+      final row = jsonDecode(raw) as Map;
+      return SocialLocalVersion(
+        row['digest'] as String,
+        DateTime.parse(row['modified_at'] as String).toUtc(),
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
-  SocialLocalVersion changed(List<MediaEntry> entries,{DateTime? now}) {
-    final next=fingerprint(entries);
-    return next==digest ? this : SocialLocalVersion(next,(now??DateTime.now()).toUtc());
+  SocialLocalVersion changed(List<MediaEntry> entries, {DateTime? now}) {
+    final next = fingerprint(entries);
+    return next == digest
+        ? this
+        : SocialLocalVersion(next, (now ?? DateTime.now()).toUtc());
   }
 
   Future<void> save(SharedPreferences prefs) async {
-    if(!await prefs.setString(key,jsonEncode({
-      'digest':digest,'modified_at':modifiedAt.toIso8601String(),
-    }))) {
+    if (!await prefs.setString(
+      key,
+      jsonEncode({
+        'digest': digest,
+        'modified_at': modifiedAt.toIso8601String(),
+      }),
+    )) {
       throw const CloudFailure('Não foi possível registrar a versão local.');
     }
   }
 
-  static Future<void> initialize(SharedPreferences prefs,List<MediaEntry> entries) async {
-    final previous=read(prefs);
-    final initial=SocialLocalVersion.initial(entries);
-    if(previous==null || previous.digest!=initial.digest) await initial.save(prefs);
+  static Future<void> initialize(
+    SharedPreferences prefs,
+    List<MediaEntry> entries,
+  ) async {
+    final previous = read(prefs);
+    final initial = SocialLocalVersion.initial(entries);
+    if (previous == null || previous.digest != initial.digest)
+      await initial.save(prefs);
   }
 
-  static Future<void> record(SharedPreferences prefs,List<MediaEntry> entries) async {
-    final previous=read(prefs);
-    final next=previous?.changed(entries) ?? SocialLocalVersion.initial(entries);
-    if(previous==null || next.digest!=previous.digest) await next.save(prefs);
+  static Future<void> record(
+    SharedPreferences prefs,
+    List<MediaEntry> entries,
+  ) async {
+    final previous = read(prefs);
+    final next =
+        previous?.changed(entries) ?? SocialLocalVersion.initial(entries);
+    if (previous == null || next.digest != previous.digest)
+      await next.save(prefs);
   }
 }
 
@@ -510,10 +533,14 @@ class SocialLibrary {
       throw const CloudFailure('Sincronização social em andamento.');
     }
     try {
-      final snapshot=decodeLibrary(encodeLibrary(entries));
-      final version=SocialLocalVersion.read(prefs) ?? SocialLocalVersion.initial(snapshot);
-      if(version.digest!=SocialLocalVersion.fingerprint(snapshot)) {
-        throw const CloudFailure('A biblioteca mudou durante a sincronização. Tente novamente.');
+      final snapshot = decodeLibrary(encodeLibrary(entries));
+      final version =
+          SocialLocalVersion.read(prefs) ??
+          SocialLocalVersion.initial(snapshot);
+      if (version.digest != SocialLocalVersion.fingerprint(snapshot)) {
+        throw const CloudFailure(
+          'A biblioteca mudou durante a sincronização. Tente novamente.',
+        );
       }
       final profile = await SocialProfiles(
         cloud,
@@ -538,50 +565,86 @@ class SocialLibrary {
               includeActivity: profile.shareActivity,
             )
           : <Map<String, Object>>[];
-      final encoded = jsonEncode({'works': works, 'progress_rows': progress, 'modified_at':version.modifiedAt.toIso8601String()});
+      final encoded = jsonEncode({
+        'works': works,
+        'progress_rows': progress,
+        'modified_at': version.modifiedAt.toIso8601String(),
+      });
       final digest = sha256.convert(utf8.encode(encoded)).toString();
       if (utf8.encode(encoded).length > 1800000) {
         throw const CloudFailure('Biblioteca social muito grande.');
       }
       if (!force && prefs.getString(autoOwnerKey) != expectedUser) return false;
       final key = 'social_sync_cursor:$expectedUser';
-      final remote = await _request('rpc/miauboxd_social_revision',expectedUser,body:{});
-      if(remote is! String) throw const FormatException('Revisão social inválida.');
-      var cursor=SocialSyncCursor.decode(prefs.getString(key)).acknowledge(remote);
-      if(!force && cursor.digest==digest && cursor.pendingId==null && remote==cursor.revision) {
-        await cursorSave(prefs,key,cursor);
+      final remote = await _request(
+        'rpc/miauboxd_social_revision',
+        expectedUser,
+        body: {},
+      );
+      if (remote is! String)
+        throw const FormatException('Revisão social inválida.');
+      var cursor = SocialSyncCursor.decode(
+        prefs.getString(key),
+      ).acknowledge(remote);
+      if (!force &&
+          cursor.digest == digest &&
+          cursor.pendingId == null &&
+          remote == cursor.revision) {
+        await cursorSave(prefs, key, cursor);
         return true;
       }
-      cursor=cursor.prepare(cursor.revision,digest);
-      await cursorSave(prefs,key,cursor);
-      if(!force && prefs.getString(autoOwnerKey)!=expectedUser) return false;
-      final result=await _request('rpc/miauboxd_social_sync_v4',expectedUser,body:{
-        'expected':cursor.revision,
-        'request_id':cursor.pendingId!,
-        'modified_at':version.modifiedAt.toIso8601String(),
-        'works':works,'progress_rows':progress,
-      });
-      if(result is! Map || result['revision'] is! String || result['applied'] is! bool) {
+      cursor = cursor.prepare(cursor.revision, digest);
+      await cursorSave(prefs, key, cursor);
+      if (!force && prefs.getString(autoOwnerKey) != expectedUser) return false;
+      final result = await _request(
+        'rpc/miauboxd_social_sync_v4',
+        expectedUser,
+        body: {
+          'expected': cursor.revision,
+          'request_id': cursor.pendingId!,
+          'modified_at': version.modifiedAt.toIso8601String(),
+          'works': works,
+          'progress_rows': progress,
+        },
+      );
+      if (result is! Map ||
+          result['revision'] is! String ||
+          result['applied'] is! bool) {
         throw const FormatException('Resposta de sincronização inválida.');
       }
-      if(result['applied']!=true) {
+      if (result['applied'] != true) {
         // Do not adopt the winning device's revision: equal dates cannot
         // authorize this device to overwrite the remote winner.
-        await cursorSave(prefs,key,SocialSyncCursor(revision:cursor.revision,digest:cursor.digest));
+        await cursorSave(
+          prefs,
+          key,
+          SocialSyncCursor(revision: cursor.revision, digest: cursor.digest),
+        );
         return false;
       }
-      final revision=result['revision'] as String;
-      if(revision!=cursor.pendingId) throw const FormatException('Revisão inesperada.');
-      await cursorSave(prefs,key,SocialSyncCursor(revision:revision,digest:digest));
+      final revision = result['revision'] as String;
+      if (revision != cursor.pendingId)
+        throw const FormatException('Revisão inesperada.');
+      await cursorSave(
+        prefs,
+        key,
+        SocialSyncCursor(revision: revision, digest: digest),
+      );
       return true;
     } finally {
       _syncing.remove(expectedUser);
     }
   }
 
-  Future<void> cursorSave(SharedPreferences prefs,String key,SocialSyncCursor cursor) async {
-    if(!await prefs.setString(key,cursor.encode())) {
-      throw const CloudFailure('Não foi possível salvar a tentativa de sincronização.');
+  Future<void> cursorSave(
+    SharedPreferences prefs,
+    String key,
+    SocialSyncCursor cursor,
+  ) async {
+    if (!await prefs.setString(key, cursor.encode())) {
+      throw const CloudFailure(
+        'Não foi possível salvar a tentativa de sincronização.',
+      );
     }
   }
 

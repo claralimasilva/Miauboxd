@@ -125,7 +125,11 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
   }) async {
     final ok = await repository.save(next);
     if (ok) {
-      try {await SocialLocalVersion.record(view.prefs,next);} catch (_) { /* local save remains valid */ }
+      try {
+        await SocialLocalVersion.record(view.prefs, next);
+      } catch (_) {
+        /* local save remains valid */
+      }
       await syncWorkReminders(next, view.prefs);
       await publishHomeWidgets(next, calendar.releases, view.prefs);
       if (mounted) {
@@ -144,7 +148,11 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     final updated = [...items]..[index] = next;
     final ok = await repository.saveEntry(items, index, next);
     if (ok) {
-      try {await SocialLocalVersion.record(view.prefs,updated);} catch (_) { /* local save remains valid */ }
+      try {
+        await SocialLocalVersion.record(view.prefs, updated);
+      } catch (_) {
+        /* local save remains valid */
+      }
       await syncWorkReminders(updated, view.prefs);
       await publishHomeWidgets(updated, calendar.releases, view.prefs);
       if (mounted) {

@@ -322,14 +322,26 @@ class _MySocialProfileTabState extends State<MySocialProfileTab> {
     setState(() => _publishing = true);
     final client = http.Client();
     try {
-      final published=await SocialLibrary(MiauCloud(client)).sync(
-        List.of(widget.entries),expectedUser:user,prefs:widget.prefs,force:true,
+      final published = await SocialLibrary(MiauCloud(client)).sync(
+        List.of(widget.entries),
+        expectedUser: user,
+        prefs: widget.prefs,
+        force: true,
       );
       await widget.prefs.remove('social_sync_conflict:$user');
-      if(automatic) await widget.prefs.setString(SocialLibrary.autoOwnerKey,user);
-      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(
-        published?'Biblioteca social sincronizada.':'A biblioteca mais recente já está publicada.',
-      )));
+      if (automatic)
+        await widget.prefs.setString(SocialLibrary.autoOwnerKey, user);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              published
+                  ? 'Biblioteca social sincronizada.'
+                  : 'A biblioteca mais recente já está publicada.',
+            ),
+          ),
+        );
+      }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
