@@ -198,8 +198,9 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
   }
 
   Future<void> _submit() async {
-    if (_busy || _waitingOAuth || !(_form.currentState?.validate() ?? false))
+    if (_busy || _waitingOAuth || !(_form.currentState?.validate() ?? false)) {
       return;
+    }
     setState(() {
       _busy = true;
       _error = null;
