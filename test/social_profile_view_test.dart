@@ -12,54 +12,63 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/social_profile_view.dart';
 
 void main() {
-  testWidgets('profile keeps cached state on quick tab reactivation and clears on logout', (tester) async {
-    FlutterSecureStorage.setMockInitialValues({
-      MiauCloud.sessionKey: jsonEncode({
-        'user': {'id': 'owner'},
-        'access_token': 'access',
-        'refresh_token': 'refresh',
-        'local_expiry': DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch,
-      }),
-    });
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    var active = true;
-    var requests = 0;
-    late StateSetter updateTab;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: StatefulBuilder(builder: (context, update) {
-          updateTab = update;
-          return MySocialProfileTab(
-            active: active,
-            entries: const [],
-            prefs: prefs,
-            onOpen: (_) async {},
-            onSettings: () {},
-            clientFactory: () => MockClient((request) async {
-              requests++;
-              return http.Response('[]', 200);
-            }),
-          );
+  testWidgets(
+    'profile keeps cached state on quick tab reactivation and clears on logout',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({
+        MiauCloud.sessionKey: jsonEncode({
+          'user': {'id': 'owner'},
+          'access_token': 'access',
+          'refresh_token': 'refresh',
+          'local_expiry': DateTime.now()
+              .add(const Duration(hours: 1))
+              .millisecondsSinceEpoch,
         }),
-      ),
-    ));
-    await tester.pumpAndSettle();
-    expect(requests, 1);
-    expect(find.byType(LinearProgressIndicator), findsNothing);
-    updateTab(() => active = false);
-    await tester.pump();
-    updateTab(() => active = true);
-    await tester.pumpAndSettle();
-    expect(requests, 1);
-    await const FlutterSecureStorage().delete(key: MiauCloud.sessionKey);
-    updateTab(() => active = false);
-    await tester.pump();
-    updateTab(() => active = true);
-    await tester.pumpAndSettle();
-    expect(requests, 1);
-    expect(find.byType(LinearProgressIndicator), findsNothing);
-  });
+      });
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      var active = true;
+      var requests = 0;
+      late StateSetter updateTab;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, update) {
+                updateTab = update;
+                return MySocialProfileTab(
+                  active: active,
+                  entries: const [],
+                  prefs: prefs,
+                  onOpen: (_) async {},
+                  onSettings: () {},
+                  clientFactory: () => MockClient((request) async {
+                    requests++;
+                    return http.Response('[]', 200);
+                  }),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(requests, 1);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      updateTab(() => active = false);
+      await tester.pump();
+      updateTab(() => active = true);
+      await tester.pumpAndSettle();
+      expect(requests, 1);
+      await const FlutterSecureStorage().delete(key: MiauCloud.sessionKey);
+      updateTab(() => active = false);
+      await tester.pump();
+      updateTab(() => active = true);
+      await tester.pumpAndSettle();
+      expect(requests, 1);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+    },
+  );
 
   testWidgets(
     'sync settings stay compact and expand without errors in dark mode',

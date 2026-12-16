@@ -386,7 +386,8 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
         });
       }
       final lastLoaded = _lastLoaded;
-      if (!force && lastLoaded != null &&
+      if (!force &&
+          lastLoaded != null &&
           DateTime.now().difference(lastLoaded) < _refreshInterval) {
         return;
       }
@@ -580,7 +581,8 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
           ],
         ),
         if (_busy && profile == null) const LinearProgressIndicator(),
-        if (_error != null) Text('Não foi possível atualizar o perfil. $_error'),
+        if (_error != null)
+          Text('Não foi possível atualizar o perfil. $_error'),
         SocialProfileView(
           name:
               profile?.displayName ??
