@@ -53,6 +53,10 @@ begin
   if (select accepted from public.miauboxd_social_follows) is not true then
     raise exception 'Target cannot approve';
   end if;
+  if (select count(*) from public.miauboxd_social_follows) <> 1
+     or exists(select 1 from public.miauboxd_social_follows where follower_id=auth.uid()) then
+    raise exception 'Approval created a reciprocal follow';
+  end if;
 end $$;
 insert into public.miauboxd_social_blocks(blocked_id)
   values ('00000000-0000-0000-0000-000000000002');
@@ -100,6 +104,10 @@ do $$
 begin
   if (select accepted from public.miauboxd_social_follows) is not true then
     raise exception 'Public follow not accepted automatically';
+  end if;
+  if (select count(*) from public.miauboxd_social_follows) <> 1
+     or exists(select 1 from public.miauboxd_social_follows where followed_id=auth.uid()) then
+    raise exception 'Public follow created a reciprocal follow';
   end if;
 end $$;
 
