@@ -13,6 +13,7 @@ import 'api_cache.dart';
 import 'api_diagnostics.dart';
 
 import 'catalog.dart';
+import 'shared_catalog.dart';
 import 'library.dart';
 import 'igdb_panel.dart';
 import 'discover_preferences.dart';
@@ -240,8 +241,8 @@ class _CatalogSettingsState extends State<CatalogSettings> {
   Future<String> status(String key) async {
     try {
       return (await storage.read(key: key) ?? '').isEmpty
-          ? 'Não configurada'
-          : 'Chave salva';
+          ? (sharedCatalogEnabled ? 'Catálogo Miau · entre na conta para usar' : 'Não configurada')
+          : 'Chave pessoal salva';
     } catch (_) {
       return 'Estado indisponível';
     }
@@ -427,6 +428,12 @@ class _CatalogSettingsState extends State<CatalogSettings> {
     child: Column(
       children: [
         if (!widget.developerOnly) ...[
+          if (sharedCatalogEnabled)
+            const ListTile(
+              leading: Icon(Icons.cloud_outlined),
+              title: Text('Catálogo compartilhado Miau'),
+              subtitle: Text('Chaves pessoais opcionais. Entre na Conta Miau para consultar o catálogo compartilhado.'),
+            ),
           if (testing != null) const LinearProgressIndicator(),
           ListTile(
             title: const Text('Chave OMDb'),
