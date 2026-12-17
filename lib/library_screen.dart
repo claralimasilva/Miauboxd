@@ -479,6 +479,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           revealedId = null;
         });
       }
+      _socialBadgeCache.clear();
       await calendar.inbox.clear();
       calendar.releases = [];
       await clearAccountPreferences(widget.prefs);
