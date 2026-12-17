@@ -150,7 +150,11 @@ class EntryDialog extends StatefulWidget {
     this.onQuickAdd,
     this.onSavePosterAction,
     this.isCatalogDuplicate,
+    this.nominationEdition,
+    this.onNominate,
   });
+  final AwardEdition? nominationEdition;
+  final Future<void> Function(BuildContext, MediaEntry)? onNominate;
 
   final MediaKind kind;
   final MediaEntry? entry;
@@ -639,16 +643,16 @@ class _EntryDialogState extends State<EntryDialog> {
                     IconButton.filled(
                       style: isSaved ? savedActionStyle : posterActionStyle,
                       tooltip: isSaved
-                          ? 'Obra já adicionada à biblioteca'
+                          ? 'Remover obra da biblioteca'
                           : status != null
                           ? 'Salve para adicionar à biblioteca'
                           : 'Adicionar a ${statusLabel(widget.kind, MediaStatus.planned)}',
                       icon: Icon(
                         isSaved ? Icons.check_rounded : Icons.add_rounded,
                       ),
-                      onPressed: isSaved || status != null || _adding
-                          ? null
-                          : _quickAdd,
+                      onPressed: _adding ? null : isSaved
+                          ? (widget.onDelete == null ? null : confirmDelete)
+                          : status != null ? null : _quickAdd,
                     ),
                     IconButton.filled(
                       style: posterActionStyle,
@@ -743,6 +747,17 @@ class _EntryDialogState extends State<EntryDialog> {
             );
           },
         ),
+        if (widget.nominationEdition?.acceptsSuggestions(DateTime.now()) == true &&
+            widget.onNominate != null && awardCatalogId(currentEntry!) != null &&
+            (int.tryParse(currentEntry!.releaseYear) ?? 0) <= widget.nominationEdition!.year)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Center(child: OutlinedButton.icon(
+              onPressed: _adding ? null : () => widget.onNominate!(context, currentEntry!),
+              icon: const Icon(Icons.emoji_events_outlined, size: 18),
+              label: const Text('Indicar esta obra'),
+            )),
+          ),
       ],
     ];
     final metadata = <Widget>[
