@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_cache.dart';
 import 'artist_catalog.dart';
+import 'artist_collection_plan.dart';
 import 'artist_feature_cache.dart';
 import 'artist_page.dart';
 import 'artist_favorite_widgets.dart';
@@ -23,9 +24,13 @@ class WorkCreditsPanel extends StatefulWidget {
     required this.entry,
     this.loadCredits,
     this.onFavoriteChanged,
+    this.onOpenWork,
+    this.onAddToCollection,
   });
   final MediaEntry entry;
   final VoidCallback? onFavoriteChanged;
+  final Future<void> Function(MediaEntry)? onOpenWork;
+  final ArtistCollectionSave? onAddToCollection;
   final Future<List<ArtistCredit>> Function(MediaEntry)? loadCredits;
 
   @override
@@ -165,6 +170,8 @@ class _WorkCreditsPanelState extends State<WorkCreditsPanel> {
                             .toList(),
                         height: height.toDouble(),
                         onFavoriteChanged: widget.onFavoriteChanged,
+                        onOpenWork: widget.onOpenWork,
+                        onAddToCollection: widget.onAddToCollection,
                       ),
                     ],
                   if (widget.entry.kind == MediaKind.anime)
@@ -186,10 +193,14 @@ class _ArtistCreditRow extends StatelessWidget {
     required this.credits,
     required this.height,
     this.onFavoriteChanged,
+    this.onOpenWork,
+    this.onAddToCollection,
   });
   final List<ArtistCredit> credits;
   final double height;
   final VoidCallback? onFavoriteChanged;
+  final Future<void> Function(MediaEntry)? onOpenWork;
+  final ArtistCollectionSave? onAddToCollection;
 
   @override
   Widget build(BuildContext context) {
@@ -214,6 +225,8 @@ class _ArtistCreditRow extends StatelessWidget {
                 builder: (_) => ArtistPage(
                   artist: credits[index],
                   onFavoriteChanged: onFavoriteChanged,
+                  onOpenWork: onOpenWork,
+                  onAddToCollection: onAddToCollection,
                 ),
               ),
             ),
