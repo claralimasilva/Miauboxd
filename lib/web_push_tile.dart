@@ -2,11 +2,13 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'cloud_backup.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'web_push_bridge.dart';
 import 'web_push_devices.dart';
 
 class WebPushTile extends StatefulWidget {
-  const WebPushTile({super.key});
+  const WebPushTile({super.key, this.onEnabled});
+  final Future<void> Function()? onEnabled;
   @override
   State<WebPushTile> createState() => _WebPushTileState();
 }
@@ -42,12 +44,13 @@ class _WebPushTileState extends State<WebPushTile> {
         }
         return;
       }
+      final prefs = await SharedPreferences.getInstance();
       final available = await prepareWebPush();
       final raw = available ? await currentWebPush() : '';
       if (mounted) {
         setState(() {
           ready = available;
-          subscribed = raw.isNotEmpty;
+          subscribed = raw.isNotEmpty && (prefs.getBool('web_push_opt_in_v1') ?? false);
           message = available
               ? 'Ative ou desative neste dispositivo.'
               : 'No iPhone, instale o app pela Tela de Início (iOS 16.4 ou superior).';
@@ -64,8 +67,10 @@ class _WebPushTileState extends State<WebPushTile> {
     if (busy || !ready) return;
     setState(() => busy = true);
     try {
+      final prefs = await SharedPreferences.getInstance();
       if (subscribed) {
         await WebPushDevices(cloud).disableCurrent();
+        await prefs.remove('web_push_opt_in_v1');
         if (mounted) setState(() => subscribed = false);
       } else {
         final raw = await subscribeWebPush(webPushPublicKey);
@@ -75,7 +80,9 @@ class _WebPushTileState extends State<WebPushTile> {
           await unsubscribeWebPush();
           rethrow;
         }
+        await prefs.setBool('web_push_opt_in_v1', true);
         if (mounted) setState(() => subscribed = true);
+        await widget.onEnabled?.call();
       }
       if (mounted) {
         setState(
