@@ -14,8 +14,9 @@ int? patinhasCampaignYear(DateTime now) {
     return date.month == 12 && date.day >= 17 ? 2026 : null;
   }
   if (date.year >= 2027 && date.month >= 11) return date.year;
-  if (date.year >= 2028 && date.month == 1 && date.day <= 7)
+  if (date.year >= 2028 && date.month == 1 && date.day <= 7) {
     return date.year - 1;
+  }
   return null;
 }
 

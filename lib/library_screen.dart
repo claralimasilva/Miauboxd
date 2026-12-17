@@ -1107,8 +1107,9 @@ class _LibraryScreenState extends State<LibraryScreen>
                           if (value == 0) {
                             _updatePatinhasSeason();
                             WidgetsBinding.instance.addPostFrameCallback((_) {
-                              if (mounted)
+                              if (mounted) {
                                 unawaited(_showPatinhasCampaignOnce());
+                              }
                             });
                           }
                           final timer = _tabTimer;
