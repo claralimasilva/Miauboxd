@@ -197,11 +197,13 @@ class ArtistCatalog {
             }),
           )
           .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200)
+      if (response.statusCode != 200) {
         throw const CatalogException('Elenco indisponível');
+      }
       final data = map(jsonDecode(response.body));
-      if (data['errors'] != null)
+      if (data['errors'] != null) {
         throw const CatalogException('Elenco indisponível');
+      }
       final media = map(map(data['data'])['Media']);
       for (final edge in rows(map(media['characters'])['edges'])) {
         final character = cleanText(map(map(edge['node'])['name'])['full']);

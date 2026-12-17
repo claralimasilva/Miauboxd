@@ -109,8 +109,9 @@ void main() {
 
   test('Jikan fallback uses explicit MAL ID after AniList failure', () async {
     final client = MockClient((request) async {
-      if (request.url.host == 'graphql.anilist.co')
+      if (request.url.host == 'graphql.anilist.co') {
         return http.Response('{}', 503);
+      }
       expect(request.url.path, '/v4/anime/42/characters');
       return http.Response(
         jsonEncode({
