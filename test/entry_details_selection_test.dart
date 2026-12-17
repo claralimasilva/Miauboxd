@@ -8,6 +8,53 @@ import 'package:miauboxd/discover_hidden.dart';
 import 'package:miauboxd/main.dart';
 
 void main() {
+  testWidgets('compact details show release year and status before metadata', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EntryDialog(
+            kind: MediaKind.film,
+            entry: MediaEntry(
+              id: 'tmdb:movie:42',
+              title: 'Filme',
+              kind: MediaKind.film,
+              releaseYear: '2026',
+              externalRating: 'IMDb 7.4/10',
+              synopsis: List.filled(50, 'Sinopse extensa.').join(' '),
+            ),
+            prefs: prefs,
+            isSaved: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Filme (2026)'), findsOneWidget);
+    final status = find.byType(MiauStatusSelector);
+    expect(status.hitTestable(), findsOneWidget);
+    expect(
+      tester.getBottomLeft(status).dy,
+      lessThan(tester.getTopLeft(find.text('IMDb 7.4/10')).dy),
+    );
+    final community = find.byTooltip('Avaliações da comunidade');
+    expect(community, findsOneWidget);
+    expect(
+      (tester.widget<IconButton>(community).icon as Icon).icon,
+      Icons.chat_bubble_outline_rounded,
+    );
+    expect(
+      tester.getBottomLeft(community).dy,
+      lessThan(tester.getTopLeft(status).dy),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Discover visibility is a poster icon and reflects changes', (
     tester,
   ) async {
