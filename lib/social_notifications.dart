@@ -40,6 +40,22 @@ class SocialNotice {
       post: row['post_id'] as String?,
     );
   }
+  SocialNotice asSeen() => seen
+      ? this
+      : SocialNotice(
+          id: id,
+          actor: actor,
+          username: username,
+          avatar: avatar,
+          kind: kind,
+          seen: true,
+          at: at,
+          review: review,
+          activity: activity,
+          reply: reply,
+          post: post,
+        );
+
   String get label => switch (kind) {
     0 => 'solicitou seguir você',
     1 => 'começou a seguir você',
