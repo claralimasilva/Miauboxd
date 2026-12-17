@@ -126,6 +126,13 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
     _check();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_pushBusy && widget.user != null) {
+      _readPush();
+    }
+  }
+
   void _localChanged() {
     if (mounted) setState(() {});
   }
@@ -335,7 +342,8 @@ class SocialNotificationsPage extends StatefulWidget {
       _SocialNotificationsPageState();
 }
 
-class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
+class _SocialNotificationsPageState extends State<SocialNotificationsPage>
+    with WidgetsBindingObserver {
   String get _user => widget.user!;
   late final String? _localScope;
   List<ReleaseNotice> get _local => widget.releaseInbox?.scope == _localScope
@@ -351,6 +359,8 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
   bool? _enabled, _weeklyEnabled;
   WeeklyDigestNotice? _digest;
   bool _pushConfigured = false, _pushActive = false, _pushBusy = false;
+  bool _pushChecked = false;
+  AndroidPushResult? _pushProblem;
   bool _busy = false, _more = false;
   int _offset = 0;
   String? _error;
@@ -358,6 +368,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Capture the library scope at route entry, not after an account change.
     _localScope = widget.releaseInbox?.scope;
     widget.releaseInbox?.addListener(_localChanged);
@@ -373,6 +384,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.releaseInbox?.removeListener(_localChanged);
     if (widget.user != null && _enabled != null && _scroll.hasClients) {
       widget.badgeCache?.savePosition(_user, _scroll.offset);
@@ -662,43 +674,56 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
     }
   }
 
-  Future<void> _readPush() async {
+  Future<void> _readPush({AndroidPushResult? failure}) async {
     if (!isAndroidNative) return;
     final state = await AndroidSocialPush.state();
-    if (mounted) {
-      setState(() {
-        _pushConfigured = state['configured'] == true;
-        _pushActive = state['allowed'] == true && state['owner'] == widget.user;
-      });
+    if (!mounted) return;
+    setState(() {
+      _pushChecked = true;
+      _pushConfigured = state['configured'] == true;
+      _pushActive = AndroidSocialPush.isRegistered(state, widget.user);
+      _pushProblem = failure ??
+          (!_pushConfigured
+              ? AndroidPushResult.configuration
+              : state['allowed'] != true
+              ? AndroidPushResult.permission
+              : state['channelAllowed'] == false
+              ? AndroidPushResult.channel
+              : null);
+    });
+  }
+
+  Future<void> _openPushSettings() async {
+    try {
+      await AndroidSocialPush.openSettings();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Abra as configurações de notificações do Android.')),
+        );
+      }
     }
   }
 
   Future<void> _togglePush(bool enabled) async {
     if (_pushBusy || widget.user == null) return;
     setState(() => _pushBusy = true);
-    var success = false;
+    AndroidPushResult? failure;
     try {
       if (enabled) {
-        success = await AndroidSocialPush.sync(enable: true);
+        final result = await AndroidSocialPush.syncDetailed(enable: true);
+        if (!result.success) failure = result;
       } else {
         final cloud = MiauCloud(_client);
         await cloud.readSession();
         await AndroidSocialPush.revoke(cloud);
-        success = true;
       }
-      await _readPush();
     } catch (_) {
-      success = false;
+      failure = AndroidPushResult.binding;
     } finally {
+      await _readPush(failure: failure);
       if (mounted) {
         setState(() => _pushBusy = false);
-        if (!success) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Não foi possível alterar os avisos na gaveta.'),
-            ),
-          );
-        }
       }
     }
   }
@@ -921,16 +946,33 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
                       }
                     }),
             ),
-          if (isAndroidNative && _enabled == true && _pushConfigured)
+          if (isAndroidNative && _enabled == true) ...[
             SwitchListTile(
               dense: true,
               title: const Text('Avisos sociais na gaveta'),
-              subtitle: const Text(
-                'Receber avisos neste aparelho com o aplicativo fechado.',
+              subtitle: Text(
+                _pushBusy
+                    ? 'Confirmando o registro deste aparelho…'
+                    : _pushProblem?.message ??
+                        (_pushActive
+                            ? 'Aparelho registrado para receber avisos sociais.'
+                            : 'Receber avisos neste aparelho com o aplicativo fechado.'),
               ),
               value: _pushActive,
-              onChanged: _pushBusy ? null : _togglePush,
+              onChanged: _pushBusy || !_pushChecked || !_pushConfigured
+                  ? null
+                  : _togglePush,
             ),
+            if (_pushProblem?.needsSettings == true)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _openPushSettings,
+                  icon: const Icon(Icons.settings_outlined),
+                  label: const Text('Configurações de notificações'),
+                ),
+              ),
+          ],
           if (_weeklyEnabled != null)
             SwitchListTile(
               dense: true,
