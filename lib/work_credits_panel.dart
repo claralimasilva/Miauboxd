@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_cache.dart';
 import 'artist_catalog.dart';
+import 'artist_feature_cache.dart';
 import 'artist_page.dart';
 import 'catalog_screen.dart' show storage;
 import 'library.dart';
@@ -59,7 +60,11 @@ class _WorkCreditsPanelState extends State<WorkCreditsPanel> {
       isCancelled: () => !mounted || ticket != generation,
     );
     client = transport;
-    return ArtistCatalog(transport).credits(entry, tmdb: key);
+    final credits = await ArtistCatalog(transport).credits(entry, tmdb: key);
+    if (mounted && ticket == generation) {
+      ArtistFeatureCache.remember(entry, credits.map((credit) => credit.id));
+    }
+    return credits;
   }
 
   @override
