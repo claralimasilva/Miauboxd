@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_failure.dart';
 import 'cloud_backup.dart';
@@ -11,9 +12,12 @@ import 'social_profile_link.dart';
 import 'social_avatar.dart';
 import 'social_connections_page.dart';
 import 'social_remote_library.dart';
+import 'social_library.dart';
 
 class SocialProfilePage extends StatefulWidget {
-  const SocialProfilePage({super.key, this.onOpen});
+  const SocialProfilePage({super.key, this.onOpen, this.privacyOnly = false, this.onSocialChanged});
+  final bool privacyOnly;
+  final VoidCallback? onSocialChanged;
   final SocialOpenWork? onOpen;
 
   @override
@@ -38,6 +42,8 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
   bool _shareReviews = true;
   bool _shareProgress = true;
   bool _shareLibrary = true;
+  bool? _autoSync;
+  bool _showPrivacy = false;
   String? _savedUsername;
 
   @override
@@ -65,6 +71,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
     _shareReviews = profile?.shareReviews ?? true;
     _shareProgress = profile?.shareProgress ?? true;
     _shareLibrary = profile?.shareLibrary ?? true;
+    _autoSync = profile == null ? true : profile.autoSync;
     _username.text = profile?.username ?? '';
     _name.text = profile?.displayName ?? '';
     _bio.text = profile?.biography ?? '';
@@ -106,6 +113,8 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
     });
     try {
       SocialProfileDraft? saved;
+      final prefs = await SharedPreferences.getInstance();
+      await _cloud.requireAccount(expectedUser: user);
       if (remove) {
         await _profiles.remove(expectedUser: user);
       } else {
@@ -120,6 +129,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
           shareReviews: _shareReviews,
           shareProgress: _shareProgress,
           shareLibrary: _shareLibrary,
+          autoSync: _autoSync,
         );
         saved = await _profiles.save(
           draft,
@@ -127,6 +137,9 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
           create: !_exists,
         );
       }
+      await _cloud.requireAccount(expectedUser: user);
+      await SocialLibrary.applyAutoConsent(prefs, user, saved);
+      widget.onSocialChanged?.call();
       if (!mounted) return;
       setState(() => _setProfile(saved));
       ScaffoldMessenger.of(context).showSnackBar(
@@ -176,17 +189,11 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Perfil online')),
+    appBar: AppBar(title: Text(widget.privacyOnly ? 'Privacidade social' : 'Perfil online')),
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text(
-          'O perfil online é opcional. Novos perfis são públicos, com '
-          'notificações e compartilhamento ativados. Você pode alterar as '
-          'preferências abaixo antes de criar seu perfil. Ao criar pela aba '
-          'Perfil com biblioteca ativada, este dispositivo sincronizará suas '
-          'obras automaticamente.',
-        ),
+        Text(widget.privacyOnly ? 'Controle o que outras pessoas podem ver. O backup pessoal é independente.' : 'Seu perfil online é opcional. Por padrão, novos perfis são públicos e a biblioteca é compartilhada e sincronizada automaticamente. Resenhas marcadas como privadas continuam privadas.'),
         const SizedBox(height: 16),
         if (_busy) const LinearProgressIndicator(),
         if (_error != null)
@@ -202,7 +209,10 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
             child: const Text('Tentar novamente'),
           ),
         ],
-        if (_user != null) ...[
+        if (_user != null && widget.privacyOnly && !_exists && !_busy)
+          const Text('Crie seu perfil na aba Perfil antes de configurar a privacidade social.'),
+        if (_user != null && (!widget.privacyOnly || _exists)) ...[
+          if (!widget.privacyOnly) ...[
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -237,6 +247,10 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
             maxLength: 280,
             maxLines: 3,
           ),
+          ],
+          if (!widget.privacyOnly && !_exists)
+            TextButton(onPressed: () => setState(() => _showPrivacy = !_showPrivacy), child: Text(_showPrivacy ? 'Ocultar opções de privacidade' : 'Alterar privacidade antes de criar')),
+          if (widget.privacyOnly || (!_exists && _showPrivacy)) ...[
           SwitchListTile(
             title: const Text('Perfil privado'),
             subtitle: const Text('Aprovar solicitações de seguidores'),
@@ -293,12 +307,21 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
                 ? null
                 : (value) => setState(() => _shareActivity = value),
           ),
+          SwitchListTile(
+            title: const Text('Sincronização social automática'),
+            subtitle: Text(_autoSync == null ? 'Conta antiga: ative se quiser sincronizar automaticamente em todos os dispositivos.' : 'Envia alterações quando houver conexão. Não altera o backup pessoal.'),
+            value: _autoSync ?? false,
+            onChanged: _busy || !_shareLibrary ? null : (value) => setState(() => _autoSync = value),
+          ),
+          if (_autoSync == null && _shareLibrary)
+            OutlinedButton(onPressed: _busy ? null : () => setState(() => _autoSync = true), child: const Text('Ativar novo padrão de sincronização')),
+          ],
           const SizedBox(height: 12),
           FilledButton(
             onPressed: _busy ? null : () => _change(),
-            child: Text(_exists ? 'Salvar perfil' : 'Criar perfil'),
+            child: Text(widget.privacyOnly ? 'Salvar privacidade' : _exists ? 'Salvar perfil' : 'Criar perfil'),
           ),
-          if (_exists && _savedUsername != null) ...[
+          if (!widget.privacyOnly && _exists && _savedUsername != null) ...[
             OutlinedButton.icon(
               onPressed: _busy
                   ? null
@@ -338,7 +361,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
               label: const Text('Amigos e solicitações'),
             ),
           ],
-          if (_exists)
+          if (!widget.privacyOnly && _exists)
             TextButton(
               onPressed: _busy ? null : _confirmRemoval,
               child: const Text('Excluir perfil online'),
