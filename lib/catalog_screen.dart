@@ -1631,6 +1631,7 @@ class _DiscoverPageState extends State<DiscoverPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final rankedCategories = intentOrder;
     return RefreshIndicator(
       onRefresh: () {
         page = 1;
@@ -1678,7 +1679,7 @@ class _DiscoverPageState extends State<DiscoverPage>
           SearchCategoryBar(
             selected: selectedSearchCategory,
             onChanged: selectSearchCategory,
-            order: intentOrder,
+            order: rankedCategories,
           ),
           if (usersOnly) peopleResults(),
           if (artistsOnly) artistResults(),
@@ -1805,6 +1806,13 @@ class _DiscoverPageState extends State<DiscoverPage>
                           await store.prefs.setBool('discover_adaptive_recommendations:${store.scope}', value);
                         },
                       ),
+                    if (mode == 'recommended' && adaptiveRecommendations)
+                      ListTile(
+                        dense: true,
+                        title: const Text('Recalcular recomendações'),
+                        subtitle: const Text('Reconstrói o modelo a partir da biblioteca atual, sem consultar o catálogo.'),
+                        onTap: () => setState(discoverModelMemo.clear),
+                      ),
                     if (onlySubscriptions)
                       const Padding(
                         padding: EdgeInsets.all(8),
@@ -1842,7 +1850,7 @@ class _DiscoverPageState extends State<DiscoverPage>
               },
             ),
             if (category == null && submitted.isNotEmpty)
-              for (final index in intentOrder)
+              for (final index in rankedCategories)
                 if (index == usersSearchCategory)
                   peopleResults(preview: true)
                 else if (index == artistsSearchCategory)
