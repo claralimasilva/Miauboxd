@@ -92,7 +92,7 @@ create table public.miauboxd_award_votes (
 );
 create index award_vote_user_idx on public.miauboxd_award_votes(user_id);
 alter table public.miauboxd_award_votes enable row level security;
-revoke all on public.miauboxd_award_votes from public, anon, authenticated;
+revoke all on public.miauboxd_award_votes from public, anon, authenticated, service_role;
 grant select, insert (year, category_key, work_id), update (work_id)
 on public.miauboxd_award_votes to authenticated;
 -- Hosted project already supplies this app-scope helper. Isolated test setup must
@@ -181,7 +181,7 @@ create table public.miauboxd_award_tallies (
   results jsonb not null
 );
 alter table public.miauboxd_award_tallies enable row level security;
-revoke all on public.miauboxd_award_tallies from public, anon, authenticated;
+revoke all on public.miauboxd_award_tallies from public, anon, authenticated, service_role;
 grant select, insert on public.miauboxd_award_tallies to service_role;
 create function public.miauboxd_award_tally(p_year integer) returns jsonb
 language plpgsql security invoker set search_path = '' as $$

@@ -6,7 +6,7 @@ create table public.miauboxd_award_publications (
   categories jsonb not null check (jsonb_typeof(categories) = 'array')
 );
 alter table public.miauboxd_award_publications enable row level security;
-revoke all on public.miauboxd_award_publications from public, anon, authenticated;
+revoke all on public.miauboxd_award_publications from public, anon, authenticated, service_role;
 grant select on public.miauboxd_award_publications to anon, authenticated, service_role;
 grant insert (year) on public.miauboxd_award_publications to service_role;
 create policy award_public_results on public.miauboxd_award_publications

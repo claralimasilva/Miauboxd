@@ -59,7 +59,7 @@ alter table public.miauboxd_award_work_aliases enable row level security;
 alter table public.miauboxd_award_nominees enable row level security;
 revoke all on public.miauboxd_award_editions, public.miauboxd_award_categories,
  public.miauboxd_award_works, public.miauboxd_award_work_aliases,
- public.miauboxd_award_nominees from public, anon, authenticated;
+ public.miauboxd_award_nominees from public, anon, authenticated, service_role;
 grant select, insert, update, delete on public.miauboxd_award_editions,
  public.miauboxd_award_works, public.miauboxd_award_work_aliases,
  public.miauboxd_award_nominees to service_role;
