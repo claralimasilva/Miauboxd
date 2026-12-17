@@ -232,7 +232,7 @@ class _ArtistPageState extends State<ArtistPage> {
                 TextButton.icon(onPressed: savingSelection ? null : () => setState(() { selecting = !selecting; selected.clear(); }),
                   icon: Icon(selecting ? Icons.close : Icons.checklist_rounded), label: Text(selecting ? 'Cancelar seleção' : 'Selecionar obras')),
                 if (selecting) ...[
-                  TextButton(onPressed: savingSelection ? null : () => setState(() { selected.addAll(visible.map((w) => w.entry.id).where((id) => !selected.contains(id)).take(200 - selected.length)); }), child: const Text('Selecionar visíveis')),
+                  TextButton(onPressed: savingSelection ? null : () => setState(() { selected.addAll(visible.map((w) => w.entry.id).where((id) => !selected.contains(id)).take(200 - selected.length).toList()); }), child: const Text('Selecionar visíveis')),
                   FilledButton.icon(onPressed: selected.isEmpty || savingSelection ? null : addSelection, icon: const Icon(Icons.collections_bookmark_outlined), label: Text('Adicionar (${selected.length})')),
                 ],
               ]),
