@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'app_failure.dart';
 import 'cloud_backup.dart';
+import 'community_posts.dart' show CommunityInteraction;
 import 'integration_http.dart';
 
 String newSocialReplyId() {
@@ -89,6 +90,29 @@ class SocialReviewInteractions {
       );
     }
     return response.body.isEmpty ? null : jsonDecode(response.body);
+  }
+
+  Future<Map<String, CommunityInteraction>> summaries(List<String> ids, {required String user}) async {
+    if (ids.isEmpty) return {};
+    if (activity || ids.length > 21) throw const FormatException('Comentários inválidos.');
+    final rows = await _request('rpc/miauboxd_social_review_interaction_summary', user,
+      method: 'POST', body: {'targets': ids});
+    if (rows is! List || rows.length > ids.length) throw const FormatException('Interações inválidas.');
+    return {
+      for(final row in rows)
+        if(ids.contains(row['review_id'])) row['review_id'] as String:
+          CommunityInteraction((row['likes'] as num).toInt(),row['liked']==true,(row['replies'] as num).toInt()),
+    };
+  }
+
+  Future<void> sendConfirmed(String root,String id,String recipient,String text,{required String user}) async {
+    await send(root,id,recipient,text,user:user);
+    final rows=await _request(_replyTable,user,query:{
+      'select':'id,body','id':'eq.$id',_rootColumn:'eq.$root','author_id':'eq.$user','limit':'1',
+    });
+    if(rows is! List || rows.length!=1 || rows.single['id']!=id || rows.single['body']!=text.trim()) {
+      throw const CloudFailure('Não foi possível confirmar a resposta.');
+    }
   }
 
   Future<ReviewThreadPage> read(
