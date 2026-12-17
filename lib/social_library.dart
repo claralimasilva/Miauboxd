@@ -411,7 +411,7 @@ class SocialLibrary {
     if (profile?.shareLibrary != true || profile?.autoSync == false) {
       if (prefs.getString(autoOwnerKey) == user) await prefs.remove(autoOwnerKey);
     } else if (profile?.autoSync == true && (owner == user || prefs.getString(autoOwnerKey) == user)) {
-      await prefs.setString(autoOwnerKey, user);
+      if (prefs.getString(autoOwnerKey) != user) await prefs.setString(autoOwnerKey, user);
     }
     if (invalidate) await prefs.remove(syncedLocalKey(user));
   }
