@@ -10,47 +10,109 @@ import 'package:miauboxd/artist_page.dart';
 import 'package:miauboxd/library.dart';
 
 void main() {
-  const person = ArtistCredit(id: 'tmdb:person:42', name: 'Artista', role: ArtistRole.actor);
-  test('combined credits group exact work IDs and preserve both roles', () async {
-    final client = MockClient((request) async {
-      expect(request.url.path, '/3/person/42/combined_credits');
-      return http.Response(jsonEncode({
-        'cast': [
-          {'id': 1, 'media_type': 'movie', 'title': 'Filme', 'character': 'Ana', 'release_date': '2025-01-01'},
-          {'id': 1, 'media_type': 'movie', 'title': 'Filme', 'character': 'Bia'},
-          {'id': 1, 'media_type': 'tv', 'name': 'Série'},
-        ],
-        'crew': [
-          {'id': 1, 'media_type': 'movie', 'title': 'Filme', 'job': 'Director'},
-          {'id': 2, 'media_type': 'movie', 'title': 'Outro', 'job': 'Writer'},
-        ],
-      }), 200);
-    });
-    final result = await ArtistFilmography(client).load(person, tmdb: 'key');
-    expect(result.works.length, 2);
-    final film = result.works.firstWhere((w) => w.entry.kind == MediaKind.film);
-    expect(film.roles, {ArtistRole.actor, ArtistRole.director});
-    expect(film.characters, {'Ana', 'Bia'});
-    expect(film.entry.releaseYear, '2025');
-    expect(result.hasNext, isFalse);
-    client.close();
-  });
+  const person = ArtistCredit(
+    id: 'tmdb:person:42',
+    name: 'Artista',
+    role: ArtistRole.actor,
+  );
+  test(
+    'combined credits group exact work IDs and preserve both roles',
+    () async {
+      final client = MockClient((request) async {
+        expect(request.url.path, '/3/person/42/combined_credits');
+        return http.Response(
+          jsonEncode({
+            'cast': [
+              {
+                'id': 1,
+                'media_type': 'movie',
+                'title': 'Filme',
+                'character': 'Ana',
+                'release_date': '2025-01-01',
+              },
+              {
+                'id': 1,
+                'media_type': 'movie',
+                'title': 'Filme',
+                'character': 'Bia',
+              },
+              {'id': 1, 'media_type': 'tv', 'name': 'Série'},
+            ],
+            'crew': [
+              {
+                'id': 1,
+                'media_type': 'movie',
+                'title': 'Filme',
+                'job': 'Director',
+              },
+              {
+                'id': 2,
+                'media_type': 'movie',
+                'title': 'Outro',
+                'job': 'Writer',
+              },
+            ],
+          }),
+          200,
+        );
+      });
+      final result = await ArtistFilmography(client).load(person, tmdb: 'key');
+      expect(result.works.length, 2);
+      final film = result.works.firstWhere(
+        (w) => w.entry.kind == MediaKind.film,
+      );
+      expect(film.roles, {ArtistRole.actor, ArtistRole.director});
+      expect(film.characters, {'Ana', 'Bia'});
+      expect(film.entry.releaseYear, '2025');
+      expect(result.hasNext, isFalse);
+      client.close();
+    },
+  );
 
   test('AniList uses requested page and retains canonical MAL ID', () async {
     final client = MockClient((request) async {
       expect(request.url.host, 'graphql.anilist.co');
       final body = jsonDecode(request.body);
       expect(body['variables'], {'id': 12, 'page': 2});
-      return http.Response(jsonEncode({'data': {'Staff': {
-        'characterMedia': {'pageInfo': {'hasNextPage': true}, 'edges': [
-          {'node': {'id': 8, 'idMal': 9, 'type': 'ANIME', 'title': {'romaji': 'Anime'}, 'seasonYear': 2024},
-           'characters': [{'name': {'full': 'Heroína'}}]},
-        ]},
-        'staffMedia': {'pageInfo': {'hasNextPage': false}, 'edges': []},
-      }}}), 200);
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'Staff': {
+              'characterMedia': {
+                'pageInfo': {'hasNextPage': true},
+                'edges': [
+                  {
+                    'node': {
+                      'id': 8,
+                      'idMal': 9,
+                      'type': 'ANIME',
+                      'title': {'romaji': 'Anime'},
+                      'seasonYear': 2024,
+                    },
+                    'characters': [
+                      {
+                        'name': {'full': 'Heroína'},
+                      },
+                    ],
+                  },
+                ],
+              },
+              'staffMedia': {
+                'pageInfo': {'hasNextPage': false},
+                'edges': [],
+              },
+            },
+          },
+        }),
+        200,
+      );
     });
     final result = await ArtistFilmography(client).load(
-      const ArtistCredit(id: 'anilist:staff:12', name: 'Dubladora', role: ArtistRole.voiceActor),
+      const ArtistCredit(
+        id: 'anilist:staff:12',
+        name: 'Dubladora',
+        role: ArtistRole.voiceActor,
+      ),
       page: 2,
     );
     expect(result.hasNext, isTrue);
@@ -60,18 +122,32 @@ void main() {
     client.close();
   });
 
-  testWidgets('artist page filters loaded works and opens selected title', (tester) async {
+  testWidgets('artist page filters loaded works and opens selected title', (
+    tester,
+  ) async {
     MediaEntry? opened;
-    final film = MediaEntry(id: 'tmdb:movie:1', title: 'Filme A', kind: MediaKind.film);
-    final series = MediaEntry(id: 'tmdb:tv:1', title: 'Série B', kind: MediaKind.series);
-    await tester.pumpWidget(MaterialApp(home: ArtistPage(
-      artist: person,
-      loadPage: (_) async => ArtistFilmographyPage([
-        ArtistWork(film, {ArtistRole.actor}, {'Ana'}),
-        ArtistWork(series, {ArtistRole.actor}, {'Bia'}),
-      ]),
-      onOpenWork: (entry) => opened = entry,
-    )));
+    final film = MediaEntry(
+      id: 'tmdb:movie:1',
+      title: 'Filme A',
+      kind: MediaKind.film,
+    );
+    final series = MediaEntry(
+      id: 'tmdb:tv:1',
+      title: 'Série B',
+      kind: MediaKind.series,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ArtistPage(
+          artist: person,
+          loadPage: (_) async => ArtistFilmographyPage([
+            ArtistWork(film, {ArtistRole.actor}, {'Ana'}),
+            ArtistWork(series, {ArtistRole.actor}, {'Bia'}),
+          ]),
+          onOpenWork: (entry) => opened = entry,
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Artista'), findsNWidgets(2));
     expect(find.text('Filme A'), findsOneWidget);

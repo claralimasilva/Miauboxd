@@ -34,7 +34,8 @@ class _WorkCreditsPanelState extends State<WorkCreditsPanel> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.entry.id != widget.entry.id ||
         oldWidget.entry.kind != widget.entry.kind ||
-        oldWidget.entry.externalIds.join('|') != widget.entry.externalIds.join('|')) {
+        oldWidget.entry.externalIds.join('|') !=
+            widget.entry.externalIds.join('|')) {
       generation++;
       client?.close();
       client = null;
@@ -53,7 +54,9 @@ class _WorkCreditsPanelState extends State<WorkCreditsPanel> {
     if (!mounted || ticket != generation) return const [];
     client?.close();
     final transport = ApiCacheClient(
-      http.Client(), prefs, isCancelled: () => !mounted || ticket != generation,
+      http.Client(),
+      prefs,
+      isCancelled: () => !mounted || ticket != generation,
     );
     client = transport;
     return ArtistCatalog(transport).credits(entry, tmdb: key);
@@ -130,23 +133,24 @@ class _WorkCreditsPanelState extends State<WorkCreditsPanel> {
                     if (credits.any((credit) => credit.role == role)) ...[
                       Padding(
                         padding: const EdgeInsets.only(top: 8, bottom: 6),
-                        child: Text(
-                          switch (role) {
-                            ArtistRole.actor => 'Atores',
-                            ArtistRole.voiceActor => 'Dubladores',
-                            ArtistRole.director => 'Direção',
-                          },
-                          style: theme.textTheme.labelLarge,
-                        ),
+                        child: Text(switch (role) {
+                          ArtistRole.actor => 'Atores',
+                          ArtistRole.voiceActor => 'Dubladores',
+                          ArtistRole.director => 'Direção',
+                        }, style: theme.textTheme.labelLarge),
                       ),
                       _ArtistCreditRow(
-                        credits: credits.where((credit) => credit.role == role).toList(),
+                        credits: credits
+                            .where((credit) => credit.role == role)
+                            .toList(),
                         height: height.toDouble(),
                       ),
                     ],
                   if (widget.entry.kind == MediaKind.anime)
-                    Text('Idiomas e elenco conforme a disponibilidade da fonte.',
-                        style: theme.textTheme.bodySmall),
+                    Text(
+                      'Idiomas e elenco conforme a disponibilidade da fonte.',
+                      style: theme.textTheme.bodySmall,
+                    ),
                 ],
               );
             },
@@ -188,8 +192,13 @@ class _ArtistCreditRow extends StatelessWidget {
 }
 
 class ArtistCreditCard extends StatelessWidget {
-  const ArtistCreditCard({super.key, required this.credit, this.onOpen,
-    this.onFavorite, this.favorite = false});
+  const ArtistCreditCard({
+    super.key,
+    required this.credit,
+    this.onOpen,
+    this.onFavorite,
+    this.favorite = false,
+  });
   final ArtistCredit credit;
   final VoidCallback? onOpen, onFavorite;
   final bool favorite;
@@ -204,7 +213,9 @@ class ArtistCreditCard extends StatelessWidget {
     );
     final detail = credit.character.isEmpty
         ? artistRoleLabel(credit.role)
-        : credit.language.isEmpty ? credit.character : '${credit.character} · ${credit.language}';
+        : credit.language.isEmpty
+        ? credit.character
+        : '${credit.character} · ${credit.language}';
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
@@ -222,32 +233,49 @@ class ArtistCreditCard extends StatelessWidget {
                     width: double.infinity,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(10),
-                      child: credit.photo.isEmpty ? placeholder : CachedNetworkImage(
-                        imageUrl: credit.photo,
-                        fit: BoxFit.cover,
-                        memCacheWidth: 185,
-                        placeholder: (_, _) => placeholder,
-                        errorWidget: (_, _, _) => placeholder,
-                      ),
+                      child: credit.photo.isEmpty
+                          ? placeholder
+                          : CachedNetworkImage(
+                              imageUrl: credit.photo,
+                              fit: BoxFit.cover,
+                              memCacheWidth: 185,
+                              placeholder: (_, _) => placeholder,
+                              errorWidget: (_, _, _) => placeholder,
+                            ),
                     ),
                   ),
                   if (onFavorite != null)
                     Positioned(
-                      top: 0, right: 0,
+                      top: 0,
+                      right: 0,
                       child: IconButton.filledTonal(
-                        tooltip: favorite ? 'Remover artista dos favoritos' : 'Favoritar artista',
+                        tooltip: favorite
+                            ? 'Remover artista dos favoritos'
+                            : 'Favoritar artista',
                         onPressed: onFavorite,
-                        icon: Icon(favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded),
+                        icon: Icon(
+                          favorite
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                        ),
                       ),
                     ),
                 ],
               ),
               const SizedBox(height: 5),
-              Text(credit.name, style: theme.textTheme.labelLarge,
-                maxLines: 2, overflow: TextOverflow.ellipsis),
+              Text(
+                credit.name,
+                style: theme.textTheme.labelLarge,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
               Expanded(
-                child: Text(detail, style: theme.textTheme.bodySmall,
-                  maxLines: 2, overflow: TextOverflow.ellipsis),
+                child: Text(
+                  detail,
+                  style: theme.textTheme.bodySmall,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
           ),
