@@ -609,6 +609,7 @@ class CatalogScreen extends StatefulWidget {
     required this.query,
     this.onCustom,
     this.deferDetails = false,
+    this.consumeReload,
   });
 
   final bool deferDetails;
@@ -863,6 +864,7 @@ class DiscoverPage extends StatefulWidget {
     this.deferDetails = false,
   });
   final bool deferDetails;
+  final bool Function()? consumeReload;
   final Future<void> Function(MediaEntry) onSelect;
   final Set<String> savedIds;
   final Catalog? catalogOverride;
@@ -939,7 +941,9 @@ class _DiscoverPageState extends State<DiscoverPage>
     super.didUpdateWidget(oldWidget);
     if (widget.active && !oldWidget.active) {
       readPreferences();
-      if (cache.isEmpty && !busy) load();
+      if (cache.isEmpty && !busy) {
+        load(revalidate: widget.consumeReload?.call() ?? false);
+      }
     }
   }
 
@@ -1126,7 +1130,7 @@ class _DiscoverPageState extends State<DiscoverPage>
       if (mounted) {
         readPreferences();
         if (widget.active) {
-          load();
+          load(revalidate: widget.consumeReload?.call() ?? false);
         } else {
           setState(() => busy = false);
         }
@@ -1181,7 +1185,11 @@ class _DiscoverPageState extends State<DiscoverPage>
     };
   }
 
-  Future<void> load({bool refresh = false, bool append = false}) async {
+  Future<void> load({
+    bool refresh = false,
+    bool append = false,
+    bool revalidate = false,
+  }) async {
     final request = ++generation;
     offerGeneration++;
     onlySubscriptions = false;
@@ -1227,6 +1235,7 @@ class _DiscoverPageState extends State<DiscoverPage>
         client,
         prefs,
         closeInner: false,
+        revalidateFreshCache: revalidate,
         isCancelled: () => !mounted || request != generation,
       );
       searchClient = scoped;
