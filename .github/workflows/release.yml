@@ -96,44 +96,6 @@ jobs:
             gh release create "$tag" miauboxd.apk miauboxd.apk.sha256 version.json --target "$GITHUB_SHA" --title "$tag" --notes-file "$RUNNER_TEMP/release-notes.md" --draft
             gh release edit "$tag" --draft=false --latest
           fi
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Build web app for GitHub Pages
-        env:
-          MIAU_WEB_PUSH_ENABLED: ${{ vars.MIAU_WEB_PUSH_ENABLED || 'false' }}
-          MIAU_WEB_PUSH_PUBLIC_KEY: ${{ vars.MIAU_WEB_PUSH_PUBLIC_KEY || 'BGlJoQp1u1OBMt9NxcNkll7fJPxyk3C68kLyadJfKMJvDXq2OtSQ_6tFx1d7WzmgHJUkfkZInqKng5c1R4oeH7A' }}
-          MIAU_OAUTH_WEB_ENABLED: ${{ vars.MIAU_OAUTH_WEB_ENABLED || 'false' }}
-          MIAU_OAUTH_WEB_CLIENT_ID: ${{ vars.MIAU_OAUTH_WEB_CLIENT_ID || '9ba73ad7-6021-4119-a689-2ab14e2b6b27' }}
-          MIAU_SHARED_CATALOG_ENABLED: ${{ vars.MIAU_SHARED_CATALOG_ENABLED || 'true' }}
-        run: |
-          set -euo pipefail
-          if [[ "$MIAU_WEB_PUSH_ENABLED" == "true" ]]; then
-            if [[ "$MIAU_OAUTH_WEB_ENABLED" != "true" || ! "$MIAU_WEB_PUSH_PUBLIC_KEY" =~ ^[A-Za-z0-9_-]{87}$ ]]; then
-              echo "::error::Web Push requires an approved web account origin and a valid public VAPID key."
-              exit 1
-            fi
-          fi
-          if [[ "$MIAU_OAUTH_WEB_ENABLED" == "true" ]]; then
-            if [[ ! "$MIAU_OAUTH_WEB_CLIENT_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
-              echo "::error::Configure a valid public OAuth client ID for Miauboxd Web."
-              exit 1
-            fi
-            case "${MIAU_OAUTH_WEB_CLIENT_ID,,}" in
-              47128ba6-85fd-4eae-b1b3-fba54ce7138a|f590cad9-3865-4b04-bd93-b539bae0d34f)
-                echo "::error::Do not reuse an Android OAuth client for the browser."
-                exit 1 ;;
-            esac
-          fi
-          python -m pip install Pillow
-          bash scripts/bootstrap-web.sh
-          flutter build web --release --base-href /Miauboxd/ --dart-define="MIAU_WEB_PUSH_ENABLED=$MIAU_WEB_PUSH_ENABLED" --dart-define="MIAU_WEB_PUSH_PUBLIC_KEY=$MIAU_WEB_PUSH_PUBLIC_KEY" --dart-define="MIAU_OAUTH_WEB_ENABLED=$MIAU_OAUTH_WEB_ENABLED" --dart-define="MIAU_OAUTH_WEB_CLIENT_ID=$MIAU_OAUTH_WEB_CLIENT_ID" --dart-define="MIAU_SHARED_CATALOG_ENABLED=$MIAU_SHARED_CATALOG_ENABLED" --build-name "1.0.$GITHUB_RUN_NUMBER" --build-number "$GITHUB_RUN_NUMBER"
-          python3 scripts/prepare-pwa-cache.py
-          test -s build/web/index.html
-          test -s build/web/sqlite3.wasm
-          test -s build/web/sqflite_sw.js
-          mkdir -p pages
-          cp -a build/web/. pages/
       - name: Prepare Pages manifest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -147,6 +109,7 @@ jobs:
           jq -e --arg tag "$newest" '.schema == 1 and .app == "miauboxd" and .tag == $tag and (.sha256 | test("^[0-9a-f]{64}$"))' pages/version.json >/dev/null
           mkdir -p pages/perfil
           cp site/perfil/index.html pages/perfil/index.html
+          cp site/web-redirect/index.html pages/index.html
           touch pages/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -158,6 +121,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy Web App and Android manifest
+      - name: Deploy Android manifest and legacy web redirect
         id: deployment
         uses: actions/deploy-pages@v4
