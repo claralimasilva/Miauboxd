@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_cache.dart';
 import 'artist_catalog.dart';
+import 'artist_favorite_widgets.dart';
 import 'artist_page.dart';
 import 'catalog.dart';
 import 'catalog_screen.dart' show storage;
@@ -20,11 +21,12 @@ class ArtistSearchResults extends StatefulWidget {
     this.preview = false,
     this.onShowAll,
     this.onSelected,
+    this.onFavoriteChanged,
     this.active = true,
   });
   final String query;
   final bool preview, active;
-  final VoidCallback? onShowAll, onSelected;
+  final VoidCallback? onShowAll, onSelected, onFavoriteChanged;
 
   @override
   State<ArtistSearchResults> createState() => _ArtistSearchResultsState();
@@ -254,12 +256,12 @@ class _ArtistSearchResultsState extends State<ArtistSearchResults> {
                     ? 'AniList · Equipe de produção'
                     : 'TMDB',
               ),
-              trailing: const Icon(Icons.chevron_right),
+              trailing: ArtistFavoriteButton(credit: artist, onChanged: widget.onFavoriteChanged),
               onTap: () {
                 widget.onSelected?.call();
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) => ArtistPage(artist: artist),
+                    builder: (_) => ArtistPage(artist: artist, onFavoriteChanged: widget.onFavoriteChanged),
                   ),
                 );
               },
