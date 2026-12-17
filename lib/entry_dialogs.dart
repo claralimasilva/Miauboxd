@@ -387,7 +387,7 @@ class _EntryDialogState extends State<EntryDialog> {
       ..status = status ?? entry.status;
     final result = await Navigator.of(context).push<MediaEntry>(
       MaterialPageRoute(
-        builder: (_) => EpisodeListPage(entry: draft, prefs: prefs),
+        builder: (_) => EpisodeListPage(entry: draft, prefs: prefs, onMissingCommunityWork: widget.onMissingCommunityWork),
       ),
     );
     if (!mounted || result == null) return;
