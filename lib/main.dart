@@ -54,6 +54,7 @@ import 'statistics_page.dart';
 import 'personal_profile.dart';
 import 'profile_summary.dart';
 import 'social_profile_view.dart';
+import 'social_profile_page.dart';
 import 'social_profile_link.dart';
 import 'social_search_results.dart';
 import 'artist_search_results.dart';
