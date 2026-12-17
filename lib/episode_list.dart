@@ -1138,14 +1138,13 @@ class _EpisodeRatingDialogState extends State<EpisodeRatingDialog> {
             ),
             const SizedBox(height: 12),
           ],
-          TextField(
-            controller: review,
-            maxLines: 4,
-            decoration: const InputDecoration(
-              labelText: 'Resenha (opcional)',
-              helperText: 'Compartilhamento segue as permissões do perfil.',
+          if (review.text.trim().isNotEmpty)
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('Resenha anterior'),
+              subtitle: Text(privateReview ? 'Privada' : 'Registro preservado'),
+              children: [SelectableText(review.text)],
             ),
-          ),
           if (widget.allowEmotion)
             SwitchListTile(
               dense: true,
