@@ -801,6 +801,7 @@ Future<void> clearAccountPreferences(SharedPreferences prefs) async {
               'miauboxd_cloud_local_owner_v1',
               'miauboxd_cloud_auto_v1',
               'miauboxd_cloud_status_v1',
+              'web_push_opt_in_v1',
             }.contains(key) ||
             key.startsWith('miauboxd_cloud_revision_') ||
             key.startsWith('miauboxd_cloud_digest_') ||
