@@ -1,6 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'social_avatar.dart';
@@ -782,11 +783,18 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
           enable: true,
           expectedUser: widget.user,
         );
-        if (!result.success) failure = result;
+        if (!result.success) {
+          failure = result;
+        } else {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool(AndroidSocialPush.promptDecisionKey(_user), true);
+        }
       } else {
         final cloud = MiauCloud(_client);
         await cloud.requireAccount(expectedUser: widget.user);
         await AndroidSocialPush.revoke(cloud);
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(AndroidSocialPush.promptDecisionKey(_user), true);
       }
     } catch (_) {
       failure = AndroidPushResult.binding;
