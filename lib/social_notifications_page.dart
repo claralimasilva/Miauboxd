@@ -276,6 +276,17 @@ class _HomeSocialInboxButtonState extends State<HomeSocialInboxButton> {
   Widget build(BuildContext context) => FutureBuilder<String?>(
     future: _user,
     builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return IconButton(
+          tooltip: 'Notificações',
+          color: Colors.white,
+          onPressed: null,
+          icon: Badge(
+            isLabelVisible: widget.releaseInbox?.unread ?? false,
+            child: const Icon(Icons.notifications_none_rounded),
+          ),
+        );
+      }
       final user = snapshot.data;
       if (user != null || widget.releaseInbox != null) {
         return SocialInboxButton(
