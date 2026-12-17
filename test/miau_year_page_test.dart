@@ -37,9 +37,13 @@ void main() {
     }
     expect(find.text('Meu ano em um card'), findsOneWidget);
     expect(
-      tester.widget<IconButton>(
-        find.byWidgetPredicate((w) => w is IconButton && w.tooltip == 'Próximo'),
-      ).onPressed,
+      tester
+          .widget<IconButton>(
+            find.byWidgetPredicate(
+              (w) => w is IconButton && w.tooltip == 'Próximo',
+            ),
+          )
+          .onPressed,
       isNull,
     );
     expect(tester.takeException(), isNull);

@@ -163,7 +163,9 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                   OutlinedButton.icon(
                     onPressed: () => Navigator.of(context).push<void>(
                       MaterialPageRoute(
-                        builder: (_) => AwardResultsHistoryPage(service: widget.enabled ? service : null),
+                        builder: (_) => AwardResultsHistoryPage(
+                          service: widget.enabled ? service : null,
+                        ),
                       ),
                     ),
                     icon: const Icon(Icons.history_rounded),

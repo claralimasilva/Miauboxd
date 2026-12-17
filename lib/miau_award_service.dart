@@ -47,9 +47,13 @@ class MiauAwardService {
 
   Future<List<int>> publishedYears() async {
     final response = await transport.get(
-      uri('miauboxd_award_publications').replace(queryParameters: {
-        'select': 'year', 'order': 'year.desc', 'limit': '200',
-      }),
+      uri('miauboxd_award_publications').replace(
+        queryParameters: {
+          'select': 'year',
+          'order': 'year.desc',
+          'limit': '200',
+        },
+      ),
       headers: {'apikey': cloudKey},
     );
     return (decode(response) as List).map((row) => row['year'] as int).toList();
@@ -57,13 +61,19 @@ class MiauAwardService {
 
   Future<AwardPublishedResults?> results(int year) async {
     final response = await transport.get(
-      uri('miauboxd_award_publications').replace(queryParameters: {
-        'select': 'year,published_at,categories', 'year': 'eq.$year', 'limit': '1',
-      }),
+      uri('miauboxd_award_publications').replace(
+        queryParameters: {
+          'select': 'year,published_at,categories',
+          'year': 'eq.$year',
+          'limit': '1',
+        },
+      ),
       headers: {'apikey': cloudKey},
     );
     final rows = decode(response) as List;
-    return rows.isEmpty ? null : AwardPublishedResults.fromJson(rows.single as Map<String, dynamic>);
+    return rows.isEmpty
+        ? null
+        : AwardPublishedResults.fromJson(rows.single as Map<String, dynamic>);
   }
 
   Future<String?> account() async {
