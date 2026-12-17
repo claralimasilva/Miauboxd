@@ -918,8 +918,9 @@ class _DiscoverPageState extends State<DiscoverPage>
         relevance[kind.index + 1] = 2;
       } else if (entries.any(
         (e) => SearchIntentModel.normalize(e.title).startsWith(term),
-      ))
+      )) {
         relevance[kind.index + 1] = 1;
+      }
     }
     return intentStore!.read().rank(submitted, relevance: relevance);
   }
