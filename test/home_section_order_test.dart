@@ -1,0 +1,71 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:miauboxd/home_section_order.dart';
+import 'package:miauboxd/library.dart';
+
+void main() {
+  test('activity order uses actual last play and leaves unknown dates last', () {
+    final old = MediaEntry(id: 'old', title: 'Old', kind: MediaKind.game,
+      steamLastPlayed: DateTime(2025));
+    final recent = MediaEntry(id: 'recent', title: 'Recent', kind: MediaKind.game,
+      history: [ActivityRecord(DateTime(2026), null, 'Jogou')]);
+    final unknown = MediaEntry(id: 'unknown', title: 'A', kind: MediaKind.game);
+    final entries = [unknown, old, recent];
+    expect(sortHomeEntries(entries, HomeOrder.recent), [recent, old, unknown]);
+    expect(sortHomeEntries(entries, HomeOrder.oldest), [old, recent, unknown]);
+    expect(entries.first, unknown);
+  });
+
+  test('story and trophy progress remain distinct and unknown is not zero', () {
+    final a = MediaEntry(id: 'a', title: 'A', kind: MediaKind.game,
+      gameStoryPercent: 70, steamAchievements: 10, steamUnlocked: 2);
+    final b = MediaEntry(id: 'b', title: 'B', kind: MediaKind.game,
+      gameStoryPercent: 0, steamAchievements: 10, steamUnlocked: 8);
+    final c = MediaEntry(id: 'c', title: 'C', kind: MediaKind.game);
+    expect(sortHomeEntries([c,b,a], HomeOrder.story), [a,b,c]);
+    expect(sortHomeEntries([c,b,a], HomeOrder.achievements), [b,a,c]);
+    expect(decodeLibrary(encodeLibrary([a])).single.gameStoryPercent, 70);
+    expect(MediaEntry.fromJson(c.toJson()).gameStoryPercent, isNull);
+    expect(MediaEntry.fromJson({...a.toJson(), 'gameStoryPercent': 101}).gameStoryPercent, isNull);
+  });
+
+  test('hours use recorded totals without counting overlapping sessions twice', () {
+    final a = MediaEntry(id: 'a', title: 'A', kind: MediaKind.game,
+      steamMinutes: 120, history: [ActivityRecord(DateTime(2026), null, 'Jogou', minutes: 90)]);
+    final b = MediaEntry(id: 'b', title: 'B', kind: MediaKind.game,
+      history: [ActivityRecord(DateTime(2026), null, 'Jogou', minutes: 180)]);
+    expect(homeGameMinutes(a), 120);
+    expect(sortHomeEntries([a,b], HomeOrder.playtime), [b,a]);
+  });
+
+  test('episodic ordering distinguishes watched counts and percentages', () {
+    final a = MediaEntry(id: 'a', title: 'A', kind: MediaKind.anime, total: 100, progress: 30);
+    final b = MediaEntry(id: 'b', title: 'B', kind: MediaKind.anime, total: 10, progress: 8);
+    final c = MediaEntry(id: 'c', title: 'C', kind: MediaKind.anime, progress: 50);
+    expect(sortHomeEntries([a,b,c], HomeOrder.watched), [c,a,b]);
+    expect(sortHomeEntries([a,b,c], HomeOrder.watchProgress), [b,a,c]);
+  });
+
+  testWidgets('category menus persist independent choices and hide irrelevant options', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      homeOrderKey(MediaKind.game): HomeOrder.story.name,
+      homeOrderKey(MediaKind.series): HomeOrder.watchProgress.name,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    expect(readHomeOrder(prefs, MediaKind.game), HomeOrder.story);
+    expect(readHomeOrder(prefs, MediaKind.series), HomeOrder.watchProgress);
+    expect(readHomeOrder(prefs, MediaKind.film), HomeOrder.original);
+    HomeOrder? selected;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: HomeSectionOrderButton(
+      kind: MediaKind.game, value: readHomeOrder(prefs, MediaKind.game),
+      onChanged: (order) => selected = order,
+    ))));
+    await tester.tap(find.byTooltip('Ordenar jogos'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mais episódios assistidos'), findsNothing);
+    await tester.tap(find.text('Mais horas jogadas'));
+    await tester.pumpAndSettle();
+    expect(selected, HomeOrder.playtime);
+  });
+}
