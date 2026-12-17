@@ -405,12 +405,12 @@ class SocialLibrary {
   }
 
   /// Null is legacy consent: never infer an opt-in on another device.
-  static Future<void> applyAutoConsent(SharedPreferences prefs, String user, SocialProfileDraft? profile, {bool invalidate = true}) async {
+  static Future<void> applyAutoConsent(SharedPreferences prefs, String user, SocialProfileDraft? profile, {bool invalidate = true, bool explicitDeviceConsent = false}) async {
     final owner = prefs.getString(cloudLocalOwnerKey);
     if (prefs.getBool(cloudResetPendingKey) == true || (owner != null && owner != user)) return;
     if (profile?.shareLibrary != true || profile?.autoSync == false) {
       if (prefs.getString(autoOwnerKey) == user) await prefs.remove(autoOwnerKey);
-    } else if (profile?.autoSync == true && (owner == user || prefs.getString(autoOwnerKey) == user)) {
+    } else if (profile?.autoSync == true && (owner == user || prefs.getString(autoOwnerKey) == user || explicitDeviceConsent)) {
       if (prefs.getString(autoOwnerKey) != user) await prefs.setString(autoOwnerKey, user);
     }
     if (invalidate) await prefs.remove(syncedLocalKey(user));
