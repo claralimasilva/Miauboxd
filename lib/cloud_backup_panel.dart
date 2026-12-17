@@ -561,7 +561,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
   }
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => !webAccountEnabled
+      ? const Card(child: ListTile(leading: Icon(Icons.cloud_off_outlined), title: Text('Conta Miau e nuvem'), subtitle: Text('A versão web está em prévia. Login e backup serão liberados após a validação de segurança. Você pode usar a biblioteca local normalmente.')))
+      : Card(
     child: Column(
       children: [
         ListTile(
