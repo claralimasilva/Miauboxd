@@ -1371,22 +1371,30 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                             children: [
                               ReviewVisibilityButton(
                                 isPrivate: privateReview,
-                                onChanged: busy ? null : (value) async {
-                                  if (await confirmLegacyReviewVisibility(
-                                    context, wasPrivate: privateReview,
-                                    nextPrivate: value, legacyText: review.text,
-                                  ) && mounted) {
-                                    setState(() { privateReview = value; dirty = true; });
-                                  }
-                                },
+                                onChanged: busy
+                                    ? null
+                                    : (value) async {
+                                        if (await confirmLegacyReviewVisibility(
+                                              context,
+                                              wasPrivate: privateReview,
+                                              nextPrivate: value,
+                                              legacyText: review.text,
+                                            ) &&
+                                            mounted) {
+                                          setState(() {
+                                            privateReview = value;
+                                            dirty = true;
+                                          });
+                                        }
+                                      },
                               ),
                               FilledButton(
                                 onPressed: busy || !dirty
-                                  ? null
-                                  : () async {
-                                      await saveReaction();
-                                    },
-                              child: const Text('Salvar avaliação'),
+                                    ? null
+                                    : () async {
+                                        await saveReaction();
+                                      },
+                                child: const Text('Salvar avaliação'),
                               ),
                             ],
                           ),

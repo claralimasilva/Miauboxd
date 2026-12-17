@@ -719,38 +719,38 @@ class _ReviewTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-              CommunityEvaluation(
-                rating: review.rating,
-                emotion: review.emotion,
-              ),
-              if (review.review.isNotEmpty)
-                CommunitySpoilerContent(
-                  key: ValueKey('legacy-spoiler:${review.id}'),
-                  reported: review.spoilerReported,
-                  reportUser: review.author == user ? null : user,
-                  reportTarget: review.author == user ? null : review.id,
-                  onReport: review.author == user
-                      ? null
-                      : () => service.reportSpoiler(
-                          review.id,
-                          user: user,
-                          legacyReview: true,
-                        ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SocialMentionText(
-                        body: review.review,
-                        user: user,
-                        source: review.id,
-                        scope: 0,
-                      ),
-                      _inlineActions(context),
-                    ],
+                  CommunityEvaluation(
+                    rating: review.rating,
+                    emotion: review.emotion,
                   ),
-                )
-              else
-                _inlineActions(context),
+                  if (review.review.isNotEmpty)
+                    CommunitySpoilerContent(
+                      key: ValueKey('legacy-spoiler:${review.id}'),
+                      reported: review.spoilerReported,
+                      reportUser: review.author == user ? null : user,
+                      reportTarget: review.author == user ? null : review.id,
+                      onReport: review.author == user
+                          ? null
+                          : () => service.reportSpoiler(
+                              review.id,
+                              user: user,
+                              legacyReview: true,
+                            ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SocialMentionText(
+                            body: review.review,
+                            user: user,
+                            source: review.id,
+                            scope: 0,
+                          ),
+                          _inlineActions(context),
+                        ],
+                      ),
+                    )
+                  else
+                    _inlineActions(context),
                 ],
               ),
             ),
@@ -821,7 +821,6 @@ Future<bool> confirmLegacyReviewVisibility(
       true;
 }
 
-
 /// Compact visibility selector adjacent to the save/publish action.
 class ReviewVisibilityButton extends StatelessWidget {
   const ReviewVisibilityButton({
@@ -841,14 +840,22 @@ class ReviewVisibilityButton extends StatelessWidget {
     iconSize: 20,
     icon: Icon(isPrivate ? Icons.lock_outline : Icons.public_rounded),
     itemBuilder: (_) => const [
-      PopupMenuItem(value: false, child: ListTile(
-        dense: true, leading: Icon(Icons.public_rounded),
-        title: Text('Pública'),
-      )),
-      PopupMenuItem(value: true, child: ListTile(
-        dense: true, leading: Icon(Icons.lock_outline),
-        title: Text('Privada'),
-      )),
+      PopupMenuItem(
+        value: false,
+        child: ListTile(
+          dense: true,
+          leading: Icon(Icons.public_rounded),
+          title: Text('Pública'),
+        ),
+      ),
+      PopupMenuItem(
+        value: true,
+        child: ListTile(
+          dense: true,
+          leading: Icon(Icons.lock_outline),
+          title: Text('Privada'),
+        ),
+      ),
     ],
   );
 }

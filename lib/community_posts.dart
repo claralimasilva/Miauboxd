@@ -554,7 +554,10 @@ class CommunityPosts {
     final post = CommunityPost.fromJson(
       Map<String, dynamic>.from(rows.single as Map),
     );
-    if (post.id != id || post.author != user || post.body != body || post.isPrivate != isPrivate) {
+    if (post.id != id ||
+        post.author != user ||
+        post.body != body ||
+        post.isPrivate != isPrivate) {
       throw const CloudFailure('Não foi possível confirmar a publicação.');
     }
     return (await _withEvaluations(

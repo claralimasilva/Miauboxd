@@ -1171,11 +1171,12 @@ class _EpisodeRatingDialogState extends State<EpisodeRatingDialog> {
           isPrivate: privateReview,
           onChanged: (value) async {
             if (await confirmLegacyReviewVisibility(
-              context,
-              wasPrivate: privateReview,
-              nextPrivate: value,
-              legacyText: review.text,
-            ) && mounted) {
+                  context,
+                  wasPrivate: privateReview,
+                  nextPrivate: value,
+                  legacyText: review.text,
+                ) &&
+                mounted) {
               setState(() => privateReview = value);
             }
           },

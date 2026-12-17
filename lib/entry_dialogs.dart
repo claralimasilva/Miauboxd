@@ -1040,18 +1040,19 @@ class _EntryDialogState extends State<EntryDialog> {
         ),
         if (status != MediaStatus.notGame)
           ReviewVisibilityButton(
-          isPrivate: privateReview,
-          onChanged: (value) async {
-            if (await confirmLegacyReviewVisibility(
-              context,
-              wasPrivate: privateReview,
-              nextPrivate: value,
-              legacyText: review.text,
-            ) && mounted) {
-              setState(() => privateReview = value);
-            }
-          },
-        ),
+            isPrivate: privateReview,
+            onChanged: (value) async {
+              if (await confirmLegacyReviewVisibility(
+                    context,
+                    wasPrivate: privateReview,
+                    nextPrivate: value,
+                    legacyText: review.text,
+                  ) &&
+                  mounted) {
+                setState(() => privateReview = value);
+              }
+            },
+          ),
         FilledButton(
           onPressed: (status == null && rating <= 0) || _adding
               ? null
