@@ -804,6 +804,13 @@ class _EntryDialogState extends State<EntryDialog> {
                       ),
                     ),
                   ],
+                  if (currentEntry != null &&
+                      imported &&
+                      widget.kind != MediaKind.game)
+                    WorkCreditsPanel(
+                      key: ValueKey('credits:${currentEntry!.id}'),
+                      entry: currentEntry!,
+                    ),
                 ],
               ),
             ),
