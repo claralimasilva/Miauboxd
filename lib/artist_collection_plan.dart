@@ -27,9 +27,6 @@ ArtistCollectionPlan planArtistCollection({
   final entries = List<MediaEntry>.of(library);
   final ids = <String>{};
   for (final work in works) {
-    if (catalogIdentifiers(work).isEmpty) {
-      throw const FormatException('Obra sem identificação de catálogo.');
-    }
     final matches = entries.where((e) => sameCatalogWork(e, work)).toList();
     if (matches.length > 1) {
       throw const FormatException('Obra duplicada na biblioteca.');
@@ -37,6 +34,9 @@ ArtistCollectionPlan planArtistCollection({
     if (matches.isNotEmpty) {
       ids.add(matches.single.id);
       continue;
+    }
+    if (catalogIdentifiers(work).isEmpty) {
+      throw const FormatException('Obra sem identificação de catálogo.');
     }
     if (entries.any((e) => e.id == work.id)) {
       throw const FormatException('Identificador conflitante.');
