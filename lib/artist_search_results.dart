@@ -16,6 +16,26 @@ import 'catalog_screen.dart' show storage;
 import 'shared_catalog.dart';
 import 'search_intent_model.dart';
 
+/// Public metadata only, shared by preview and full search for this runtime.
+/// A short bounded cache prevents a tab switch from repeating requests.
+class ArtistSearchMemo {
+  static final _rows = <String, (DateTime, List<ArtistCredit>, int, bool)>{};
+  static (List<ArtistCredit>, int, bool)? read(String key) {
+    final value = _rows[key];
+    if (value == null || DateTime.now().difference(value.$1) >= const Duration(minutes: 5)) {
+      _rows.remove(key);
+      return null;
+    }
+    return (List.of(value.$2), value.$3, value.$4);
+  }
+  static void store(String key, List<ArtistCredit> rows, int page, bool more) {
+    if (rows.length > 200) return;
+    _rows.remove(key);
+    while (_rows.length >= 12) { _rows.remove(_rows.keys.first); }
+    _rows[key] = (DateTime.now(), List.unmodifiable(rows), page, more);
+  }
+}
+
 class ArtistSearchResults extends StatefulWidget {
   const ArtistSearchResults({
     super.key,
@@ -65,7 +85,7 @@ class _ArtistSearchResultsState extends State<ArtistSearchResults> {
     super.dispose();
   }
 
-  Future<void> load({bool append = false}) async {
+  Future<void> load({bool append = false, bool force = false}) async {
     final ticket = ++generation;
     final query = widget.query.trim();
     client?.close();
@@ -95,6 +115,12 @@ class _ArtistSearchResultsState extends State<ArtistSearchResults> {
       final prefs = await SharedPreferences.getInstance();
       final key = catalogAccessKey(await storage.read(key: 'tmdb') ?? '');
       if (!mounted || ticket != generation) return;
+      final memoKey = '${key.isNotEmpty}:$query';
+      final cached = !append && !force ? ArtistSearchMemo.read(memoKey) : null;
+      if (cached != null) {
+        setState(() { artists = cached.$1; page = cached.$2; more = cached.$3; });
+        return;
+      }
       final transport = ApiCacheClient(
         http.Client(),
         prefs,
@@ -207,6 +233,7 @@ class _ArtistSearchResultsState extends State<ArtistSearchResults> {
           final score = match(b).compareTo(match(a));
           return score != 0 ? score : a.name.compareTo(b.name);
         });
+      if (failures == 0) ArtistSearchMemo.store(memoKey, ordered, next, hasMore);
       setState(() {
         artists = ordered;
         page = next;
@@ -238,7 +265,7 @@ class _ArtistSearchResultsState extends State<ArtistSearchResults> {
         if (busy) const LinearProgressIndicator(),
         if (failed || partial)
           TextButton(
-            onPressed: busy ? null : () => load(),
+            onPressed: busy ? null : () => load(force: true),
             child: Text(
               failed
                   ? 'Não foi possível buscar artistas. Tentar novamente'
@@ -249,6 +276,7 @@ class _ArtistSearchResultsState extends State<ArtistSearchResults> {
           const Text('Nenhum artista encontrado.'),
         for (final artist in widget.preview ? artists.take(3) : artists)
           Card(
+            key: ValueKey(artist.id),
             child: ListTile(
               leading: CircleAvatar(
                 foregroundImage: artist.photo.isEmpty
