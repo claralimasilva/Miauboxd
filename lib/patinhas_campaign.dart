@@ -141,6 +141,10 @@ class PatinhasCampaignBanner extends StatelessWidget {
   final VoidCallback onTap;
   final DateTime? now;
   static const double height = 48;
+  static double heightFor(double width, int year, double scaledText) =>
+      year == 2026 && scaledText <= 20 && width.isFinite && width > 0
+          ? width * 207 / 2496
+          : height;
 
   @override
   Widget build(BuildContext context) {
@@ -178,17 +182,19 @@ class PatinhasCampaignBanner extends StatelessWidget {
       button: true,
       label: 'Patinhas do Ano $year. Retrospectiva e premiações da comunidade.',
       child: Material(
-        color: useArt ? const Color(0xFFFAD4E3) : colors.primaryContainer,
+        color: useArt ? Colors.transparent : colors.primaryContainer,
         child: InkWell(
           key: const ValueKey('patinhas-campaign-banner'),
           onTap: onTap,
           child: SizedBox(
             width: double.infinity,
-            height: height,
+            height: heightFor(MediaQuery.sizeOf(context).width, year,
+                MediaQuery.textScalerOf(context).scale(14)),
             child: useArt
                 ? Image.asset(
                     asset,
                     fit: BoxFit.contain,
+                    alignment: Alignment.topCenter,
                     gaplessPlayback: false,
                     excludeFromSemantics: true,
                     errorBuilder: (_, _, _) => fallback(),
