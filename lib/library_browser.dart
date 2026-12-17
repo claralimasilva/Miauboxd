@@ -66,8 +66,29 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
   Timer? peopleDebounce;
   final searchField = TextEditingController();
   bool get usersOnly => searchCategory == usersSearchCategory;
+  bool get artistsOnly => searchCategory == artistsSearchCategory;
+  bool get externalOnly => usersOnly || artistsOnly;
+  SearchIntentStore? intentStore;
+  List<int> get intentOrder => intentStore?.enabled == true && query.trim().isNotEmpty
+      ? intentStore!.read().rank(query) : [1,2,3,4,5,6];
+
+  @override
+  void initState() {
+    super.initState();
+    currentSearchIntentStore().then((store) {
+      if (mounted) setState(() => intentStore = store);
+    });
+  }
+
+  Future<void> learnIntent(int category, String term) async {
+    if (term.trim().isEmpty) return;
+    final store = await currentSearchIntentStore();
+    if (!mounted || store == null || store.scope != intentStore?.scope) return;
+    await store.observe(term, category);
+    if (mounted) setState(() {});
+  }
   bool get mixedSearch =>
-      searchCategory == 0 && !selecting && canSearchPeople(peopleQuery);
+      searchCategory == 0 && !selecting && peopleQuery.trim().length >= 3;
 
   @override
   void dispose() {
@@ -81,7 +102,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
     setState(() {
       query = value;
       searchCategory = searchCategoryForQuery(value, searchCategory);
-      if (usersOnly) {
+      if (externalOnly) {
         selecting = false;
         selected.clear();
       }
@@ -101,7 +122,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
         searchField.clear();
       }
       peopleQuery = query;
-      if (usersOnly) {
+      if (externalOnly) {
         selecting = false;
         selected.clear();
       }
@@ -115,6 +136,13 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
     onAccount: widget.onAccount,
     preview: preview,
     onShowAll: () => changeCategory(usersSearchCategory),
+    onSelected: () => unawaited(learnIntent(usersSearchCategory, peopleQuery)),
+  );
+
+  Widget artistResults({bool preview = false}) => ArtistSearchResults(
+    query: peopleQuery, preview: preview,
+    onShowAll: () => changeCategory(artistsSearchCategory),
+    onSelected: () => unawaited(learnIntent(artistsSearchCategory, peopleQuery)),
   );
   String? genre;
   String? year;
@@ -183,6 +211,8 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
       toggle(item.id);
       return;
     }
+    if (query.trim().isNotEmpty) await learnIntent(item.kind.index + 1, query);
+    if (!mounted) return;
     await widget.onOpen(item);
     if (mounted) setState(() {});
   }
@@ -220,7 +250,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
             .toList()
           ..sort();
     final visible = queryLibrary(
-      searchCategory > 0 && !usersOnly
+      searchCategory > 0 && !externalOnly
           ? entries
                 .where((item) => item.kind.index == searchCategory - 1)
                 .toList()
@@ -238,7 +268,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
     final wideFilters =
         useSideNavigation(MediaQuery.sizeOf(context).width) &&
         MediaQuery.sizeOf(context).width >= 1000 &&
-        !usersOnly;
+        !externalOnly;
     Widget filters() => ListView(
       shrinkWrap: true,
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -278,7 +308,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
       appBar: AppBar(
         title: Text(selecting ? '${selected.length} selecionados' : 'Buscar'),
         actions: [
-          if (!usersOnly)
+          if (!externalOnly)
             IconButton(
               tooltip: selecting ? 'Cancelar seleção' : 'Selecionar obras',
               onPressed: busy
@@ -313,9 +343,10 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
             child: SearchCategoryBar(
               selected: searchCategory,
               onChanged: changeCategory,
+              order: intentOrder,
             ),
           ),
-          if (!usersOnly) ...[
+          if (!externalOnly) ...[
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Wrap(
@@ -440,6 +471,8 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                           padding: const EdgeInsets.all(16),
                           children: [peopleResults()],
                         )
+                      : artistsOnly
+                      ? ListView(padding: const EdgeInsets.all(16), children: [artistResults()])
                       : visible.isEmpty && !mixedSearch
                       ? const Center(child: Text('Nenhuma obra encontrada.'))
                       : layout == 1 && !mixedSearch
