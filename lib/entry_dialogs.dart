@@ -171,7 +171,9 @@ class _EntryDialogState extends State<EntryDialog> {
     text: '${currentEntry?.progress ?? 0}',
   );
   late final review = TextEditingController(text: currentEntry?.review);
-  late final storyPercent = TextEditingController(text: currentEntry?.gameStoryPercent?.toString() ?? '');
+  late final storyPercent = TextEditingController(
+    text: currentEntry?.gameStoryPercent?.toString() ?? '',
+  );
   bool _addedHere = false;
   bool _adding = false;
   Timer? _feedbackTimer;
@@ -735,7 +737,8 @@ class _EntryDialogState extends State<EntryDialog> {
                       },
                     ),
                   ],
-                  if (widget.kind == MediaKind.game && status == MediaStatus.active) ...[
+                  if (widget.kind == MediaKind.game &&
+                      status == MediaStatus.active) ...[
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: storyPercent,
@@ -883,7 +886,9 @@ class _EntryDialogState extends State<EntryDialog> {
                       externalIds: currentEntry?.externalIds ?? const [],
                       history: currentEntry?.history,
                       favorite: favorite,
-                      gameStoryPercent: widget.kind == MediaKind.game && status == MediaStatus.active
+                      gameStoryPercent:
+                          widget.kind == MediaKind.game &&
+                              status == MediaStatus.active
                           ? int.tryParse(storyPercent.text.trim())
                           : currentEntry?.gameStoryPercent,
                       gameHundredPercent:

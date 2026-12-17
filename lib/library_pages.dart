@@ -456,7 +456,9 @@ extension _LibraryPages on _LibraryScreenState {
     } else if (tab != 4) {
       if (selectedKind == null || tab == 0) {
         for (final category in MediaKind.values) {
-          final source = visible.where((item) => item.kind == category).toList();
+          final source = visible
+              .where((item) => item.kind == category)
+              .toList();
           if (source.isEmpty) continue;
           final order = readHomeOrder(view.prefs, category);
           final group = tab == 0 ? sortHomeEntries(source, order) : source;
@@ -468,22 +470,31 @@ extension _LibraryPages on _LibraryScreenState {
                     padding: const EdgeInsets.only(top: 12, bottom: 4),
                     child: Row(
                       children: [
-                        Expanded(child: Text(
-                          '${kinds[category.index]} (${group.length})',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        )),
+                        Expanded(
+                          child: Text(
+                            '${kinds[category.index]} (${group.length})',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
                         HomeSectionOrderButton(
                           key: ValueKey('home-order-${category.name}'),
                           kind: category,
                           value: order,
                           onChanged: (value) async {
-                            final saved = await view.prefs.setString(homeOrderKey(category), value.name);
+                            final saved = await view.prefs.setString(
+                              homeOrderKey(category),
+                              value.name,
+                            );
                             if (!mounted) return;
                             if (saved) {
                               rebuild(() => categoryPreviewLimits.remove(key));
                             } else {
                               ScaffoldMessenger.of(viewContext).showSnackBar(
-                                const SnackBar(content: Text('Não foi possível salvar a ordenação.')),
+                                const SnackBar(
+                                  content: Text(
+                                    'Não foi possível salvar a ordenação.',
+                                  ),
+                                ),
                               );
                             }
                           },
