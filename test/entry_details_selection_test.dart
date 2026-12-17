@@ -7,6 +7,54 @@ import 'package:miauboxd/library.dart';
 import 'package:miauboxd/main.dart';
 
 void main() {
+  testWidgets('poster actions use readable colors in both themes', (
+    tester,
+  ) async {
+    for (final brightness in Brightness.values) {
+      final colors = ColorScheme.fromSeed(
+        seedColor: const Color(0xFFECA5BF),
+        brightness: brightness,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(colorScheme: colors),
+          home: Scaffold(
+            body: EntryDialog(
+              key: ValueKey(brightness),
+              kind: MediaKind.film,
+              entry: MediaEntry(
+                id: 'poster-actions',
+                title: 'Filme',
+                kind: MediaKind.film,
+              ),
+              isSaved: false,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final tooltip in [
+        'Adicionar a ${statusLabel(MediaKind.film, MediaStatus.planned)}',
+        'Adicionar aos favoritos',
+        'Compartilhar link da obra',
+      ]) {
+        final button = tester.widget<IconButton>(find.byTooltip(tooltip));
+        expect(button.style!.backgroundColor!.resolve({}), colors.primary);
+        expect(button.style!.foregroundColor!.resolve({}), colors.onPrimary);
+      }
+      await tester.tap(find.byTooltip('Adicionar aos favoritos'));
+      await tester.pumpAndSettle();
+      final favorite = tester.widget<IconButton>(
+        find.byTooltip('Remover dos favoritos'),
+      );
+      expect(favorite.isSelected, isTrue);
+      expect(
+        favorite.style!.foregroundColor!.resolve({WidgetState.selected}),
+        colors.onPrimary,
+      );
+    }
+  });
+
   testWidgets('quick add returns planned work without a second confirmation', (
     tester,
   ) async {
