@@ -14,7 +14,12 @@ enum AwardCategory {
   bestAnime(AwardPrize.gold, MediaKind.anime, 'Melhor Anime', 'best_anime'),
   bestGame(AwardPrize.gold, MediaKind.game, 'Melhor Jogo', 'best_game'),
   worstFilm(AwardPrize.hairball, MediaKind.film, 'Pior Filme', 'worst_film'),
-  worstSeries(AwardPrize.hairball, MediaKind.series, 'Pior Série', 'worst_series'),
+  worstSeries(
+    AwardPrize.hairball,
+    MediaKind.series,
+    'Pior Série',
+    'worst_series',
+  ),
   worstAnime(AwardPrize.hairball, MediaKind.anime, 'Pior Anime', 'worst_anime'),
   worstGame(AwardPrize.hairball, MediaKind.game, 'Pior Jogo', 'worst_game');
 
@@ -45,10 +50,7 @@ class AwardNominee {
 }
 
 class AwardEdition {
-  const AwardEdition({
-    required this.year,
-    this.nominees = const [],
-  });
+  const AwardEdition({required this.year, this.nominees = const []});
   final int year;
   final List<AwardNominee> nominees;
 
@@ -61,10 +63,9 @@ class AwardEdition {
           row.workId.trim().isNotEmpty &&
           row.moderation == AwardModeration.approved &&
           seen.add(row.workId);
-    }).toList()
-      ..sort((a, b) {
-        final order = a.title.toLowerCase().compareTo(b.title.toLowerCase());
-        return order == 0 ? a.workId.compareTo(b.workId) : order;
-      });
+    }).toList()..sort((a, b) {
+      final order = a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      return order == 0 ? a.workId.compareTo(b.workId) : order;
+    });
   }
 }
