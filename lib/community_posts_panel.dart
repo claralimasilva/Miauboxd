@@ -192,7 +192,8 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
                   Align(
                     alignment: Alignment.centerRight,
                     child: FilledButton(
-                      onPressed: _sending || _loading || _draft.text.trim().isEmpty
+                      onPressed:
+                          _sending || _loading || _draft.text.trim().isEmpty
                           ? null
                           : _publish,
                       child: Text(_sending ? 'Postando…' : 'Postar'),

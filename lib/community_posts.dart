@@ -111,15 +111,21 @@ class CommunityPosts {
         'order': 'created_at.desc,id.desc',
         'limit': '${pageSize + 1}',
         if (after != null)
-          'or': '(created_at.lt.$cursor,and(created_at.eq.$cursor,id.lt.${after.id}))',
+          'or':
+              '(created_at.lt.$cursor,and(created_at.eq.$cursor,id.lt.${after.id}))',
       },
     );
     if (rows is! List || rows.length > pageSize + 1) {
       throw const FormatException('Publicações inválidas.');
     }
     return CommunityPostPage(
-      rows.take(pageSize).map((row) =>
-          CommunityPost.fromJson(Map<String, dynamic>.from(row as Map))).toList(),
+      rows
+          .take(pageSize)
+          .map(
+            (row) =>
+                CommunityPost.fromJson(Map<String, dynamic>.from(row as Map)),
+          )
+          .toList(),
       rows.length > pageSize,
     );
   }
@@ -135,7 +141,9 @@ class CommunityPosts {
   }) async {
     final body = content.trim();
     if (body.isEmpty || body.runes.length > 2000 || !_uuid.hasMatch(id)) {
-      throw const CloudFailure('Escreva uma publicação de até 2.000 caracteres.');
+      throw const CloudFailure(
+        'Escreva uma publicação de até 2.000 caracteres.',
+      );
     }
     final works = await _request(
       'miauboxd_social_works',
@@ -173,17 +181,19 @@ class CommunityPosts {
     );
     // A lost response must not produce a duplicate on retry. Resolve the
     // existing ID without overwriting a publication with different content.
-    final rows = result ?? await _request(
-      _table,
-      user,
-      query: {
-        'select': _select,
-        ..._scope(kind, catalog, episode),
-        'id': 'eq.$id',
-        'author_id': 'eq.$user',
-        'limit': '1',
-      },
-    );
+    final rows =
+        result ??
+        await _request(
+          _table,
+          user,
+          query: {
+            'select': _select,
+            ..._scope(kind, catalog, episode),
+            'id': 'eq.$id',
+            'author_id': 'eq.$user',
+            'limit': '1',
+          },
+        );
     if (rows is! List || rows.length != 1) {
       throw const CloudFailure('Não foi possível confirmar a publicação.');
     }

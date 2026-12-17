@@ -328,7 +328,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                   ],
                   if (_error == null && _hasData && _user != null)
                     CommunityPostsPanel(
-                      key: ValueKey('posts:${_user!}:${widget.catalog}:${widget.episode}'),
+                      key: ValueKey(
+                        'posts:${_user!}:${widget.catalog}:${widget.episode}',
+                      ),
                       service: _posts,
                       user: _user!,
                       kind: widget.kind,

@@ -36,38 +36,46 @@ void main() {
     });
   });
 
-  test('post retries resolve the same ID without overwriting content', () async {
-    final client = MockClient((request) async {
-      if (request.url.path.endsWith('/miauboxd_social_works')) {
-        expect(request.url.queryParameters['user_id'], 'eq.owner');
-        expect(request.url.queryParameters['catalog_id'], 'eq.mal:1');
-        return http.Response(jsonEncode([{'work_key': workKey}]), 200);
-      }
-      if (request.method == 'POST') {
-        final body = jsonDecode(request.body);
-        expect(body['id'], id);
-        expect(body['body'], 'Review');
-        expect(body.containsKey('author_id'), isFalse);
-        return http.Response('{}', 409);
-      }
-      expect(request.url.queryParameters['id'], 'eq.$id');
-      expect(request.url.queryParameters['episode'], 'eq.2');
-      return http.Response(jsonEncode([post(id, 'Review')]), 200);
-    });
-    final cloud = MiauCloud(client);
-    await cloud.readSession();
-    final result = await CommunityPosts(cloud).publish(
-      MediaKind.anime,
-      'mal:1',
-      2,
-      id,
-      'Review',
-      user: 'owner',
-      preferredWorkKey: workKey,
-    );
-    expect(result.id, id);
-    client.close();
-  });
+  test(
+    'post retries resolve the same ID without overwriting content',
+    () async {
+      final client = MockClient((request) async {
+        if (request.url.path.endsWith('/miauboxd_social_works')) {
+          expect(request.url.queryParameters['user_id'], 'eq.owner');
+          expect(request.url.queryParameters['catalog_id'], 'eq.mal:1');
+          return http.Response(
+            jsonEncode([
+              {'work_key': workKey},
+            ]),
+            200,
+          );
+        }
+        if (request.method == 'POST') {
+          final body = jsonDecode(request.body);
+          expect(body['id'], id);
+          expect(body['body'], 'Review');
+          expect(body.containsKey('author_id'), isFalse);
+          return http.Response('{}', 409);
+        }
+        expect(request.url.queryParameters['id'], 'eq.$id');
+        expect(request.url.queryParameters['episode'], 'eq.2');
+        return http.Response(jsonEncode([post(id, 'Review')]), 200);
+      });
+      final cloud = MiauCloud(client);
+      await cloud.readSession();
+      final result = await CommunityPosts(cloud).publish(
+        MediaKind.anime,
+        'mal:1',
+        2,
+        id,
+        'Review',
+        user: 'owner',
+        preferredWorkKey: workKey,
+      );
+      expect(result.id, id);
+      client.close();
+    },
+  );
 
   test('feed requests deterministic chronological order and cursor', () async {
     var calls = 0;
@@ -83,7 +91,12 @@ void main() {
     final cloud = MiauCloud(client);
     await cloud.readSession();
     final service = CommunityPosts(cloud);
-    final first = await service.read(MediaKind.anime, 'mal:1', 0, user: 'owner');
+    final first = await service.read(
+      MediaKind.anime,
+      'mal:1',
+      0,
+      user: 'owner',
+    );
     await service.read(
       MediaKind.anime,
       'mal:1',
@@ -95,11 +108,18 @@ void main() {
     client.close();
   });
 
-  testWidgets('failed publication preserves draft and retry ID', (tester) async {
+  testWidgets('failed publication preserves draft and retry ID', (
+    tester,
+  ) async {
     final sent = <String>[];
     final client = MockClient((request) async {
       if (request.url.path.endsWith('/miauboxd_social_works')) {
-        return http.Response(jsonEncode([{'work_key': workKey}]), 200);
+        return http.Response(
+          jsonEncode([
+            {'work_key': workKey},
+          ]),
+          200,
+        );
       }
       if (request.method == 'POST') {
         final body = jsonDecode(request.body);
@@ -143,7 +163,10 @@ void main() {
     expect(sent.length, 2);
     expect(sent.first, sent.last);
     expect(find.text('Minha publicação'), findsOneWidget);
-    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '');
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      '',
+    );
     await tester.pumpWidget(const SizedBox.shrink());
     client.close();
   });
