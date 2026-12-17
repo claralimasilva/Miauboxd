@@ -29,16 +29,40 @@ class _SettingsTabState extends State<_SettingsTab>
     return PageStorage(
       bucket: bucket,
       child: Builder(
-        builder: (context) => ListView(
-          key: const ValueKey('settings-scroll'),
-          controller: scroll,
-          primary: false,
-          padding: const EdgeInsets.all(16),
-          children: [...widget.sections(context)],
+        builder: (context) => LayoutBuilder(
+          builder: (context, constraints) => ListView(
+            key: const ValueKey('settings-scroll'),
+            controller: scroll,
+            primary: false,
+            padding: EdgeInsets.symmetric(
+              horizontal: constraints.maxWidth > 760
+                  ? (constraints.maxWidth - 728) / 2
+                  : 16,
+              vertical: 16,
+            ),
+            children: widget.sections(context),
+          ),
         ),
       ),
     );
   }
+}
+
+class _SettingsHeading extends StatelessWidget {
+  const _SettingsHeading(this.label);
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(8, 14, 8, 6),
+    child: Text(
+      label,
+      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+        color: Theme.of(context).colorScheme.primary,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
 }
 
 extension _LibrarySettingsPage on _LibraryScreenState {
@@ -53,19 +77,14 @@ extension _LibrarySettingsPage on _LibraryScreenState {
   }
 
   List<Widget> settingsSections(BuildContext context) => [
-    if (!isWebRuntime)
-      AndroidServicesPanel(
-        prefs: view.prefs,
-        active: false,
-        showNotifications: false,
-      ),
+    const _SettingsHeading('Conta Miau e perfil'),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-account'),
         maintainState: true,
         dense: true,
         leading: const Icon(Icons.cloud_outlined),
-        title: const Text('Conta e backup'),
+        title: const Text('Conta Miau e backup'),
         subtitle: const Text('Nuvem, importação e exportação'),
         children: [
           BackupPanel(
@@ -94,6 +113,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         ),
       ),
     ),
+    const _SettingsHeading('Aparência e experiência'),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-appearance'),
@@ -164,7 +184,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         key: const PageStorageKey<String>('settings-experience'),
         dense: true,
         leading: const Icon(Icons.visibility_off_outlined),
-        title: const Text('Experiência e privacidade'),
+        title: const Text('Experiência de uso'),
         subtitle: const Text('Antisspoiler e feedback tátil'),
         children: [
           SwitchListTile(
@@ -192,6 +212,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         ],
       ),
     ),
+    const _SettingsHeading('Notificações e widgets'),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-notifications'),
@@ -243,6 +264,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         ],
       ),
     ),
+    const _SettingsHeading('Catálogo e integrações'),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-catalog'),
@@ -352,15 +374,22 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           ],
         ),
       ),
+    const _SettingsHeading('Armazenamento e manutenção'),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-about'),
         maintainState: true,
         dense: true,
         leading: const Icon(Icons.info_outline),
-        title: const Text('Sobre e manutenção'),
-        subtitle: const Text('Versão, cache e créditos'),
+        title: const Text('Aplicativo e armazenamento'),
+        subtitle: const Text('Instalação, recarga e cache'),
         children: [
+          if (!isWebRuntime)
+            AndroidServicesPanel(
+              prefs: view.prefs,
+              active: false,
+              showNotifications: false,
+            ),
           if (isWebRuntime)
             ListTile(
               leading: const Icon(Icons.install_mobile_outlined),
@@ -441,8 +470,20 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               }
             },
           ),
+        ],
+      ),
+    ),
+    const _SettingsHeading('Sobre'),
+    Card(
+      child: ExpansionTile(
+        key: const PageStorageKey<String>('settings-credits'),
+        dense: true,
+        leading: const Icon(Icons.info_outline),
+        title: const Text('Sobre o Miauboxd'),
+        subtitle: const Text('Versão, licenças e Miau Dev'),
+        children: [
           ListTile(
-            leading: Image.asset('assets/icon.png', width: 48),
+            leading: Image.asset('assets/icon.png', width: 40),
             title: const Text('Sobre o Miauboxd'),
             subtitle: const AppVersion(),
             onTap: () async {
