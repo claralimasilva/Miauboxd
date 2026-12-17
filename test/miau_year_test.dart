@@ -138,7 +138,9 @@ void main() {
       ],
     );
     MiauYear data(DateTime now) => MiauYear(
-      [item], 2026, now: now,
+      [item],
+      2026,
+      now: now,
       unlockedRewards: {
         'film1': DateTime(2026, 12, 28, 23, 59).toIso8601String(),
         'game1': DateTime(2026, 12, 29).toIso8601String(),

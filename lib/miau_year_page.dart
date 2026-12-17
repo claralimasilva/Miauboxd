@@ -341,9 +341,7 @@ class _MiauYearPageState extends State<MiauYearPage> {
                                   color: colors.onPrimaryContainer,
                                 ),
                               ),
-                              Text(
-                                '$year · ${data.editionLabel}',
-                              ),
+                              Text('$year · ${data.editionLabel}'),
                               if (data.pilot)
                                 const Text(
                                   'Edição especial de 2026 · registros até 28/12 · final em 30/12',

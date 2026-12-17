@@ -644,7 +644,10 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
       padding: const EdgeInsets.all(12),
       children: [
         if (const bool.fromEnvironment('MIAU_AWARDS_ENABLED'))
-          AwardInboxTile(key: ValueKey('award-inbox:${widget.user ?? 'local'}'), user: widget.user),
+          AwardInboxTile(
+            key: ValueKey('award-inbox:${widget.user ?? 'local'}'),
+            user: widget.user,
+          ),
         if (widget.releaseInbox != null) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
