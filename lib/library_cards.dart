@@ -171,6 +171,7 @@ extension _LibraryCards on _LibraryScreenState {
                                     item.episodic &&
                                     item.status == MediaStatus.active)
                                   EpisodePreview(
+                                    onMissingCommunityWork: syncCommunityWork,
                                     key: ValueKey(item.id),
                                     entry: item,
                                     prefs: view.prefs,
