@@ -19,7 +19,10 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(find.text('Meus destaques'), findsOneWidget);
-    final share = find.widgetWithText(FilledButton, 'Compartilhar card');
+    final share = find.ancestor(
+      of: find.text('Compartilhar card'),
+      matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+    );
     expect(tester.widget<FilledButton>(share).onPressed, isNull);
     await tester.tap(find.byType(CheckboxListTile));
     await tester.pumpAndSettle();
