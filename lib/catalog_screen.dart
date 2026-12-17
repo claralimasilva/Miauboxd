@@ -22,6 +22,8 @@ import 'discover_hidden_page.dart';
 import 'work_availability.dart';
 import 'discover_friends.dart';
 import 'social_search_results.dart';
+import 'artist_search_results.dart';
+import 'search_intent_model.dart';
 
 const storage = FlutterSecureStorage();
 
@@ -901,7 +903,30 @@ class _DiscoverPageState extends State<DiscoverPage>
   int page = 1;
   int generation = 0;
   bool usersOnly = false;
-  int get selectedSearchCategory => usersOnly
+  bool artistsOnly = false;
+  final discoverModelMemo = DiscoverModelMemo();
+  SearchIntentStore? intentStore;
+  List<int> get intentOrder {
+    if (submitted.isEmpty || intentStore?.enabled != true) return [1,2,3,4,5,6];
+    final term = SearchIntentModel.normalize(submitted);
+    final relevance = <int,double>{};
+    for (final kind in MediaKind.values) {
+      final entries = cache[_chartKey(kind, 'popular', null, submitted)] ?? [];
+      if (entries.any((e) => SearchIntentModel.normalize(e.title) == term)) relevance[kind.index + 1] = 2;
+      else if (entries.any((e) => SearchIntentModel.normalize(e.title).startsWith(term))) relevance[kind.index + 1] = 1;
+    }
+    return intentStore!.read().rank(submitted, relevance: relevance);
+  }
+
+  Future<void> learnIntent(int kind, String term) async {
+    if (term.trim().isEmpty) return;
+    final store = await currentSearchIntentStore();
+    if (!mounted || store == null || store.scope != intentStore?.scope) return;
+    await store.observe(term, kind);
+    if (mounted) setState(() {});
+  }
+
+  int get selectedSearchCategory => artistsOnly ? artistsSearchCategory : usersOnly
       ? usersSearchCategory
       : (category == null ? 0 : category!.index + 1);
   String mode = 'popular';
@@ -950,6 +975,7 @@ class _DiscoverPageState extends State<DiscoverPage>
 
   Future<void> readPreferences() async {
     final prefs = await SharedPreferences.getInstance();
+    final store = await currentSearchIntentStore();
     if (!mounted) return;
     final next = (prefs.getStringList(discoverSubscriptionsKey) ?? []).toSet();
     setState(() {
@@ -961,6 +987,8 @@ class _DiscoverPageState extends State<DiscoverPage>
         offerGeneration++;
         checkingOffers = false;
       }
+      if (intentStore?.scope != store?.scope) discoverModelMemo.clear();
+      intentStore = store;
       hideSpecials = prefs.getBool('discover_hide_specials') ?? false;
       adaptiveRecommendations =
           prefs.getBool('discover_adaptive_recommendations') ?? true;
@@ -1199,7 +1227,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     checkingOffers = false;
     searchClient?.close();
     searchClient = null;
-    if (usersOnly) {
+    if (usersOnly || artistsOnly) {
       setState(() {
         busy = false;
         loading.clear();
@@ -1347,6 +1375,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     if (value.trim().startsWith('@') && !usersOnly) {
       setState(() {
         usersOnly = true;
+        artistsOnly = false;
         category = null;
         submitted = '';
       });
@@ -1361,6 +1390,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     if (value.startsWith('@') && !usersOnly) {
       setState(() {
         usersOnly = true;
+        artistsOnly = false;
         category = null;
       });
     }
@@ -1378,7 +1408,8 @@ class _DiscoverPageState extends State<DiscoverPage>
     final value = query.text.trim();
     setState(() {
       usersOnly = index == usersSearchCategory;
-      category = index == 0 || usersOnly ? null : MediaKind.values[index - 1];
+      artistsOnly = index == artistsSearchCategory;
+      category = index == 0 || usersOnly || artistsOnly ? null : MediaKind.values[index - 1];
       submitted = value.startsWith('@') && !usersOnly ? '' : value;
       if (value.startsWith('@') && !usersOnly) query.clear();
       page = 1;
@@ -1391,7 +1422,9 @@ class _DiscoverPageState extends State<DiscoverPage>
   Future<void> select(MediaEntry entry) async {
     if (_openingWork) return;
     _openingWork = true;
+    final term = submitted;
     try {
+      if (term.isNotEmpty) await learnIntent(entry.kind.index + 1, term);
       if (!widget.deferDetails && isOnlineCatalogEntry(entry)) {
         try {
           entry = await (await catalogFuture).details(
@@ -1431,6 +1464,7 @@ class _DiscoverPageState extends State<DiscoverPage>
             filtered,
             widget.library,
             adaptive: adaptiveRecommendations,
+            memo: discoverModelMemo,
           )
         : filtered;
     final label = submitted.isNotEmpty
@@ -1542,6 +1576,19 @@ class _DiscoverPageState extends State<DiscoverPage>
     );
   }
 
+  Widget peopleResults({bool preview = false}) => SocialSearchResults(
+    query: submitted, cache: peopleCache, active: widget.active,
+    onOpen: widget.onSelect, onAccount: widget.onAccount, preview: preview,
+    onShowAll: () => selectSearchCategory(usersSearchCategory),
+    onSelected: () => unawaited(learnIntent(usersSearchCategory, submitted)),
+  );
+
+  Widget artistResults({bool preview = false}) => ArtistSearchResults(
+    query: submitted, active: widget.active, preview: preview,
+    onShowAll: () => selectSearchCategory(artistsSearchCategory),
+    onSelected: () => unawaited(learnIntent(artistsSearchCategory, submitted)),
+  );
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -1592,18 +1639,11 @@ class _DiscoverPageState extends State<DiscoverPage>
           SearchCategoryBar(
             selected: selectedSearchCategory,
             onChanged: selectSearchCategory,
+            order: intentOrder,
           ),
-          if (usersOnly || (category == null && submitted.isNotEmpty))
-            SocialSearchResults(
-              query: submitted,
-              cache: peopleCache,
-              active: widget.active,
-              onOpen: widget.onSelect,
-              onAccount: widget.onAccount,
-              preview: !usersOnly,
-              onShowAll: () => selectSearchCategory(usersSearchCategory),
-            ),
-          if (!usersOnly) ...[
+          if (usersOnly) peopleResults(),
+          if (artistsOnly) artistResults(),
+          if (!usersOnly && !artistsOnly) ...[
             Row(
               children: [
                 if (submitted.isEmpty)
@@ -1688,6 +1728,27 @@ class _DiscoverPageState extends State<DiscoverPage>
                           await prefs.setBool('discover_hide_specials', value);
                         },
                       ),
+                    if (intentStore != null) ...[
+                      SwitchListTile(
+                        dense: true,
+                        title: const Text('Busca adaptativa'),
+                        subtitle: const Text('Aprende com os resultados que você abre.'),
+                        value: intentStore!.enabled,
+                        onChanged: (value) async {
+                          final store = intentStore!;
+                          await store.setEnabled(value);
+                          if (mounted) setState(() {});
+                        },
+                      ),
+                      ListTile(
+                        dense: true,
+                        title: const Text('Redefinir aprendizado da busca'),
+                        onTap: () async {
+                          await intentStore?.reset();
+                          if (mounted) setState(() {});
+                        },
+                      ),
+                    ],
                     if (mode == 'recommended')
                       SwitchListTile(
                         dense: true,
@@ -1741,14 +1802,19 @@ class _DiscoverPageState extends State<DiscoverPage>
                 return const SizedBox.shrink();
               },
             ),
-            for (final kind
-                in category == null ? MediaKind.values : [category!])
-              for (final chart in _charts(kind, category, submitted))
-                if (category != null ||
-                    mode != 'recent' ||
-                    submitted.isNotEmpty ||
-                    chart == 'recent')
-                  section(kind, chart),
+            if (category == null && submitted.isNotEmpty)
+              for (final index in intentOrder)
+                if (index == usersSearchCategory)
+                  peopleResults(preview: true)
+                else if (index == artistsSearchCategory)
+                  artistResults(preview: true)
+                else
+                  section(MediaKind.values[index - 1], 'popular')
+            else
+              for (final kind in category == null ? MediaKind.values : [category!])
+                for (final chart in _charts(kind, category, submitted))
+                  if (category != null || mode != 'recent' || submitted.isNotEmpty || chart == 'recent')
+                    section(kind, chart),
             TextButton(
               onPressed: busy
                   ? null
