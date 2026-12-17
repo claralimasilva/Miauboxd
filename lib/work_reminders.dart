@@ -93,10 +93,8 @@ class WorkReminderTile extends StatelessWidget {
   Future<void> _edit(BuildContext context) async {
     final result = await showDialog<({WorkReminder? reminder})>(
       context: context,
-      builder: (_) => _ReminderDialog(
-        initial: reminder,
-        globallyEnabled: globallyEnabled,
-      ),
+      builder: (_) =>
+          _ReminderDialog(initial: reminder, globallyEnabled: globallyEnabled),
     );
     if (context.mounted && result != null) onChanged(result.reminder);
   }
