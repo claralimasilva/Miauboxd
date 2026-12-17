@@ -82,7 +82,7 @@ class CommunityPosts {
   static const pageSize = 20;
   static const _table = 'miauboxd_community_posts';
   static const _select =
-      'id,author_id,body,created_at,edited_at,spoiler_reported,author:miauboxd_social_profiles!inner(username,display_name,avatar)';
+      'id,author_id,body,created_at,edited_at,spoiler_reported,author:miauboxd_social_profiles!miauboxd_community_posts_author_id_fkey!inner(username,display_name,avatar)';
   static final _uuid = RegExp(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
     caseSensitive: false,
@@ -322,7 +322,7 @@ class CommunityPosts {
 
   static const _replyTable = 'miauboxd_community_replies';
   static const _replySelect =
-      'id,author_id,body,created_at,edited_at,author:miauboxd_social_profiles!inner(username,display_name,avatar)';
+      'id,author_id,body,created_at,edited_at,author:miauboxd_social_profiles!miauboxd_community_replies_author_id_fkey!inner(username,display_name,avatar)';
 
   Future<List<CommunityPost>> replies(
     String root, {
