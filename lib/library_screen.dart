@@ -288,9 +288,9 @@ class _LibraryScreenState extends State<LibraryScreen>
     });
     DevEvents.setTab(1);
     if (pages.hasClients) pages.jumpToPage(1);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Aplicativo recarregado.')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Aplicativo recarregado.')));
   }
 
   void toggleSettings(bool open) {
