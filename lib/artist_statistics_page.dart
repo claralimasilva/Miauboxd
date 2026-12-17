@@ -1,6 +1,13 @@
+import 'dart:async';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:http/http.dart' as http;
+
+import 'api_cache.dart';
+import 'artist_credit_fill.dart';
+import 'catalog_screen.dart' show storage;
 
 import 'artist_catalog.dart';
 import 'artist_collection_plan.dart';
@@ -21,7 +28,7 @@ class ArtistStatisticsPage extends StatefulWidget {
   State<ArtistStatisticsPage> createState() => _ArtistStatisticsPageState();
 }
 
-class _ArtistStatisticsPageState extends State<ArtistStatisticsPage> {
+class _ArtistStatisticsPageState extends State<ArtistStatisticsPage> with WidgetsBindingObserver {
   late final List<MediaEntry> entries = decodeLibrary(encodeLibrary(widget.entries));
   Map<String,List<ArtistCredit>>? index;
   final reports = <(int?,int?,MediaKind?,ArtistRole?),ArtistStatistics>{};
@@ -31,14 +38,99 @@ class _ArtistStatisticsPageState extends State<ArtistStatisticsPage> {
   ArtistRole? role;
   int limit = 30;
   bool busy = true;
+  bool filling = false, paused = false;
+  Timer? fillTimer;
+  ApiCacheClient? fillClient;
+  String? tmdb;
+  String? lastIndex;
+
+  bool get active => mounted && !paused &&
+      (ModalRoute.of(context)?.isCurrent ?? false) &&
+      (WidgetsBinding.instance.lifecycleState == null ||
+       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
 
   @override
-  void initState() { super.initState(); load(); }
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(load());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      scheduleFill();
+    } else {
+      fillTimer?.cancel();
+      fillClient?.close();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    fillTimer?.cancel();
+    fillClient?.close();
+    super.dispose();
+  }
 
   Future<void> load() async {
     final result = await ArtistCreditIndex.read(widget.prefs);
     if (!mounted) return;
-    setState(() { index=result; reports.clear(); busy=false; });
+    final raw = widget.prefs.getString(ArtistCreditIndex.key);
+    if (busy || raw != lastIndex) {
+      setState(() { index=result; lastIndex=raw; reports.clear(); busy=false; });
+    }
+    scheduleFill();
+  }
+
+  void scheduleFill() {
+    fillTimer?.cancel();
+    if (!active || filling || busy) return;
+    final now = DateTime.now();
+    final next = ArtistCreditFill.nextAllowed(widget.prefs,now:now);
+    final delay = next?.difference(now) ?? const Duration(seconds:2);
+    // Do not keep a timer until tomorrow; a later visit can resume.
+    if (delay > const Duration(minutes:15)) return;
+    fillTimer=Timer(delay.isNegative ? Duration.zero : delay, () {
+      if (active) unawaited(fill());
+    });
+  }
+
+  Future<void> fill() async {
+    if (!active || filling || busy) return;
+    setState(()=>filling=true);
+    var attempted=0;
+    try {
+      tmdb ??= await storage.read(key:'tmdb') ?? '';
+      if (!active) return;
+      final client=ApiCacheClient(http.Client(),widget.prefs,
+        background:true,isCancelled:()=>!active);
+      fillClient=client;
+      attempted=await ArtistCreditFill.run(prefs:widget.prefs,entries:entries,
+        tmdb:tmdb!,active:()=>active,
+        fetch:(entry)=>ArtistCatalog(client).credits(entry,tmdb:tmdb!));
+      if (mounted && attempted>0) await load();
+    } catch (_) {
+      // Existing local statistics stay visible even when enrichment fails.
+    } finally {
+      fillClient?.close();
+      fillClient=null;
+      if (mounted) {
+        setState(()=>filling=false);
+        if (attempted>0) scheduleFill();
+      }
+    }
+  }
+
+  void toggleFill() {
+    setState(()=>paused=!paused);
+    if (paused) {
+      fillTimer?.cancel();
+      fillClient?.close();
+    } else {
+      scheduleFill();
+    }
   }
 
   ArtistStatistics get stats {
@@ -97,7 +189,14 @@ class _ArtistStatisticsPageState extends State<ArtistStatisticsPage> {
             Text('${report.covered} de ${report.total} obras concluídas com créditos disponíveis.',
               style:Theme.of(context).textTheme.titleSmall),
             const SizedBox(height:4),
-            const Text('Ranking parcial: usa somente créditos já consultados no catálogo. Não baixa elencos automaticamente.'),
+            if(report.covered<report.total) ...[
+              const Text('O ranking é preenchido gradualmente com os créditos disponíveis, sem consultar obras já armazenadas.'),
+              if(filling) const LinearProgressIndicator(),
+              Row(children:[
+                Expanded(child:Text(paused?'Atualização pausada':filling?'Buscando créditos faltantes…':'Atualização gradual · até 20 obras por dia',style:Theme.of(context).textTheme.bodySmall)),
+                TextButton(onPressed:toggleFill,child:Text(paused?'Retomar':'Pausar')),
+              ]),
+            ],
             if(period!=0) const Text('Considera obras atualmente concluídas com atividade registrada no período; não é a data de conclusão.'),
             const SizedBox(height:12),
             if(report.rows.isEmpty) const Text('Nenhum artista encontrado para estes filtros.'),
@@ -108,6 +207,8 @@ class _ArtistStatisticsPageState extends State<ArtistStatisticsPage> {
                 subtitle:Text(role==null?'Obras distintas':artistRoleLabel(row.artist.role)),
                 trailing:Text('${row.count}'),
                 onTap:() async {
+                  fillTimer?.cancel();
+                  fillClient?.close();
                   await Navigator.of(context).push<void>(MaterialPageRoute(builder:(_)=>ArtistPage(
                     artist:row.artist,onOpenWork:widget.onOpenWork,onAddToCollection:widget.onAddToCollection,onFavoriteChanged:widget.onFavoriteChanged,
                   )));
