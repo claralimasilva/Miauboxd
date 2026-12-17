@@ -56,7 +56,10 @@ void main() {
       );
       final poster = tester.getSize(find.byType(SkeletonBlock).first);
       expect(poster.height / poster.width, closeTo(1.5, 0.01));
-      expect(tester.getSize(find.byType(DiscoverSkeleton)).height, poster.height);
+      expect(
+        tester.getSize(find.byType(DiscoverSkeleton)).height,
+        poster.height,
+      );
       expect(tester.takeException(), isNull);
     }
   });

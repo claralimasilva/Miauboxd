@@ -239,8 +239,10 @@ class IgdbClient {
         'fields id,aggregated_rating,aggregated_rating_count,rating,rating_count,url; where id = $id; limit 1;',
         {'id': '$id'},
       );
-      return rows.whereType<Map<String, dynamic>>()
-          .where((row) => row['id'] == id).firstOrNull;
+      return rows
+          .whereType<Map<String, dynamic>>()
+          .where((row) => row['id'] == id)
+          .firstOrNull;
     });
     _queue = work.then<void>(
       (_) => Future<void>.delayed(const Duration(milliseconds: 550)),

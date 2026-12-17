@@ -446,12 +446,20 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       ),
       actions: [
         IconButton(
-          tooltip: switch (_tab) {0 => 'Atualizar avaliações', 1 => 'Atualizar publicações', _ => 'Atualizar críticas'},
+          tooltip: switch (_tab) {
+            0 => 'Atualizar avaliações',
+            1 => 'Atualizar publicações',
+            _ => 'Atualizar críticas',
+          },
           onPressed: _busy || _switching
               ? null
               : _tab == 0
               ? _refreshReviews
-              : _tab == 1 ? _refreshPosts : () async { await _criticsKey.currentState?.refresh(); },
+              : _tab == 1
+              ? _refreshPosts
+              : () async {
+                  await _criticsKey.currentState?.refresh();
+                },
           icon: const Icon(Icons.refresh_rounded),
         ),
       ],
@@ -575,7 +583,12 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                     ExcludeFocus(
                       excluding: _tab != 2,
                       child: _user != null && _criticsVisited
-                          ? ExternalReviewsPanel(key: _criticsKey, work: widget.work, episode: widget.episode, service: _externalReviews)
+                          ? ExternalReviewsPanel(
+                              key: _criticsKey,
+                              work: widget.work,
+                              episode: widget.episode,
+                              service: _externalReviews,
+                            )
                           : const SizedBox.shrink(),
                     ),
                   ],

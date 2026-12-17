@@ -27,7 +27,9 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1200, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: DiscoverSkeleton(searchGrid: true))),
+      const MaterialApp(
+        home: Scaffold(body: DiscoverSkeleton(searchGrid: true)),
+      ),
     );
     expect(find.byType(GridView), findsOneWidget);
     final rect = tester.getSize(find.byType(SkeletonBlock).first);
