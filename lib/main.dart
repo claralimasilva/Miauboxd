@@ -68,7 +68,7 @@ import 'search_intent_model.dart';
 import 'social_connections.dart';
 import 'social_profiles.dart';
 import 'social_notifications_page.dart';
-import 'social_remote_library.dart' show SocialFeedPage;
+import 'social_remote_library.dart' show SocialFeedCache, SocialFeedPage;
 import 'home_friends_activity.dart';
 import 'android_social_push.dart';
 import 'social_library.dart';
