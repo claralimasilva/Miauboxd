@@ -352,15 +352,12 @@ class _CompactAvailabilityOffersState extends State<CompactAvailabilityOffers> {
     final other = widget.offers
         .where((offer) => !preferred.contains(offer))
         .toList();
-    final theme = Theme.of(context);
     final visible = expanded ? [...preferred, ...other] : preferred;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (personalized && preferred.isEmpty)
           const Text('Nenhuma oferta encontrada nos seus streamings.'),
-        if (personalized && preferred.isNotEmpty)
-          Text('Meus streamings', style: theme.textTheme.labelSmall),
         if (visible.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 6),
