@@ -72,7 +72,7 @@ class _ArtistSearchResultsState extends State<ArtistSearchResults> {
               'api.themoviedb.org', '/3/search/person',
               {'api_key': key, 'query': query, 'page': '$next', 'language': 'pt-BR', 'include_adult': 'false'},
             )));
-            hasMore = hasMore || (ArtistCatalog.providerId(data['total_pages']) ?? 0) > next;
+            hasMore = hasMore || ((ArtistCatalog.providerId(data['total_pages']) ?? 0) > next && next < 50);
             for (final row in ArtistCatalog.rows(data['results'])) {
               final id = ArtistCatalog.providerId(row['id']);
               final name = cleanText(row['name']);
@@ -95,7 +95,7 @@ class _ArtistSearchResultsState extends State<ArtistSearchResults> {
             final data = ArtistCatalog.map(jsonDecode(response.body));
             if (data['errors'] != null) throw StateError('Unavailable');
             final rows = ArtistCatalog.map(ArtistCatalog.map(data['data'])['Page']);
-            hasMore = hasMore || ArtistCatalog.map(rows['pageInfo'])['hasNextPage'] == true;
+            hasMore = hasMore || (ArtistCatalog.map(rows['pageInfo'])['hasNextPage'] == true && next < 50);
             for (final row in ArtistCatalog.rows(rows['staff'])) {
               final id = ArtistCatalog.providerId(row['id']);
               final name = cleanText(ArtistCatalog.map(row['name'])['full']);
