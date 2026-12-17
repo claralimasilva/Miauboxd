@@ -16,6 +16,9 @@ class CommunityPost {
     required this.createdAt,
     this.editedAt,
     this.spoilerReported = false,
+    this.rating,
+    this.emotion,
+    this.evaluationAvailable = true,
   });
 
   final String id, author, username, name, body;
@@ -23,6 +26,28 @@ class CommunityPost {
   final DateTime createdAt;
   final DateTime? editedAt;
   final bool spoilerReported;
+  final double? rating;
+  final int? emotion;
+  final bool evaluationAvailable;
+
+  CommunityPost withEvaluation({
+    double? rating,
+    int? emotion,
+    bool available = true,
+  }) => CommunityPost(
+    id: id,
+    author: author,
+    username: username,
+    name: name,
+    avatar: avatar,
+    body: body,
+    createdAt: createdAt,
+    editedAt: editedAt,
+    spoilerReported: spoilerReported,
+    rating: rating,
+    emotion: emotion,
+    evaluationAvailable: available,
+  );
 
   factory CommunityPost.fromJson(Map<String, dynamic> row) {
     final profile = row['author'] as Map;
@@ -94,6 +119,66 @@ class CommunityPosts {
     'episode': 'eq.$episode',
   };
 
+  /// Reuse the current RLS-filtered rating projection. Never copy private
+  /// local notes or persist a second rating inside a publication.
+  Future<List<CommunityPost>> _withEvaluations(
+    List<CommunityPost> posts,
+    MediaKind kind,
+    String catalog,
+    int episode,
+    String user,
+  ) async {
+    if (posts.isEmpty) return posts;
+    final authors = posts.map((post) => post.author).toSet();
+    if (!authors.every(_uuid.hasMatch)) {
+      throw const FormatException('Autor inválido.');
+    }
+    try {
+      final rows = await _request(
+        'miauboxd_social_reviews',
+        user,
+        query: {
+          'select': 'user_id,rating,emotion',
+          ..._scope(kind, catalog, episode),
+          'user_id': 'in.(${authors.join(',')})',
+          'limit': '${authors.length}',
+        },
+      );
+      if (rows is! List || rows.length > authors.length) {
+        throw const FormatException('Avaliações inválidas.');
+      }
+      final evaluations = <String, (double?, int?)>{};
+      for (final row in rows) {
+        final author = row['user_id'];
+        if (author is! String ||
+            !authors.contains(author) ||
+            evaluations.containsKey(author)) {
+          throw const FormatException('Avaliação inválida.');
+        }
+        final rating = row['rating'];
+        final emotion = row['emotion'];
+        evaluations[author] = (
+          rating is int && rating >= 1 && rating <= 10 ? rating / 2 : null,
+          emotion is int && emotion >= 0 && emotion < 6 ? emotion : null,
+        );
+      }
+      return [
+        for (final post in posts)
+          post.withEvaluation(
+            rating: evaluations[post.author]?.$1,
+            emotion: evaluations[post.author]?.$2,
+          ),
+      ];
+    } catch (_) {
+      // Do not lose a confirmed publication if its optional metadata
+      // is temporarily unavailable. Never reuse stale/private ratings.
+      await cloud.requireAccount(expectedUser: user);
+      return [
+        for (final post in posts) post.withEvaluation(available: false),
+      ];
+    }
+  }
+
   Future<CommunityPostPage> read(
     MediaKind kind,
     String catalog,
@@ -121,14 +206,11 @@ class CommunityPosts {
     if (rows is! List || rows.length > pageSize + 1) {
       throw const FormatException('Publicações inválidas.');
     }
+    final posts = rows.take(pageSize).map(
+      (row) => CommunityPost.fromJson(Map<String, dynamic>.from(row as Map)),
+    ).toList();
     return CommunityPostPage(
-      rows
-          .take(pageSize)
-          .map(
-            (row) =>
-                CommunityPost.fromJson(Map<String, dynamic>.from(row as Map)),
-          )
-          .toList(),
+      await _withEvaluations(posts, kind, catalog, episode, user),
       rows.length > pageSize,
     );
   }
@@ -222,6 +304,6 @@ class CommunityPosts {
     if (post.id != id || post.author != user || post.body != body) {
       throw const CloudFailure('Não foi possível confirmar a publicação.');
     }
-    return post;
+    return (await _withEvaluations([post], kind, catalog, episode, user)).single;
   }
 }
