@@ -756,11 +756,12 @@ class _EntryDialogState extends State<EntryDialog> {
                       value: privateReview,
                       onChanged: (value) async {
                         if (await confirmLegacyReviewVisibility(
-                          context,
-                          wasPrivate: privateReview,
-                          nextPrivate: value,
-                          legacyText: review.text,
-                        ) && mounted) {
+                              context,
+                              wasPrivate: privateReview,
+                              nextPrivate: value,
+                              legacyText: review.text,
+                            ) &&
+                            mounted) {
                           setState(() => privateReview = value);
                         }
                       },

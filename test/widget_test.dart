@@ -85,25 +85,32 @@ void main() {
   testWidgets('legacy episode review remains private and is not a composer', (
     tester,
   ) async {
-    ({double rating, String review, String emotion, bool privateReview})? result;
+    ({double rating, String review, String emotion, bool privateReview})?
+    result;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
               onPressed: () async {
-                result = await showDialog<
-                  ({double rating, String review, String emotion, bool privateReview})
-                >(
-                  context: context,
-                  builder: (_) => const EpisodeRatingDialog(
-                    title: 'Avaliar episódio',
-                    rating: 4,
-                    review: 'Minha nota privada',
-                    allowEmotion: true,
-                    privateReview: true,
-                  ),
-                );
+                result =
+                    await showDialog<
+                      ({
+                        double rating,
+                        String review,
+                        String emotion,
+                        bool privateReview,
+                      })
+                    >(
+                      context: context,
+                      builder: (_) => const EpisodeRatingDialog(
+                        title: 'Avaliar episódio',
+                        rating: 4,
+                        review: 'Minha nota privada',
+                        allowEmotion: true,
+                        privateReview: true,
+                      ),
+                    );
               },
               child: const Text('Abrir'),
             ),

@@ -508,7 +508,6 @@ class _ReviewTile extends StatelessWidget {
   );
 }
 
-
 /// The legacy privacy flag controls both rating and saved text. Never
 /// accidentally expose an old private note while changing rating visibility.
 Future<bool> confirmLegacyReviewVisibility(
@@ -519,22 +518,23 @@ Future<bool> confirmLegacyReviewVisibility(
 }) async {
   if (!wasPrivate || nextPrivate || legacyText.trim().isEmpty) return true;
   return await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Compartilhar avaliação anterior?'),
-      content: const Text(
-        'A resenha ou comentário anterior também ficará visível conforme as permissões do seu perfil.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Manter privada'),
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Compartilhar avaliação anterior?'),
+          content: const Text(
+            'A resenha ou comentário anterior também ficará visível conforme as permissões do seu perfil.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Manter privada'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Compartilhar'),
+            ),
+          ],
         ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('Compartilhar'),
-        ),
-      ],
-    ),
-  ) == true;
+      ) ==
+      true;
 }

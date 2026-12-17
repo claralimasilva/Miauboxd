@@ -1352,7 +1352,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                               tilePadding: EdgeInsets.zero,
                               title: const Text('Comentário anterior'),
                               subtitle: Text(
-                                privateReview ? 'Privado' : 'Registro preservado',
+                                privateReview
+                                    ? 'Privado'
+                                    : 'Registro preservado',
                               ),
                               children: [SelectableText(review.text)],
                             ),
@@ -1374,11 +1376,12 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                 ? null
                                 : (value) async {
                                     if (await confirmLegacyReviewVisibility(
-                                      context,
-                                      wasPrivate: privateReview,
-                                      nextPrivate: value,
-                                      legacyText: review.text,
-                                    ) && mounted) {
+                                          context,
+                                          wasPrivate: privateReview,
+                                          nextPrivate: value,
+                                          legacyText: review.text,
+                                        ) &&
+                                        mounted) {
                                       setState(() {
                                         privateReview = value;
                                         dirty = true;
