@@ -499,19 +499,22 @@ class _EntryDialogState extends State<EntryDialog> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (currentEntry!.externalRating.isNotEmpty)
-                Expanded(child: Text(currentEntry!.externalRating))
-              else
-                const Spacer(),
-              if ((currentEntry!.runtimeMinutes ?? 0) > 0) ...[
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    formatRuntime(currentEntry!.runtimeMinutes!),
-                    textAlign: TextAlign.end,
-                  ),
+              Expanded(
+                child: Text(
+                  currentEntry!.externalRating,
+                  key: const ValueKey('entry-details-rating'),
                 ),
-              ],
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Text(
+                  (currentEntry!.runtimeMinutes ?? 0) > 0
+                      ? formatRuntime(currentEntry!.runtimeMinutes!)
+                      : '',
+                  key: const ValueKey('entry-details-runtime'),
+                  textAlign: TextAlign.end,
+                ),
+              ),
             ],
           ),
         if (widget.kind == MediaKind.game && status != MediaStatus.notGame)
