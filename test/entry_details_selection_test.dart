@@ -12,6 +12,48 @@ Finder posterButton(String tooltip) => find.byWidgetPredicate(
 );
 
 void main() {
+  testWidgets('work collection popup lists saved collections and supports creating a new one', (tester) async {
+    SharedPreferences.setMockInitialValues({'media_collections_v1':
+      '[{"id":"c","title":"Minha coleção","ids":[]}]'});
+    final entry = MediaEntry(id:'manual-film',title:'Filme',kind:MediaKind.film);
+    final calls = <(String?, String?)>[];
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:EntryDialog(
+      kind:MediaKind.film,entry:entry,isSaved:true,
+      onAddArtistCollection:(works,id,name) async {
+        expect(works.single.id,entry.id);
+        calls.add((id,name));
+        return true;
+      },
+    ))));
+    await tester.pumpAndSettle();
+    final button = posterButton('Adicionar à coleção');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text('Minha coleção'),findsOneWidget);
+    expect(find.text('Criar nova coleção'),findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(calls,isEmpty);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Minha coleção'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton,'Adicionar'));
+    await tester.pumpAndSettle();
+    expect(calls,[('c',null)]);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Criar nova coleção'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField,'Nome da coleção'),'Nova');
+    await tester.tap(find.widgetWithText(FilledButton,'Adicionar'));
+    await tester.pumpAndSettle();
+    expect(calls,[('c',null),(null,'Nova')]);
+    expect(find.byType(EntryDialog),findsOneWidget);
+    await tester.pump(const Duration(seconds:4));
+  });
+
   testWidgets('holding a poster action shows its label without activating it', (
     tester,
   ) async {
