@@ -60,6 +60,7 @@ class AndroidSocialPush {
   static String? _registered;
   static DateTime? _registeredAt;
   static Future<void> _queue = Future.value();
+  static Future<AndroidPushResult>? _foregroundSync;
 
   static Future<Map<Object?, Object?>> state() async {
     if (!isAndroidNative) return {};
@@ -81,7 +82,8 @@ class AndroidSocialPush {
       state['channelAllowed'] != false &&
       state['owner'] == user &&
       state['registeredOwner'] == user &&
-      state['device'] is String;
+      state['device'] is String &&
+      (state['device'] as String).isNotEmpty;
 
   static Future<void> openSettings() async {
     if (!isAndroidNative) return;
@@ -135,21 +137,42 @@ class AndroidSocialPush {
   static Future<bool> sync({bool enable = false}) async =>
       (await syncDetailed(enable: enable)).success;
 
-  static Future<AndroidPushResult> syncDetailed({bool enable = false}) async {
+  static Future<AndroidPushResult> syncDetailed({
+    bool enable = false,
+    String? expectedUser,
+  }) async {
     if (!isAndroidNative) return AndroidPushResult.unsupported;
-    final work = _queue.then((_) => _sync(enable: enable));
+    final automatic = !enable && expectedUser == null;
+    final pending = _foregroundSync;
+    if (automatic && pending != null) return pending;
+    final work = _queue.then(
+      (_) => _sync(enable: enable, expectedUser: expectedUser),
+    );
     _queue = work.then<void>((_) {}, onError: (Object _, StackTrace _) {});
-    return work;
+    if (!automatic) return work;
+    _foregroundSync = work;
+    try {
+      return await work;
+    } finally {
+      if (identical(_foregroundSync, work)) _foregroundSync = null;
+    }
   }
 
-  static Future<AndroidPushResult> _sync({required bool enable}) async {
+  static Future<AndroidPushResult> _sync({
+    required bool enable,
+    String? expectedUser,
+  }) async {
     final client = http.Client();
     try {
       final prefs = await SharedPreferences.getInstance();
       final cloud = MiauCloud(client);
       await cloud.readSession();
       final user = cloud.userId;
+      if (expectedUser != null && user != expectedUser) {
+        return AndroidPushResult.account;
+      }
       final local = await state();
+      if (local.isEmpty) return AndroidPushResult.binding;
       if (local['configured'] != true) return AndroidPushResult.configuration;
       if (user == null ||
           (prefs.getString(cloudLocalOwnerKey) != null &&
@@ -188,6 +211,7 @@ class AndroidSocialPush {
       }
       final identity = '$user:$device:$token';
       if (!enable &&
+          isRegistered(local, user) &&
           identity == _registered &&
           _registeredAt != null &&
           DateTime.now().difference(_registeredAt!) <
@@ -219,7 +243,17 @@ class AndroidSocialPush {
         'owner': user,
         'device': device,
       });
-      if (bound != true) return AndroidPushResult.binding;
+      if (bound != true) {
+        // Avoid retaining an orphan registration if the channel or device
+        // binding changed during the network request.
+        try {
+          await _delete(cloud, user, device);
+        } catch (_) {
+          // A remote registration cannot display a message without the
+          // corresponding local account/device binding.
+        }
+        return AndroidPushResult.binding;
+      }
       if (!await prefs.setString(preference, user)) {
         await _clear(cloud, prefs);
         return AndroidPushResult.binding;
