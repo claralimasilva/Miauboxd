@@ -754,8 +754,16 @@ class _EntryDialogState extends State<EntryDialog> {
                             : 'Conforme as permissões do seu perfil',
                       ),
                       value: privateReview,
-                      onChanged: (value) =>
-                          setState(() => privateReview = value),
+                      onChanged: (value) async {
+                        if (await confirmLegacyReviewVisibility(
+                          context,
+                          wasPrivate: privateReview,
+                          nextPrivate: value,
+                          legacyText: review.text,
+                        ) && mounted) {
+                          setState(() => privateReview = value);
+                        }
+                      },
                       secondary: Icon(
                         privateReview
                             ? Icons.lock_outline
