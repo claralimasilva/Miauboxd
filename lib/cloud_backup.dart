@@ -19,8 +19,7 @@ const cloudKey = 'sb_publishable_s_rss8MaInl5RhnhbaltRQ_ey0oqBMM';
 const cloudApp = 'miauboxd';
 // Shared Pages paths are not isolated browser origins. Enable web account
 // storage only after the operator approves the origin trust boundary.
-const webAccountEnabled =
-    !kIsWeb || bool.fromEnvironment('MIAU_OAUTH_WEB_ENABLED');
+final webAccountEnabled = !kIsWeb || (const bool.fromEnvironment('MIAU_OAUTH_WEB_ENABLED') && Uri.base.origin == 'https://miauboxd.vercel.app');
 const cloudStringKeys = [
   'media_collections_v1',
   'miau_goals_v1',
@@ -143,12 +142,12 @@ class MiauCloud {
             defaultValue: '47128ba6-85fd-4eae-b1b3-fba54ce7138a',
           );
     const redirect = kIsWeb
-        ? 'https://claralimasilva.github.io/Miauboxd/'
+        ? 'https://miauboxd.vercel.app/'
         : String.fromEnvironment(
             'MIAU_OAUTH_REDIRECT',
             defaultValue: 'https://miau-conta.vercel.app/callback/miauboxd',
           );
-    if (!enabled || id.isEmpty || redirect.isEmpty) return null;
+    if (!enabled || !webAccountEnabled || id.isEmpty || redirect.isEmpty) return null;
     if (kIsWeb &&
         (id == '47128ba6-85fd-4eae-b1b3-fba54ce7138a' ||
             !RegExp(
@@ -161,7 +160,7 @@ class MiauCloud {
         uri.scheme != 'https' ||
         uri.host.isEmpty ||
         uri.path.isEmpty ||
-        uri.path == '/' ||
+        (!kIsWeb && uri.path == '/') ||
         uri.hasQuery ||
         uri.hasFragment ||
         uri.userInfo.isNotEmpty) {
