@@ -8,7 +8,11 @@ import 'miau_awards.dart';
 
 /// The catalog is queried only on explicit search, never on each keystroke.
 class AwardSuggestionPage extends StatefulWidget {
-  const AwardSuggestionPage({super.key, required this.service, this.year = 2026});
+  const AwardSuggestionPage({
+    super.key,
+    required this.service,
+    this.year = 2026,
+  });
   final int year;
   final MiauAwardService service;
   @override

@@ -143,8 +143,8 @@ class PatinhasCampaignBanner extends StatelessWidget {
   static const double height = 48;
   static double heightFor(double width, int year, double scaledText) =>
       year == 2026 && scaledText <= 20 && width.isFinite && width > 0
-          ? width * 207 / 2496
-          : height;
+      ? width * 207 / 2496
+      : height;
 
   @override
   Widget build(BuildContext context) {
@@ -188,8 +188,11 @@ class PatinhasCampaignBanner extends StatelessWidget {
           onTap: onTap,
           child: SizedBox(
             width: double.infinity,
-            height: heightFor(MediaQuery.sizeOf(context).width, year,
-                MediaQuery.textScalerOf(context).scale(14)),
+            height: heightFor(
+              MediaQuery.sizeOf(context).width,
+              year,
+              MediaQuery.textScalerOf(context).scale(14),
+            ),
             child: useArt
                 ? Image.asset(
                     asset,

@@ -49,15 +49,19 @@ class _LibraryScreenState extends State<LibraryScreen>
   bool _nominating = false;
 
   Future<void> _refreshAwardEdition() async {
-    if (!mounted || _awardLoading ||
-        !const bool.fromEnvironment('MIAU_AWARDS_ENABLED')) return;
+    if (!mounted ||
+        _awardLoading ||
+        !const bool.fromEnvironment('MIAU_AWARDS_ENABLED')) {
+      return;
+    }
     final year = patinhasCampaignYear(DateTime.now());
     if (year == null) return;
     _awardLoading = true;
     final client = http.Client();
     try {
       final result = await MiauAwardService(MiauCloud(client)).current();
-      if (mounted) setState(() => _awardEdition = result?.year == year ? result : null);
+      if (mounted)
+        setState(() => _awardEdition = result?.year == year ? result : null);
     } catch (_) {
       if (mounted) setState(() => _awardEdition = null);
     } finally {
@@ -66,11 +70,18 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
-  Future<void> _nominateWork(BuildContext detailsContext, MediaEntry work) async {
+  Future<void> _nominateWork(
+    BuildContext detailsContext,
+    MediaEntry work,
+  ) async {
     final edition = _awardEdition;
     final id = awardCatalogId(work);
-    if (_nominating || edition == null || id == null ||
-        !edition.acceptsSuggestions(DateTime.now())) return;
+    if (_nominating ||
+        edition == null ||
+        id == null ||
+        !edition.acceptsSuggestions(DateTime.now())) {
+      return;
+    }
     _nominating = true;
     final client = http.Client();
     try {
@@ -79,7 +90,12 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (!detailsContext.mounted) return;
       if (user == null) {
         ScaffoldMessenger.of(detailsContext).showSnackBar(
-          const SnackBar(content: Text('Entre na Conta Miau pelo Perfil para indicar obras.')));
+          const SnackBar(
+            content: Text(
+              'Entre na Conta Miau pelo Perfil para indicar obras.',
+            ),
+          ),
+        );
         return;
       }
       final prize = await showDialog<AwardPrize>(
@@ -88,30 +104,67 @@ class _LibraryScreenState extends State<LibraryScreen>
           title: Text('Indicar ${work.title}'),
           children: [
             for (final prize in AwardPrize.values)
-              SimpleDialogOption(onPressed: () => Navigator.pop(context, prize),
-                child: Text('${prize.label} · ${awardCategoryFor(prize, work.kind).label}')),
-            SimpleDialogOption(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, prize),
+                child: Text(
+                  '${prize.label} · ${awardCategoryFor(prize, work.kind).label}',
+                ),
+              ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar'),
+            ),
           ],
         ),
       );
-      if (!detailsContext.mounted || prize == null || !edition.acceptsSuggestions(DateTime.now())) return;
-      final added = await service.suggest(edition.year, awardCategoryFor(prize, work.kind), id, work.title, user);
-      if (detailsContext.mounted) ScaffoldMessenger.of(detailsContext).showSnackBar(SnackBar(
-        content: Text(added ? 'Indicação enviada para verificação.' : 'Obra já indicada ou já presente na cédula.')));
+      if (!detailsContext.mounted ||
+          prize == null ||
+          !edition.acceptsSuggestions(DateTime.now()))
+        return;
+      final added = await service.suggest(
+        edition.year,
+        awardCategoryFor(prize, work.kind),
+        id,
+        work.title,
+        user,
+      );
+      if (detailsContext.mounted) {
+        ScaffoldMessenger.of(detailsContext).showSnackBar(
+          SnackBar(
+            content: Text(
+              added
+                  ? 'Indicação enviada para verificação.'
+                  : 'Obra já indicada ou já presente na cédula.',
+            ),
+          ),
+        );
+      }
     } catch (_) {
-      if (detailsContext.mounted) ScaffoldMessenger.of(detailsContext).showSnackBar(
-        const SnackBar(content: Text('Não foi possível indicar. Confira o período de indicações e seu limite.')));
+      if (detailsContext.mounted) {
+        ScaffoldMessenger.of(detailsContext).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Não foi possível indicar. Confira o período de indicações e seu limite.',
+            ),
+          ),
+        );
+      }
     } finally {
       client.close();
       _nominating = false;
     }
   }
+
   final _patinhasShown = <int>{};
 
   void _updatePatinhasSeason() {
     if (!mounted) return;
     final year = patinhasCampaignYear(DateTime.now());
-    if (_patinhasYear != year) setState(() { _patinhasYear = year; _awardEdition = null; });
+    if (_patinhasYear != year)
+      setState(() {
+        _patinhasYear = year;
+        _awardEdition = null;
+      });
   }
 
   Future<void> openPatinhasCampaign() async {
@@ -1144,8 +1197,10 @@ class _LibraryScreenState extends State<LibraryScreen>
               ? PreferredSize(
                   preferredSize: Size.fromHeight(
                     PatinhasCampaignBanner.heightFor(
-                      MediaQuery.sizeOf(context).width, _patinhasYear!,
-                      MediaQuery.textScalerOf(context).scale(14)),
+                      MediaQuery.sizeOf(context).width,
+                      _patinhasYear!,
+                      MediaQuery.textScalerOf(context).scale(14),
+                    ),
                   ),
                   child: PatinhasCampaignBanner(
                     year: _patinhasYear!,

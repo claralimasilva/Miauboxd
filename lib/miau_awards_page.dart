@@ -123,11 +123,16 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                         ),
                       ),
                     ),
-                  if (widget.enabled && edition?.acceptsSuggestions(DateTime.now()) == true && !failed)
+                  if (widget.enabled &&
+                      edition?.acceptsSuggestions(DateTime.now()) == true &&
+                      !failed)
                     FilledButton.icon(
                       onPressed: () => Navigator.of(context).push<void>(
                         MaterialPageRoute(
-                          builder: (_) => AwardSuggestionPage(service: service, year: edition!.year),
+                          builder: (_) => AwardSuggestionPage(
+                            service: service,
+                            year: edition!.year,
+                          ),
                         ),
                       ),
                       icon: const Icon(Icons.add_rounded),

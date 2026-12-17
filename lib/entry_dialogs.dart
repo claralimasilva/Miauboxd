@@ -564,11 +564,13 @@ class _EntryDialogState extends State<EntryDialog> {
     final colors = Theme.of(context).colorScheme;
     final cover = <Widget>[
       if (currentEntry != null) ...[
-        if (widget.nominationEdition?.acceptsSuggestions(DateTime.now()) == true &&
+        if (widget.nominationEdition?.acceptsSuggestions(DateTime.now()) ==
+                true &&
             widget.onNominate != null &&
             status != MediaStatus.notGame &&
             awardCatalogId(currentEntry!) != null &&
-            (int.tryParse(currentEntry!.releaseYear) ?? 0) <= widget.nominationEdition!.year)
+            (int.tryParse(currentEntry!.releaseYear) ?? 0) <=
+                widget.nominationEdition!.year)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: SizedBox(
@@ -579,7 +581,9 @@ class _EntryDialogState extends State<EntryDialog> {
                   backgroundColor: colors.primaryContainer,
                   foregroundColor: colors.onPrimaryContainer,
                 ),
-                onPressed: _adding ? null : () => widget.onNominate!(context, currentEntry!),
+                onPressed: _adding
+                    ? null
+                    : () => widget.onNominate!(context, currentEntry!),
                 icon: const Icon(Icons.emoji_events_outlined),
                 label: const Text('Indicar esta obra'),
               ),
@@ -671,9 +675,13 @@ class _EntryDialogState extends State<EntryDialog> {
                       icon: Icon(
                         isSaved ? Icons.check_rounded : Icons.add_rounded,
                       ),
-                      onPressed: _adding ? null : isSaved
+                      onPressed: _adding
+                          ? null
+                          : isSaved
                           ? (widget.onDelete == null ? null : confirmDelete)
-                          : status != null ? null : _quickAdd,
+                          : status != null
+                          ? null
+                          : _quickAdd,
                     ),
                     IconButton.filled(
                       style: posterActionStyle,
@@ -768,7 +776,6 @@ class _EntryDialogState extends State<EntryDialog> {
             );
           },
         ),
-
       ],
     ];
     final metadata = <Widget>[

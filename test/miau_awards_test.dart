@@ -62,15 +62,40 @@ void main() {
     },
   );
 
-  test('nomination window is independent of ballot and stops at Brasília midnight', () {
-    final edition = AwardEdition(year: 2026, nominationsOpen: true,
-      opensAt: DateTime.utc(2026,12,23,3), isOpen:false);
-    expect(edition.acceptsSuggestions(DateTime.utc(2026,12,23,2,59)), isTrue);
-    expect(edition.acceptsSuggestions(DateTime.utc(2026,12,23,3)), isFalse);
-    expect(edition.isOpen, isFalse);
-    expect(awardCategoryFor(AwardPrize.hairball, MediaKind.anime), AwardCategory.worstAnime);
-    expect(awardCatalogId(MediaEntry(id:'rawg:42',title:'Game',kind:MediaKind.game)), 'rawg:42');
-    expect(awardCatalogId(MediaEntry(id:'local-1',title:'Game',kind:MediaKind.game)), isNull);
-  });
-
+  test(
+    'nomination window is independent of ballot and stops at Brasília midnight',
+    () {
+      final edition = AwardEdition(
+        year: 2026,
+        nominationsOpen: true,
+        opensAt: DateTime.utc(2026, 12, 23, 3),
+        isOpen: false,
+      );
+      expect(
+        edition.acceptsSuggestions(DateTime.utc(2026, 12, 23, 2, 59)),
+        isTrue,
+      );
+      expect(
+        edition.acceptsSuggestions(DateTime.utc(2026, 12, 23, 3)),
+        isFalse,
+      );
+      expect(edition.isOpen, isFalse);
+      expect(
+        awardCategoryFor(AwardPrize.hairball, MediaKind.anime),
+        AwardCategory.worstAnime,
+      );
+      expect(
+        awardCatalogId(
+          MediaEntry(id: 'rawg:42', title: 'Game', kind: MediaKind.game),
+        ),
+        'rawg:42',
+      );
+      expect(
+        awardCatalogId(
+          MediaEntry(id: 'local-1', title: 'Game', kind: MediaKind.game),
+        ),
+        isNull,
+      );
+    },
+  );
 }

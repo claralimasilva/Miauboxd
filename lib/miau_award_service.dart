@@ -39,7 +39,8 @@ class MiauAwardService {
   /// Only public approved slate; never store private receipts here.
   Future<AwardEdition?> current({bool force = false}) async {
     final cached = _publicEdition;
-    if (!force && cached != null &&
+    if (!force &&
+        cached != null &&
         DateTime.now().difference(cached.$1) < const Duration(minutes: 2)) {
       return cached.$2;
     }

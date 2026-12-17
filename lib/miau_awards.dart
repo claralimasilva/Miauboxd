@@ -75,8 +75,8 @@ class AwardEdition {
   final DateTime? opensAt, closesAt;
   final bool isOpen, hasResults, nominationsOpen;
 
-  bool acceptsSuggestions(DateTime now) => nominationsOpen &&
-      opensAt != null && now.isBefore(opensAt!);
+  bool acceptsSuggestions(DateTime now) =>
+      nominationsOpen && opensAt != null && now.isBefore(opensAt!);
 
   factory AwardEdition.fromJson(Map<String, dynamic> json) {
     final year = json['year'] as int;
@@ -124,18 +124,21 @@ class AwardEdition {
   }
 }
 
-
 /// Only identifiers accepted by the server's nomination guard.
 String? awardCatalogId(MediaEntry entry) {
   if (entry.isSoftware) return null;
   final pattern = switch (entry.kind) {
     MediaKind.film => r'^(tmdb:movie:[1-9][0-9]{0,11}|imdb:tt[0-9]+)$',
-    MediaKind.series => r'^(tmdb:tv:[1-9][0-9]{0,11}|tvmaze:[1-9][0-9]{0,11}|imdb:tt[0-9]+)$',
+    MediaKind.series =>
+      r'^(tmdb:tv:[1-9][0-9]{0,11}|tvmaze:[1-9][0-9]{0,11}|imdb:tt[0-9]+)$',
     MediaKind.anime => r'^(mal|anilist):[1-9][0-9]{0,11}$',
     MediaKind.game => r'^(rawg|steam|igdb):[1-9][0-9]{0,11}$',
   };
   final valid = RegExp(pattern);
-  return [entry.id, ...catalogIdentifiers(entry)].where(valid.hasMatch).firstOrNull;
+  return [
+    entry.id,
+    ...catalogIdentifiers(entry),
+  ].where(valid.hasMatch).firstOrNull;
 }
 
 AwardCategory awardCategoryFor(AwardPrize prize, MediaKind kind) =>
