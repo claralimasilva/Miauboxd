@@ -59,41 +59,42 @@ void main() {
     );
     expect(offers.single.url, 'https://store.steampowered.com/app/42/');
   });
-  testWidgets('logo tiles show offer types and expand without losing providers', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: SizedBox(
-            width: 320,
-            child: CompactAvailabilityOffers(
-              offers: [
-                AvailabilityOffer('Netflix', 'Assinatura', ''),
-                AvailabilityOffer('Amazon Prime Video', 'Assinatura', ''),
-                AvailabilityOffer('Globoplay', 'Assinatura', ''),
-                AvailabilityOffer('Claro tv+', 'Assinatura', ''),
-                AvailabilityOffer('Amazon Video', 'Compra', ''),
-              ],
+  testWidgets(
+    'logo tiles show offer types and expand without losing providers',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 320,
+              child: CompactAvailabilityOffers(
+                offers: [
+                  AvailabilityOffer('Netflix', 'Assinatura', ''),
+                  AvailabilityOffer('Amazon Prime Video', 'Assinatura', ''),
+                  AvailabilityOffer('Globoplay', 'Assinatura', ''),
+                  AvailabilityOffer('Claro tv+', 'Assinatura', ''),
+                  AvailabilityOffer('Amazon Video', 'Compra', ''),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    );
-    expect(find.text('Assinatura'), findsNWidgets(4));
-    expect(find.text('Prime Video'), findsNothing);
-    expect(find.byTooltip('Amazon Prime Video · Assinatura'), findsOneWidget);
-    expect(find.text('Compra'), findsNothing);
-    await tester.tap(find.text('Mais 1 opções'));
-    await tester.pumpAndSettle();
-    expect(find.text('Compra'), findsOneWidget);
-    expect(find.text('Amazon Video'), findsNothing);
-    expect(find.byTooltip('Amazon Video · Compra'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.tap(find.text('Ver menos'));
-    await tester.pumpAndSettle();
-    expect(find.text('Compra'), findsNothing);
-  });
+      );
+      expect(find.text('Assinatura'), findsNWidgets(4));
+      expect(find.text('Prime Video'), findsNothing);
+      expect(find.byTooltip('Amazon Prime Video · Assinatura'), findsOneWidget);
+      expect(find.text('Compra'), findsNothing);
+      await tester.tap(find.text('Mais 1 opções'));
+      await tester.pumpAndSettle();
+      expect(find.text('Compra'), findsOneWidget);
+      expect(find.text('Amazon Video'), findsNothing);
+      expect(find.byTooltip('Amazon Video · Compra'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Ver menos'));
+      await tester.pumpAndSettle();
+      expect(find.text('Compra'), findsNothing);
+    },
+  );
   testWidgets('subscribed providers are visible before expanding others', (
     tester,
   ) async {
