@@ -12,6 +12,38 @@ import 'package:miauboxd/library.dart';
 import 'package:miauboxd/social_review_widgets.dart';
 
 void main() {
+  testWidgets('community does not open when saving evaluation fails', (
+    tester,
+  ) async {
+    var attempts = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CommunityReviewButton(
+            entry: MediaEntry(
+              id: 'mal:1',
+              title: 'Anime',
+              kind: MediaKind.anime,
+            ),
+            beforeOpen: () async {
+              attempts++;
+              return false;
+            },
+            clientFactory: () => throw StateError('Unexpected network call'),
+          ),
+        ),
+      ),
+    );
+    final open = find.text('Avaliações da comunidade');
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(attempts, 1);
+    expect(find.text('Fechar'), findsNothing);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
+  });
+
   testWidgets('community reviews reopen with cached data and no loading bar', (
     tester,
   ) async {
@@ -75,6 +107,8 @@ void main() {
     await tester.tap(open);
     await tester.pumpAndSettle();
     expect(find.text('Miau'), findsOneWidget);
+    expect(find.byType(AppBar), findsOneWidget);
+    expect(find.text('Anime'), findsOneWidget);
     await tester.tap(find.text('Fechar'));
     await tester.pumpAndSettle();
     await tester.tap(open);
