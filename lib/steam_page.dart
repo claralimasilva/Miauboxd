@@ -291,7 +291,12 @@ class _SteamPageState extends State<SteamPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Steam')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.symmetric(
+          horizontal: MediaQuery.sizeOf(context).width > 640
+              ? (MediaQuery.sizeOf(context).width - 608) / 2
+              : 16,
+          vertical: 16,
+        ),
         children: [
           const Text(
             'Conecte sua biblioteca Steam. Os detalhes de jogos precisam estar públicos. As credenciais ficam no armazenamento seguro do celular.',
