@@ -714,8 +714,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         _savingReview ||
         user == null ||
         review.author != user ||
-        save == null)
+        save == null) {
       return;
+    }
     await showDialog<bool>(
       context: context,
       barrierDismissible: false,
