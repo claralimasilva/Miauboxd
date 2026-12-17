@@ -538,6 +538,11 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
                               : null,
                         ),
                         if (create || recovery) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'Crie uma senha exclusiva para a Conta Miau. Não reutilize senhas de outros aplicativos ou sites. Se possível, use um gerenciador de senhas.',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
                           const SizedBox(height: 12),
                           TextFormField(
                             controller: _confirm,
