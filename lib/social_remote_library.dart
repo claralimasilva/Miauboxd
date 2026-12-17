@@ -513,10 +513,12 @@ class SocialFeedPage extends StatefulWidget {
     this.onOpen,
     this.cache,
     this.clientFactory,
+    this.library = const [],
   });
   final SocialFeedCache? cache;
   final http.Client Function()? clientFactory;
   final String user;
+  final List<MediaEntry> library;
   final SocialOpenWork? onOpen;
 
   @override
@@ -566,10 +568,10 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
             _more = _offset == SocialLibrary.pageSize;
             _hasData = true;
           });
-          if (useCache && _own) return;
+          // Always revalidate review visibility, including own activities.
         }
       }
-      final rows = await _library.feed(
+      final rows = await _library.combinedFeed(
         expectedUser: widget.user,
         offset: append ? _offset : 0,
         own: _own,
@@ -586,7 +588,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
         _more = rows.length == SocialLibrary.pageSize;
         for (final row in rows) {
           if (!_events.any(
-            (e) => e.owner == row.owner && e.work.key == row.work.key,
+            (e) => e.feedKey == row.feedKey,
           )) {
             _events.add(row);
           }
@@ -603,6 +605,69 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
           _error = AppFailure.describe(error);
         });
       }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  bool _consumed(SocialActivity event) {
+    return widget.library.any((entry) =>
+      entry.kind == event.work.kind &&
+      event.work.catalogId.isNotEmpty &&
+      catalogIdentifiers(entry).contains(event.work.catalogId) &&
+      (event.episode != null && event.episode! > 0
+        ? entry.watchedEpisodes.contains(event.episode)
+        : entry.status == MediaStatus.completed));
+  }
+
+  Future<void> _openReview(SocialActivity event) async {
+    if (_busy) return;
+    if (!_own && (event.spoilerReported || !_consumed(event))) {
+      final allowed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Atenção: spoilers'),
+          content: Text(event.spoilerReported
+            ? 'Esta resenha foi relatada como spoiler.'
+            : 'Você ainda não marcou esta obra ou episódio como assistido ou concluído. A resenha pode conter spoilers.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Voltar')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Revelar')),
+          ],
+        ),
+      );
+      if (!mounted || allowed != true) return;
+    }
+    setState(() => _busy = true);
+    try {
+      final review = await _library.openFeedReview(event, expectedUser: widget.user, own: _own);
+      if (!mounted) return;
+      if (review == null) {
+        _cache.clear();
+        setState(() => _events.remove(event));
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Resenha não está mais disponível.')));
+        return;
+      }
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(review.work.title),
+          content: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('@${review.username}${review.episode == null ? '' : ' · Episódio ${review.episode}'}'),
+              const SizedBox(height: 12),
+              SelectableText(review.body!),
+            ],
+          )),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fechar')),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -665,8 +730,23 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
           return const SizedBox.shrink();
         }
         final event = _events[index];
-        final key =
-            '${event.owner}:${event.work.key}:${event.at.toIso8601String()}';
+        if (event.isReview) {
+          return Card(
+            key: ValueKey(event.feedKey),
+            child: ListTile(
+              leading: const Icon(Icons.rate_review_outlined),
+              title: Text('@${event.username} publicou uma resenha em ${event.work.title}'),
+              subtitle: Text([
+                if (event.episode != null) 'Episódio ${event.episode}',
+                if (!_own && (event.spoilerReported || !_consumed(event))) 'Possível spoiler',
+                if (!event.dateKnown) 'Data não registrada',
+              ].join(' · ')),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: _busy ? null : () => _openReview(event),
+            ),
+          );
+        }
+        final key = event.feedKey;
         final show = _own || (!_busy && _revealed.contains(key));
         return Card(
           key: ValueKey(key),
