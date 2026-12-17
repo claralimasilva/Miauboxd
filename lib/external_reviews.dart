@@ -162,12 +162,16 @@ bool openCriticMatch(MediaEntry work, Map row) {
   }
   String platform(String value) {
     final p = _ocTitle(value);
-    if (p == 'steam' || p == 'pc' || p == 'windows' || p == 'pc windows')
+    if (p == 'steam' || p == 'pc' || p == 'windows' || p == 'pc windows') {
       return 'pc';
+    }
     if (p == 'ps5' || p == 'playstation 5') return 'ps5';
     if (p == 'ps4' || p == 'playstation 4') return 'ps4';
-    if (p == 'xbox series x s' || p == 'xbox series x' || p == 'xbox series s')
+    if (p == 'xbox series x s' ||
+        p == 'xbox series x' ||
+        p == 'xbox series s') {
       return 'xbox series';
+    }
     if (p == 'xbox one') return 'xbox one';
     if (p == 'nintendo switch' || p == 'switch') return 'switch';
     return '';
@@ -415,8 +419,9 @@ class ExternalReviews {
           final detail = await oc('/game/$gameId', {});
           if (detail is! Map ||
               detail['id'] != gameId ||
-              !openCriticMatch(work, detail))
+              !openCriticMatch(work, detail)) {
             return;
+          }
           final url = 'https://opencritic.com/game/$gameId';
           add(
             'OpenCritic',
@@ -436,8 +441,9 @@ class ExternalReviews {
             if (outlet is! String ||
                 outlet.isEmpty ||
                 link == null ||
-                !seen.add(link))
+                !seen.add(link)) {
               continue;
+            }
             final authors = (review['authors'] as List? ?? [])
                 .whereType<String>()
                 .join(', ');
