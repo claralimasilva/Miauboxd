@@ -107,6 +107,12 @@ do $publication$ declare result jsonb; begin
  select categories into result from public.miauboxd_award_publications where year=2027;
  if jsonb_array_length(result) is distinct from 8 then raise exception 'Missing publication'; end if;
  if result::text like '%user_id%' then raise exception 'Private identity leaked'; end if;
+ if public.miauboxd_award_notice()->>'phase' is distinct from 'results' then
+   raise exception 'Published result notice missing';
+ end if;
+ if public.miauboxd_award_current()->>'has_results' is distinct from 'true' then
+   raise exception 'Published result highlight missing';
+ end if;
 end $publication$;
 reset role;
 rollback;
