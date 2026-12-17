@@ -67,6 +67,8 @@ import 'catalog.dart';
 import 'episode_list.dart';
 import 'episode_confirmation.dart';
 import 'catalog_screen.dart';
+import 'discover_hidden.dart';
+import 'discover_hidden_page.dart';
 import 'rating_stars.dart';
 import 'social_review_widgets.dart';
 import 'android_services_panel.dart';
