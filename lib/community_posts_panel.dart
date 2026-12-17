@@ -11,6 +11,7 @@ import 'social_avatar.dart';
 import 'social_connections.dart';
 import 'social_profile_view.dart';
 import 'social_review_interactions.dart';
+import 'social_review_widgets.dart' show ReviewVisibilityButton;
 import 'social_report_button.dart';
 
 /// New posts are independent of existing evaluations and are not cached
@@ -48,6 +49,8 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
   final _posts = <CommunityPost>[];
   final _interactions = <String, CommunityInteraction>{};
   bool _loading = false, _sending = false, _more = false, _loaded = false;
+  bool _private = false;
+  bool? _pendingPrivate;
   String? _loadError, _sendError, _pendingId, _pendingBody;
 
   String _describe(Object error) =>
@@ -135,8 +138,9 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
   Future<void> _publish() async {
     final text = _draft.text.trim();
     if (_sending || _loading || text.isEmpty) return;
-    if (_pendingBody != text || _pendingId == null) {
+    if (_pendingBody != text || _pendingId == null || _pendingPrivate != _private) {
       _pendingBody = text;
+      _pendingPrivate = _private;
       _pendingId = newSocialReplyId();
     }
     final revision = SocialConnections.revision;
@@ -156,6 +160,7 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
         text,
         user: widget.user,
         preferredWorkKey: widget.workKey,
+        isPrivate: _private,
         onMissingWork: widget.onMissingWork,
       );
       if (!mounted) return;
@@ -169,6 +174,8 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
         _draft.clear();
         _pendingBody = null;
         _pendingId = null;
+        _pendingPrivate = null;
+        _private = false;
       });
     } catch (error) {
       if (mounted) setState(() => _sendError = _describe(error));
@@ -243,15 +250,20 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
                       _sendError!,
                       style: TextStyle(color: theme.colorScheme.error),
                     ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: FilledButton(
-                      onPressed:
-                          _sending || _loading || _draft.text.trim().isEmpty
-                          ? null
-                          : _publish,
-                      child: Text(_sending ? 'Postando…' : 'Postar'),
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      ReviewVisibilityButton(
+                        isPrivate: _private,
+                        onChanged: _sending ? null : (value) => setState(() => _private = value),
+                      ),
+                      FilledButton(
+                        onPressed:
+                            _sending || _loading || _draft.text.trim().isEmpty
+                            ? null : _publish,
+                        child: Text(_sending ? 'Postando…' : 'Postar'),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -454,6 +466,18 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
                   ),
                 ),
                 if (verified && post.author == user) ...[
+                  ReviewVisibilityButton(
+                    isPrivate: post.isPrivate,
+                    onChanged: _busy ? null : (value) {
+                      if (value == post.isPrivate) return;
+                      _mutate(() async {
+                        final updated = await widget.service.editPost(
+                          post, post.body, user: user, isPrivate: value,
+                        );
+                        if (mounted) widget.onEdited(updated);
+                      });
+                    },
+                  ),
                   IconButton(
                     tooltip: 'Editar publicação',
                     onPressed: _busy ? null : _edit,
