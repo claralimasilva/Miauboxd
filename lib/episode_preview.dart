@@ -1409,8 +1409,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                           onSaveReview: !watched || widget.onReaction == null
                               ? null
                               : (_, text, isPrivate) async {
-                                  if (!mounted || busy || !watched)
+                                  if (!mounted || busy || !watched) {
                                     return false;
+                                  }
                                   setState(() {
                                     review.text = text;
                                     privateReview = isPrivate;

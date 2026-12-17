@@ -322,8 +322,9 @@ class _EntryDialogState extends State<EntryDialog> {
   ) async {
     if (!await _confirmPublicationStatus(dialogContext) ||
         !mounted ||
-        currentEntry == null)
+        currentEntry == null) {
       return false;
+    }
     final next = MediaEntry.fromJson(currentEntry!.toJson())
       ..review = text
       ..rating = rating
@@ -339,11 +340,13 @@ class _EntryDialogState extends State<EntryDialog> {
   Future<bool> _prepareReview() async {
     if (!await _confirmPublicationStatus(context) ||
         !mounted ||
-        currentEntry == null)
+        currentEntry == null) {
       return false;
+    }
     final current = currentEntry!;
-    if (current.rating == rating && current.privateReview == privateReview)
+    if (current.rating == rating && current.privateReview == privateReview) {
       return true;
+    }
     final next = MediaEntry.fromJson(current.toJson())
       ..rating = rating
       ..privateReview = privateReview;

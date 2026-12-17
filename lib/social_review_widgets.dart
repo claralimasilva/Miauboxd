@@ -328,11 +328,12 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
     });
     try {
       if (!await save(context, body, _privateReview)) {
-        if (mounted)
+        if (mounted) {
           setState(
             () => _reviewFeedback =
                 'Não foi possível salvar. Seu texto foi preservado.',
           );
+        }
         return;
       }
       if (!mounted) return;
@@ -350,11 +351,12 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         await _load(flush: true);
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _reviewFeedback =
               'Não foi possível concluir a operação. Confira o texto salvo e tente novamente.',
         );
+      }
     } finally {
       if (mounted) setState(() => _savingReview = false);
     }
