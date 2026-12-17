@@ -68,6 +68,7 @@ void main() {
         find.widgetWithText(TextField, 'Nome da coleção'),
         'Nova',
       );
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Adicionar'));
       await tester.pumpAndSettle();
       expect(calls, [('c', null), (null, 'Nova')]);
