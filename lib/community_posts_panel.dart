@@ -373,10 +373,12 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
     });
   }
 
-  Future<void> _reply() async {
+  Future<bool> _reply() async {
+    var changed=false;
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => CommunityRepliesPage(post:widget.post,service:widget.service,user:widget.user)),
+      MaterialPageRoute(builder: (_) => CommunityRepliesPage(post:widget.post,service:widget.service,user:widget.user,onChanged:()=>changed=true)),
     );
+    return changed;
   }
 
   @override
