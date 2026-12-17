@@ -586,11 +586,13 @@ class EpisodePreview extends StatefulWidget {
     this.onFavorite,
     this.readCurrent,
     this.restoreSnapshot,
+    this.onMissingCommunityWork,
   });
 
   final MediaEntry entry;
   final SharedPreferences prefs;
   final MediaEntry? Function()? readCurrent;
+  final Future<bool> Function(String)? onMissingCommunityWork;
   final Future<bool> Function(MediaEntry)? restoreSnapshot;
   final void Function(int number, int minutes)? onRuntime;
   final VoidCallback? onOpenDetails;
@@ -672,6 +674,7 @@ class _EpisodePreviewState extends State<EpisodePreview> {
       onFavorite: widget.onFavorite,
       readCurrent: widget.readCurrent,
       restoreSnapshot: widget.restoreSnapshot,
+      onMissingCommunityWork: widget.onMissingCommunityWork,
     );
   }
 
@@ -756,6 +759,7 @@ Future<void> openEpisodeDetails(
   VoidCallback? onOpenDetails,
   MediaEntry? Function()? readCurrent,
   Future<bool> Function(MediaEntry)? restoreSnapshot,
+  Future<bool> Function(String)? onMissingCommunityWork,
   Future<bool> Function(int episode, int? minutes, bool value)? onWatched,
   Future<bool> Function(int episode, bool value)? onFavorite,
   Future<bool> Function(
@@ -829,6 +833,7 @@ class EpisodeDetailsCard extends StatefulWidget {
     this.onReaction,
     this.onFavorite,
     this.undo,
+    this.onMissingCommunityWork,
   });
   final MediaEntry entry;
   final int number;
@@ -837,6 +842,7 @@ class EpisodeDetailsCard extends StatefulWidget {
   final Future<EpisodeInfo?> Function(int)? loadEpisode;
   final bool canOpenDetails;
   final EpisodeUndoSession? undo;
+  final Future<bool> Function(String)? onMissingCommunityWork;
   final Future<bool> Function(int episode, int? minutes, bool value)? onWatched;
   final Future<bool> Function(int episode, bool value)? onFavorite;
   final Future<bool> Function(
@@ -1411,6 +1417,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                         CommunityReviewButton(
                           entry: entry,
                           episode: number,
+                          onMissingWork: widget.onMissingCommunityWork,
                           key: ValueKey('community-$number'),
                           beforeOpen: () async {
                             if (busy) return false;
