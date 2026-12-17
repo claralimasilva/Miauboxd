@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_updater.dart';
 import 'library.dart';
+import 'web_push_schedule.dart';
 
 const reminderDays = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 
@@ -42,6 +43,9 @@ Future<bool> syncWorkReminders(
   SharedPreferences prefs, {
   bool force = false,
 }) async {
+  if (isWebRuntime) {
+    return WebPushSchedule.sync('reminder', webReminderEvents(entries, DateTime.now(), enabled: prefs.getBool('notifications_enabled') ?? true), prefs);
+  }
   if (!isAndroidNative) return true;
   try {
     return await androidServices.invokeMethod<bool>('scheduleWorkReminders', {
