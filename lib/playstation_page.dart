@@ -216,7 +216,12 @@ class _PlayStationPageState extends State<PlayStationPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('PlayStation')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.symmetric(
+          horizontal: MediaQuery.sizeOf(context).width > 640
+              ? (MediaQuery.sizeOf(context).width - 608) / 2
+              : 16,
+          vertical: 16,
+        ),
         children: [
           const Text(
             'Entre na sua conta PlayStation pelo navegador, obtenha o NPSSO e cole abaixo. A autorização será renovada automaticamente enquanto o refresh token for válido. Nunca informe sua senha ao Miauboxd. Integração experimental e não oficial.',
