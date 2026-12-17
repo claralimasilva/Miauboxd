@@ -1372,10 +1372,19 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                             value: privateReview,
                             onChanged: busy
                                 ? null
-                                : (value) => setState(() {
-                                    privateReview = value;
-                                    dirty = true;
-                                  }),
+                                : (value) async {
+                                    if (await confirmLegacyReviewVisibility(
+                                      context,
+                                      wasPrivate: privateReview,
+                                      nextPrivate: value,
+                                      legacyText: review.text,
+                                    ) && mounted) {
+                                      setState(() {
+                                        privateReview = value;
+                                        dirty = true;
+                                      });
+                                    }
+                                  },
                             secondary: Icon(
                               privateReview
                                   ? Icons.lock_outline
