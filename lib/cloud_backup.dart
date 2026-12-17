@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'library.dart';
 import 'library_backup.dart';
+import 'discover_hidden.dart';
 import 'collections.dart';
 import 'miau_rewards.dart';
 import 'miau_oauth_client.dart';
@@ -20,6 +21,7 @@ const cloudStringKeys = [
   'media_collections_v1',
   'miau_goals_v1',
   'miau_rewards_unlocked_v1',
+  discoverHiddenKey,
 ];
 const cloudListKeys = ['miau_completed_goals_v1', 'library_pinned_ids'];
 
@@ -65,6 +67,8 @@ List<MediaEntry> validateCloudPayload(Map<String, dynamic> payload) {
     }
     if (key == 'media_collections_v1') {
       decodeCollections(value);
+    } else if (key == discoverHiddenKey) {
+      decodeHiddenDiscover(value);
     } else if (key == 'miau_goals_v1') {
       for (final row in jsonDecode(value) as List) {
         MiauGoal.fromJson(row as Map<String, dynamic>);
@@ -113,6 +117,7 @@ Future<void> restoreCloudExtras(
       );
     }
   }
+  discoverHiddenRevision.value++;
 }
 
 class MiauCloud {
@@ -796,6 +801,7 @@ Future<void> clearAccountPreferences(SharedPreferences prefs) async {
       );
     }
   }
+  discoverHiddenRevision.value++;
 }
 
 bool cloudOperationBusy = false;
@@ -962,6 +968,8 @@ class CloudMergePlan {
           ? 'Coleção'
           : group == 'miau_goals_v1'
           ? 'Meta ou desafio'
+          : group == discoverHiddenKey
+          ? 'Obra oculta'
           : 'Registro';
       return '$kind: $title${l[id] == null
           ? ' (excluído neste aparelho)'
