@@ -30,7 +30,15 @@ class CommunityPostsPanel extends StatefulWidget {
     this.externalRefresh = false,
     this.beforePublish,
     this.onMissingWork,
+    this.episodeComments = false,
+    this.initialDraft = '',
+    this.initialId,
+    this.onConfirmed,
   });
+  final bool episodeComments;
+  final String initialDraft;
+  final String? initialId;
+  final VoidCallback? onConfirmed;
 
   final CommunityPosts service;
   final String user, catalog, workKey;
@@ -45,7 +53,7 @@ class CommunityPostsPanel extends StatefulWidget {
 }
 
 class CommunityPostsPanelState extends State<CommunityPostsPanel> {
-  final _draft = TextEditingController();
+  late final _draft = TextEditingController(text: widget.initialDraft);
   final _posts = <CommunityPost>[];
   final _interactions = <String, CommunityInteraction>{};
   bool _loading = false, _sending = false, _more = false, _loaded = false;
@@ -59,7 +67,19 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
   @override
   void initState() {
     super.initState();
-    _load();
+    if (widget.initialDraft.trim().isNotEmpty && widget.episodeComments && widget.initialId != null) {
+      _pendingId = widget.initialId;
+      _pendingBody = widget.initialDraft.trim();
+      _pendingPrivate = false;
+      _submitInitial();
+    } else {
+      _load();
+    }
+  }
+
+  Future<void> _submitInitial() async {
+    await _publish();
+    if (mounted) await _load();
   }
 
   @override
@@ -94,6 +114,7 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
         widget.catalog,
         widget.episode,
         user: widget.user,
+        episodeComments: widget.episodeComments,
         after: append && _posts.isNotEmpty ? _posts.last : null,
       );
       Map<String, CommunityInteraction> interactions = {};
@@ -163,6 +184,7 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
         user: widget.user,
         preferredWorkKey: widget.workKey,
         isPrivate: _private,
+        episodeComment: widget.episodeComments,
         onMissingWork: widget.onMissingWork,
       );
       if (!mounted) return;
@@ -179,6 +201,7 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
         _pendingPrivate = null;
         _private = false;
       });
+      widget.onConfirmed?.call();
     } catch (error) {
       if (mounted) setState(() => _sendError = _describe(error));
     } finally {
@@ -211,7 +234,7 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
                 ),
             ],
           ),
-        if (_loaded)
+        if (_loaded || widget.episodeComments)
           Card(
             child: Padding(
               padding: const EdgeInsets.all(12),
@@ -232,10 +255,10 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
                           enabled: !_sending,
                           minLines: 2,
                           maxLines: 5,
-                          maxLength: 2000,
+                          maxLength: widget.episodeComments ? 500 : 2000,
                           onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(
-                            hintText: 'O que você achou?',
+                          decoration: InputDecoration(
+                            hintText: widget.episodeComments ? 'Comente sobre este episódio…' : 'O que você achou?',
                             border: InputBorder.none,
                           ),
                         ),
@@ -266,7 +289,7 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
                             _sending || _loading || _draft.text.trim().isEmpty
                             ? null
                             : _publish,
-                        child: Text(_sending ? 'Postando…' : 'Postar'),
+                        child: Text(_sending ? 'Enviando…' : widget.episodeComments ? 'Comentar' : 'Postar'),
                       ),
                     ],
                   ),
@@ -276,16 +299,16 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
           ),
         if (_loading && !widget.quietLoading) const LinearProgressIndicator(),
         if (_loading && widget.quietLoading)
-          const Text('Atualizando publicações…'),
+          Text(widget.episodeComments ? 'Atualizando comentários…' : 'Atualizando publicações…'),
         if (_loadError != null) ...[
           Text(_loadError!),
           TextButton(
             onPressed: _loading ? null : () => _load(),
-            child: const Text('Tentar carregar publicações'),
+            child: Text(widget.episodeComments ? 'Tentar carregar comentários' : 'Tentar carregar publicações'),
           ),
         ],
         if (_loaded && !_loading && _posts.isEmpty)
-          const Text('Ainda não há publicações.'),
+          Text(widget.episodeComments ? 'Ainda não há comentários.' : 'Ainda não há publicações.'),
         for (final post in _posts)
           _CommunityPostTile(
             key: ValueKey(post.id),
@@ -313,7 +336,7 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
         if (_more)
           TextButton(
             onPressed: _loading || _sending ? null : () => _load(append: true),
-            child: const Text('Carregar mais publicações'),
+            child: Text(widget.episodeComments ? 'Carregar mais comentários' : 'Carregar mais publicações'),
           ),
       ],
     );
