@@ -18,6 +18,7 @@ class MiauStatusSelector extends StatelessWidget {
     MediaStatus.completed => Icons.check_circle_outline_rounded,
     MediaStatus.paused => Icons.pause_circle_outline_rounded,
     MediaStatus.dropped => Icons.remove_circle_outline_rounded,
+    MediaStatus.notGame => Icons.apps_rounded,
   };
 
   @override
@@ -40,6 +41,7 @@ class MiauStatusSelector extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       for (final status in MediaStatus.values)
+                        if (status != MediaStatus.notGame || kind == MediaKind.game)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
                           child: Material(
@@ -322,7 +324,7 @@ class _EntryDialogState extends State<EntryDialog> {
         if (currentEntry!.runtimeMinutes != null &&
             currentEntry!.runtimeMinutes! > 0)
           Text('Duração: ${formatRuntime(currentEntry!.runtimeMinutes!)}'),
-        if (widget.kind == MediaKind.game)
+        if (widget.kind == MediaKind.game && status != MediaStatus.notGame)
           GameEstimatePanel(entry: currentEntry!),
         Text(currentEntry!.source),
         SelectableText(currentEntry!.sourceUrl),
@@ -472,7 +474,7 @@ class _EntryDialogState extends State<EntryDialog> {
                       }
                     }),
                   ),
-                  if (widget.prefs != null && status != null) ...[
+                  if (widget.prefs != null && status != null && status != MediaStatus.notGame) ...[
                     const SizedBox(height: 8),
                     WorkReminderTile(
                       reminder: reminder,
@@ -522,7 +524,7 @@ class _EntryDialogState extends State<EntryDialog> {
                       },
                     ),
                   ],
-                  if (status != null && status != MediaStatus.planned) ...[
+                  if (status != null && status != MediaStatus.planned && status != MediaStatus.notGame) ...[
                     const SizedBox(height: 12),
                     Text(
                       'Minha avaliação: ${rating == 0 ? 'Sem nota' : rating}',

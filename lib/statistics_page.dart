@@ -212,7 +212,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                     month: DateTime(year, month - 1).month,
                   ),
           ),
-          if (widget.entries.any((entry) => entry.steamMinutes != null))
+          if (widget.entries.any((entry) => !entry.isSoftware && entry.steamMinutes != null))
             Card(
               child: ListTile(
                 leading: const Icon(Icons.sports_esports_outlined),
@@ -224,7 +224,7 @@ class _StatisticsPageState extends State<StatisticsPage> {
                   durationLabel(
                     {
                       for (final entry in widget.entries)
-                        if (entry.steamAppId != null &&
+                        if (!entry.isSoftware && entry.steamAppId != null &&
                             entry.steamMinutes != null)
                           entry.steamAppId!: entry.steamMinutes!,
                     }.values.fold<int>(0, (sum, minutes) => sum + minutes),
@@ -247,7 +247,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
                     durationLabel(
                       {
                         for (final entry in widget.entries)
-                          for (final game in entry.playStation.values)
+                          if (!entry.isSoftware)
+                            for (final game in entry.playStation.values)
                             if (game.platform == platform &&
                                 game.minutes != null)
                               game.id: game.minutes!,

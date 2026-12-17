@@ -18,6 +18,7 @@ String shareActivityLabel(MediaEntry entry, ActivityRecord? record) {
     }
     return record.label;
   }
+  if (entry.isSoftware) return 'Não é um jogo';
   if (entry.status == MediaStatus.paused) return 'Pausado';
   if (entry.status == MediaStatus.dropped) return 'Abandonado';
   if (entry.status == MediaStatus.planned) {

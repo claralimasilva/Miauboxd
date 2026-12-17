@@ -106,7 +106,8 @@ extension _LibraryPages on _LibraryScreenState {
         3 =>
           item.status == MediaStatus.completed ||
               item.status == MediaStatus.paused ||
-              item.status == MediaStatus.dropped,
+              item.status == MediaStatus.dropped ||
+              item.status == MediaStatus.notGame,
         _ => false,
       };
     }).toList();

@@ -29,7 +29,8 @@ List<Map<String, String>> webReminderEvents(
     final reminder = entry.reminder;
     if (reminder == null ||
         entry.status == MediaStatus.completed ||
-        entry.status == MediaStatus.dropped) {
+        entry.status == MediaStatus.dropped ||
+        entry.isSoftware) {
       continue;
     }
     for (var offset = 0; offset < 14; offset++) {

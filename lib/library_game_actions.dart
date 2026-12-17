@@ -4,6 +4,7 @@ extension _LibraryGameActions on _LibraryScreenState {
   Future<void> editGameCompletion(String id) async {
     if (savingProgress) return;
     final item = items.firstWhere((entry) => entry.id == id);
+    if (item.isSoftware) return;
     var story = item.status == MediaStatus.completed;
     var full = item.gameHundredPercent;
     var platinum = item.gamePlatinum;
@@ -262,6 +263,10 @@ extension _LibraryGameActions on _LibraryScreenState {
       if (index < 0) return;
       final item = items[index];
       if (!mounted) return;
+      if (item.isSoftware) {
+        await edit(item);
+        return;
+      }
       final action = await showDialog<int>(
         context: context,
         builder: (context) => AlertDialog(

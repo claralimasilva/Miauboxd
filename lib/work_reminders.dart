@@ -21,7 +21,8 @@ String reminderLabel(WorkReminder reminder) {
 bool reminderEligible(MediaEntry entry) =>
     entry.reminder != null &&
     entry.status != MediaStatus.completed &&
-    entry.status != MediaStatus.dropped;
+    entry.status != MediaStatus.dropped &&
+    !entry.isSoftware;
 
 List<Map<String, Object?>> reminderRows(
   List<MediaEntry> entries, {

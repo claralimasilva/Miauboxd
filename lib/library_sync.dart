@@ -56,7 +56,7 @@ extension _LibrarySync on _LibraryScreenState {
       var partialAchievements = false;
       for (final game in games) {
         final old = tracked[game.steamAppId];
-        if (old == null) continue;
+        if (old == null || old.isSoftware) continue;
         if (!force &&
             !pending.contains('${game.steamAppId}') &&
             game.steamMinutes == old.steamMinutes &&

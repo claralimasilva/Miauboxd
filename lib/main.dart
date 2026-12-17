@@ -404,5 +404,6 @@ String statusLabel(MediaKind kind, MediaStatus status) {
     MediaStatus.completed => game ? 'Concluído' : 'Assistido',
     MediaStatus.paused => 'Pausado',
     MediaStatus.dropped => 'Abandonado',
+    MediaStatus.notGame => 'Não é um jogo',
   };
 }

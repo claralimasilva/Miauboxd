@@ -2,7 +2,7 @@ part of 'library.dart';
 
 extension _MediaActivity on MediaEntry {
   void advance() {
-    if (status == MediaStatus.completed) return;
+    if (status == MediaStatus.completed || isSoftware) return;
     if (episodic) {
       setEpisodeWatched(nextUnwatched, true);
     } else {
@@ -11,6 +11,7 @@ extension _MediaActivity on MediaEntry {
   }
 
   void recordActivity(DateTime at, {bool gameSession = false}) {
+    if (isSoftware) return;
     if (gameSession &&
         kind == MediaKind.game &&
         status != MediaStatus.completed) {

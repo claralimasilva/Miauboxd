@@ -7,7 +7,7 @@ class ProfileSummary {
     final activities = <(String, DateTime, int?, String)>{};
     var ratingSum = 0.0;
     for (final entry in entries) {
-      if (!ids.add(entry.id)) continue;
+      if (entry.isSoftware || !ids.add(entry.id)) continue;
       total++;
       if (entry.status == MediaStatus.completed) {
         completed[entry.kind] = completed[entry.kind]! + 1;

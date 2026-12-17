@@ -30,6 +30,7 @@ const _sections = <(String, MediaStatus?, IconData)>[
   ('Concluído / Zerado', MediaStatus.completed, Icons.check_circle_outline),
   ('Pausado', MediaStatus.paused, Icons.pause_circle_outline),
   ('Abandonado', MediaStatus.dropped, Icons.cancel_outlined),
+  ('Não é um jogo', MediaStatus.notGame, Icons.apps_rounded),
   ('Favoritos', null, Icons.favorite_border),
 ];
 

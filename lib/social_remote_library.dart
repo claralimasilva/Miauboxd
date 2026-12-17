@@ -22,6 +22,7 @@ String sharedStatus(MediaStatus status) => switch (status) {
   MediaStatus.completed => 'Concluído / Zerado',
   MediaStatus.paused => 'Pausado',
   MediaStatus.dropped => 'Abandonado',
+  MediaStatus.notGame => 'Não é um jogo',
 };
 String profileLibraryStatus(MediaStatus? status) => switch (status) {
   MediaStatus.active => 'Assistindo / Jogando',
@@ -29,6 +30,7 @@ String profileLibraryStatus(MediaStatus? status) => switch (status) {
   MediaStatus.completed => 'Concluído / Zerado',
   MediaStatus.paused => 'Pausado',
   MediaStatus.dropped => 'Abandonado',
+  MediaStatus.notGame => 'Não é um jogo',
   null => 'Favoritos',
 };
 
@@ -280,6 +282,7 @@ class RemoteLibrarySections extends StatelessWidget {
               MediaStatus.completed => Icons.check_circle_outline,
               MediaStatus.paused => Icons.pause_circle_outline,
               MediaStatus.dropped => Icons.cancel_outlined,
+              MediaStatus.notGame => Icons.apps_rounded,
               null => Icons.favorite_border,
             }),
             title: Text(profileLibraryStatus(status)),

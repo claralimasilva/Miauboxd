@@ -4,6 +4,7 @@ class LibraryStatistics {
   LibraryStatistics(Iterable<MediaEntry> entries, this.year, {this.month}) {
     final seen = <String>{};
     for (final entry in entries) {
+      if (entry.isSoftware) continue;
       var included = false;
       for (final record in entry.history) {
         final date = record.at.toLocal();
@@ -150,6 +151,7 @@ class StatisticsCache {
              id: entry.id,
              title: entry.title,
              kind: entry.kind,
+             status: entry.status,
              rating: entry.rating,
              history: historyPositions == null
                  ? entry.history
@@ -175,6 +177,7 @@ class StatisticsCache {
         periods.putIfAbsent(month, () => LibraryStatistics._empty(year, month));
     Set<String> keys(int? month) => seen.putIfAbsent(month, () => <String>{});
     for (final entry in entries) {
+      if (entry.isSoftware) continue;
       final included = <int?>{};
       for (final record in entry.history) {
         final date = record.at.toLocal();
