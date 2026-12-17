@@ -21,22 +21,35 @@ import 'social_report_button.dart';
 import 'external_reviews.dart';
 import 'external_reviews_panel.dart';
 
-typedef SaveOwnReview = Future<bool> Function(BuildContext context, String text, bool isPrivate);
+typedef SaveOwnReview =
+    Future<bool> Function(BuildContext context, String text, bool isPrivate);
 
 /// Open the same community page after a quick rating has been persisted.
-Future<void> openCommunityReviewComposer(BuildContext context, MediaEntry entry, {
+Future<void> openCommunityReviewComposer(
+  BuildContext context,
+  MediaEntry entry, {
   int episode = 0,
   required SaveOwnReview onSaveReview,
   Future<bool> Function(String user)? onSyncReview,
 }) async {
   final catalog = socialCatalogId(entry);
   if (catalog.isEmpty) return;
-  await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => _CommunityReviewsDialog(
-    work: entry, kind: entry.kind, workTitle: entry.title,
-    workKey: socialWorkKey(entry), catalog: catalog, episode: episode,
-    cache: _CommunityReviewCache(), onSaveReview: onSaveReview,
-    onMissingWork: onSyncReview, focusReview: true,
-  )));
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => _CommunityReviewsDialog(
+        work: entry,
+        kind: entry.kind,
+        workTitle: entry.title,
+        workKey: socialWorkKey(entry),
+        catalog: catalog,
+        episode: episode,
+        cache: _CommunityReviewCache(),
+        onSaveReview: onSaveReview,
+        onMissingWork: onSyncReview,
+        focusReview: true,
+      ),
+    ),
+  );
 }
 
 /// Load only on explicit tap. Avoid network work in offline/local details.
@@ -288,60 +301,107 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   final _postScroll = ScrollController();
   var _postsKey = GlobalKey<CommunityPostsPanelState>();
   DateTime? _lastManualRefresh;
-  late final _ownReview = TextEditingController(text: widget.episode == 0
-      ? widget.work.review : widget.work.subReviews['episode:${widget.episode}'] ?? '');
-  late bool _privateReview = widget.episode == 0 ? widget.work.privateReview : widget.work.privateEpisodeReviews.contains(widget.episode);
+  late final _ownReview = TextEditingController(
+    text: widget.episode == 0
+        ? widget.work.review
+        : widget.work.subReviews['episode:${widget.episode}'] ?? '',
+  );
+  late bool _privateReview = widget.episode == 0
+      ? widget.work.privateReview
+      : widget.work.privateEpisodeReviews.contains(widget.episode);
   bool _savingReview = false, _flushAfterLoad = false;
   String? _reviewFeedback;
   String? _lastSavedBody;
   bool? _lastSavedPrivacy;
-  bool get _reviewChanged => _lastSavedBody != _ownReview.text.trim() || _lastSavedPrivacy != _privateReview;
+  bool get _reviewChanged =>
+      _lastSavedBody != _ownReview.text.trim() ||
+      _lastSavedPrivacy != _privateReview;
 
   Future<void> _saveOwnReview() async {
     final save = widget.onSaveReview;
     if (save == null || _savingReview || _ownReview.text.trim().isEmpty) return;
     final body = _ownReview.text.trim();
     if (body.runes.length > 2000) return;
-    setState(() { _savingReview = true; _reviewFeedback = null; });
+    setState(() {
+      _savingReview = true;
+      _reviewFeedback = null;
+    });
     try {
       if (!await save(context, body, _privateReview)) {
-        if (mounted) setState(() => _reviewFeedback = 'Não foi possível salvar. Seu texto foi preservado.');
+        if (mounted)
+          setState(
+            () => _reviewFeedback =
+                'Não foi possível salvar. Seu texto foi preservado.',
+          );
         return;
       }
       if (!mounted) return;
       widget.cache.clear();
       _lastSavedBody = body;
       _lastSavedPrivacy = _privateReview;
-      setState(() => _reviewFeedback = _privateReview ? 'Resenha privada salva.' : 'Resenha salva no aparelho. Sincronizando com a comunidade…');
+      setState(
+        () => _reviewFeedback = _privateReview
+            ? 'Resenha privada salva.'
+            : 'Resenha salva no aparelho. Sincronizando com a comunidade…',
+      );
       if (_busy) {
         _flushAfterLoad = true;
       } else {
         await _load(flush: true);
       }
     } catch (_) {
-      if (mounted) setState(() => _reviewFeedback = 'Não foi possível concluir a operação. Confira o texto salvo e tente novamente.');
+      if (mounted)
+        setState(
+          () => _reviewFeedback =
+              'Não foi possível concluir a operação. Confira o texto salvo e tente novamente.',
+        );
     } finally {
       if (mounted) setState(() => _savingReview = false);
     }
   }
 
-  Widget _reviewComposer() => Card(child: Padding(
-    padding: const EdgeInsets.all(12),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const Text('Minha resenha'),
-      TextField(controller: _ownReview, autofocus: widget.focusReview,
-        enabled: !_savingReview, minLines: 3, maxLines: 6, maxLength: 2000,
-        decoration: const InputDecoration(hintText: 'Escreva sua resenha…'),
-        onChanged: (_) => setState(() {}),
+  Widget _reviewComposer() => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('Minha resenha'),
+          TextField(
+            controller: _ownReview,
+            autofocus: widget.focusReview,
+            enabled: !_savingReview,
+            minLines: 3,
+            maxLines: 6,
+            maxLength: 2000,
+            decoration: const InputDecoration(hintText: 'Escreva sua resenha…'),
+            onChanged: (_) => setState(() {}),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              ReviewVisibilityButton(
+                isPrivate: _privateReview,
+                onChanged: _savingReview
+                    ? null
+                    : (value) => setState(() => _privateReview = value),
+              ),
+              FilledButton(
+                onPressed:
+                    _savingReview ||
+                        !_reviewChanged ||
+                        _ownReview.text.trim().isEmpty
+                    ? null
+                    : _saveOwnReview,
+                child: Text(_savingReview ? 'Salvando…' : 'Salvar resenha'),
+              ),
+            ],
+          ),
+          if (_reviewFeedback != null) Text(_reviewFeedback!),
+        ],
       ),
-      Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-        ReviewVisibilityButton(isPrivate: _privateReview, onChanged: _savingReview ? null : (value) => setState(() => _privateReview = value)),
-        FilledButton(onPressed: _savingReview || !_reviewChanged || _ownReview.text.trim().isEmpty ? null : _saveOwnReview,
-          child: Text(_savingReview ? 'Salvando…' : 'Salvar resenha')),
-      ]),
-      if (_reviewFeedback != null) Text(_reviewFeedback!),
-    ]),
-  ));
+    ),
+  );
 
   Future<void> _refreshReviews() async {
     if (_busy || _switching || _tab != 0) return;
@@ -465,7 +525,10 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           await widget.onMissingWork!(user);
         } catch (_) {
           if (mounted && _reviewFeedback != null && !_privateReview) {
-            setState(() => _reviewFeedback = 'Resenha salva no aparelho. Publicação pendente de sincronização.');
+            setState(
+              () => _reviewFeedback =
+                  'Resenha salva no aparelho. Publicação pendente de sincronização.',
+            );
           }
         }
       }
@@ -523,8 +586,12 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         _apply(data, append: append);
         _interactions.addAll(counts);
         if (_reviewFeedback != null && !_privateReview) {
-          final published = _rows.any((row) => row.author == user && row.review == _ownReview.text.trim());
-          _reviewFeedback = published ? 'Resenha publicada.' : 'Resenha salva no aparelho. Publicação pendente de sincronização.';
+          final published = _rows.any(
+            (row) => row.author == user && row.review == _ownReview.text.trim(),
+          );
+          _reviewFeedback = published
+              ? 'Resenha publicada.'
+              : 'Resenha salva no aparelho. Publicação pendente de sincronização.';
         }
       });
     } catch (error) {
@@ -550,7 +617,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           _count = 0;
           _more = false;
           if (_reviewFeedback != null && !_privateReview) {
-            _reviewFeedback = 'Resenha salva no aparelho. Publicação pendente de sincronização.';
+            _reviewFeedback =
+                'Resenha salva no aparelho. Publicação pendente de sincronização.';
           }
           _error = error is CloudFailure
               ? error.message
@@ -656,7 +724,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              if (widget.onSaveReview != null) _reviewComposer(),
+                              if (widget.onSaveReview != null)
+                                _reviewComposer(),
                               if (_busy && !_hasData)
                                 const LinearProgressIndicator(),
                               if (_error != null) ...[

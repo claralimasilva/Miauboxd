@@ -315,8 +315,15 @@ class _EntryDialogState extends State<EntryDialog> {
     }
   }
 
-  Future<bool> _saveOwnReview(BuildContext dialogContext, String text, bool isPrivate) async {
-    if (!await _confirmPublicationStatus(dialogContext) || !mounted || currentEntry == null) return false;
+  Future<bool> _saveOwnReview(
+    BuildContext dialogContext,
+    String text,
+    bool isPrivate,
+  ) async {
+    if (!await _confirmPublicationStatus(dialogContext) ||
+        !mounted ||
+        currentEntry == null)
+      return false;
     final next = MediaEntry.fromJson(currentEntry!.toJson())
       ..review = text
       ..rating = rating
@@ -330,9 +337,13 @@ class _EntryDialogState extends State<EntryDialog> {
   }
 
   Future<bool> _prepareReview() async {
-    if (!await _confirmPublicationStatus(context) || !mounted || currentEntry == null) return false;
+    if (!await _confirmPublicationStatus(context) ||
+        !mounted ||
+        currentEntry == null)
+      return false;
     final current = currentEntry!;
-    if (current.rating == rating && current.privateReview == privateReview) return true;
+    if (current.rating == rating && current.privateReview == privateReview)
+      return true;
     final next = MediaEntry.fromJson(current.toJson())
       ..rating = rating
       ..privateReview = privateReview;
@@ -668,7 +679,9 @@ class _EntryDialogState extends State<EntryDialog> {
                       iconStyle: posterActionStyle,
                       beforePublish: _confirmPublicationStatus,
                       readEntry: () => currentEntry,
-                      onSaveReview: widget.onSavePosterAction == null ? null : _saveOwnReview,
+                      onSaveReview: widget.onSavePosterAction == null
+                          ? null
+                          : _saveOwnReview,
                       onMissingWork: widget.onMissingCommunityWork,
                     ),
                     if (widget.prefs != null)
@@ -1024,15 +1037,20 @@ class _EntryDialogState extends State<EntryDialog> {
                         onChanged: (value) => setState(() => rating = value),
                       ),
                     ),
-                    if (currentEntry != null && widget.onSavePosterAction != null && socialCatalogId(currentEntry!).isNotEmpty)
-                      Center(child: CommunityReviewButton(
-                        entry: currentEntry!, focusReview: true,
-                        readEntry: () => currentEntry,
-                        beforeOpen: _prepareReview,
-                        beforePublish: _confirmPublicationStatus,
-                        onSaveReview: _saveOwnReview,
-                        onMissingWork: widget.onMissingCommunityWork,
-                      )),
+                    if (currentEntry != null &&
+                        widget.onSavePosterAction != null &&
+                        socialCatalogId(currentEntry!).isNotEmpty)
+                      Center(
+                        child: CommunityReviewButton(
+                          entry: currentEntry!,
+                          focusReview: true,
+                          readEntry: () => currentEntry,
+                          beforeOpen: _prepareReview,
+                          beforePublish: _confirmPublicationStatus,
+                          onSaveReview: _saveOwnReview,
+                          onMissingWork: widget.onMissingCommunityWork,
+                        ),
+                      ),
                     const SizedBox(height: 12),
                     if (review.text.trim().isNotEmpty)
                       ExpansionTile(

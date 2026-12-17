@@ -1406,15 +1406,18 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                           onMissingWork: widget.onMissingCommunityWork,
                           readEntry: () => entry,
                           focusReview: watched && widget.onReaction != null,
-                          onSaveReview: !watched || widget.onReaction == null ? null : (_, text, isPrivate) async {
-                            if (!mounted || busy || !watched) return false;
-                            setState(() {
-                              review.text = text;
-                              privateReview = isPrivate;
-                              dirty = true;
-                            });
-                            return saveReaction();
-                          },
+                          onSaveReview: !watched || widget.onReaction == null
+                              ? null
+                              : (_, text, isPrivate) async {
+                                  if (!mounted || busy || !watched)
+                                    return false;
+                                  setState(() {
+                                    review.text = text;
+                                    privateReview = isPrivate;
+                                    dirty = true;
+                                  });
+                                  return saveReaction();
+                                },
                           key: ValueKey('community-$number'),
                           beforeOpen: () async {
                             if (busy) return false;
