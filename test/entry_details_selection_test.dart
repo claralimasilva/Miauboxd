@@ -4,9 +4,53 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/library.dart';
+import 'package:miauboxd/discover_hidden.dart';
 import 'package:miauboxd/main.dart';
 
 void main() {
+  testWidgets('Discover visibility is a poster icon and reflects changes', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final entry = MediaEntry(
+      id: 'tmdb:movie:42',
+      title: 'Filme',
+      kind: MediaKind.film,
+      source: 'TMDB',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EntryDialog(
+            kind: MediaKind.film,
+            entry: entry,
+            prefs: prefs,
+            isSaved: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final hide = find.byTooltip('Não mostrar no Descobrir');
+    final share = find.byTooltip('Compartilhar link da obra');
+    expect(hide, findsOneWidget);
+    expect(tester.getCenter(hide).dy, tester.getCenter(share).dy);
+    expect(tester.getCenter(hide).dx, greaterThan(tester.getCenter(share).dx));
+    expect(
+      (tester.widget<IconButton>(hide).icon as Icon).icon,
+      Icons.visibility_off_outlined,
+    );
+    await hideDiscoverWork(prefs, entry);
+    await tester.pumpAndSettle();
+    final show = find.byTooltip('Mostrar no Descobrir');
+    expect(show, findsOneWidget);
+    expect(
+      (tester.widget<IconButton>(show).icon as Icon).icon,
+      Icons.visibility_outlined,
+    );
+  });
+
   testWidgets('poster actions use readable colors in both themes', (
     tester,
   ) async {
@@ -185,6 +229,11 @@ void main() {
       await tester.tap(cover);
       await tester.pumpAndSettle();
       expect(find.byType(EntryDialog), findsOneWidget);
+      final added = tester.widget<IconButton>(
+        find.byTooltip('Obra já adicionada à biblioteca'),
+      );
+      expect(added.onPressed, isNull);
+      expect((added.icon as Icon).icon, Icons.check_rounded);
       expect(find.text('Selecionar'), findsNothing);
       expect(find.text('Excluir obra'), findsOneWidget);
       await tester.tap(find.text('Excluir obra'));
