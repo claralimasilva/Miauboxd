@@ -60,3 +60,24 @@ Deno.test("allows public cast, artist search and filmography without broadening 
     check(rejected);
   }
 });
+
+
+Deno.test("IGDB metadata uses fixed fields and bounded exact IDs", () => {
+  const search = catalogRoute("igdb", "/v4/games", {title:"Game", metadata:"1"});
+  const query = igdbQuery(search);
+  check(query.includes("cover.image_id"));
+  check(query.includes("platforms.name"));
+  check(query.includes("limit 15;"));
+  const exact = catalogRoute("igdb", "/v4/games", {id:"123"});
+  check(igdbQuery(exact).includes("where id = 123; limit 1;"));
+  for (const params of [
+    {id:"1; limit 500;"},
+    {title:"Game",metadata:"2"},
+    {title:"Game",metadata:"1",fields:"*"},
+    {id:"123",title:"Game"},
+  ] as Record<string, unknown>[]) {
+    let rejected = false;
+    try { catalogRoute("igdb", "/v4/games", params); } catch { rejected = true; }
+    check(rejected);
+  }
+});
