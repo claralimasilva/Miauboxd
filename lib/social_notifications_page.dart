@@ -10,6 +10,8 @@ import 'social_notifications.dart';
 import 'social_profile_view.dart';
 import 'social_remote_library.dart';
 import 'social_review_thread.dart';
+import 'community_posts.dart';
+import 'community_reply_page.dart';
 import 'release_inbox.dart';
 import 'android_social_push.dart';
 import 'platform_support.dart';
@@ -454,6 +456,20 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
           ),
         );
         if (!mounted || allowed != true) return;
+        if (row.post != null) {
+          if (!await _service.visible(_user, row)) {
+            throw const CloudFailure('A publicação não está mais disponível.');
+          }
+          final posts = CommunityPosts(MiauCloud(_client));
+          final post = await posts.readById(row.post!, user: _user);
+          if (post == null) throw const CloudFailure('A publicação não está mais disponível.');
+          await _service.mark(_user, row.id);
+          if (!mounted) return;
+          await Navigator.of(context).push<void>(MaterialPageRoute(
+            builder: (_) => CommunityRepliesPage(post: post, service: posts, user: _user, showPost: true),
+          ));
+          return;
+        }
         final target = await _service.target(_user, row);
         if (target == null) {
           throw const CloudFailure('A publicação não está mais disponível.');

@@ -110,7 +110,9 @@ class CommunityRepliesPage extends StatefulWidget {
     required this.service,
     required this.user,
     this.onChanged,
+    this.showPost = false,
   });
+  final bool showPost;
   final CommunityPost post;
   final CommunityPosts service;
   final String user;
@@ -271,6 +273,7 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
           ],
           if (_visible) ...[
             Text('@${widget.post.username}'),
+            if (widget.showPost) Text(widget.post.body),
             const Divider(),
             if (_rows.isEmpty) const Text('Nenhuma resposta ainda.'),
             for (final row in _rows)

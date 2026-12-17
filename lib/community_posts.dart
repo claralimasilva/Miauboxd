@@ -213,6 +213,15 @@ class CommunityPosts {
     }
   }
 
+  Future<CommunityPost?> readById(String id, {required String user}) async {
+    if (!_uuid.hasMatch(id)) return null;
+    final rows = await _request(_table, user, query: {
+      'id': 'eq.$id', 'select': _select, 'limit': '1',
+    });
+    if (rows is! List || rows.length != 1) return null;
+    return CommunityPost.fromJson(Map<String, dynamic>.from(rows.single as Map));
+  }
+
   Future<CommunityPostPage> read(
     MediaKind kind,
     String catalog,

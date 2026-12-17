@@ -15,12 +15,13 @@ class SocialNotice {
     this.review,
     this.activity,
     this.reply,
+    this.post,
   });
   final String id, actor, username;
   final int avatar, kind;
   final bool seen;
   final DateTime at;
-  final String? review, activity, reply;
+  final String? review, activity, reply, post;
   factory SocialNotice.fromJson(Map row) {
     final author = row['sender'] as Map;
     return SocialNotice(
@@ -33,7 +34,8 @@ class SocialNotice {
       at: DateTime.parse(row['created_at'] as String),
       review: row['review_id'] as String?,
       activity: row['activity_id'] as String?,
-      reply: (row['review_reply'] ?? row['activity_reply']) as String?,
+      reply: (row['review_reply'] ?? row['activity_reply'] ?? row['post_reply']) as String?,
+      post: row['post_id'] as String?,
     );
   }
   String get label => switch (kind) {
@@ -215,7 +217,7 @@ class SocialNotifications {
       user,
       query: {
         'select':
-            'id,actor,kind,seen,created_at,review_id,activity_id,review_reply,activity_reply,sender:miauboxd_social_profiles!miauboxd_social_notifications_actor_fkey(username,avatar)',
+            'id,actor,kind,seen,created_at,review_id,activity_id,review_reply,activity_reply,post_id,post_reply,sender:miauboxd_social_profiles!miauboxd_social_notifications_actor_fkey(username,avatar)',
         'recipient': 'eq.$user',
         'order': 'created_at.desc,id.desc',
         'limit': '$pageSize',
@@ -245,6 +247,16 @@ class SocialNotifications {
       method: 'POST',
       body: {},
     );
+  }
+
+  Future<bool> visible(String user, SocialNotice notice) async {
+    final rows = await _request(table, user, query: {
+      'select': 'id',
+      'recipient': 'eq.$user',
+      'id': 'eq.${notice.id}',
+      'limit': '1',
+    });
+    return rows is List && rows.length == 1;
   }
 
   Future<SocialNoticeTarget?> target(String user, SocialNotice notice) async {
