@@ -423,102 +423,110 @@ class _EntryDialogState extends State<EntryDialog> {
               foregroundColor: WidgetStatePropertyAll(colors.onSurfaceVariant),
               side: WidgetStatePropertyAll(BorderSide(color: colors.outline)),
             );
-            return SizedBox(
-              width: width,
-              child: Wrap(
-                spacing: gap,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
-                children: [
-                  IconButton.filled(
-                    style: isSaved ? savedActionStyle : posterActionStyle,
-                    tooltip: isSaved
-                        ? 'Obra já adicionada à biblioteca'
-                        : status != null
-                        ? 'Salve para adicionar à biblioteca'
-                        : 'Adicionar a ${statusLabel(widget.kind, MediaStatus.planned)}',
-                    icon: Icon(
-                      isSaved ? Icons.check_rounded : Icons.add_rounded,
+            // Tooltips use a long press, never the action's normal tap.
+            // On desktop/web a mouse hover still shows the same label.
+            return TooltipTheme(
+              data: TooltipTheme.of(context).copyWith(
+                triggerMode: TooltipTriggerMode.longPress,
+                showDuration: const Duration(seconds: 2),
+              ),
+              child: SizedBox(
+                width: width,
+                child: Wrap(
+                  spacing: gap,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    IconButton.filled(
+                      style: isSaved ? savedActionStyle : posterActionStyle,
+                      tooltip: isSaved
+                          ? 'Obra já adicionada à biblioteca'
+                          : status != null
+                          ? 'Salve para adicionar à biblioteca'
+                          : 'Adicionar a ${statusLabel(widget.kind, MediaStatus.planned)}',
+                      icon: Icon(
+                        isSaved ? Icons.check_rounded : Icons.add_rounded,
+                      ),
+                      onPressed: isSaved || status != null || _adding
+                          ? null
+                          : _quickAdd,
                     ),
-                    onPressed: isSaved || status != null || _adding
-                        ? null
-                        : _quickAdd,
-                  ),
-                  IconButton.filled(
-                    style: posterActionStyle,
-                    tooltip: favorite
-                        ? 'Remover dos favoritos'
-                        : 'Adicionar aos favoritos',
-                    isSelected: favorite,
-                    icon: const Icon(Icons.favorite_border_rounded),
-                    selectedIcon: const Icon(Icons.favorite_rounded),
-                    onPressed: _adding ? null : _toggleFavorite,
-                  ),
-                  CommunityReviewButton(
-                    entry: currentEntry!,
-                    iconOnly: true,
-                    iconStyle: posterActionStyle,
-                  ),
-                  if (widget.prefs != null)
-                    WorkReminderTile(
-                      reminder: reminder,
-                      globallyEnabled:
-                          widget.prefs!.getBool('notifications_enabled') ??
-                          true,
-                      onChanged: _changeReminder,
+                    IconButton.filled(
+                      style: posterActionStyle,
+                      tooltip: favorite
+                          ? 'Remover dos favoritos'
+                          : 'Adicionar aos favoritos',
+                      isSelected: favorite,
+                      icon: const Icon(Icons.favorite_border_rounded),
+                      selectedIcon: const Icon(Icons.favorite_rounded),
+                      onPressed: _adding ? null : _toggleFavorite,
+                    ),
+                    CommunityReviewButton(
+                      entry: currentEntry!,
                       iconOnly: true,
                       iconStyle: posterActionStyle,
-                      enabled: !_adding && status != MediaStatus.notGame,
                     ),
-                  if (widget.prefs != null &&
-                      isOnlineCatalogEntry(currentEntry!))
-                    ValueListenableBuilder<int>(
-                      valueListenable: discoverHiddenRevision,
-                      builder: (context, _, _) {
-                        final hidden = isDiscoverHidden(
-                          currentEntry!,
-                          readHiddenDiscover(widget.prefs!),
-                        );
-                        return IconButton.filled(
-                          style: posterActionStyle,
-                          tooltip: hidden
-                              ? 'Mostrar no Descobrir'
-                              : 'Não mostrar no Descobrir',
-                          icon: Icon(
-                            hidden
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                          ),
-                          onPressed: () => confirmDiscoverVisibility(
-                            context,
-                            widget.prefs!,
+                    if (widget.prefs != null)
+                      WorkReminderTile(
+                        reminder: reminder,
+                        globallyEnabled:
+                            widget.prefs!.getBool('notifications_enabled') ??
+                            true,
+                        onChanged: _changeReminder,
+                        iconOnly: true,
+                        iconStyle: posterActionStyle,
+                        enabled: !_adding && status != MediaStatus.notGame,
+                      ),
+                    if (widget.prefs != null &&
+                        isOnlineCatalogEntry(currentEntry!))
+                      ValueListenableBuilder<int>(
+                        valueListenable: discoverHiddenRevision,
+                        builder: (context, _, _) {
+                          final hidden = isDiscoverHidden(
                             currentEntry!,
-                            onChanged: widget.onHiddenChanged,
-                            onFeedback: (message, error) =>
-                                _showFeedback(message, error: error),
-                          ),
-                        );
-                      },
+                            readHiddenDiscover(widget.prefs!),
+                          );
+                          return IconButton.filled(
+                            style: posterActionStyle,
+                            tooltip: hidden
+                                ? 'Mostrar no Descobrir'
+                                : 'Não mostrar no Descobrir',
+                            icon: Icon(
+                              hidden
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
+                            onPressed: () => confirmDiscoverVisibility(
+                              context,
+                              widget.prefs!,
+                              currentEntry!,
+                              onChanged: widget.onHiddenChanged,
+                              onFeedback: (message, error) =>
+                                  _showFeedback(message, error: error),
+                            ),
+                          );
+                        },
+                      ),
+                    IconButton.filled(
+                      style: posterActionStyle,
+                      tooltip: 'Compartilhar link da obra',
+                      icon: const Icon(Icons.share_outlined),
+                      onPressed: workShareUrl(currentEntry!) == null
+                          ? null
+                          : () {
+                              final entry = currentEntry!;
+                              final url = workShareUrl(entry);
+                              if (url != null) {
+                                SharePlus.instance.share(
+                                  ShareParams(
+                                    text: '${entry.title} no Miauboxd: $url',
+                                  ),
+                                );
+                              }
+                            },
                     ),
-                  IconButton.filled(
-                    style: posterActionStyle,
-                    tooltip: 'Compartilhar link da obra',
-                    icon: const Icon(Icons.share_outlined),
-                    onPressed: workShareUrl(currentEntry!) == null
-                        ? null
-                        : () {
-                            final entry = currentEntry!;
-                            final url = workShareUrl(entry);
-                            if (url != null) {
-                              SharePlus.instance.share(
-                                ShareParams(
-                                  text: '${entry.title} no Miauboxd: $url',
-                                ),
-                              );
-                            }
-                          },
-                  ),
-                ],
+                  ],
+                ),
               ),
             );
           },
