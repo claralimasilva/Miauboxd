@@ -244,6 +244,15 @@ class _EntryDialogState extends State<EntryDialog> {
     final wide =
         useSideNavigation(MediaQuery.sizeOf(context).width) &&
         MediaQuery.sizeOf(context).width >= 1000;
+    final colors = Theme.of(context).colorScheme;
+    final posterActionStyle = IconButton.styleFrom(
+      backgroundColor: colors.primary,
+      foregroundColor: colors.onPrimary,
+      disabledBackgroundColor: colors.onSurface.withValues(alpha: .12),
+      disabledForegroundColor: colors.onSurface.withValues(alpha: .38),
+      minimumSize: const Size(48, 48),
+      shape: const CircleBorder(),
+    );
     final cover = <Widget>[
       if (currentEntry != null) ...[
         Center(
@@ -270,7 +279,8 @@ class _EntryDialogState extends State<EntryDialog> {
             runSpacing: 8,
             alignment: WrapAlignment.center,
             children: [
-              IconButton.filledTonal(
+              IconButton.filled(
+                style: posterActionStyle,
                 tooltip: isSaved
                     ? 'Obra já adicionada à biblioteca'
                     : 'Adicionar a ${statusLabel(widget.kind, MediaStatus.planned)}',
@@ -286,21 +296,18 @@ class _EntryDialogState extends State<EntryDialog> {
                         Navigator.pop(context, planned);
                       },
               ),
-              IconButton.filledTonal(
+              IconButton.filled(
+                style: posterActionStyle,
                 tooltip: favorite
                     ? 'Remover dos favoritos'
                     : 'Adicionar aos favoritos',
                 isSelected: favorite,
                 icon: const Icon(Icons.favorite_border_rounded),
-                selectedIcon: Icon(
-                  Icons.favorite_rounded,
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? const Color(0xFFFFACC9)
-                      : Theme.of(context).colorScheme.primary,
-                ),
+                selectedIcon: const Icon(Icons.favorite_rounded),
                 onPressed: () => setState(() => favorite = !favorite),
               ),
-              IconButton.filledTonal(
+              IconButton.filled(
+                style: posterActionStyle,
                 tooltip: 'Compartilhar link da obra',
                 icon: const Icon(Icons.share_outlined),
                 onPressed: workShareUrl(currentEntry!) == null
