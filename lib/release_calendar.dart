@@ -12,6 +12,7 @@ import 'library.dart';
 import 'web_push_schedule.dart';
 import 'home_widgets.dart';
 import 'releases.dart';
+import 'release_agenda_page.dart';
 import 'release_inbox.dart';
 import 'api_cache.dart';
 
@@ -231,7 +232,7 @@ class ReleaseCalendarController extends ChangeNotifier {
   }
 }
 
-class ReleaseCalendarPage extends StatelessWidget {
+class ReleaseCalendarPage extends StatefulWidget {
   const ReleaseCalendarPage({
     super.key,
     required this.controller,
@@ -240,7 +241,27 @@ class ReleaseCalendarPage extends StatelessWidget {
   });
   final ReleaseCalendarController controller;
   final List<MediaEntry> entries;
-  final ValueChanged<MediaEntry> onOpen;
+  final Future<void> Function(MediaEntry) onOpen;
+
+  @override
+  State<ReleaseCalendarPage> createState() => _ReleaseCalendarPageState();
+}
+
+class _ReleaseCalendarPageState extends State<ReleaseCalendarPage> {
+  ReleaseCalendarController get controller => widget.controller;
+  List<MediaEntry> get entries => widget.entries;
+  Future<void> onOpen(MediaEntry entry) async {
+    await widget.onOpen(entry);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openAgenda() async {
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => ReleaseAgendaPage(controller: controller,
+        entries: () => entries, onOpen: onOpen),
+    ));
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -267,6 +288,8 @@ class ReleaseCalendarPage extends StatelessWidget {
         appBar: AppBar(
           title: const Text('Próximos lançamentos'),
           actions: [
+            IconButton(tooltip: 'Abrir calendário', onPressed: _openAgenda,
+              icon: const Icon(Icons.calendar_month_outlined)),
             if (MediaQuery.sizeOf(context).width >= 720)
               IconButton(
                 tooltip: 'Atualizar calendário',
