@@ -121,32 +121,53 @@ void main() {
     expect(find.text('Meus streamings'), findsNothing);
     expect(find.byTooltip('Netflix · Assinatura'), findsOneWidget);
     expect(find.byTooltip('Prime Video · Assinatura'), findsOneWidget);
-    expect(tester.getCenter(find.byTooltip('Netflix · Assinatura')).dx,
-        lessThan(tester.getCenter(find.byTooltip('Prime Video · Assinatura')).dx));
+    expect(
+      tester.getCenter(find.byTooltip('Netflix · Assinatura')).dx,
+      lessThan(tester.getCenter(find.byTooltip('Prime Video · Assinatura')).dx),
+    );
     expect(find.text('Compra'), findsNothing);
     await tester.tap(find.text('Ver mais (1)'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Prime Video · Assinatura'), findsOneWidget);
     expect(find.text('Compra'), findsOneWidget);
   });
-  test('direct link is preferred, with regional watch page as fallback', () async {
-    const direct = 'https://www.crunchyroll.com/series/ABC';
-    const fallback = 'https://www.themoviedb.org/tv/42/watch';
-    const offer = AvailabilityOffer('Crunchyroll', 'Assinatura', direct,
-        fallbackUrl: fallback);
-    final attempts = <String>[];
-    expect(await openAvailabilityOffer(offer, open: (uri) async {
-      attempts.add(uri.toString());
-      return true;
-    }), isTrue);
-    expect(attempts, [direct]);
-    attempts.clear();
-    expect(await openAvailabilityOffer(offer, open: (uri) async {
-      attempts.add(uri.toString());
-      return uri.toString() == fallback;
-    }), isTrue);
-    expect(attempts, [direct, fallback]);
-  });
+  test(
+    'direct link is preferred, with regional watch page as fallback',
+    () async {
+      const direct = 'https://www.crunchyroll.com/series/ABC';
+      const fallback = 'https://www.themoviedb.org/tv/42/watch';
+      const offer = AvailabilityOffer(
+        'Crunchyroll',
+        'Assinatura',
+        direct,
+        fallbackUrl: fallback,
+      );
+      final attempts = <String>[];
+      expect(
+        await openAvailabilityOffer(
+          offer,
+          open: (uri) async {
+            attempts.add(uri.toString());
+            return true;
+          },
+        ),
+        isTrue,
+      );
+      expect(attempts, [direct]);
+      attempts.clear();
+      expect(
+        await openAvailabilityOffer(
+          offer,
+          open: (uri) async {
+            attempts.add(uri.toString());
+            return uri.toString() == fallback;
+          },
+        ),
+        isTrue,
+      );
+      expect(attempts, [direct, fallback]);
+    },
+  );
 
   test('anime enriches only matching confirmed regional providers', () async {
     final client = MockClient((request) async {
@@ -163,8 +184,12 @@ void main() {
       );
     });
     final offers = await WorkAvailability(client).load(
-      MediaEntry(id: 'mal:42', title: 'Anime', kind: MediaKind.anime,
-        externalIds: ['tmdb:tv:42']),
+      MediaEntry(
+        id: 'mal:42',
+        title: 'Anime',
+        kind: MediaKind.anime,
+        externalIds: ['tmdb:tv:42'],
+      ),
       tmdb: 'key',
     );
     expect(offers.map((o) => o.name), ['Crunchyroll', 'Netflix']);
@@ -172,5 +197,4 @@ void main() {
     expect(offers.first.fallbackUrl, 'https://www.themoviedb.org/tv/42/watch');
     expect(offers.last.url, 'https://www.themoviedb.org/tv/42/watch');
   });
-
 }

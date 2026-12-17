@@ -17,7 +17,13 @@ import 'library.dart';
 import 'loading_skeleton.dart';
 
 class AvailabilityOffer {
-  const AvailabilityOffer(this.name, this.group, this.url, {this.logo = '', this.fallbackUrl = ''});
+  const AvailabilityOffer(
+    this.name,
+    this.group,
+    this.url, {
+    this.logo = '',
+    this.fallbackUrl = '',
+  });
   final String name;
   final String group;
   final String url;
@@ -131,55 +137,63 @@ class WorkAvailability {
       if (id == null) return regional;
       final field = ani != null ? 'id' : 'idMal';
       try {
-      final response = await client.post(
-        Uri.https('graphql.anilist.co', '/'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'query':
-              'query(\$id:Int){Media($field:\$id,type:ANIME){externalLinks{site url type} streamingEpisodes{site url}}}',
-          'variables': {'id': id},
-        }),
-      );
-      if (response.statusCode != 200) {
-        throw const CatalogException('Indisponível');
-      }
-      final data = jsonDecode(response.body) as JsonMap;
-      if (data['errors'] != null) throw const CatalogException('Indisponível');
-      final media = (data['data'] as JsonMap?)?['Media'] as JsonMap?;
-      final offers = <String, AvailabilityOffer>{};
-      String providerKey(String name) =>
-          name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
-      void addLink(JsonMap row) {
-        final name = cleanText(row['site']);
-        final url = cleanText(row['url']);
-        if (name.isNotEmpty && validLink(url)) {
-          offers.putIfAbsent(
-            providerKey(name),
-            () => AvailabilityOffer(name, 'Streaming', url),
-          );
+        final response = await client.post(
+          Uri.https('graphql.anilist.co', '/'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'query':
+                'query(\$id:Int){Media($field:\$id,type:ANIME){externalLinks{site url type} streamingEpisodes{site url}}}',
+            'variables': {'id': id},
+          }),
+        );
+        if (response.statusCode != 200) {
+          throw const CatalogException('Indisponível');
         }
-      }
-      // Prefer title-level legal streaming links, then individual episodes.
-      for (final row in (media?['externalLinks'] as List? ?? []).whereType<JsonMap>()) {
-        if (row['type'] == 'STREAMING') addLink(row);
-      }
-      for (final row in (media?['streamingEpisodes'] as List? ?? []).whereType<JsonMap>()) {
-        addLink(row);
-      }
-      if (regional.isNotEmpty) {
-        return [
-          for (final offer in regional)
-            if (offer.group == 'Assinatura' &&
-                offers.containsKey(providerKey(offer.name)))
-              AvailabilityOffer(
-                offer.name, offer.group, offers[providerKey(offer.name)]!.url,
-                logo: offer.logo, fallbackUrl: offer.url,
-              )
-            else
-              offer,
-        ];
-      }
-      return offers.values.toList();
+        final data = jsonDecode(response.body) as JsonMap;
+        if (data['errors'] != null)
+          throw const CatalogException('Indisponível');
+        final media = (data['data'] as JsonMap?)?['Media'] as JsonMap?;
+        final offers = <String, AvailabilityOffer>{};
+        String providerKey(String name) =>
+            name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+        void addLink(JsonMap row) {
+          final name = cleanText(row['site']);
+          final url = cleanText(row['url']);
+          if (name.isNotEmpty && validLink(url)) {
+            offers.putIfAbsent(
+              providerKey(name),
+              () => AvailabilityOffer(name, 'Streaming', url),
+            );
+          }
+        }
+
+        // Prefer title-level legal streaming links, then individual episodes.
+        for (final row
+            in (media?['externalLinks'] as List? ?? []).whereType<JsonMap>()) {
+          if (row['type'] == 'STREAMING') addLink(row);
+        }
+        for (final row
+            in (media?['streamingEpisodes'] as List? ?? [])
+                .whereType<JsonMap>()) {
+          addLink(row);
+        }
+        if (regional.isNotEmpty) {
+          return [
+            for (final offer in regional)
+              if (offer.group == 'Assinatura' &&
+                  offers.containsKey(providerKey(offer.name)))
+                AvailabilityOffer(
+                  offer.name,
+                  offer.group,
+                  offers[providerKey(offer.name)]!.url,
+                  logo: offer.logo,
+                  fallbackUrl: offer.url,
+                )
+              else
+                offer,
+          ];
+        }
+        return offers.values.toList();
       } catch (_) {
         if (regional.isNotEmpty) return regional;
         rethrow;
@@ -367,15 +381,23 @@ class _CompactAvailabilityOffersState extends State<CompactAvailabilityOffers> {
     // All watchable offers stay visible. Subscribed providers appear first.
     final immediate = widget.game
         ? widget.offers.take(4).toList()
-        : widget.offers.where((offer) =>
-            offer.group != 'Compra' && offer.group != 'Aluguel').toList();
+        : widget.offers
+              .where(
+                (offer) => offer.group != 'Compra' && offer.group != 'Aluguel',
+              )
+              .toList();
     if (!widget.game && widget.subscriptions.isNotEmpty) {
-      final preferred = immediate.where((offer) =>
-        isPreferredStreamingOffer(offer, widget.subscriptions)).toList();
+      final preferred = immediate
+          .where(
+            (offer) => isPreferredStreamingOffer(offer, widget.subscriptions),
+          )
+          .toList();
       immediate.removeWhere(preferred.contains);
       immediate.insertAll(0, preferred);
     }
-    final other = widget.offers.where((offer) => !immediate.contains(offer)).toList();
+    final other = widget.offers
+        .where((offer) => !immediate.contains(offer))
+        .toList();
     final visible = immediate;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -396,11 +418,7 @@ class _CompactAvailabilityOffersState extends State<CompactAvailabilityOffers> {
           TextButton.icon(
             onPressed: () => setState(() => expanded = !expanded),
             icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
-            label: Text(
-              expanded
-                  ? 'Ver menos'
-                  : 'Ver mais (${other.length})',
-            ),
+            label: Text(expanded ? 'Ver menos' : 'Ver mais (${other.length})'),
           ),
         if (expanded && other.isNotEmpty)
           Padding(
@@ -424,7 +442,8 @@ Future<bool> openAvailabilityOffer(
   AvailabilityOffer offer, {
   Future<bool> Function(Uri)? open,
 }) async {
-  final launcher = open ?? (uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
+  final launcher =
+      open ?? (uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
   for (final url in {offer.url, offer.fallbackUrl}) {
     if (!WorkAvailability.validLink(url)) continue;
     try {
@@ -455,7 +474,8 @@ class _AvailabilityTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final linkAvailable = WorkAvailability.validLink(offer.url) ||
+    final linkAvailable =
+        WorkAvailability.validLink(offer.url) ||
         WorkAvailability.validLink(offer.fallbackUrl);
     final fallback = Center(
       child: Text(
@@ -484,7 +504,9 @@ class _AvailabilityTile extends StatelessWidget {
                     final opened = await openAvailabilityOffer(offer);
                     if (!opened && context.mounted) {
                       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                        const SnackBar(content: Text('Não foi possível abrir o serviço.')),
+                        const SnackBar(
+                          content: Text('Não foi possível abrir o serviço.'),
+                        ),
                       );
                     }
                   },
