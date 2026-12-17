@@ -226,6 +226,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   int _permissionRevision = SocialConnections.revision;
   final _commentScroll = ScrollController();
   final _postScroll = ScrollController();
+  var _postsKey = GlobalKey<CommunityPostsPanelState>();
   DateTime? _lastManualRefresh;
 
   Future<void> _refreshReviews() async {
@@ -237,6 +238,11 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
     }
     _lastManualRefresh = now;
     await _load();
+  }
+
+  Future<void> _refreshPosts() async {
+    if (_switching || _tab != 1) return;
+    await _postsKey.currentState?.refresh();
   }
 
   Future<void> _selectTab(int tab) async {
@@ -251,6 +257,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         _tab = tab;
         if (changed) {
           _permissionRevision = SocialConnections.revision;
+          _postsKey = GlobalKey<CommunityPostsPanelState>();
           widget.cache.clear();
           _rows.clear();
           _interactions.clear();
@@ -426,12 +433,15 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
             : 'Comunidade · episódio ${widget.episode}',
       ),
       actions: [
-        if (_tab == 0)
-          IconButton(
-            tooltip: 'Atualizar avaliações',
-            onPressed: _busy ? null : _refreshReviews,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
+        IconButton(
+          tooltip: _tab == 0 ? 'Atualizar avaliações' : 'Atualizar publicações',
+          onPressed: _busy || _switching
+              ? null
+              : _tab == 0
+              ? _refreshReviews
+              : _refreshPosts,
+          icon: const Icon(Icons.refresh_rounded),
+        ),
       ],
     ),
     body: SafeArea(
@@ -526,14 +536,16 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                     ),
                     ExcludeFocus(
                       excluding: _tab != 1,
-                      child: SingleChildScrollView(
+                      child: RefreshIndicator(
+                        onRefresh: _refreshPosts,
+                        child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
                         controller: _postScroll,
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                         child: _user != null && _postsVisited
                             ? CommunityPostsPanel(
-                                key: ValueKey(
-                                  'posts:${_user!}:${widget.catalog}:${widget.episode}:$_permissionRevision',
-                                ),
+                                key: _postsKey,
+                                externalRefresh: true,
                                 service: _posts,
                                 user: _user!,
                                 kind: widget.kind,
@@ -545,6 +557,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                                 onMissingWork: widget.onMissingWork,
                               )
                             : const SizedBox.shrink(),
+                        ),
                       ),
                     ),
                   ],
