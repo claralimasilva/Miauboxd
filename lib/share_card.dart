@@ -140,11 +140,12 @@ class _ShareCardPageState extends State<ShareCardPage> {
           ? 'Data em que jogou'
           : 'Data em que assistiu',
     );
-    if (mounted && picked != null)
+    if (mounted && picked != null) {
       setState(() {
         activityDate = picked;
         showActivityDate = true;
       });
+    }
   }
 
   bool achievements = true;
