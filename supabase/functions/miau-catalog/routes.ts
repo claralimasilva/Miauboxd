@@ -1,10 +1,11 @@
 // Public metadata only. Never accept a URL, headers, credentials or user data.
-export type Provider = "tmdb" | "omdb" | "rawg" | "igdb";
+export type Provider = "tmdb" | "omdb" | "rawg" | "igdb" | "opencritic";
 const hosts = {tmdb: "api.themoviedb.org", omdb: "www.omdbapi.com", rawg: "api.rawg.io"};
 export function catalogRoute(provider: string, path: string, params: Record<string, unknown>): URL {
+  if (provider === "opencritic") return openCriticRoute(path, params);
   if (provider === "igdb") return igdbRoute(path, params);
   if (!Object.hasOwn(hosts, provider)) throw new Error("provider");
-  const p = provider as Exclude<Provider, "igdb">;
+  const p = provider as Exclude<Provider, "igdb" | "opencritic">;
   const allowedPath = p === "tmdb"
     ? /^\/3\/(?:trending\/(?:tv|movie)\/week|search\/(?:tv|movie|person)|discover\/tv|(?:tv|movie)\/(?:popular|now_playing|on_the_air|[1-9][0-9]{0,11}(?:\/watch\/providers|\/credits|\/external_ids|\/reviews|\/season\/[0-9]{1,4}(?:\/episode\/[0-9]{1,4})?)?)|person\/[1-9][0-9]{0,11}(?:\/combined_credits)?|find\/tt[0-9]{1,12})$/.test(path)
     : p === "rawg" ? /^\/api\/games(?:\/[1-9][0-9]{0,11}(?:\/stores)?)?$/.test(path) : path === "/";
@@ -103,4 +104,57 @@ export function igdbQuery(url: URL): string {
   }
   return "fields game_id,hastily,normally,completely,count; where game_id = " +
     url.searchParams.get("id") + "; limit 1;";
+}
+
+export function openCriticRoute(path: string, params: Record<string, unknown>): URL {
+  const url = new URL("https://opencritic-api.p.rapidapi.com");
+  if (path === "/game/search" && Object.keys(params).length === 1 &&
+      typeof params.criteria === "string" && /^[^\x00-\x1f\x7f]{2,120}$/u.test(params.criteria.trim())) {
+    url.pathname = path;
+    url.searchParams.set("criteria", params.criteria.trim().replace(/\s+/g, " ").toLowerCase());
+    return url;
+  }
+  if (/^\/(?:game|review\/game)\/[1-9][0-9]{0,10}$/.test(path) &&
+      Object.keys(params).length === 0) {
+    url.pathname = path;
+    return url;
+  }
+  throw new Error("opencritic parameters");
+}
+
+// Drop snippets, raw URLs with credentials and unneeded upstream fields.
+function publicLink(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > 1000) return;
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" && !url.username && !url.password &&
+        !url.port && /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(url.hostname) &&
+        !/^[0-9.]+$/.test(url.hostname) && !/\.(local|internal|test|localhost)$/i.test(url.hostname)) return url.href;
+  } catch { /* invalid */ }
+}
+export function openCriticPublicData(path: string, data: unknown): unknown {
+  const string = (v: unknown) => typeof v === "string" ? v.slice(0, 200) : undefined;
+  const number = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : undefined;
+  const game = (r: Record<string, unknown>) => ({
+    id: number(r.id), name: string(r.name), firstReleaseDate: string(r.firstReleaseDate),
+    topCriticScore: number(r.topCriticScore), numReviews: number(r.numReviews),
+    platforms: (Array.isArray(r.Platforms) ? r.Platforms : Array.isArray(r.platforms) ? r.platforms : [])
+      .slice(0,20).map((p) => typeof p === "string" ? string(p) : string(p?.name ?? p?.shortName)).filter(Boolean),
+  });
+  if (path === "/game/search") {
+    if (!Array.isArray(data)) throw new Error("provider_invalid");
+    return data.filter(r=>r && typeof r === "object").slice(0,20).map(game);
+  }
+  if (path.startsWith("/review/game/")) {
+    if (!Array.isArray(data)) throw new Error("provider_invalid");
+    return data.filter(r=>r && typeof r === "object").slice(0,20).map(r => ({
+      outlet: string(r.Outlet?.name ?? r.outlet?.name ?? r.outlet),
+      authors: (Array.isArray(r.Authors) ? r.Authors : Array.isArray(r.authors) ? r.authors : [])
+        .slice(0,5).map((a: unknown) => typeof a === "string" ? string(a) : string((a as Record<string,unknown>)?.name)).filter(Boolean),
+      publishedDate: string(r.publishedDate), language: string(r.language),
+      score: number(r.score), url: publicLink(r.externalUrl),
+    })).filter(r=>r.outlet && r.url);
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("provider_invalid");
+  return game(data as Record<string, unknown>);
 }
