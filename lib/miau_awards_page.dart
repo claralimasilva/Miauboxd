@@ -126,7 +126,9 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                   if (widget.enabled && edition == null && !failed)
                     FilledButton.icon(
                       onPressed: () => Navigator.of(context).push<void>(
-                        MaterialPageRoute(builder: (_) => AwardSuggestionPage(service: service)),
+                        MaterialPageRoute(
+                          builder: (_) => AwardSuggestionPage(service: service),
+                        ),
                       ),
                       icon: const Icon(Icons.add_rounded),
                       label: const Text('Indicar uma obra'),
