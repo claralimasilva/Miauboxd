@@ -45,7 +45,9 @@ void main() {
       expect(finished, isTrue);
     },
   );
-  testWidgets('desktop welcome advances with buttons and keyboard', (tester) async {
+  testWidgets('desktop welcome advances with buttons and keyboard', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -54,12 +56,21 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     var finished = false;
-    await tester.pumpWidget(MaterialApp(
-      home: MiauOnboarding(prefs: prefs, onFinished: () => finished = true),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MiauOnboarding(prefs: prefs, onFinished: () => finished = true),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Boas-vindas ao Miauboxd!'), findsOneWidget);
-    expect(tester.widget<OutlinedButton>(find.byKey(const ValueKey('onboarding-previous'))).onPressed, isNull);
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.byKey(const ValueKey('onboarding-previous')),
+          )
+          .onPressed,
+      isNull,
+    );
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pumpAndSettle();
     expect(find.text('Seus streamings'), findsOneWidget);
