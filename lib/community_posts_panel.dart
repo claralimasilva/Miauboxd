@@ -6,14 +6,11 @@ import 'cloud_backup.dart';
 import 'community_posts.dart';
 import 'community_inline_actions.dart';
 import 'community_reply_page.dart';
-import 'emotions.dart';
 import 'library.dart';
-import 'rating_stars.dart';
 import 'social_avatar.dart';
 import 'social_connections.dart';
 import 'social_profile_view.dart';
 import 'social_review_interactions.dart';
-import 'social_review_projection.dart';
 import 'social_report_button.dart';
 
 /// New posts are independent of existing evaluations and are not cached
@@ -456,26 +453,9 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
             ),
             if (verified) ...[
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: post.rating != null
-                        ? RatingStars(rating: post.rating!, size: 18)
-                        : Text(
-                            post.evaluationAvailable
-                                ? 'Não avaliou'
-                                : 'Avaliação indisponível',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                  ),
-                  if (post.emotion != null &&
-                      post.emotion! >= 0 &&
-                      post.emotion! < socialEmotionKeys.length)
-                    EmotionCat(
-                      emotion: socialEmotionKeys[post.emotion!],
-                      size: 32,
-                    ),
-                ],
+              CommunityEvaluation(
+                rating: post.rating, emotion: post.emotion,
+                available: post.evaluationAvailable,
               ),
             ],
             const SizedBox(height: 8),
