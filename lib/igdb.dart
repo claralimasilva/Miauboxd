@@ -106,8 +106,9 @@ class IgdbClient {
       'path': '/v4/$endpoint',
       'params': params,
     });
-    if (response.statusCode != 200)
+    if (response.statusCode != 200) {
       throw StateError('IGDB temporariamente indisponível.');
+    }
     return jsonDecode(response.body) as List<dynamic>;
   }
 
@@ -183,8 +184,9 @@ class IgdbClient {
     bool retry = true,
   }) async {
     final cooldown = prefs.getInt('igdb_personal_cooldown_v1') ?? 0;
-    if (DateTime.now().millisecondsSinceEpoch < cooldown)
+    if (DateTime.now().millisecondsSinceEpoch < cooldown) {
       throw const IgdbQuotaExceeded();
+    }
     final id = await storage.read(key: clientIdKey) ?? '';
     final token = await _token();
     final response = await IntegrationHttp(client, const Duration(seconds: 15))

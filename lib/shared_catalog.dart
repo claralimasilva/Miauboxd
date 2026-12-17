@@ -61,8 +61,9 @@ Uri? personalCatalogFallback(Uri uri, {bool enabled = sharedCatalogEnabled}) {
   };
   if (key == null) return null;
   final personal = uri.queryParameters[key];
-  if (personal == null || personal.trim().isEmpty || personal == _marker)
+  if (personal == null || personal.trim().isEmpty || personal == _marker) {
     return null;
+  }
   return uri.replace(queryParameters: {...uri.queryParameters, key: _marker});
 }
 

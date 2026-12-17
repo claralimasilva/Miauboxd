@@ -278,8 +278,9 @@ class ApiCacheClient extends http.BaseClient {
             stale,
             generation,
           );
-          if (result.statusCode == 200 && !catalogQuotaExceeded(result))
+          if (result.statusCode == 200 && !catalogQuotaExceeded(result)) {
             return result;
+          }
         } catch (_) {
           _checkCancelled();
         }
