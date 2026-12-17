@@ -54,8 +54,9 @@ void main() {
             200,
           );
         }
-        if (request.url.path.endsWith('/miauboxd_social_reviews'))
+        if (request.url.path.endsWith('/miauboxd_social_reviews')) {
           return http.Response('[]', 200);
+        }
         sends++;
         return http.Response(jsonEncode([post(id, 'Review')]), 201);
       });

@@ -103,8 +103,9 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
   // sharing or force a stale snapshot over another device.
   Future<bool> syncCommunityWork(String user) async {
     final prefs = view.prefs;
-    if (!mounted || !SocialLibrary.needsAutomaticSync(prefs, user))
+    if (!mounted || !SocialLibrary.needsAutomaticSync(prefs, user)) {
       return false;
+    }
     if (savingProgress || socialSyncBusy || cloudOperationBusy) {
       throw const CloudFailure(
         'A biblioteca está sendo atualizada. Tente postar novamente.',
@@ -116,8 +117,9 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     try {
       final cloud = MiauCloud(client);
       await cloud.requireAccount(expectedUser: user);
-      if (!mounted || !SocialLibrary.needsAutomaticSync(prefs, user))
+      if (!mounted || !SocialLibrary.needsAutomaticSync(prefs, user)) {
         return false;
+      }
       return await SocialLibrary(
         cloud,
       ).sync(List.of(items), expectedUser: user, prefs: prefs);

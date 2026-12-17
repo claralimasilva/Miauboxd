@@ -175,7 +175,9 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
         Row(
           children: [
             Expanded(
-              child: widget.showHeading ? Text('Publicações', style: theme.textTheme.titleMedium) : const SizedBox.shrink(),
+              child: widget.showHeading
+                  ? Text('Publicações', style: theme.textTheme.titleMedium)
+                  : const SizedBox.shrink(),
             ),
             IconButton(
               tooltip: 'Atualizar publicações',
