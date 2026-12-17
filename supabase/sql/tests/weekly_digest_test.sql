@@ -21,8 +21,10 @@ update public.miauboxd_weekly_digest set enabled_at=now()-interval '8 days',
 do $$ begin
  if public.miauboxd_weekly_digest_collect()<>0 then raise exception 'Empty digest'; end if;
 end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 insert into public.miauboxd_social_follows(follower_id,followed_id,accepted)
 values('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002',true);
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
 insert into public.miauboxd_social_works(user_id,work_key,kind,status,favorite,title,catalog_id,platform)
 values('00000000-0000-0000-0000-000000000002',repeat('a',64),1,2,false,'Film','tmdb:movie:1',0);
 insert into public.miauboxd_social_activity(user_id,work_key,happened_at)
