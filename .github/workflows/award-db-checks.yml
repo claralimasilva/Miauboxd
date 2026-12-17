@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'docs/batch-57/**'
+      - 'docs/batch-58/award-nominee-preview*.sql'
       - 'docs/batch-52/oauth-pilot-staging.sql'
       - '.github/workflows/award-db-checks.yml'
   workflow_dispatch:
@@ -47,3 +48,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-voting-test.sql
           psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-pilot-opening.sql
           psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-pilot-opening-test.sql
+          psql -v ON_ERROR_STOP=1 -f docs/batch-58/award-nominee-preview.sql
+          psql -v ON_ERROR_STOP=1 -f docs/batch-58/award-nominee-preview-test.sql
