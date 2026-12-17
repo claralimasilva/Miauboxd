@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'api_cache.dart';
 import 'artist_catalog.dart';
+import 'artist_feature_cache.dart';
 import 'artist_filmography.dart';
 import 'catalog_screen.dart' show storage;
 import 'library.dart';
@@ -81,6 +82,9 @@ class _ArtistPageState extends State<ArtistPage> {
         partial = client!.usedStaleData;
       }
       if (!mounted) return;
+      for (final work in result.works) {
+        ArtistFeatureCache.remember(work.entry, [widget.artist.id]);
+      }
       setState(() {
         works = mergeArtistWorks([...works, ...result.works]);
         page = next;
