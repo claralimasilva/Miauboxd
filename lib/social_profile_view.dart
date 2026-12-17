@@ -354,6 +354,8 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
   bool _busy = false;
   int _generation = 0;
   DateTime? _lastLoaded;
+  int? _loadedConnectionRevision;
+  Future<void>? _activationLoad;
   static const _refreshInterval = Duration(minutes: 2);
 
   @override
@@ -377,7 +379,17 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
     super.dispose();
   }
 
-  Future<void> _load({bool force = true}) async {
+  Future<void> _load({bool force = true}) {
+    final pending = _activationLoad;
+    if (!force && pending != null) return pending;
+    final task = _loadProfile(force: force);
+    _activationLoad = task;
+    return task.whenComplete(() {
+      if (identical(_activationLoad, task)) _activationLoad = null;
+    });
+  }
+
+  Future<void> _loadProfile({required bool force}) async {
     final generation = ++_generation;
     final client = widget.clientFactory?.call() ?? http.Client();
     var sessionVerified = false;
@@ -396,12 +408,14 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
           _profile = null;
           _counts = null;
           _lastLoaded = null;
+          _loadedConnectionRevision = null;
           _error = null;
         });
       }
       final lastLoaded = _lastLoaded;
       if (!force &&
           lastLoaded != null &&
+          _loadedConnectionRevision == SocialConnections.revision &&
           DateTime.now().difference(lastLoaded) < _refreshInterval) {
         return;
       }
@@ -411,6 +425,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
           _counts = null;
           _error = null;
           _lastLoaded = DateTime.now();
+          _loadedConnectionRevision = SocialConnections.revision;
         });
         return;
       }
@@ -418,6 +433,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
         _busy = true;
         _error = null;
       });
+      final connectionRevision = SocialConnections.revision;
       final profile = await SocialProfiles(cloud).read(expectedUser: user);
       final counts = profile == null
           ? null
@@ -429,6 +445,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
         _profile = profile;
         _counts = counts;
         _lastLoaded = DateTime.now();
+        _loadedConnectionRevision = connectionRevision;
       });
     } catch (error) {
       if (!mounted || generation != _generation) return;
@@ -449,6 +466,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
           _profile = null;
           _counts = null;
           _lastLoaded = null;
+          _loadedConnectionRevision = null;
         }
         _error = AppFailure.describe(error);
       });
@@ -473,7 +491,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
         ),
       ),
     );
-    if (mounted && widget.active) await _load();
+    if (mounted && widget.active) await _load(force: false);
   }
 
   Future<void> _editProfile() async {
