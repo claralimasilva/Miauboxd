@@ -555,6 +555,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         onHiddenChanged: scheduleCloudBackup,
         onOpenArtistWork: openArtistWork,
         onAddArtistCollection: saveArtistCollection,
+        onMissingCommunityWork: (user) => syncCommunityWork(user),
         onReadCollectionWork: (work) {
           if (!mounted || !routeOpen) return null;
           final matches = items
