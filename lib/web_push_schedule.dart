@@ -21,8 +21,9 @@ List<Map<String, String>> webReminderEvents(
     final reminder = entry.reminder;
     if (reminder == null ||
         entry.status == MediaStatus.completed ||
-        entry.status == MediaStatus.dropped)
+        entry.status == MediaStatus.dropped) {
       continue;
+    }
     for (var offset = 0; offset < 14; offset++) {
       final day = DateTime(
         now.year,
@@ -31,8 +32,9 @@ List<Map<String, String>> webReminderEvents(
         reminder.hour,
         reminder.minute,
       );
-      if (!day.isAfter(now) || !reminder.weekdays.contains(day.weekday))
+      if (!day.isAfter(now) || !reminder.weekdays.contains(day.weekday)) {
         continue;
+      }
       events.add({
         'event_key': _eventKey(
           'reminder:${entry.id}:${day.year}-${day.month}-${day.day}',
@@ -96,8 +98,9 @@ class WebPushSchedule {
         final user = cloud.userId;
         if (user == null ||
             (owner != null && owner != user) ||
-            !await prepareWebPush())
+            !await prepareWebPush()) {
           return false;
+        }
         final raw = await currentWebPush();
         if (raw.isEmpty) return false;
         final endpoint = (jsonDecode(raw) as Map)['endpoint'] as String;
@@ -106,8 +109,9 @@ class WebPushSchedule {
         final last = _last[key];
         if (last != null &&
             last.$1 == digest &&
-            DateTime.now().difference(last.$2) < const Duration(hours: 2))
+            DateTime.now().difference(last.$2) < const Duration(hours: 2)) {
           return true;
+        }
         final headers = await cloud.headers(expectedUser: user);
         final response = await client
             .post(
