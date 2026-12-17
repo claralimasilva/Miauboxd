@@ -203,7 +203,9 @@ class _LibraryScreenState extends State<LibraryScreen>
     _openingSocialInbox = true;
     final client = http.Client();
     try {
-      final open = await androidServices.invokeMethod<bool>('consumeSocialInbox');
+      final open = await androidServices.invokeMethod<bool>(
+        'consumeSocialInbox',
+      );
       if (!mounted || open != true) return;
       final cloud = MiauCloud(client);
       await cloud.readSession();

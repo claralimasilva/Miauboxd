@@ -472,10 +472,12 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
   Future<void> _readPush() async {
     if (!isAndroidNative) return;
     final state = await AndroidSocialPush.state();
-    if (mounted) setState(() {
-      _pushConfigured = state['configured'] == true;
-      _pushActive = state['allowed'] == true && state['owner'] == widget.user;
-    });
+    if (mounted) {
+      setState(() {
+        _pushConfigured = state['configured'] == true;
+        _pushActive = state['allowed'] == true && state['owner'] == widget.user;
+      });
+    }
   }
 
   Future<void> _togglePush(bool enabled) async {
@@ -497,9 +499,13 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
     } finally {
       if (mounted) {
         setState(() => _pushBusy = false);
-        if (!success) ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Não foi possível alterar os avisos na gaveta.')),
-        );
+        if (!success) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Não foi possível alterar os avisos na gaveta.'),
+            ),
+          );
+        }
       }
     }
   }
@@ -608,9 +614,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
           SwitchListTile(
             dense: true,
             title: const Text('Notificações sociais'),
-            subtitle: const Text(
-              'Curtidas, respostas, menções e seguidores.',
-            ),
+            subtitle: const Text('Curtidas, respostas, menções e seguidores.'),
             value: _enabled!,
             onChanged: _busy
                 ? null
@@ -620,7 +624,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
           SwitchListTile(
             dense: true,
             title: const Text('Avisos sociais na gaveta'),
-            subtitle: const Text('Receber avisos neste aparelho com o aplicativo fechado.'),
+            subtitle: const Text(
+              'Receber avisos neste aparelho com o aplicativo fechado.',
+            ),
             value: _pushActive,
             onChanged: _pushBusy ? null : _togglePush,
           ),

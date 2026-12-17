@@ -27,14 +27,20 @@ class AndroidSocialPush {
     }
   }
 
-  static Future<void> _delete(MiauCloud cloud, String user, String device) async {
+  static Future<void> _delete(
+    MiauCloud cloud,
+    String user,
+    String device,
+  ) async {
     final headers = await cloud.headers(expectedUser: user);
-    final response = await cloud.client.delete(
-      Uri.parse('$cloudUrl/rest/v1/miauboxd_android_push_devices').replace(
-        queryParameters: {'user_id': 'eq.$user', 'device_id': 'eq.$device'},
-      ),
-      headers: headers,
-    ).timeout(const Duration(seconds: 10));
+    final response = await cloud.client
+        .delete(
+          Uri.parse('$cloudUrl/rest/v1/miauboxd_android_push_devices').replace(
+            queryParameters: {'user_id': 'eq.$user', 'device_id': 'eq.$device'},
+          ),
+          headers: headers,
+        )
+        .timeout(const Duration(seconds: 10));
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw const CloudFailure('Não foi possível remover o registro remoto.');
     }
@@ -90,36 +96,50 @@ class AndroidSocialPush {
       }
       if (!enable && prefs.getString(preference) != user) return false;
       if (enable) {
-        final allowed = await androidServices.invokeMethod<bool>('requestNotifications');
+        final allowed = await androidServices.invokeMethod<bool>(
+          'requestNotifications',
+        );
         if (allowed != true) return false;
       } else if (local['allowed'] != true) {
         await _clear(cloud, prefs);
         return false;
       }
-      final registration = await androidServices.invokeMapMethod<String, String>(
-        'socialPushToken',
-      ).timeout(const Duration(seconds: 15));
+      final registration = await androidServices
+          .invokeMapMethod<String, String>('socialPushToken')
+          .timeout(const Duration(seconds: 15));
       final token = registration?['token'];
       final device = registration?['device'];
       if (token == null || device == null || token.length > 4096) return false;
       final identity = '$user:$device:$token';
-      if (!enable && identity == _registered &&
+      if (!enable &&
+          identity == _registered &&
           _registeredAt != null &&
-          DateTime.now().difference(_registeredAt!) < const Duration(hours: 24)) {
+          DateTime.now().difference(_registeredAt!) <
+              const Duration(hours: 24)) {
         return true;
       }
       final headers = await cloud.headers(expectedUser: user);
-      final response = await client.post(
-        Uri.parse('$cloudUrl/rest/v1/miauboxd_android_push_devices').replace(
-          queryParameters: {'on_conflict': 'user_id,device_id'},
-        ),
-        headers: {...headers, 'Prefer': 'resolution=merge-duplicates,return=minimal'},
-        body: jsonEncode({'user_id': user, 'device_id': device, 'token': token}),
-      ).timeout(const Duration(seconds: 10));
+      final response = await client
+          .post(
+            Uri.parse(
+              '$cloudUrl/rest/v1/miauboxd_android_push_devices',
+            ).replace(queryParameters: {'on_conflict': 'user_id,device_id'}),
+            headers: {
+              ...headers,
+              'Prefer': 'resolution=merge-duplicates,return=minimal',
+            },
+            body: jsonEncode({
+              'user_id': user,
+              'device_id': device,
+              'token': token,
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
       if (response.statusCode < 200 || response.statusCode >= 300) return false;
       await cloud.requireAccount(expectedUser: user);
       final bound = await androidServices.invokeMethod<bool>('socialPushBind', {
-        'owner': user, 'device': device,
+        'owner': user,
+        'device': device,
       });
       if (bound != true) return false;
       if (!await prefs.setString(preference, user)) {
