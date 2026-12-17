@@ -11,12 +11,13 @@ import 'package:miauboxd/community_posts_panel.dart';
 import 'package:miauboxd/library.dart';
 
 void main() {
+  const owner = '00000000-0000-0000-0000-000000000001';
   const id = '20000000-0000-0000-0000-000000000001';
   final workKey = List.filled(64, 'a').join();
 
   Map<String, Object?> post(String postId, String body) => {
     'id': postId,
-    'author_id': 'owner',
+    'author_id': owner,
     'body': body,
     'created_at': '2026-12-16T21:00:00Z',
     'edited_at': null,
@@ -26,7 +27,7 @@ void main() {
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({
       MiauCloud.sessionKey: jsonEncode({
-        'user': {'id': 'owner'},
+        'user': {'id': owner},
         'access_token': 'access',
         'refresh_token': 'refresh',
         'local_expiry': DateTime.now()
@@ -40,8 +41,11 @@ void main() {
     'post retries resolve the same ID without overwriting content',
     () async {
       final client = MockClient((request) async {
+        if (request.url.path.endsWith('/miauboxd_social_reviews')) {
+          return http.Response('[]', 200);
+        }
         if (request.url.path.endsWith('/miauboxd_social_works')) {
-          expect(request.url.queryParameters['user_id'], 'eq.owner');
+          expect(request.url.queryParameters['user_id'], 'eq.$owner');
           expect(request.url.queryParameters['catalog_id'], 'eq.mal:1');
           return http.Response(
             jsonEncode([
@@ -69,7 +73,7 @@ void main() {
         2,
         id,
         'Review',
-        user: 'owner',
+        user: owner,
         preferredWorkKey: workKey,
       );
       expect(result.id, id);
@@ -80,6 +84,9 @@ void main() {
   test('feed requests deterministic chronological order and cursor', () async {
     var calls = 0;
     final client = MockClient((request) async {
+      if (request.url.path.endsWith('/miauboxd_social_reviews')) {
+        return http.Response('[]', 200);
+      }
       calls++;
       expect(request.url.queryParameters['order'], 'created_at.desc,id.desc');
       expect(request.url.queryParameters['episode'], 'eq.0');
@@ -95,16 +102,54 @@ void main() {
       MediaKind.anime,
       'mal:1',
       0,
-      user: 'owner',
+      user: owner,
     );
     await service.read(
       MediaKind.anime,
       'mal:1',
       0,
-      user: 'owner',
+      user: owner,
       after: first.posts.single,
     );
     expect(calls, 2);
+    client.close();
+  });
+
+  test('posts attach only visible evaluation metadata and query authors once', () async {
+    const other = '00000000-0000-0000-0000-000000000002';
+    var evaluationRequests = 0;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/miauboxd_social_reviews')) {
+        evaluationRequests++;
+        final query = request.url.queryParameters;
+        expect(query['select'], 'user_id,rating,emotion');
+        expect(query['user_id'], 'in.($owner,$other)');
+        expect(query['episode'], 'eq.2');
+        return http.Response(jsonEncode([
+          {'user_id': owner, 'rating': 9, 'emotion': 1},
+        ]), 200);
+      }
+      return http.Response(jsonEncode([
+        post(id, 'First'),
+        post('20000000-0000-0000-0000-000000000002', 'Second'),
+        {
+          ...post('20000000-0000-0000-0000-000000000003', 'Private rating'),
+          'author_id': other,
+        },
+      ]), 200);
+    });
+    final cloud = MiauCloud(client);
+    await cloud.readSession();
+    final result = await CommunityPosts(cloud).read(
+      MediaKind.anime,
+      'mal:1',
+      2,
+      user: owner,
+    );
+    expect(evaluationRequests, 1);
+    expect(result.posts.map((p) => p.rating), [4.5, 4.5, null]);
+    expect(result.posts.map((p) => p.emotion), [1, 1, null]);
+    expect(result.posts.last.evaluationAvailable, isTrue);
     client.close();
   });
 
@@ -188,7 +233,7 @@ void main() {
           body: SingleChildScrollView(
             child: CommunityPostsPanel(
               service: CommunityPosts(cloud),
-              user: 'owner',
+              user: owner,
               kind: MediaKind.anime,
               catalog: 'mal:1',
               episode: 0,
