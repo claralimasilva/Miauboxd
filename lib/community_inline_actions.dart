@@ -44,7 +44,10 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
     try {
       await action();
       if(!mounted)return;
-      if(revision!=SocialConnections.revision) throw const CloudFailure('As permissões mudaram. Atualize novamente.');
+      if(revision!=SocialConnections.revision) {
+        setState(()=>_invalid=true);
+        throw const CloudFailure('As permissões mudaram. Atualize novamente.');
+      }
     } catch(error) {
       if(mounted)setState(()=>_error=communityError(error));
     } finally {
@@ -61,6 +64,7 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
     if(_value==null) await _refresh();
     if(!mounted || !widget.enabled)return;
     final wanted=!_value!.liked;
+    setState(()=>_invalid=true);
     await widget.setLike(wanted);
     if(!mounted)return;
     // Don't display an old count if the confirmation request fails.
