@@ -1119,8 +1119,10 @@ class _EpisodeRatingDialogState extends State<EpisodeRatingDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(widget.title),
-    content: SingleChildScrollView(
-      child: Column(
+    content: SizedBox(
+      width: 360,
+      child: SingleChildScrollView(
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           RatingStars(
@@ -1175,6 +1177,7 @@ class _EpisodeRatingDialogState extends State<EpisodeRatingDialog> {
               ),
             ),
         ],
+        ),
       ),
     ),
     actions: [
