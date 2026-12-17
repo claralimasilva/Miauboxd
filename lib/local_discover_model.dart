@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'library.dart';
+import 'artist_feature_cache.dart';
 
 /// A compact, local content model. No network, persistent training state,
 /// impression tracking, or cross-account data. Replaying the current library
@@ -45,7 +46,9 @@ class LocalDiscoverModel {
               .toSet()
               .toList()
         : const <String>[];
+    final artists = ArtistFeatureCache.read(entry).toList()..sort();
     return {
+      for (final artist in artists.take(12)) 'artist:$artist': .65 / math.sqrt(math.max(1, artists.take(12).length)),
       'kind:${entry.kind.name}': .5,
       for (final genre in genres.take(12))
         'genre:$genre': 1.0 / math.sqrt(math.max(1, genres.take(12).length)),
