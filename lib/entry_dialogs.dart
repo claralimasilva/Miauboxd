@@ -235,8 +235,11 @@ class _EntryDialogState extends State<EntryDialog> {
 
   Future<bool> _editCommunityReview(String previous, String text) async {
     final entry = currentEntry;
-    if (!isSaved || entry == null || entry.privateReview ||
-        String.fromCharCodes(entry.review.trim().runes.take(2000)) != previous) {
+    if (!isSaved ||
+        entry == null ||
+        entry.privateReview ||
+        String.fromCharCodes(entry.review.trim().runes.take(2000)) !=
+            previous) {
       return false;
     }
     final next = MediaEntry.fromJson(entry.toJson())..review = text;

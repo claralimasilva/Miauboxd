@@ -423,7 +423,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         initial: review.review,
         save: (text) async {
           await _cloud.requireAccount(expectedUser: user);
-          if (!mounted || _user != user ||
+          if (!mounted ||
+              _user != user ||
               _permissionRevision != SocialConnections.revision) {
             throw const CloudFailure('Reabra as avaliações.');
           }
@@ -555,7 +556,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                                   service: _posts,
                                   actions: _reviewActions,
                                   interaction: _interactions[review.id],
-                                  onEdit: widget.onEditReview == null ||
+                                  onEdit:
+                                      widget.onEditReview == null ||
                                           review.author != _user
                                       ? null
                                       : () => _editReview(review),

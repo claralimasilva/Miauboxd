@@ -1028,7 +1028,10 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
   }
 
   Future<bool> _editCommunityReview(String previous, String text) async {
-    if (busy || !watched || privateReview || widget.onReaction == null ||
+    if (busy ||
+        !watched ||
+        privateReview ||
+        widget.onReaction == null ||
         String.fromCharCodes(review.text.trim().runes.take(2000)) != previous) {
       return false;
     }
