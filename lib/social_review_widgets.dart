@@ -820,3 +820,35 @@ Future<bool> confirmLegacyReviewVisibility(
       ) ==
       true;
 }
+
+
+/// Compact visibility selector adjacent to the save/publish action.
+class ReviewVisibilityButton extends StatelessWidget {
+  const ReviewVisibilityButton({
+    super.key,
+    required this.isPrivate,
+    required this.onChanged,
+  });
+  final bool isPrivate;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<bool>(
+    tooltip: isPrivate ? 'Visibilidade: privada' : 'Visibilidade: pública',
+    enabled: onChanged != null,
+    initialValue: isPrivate,
+    onSelected: onChanged,
+    iconSize: 20,
+    icon: Icon(isPrivate ? Icons.lock_outline : Icons.public_rounded),
+    itemBuilder: (_) => const [
+      PopupMenuItem(value: false, child: ListTile(
+        dense: true, leading: Icon(Icons.public_rounded),
+        title: Text('Pública'),
+      )),
+      PopupMenuItem(value: true, child: ListTile(
+        dense: true, leading: Icon(Icons.lock_outline),
+        title: Text('Privada'),
+      )),
+    ],
+  );
+}
