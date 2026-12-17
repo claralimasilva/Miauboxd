@@ -270,6 +270,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
+  final _socialBadgeCache = SocialInboxBadgeCache();
   bool _openingSocialInbox = false;
 
   Future<void> openSocialPushInbox() async {
@@ -1040,6 +1041,7 @@ class _LibraryScreenState extends State<LibraryScreen>
             if (!settingsOpen && tab == 0)
               HomeSocialInboxButton(
                 key: ValueKey(widget.prefs.getString(cloudLocalOwnerKey)),
+                badgeCache: _socialBadgeCache,
                 onOpen: (entry) => edit(entry),
                 onAccount: () => toggleSettings(true),
                 releaseInbox: calendar.inbox,
