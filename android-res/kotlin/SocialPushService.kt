@@ -21,7 +21,7 @@ import java.util.UUID
 /** Data-only FCM: verify the local account before showing a generic notice. */
 object SocialPush {
     const val OPEN = "com.clara.miauboxd.OPEN_SOCIAL_INBOX"
-    private const val CHANNEL = "miauboxd_social_v1"
+    const val CHANNEL = "miauboxd_social_v1"
     private fun prefs(c: Context) = c.getSharedPreferences("miau_social_push", Context.MODE_PRIVATE)
     private fun manager(c: Context) = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private fun configured(c: Context): Boolean = try {
@@ -32,14 +32,31 @@ object SocialPush {
         (Build.VERSION.SDK_INT < 24 || manager(c).areNotificationsEnabled()) &&
         (Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
+    private fun ensureChannel(c: Context) {
+        if (Build.VERSION.SDK_INT < 26) return
+        val sound = Uri.parse("android.resource://" + c.packageName + "/" + R.raw.miau_alerta)
+        val channel = NotificationChannel(CHANNEL, "Comunidade Miauboxd", NotificationManager.IMPORTANCE_DEFAULT)
+        channel.setSound(sound, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
+        channel.enableVibration(true)
+        manager(c).createNotificationChannel(channel)
+    }
+
+    fun channelAllowed(c: Context): Boolean =
+        Build.VERSION.SDK_INT < 26 ||
+            manager(c).getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+
     fun state(c: Context): Map<String, Any?> = mapOf(
         "configured" to configured(c), "allowed" to allowed(c),
+        "channelAllowed" to channelAllowed(c),
         "owner" to prefs(c).getString("owner", null),
         "device" to prefs(c).getString("device", null)
     )
 
     fun token(c: Context, result: MethodChannel.Result) {
-        if (!configured(c) || !allowed(c)) { result.success(null); return }
+        if (!configured(c)) { result.error("firebase_config", "Firebase unavailable", null); return }
+        if (!allowed(c)) { result.error("permission", "Notifications disabled", null); return }
+        ensureChannel(c)
+        if (!channelAllowed(c)) { result.error("channel", "Social channel disabled", null); return }
         val messaging = FirebaseMessaging.getInstance()
         val device = prefs(c).getString("device", null) ?: UUID.randomUUID().toString().also {
             check(prefs(c).edit().putString("device", it).commit())
@@ -47,13 +64,13 @@ object SocialPush {
         messaging.isAutoInitEnabled = true
         messaging.token.addOnCompleteListener { task ->
             if (task.isSuccessful) result.success(mapOf("device" to device, "token" to task.result))
-            else result.success(null)
+            else result.error("firebase_token", "Could not obtain FCM token", null)
         }
     }
 
     @Synchronized
     fun bind(c: Context, owner: String, device: String): Boolean {
-        if (prefs(c).getString("device", null) != device || !allowed(c)) return false
+        if (prefs(c).getString("device", null) != device || !allowed(c) || !channelAllowed(c)) return false
         return prefs(c).edit().putString("owner", owner).commit()
     }
 
@@ -89,11 +106,8 @@ object SocialPush {
         if (event in seen) return
         val sound = Uri.parse("android.resource://" + c.packageName + "/" + R.raw.miau_alerta)
         val builder = if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(CHANNEL, "Comunidade Miauboxd", NotificationManager.IMPORTANCE_DEFAULT)
-            channel.setSound(sound, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
-            channel.enableVibration(true)
-            manager(c).createNotificationChannel(channel)
-            if (manager(c).getNotificationChannel(CHANNEL).importance == NotificationManager.IMPORTANCE_NONE) return
+            ensureChannel(c)
+            if (!channelAllowed(c)) return
             Notification.Builder(c, CHANNEL)
         } else {
             @Suppress("DEPRECATION")
