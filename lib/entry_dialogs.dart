@@ -887,6 +887,7 @@ class _EntryDialogState extends State<EntryDialog> {
                     WorkCreditsPanel(
                       key: ValueKey('credits:${currentEntry!.id}'),
                       entry: currentEntry!,
+                      onFavoriteChanged: widget.onHiddenChanged,
                     ),
                 ],
               ),
