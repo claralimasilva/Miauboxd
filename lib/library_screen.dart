@@ -1142,8 +1142,10 @@ class _LibraryScreenState extends State<LibraryScreen>
           toolbarHeight: 76,
           bottom: !settingsOpen && tab == 0 && _patinhasYear != null
               ? PreferredSize(
-                  preferredSize: const Size.fromHeight(
-                    PatinhasCampaignBanner.height,
+                  preferredSize: Size.fromHeight(
+                    PatinhasCampaignBanner.heightFor(
+                      MediaQuery.sizeOf(context).width, _patinhasYear!,
+                      MediaQuery.textScalerOf(context).scale(14)),
                   ),
                   child: PatinhasCampaignBanner(
                     year: _patinhasYear!,
