@@ -731,6 +731,56 @@ class _CatalogScreenState extends State<CatalogScreen> {
   );
 }
 
+/// Poster-first discovery tile. Adding and rating belong to work details.
+class DiscoverPosterCard extends StatelessWidget {
+  const DiscoverPosterCard({super.key, required this.entry, required this.onTap});
+  final MediaEntry entry;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Material(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            MediaPoster(url: entry.poster, height: constraints.maxHeight, kind: entry.kind),
+            const Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.transparent, Colors.transparent, Color(0xE6000000)],
+                    stops: [0, .40, 1],
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 8, right: 8, bottom: 8,
+              child: Text(
+                entry.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  shadows: const [Shadow(color: Colors.black54, blurRadius: 3)],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class DiscoverPage extends StatefulWidget {
   const DiscoverPage({
     super.key,
@@ -1280,77 +1330,43 @@ class _DiscoverPageState extends State<DiscoverPage>
                   constraints.maxWidth >= 720;
               Widget cardAt(BuildContext context, int i) {
                 final entry = entries[i];
-                return Card(
-                  child: InkWell(
-                    onTap: () => select(entry),
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Column(
-                        children: [
-                          MediaPoster(
-                            url: entry.poster,
-                            height: 112,
-                            kind: entry.kind,
-                          ),
-                          const SizedBox(height: 6),
-                          Flexible(
-                            child: Text(
-                              entry.title,
-                              style: Theme.of(context).textTheme.titleSmall,
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                          if (entry.kind == MediaKind.anime &&
-                              entry.platforms.isNotEmpty)
-                            Text(
-                              entry.platforms.first,
-                              maxLines: 1,
-                              style: Theme.of(context).textTheme.labelSmall,
-                            ),
-                          if (entry.externalRating.isNotEmpty)
-                            Text(
-                              entry.externalRating,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.labelSmall,
-                            ),
-                          Icon(
-                            widget.savedIds.contains(entry.id)
-                                ? Icons.check_circle_rounded
-                                : Icons.add_circle_outline_rounded,
-                            size: 18,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                return DiscoverPosterCard(
+                  entry: entry,
+                  onTap: () => select(entry),
                 );
               }
 
-              if (desktop) {
+              if (desktop || category != null) {
                 return GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 176,
-                    mainAxisExtent: 230,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 8,
-                  ),
+                  gridDelegate: desktop
+                      ? const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 176,
+                          childAspectRatio: 2 / 3,
+                          crossAxisSpacing: 8,
+                          mainAxisSpacing: 8,
+                        )
+                      : const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          childAspectRatio: 2 / 3,
+                          crossAxisSpacing: 8,
+                          mainAxisSpacing: 8,
+                        ),
                   itemCount: entries.length,
                   itemBuilder: cardAt,
                 );
               }
+              final width = ((constraints.maxWidth - 16) / 3)
+                  .clamp(84.0, 160.0).toDouble();
               return SizedBox(
-                height: 230,
+                height: width * 1.5,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: entries.length,
                   separatorBuilder: (_, _) => const SizedBox(width: 8),
                   itemBuilder: (context, i) =>
-                      SizedBox(width: 120, child: cardAt(context, i)),
+                      SizedBox(width: width, child: cardAt(context, i)),
                 ),
               );
             },
