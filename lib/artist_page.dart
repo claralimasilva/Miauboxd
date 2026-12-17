@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -11,6 +13,7 @@ import 'artist_collection_plan.dart';
 import 'artist_collection_picker.dart';
 import 'artist_favorite_widgets.dart';
 import 'artist_feature_cache.dart';
+import 'artist_statistics.dart';
 import 'artist_filmography.dart';
 import 'catalog_screen.dart' show storage;
 import 'library.dart';
@@ -74,10 +77,12 @@ class _ArtistPageState extends State<ArtistPage> {
     try {
       final next = page + 1;
       final ArtistFilmographyPage result;
+      SharedPreferences? creditPrefs;
       if (widget.loadPage != null) {
         result = await widget.loadPage!(next);
       } else {
         final prefs = await SharedPreferences.getInstance();
+        creditPrefs = prefs;
         final key = await storage.read(key: 'tmdb') ?? '';
         if (!mounted) return;
         client ??= ApiCacheClient(
@@ -93,6 +98,16 @@ class _ArtistPageState extends State<ArtistPage> {
       if (!mounted) return;
       for (final work in result.works) {
         ArtistFeatureCache.remember(work.entry, [widget.artist.id]);
+      }
+      if (creditPrefs != null) {
+        final artist = widget.artist;
+        unawaited(ArtistCreditIndex.remember(creditPrefs, [
+          for (final work in result.works)
+            (work.entry, [
+              for (final role in work.roles)
+                ArtistCredit(id: artist.id, name: artist.name, role: role, photo: artist.photo),
+            ]),
+        ]));
       }
       setState(() {
         works = mergeArtistWorks([...works, ...result.works]);
