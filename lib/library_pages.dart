@@ -26,6 +26,7 @@ extension _LibraryPages on _LibraryScreenState {
         onAccount: () => selectTab(4),
         savedIds: libraryIndex.byId.keys.toSet(),
         onHiddenChanged: scheduleCloudBackup,
+        onAddArtistCollection: saveArtistCollection,
         library: List.of(items),
         onSelect: (entry) async {
           final existing = items.where((item) => sameCatalogWork(item, entry));
@@ -160,7 +161,7 @@ extension _LibraryPages on _LibraryScreenState {
           onPressed: () => Navigator.of(context).push<void>(
             MaterialPageRoute(
               builder: (_) =>
-                  FavoriteArtistsPage(onChanged: scheduleCloudBackup),
+                  FavoriteArtistsPage(onChanged: scheduleCloudBackup, onOpenWork: openArtistWork, onAddToCollection: saveArtistCollection),
             ),
           ),
           icon: const Icon(Icons.favorite_border_rounded),
