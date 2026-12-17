@@ -214,7 +214,11 @@ class _EntryDialogState extends State<EntryDialog> {
   }
 
   Future<void> _matchMetadata() async {
-    if (_adding || title.text.trim().length < 3 ||
+    if (title.text.trim().length < 2) {
+      _showFeedback('Informe o título da obra antes de pesquisar.', error: true);
+      return;
+    }
+    if (_adding ||
         status == MediaStatus.notGame) return;
     final original = currentEntry;
     final candidate = await Navigator.of(context).push<MediaEntry>(
@@ -223,6 +227,7 @@ class _EntryDialogState extends State<EntryDialog> {
           kind: widget.kind,
           query: title.text.trim(),
           matchMode: true,
+          existingWork: original,
           alreadySaved: (work) {
             if (original != null && conflictingCatalogIdentity(original, work)) {
               return true;
