@@ -731,13 +731,15 @@ class _EntryDialogState extends State<EntryDialog> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    TextField(
-                      controller: review,
-                      maxLines: 3,
-                      decoration: const InputDecoration(
-                        labelText: 'Resenha (opcional)',
+                    if (review.text.trim().isNotEmpty)
+                      ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        title: const Text('Resenha anterior'),
+                        subtitle: Text(
+                          privateReview ? 'Privada' : 'Registro preservado',
+                        ),
+                        children: [SelectableText(review.text)],
                       ),
-                    ),
                     SwitchListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
