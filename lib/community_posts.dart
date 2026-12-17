@@ -93,14 +93,19 @@ class CommunityPosts {
     String user, {
     required Map<String, String> query,
     Map<String, Object?>? body,
+    String? method,
   }) async {
     final headers = await cloud.headers(expectedUser: user);
     final uri = Uri.parse(
       '$cloudUrl/rest/v1/$table',
     ).replace(queryParameters: query);
-    final response = body == null
-        ? await transport.get(uri, headers: headers)
-        : await transport.post(uri, headers: headers, body: jsonEncode(body));
+    final response = await (switch (method) {
+      'PATCH' => transport.patch(uri, headers: headers, body: jsonEncode(body)),
+      'DELETE' => transport.delete(uri, headers: headers),
+      _ => body == null
+          ? transport.get(uri, headers: headers)
+          : transport.post(uri, headers: headers, body: jsonEncode(body)),
+    });
     await cloud.requireAccount(expectedUser: user);
     if (response.statusCode == 409 && body != null) return null;
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -110,7 +115,7 @@ class CommunityPosts {
         ),
       );
     }
-    return jsonDecode(response.body);
+    return response.body.isEmpty ? null : jsonDecode(response.body);
   }
 
   Map<String, String> _scope(MediaKind kind, String catalog, int episode) => {
@@ -215,6 +220,168 @@ class CommunityPosts {
     );
   }
 
+  Future<CommunityPost> editPost(
+    CommunityPost post,
+    String text, {
+    required String user,
+  }) async {
+    final body = text.trim();
+    if (body.isEmpty || body.runes.length > 2000 || post.author != user) {
+      throw const CloudFailure('Publicação inválida.');
+    }
+    final rows = await _request(
+      _table,
+      user,
+      method: 'PATCH',
+      query: {'id': 'eq.${post.id}', 'author_id': 'eq.$user', 'select': _select},
+      body: {'body': body},
+    );
+    if (rows is! List || rows.length != 1) {
+      throw const CloudFailure('Publicação indisponível.');
+    }
+    return CommunityPost.fromJson(
+      Map<String, dynamic>.from(rows.single as Map),
+    ).withEvaluation(
+      rating: post.rating,
+      emotion: post.emotion,
+      available: post.evaluationAvailable,
+    );
+  }
+
+  Future<void> removePost(String id, {required String user}) async {
+    final rows = await _request(
+      _table,
+      user,
+      method: 'DELETE',
+      query: {'id': 'eq.$id', 'author_id': 'eq.$user', 'select': 'id'},
+    );
+    if (rows is! List || rows.length != 1) {
+      throw const CloudFailure('Publicação indisponível.');
+    }
+  }
+
+  Future<Map<String, CommunityInteraction>> interactions(
+    List<String> ids, {
+    required String user,
+  }) async {
+    if (ids.isEmpty) return {};
+    if (ids.length > 21 || !ids.every(_uuid.hasMatch)) {
+      throw const FormatException('Publicações inválidas.');
+    }
+    final rows = await _request(
+      'rpc/miauboxd_community_interaction_summary',
+      user,
+      query: {},
+      body: {'targets': ids},
+    );
+    if (rows is! List || rows.length > ids.length) {
+      throw const FormatException('Interações inválidas.');
+    }
+    return {
+      for (final row in rows)
+        if (ids.contains(row['post_id']))
+          row['post_id'] as String: CommunityInteraction(
+            (row['likes'] as num).toInt(),
+            row['liked'] == true,
+            (row['replies'] as num).toInt(),
+          ),
+    };
+  }
+
+  Future<void> setLike(String id, {required String user, required bool wanted}) async {
+    if (!_uuid.hasMatch(id)) throw const FormatException('Publicação inválida.');
+    if (wanted) {
+      await _request(
+        'miauboxd_community_likes',
+        user,
+        query: {'select': 'post_id'},
+        body: {'post_id': id},
+      );
+    } else {
+      await _request(
+        'miauboxd_community_likes',
+        user,
+        method: 'DELETE',
+        query: {'post_id': 'eq.$id', 'actor_id': 'eq.$user'},
+      );
+    }
+  }
+
+  static const _replyTable = 'miauboxd_community_replies';
+  static const _replySelect =
+      'id,author_id,body,created_at,edited_at,author:miauboxd_social_profiles!inner(username,display_name,avatar)';
+
+  Future<List<CommunityPost>> replies(String root, {
+    required String user,
+    CommunityPost? after,
+  }) async {
+    final cursor = after?.createdAt.toUtc().toIso8601String();
+    final rows = await _request(
+      _replyTable,
+      user,
+      query: {
+        'select': _replySelect,
+        'post_id': 'eq.$root',
+        'order': 'created_at.asc,id.asc',
+        'limit': '$pageSize',
+        if (after != null)
+          'or': '(created_at.gt.$cursor,and(created_at.eq.$cursor,id.gt.${after.id}))',
+      },
+    );
+    if (rows is! List || rows.length > pageSize) {
+      throw const FormatException('Respostas inválidas.');
+    }
+    return rows.map((row) => CommunityPost.fromJson(
+      Map<String, dynamic>.from(row as Map),
+    )).toList();
+  }
+
+  Future<void> saveReply(
+    String root,
+    String id,
+    String text, {
+    required String user,
+    bool editing = false,
+  }) async {
+    final body = text.trim();
+    if (body.isEmpty || body.runes.length > 1000 || !_uuid.hasMatch(id)) {
+      throw const CloudFailure('Escreva uma resposta de até 1.000 caracteres.');
+    }
+    final filter = {
+      'id': 'eq.$id',
+      'post_id': 'eq.$root',
+      'author_id': 'eq.$user',
+      'select': 'id,body',
+    };
+    final result = await _request(
+      _replyTable,
+      user,
+      method: editing ? 'PATCH' : null,
+      query: editing ? filter : {'select': 'id,body'},
+      body: {
+        if (!editing) ...{'id': id, 'post_id': root},
+        'body': body,
+      },
+    );
+    final rows = result ?? await _request(_replyTable, user, query: filter);
+    if (rows is! List || rows.length != 1 ||
+        rows.single['id'] != id || rows.single['body'] != body) {
+      throw const CloudFailure('Não foi possível confirmar a resposta.');
+    }
+  }
+
+  Future<void> removeReply(String root, String id, {required String user}) async {
+    final rows = await _request(
+      _replyTable,
+      user,
+      method: 'DELETE',
+      query: {'id': 'eq.$id', 'post_id': 'eq.$root', 'author_id': 'eq.$user', 'select': 'id'},
+    );
+    if (rows is! List || rows.length != 1) {
+      throw const CloudFailure('Resposta indisponível.');
+    }
+  }
+
   Future<void> reportSpoiler(
     String id, {
     required String user,
@@ -306,4 +473,10 @@ class CommunityPosts {
     }
     return (await _withEvaluations([post], kind, catalog, episode, user)).single;
   }
+}
+
+class CommunityInteraction {
+  const CommunityInteraction(this.likes, this.liked, this.replies);
+  final int likes, replies;
+  final bool liked;
 }
