@@ -229,6 +229,15 @@ class SocialActivity {
   final int? episode;
 }
 
+bool feedReviewNeedsSpoiler(SocialActivity event, Iterable<MediaEntry> library) =>
+    event.spoilerReported || !library.any((entry) =>
+      entry.kind == event.work.kind &&
+      event.work.catalogId.isNotEmpty &&
+      catalogIdentifiers(entry).contains(event.work.catalogId) &&
+      (event.episode != null && event.episode! > 0
+        ? entry.watchedEpisodes.contains(event.episode)
+        : entry.status == MediaStatus.completed));
+
 /// Local modification clock, recorded only after a successful library write.
 /// Unknown pre-upgrade data uses the epoch and cannot replace a newer version.
 class SocialLocalVersion {
