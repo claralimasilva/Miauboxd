@@ -62,7 +62,7 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
   @override
   void didUpdateWidget(covariant CommunityInlineActions oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.enabled || _revision != SocialConnections.revision) {
+    if (_revision != SocialConnections.revision) {
       _replies.clear();
       _expanded = false;
       _more = false;
@@ -72,6 +72,18 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
       _revision = SocialConnections.revision;
     }
     if (oldWidget.interaction != widget.interaction) {
+      // An explicit revalidation may change visibility of replies remotely.
+      // Preserve the draft but discard previously expanded third-party rows.
+      if (oldWidget.interaction != null) {
+        _replies.clear();
+        _expanded = false;
+        _more = false;
+        _offset = 0;
+        _recipient = null;
+        _editing = null;
+        _pendingId = null;
+        _pendingBody = null;
+      }
       _confirmed = null;
       _invalid = false;
     }
