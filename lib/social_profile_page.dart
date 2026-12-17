@@ -221,13 +221,15 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
     appBar: AppBar(
       title: Text(widget.privacyOnly ? 'Privacidade social' : 'Perfil online'),
     ),
-    body: ListView(
+    body: SafeArea(
+      top: false,
+      child: ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Text(
           widget.privacyOnly
               ? 'Controle o que outras pessoas podem ver. O backup pessoal é independente.'
-              : 'Seu perfil online é opcional. Por padrão, novos perfis são públicos e a biblioteca é compartilhada e sincronizada automaticamente. Resenhas marcadas como privadas continuam privadas.',
+              : 'Seu perfil é opcional. Novos perfis e bibliotecas são públicos por padrão, com sincronização automática. Resenhas privadas continuam privadas.',
         ),
         const SizedBox(height: 16),
         if (_busy) const LinearProgressIndicator(),
@@ -250,20 +252,9 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
           ),
         if (_user != null && (!widget.privacyOnly || _exists)) ...[
           if (!widget.privacyOnly) ...[
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (var i = 0; i < socialAvatarColors.length; i++)
-                  ChoiceChip(
-                    avatar: SocialAvatar(index: i, radius: 16),
-                    label: Text('${i + 1}'),
-                    selected: _avatar == i,
-                    onSelected: _busy
-                        ? null
-                        : (_) => setState(() => _avatar = i),
-                  ),
-              ],
+            SocialAvatarSelector(
+              index: _avatar,
+              onChanged: _busy ? null : (index) => setState(() => _avatar = index),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -390,6 +381,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
             ),
           ),
           if (!widget.privacyOnly && _exists && _savedUsername != null) ...[
+            const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: _busy
                   ? null
@@ -405,6 +397,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
               icon: const Icon(Icons.copy_rounded),
               label: const Text('Copiar username'),
             ),
+            const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: _busy
                   ? null
@@ -414,6 +407,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
               icon: const Icon(Icons.share_rounded),
               label: const Text('Compartilhar perfil'),
             ),
+            const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: _busy
                   ? null
@@ -440,6 +434,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
           ),
         ],
       ],
+      ),
     ),
   );
 }
