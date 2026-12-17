@@ -4,6 +4,8 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'artist_catalog.dart';
+import 'artist_collection_plan.dart';
+import 'library.dart';
 import 'artist_favorites.dart';
 import 'artist_page.dart';
 import 'cloud_backup.dart';
@@ -119,7 +121,9 @@ class _ArtistFavoriteButtonState extends State<ArtistFavoriteButton> {
 }
 
 class FavoriteArtistsPage extends StatefulWidget {
-  const FavoriteArtistsPage({super.key, this.onChanged});
+  const FavoriteArtistsPage({super.key, this.onChanged, this.onOpenWork, this.onAddToCollection});
+  final Future<void> Function(MediaEntry)? onOpenWork;
+  final ArtistCollectionSave? onAddToCollection;
   final VoidCallback? onChanged;
   @override
   State<FavoriteArtistsPage> createState() => _FavoriteArtistsPageState();
@@ -209,6 +213,8 @@ class _FavoriteArtistsPageState extends State<FavoriteArtistsPage> {
                       builder: (_) => ArtistPage(
                         artist: artist,
                         onFavoriteChanged: widget.onChanged,
+                        onOpenWork: widget.onOpenWork,
+                        onAddToCollection: widget.onAddToCollection,
                       ),
                     ),
                   ),
