@@ -73,4 +73,30 @@ void main() {
       isNull,
     );
   });
+  test('GitHub Pages receives only validated public share destinations', () {
+    final profile = Uri.parse(
+      miauboxdWebOrigin,
+    ).replace(queryParameters: {'u': 'clara_01'});
+    expect(parseWebProfileLink(profile), 'clara_01');
+    expect(isValidWebShareLink(profile), isTrue);
+    final work = Uri.parse(miauboxdWebOrigin).replace(
+      queryParameters: {
+        'w': 'tmdb:movie:1170608',
+        'k': 'film',
+        't': 'Duna: Parte Três',
+      },
+    );
+    expect(isValidWebShareLink(work), isTrue);
+    expect(parseSharedWorkLink(work.toString())?.id, 'tmdb:movie:1170608');
+    expect(parseSharedWorkLink(work.toString())?.title, 'Duna: Parte Três');
+    for (final invalid in [
+      '$miauboxdWebOrigin?u=clara_01&token=secret',
+      '$miauboxdWebOrigin?u=clara_01&u=other',
+      '$miauboxdWebOrigin?code=code&state=state',
+      'https://claralimasilva.github.io/other/?u=clara_01',
+      '$miauboxdWebOrigin?u=clara_01#fragment',
+    ]) {
+      expect(isValidWebShareLink(Uri.parse(invalid)), isFalse);
+    }
+  });
 }

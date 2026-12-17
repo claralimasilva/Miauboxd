@@ -1,4 +1,5 @@
 import 'app_failure.dart';
+import 'adaptive_library_sidebar.dart';
 import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -12,9 +13,12 @@ import 'api_cache.dart';
 import 'api_diagnostics.dart';
 
 import 'catalog.dart';
+import 'shared_catalog.dart';
 import 'library.dart';
 import 'igdb_panel.dart';
 import 'discover_preferences.dart';
+import 'discover_hidden.dart';
+import 'discover_hidden_page.dart';
 import 'work_availability.dart';
 import 'discover_friends.dart';
 import 'social_search_results.dart';
@@ -239,8 +243,10 @@ class _CatalogSettingsState extends State<CatalogSettings> {
   Future<String> status(String key) async {
     try {
       return (await storage.read(key: key) ?? '').isEmpty
-          ? 'Não configurada'
-          : 'Chave salva';
+          ? (sharedCatalogEnabled
+                ? 'Catálogo Miau · automático'
+                : 'Não configurada')
+          : 'Chave pessoal salva';
     } catch (_) {
       return 'Estado indisponível';
     }
@@ -278,10 +284,22 @@ class _CatalogSettingsState extends State<CatalogSettings> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
-        content: TextField(
-          controller: controller,
-          obscureText: true,
-          decoration: const InputDecoration(labelText: 'Chave da API'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (sharedCatalogEnabled)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: Text(
+                  'Sua chave é opcional e tem prioridade. Se a cota acabar, o app tenta o catálogo Miau. Remova a chave para usar apenas o catálogo compartilhado.',
+                ),
+              ),
+            TextField(
+              controller: controller,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Chave da API'),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -326,7 +344,7 @@ class _CatalogSettingsState extends State<CatalogSettings> {
       final result = await validateCatalogKey(client, key, value);
       if (result == CatalogKeyResult.valid) {
         await storage.write(key: key, value: value);
-        message = 'Conexão confirmada. Chave salva.';
+        message = 'Conexão confirmada. Chave pessoal salva.';
       } else {
         message = switch (result) {
           CatalogKeyResult.empty => 'Informe uma chave.',
@@ -426,6 +444,14 @@ class _CatalogSettingsState extends State<CatalogSettings> {
     child: Column(
       children: [
         if (!widget.developerOnly) ...[
+          if (sharedCatalogEnabled)
+            const ListTile(
+              leading: Icon(Icons.cloud_outlined),
+              title: Text('Catálogo compartilhado Miau'),
+              subtitle: Text(
+                'O catálogo Miau funciona sem conta. Chaves próprias têm prioridade, ampliam seu limite de consultas e poupam a cota coletiva. Ao atingir a cota pessoal, o app tenta o catálogo Miau, se disponível.',
+              ),
+            ),
           if (testing != null) const LinearProgressIndicator(),
           ListTile(
             title: const Text('Chave OMDb'),
@@ -440,7 +466,7 @@ class _CatalogSettingsState extends State<CatalogSettings> {
           ListTile(
             leading: const Icon(Icons.help_outline_rounded),
             title: const Text('Como conseguir as chaves'),
-            subtitle: const Text('Instruções para OMDb, RAWG e TMDB'),
+            subtitle: const Text('Instruções para usar suas próprias chaves'),
             onTap: () => showDialog<void>(
               context: context,
               builder: (context) => AlertDialog(
@@ -707,6 +733,73 @@ class _CatalogScreenState extends State<CatalogScreen> {
   );
 }
 
+/// Poster-first discovery tile. Adding and rating belong to work details.
+class DiscoverPosterCard extends StatelessWidget {
+  const DiscoverPosterCard({
+    super.key,
+    required this.entry,
+    required this.onTap,
+    this.onLongPress,
+  });
+  final MediaEntry entry;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Material(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            MediaPoster(
+              url: entry.poster,
+              height: constraints.maxHeight,
+              kind: entry.kind,
+            ),
+            const Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      Colors.transparent,
+                      Color(0xE6000000),
+                    ],
+                    stops: [0, .40, 1],
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 8,
+              right: 8,
+              bottom: 8,
+              child: Text(
+                entry.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  shadows: const [Shadow(color: Colors.black54, blurRadius: 3)],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class DiscoverPage extends StatefulWidget {
   const DiscoverPage({
     super.key,
@@ -716,6 +809,7 @@ class DiscoverPage extends StatefulWidget {
     this.library = const [],
     this.active = true,
     this.onAccount,
+    this.onHiddenChanged,
     this.deferDetails = false,
   });
   final bool deferDetails;
@@ -725,6 +819,7 @@ class DiscoverPage extends StatefulWidget {
   final List<MediaEntry> library;
   final bool active;
   final VoidCallback? onAccount;
+  final VoidCallback? onHiddenChanged;
   @override
   State<DiscoverPage> createState() => _DiscoverPageState();
 }
@@ -765,11 +860,37 @@ class _DiscoverPageState extends State<DiscoverPage>
   bool checkingOffers = false;
   int offerGeneration = 0;
   final confirmedOffers = <String, bool>{};
+  final _offerMemo = <String, (DateTime, List<AvailabilityOffer>)>{};
+  static const _offerBatchSize = 12;
+  List<HiddenDiscoverWork> _hidden = [];
+
+  void _hiddenChanged() {
+    if (mounted) unawaited(readHidden());
+  }
+
+  Future<void> readHidden() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) setState(() => _hidden = readHiddenDiscover(prefs));
+  }
+
+  Future<void> toggleHidden(MediaEntry entry) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    await confirmDiscoverVisibility(
+      context,
+      prefs,
+      entry,
+      onChanged: widget.onHiddenChanged,
+    );
+  }
 
   @override
   void didUpdateWidget(covariant DiscoverPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.active && !oldWidget.active) readPreferences();
+    if (widget.active && !oldWidget.active) {
+      readPreferences();
+      if (cache.isEmpty && !busy) load();
+    }
   }
 
   Future<void> readPreferences() async {
@@ -786,6 +907,7 @@ class _DiscoverPageState extends State<DiscoverPage>
         checkingOffers = false;
       }
       hideSpecials = prefs.getBool('discover_hide_specials') ?? false;
+      _hidden = readHiddenDiscover(prefs);
     });
   }
 
@@ -842,6 +964,7 @@ class _DiscoverPageState extends State<DiscoverPage>
   }
 
   Future<void> filterOffers() async {
+    if (checkingOffers) return;
     final request = ++offerGeneration;
     if (subscriptions.isEmpty) {
       await configureSubscriptions();
@@ -864,6 +987,7 @@ class _DiscoverPageState extends State<DiscoverPage>
             .where(
               (entry) =>
                   entry.kind != MediaKind.game &&
+                  (submitted.isNotEmpty || !isDiscoverHidden(entry, _hidden)) &&
                   (category == null || entry.kind == category),
             )
             .toList(),
@@ -879,15 +1003,33 @@ class _DiscoverPageState extends State<DiscoverPage>
           for (final group in groups)
             if (i < group.length) group[i],
       ].take(40).toList();
-      final service = WorkAvailability(
-        ApiCacheClient(client, prefs, closeInner: false),
+      final now = DateTime.now();
+      final missing = <MediaEntry>[];
+      for (final entry in candidates) {
+        final memo = _offerMemo['$country:${entry.id}'];
+        if (memo != null &&
+            now.difference(memo.$1) < const Duration(hours: 24)) {
+          confirmedOffers[entry.id] = matchesDiscoverSubscriptions(
+            memo.$2,
+            subscriptions,
+          );
+        } else {
+          missing.add(entry);
+        }
+      }
+      if (mounted && request == offerGeneration) setState(() {});
+      final batch = missing.take(_offerBatchSize).toList();
+      final transport = ApiCacheClient(
+        client,
+        prefs,
+        closeInner: false,
+        isCancelled: () => !mounted || request != offerGeneration,
       );
+      final service = WorkAvailability(transport);
       var cursor = 0;
       Future<void> worker() async {
-        while (cursor < candidates.length &&
-            mounted &&
-            request == offerGeneration) {
-          final entry = candidates[cursor++];
+        while (cursor < batch.length && mounted && request == offerGeneration) {
+          final entry = batch[cursor++];
           try {
             final offers = await service.load(
               entry,
@@ -895,6 +1037,10 @@ class _DiscoverPageState extends State<DiscoverPage>
               country: country,
             );
             if (!mounted || request != offerGeneration) return;
+            _offerMemo['$country:${entry.id}'] = (DateTime.now(), offers);
+            while (_offerMemo.length > 120) {
+              _offerMemo.remove(_offerMemo.keys.first);
+            }
             setState(
               () => confirmedOffers[entry.id] = matchesDiscoverSubscriptions(
                 offers,
@@ -907,7 +1053,11 @@ class _DiscoverPageState extends State<DiscoverPage>
         }
       }
 
-      await Future.wait(List.generate(3, (_) => worker()));
+      try {
+        await Future.wait(List.generate(2, (_) => worker()));
+      } finally {
+        transport.close();
+      }
     } catch (_) {
       /* Keep unverified results excluded. */
     } finally {
@@ -920,16 +1070,23 @@ class _DiscoverPageState extends State<DiscoverPage>
   @override
   void initState() {
     super.initState();
+    discoverHiddenRevision.addListener(_hiddenChanged);
+    unawaited(readHidden());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         readPreferences();
-        load();
+        if (widget.active) {
+          load();
+        } else {
+          setState(() => busy = false);
+        }
       }
     });
   }
 
   @override
   void dispose() {
+    discoverHiddenRevision.removeListener(_hiddenChanged);
     debounce?.cancel();
     generation++;
     searchClient?.close();
@@ -1089,7 +1246,7 @@ class _DiscoverPageState extends State<DiscoverPage>
       });
       load();
     }
-    debounce = Timer(const Duration(milliseconds: 450), search);
+    debounce = Timer(const Duration(milliseconds: 900), search);
   }
 
   void search() {
@@ -1102,7 +1259,7 @@ class _DiscoverPageState extends State<DiscoverPage>
       });
     }
     if (!usersOnly && value.isNotEmpty && value.length < 3) return;
-    if (submitted == value && !busy) return;
+    if (submitted == value) return;
     setState(() {
       submitted = value;
       page = 1;
@@ -1154,6 +1311,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     final filtered = raw
         .where(
           (entry) =>
+              (submitted.isNotEmpty || !isDiscoverHidden(entry, _hidden)) &&
               (!hideSpecials || !isAnimeSpecial(entry)) &&
               (!onlySubscriptions ||
                   entry.kind == MediaKind.game ||
@@ -1213,66 +1371,55 @@ class _DiscoverPageState extends State<DiscoverPage>
             child: Text('Atualizando…', style: TextStyle(fontSize: 12)),
           ),
         if (entries.isNotEmpty)
-          SizedBox(
-            height: 230,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: entries.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, i) {
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final desktop =
+                  useSideNavigation(MediaQuery.sizeOf(context).width) &&
+                  constraints.maxWidth >= 720;
+              Widget cardAt(BuildContext context, int i) {
                 final entry = entries[i];
-                return SizedBox(
-                  width: 120,
-                  child: Card(
-                    child: InkWell(
-                      onTap: () => select(entry),
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Column(
-                          children: [
-                            MediaPoster(
-                              url: entry.poster,
-                              height: 112,
-                              kind: entry.kind,
-                            ),
-                            const SizedBox(height: 6),
-                            Flexible(
-                              child: Text(
-                                entry.title,
-                                style: Theme.of(context).textTheme.titleSmall,
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                            if (entry.kind == MediaKind.anime &&
-                                entry.platforms.isNotEmpty)
-                              Text(
-                                entry.platforms.first,
-                                maxLines: 1,
-                                style: Theme.of(context).textTheme.labelSmall,
-                              ),
-                            if (entry.externalRating.isNotEmpty)
-                              Text(
-                                entry.externalRating,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.labelSmall,
-                              ),
-                            Icon(
-                              widget.savedIds.contains(entry.id)
-                                  ? Icons.check_circle_rounded
-                                  : Icons.add_circle_outline_rounded,
-                              size: 18,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
+                return DiscoverPosterCard(
+                  entry: entry,
+                  onTap: () => select(entry),
+                  onLongPress: () => toggleHidden(entry),
                 );
-              },
-            ),
+              }
+
+              if (desktop || category != null) {
+                return GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: desktop
+                      ? const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 176,
+                          childAspectRatio: 2 / 3,
+                          crossAxisSpacing: 8,
+                          mainAxisSpacing: 8,
+                        )
+                      : const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          childAspectRatio: 2 / 3,
+                          crossAxisSpacing: 8,
+                          mainAxisSpacing: 8,
+                        ),
+                  itemCount: entries.length,
+                  itemBuilder: cardAt,
+                );
+              }
+              final width = ((constraints.maxWidth - 16) / 3)
+                  .clamp(84.0, 160.0)
+                  .toDouble();
+              return SizedBox(
+                height: width * 1.5,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: entries.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (context, i) =>
+                      SizedBox(width: width, child: cardAt(context, i)),
+                ),
+              );
+            },
           ),
       ],
     );
@@ -1428,7 +1575,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                       const Padding(
                         padding: EdgeInsets.all(8),
                         child: Text(
-                          'Até 40 obras por consulta, distribuídas entre categorias. Disponibilidade regional pode variar. Jogos não são filtrados por streaming.',
+                          'Até 12 novas verificações por vez; resultados recentes são reaproveitados. Disponibilidade regional pode variar. Jogos não são filtrados por streaming.',
                           style: TextStyle(fontSize: 12),
                         ),
                       ),

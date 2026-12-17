@@ -69,6 +69,7 @@ Map<RewardMetric, int> rewardProgress(
       (from == null || !at.isBefore(from)) &&
       (through == null || at.isBefore(through));
   for (final entry in list) {
+    if (entry.isSoftware) continue;
     final records = entry.history
         .where((record) => inPeriod(record.at))
         .toList();

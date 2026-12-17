@@ -30,6 +30,7 @@ const _sections = <(String, MediaStatus?, IconData)>[
   ('Concluído / Zerado', MediaStatus.completed, Icons.check_circle_outline),
   ('Pausado', MediaStatus.paused, Icons.pause_circle_outline),
   ('Abandonado', MediaStatus.dropped, Icons.cancel_outlined),
+  ('Não é um jogo', MediaStatus.notGame, Icons.apps_rounded),
   ('Favoritos', null, Icons.favorite_border),
 ];
 
@@ -323,6 +324,7 @@ class MySocialProfileTab extends StatefulWidget {
     required this.onSettings,
     this.clientFactory,
     this.restoreAccountLibrary,
+    this.onAccountConnected,
   });
 
   final bool active;
@@ -332,6 +334,7 @@ class MySocialProfileTab extends StatefulWidget {
   final VoidCallback onSettings;
   final http.Client Function()? clientFactory;
   final Future<bool> Function(List<MediaEntry>)? restoreAccountLibrary;
+  final VoidCallback? onAccountConnected;
 
   @override
   State<MySocialProfileTab> createState() => _MySocialProfileTabState();
@@ -605,7 +608,10 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
             entries: widget.entries,
             restore: widget.restoreAccountLibrary!,
             accountOnly: true,
-            onConnected: () => _load(),
+            onConnected: () async {
+              await _load();
+              if (mounted && _user != null) widget.onAccountConnected?.call();
+            },
           ),
           const SizedBox(height: 12),
         ],

@@ -1,5 +1,5 @@
+import 'platform_support.dart';
 import 'dart:convert';
-import 'dart:io';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_updater.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
+import 'web_push_schedule.dart';
 import 'home_widgets.dart';
 import 'releases.dart';
 import 'api_cache.dart';
@@ -38,7 +39,22 @@ class ReleaseCalendarController extends ChangeNotifier {
   }
 
   Future<void> schedule(List<MediaEntry> entries) async {
-    if (!Platform.isAndroid || disposed) return;
+    if (disposed) return;
+    if (isWebRuntime) {
+      await WebPushSchedule.sync(
+        'episode',
+        webEpisodeEvents(
+          entries,
+          releases,
+          DateTime.now(),
+          enabled: enabled,
+          muted: muted,
+        ),
+        prefs,
+      );
+      return;
+    }
+    if (!isAndroidNative) return;
     await publishHomeWidgets(entries, releases, prefs);
     final rows = [
       for (final release in eligibleReleases(
@@ -59,8 +75,27 @@ class ReleaseCalendarController extends ChangeNotifier {
     }
   }
 
-  Future<void> refresh(List<MediaEntry> entries) async {
+  Future<void> refresh(List<MediaEntry> entries, {bool manual = false}) async {
     if (disposed) return;
+    final ids =
+        entries
+            .where(
+              (entry) => entry.episodic && entry.status == MediaStatus.active,
+            )
+            .map((entry) => entry.id)
+            .toSet()
+            .toList()
+          ..sort();
+    final signature = jsonEncode(ids);
+    final now = DateTime.now();
+    final last = prefs.getInt('release_catalog_checked_at_v1') ?? 0;
+    final elapsed = now.millisecondsSinceEpoch - last;
+    final same = prefs.getString('release_catalog_checked_ids_v1') == signature;
+    if (same &&
+        elapsed >= 0 &&
+        elapsed < Duration(minutes: manual ? 5 : 120).inMilliseconds) {
+      return;
+    }
     if (busy) {
       _queuedEntries = entries;
       return;
@@ -90,18 +125,18 @@ class ReleaseCalendarController extends ChangeNotifier {
         previous: releases,
       );
       if (disposed) return;
-      final ids = entries
-          .where(
-            (entry) => entry.episodic && entry.status == MediaStatus.active,
-          )
-          .map((entry) => entry.id)
-          .toSet();
+
       releases = next
           .where((release) => ids.contains(release.entryId))
           .toList();
       await prefs.setString(
         'release_calendar',
         jsonEncode(releases.map((release) => release.toJson()).toList()),
+      );
+      await prefs.setString('release_catalog_checked_ids_v1', signature);
+      await prefs.setInt(
+        'release_catalog_checked_at_v1',
+        now.millisecondsSinceEpoch,
       );
       if (!disposed) await schedule(entries);
     } finally {
@@ -207,7 +242,7 @@ class ReleaseCalendarPage extends StatelessWidget {
               tooltip: 'Atualizar calendário',
               onPressed: controller.busy
                   ? null
-                  : () => controller.refresh(entries),
+                  : () => controller.refresh(entries, manual: true),
               icon: const Icon(Icons.refresh_rounded),
             ),
           ],

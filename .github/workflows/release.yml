@@ -56,6 +56,7 @@ jobs:
         env:
           MIAU_DEV_PASSWORD_HASH: ${{ secrets.MIAU_DEV_PASSWORD_HASH }}
           MIAU_OAUTH_ENABLED: ${{ vars.MIAU_OAUTH_ENABLED || 'true' }}
+          MIAU_SHARED_CATALOG_ENABLED: ${{ vars.MIAU_SHARED_CATALOG_ENABLED || 'true' }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -66,7 +67,7 @@ jobs:
             dev_hash="$(printf '%s' "$dev_hash" | sha256sum | cut -d' ' -f1)"
           fi
           if [[ -n "$dev_hash" ]]; then echo "::add-mask::$dev_hash"; fi
-          flutter build apk --release --dart-define="MIAU_DEV_PASSWORD_HASH=$dev_hash" --dart-define="MIAU_OAUTH_ENABLED=$MIAU_OAUTH_ENABLED" --build-name "1.0.$GITHUB_RUN_NUMBER" --build-number "$GITHUB_RUN_NUMBER"
+          flutter build apk --release --dart-define="MIAU_DEV_PASSWORD_HASH=$dev_hash" --dart-define="MIAU_OAUTH_ENABLED=$MIAU_OAUTH_ENABLED" --dart-define="MIAU_SHARED_CATALOG_ENABLED=$MIAU_SHARED_CATALOG_ENABLED" --build-name "1.0.$GITHUB_RUN_NUMBER" --build-number "$GITHUB_RUN_NUMBER"
           cp build/app/outputs/flutter-apk/app-release.apk miauboxd.apk
           verifier="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
           "$verifier" verify --print-certs miauboxd.apk
@@ -108,6 +109,7 @@ jobs:
           jq -e --arg tag "$newest" '.schema == 1 and .app == "miauboxd" and .tag == $tag and (.sha256 | test("^[0-9a-f]{64}$"))' pages/version.json >/dev/null
           mkdir -p pages/perfil
           cp site/perfil/index.html pages/perfil/index.html
+          cp site/web-redirect/index.html pages/index.html
           touch pages/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -119,6 +121,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy Android manifest
+      - name: Deploy Android manifest and legacy web redirect
         id: deployment
         uses: actions/deploy-pages@v4

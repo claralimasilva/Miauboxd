@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'library.dart';
 import 'library_backup.dart';
+import 'discover_hidden.dart';
 import 'collections.dart';
 import 'miau_rewards.dart';
 import 'miau_oauth_client.dart';
@@ -16,10 +17,17 @@ import 'miau_oauth_client.dart';
 const cloudUrl = 'https://gpdlrimrskohvgcanuod.supabase.co';
 const cloudKey = 'sb_publishable_s_rss8MaInl5RhnhbaltRQ_ey0oqBMM';
 const cloudApp = 'miauboxd';
+// Shared Pages paths are not isolated browser origins. Enable web account
+// storage only after the operator approves the origin trust boundary.
+final webAccountEnabled =
+    !kIsWeb ||
+    (const bool.fromEnvironment('MIAU_OAUTH_WEB_ENABLED') &&
+        Uri.base.origin == 'https://miauboxd.vercel.app');
 const cloudStringKeys = [
   'media_collections_v1',
   'miau_goals_v1',
   'miau_rewards_unlocked_v1',
+  discoverHiddenKey,
 ];
 const cloudListKeys = ['miau_completed_goals_v1', 'library_pinned_ids'];
 
@@ -65,6 +73,8 @@ List<MediaEntry> validateCloudPayload(Map<String, dynamic> payload) {
     }
     if (key == 'media_collections_v1') {
       decodeCollections(value);
+    } else if (key == discoverHiddenKey) {
+      decodeHiddenDiscover(value);
     } else if (key == 'miau_goals_v1') {
       for (final row in jsonDecode(value) as List) {
         MiauGoal.fromJson(row as Map<String, dynamic>);
@@ -113,6 +123,7 @@ Future<void> restoreCloudExtras(
       );
     }
   }
+  discoverHiddenRevision.value++;
 }
 
 class MiauCloud {
@@ -121,26 +132,40 @@ class MiauCloud {
       oauth = oauth ?? configuredMiauOAuth(client);
 
   static MiauOAuthClient? configuredMiauOAuth(http.Client client) {
-    const enabled = bool.fromEnvironment('MIAU_OAUTH_ENABLED');
-    // Public Android client registered in the shared Miau Auth project.
-    // Web requires a distinct client and explicit build-time settings.
-    const id = String.fromEnvironment(
-      'MIAU_OAUTH_CLIENT_ID',
-      defaultValue: kIsWeb ? '' : '47128ba6-85fd-4eae-b1b3-fba54ce7138a',
-    );
-    const redirect = String.fromEnvironment(
-      'MIAU_OAUTH_REDIRECT',
-      defaultValue: kIsWeb
-          ? ''
-          : 'https://miau-conta.vercel.app/callback/miauboxd',
-    );
-    if (!enabled || id.isEmpty || redirect.isEmpty) return null;
+    const enabled = kIsWeb
+        ? bool.fromEnvironment('MIAU_OAUTH_WEB_ENABLED')
+        : bool.fromEnvironment('MIAU_OAUTH_ENABLED');
+    const id = kIsWeb
+        ? String.fromEnvironment(
+            'MIAU_OAUTH_WEB_CLIENT_ID',
+            defaultValue: '9ba73ad7-6021-4119-a689-2ab14e2b6b27',
+          )
+        : String.fromEnvironment(
+            'MIAU_OAUTH_CLIENT_ID',
+            defaultValue: '47128ba6-85fd-4eae-b1b3-fba54ce7138a',
+          );
+    const redirect = kIsWeb
+        ? 'https://miauboxd.vercel.app/'
+        : String.fromEnvironment(
+            'MIAU_OAUTH_REDIRECT',
+            defaultValue: 'https://miau-conta.vercel.app/callback/miauboxd',
+          );
+    if (!enabled || !webAccountEnabled || id.isEmpty || redirect.isEmpty) {
+      return null;
+    }
+    if (kIsWeb &&
+        (id == '47128ba6-85fd-4eae-b1b3-fba54ce7138a' ||
+            !RegExp(
+              r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+            ).hasMatch(id))) {
+      return null;
+    }
     final uri = Uri.tryParse(redirect);
     if (uri == null ||
         uri.scheme != 'https' ||
         uri.host.isEmpty ||
         uri.path.isEmpty ||
-        uri.path == '/' ||
+        (!kIsWeb && uri.path == '/') ||
         uri.hasQuery ||
         uri.hasFragment ||
         uri.userInfo.isNotEmpty) {
@@ -241,8 +266,9 @@ class MiauCloud {
   }
 
   Future<void> readSession() async {
-    final raw = await secure.read(key: sessionKey);
     session = null;
+    if (!webAccountEnabled) return;
+    final raw = await secure.read(key: sessionKey);
     if (raw == null) return;
     try {
       final value = jsonDecode(raw);
@@ -266,6 +292,7 @@ class MiauCloud {
   }
 
   Future<void> _save(Map<String, dynamic> data) async {
+    _requireWebAccount();
     if (!_validSession(data)) {
       throw const CloudFailure('Confirme seu e-mail antes de entrar.');
     }
@@ -280,11 +307,18 @@ class MiauCloud {
     session = data;
   }
 
+  static void _requireWebAccount() {
+    if (!webAccountEnabled) {
+      throw const CloudFailure('Conta Miau Web aguardando liberação segura.');
+    }
+  }
+
   Future<Map<String, dynamic>> _auth(
     String path,
     Map<String, dynamic> body, {
     Map<String, String>? query,
   }) async {
+    _requireWebAccount();
     final response = await IntegrationHttp(client, const Duration(seconds: 20))
         .post(
           Uri.parse('$cloudUrl/auth/v1/$path').replace(queryParameters: query),
@@ -350,6 +384,7 @@ class MiauCloud {
   }
 
   Future<void> requestRecovery(String email) async {
+    _requireWebAccount();
     final response = await IntegrationHttp(client, const Duration(seconds: 20))
         .post(
           Uri.parse('$cloudUrl/auth/v1/recover'),
@@ -407,7 +442,30 @@ class MiauCloud {
     session = null;
   }
 
+  // Multiple catalog, profile and backup clients can need a refresh at once.
+  // Serialize refreshes within this runtime and re-read the persisted session
+  // before using a rotating refresh token.
+  static Future<void>? _headerQueue;
+
   Future<Map<String, String>> headers({String? expectedUser}) async {
+    final user = await requireAccount(expectedUser: expectedUser);
+    final previous = _headerQueue;
+    final result = previous == null
+        ? _sessionHeaders(user)
+        : previous.then((_) => _sessionHeaders(user));
+    final barrier = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    _headerQueue = barrier;
+    try {
+      return await result;
+    } finally {
+      if (identical(_headerQueue, barrier)) _headerQueue = null;
+    }
+  }
+
+  Future<Map<String, String>> _sessionHeaders(String expectedUser) async {
     final user = await requireAccount(expectedUser: expectedUser);
     final oauthId = session!['oauth_client_id'];
     final configured = oauth;
@@ -769,6 +827,7 @@ Future<void> clearAccountPreferences(SharedPreferences prefs) async {
               'miauboxd_cloud_local_owner_v1',
               'miauboxd_cloud_auto_v1',
               'miauboxd_cloud_status_v1',
+              'web_push_opt_in_v1',
             }.contains(key) ||
             key.startsWith('miauboxd_cloud_revision_') ||
             key.startsWith('miauboxd_cloud_digest_') ||
@@ -787,6 +846,7 @@ Future<void> clearAccountPreferences(SharedPreferences prefs) async {
       );
     }
   }
+  discoverHiddenRevision.value++;
 }
 
 bool cloudOperationBusy = false;
@@ -953,6 +1013,8 @@ class CloudMergePlan {
           ? 'Coleção'
           : group == 'miau_goals_v1'
           ? 'Meta ou desafio'
+          : group == discoverHiddenKey
+          ? 'Obra oculta'
           : 'Registro';
       return '$kind: $title${l[id] == null
           ? ' (excluído neste aparelho)'

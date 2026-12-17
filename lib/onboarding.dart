@@ -2,8 +2,9 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'catalog_screen.dart';
+import 'shared_catalog.dart';
 import 'cloud_backup_panel.dart';
+import 'cloud_backup.dart' show webAccountEnabled;
 import 'discover_preferences.dart';
 import 'library.dart';
 
@@ -31,7 +32,7 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
   final controller = PageController();
   int page = 0;
   bool finishing = false;
-  static const count = 4;
+  static const count = 3;
 
   @override
   void dispose() {
@@ -138,13 +139,21 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                         restore: widget.restore ?? ((_) async => false),
                         accountOnly: true,
                       ),
+                      const SizedBox(height: 12),
+                      Card(
+                        child: ListTile(
+                          leading: const Icon(Icons.movie_outlined),
+                          title: const Text('Catálogo de obras'),
+                          subtitle: Text(
+                            !webAccountEnabled
+                                ? 'Use o catálogo Miau compartilhado sem criar conta. A configuração de chaves próprias será liberada com o acesso seguro à Conta Miau.'
+                                : sharedCatalogEnabled
+                                ? 'O catálogo Miau funciona sem configurar chaves ou criar conta. Usar chaves próprias nos Ajustes → Catálogos e disponibilidade permite mais consultas e ajuda a poupar o catálogo compartilhado. Se a sua cota acabar, o Miauboxd usa o catálogo Miau quando disponível.'
+                                : 'Você pode começar agora. Se quiser configurar suas próprias chaves de API, elas estão em Ajustes → Catálogos e disponibilidade.',
+                          ),
+                        ),
+                      ),
                     ],
-                  ),
-                  slide(
-                    Icons.key_rounded,
-                    'Configure os catálogos',
-                    'Para filmes e séries, configure a chave TMDB e, se quiser, OMDb para notas IMDb. Para jogos, use RAWG. TVmaze, Jikan e AniList não precisam de chave. Toque em Como conseguir as chaves para abrir os sites e siga as instruções. Você pode configurar agora ou depois.',
-                    [const CatalogSettings()],
                   ),
                   slide(
                     Icons.live_tv_rounded,
@@ -155,12 +164,18 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                   slide(
                     Icons.sports_esports_rounded,
                     'Conecte suas plataformas',
-                    'Se quiser importar jogos, horas e conquistas, abra Ajustes → Jogos e integrações. Na Steam, informe sua chave da API e seu SteamID64. Na PlayStation, use a autorização NPSSO da sua própria conta. Essas integrações são opcionais.',
-                    const [
+                    webAccountEnabled
+                        ? 'Se quiser importar jogos, horas e conquistas, abra Ajustes → Jogos e integrações. Na Steam, informe sua chave da API e seu SteamID64. Na PlayStation, use a autorização NPSSO da sua própria conta. Essas integrações são opcionais.'
+                        : 'Você pode cadastrar e registrar jogos manualmente. As conexões pessoais com Steam e PlayStation permanecem no Android até a liberação da Conta Miau Web.',
+                    [
                       ListTile(
-                        leading: Icon(Icons.videogame_asset_outlined),
-                        title: Text('Steam e PlayStation'),
-                        subtitle: Text('Instruções e conexão nos Ajustes'),
+                        leading: const Icon(Icons.videogame_asset_outlined),
+                        title: const Text('Steam e PlayStation'),
+                        subtitle: Text(
+                          webAccountEnabled
+                              ? 'Instruções e conexão nos Ajustes'
+                              : 'Integrações pessoais disponíveis no Android',
+                        ),
                       ),
                     ],
                   ),

@@ -1,14 +1,12 @@
-import 'dart:io';
 import 'dart:ui' as ui;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'library.dart';
-import 'share_temp.dart';
+import 'share_image_file.dart';
 import 'emotions.dart';
 import 'rating_stars.dart';
 
@@ -20,6 +18,7 @@ String shareActivityLabel(MediaEntry entry, ActivityRecord? record) {
     }
     return record.label;
   }
+  if (entry.isSoftware) return 'Não é um jogo';
   if (entry.status == MediaStatus.paused) return 'Pausado';
   if (entry.status == MediaStatus.dropped) return 'Abandonado';
   if (entry.status == MediaStatus.planned) {
@@ -150,16 +149,12 @@ class _ShareCardPageState extends State<ShareCardPage> {
         }
       })();
       if (bytes == null) throw StateError('Imagem indisponível');
-      final directory = await getTemporaryDirectory();
-      await pruneShareImages(directory);
-      final file = File(
-        '${directory.path}/miauboxd-${DateTime.now().microsecondsSinceEpoch}.png',
+      final file = await createShareImage(
+        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+        'miauboxd-${DateTime.now().microsecondsSinceEpoch}.png',
       );
-      await file.writeAsBytes(bytes.buffer.asUint8List());
       if (!mounted) return;
-      await SharePlus.instance.share(
-        ShareParams(files: [XFile(file.path, mimeType: 'image/png')]),
-      );
+      await SharePlus.instance.share(ShareParams(files: [file]));
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

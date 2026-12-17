@@ -304,6 +304,7 @@ extension _LibraryDiary on _LibraryScreenState {
       MediaStatus.completed,
       MediaStatus.paused,
       MediaStatus.dropped,
+      MediaStatus.notGame,
       if (favoriteTabs.contains(3)) ...[
         MediaStatus.active,
         MediaStatus.planned,
@@ -318,6 +319,7 @@ extension _LibraryDiary on _LibraryScreenState {
             MediaStatus.completed => 'Finalizadas',
             MediaStatus.paused => 'Pausadas',
             MediaStatus.dropped => 'Abandonadas',
+            MediaStatus.notGame => 'Não é um jogo',
             MediaStatus.active => 'Em andamento',
             MediaStatus.planned => 'Lista',
           },
@@ -325,6 +327,7 @@ extension _LibraryDiary on _LibraryScreenState {
             MediaStatus.completed => Icons.check_circle_outline_rounded,
             MediaStatus.paused => Icons.pause_circle_outline_rounded,
             MediaStatus.dropped => Icons.remove_circle_outline_rounded,
+            MediaStatus.notGame => Icons.apps_rounded,
             MediaStatus.active => Icons.play_circle_outline_rounded,
             MediaStatus.planned => Icons.favorite_border_rounded,
           },

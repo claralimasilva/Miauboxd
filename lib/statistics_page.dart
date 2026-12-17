@@ -1,15 +1,13 @@
-import 'dart:io';
 import 'dart:ui' as ui;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'library.dart';
 import 'library_store.dart';
-import 'share_temp.dart';
+import 'share_image_file.dart';
 import 'rating_stars.dart';
 import 'statistics.dart';
 import 'diary_insights.dart';
@@ -84,16 +82,12 @@ class _StatisticsPageState extends State<StatisticsPage> {
         }
       })();
       if (bytes == null) throw StateError('Imagem indisponível');
-      final directory = await getTemporaryDirectory();
-      await pruneShareImages(directory);
-      final file = File(
-        '${directory.path}/miauboxd-retrospectiva-${DateTime.now().microsecondsSinceEpoch}.png',
+      final file = await createShareImage(
+        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+        'miauboxd-retrospectiva-${DateTime.now().microsecondsSinceEpoch}.png',
       );
-      await file.writeAsBytes(bytes.buffer.asUint8List());
       if (!mounted) return;
-      await SharePlus.instance.share(
-        ShareParams(files: [XFile(file.path, mimeType: 'image/png')]),
-      );
+      await SharePlus.instance.share(ShareParams(files: [file]));
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -218,7 +212,9 @@ class _StatisticsPageState extends State<StatisticsPage> {
                     month: DateTime(year, month - 1).month,
                   ),
           ),
-          if (widget.entries.any((entry) => entry.steamMinutes != null))
+          if (widget.entries.any(
+            (entry) => !entry.isSoftware && entry.steamMinutes != null,
+          ))
             Card(
               child: ListTile(
                 leading: const Icon(Icons.sports_esports_outlined),
@@ -230,7 +226,8 @@ class _StatisticsPageState extends State<StatisticsPage> {
                   durationLabel(
                     {
                       for (final entry in widget.entries)
-                        if (entry.steamAppId != null &&
+                        if (!entry.isSoftware &&
+                            entry.steamAppId != null &&
                             entry.steamMinutes != null)
                           entry.steamAppId!: entry.steamMinutes!,
                     }.values.fold<int>(0, (sum, minutes) => sum + minutes),
@@ -253,10 +250,11 @@ class _StatisticsPageState extends State<StatisticsPage> {
                     durationLabel(
                       {
                         for (final entry in widget.entries)
-                          for (final game in entry.playStation.values)
-                            if (game.platform == platform &&
-                                game.minutes != null)
-                              game.id: game.minutes!,
+                          if (!entry.isSoftware)
+                            for (final game in entry.playStation.values)
+                              if (game.platform == platform &&
+                                  game.minutes != null)
+                                game.id: game.minutes!,
                       }.values.fold<int>(0, (sum, minutes) => sum + minutes),
                     ),
                   ),

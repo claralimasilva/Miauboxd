@@ -22,6 +22,7 @@ a,button{display:block;box-sizing:border-box;width:100%;padding:14px;margin-top:
 <p id="handle">Convite de perfil</p>
 <p id="message">Abra o perfil no aplicativo para seguir esta pessoa.</p>
 <a id="open" hidden>Abrir perfil no Miauboxd</a>
+<a id="browser" hidden>Continuar no navegador</a>
 <button id="copy" hidden>Copiar @usuário</button>
 <a id="download" href="https://github.com/claralimasilva/Miauboxd/releases/latest">Baixar ou atualizar o aplicativo</a>
 <p>Se ainda não tem o app, instale-o e entre na Conta Miau. Depois, abra este convite novamente ou procure pelo @usuário no Descobrir.</p>
@@ -36,6 +37,9 @@ if (/^[a-z0-9_]{3,24}$/.test(username)) {
   handle.textContent = "@" + username;
   open.href = "miauboxd://profile/" + username;
   open.hidden = false;
+  const browser=document.getElementById('browser');
+  browser.href='https://miauboxd.vercel.app/?u='+encodeURIComponent(username);
+  browser.hidden=false;
   copy.hidden = false;
   copy.addEventListener("click", async () => {
     try { await navigator.clipboard.writeText("@" + username); copy.textContent = "Copiado!"; }

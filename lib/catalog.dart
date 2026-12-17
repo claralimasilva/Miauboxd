@@ -5,6 +5,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'library.dart';
+import 'shared_catalog.dart';
+import 'api_cache.dart';
 
 typedef JsonMap = Map<String, dynamic>;
 
@@ -32,9 +34,35 @@ class Catalog {
 
   Future<dynamic> get(Uri uri) async {
     try {
-      final response = await client
-          .get(uri)
-          .timeout(const Duration(seconds: 15));
+      final shared = sharedCatalogRequest(uri);
+      var response = shared != null && client is! ApiCacheClient
+          ? await requestSharedCatalog(shared)
+          : await client
+                .get(uri)
+                .timeout(
+                  shared != null ||
+                          (client is ApiCacheClient && sharedCatalogEnabled)
+                      ? const Duration(seconds: 60)
+                      : const Duration(seconds: 15),
+                );
+      if (client is! ApiCacheClient &&
+          shared == null &&
+          catalogQuotaExceeded(response)) {
+        final alternative = personalCatalogFallback(uri);
+        final request = alternative == null
+            ? null
+            : sharedCatalogRequest(alternative);
+        if (request != null) {
+          try {
+            final result = await requestSharedCatalog(request);
+            if (result.statusCode == 200 && !catalogQuotaExceeded(result)) {
+              response = result;
+            }
+          } catch (_) {
+            // Preserve the original quota error if the shared service fails.
+          }
+        }
+      }
       if (response.statusCode == 429) {
         throw CatalogException(AppFailure.message(FailureKind.rateLimited));
       }
@@ -62,6 +90,8 @@ class Catalog {
     String rawg = '',
     int page = 1,
   }) async {
+    tmdb = catalogAccessKey(tmdb);
+    rawg = catalogAccessKey(rawg);
     if (kind == MediaKind.anime) return animeCatalog('', page, trending: true);
     if (kind == MediaKind.game) {
       // RAWG has no weekly trending chart: use popular games released recently.
@@ -143,6 +173,8 @@ class Catalog {
     String query = '',
     String language = 'pt-BR',
   }) async {
+    tmdb = catalogAccessKey(tmdb);
+    rawg = catalogAccessKey(rawg);
     if (kind == MediaKind.film || kind == MediaKind.series) {
       if (tmdb.isEmpty) {
         throw const CatalogException('Configure a chave TMDB nos Ajustes.');
@@ -244,6 +276,9 @@ class Catalog {
     String tmdb = '',
     int page = 1,
   }) async {
+    tmdb = catalogAccessKey(tmdb);
+    rawg = catalogAccessKey(rawg);
+    omdb = catalogAccessKey(omdb);
     final q = query.trim();
     if (q.isEmpty) return [];
     if (tmdb.isNotEmpty &&
@@ -582,6 +617,8 @@ class Catalog {
     String tmdb = '',
     String omdb = '',
   }) async {
+    tmdb = catalogAccessKey(tmdb);
+    omdb = catalogAccessKey(omdb);
     final identifiers = [entry.id, ...entry.externalIds];
     final imdb = identifiers.where((id) => id.startsWith('imdb:')).firstOrNull;
     final movie = identifiers
@@ -665,6 +702,9 @@ class Catalog {
     String rawg = '',
     String tmdb = '',
   }) async {
+    tmdb = catalogAccessKey(tmdb);
+    rawg = catalogAccessKey(rawg);
+    omdb = catalogAccessKey(omdb);
     final id = entry.id.split(':').last;
     var title = entry.title;
     var synopsis = entry.synopsis;

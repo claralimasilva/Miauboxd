@@ -2,7 +2,7 @@ part of 'main.dart';
 
 extension _LibrarySync on _LibraryScreenState {
   Future<void> syncSteamOnOpen({bool force = false}) async {
-    if (!Platform.isAndroid || syncingSteam || !mounted || savingProgress) {
+    if (!isAndroidNative || syncingSteam || !mounted || savingProgress) {
       return;
     }
     final last = widget.prefs.getInt('steam_last_sync') ?? 0;
@@ -56,7 +56,7 @@ extension _LibrarySync on _LibraryScreenState {
       var partialAchievements = false;
       for (final game in games) {
         final old = tracked[game.steamAppId];
-        if (old == null) continue;
+        if (old == null || old.isSoftware) continue;
         if (!force &&
             !pending.contains('${game.steamAppId}') &&
             game.steamMinutes == old.steamMinutes &&
@@ -115,10 +115,7 @@ extension _LibrarySync on _LibraryScreenState {
   }
 
   Future<void> syncPlayStationOnOpen({bool force = false}) async {
-    if (!Platform.isAndroid ||
-        syncingPlayStation ||
-        !mounted ||
-        savingProgress) {
+    if (!isAndroidNative || syncingPlayStation || !mounted || savingProgress) {
       return;
     }
     final last = widget.prefs.getInt('psn_last_sync') ?? 0;

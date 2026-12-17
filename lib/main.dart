@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math';
 import 'dart:async';
 
@@ -7,6 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'cloud_backup.dart';
+import 'miau_oauth_browser.dart';
+import 'web_share_navigation.dart';
+import 'platform_support.dart';
+import 'adaptive_library_sidebar.dart';
+import 'database_bootstrap.dart';
+import 'web_startup_status.dart';
 import 'integration_credential_backup.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -62,6 +67,9 @@ import 'catalog.dart';
 import 'episode_list.dart';
 import 'episode_confirmation.dart';
 import 'catalog_screen.dart';
+import 'discover_hidden.dart';
+import 'discover_hidden_page.dart';
+import 'web_push_tile.dart';
 import 'rating_stars.dart';
 import 'social_review_widgets.dart';
 import 'android_services_panel.dart';
@@ -97,18 +105,35 @@ Future<void> main() async {
   // Bound decoded image retention; disk-backed posters remain available.
   PaintingBinding.instance.imageCache.maximumSizeBytes = 48 * 1024 * 1024;
   final prefs = await SharedPreferences.getInstance();
+  var returningAccount = false;
+  if (isWebRuntime) {
+    final client = http.Client();
+    try {
+      final oauth = MiauCloud.configuredMiauOAuth(client);
+      if (oauth != null) {
+        returningAccount = MiauOAuthBrowser.capture(oauth.redirectUri);
+      }
+    } finally {
+      client.close();
+    }
+  }
+  final sharedDestination = captureWebShareLink();
   try {
+    initializeDatabaseBackend();
     final database = Stopwatch()..start();
     final store = await LibraryStore.open(prefs, preload: false);
     final entries = await store.read();
     PerformanceDiagnostics.databaseMs = database.elapsedMilliseconds;
     unawaited(CacheStore.initialize(prefs));
+    markWebStartupReady();
     runApp(
       MiauboxdApp(
         prefs: prefs,
         store: store,
         initialEntries: entries,
         enableOnboarding: true,
+        returningAccount: returningAccount,
+        sharedDestination: sharedDestination,
       ),
     );
     unawaited(
@@ -176,8 +201,12 @@ class MiauboxdApp extends StatefulWidget {
     this.store,
     this.initialEntries,
     this.enableOnboarding = false,
+    this.returningAccount = false,
+    this.sharedDestination,
   });
   final bool enableOnboarding;
+  final bool returningAccount;
+  final Uri? sharedDestination;
   final LibraryStore? store;
   final List<MediaEntry>? initialEntries;
 
@@ -267,6 +296,8 @@ class MiauboxdApp extends StatefulWidget {
 
 class _MiauboxdAppState extends State<MiauboxdApp> {
   late List<MediaEntry>? currentEntries = widget.initialEntries;
+  late bool returningAccount = widget.returningAccount;
+  late Uri? sharedDestination = widget.sharedDestination;
   Future<bool> restoreWelcome(List<MediaEntry> next) async {
     if (!await LibraryRepository(
       widget.prefs,
@@ -283,12 +314,16 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
       setState(() {
         currentEntries = [];
         showOnboarding = true;
+        returningAccount = false;
+        sharedDestination = null;
+        clearWebShareLink();
       });
     }
   }
 
   late bool showOnboarding =
       widget.enableOnboarding &&
+      widget.sharedDestination == null &&
       !(widget.prefs.getBool(onboardingKey) ?? false);
   late ThemeMode mode = ThemeMode.values.firstWhere(
     (value) => value.name == widget.prefs.getString('theme_mode'),
@@ -336,13 +371,22 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
             prefs: widget.prefs,
             entries: currentEntries ?? const [],
             restore: restoreWelcome,
-            onFinished: () => setState(() => showOnboarding = false),
+            onFinished: () => setState(() {
+              showOnboarding = false;
+              returningAccount = false;
+            }),
           )
         : LibraryScreen(
             prefs: widget.prefs,
             store: widget.store,
             initialEntries: currentEntries,
             onAccountReset: accountReset,
+            initialTab: returningAccount ? 4 : 0,
+            sharedDestination: sharedDestination,
+            onSharedDestinationConsumed: () {
+              sharedDestination = null;
+              clearWebShareLink();
+            },
             themeMode: mode,
             onThemeChanged: changeTheme,
             palette: palette,
@@ -360,5 +404,6 @@ String statusLabel(MediaKind kind, MediaStatus status) {
     MediaStatus.completed => game ? 'Concluído' : 'Assistido',
     MediaStatus.paused => 'Pausado',
     MediaStatus.dropped => 'Abandonado',
+    MediaStatus.notGame => 'Não é um jogo',
   };
 }

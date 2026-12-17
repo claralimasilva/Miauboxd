@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api_cache.dart';
 import 'cache_store.dart';
 import 'catalog.dart';
+import 'shared_catalog.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
 import 'loading_skeleton.dart';
@@ -236,6 +237,7 @@ Future<EpisodeInfo?> fetchEpisode(
   String tmdb = '',
   int? episodeNumber,
 }) async {
+  tmdb = catalogAccessKey(tmdb);
   if (!entry.episodic ||
       (episodeNumber == null && entry.status == MediaStatus.completed)) {
     return null;

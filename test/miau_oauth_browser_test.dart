@@ -27,12 +27,15 @@ void main() {
       'https://app.example.test/auth/callback?code=c',
       'https://app.example.test/auth/callback?state=s&code=c#fragment',
       'http://app.example.test/auth/callback?state=s&code=c',
+      'https://app.example.test/auth/callback?state=s&code=c&error=denied',
+      'https://app.example.test/auth/callback?state=s&error=one&error=two',
     ]) {
       expect(MiauOAuthBrowser.isCallback(Uri.parse(url), redirect), isFalse);
     }
   });
   test('native builds never open browser adapter or consume web callbacks', () {
     expect(MiauOAuthBrowser.available, isFalse);
+    expect(MiauOAuthBrowser.capture(redirect), isFalse);
     expect(MiauOAuthBrowser.consume(redirect), isNull);
   });
 }

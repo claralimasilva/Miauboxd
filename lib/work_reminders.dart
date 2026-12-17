@@ -1,5 +1,5 @@
+import 'platform_support.dart';
 import 'dart:convert';
-import 'dart:io';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_updater.dart';
 import 'library.dart';
+import 'web_push_schedule.dart';
 
 const reminderDays = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 
@@ -20,7 +21,8 @@ String reminderLabel(WorkReminder reminder) {
 bool reminderEligible(MediaEntry entry) =>
     entry.reminder != null &&
     entry.status != MediaStatus.completed &&
-    entry.status != MediaStatus.dropped;
+    entry.status != MediaStatus.dropped &&
+    !entry.isSoftware;
 
 List<Map<String, Object?>> reminderRows(
   List<MediaEntry> entries, {
@@ -42,7 +44,18 @@ Future<bool> syncWorkReminders(
   SharedPreferences prefs, {
   bool force = false,
 }) async {
-  if (!Platform.isAndroid) return true;
+  if (isWebRuntime) {
+    return WebPushSchedule.sync(
+      'reminder',
+      webReminderEvents(
+        entries,
+        DateTime.now(),
+        enabled: prefs.getBool('notifications_enabled') ?? true,
+      ),
+      prefs,
+    );
+  }
+  if (!isAndroidNative) return true;
   try {
     return await androidServices.invokeMethod<bool>('scheduleWorkReminders', {
           'json': jsonEncode(

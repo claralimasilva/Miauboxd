@@ -126,6 +126,8 @@ List<Map<String, Object>> socialProjection(
 ) {
   final rows = <String, SharedWork>{};
   for (final entry in entries) {
+    // Keep software in private backups without publishing unsupported game statuses.
+    if (entry.isSoftware) continue;
     final row = SharedWork.fromEntry(entry);
     if (!hidden.contains(row.key) && row.title.isNotEmpty) rows[row.key] = row;
   }

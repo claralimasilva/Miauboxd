@@ -11,6 +11,9 @@ class MiauOAuthBrowser {
 
   static Uri? consume(Uri redirect) => platform.consume(redirect);
 
+  /// Capture before Flutter routing can change the URL on a full reload.
+  static bool capture(Uri redirect) => platform.capture(redirect);
+
   /// Matches only the configured callback, never a normal app page.
   static bool isCallback(Uri current, Uri redirect) =>
       current.scheme == 'https' &&
@@ -19,6 +22,8 @@ class MiauOAuthBrowser {
       current.userInfo.isEmpty &&
       !current.hasFragment &&
       current.queryParametersAll['state']?.length == 1 &&
-      (current.queryParametersAll['code']?.length == 1 ||
-          current.queryParametersAll['error']?.length == 1);
+      ((current.queryParametersAll['code']?.length == 1 &&
+              !current.queryParametersAll.containsKey('error')) ||
+          (current.queryParametersAll['error']?.length == 1 &&
+              !current.queryParametersAll.containsKey('code')));
 }

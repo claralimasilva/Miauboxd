@@ -1,5 +1,5 @@
+import 'platform_support.dart';
 import 'dart:convert';
-import 'dart:io';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -106,7 +106,7 @@ Future<void> publishHomeWidgets(
   Iterable<EpisodeRelease> releases,
   SharedPreferences prefs,
 ) async {
-  if (!Platform.isAndroid) return;
+  if (!isAndroidNative) return;
   try {
     final list = entries.toList();
     final images = <String, EpisodeInfo>{};

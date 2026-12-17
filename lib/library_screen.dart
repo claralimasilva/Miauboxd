@@ -11,6 +11,9 @@ class LibraryScreen extends StatefulWidget {
     this.palette = MiauPalette.original,
     this.onPaletteChanged,
     this.onAccountReset,
+    this.initialTab = 0,
+    this.sharedDestination,
+    this.onSharedDestinationConsumed,
   });
 
   final SharedPreferences prefs;
@@ -21,6 +24,9 @@ class LibraryScreen extends StatefulWidget {
   final MiauPalette palette;
   final ValueChanged<MiauPalette>? onPaletteChanged;
   final VoidCallback? onAccountReset;
+  final int initialTab;
+  final Uri? sharedDestination;
+  final VoidCallback? onSharedDestinationConsumed;
 
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
@@ -43,30 +49,38 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   void refreshCalendar({bool force = false}) {
-    if (!Platform.isAndroid || !mounted) return;
+    if (!mounted) return;
     if (calendar.busy && !force) return;
     final now = DateTime.now();
     if (force ||
         lastRefresh == null ||
-        now.difference(lastRefresh!) > const Duration(minutes: 30)) {
+        now.difference(lastRefresh!) > const Duration(hours: 2)) {
       lastRefresh = now;
       calendar.refresh(items);
     }
   }
 
-  String? _pendingProfileHandle;
+  late String? _pendingProfileHandle = widget.sharedDestination == null
+      ? null
+      : parseWebProfileLink(widget.sharedDestination!);
   bool _openingProfileLink = false;
 
   Future<void> openSharedProfile() async {
-    if (!Platform.isAndroid || !mounted || _openingProfileLink) return;
+    if ((!isAndroidNative && !isWebRuntime) ||
+        !mounted ||
+        _openingProfileLink) {
+      return;
+    }
     _openingProfileLink = true;
     final client = http.Client();
     try {
-      final incoming = await androidServices.invokeMethod<String>(
-        'consumeProfileHandle',
-      );
-      if (incoming != null) {
-        _pendingProfileHandle = normalizeProfileHandle(incoming);
+      if (isAndroidNative) {
+        final incoming = await androidServices.invokeMethod<String>(
+          'consumeProfileHandle',
+        );
+        if (incoming != null) {
+          _pendingProfileHandle = normalizeProfileHandle(incoming);
+        }
       }
       final handle = _pendingProfileHandle;
       if (!mounted || handle == null || settingsOpen) return;
@@ -80,13 +94,20 @@ class _LibraryScreenState extends State<LibraryScreen>
             content: Text('Entre na Conta Miau para abrir o perfil.'),
           ),
         );
-        toggleSettings(true);
+        // OAuth callback already opens the profile tab. Do not open a
+        // competing backup panel before it consumes the pending code.
+        if (isWebRuntime) {
+          selectTab(4);
+        } else {
+          toggleSettings(true);
+        }
         return;
       }
       final own = await SocialProfiles(cloud).read(expectedUser: user);
       if (!mounted) return;
       if (own?.username == handle) {
         _pendingProfileHandle = null;
+        widget.onSharedDestinationConsumed?.call();
         selectTab(4);
         return;
       }
@@ -95,6 +116,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       ).find(handle, expectedUser: user);
       if (!mounted) return;
       _pendingProfileHandle = null;
+      widget.onSharedDestinationConsumed?.call();
       if (person == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -126,17 +148,23 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
-  MediaEntry? _pendingWorkLink;
+  late MediaEntry? _pendingWorkLink = widget.sharedDestination == null
+      ? null
+      : parseSharedWorkLink(widget.sharedDestination.toString());
   bool _readingWorkLink = false;
 
   Future<void> openSharedWorkLink() async {
-    if (!Platform.isAndroid || !mounted || _readingWorkLink) return;
+    if ((!isAndroidNative && !isWebRuntime) || !mounted || _readingWorkLink) {
+      return;
+    }
     _readingWorkLink = true;
     try {
-      final incoming = await androidServices.invokeMethod<String>(
-        'consumeWorkLink',
-      );
-      if (incoming != null) _pendingWorkLink = parseSharedWorkLink(incoming);
+      if (isAndroidNative) {
+        final incoming = await androidServices.invokeMethod<String>(
+          'consumeWorkLink',
+        );
+        if (incoming != null) _pendingWorkLink = parseSharedWorkLink(incoming);
+      }
       final work = _pendingWorkLink;
       if (!mounted ||
           work == null ||
@@ -146,6 +174,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         return;
       }
       _pendingWorkLink = null;
+      widget.onSharedDestinationConsumed?.call();
       final existing = items
           .where(
             (item) =>
@@ -168,7 +197,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   Future<void> openReleaseNotification() async {
-    if (!Platform.isAndroid || !mounted) return;
+    if (!isAndroidNative || !mounted) return;
     try {
       final id = await androidServices.invokeMethod<String>(
         'consumeReleaseEntry',
@@ -233,7 +262,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   Set<String> get pinnedIds =>
       (widget.prefs.getStringList('library_pinned_ids') ?? []).toSet();
 
-  int tab = 0;
+  late int tab = widget.initialTab;
   bool settingsOpen = false;
   bool settingsVisited = false;
 
@@ -253,7 +282,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
-  final pages = PageController();
+  late final pages = PageController(initialPage: widget.initialTab);
   final searchController = TextEditingController();
 
   Future<bool> resetAccountLibrary() async {
@@ -301,7 +330,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    if (Platform.isAndroid) androidServices.setMethodCallHandler(null);
+    if (isAndroidNative) androidServices.setMethodCallHandler(null);
     cloudTimer?.cancel();
     socialTimer?.cancel();
     calendar.dispose();
@@ -385,7 +414,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (Platform.isAndroid) {
+      if (isAndroidNative) {
         androidServices.setMethodCallHandler((call) async {
           if (call.method == 'releaseOpened') await openReleaseNotification();
           if (call.method == 'profileOpened') await openSharedProfile();
@@ -473,6 +502,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         heroTag: animateCover ? heroTag : null,
         isSaved: saved != null,
         onDelete: saved == null ? null : () => deleteRequested = true,
+        onHiddenChanged: scheduleCloudBackup,
       );
     }
 
@@ -641,6 +671,8 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   Widget build(BuildContext context) {
     PerformanceDiagnostics.refreshRate = View.of(context).display.refreshRate;
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    final sideNavigation = useSideNavigation(viewportWidth);
     final narrowNavigation =
         MediaQuery.sizeOf(context).width < 340 ||
         MediaQuery.textScalerOf(context).scale(14) > 19;
@@ -690,51 +722,74 @@ class _LibraryScreenState extends State<LibraryScreen>
                   semanticLabel: 'Miauboxd',
                 ),
         ),
-        body: Stack(
+        body: Row(
           children: [
-            Offstage(
-              offstage: settingsOpen,
-              child: TickerMode(
-                enabled: !settingsOpen,
-                child: PageView.builder(
-                  controller: pages,
-                  onPageChanged: (value) {
-                    DevEvents.setTab(value);
-                    setState(() {
-                      tab = value;
-                      revealedId = null;
-                    });
-                    final timer = _tabTimer;
-                    if (_tabTarget == value && timer != null) {
-                      _tabTimer = null;
-                      _tabTarget = null;
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        PerformanceDiagnostics.navigationMs[[
-                              'Início',
-                              'Descobrir',
-                              'Lista',
-                              'Diário',
-                              'Perfil',
-                            ][value]] =
-                            timer.elapsedMilliseconds;
-                      });
-                    }
-                  },
-                  itemCount: 5,
-                  itemBuilder: (context, index) => buildPage(context, index),
-                ),
+            if (sideNavigation)
+              AdaptiveLibrarySidebar(
+                width: viewportWidth,
+                selectedIndex: settingsOpen ? null : tab,
+                onSelected: (index) {
+                  if (settingsOpen) toggleSettings(false);
+                  selectTab(index);
+                },
+                onSettings: () => toggleSettings(true),
+                settingsSelected: settingsOpen,
               ),
-            ),
-            if (settingsVisited)
-              Offstage(
-                offstage: !settingsOpen,
-                child: TickerMode(
-                  enabled: settingsOpen,
-                  child: _SettingsTab(sections: settingsSections),
-                ),
+            Expanded(
+              key: const ValueKey('library-content'),
+              child: Stack(
+                children: [
+                  Offstage(
+                    offstage: settingsOpen,
+                    child: TickerMode(
+                      enabled: !settingsOpen,
+                      child: PageView.builder(
+                        controller: pages,
+                        onPageChanged: (value) {
+                          DevEvents.setTab(value);
+                          setState(() {
+                            tab = value;
+                            revealedId = null;
+                          });
+                          final timer = _tabTimer;
+                          if (_tabTarget == value && timer != null) {
+                            _tabTimer = null;
+                            _tabTarget = null;
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              PerformanceDiagnostics.navigationMs[[
+                                    'Início',
+                                    'Descobrir',
+                                    'Lista',
+                                    'Diário',
+                                    'Perfil',
+                                  ][value]] =
+                                  timer.elapsedMilliseconds;
+                            });
+                          }
+                        },
+                        itemCount: 5,
+                        itemBuilder: (context, index) =>
+                            buildPage(context, index),
+                      ),
+                    ),
+                  ),
+                  if (settingsVisited)
+                    Offstage(
+                      offstage: !settingsOpen,
+                      child: TickerMode(
+                        enabled: settingsOpen,
+                        child: _SettingsTab(sections: settingsSections),
+                      ),
+                    ),
+                  if (!isWebRuntime)
+                    Offstage(
+                      child: AndroidServicesPanel(
+                        prefs: widget.prefs,
+                        active: true,
+                      ),
+                    ),
+                ],
               ),
-            Offstage(
-              child: AndroidServicesPanel(prefs: widget.prefs, active: true),
             ),
           ],
         ),
@@ -745,7 +800,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                 tooltip: 'Nova obra',
                 child: Icon(const UIconsRR().plus),
               ),
-        bottomNavigationBar: settingsOpen
+        bottomNavigationBar: settingsOpen || sideNavigation
             ? null
             : NavigationBar(
                 labelBehavior: narrowNavigation

@@ -1,16 +1,14 @@
-import 'dart:io';
 import 'dart:ui' as ui;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'library.dart';
 import 'profile_summary.dart';
-import 'share_temp.dart';
+import 'share_image_file.dart';
 
 class PersonalProfilePage extends StatefulWidget {
   const PersonalProfilePage({
@@ -99,18 +97,12 @@ class _PersonalProfilePageState extends State<PersonalProfilePage> {
         }
       })();
       if (bytes == null) throw StateError('image');
-      final directory = await getTemporaryDirectory();
-      await pruneShareImages(directory);
-      final file = File(
-        '${directory.path}/miauboxd-${DateTime.now().microsecondsSinceEpoch}.png',
-      );
-      await file.writeAsBytes(
+      final file = await createShareImage(
         bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+        'miauboxd-${DateTime.now().microsecondsSinceEpoch}.png',
       );
       if (!mounted) return;
-      await SharePlus.instance.share(
-        ShareParams(files: [XFile(file.path, mimeType: 'image/png')]),
-      );
+      await SharePlus.instance.share(ShareParams(files: [file]));
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

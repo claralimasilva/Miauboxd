@@ -8,6 +8,9 @@ extension _LibraryPages on _LibraryScreenState {
         entries: items,
         prefs: view.prefs,
         restoreAccountLibrary: restoreAccountLibrary,
+        onAccountConnected: () {
+          if (_pendingProfileHandle != null) unawaited(openSharedProfile());
+        },
         onOpen: (entry) async {
           final existing = items.where((item) => sameCatalogWork(item, entry));
           await edit(existing.isEmpty ? entry : existing.first);
@@ -21,6 +24,7 @@ extension _LibraryPages on _LibraryScreenState {
         active: this.tab == 1,
         onAccount: () => selectTab(4),
         savedIds: libraryIndex.byId.keys.toSet(),
+        onHiddenChanged: scheduleCloudBackup,
         library: List.of(items),
         onSelect: (entry) async {
           final existing = items.where((item) => sameCatalogWork(item, entry));
@@ -102,7 +106,8 @@ extension _LibraryPages on _LibraryScreenState {
         3 =>
           item.status == MediaStatus.completed ||
               item.status == MediaStatus.paused ||
-              item.status == MediaStatus.dropped,
+              item.status == MediaStatus.dropped ||
+              item.status == MediaStatus.notGame,
         _ => false,
       };
     }).toList();
@@ -356,6 +361,46 @@ extension _LibraryPages on _LibraryScreenState {
       );
     }
 
+    void addEntries(Iterable<MediaEntry> source) {
+      final works = source.toList(growable: false);
+      final width = MediaQuery.sizeOf(context).width;
+      final desktop = useSideNavigation(width) && width >= 1100;
+      if (!desktop) {
+        for (final item in works) {
+          addEntry(item);
+        }
+        return;
+      }
+      final usable = width - 218 - 32;
+      final columns = tab == 0
+          ? (usable / 410).floor().clamp(1, 4).toInt()
+          : (usable / 170).floor().clamp(2, 10).toInt();
+      for (var start = 0; start < works.length; start += columns) {
+        final row = works.skip(start).take(columns).toList();
+        builders.add(
+          () => Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < columns; i++)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 4,
+                    ),
+                    child: i >= row.length
+                        ? const SizedBox.shrink()
+                        : tab == 0
+                        ? entryCard(row[i], home: true, heroScope: tab)
+                        : desktopPosterCard(row[i]),
+                  ),
+                ),
+            ],
+          ),
+        );
+      }
+    }
+
     if (tab == 0) {
       final pinned = items
           .where((item) => pinnedIds.contains(item.id))
@@ -417,17 +462,13 @@ extension _LibraryPages on _LibraryScreenState {
           );
           final key = '$tab:works:${category.name}';
           final limit = categoryPreviewLimit(key, group.length, preview);
-          for (final item in group.take(limit)) {
-            addEntry(item);
-          }
+          addEntries(group.take(limit));
           if (preview && group.length > 5) {
             builders.add(() => categoryPreviewButton(key, group.length));
           }
         }
       } else {
-        for (final item in visible) {
-          addEntry(item);
-        }
+        addEntries(visible);
       }
     }
     return ListView.builder(

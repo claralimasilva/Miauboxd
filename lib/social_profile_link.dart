@@ -66,7 +66,7 @@ MediaEntry? parseSharedWorkLink(String raw) {
       uri.host == 'work' &&
       !uri.hasPort &&
       uri.path.isEmpty;
-  if (!https && !custom) return null;
+  if (!https && !custom && !isMiauboxdWebLink(uri)) return null;
   final params = uri.queryParametersAll;
   if (params.length != 3 ||
       ['w', 'k', 't'].any((key) => params[key]?.length != 1)) {
@@ -99,3 +99,26 @@ MediaEntry? parseSharedWorkLink(String raw) {
     externalIds: [id],
   );
 }
+
+const miauboxdWebOrigin = 'https://miauboxd.vercel.app/';
+
+bool isMiauboxdWebLink(Uri uri) =>
+    uri.scheme == 'https' &&
+    uri.host == 'miauboxd.vercel.app' &&
+    uri.port == 443 &&
+    uri.path == '/' &&
+    uri.userInfo.isEmpty &&
+    !uri.hasFragment;
+
+String? parseWebProfileLink(Uri uri) {
+  if (!isMiauboxdWebLink(uri)) return null;
+  final params = uri.queryParametersAll;
+  if (params.length != 1 || params['u']?.length != 1) return null;
+  return normalizeProfileHandle(params['u']!.single);
+}
+
+/// Accept only the known public destination, not arbitrary URLs or auth data.
+bool isValidWebShareLink(Uri uri) =>
+    isMiauboxdWebLink(uri) &&
+    (parseWebProfileLink(uri) != null ||
+        parseSharedWorkLink(uri.toString()) != null);

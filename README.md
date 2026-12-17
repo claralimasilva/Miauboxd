@@ -2,7 +2,7 @@
 
 ![Logo Miauboxd](assets/logo.png)
 
-Organize séries, filmes, animes e jogos em um só lugar, com a identidade visual da família Miau. Aplicativo Android desenvolvido em Flutter.
+Organize séries, filmes, animes e jogos em um só lugar, com a identidade visual da família Miau. Aplicativo Android e versão web em desenvolvimento, com Flutter.
 
 **Desenvolvido por: Clara Cavalcante**
 
@@ -14,6 +14,12 @@ Organize séries, filmes, animes e jogos em um só lugar, com a identidade visua
 4. Nas próximas versões, use Ajustes → Verificar atualizações. Preserve a assinatura original para atualizar sem desinstalar.
 
 O arquivo `miauboxd.apk.sha256` permite verificar a integridade do download. O atualizador Android consulta `version.json` no [GitHub Pages](https://claralimasilva.github.io/Miauboxd/version.json) e no [asset da release estável](https://github.com/claralimasilva/Miauboxd/releases/latest/download/version.json), sem token ou API REST pública. O APK é validado por SHA-256 e assinatura antes de abrir o instalador. Consulte [CI e publicação](docs/ci.md) para ativar Pages. Se a versão instalada ainda usar a API antiga, baixe o primeiro APK com o novo atualizador manualmente, sem desinstalar.
+
+### Versão web (Batch 54)
+
+Após a publicação, acesse [Miauboxd Web](https://claralimasilva.github.io/Miauboxd/) no navegador. O layout adapta a navegação e as grades ao celular, tablet ou computador. No Safari do iPhone/iPad, use Compartilhar → Adicionar à Tela de Início; em navegadores compatíveis, utilize a opção de instalação do site. Não é necessário baixar um APK no iPhone ou computador.
+
+A versão web utiliza armazenamento do navegador; preserve backups e evite limpar dados do site. Widgets e alarmes nativos do Android não são equivalentes no navegador. Web Push, login Google web, catálogo compartilhado e compatibilidade completa de integrações dependem de configuração e validação adicionais. Consulte [Batch 54](docs/batch-54-web-pwa.md) para o status.
 
 ## Funcionalidades
 

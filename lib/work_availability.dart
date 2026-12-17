@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'api_cache.dart';
 import 'catalog.dart';
+import 'shared_catalog.dart';
 import 'catalog_screen.dart';
 import 'discover_preferences.dart';
 import 'library.dart';
@@ -43,6 +44,8 @@ class WorkAvailability {
     String rawg = '',
     String country = 'BR',
   }) async {
+    tmdb = catalogAccessKey(tmdb);
+    rawg = catalogAccessKey(rawg);
     final catalog = Catalog(client);
     final ids = [entry.id, ...entry.externalIds];
     if (entry.kind == MediaKind.game) {

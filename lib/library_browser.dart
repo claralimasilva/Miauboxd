@@ -235,6 +235,45 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
     final planned = visible
         .where((item) => item.status == MediaStatus.planned)
         .toList();
+    final wideFilters =
+        useSideNavigation(MediaQuery.sizeOf(context).width) &&
+        MediaQuery.sizeOf(context).width >= 1000 &&
+        !usersOnly;
+    Widget filters() => ListView(
+      shrinkWrap: true,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      children: [
+        filter<String>(
+          'Gênero',
+          genres.contains(genre) ? genre : null,
+          genres,
+          (v) => v,
+          (v) => setState(() => genre = v),
+        ),
+        filter<String>(
+          'Ano',
+          years.contains(year) ? year : null,
+          years,
+          (v) => v,
+          (v) => setState(() => year = v),
+        ),
+        filter<double>(
+          'Nota mínima',
+          rating,
+          [1, 2, 3, 4, 5],
+          (v) => v.toString(),
+          (v) => setState(() => rating = v),
+        ),
+        filter<int>(
+          'Duração máxima',
+          minutes,
+          [30, 60, 90, 120, 180],
+          (v) => '$v min',
+          (v) => setState(() => minutes = v),
+        ),
+      ],
+    );
+
     return Scaffold(
       appBar: AppBar(
         title: Text(selecting ? '${selected.length} selecionados' : 'Buscar'),
@@ -345,43 +384,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                 ],
               ),
             ),
-            if (expanded)
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  children: [
-                    filter<String>(
-                      'Gênero',
-                      genres.contains(genre) ? genre : null,
-                      genres,
-                      (v) => v,
-                      (v) => setState(() => genre = v),
-                    ),
-                    filter<String>(
-                      'Ano',
-                      years.contains(year) ? year : null,
-                      years,
-                      (v) => v,
-                      (v) => setState(() => year = v),
-                    ),
-                    filter<double>(
-                      'Nota mínima',
-                      rating,
-                      [1, 2, 3, 4, 5],
-                      (v) => v.toString(),
-                      (v) => setState(() => rating = v),
-                    ),
-                    filter<int>(
-                      'Duração máxima',
-                      minutes,
-                      [30, 60, 90, 120, 180],
-                      (v) => '$v min',
-                      (v) => setState(() => minutes = v),
-                    ),
-                  ],
-                ),
-              ),
+            if (expanded && !wideFilters) Flexible(child: filters()),
             if (selecting)
               Wrap(
                 children: [
@@ -426,165 +429,182 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
             if (busy) const LinearProgressIndicator(),
           ],
           Expanded(
-            child: usersOnly
-                ? ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [peopleResults()],
-                  )
-                : visible.isEmpty && !mixedSearch
-                ? const Center(child: Text('Nenhuma obra encontrada.'))
-                : layout == 1 && !mixedSearch
-                ? GridView.builder(
-                    padding: const EdgeInsets.all(12),
-                    gridDelegate:
-                        const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 150,
-                          mainAxisExtent: 230,
-                          crossAxisSpacing: 8,
-                          mainAxisSpacing: 8,
-                        ),
-                    itemCount: visible.length,
-                    itemBuilder: (_, i) {
-                      final item = visible[i];
-                      return Card(
-                        child: InkWell(
-                          onTap: busy ? null : () => open(item),
-                          child: Column(
-                            children: [
-                              MediaPoster(
-                                url: item.poster,
-                                height: 112,
-                                kind: item.kind,
-                              ),
-                              Text(
-                                item.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              if (selecting)
-                                Icon(
-                                  selected.contains(item.id)
-                                      ? Icons.check_box
-                                      : Icons.check_box_outline_blank,
-                                )
-                              else
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    favoriteButton(item),
-                                    IconButton(
-                                      tooltip: pinned.contains(item.id)
-                                          ? 'Desafixar'
-                                          : 'Fixar no Início',
-                                      onPressed: busy
-                                          ? null
-                                          : () => changePins({
-                                              item.id,
-                                            }, !pinned.contains(item.id)),
-                                      icon: Icon(
-                                        pinned.contains(item.id)
-                                            ? Icons.push_pin
-                                            : Icons.push_pin_outlined,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  )
-                : ListView.builder(
-                    itemCount: visible.length + (mixedSearch ? 1 : 0),
-                    itemBuilder: (_, i) {
-                      if (mixedSearch && i == 0) {
-                        return Padding(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (expanded && wideFilters)
+                  SizedBox(width: 260, child: filters()),
+                Expanded(
+                  child: usersOnly
+                      ? ListView(
+                          padding: const EdgeInsets.all(16),
+                          children: [peopleResults()],
+                        )
+                      : visible.isEmpty && !mixedSearch
+                      ? const Center(child: Text('Nenhuma obra encontrada.'))
+                      : layout == 1 && !mixedSearch
+                      ? GridView.builder(
                           padding: const EdgeInsets.all(12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              peopleResults(preview: true),
-                              const SizedBox(height: 12),
-                              Text(
-                                'Obras',
-                                style: Theme.of(context).textTheme.titleLarge,
+                          gridDelegate:
+                              const SliverGridDelegateWithMaxCrossAxisExtent(
+                                maxCrossAxisExtent: 150,
+                                mainAxisExtent: 230,
+                                crossAxisSpacing: 8,
+                                mainAxisSpacing: 8,
                               ),
-                              if (visible.isEmpty)
-                                const Text('Nenhuma obra encontrada.'),
-                            ],
-                          ),
-                        );
-                      }
-                      final item = visible[i - (mixedSearch ? 1 : 0)];
-                      return Card(
-                        child: ListTile(
-                          dense: layout == 2,
-                          leading: selecting
-                              ? Checkbox(
-                                  value: selected.contains(item.id),
-                                  onChanged: busy
-                                      ? null
-                                      : (_) => toggle(item.id),
-                                )
-                              : MediaPoster(
-                                  url: item.poster,
-                                  height: layout == 2 ? 36 : 56,
-                                  kind: item.kind,
-                                ),
-                          title: Text(
-                            item.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle:
-                              layout == 2 ||
-                                  (item.releaseYear.isEmpty && item.rating <= 0)
-                              ? null
-                              : Wrap(
-                                  spacing: 6,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
+                          itemCount: visible.length,
+                          itemBuilder: (_, i) {
+                            final item = visible[i];
+                            return Card(
+                              child: InkWell(
+                                onTap: busy ? null : () => open(item),
+                                child: Column(
                                   children: [
-                                    if (item.releaseYear.isNotEmpty)
-                                      Text(item.releaseYear),
-                                    if (item.rating > 0) ...[
-                                      const Icon(
-                                        Icons.star_rounded,
-                                        size: 16,
-                                        color: Color(0xFFE5AB20),
-                                      ),
-                                      Text(item.rating.toStringAsFixed(1)),
-                                    ],
-                                  ],
-                                ),
-                          trailing: selecting
-                              ? null
-                              : Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    favoriteButton(item),
-                                    IconButton(
-                                      tooltip: pinned.contains(item.id)
-                                          ? 'Desafixar'
-                                          : 'Fixar no Início',
-                                      onPressed: busy
-                                          ? null
-                                          : () => changePins({
-                                              item.id,
-                                            }, !pinned.contains(item.id)),
-                                      icon: Icon(
-                                        pinned.contains(item.id)
-                                            ? Icons.push_pin
-                                            : Icons.push_pin_outlined,
-                                      ),
+                                    MediaPoster(
+                                      url: item.poster,
+                                      height: 112,
+                                      kind: item.kind,
                                     ),
+                                    Text(
+                                      item.title,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    if (selecting)
+                                      Icon(
+                                        selected.contains(item.id)
+                                            ? Icons.check_box
+                                            : Icons.check_box_outline_blank,
+                                      )
+                                    else
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          favoriteButton(item),
+                                          IconButton(
+                                            tooltip: pinned.contains(item.id)
+                                                ? 'Desafixar'
+                                                : 'Fixar no Início',
+                                            onPressed: busy
+                                                ? null
+                                                : () => changePins({
+                                                    item.id,
+                                                  }, !pinned.contains(item.id)),
+                                            icon: Icon(
+                                              pinned.contains(item.id)
+                                                  ? Icons.push_pin
+                                                  : Icons.push_pin_outlined,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                   ],
                                 ),
-                          onTap: busy ? null : () => open(item),
+                              ),
+                            );
+                          },
+                        )
+                      : ListView.builder(
+                          itemCount: visible.length + (mixedSearch ? 1 : 0),
+                          itemBuilder: (_, i) {
+                            if (mixedSearch && i == 0) {
+                              return Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    peopleResults(preview: true),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      'Obras',
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleLarge,
+                                    ),
+                                    if (visible.isEmpty)
+                                      const Text('Nenhuma obra encontrada.'),
+                                  ],
+                                ),
+                              );
+                            }
+                            final item = visible[i - (mixedSearch ? 1 : 0)];
+                            return Card(
+                              child: ListTile(
+                                dense: layout == 2,
+                                leading: selecting
+                                    ? Checkbox(
+                                        value: selected.contains(item.id),
+                                        onChanged: busy
+                                            ? null
+                                            : (_) => toggle(item.id),
+                                      )
+                                    : MediaPoster(
+                                        url: item.poster,
+                                        height: layout == 2 ? 36 : 56,
+                                        kind: item.kind,
+                                      ),
+                                title: Text(
+                                  item.title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                subtitle:
+                                    layout == 2 ||
+                                        (item.releaseYear.isEmpty &&
+                                            item.rating <= 0)
+                                    ? null
+                                    : Wrap(
+                                        spacing: 6,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          if (item.releaseYear.isNotEmpty)
+                                            Text(item.releaseYear),
+                                          if (item.rating > 0) ...[
+                                            const Icon(
+                                              Icons.star_rounded,
+                                              size: 16,
+                                              color: Color(0xFFE5AB20),
+                                            ),
+                                            Text(
+                                              item.rating.toStringAsFixed(1),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                trailing: selecting
+                                    ? null
+                                    : Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          favoriteButton(item),
+                                          IconButton(
+                                            tooltip: pinned.contains(item.id)
+                                                ? 'Desafixar'
+                                                : 'Fixar no Início',
+                                            onPressed: busy
+                                                ? null
+                                                : () => changePins({
+                                                    item.id,
+                                                  }, !pinned.contains(item.id)),
+                                            icon: Icon(
+                                              pinned.contains(item.id)
+                                                  ? Icons.push_pin
+                                                  : Icons.push_pin_outlined,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                onTap: busy ? null : () => open(item),
+                              ),
+                            );
+                          },
                         ),
-                      );
-                    },
-                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

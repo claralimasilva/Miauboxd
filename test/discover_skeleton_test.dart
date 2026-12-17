@@ -11,6 +11,38 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 void main() {
+  testWidgets('discovery poster shows only title and opens details', (
+    tester,
+  ) async {
+    var opens = 0;
+    final entry = MediaEntry(
+      id: 'test',
+      title: 'Duna',
+      kind: MediaKind.film,
+      externalRating: 'TMDB 8/10',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 120,
+              height: 180,
+              child: DiscoverPosterCard(entry: entry, onTap: () => opens++),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Duna'), findsOneWidget);
+    expect(find.text('TMDB 8/10'), findsNothing);
+    expect(find.byIcon(Icons.add_circle_outline_rounded), findsNothing);
+    expect(find.byIcon(Icons.check_circle_rounded), findsNothing);
+    await tester.tap(find.text('Duna'));
+    expect(opens, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('skeleton reserves carousel space in both themes', (
     tester,
   ) async {

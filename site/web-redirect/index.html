@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Miauboxd</title>
+<body><h1>Miauboxd mudou de endereço</h1><p>O aplicativo web agora está em uma origem exclusiva.</p><a id="open" href="https://miauboxd.vercel.app/">Abrir Miauboxd</a><p>Dados locais do endereço antigo não são transferidos automaticamente. Se você usava uma versão anterior, preserve seu backup antes de limpar o navegador.</p>
+<script>
+const url=new URL('https://miauboxd.vercel.app/');
+const p=new URLSearchParams(location.search);
+const keys=[...p.keys()].sort().join(',');
+if(keys==='u'&&/^[a-z0-9_]{3,24}$/.test(p.get('u')))url.searchParams.set('u',p.get('u'));
+if(keys==='k,t,w'&&p.get('t').length<=160&&p.get('w').length<=80&&/^(film|series|anime|game)$/.test(p.get('k'))){
+  for(const key of ['k','t','w'])url.searchParams.set(key,p.get(key));
+}
+document.getElementById('open').href=url.href;
+// Never forward OAuth callback parameters, tokens, or fragments.
+if(!p.has('code')&&!p.has('error')&&!location.hash)location.replace(url.href);
+</script></body></html>

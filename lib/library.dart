@@ -10,7 +10,7 @@ part 'library_identity.dart';
 
 enum MediaKind { series, film, anime, game }
 
-enum MediaStatus { planned, active, completed, paused, dropped }
+enum MediaStatus { planned, active, completed, paused, dropped, notGame }
 
 class MediaEntry {
   MediaEntry({
@@ -94,6 +94,8 @@ class MediaEntry {
   final Map<String, String> subReviews;
   final Map<String, String> subEmotions;
   MediaStatus status;
+  bool get isSoftware =>
+      kind == MediaKind.game && status == MediaStatus.notGame;
   int total;
   int progress;
   double rating;

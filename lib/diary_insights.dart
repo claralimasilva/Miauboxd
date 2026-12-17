@@ -12,6 +12,7 @@ class DiaryInsights {
   DiaryInsights(Iterable<MediaEntry> entries) {
     final seen = <String>{};
     for (final entry in entries) {
+      if (entry.isSoftware) continue;
       for (final record in entry.history) {
         final key =
             '${entry.id}|${record.at.toUtc().toIso8601String()}|${record.episode}|${record.label}';

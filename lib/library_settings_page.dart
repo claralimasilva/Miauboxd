@@ -53,11 +53,12 @@ extension _LibrarySettingsPage on _LibraryScreenState {
   }
 
   List<Widget> settingsSections(BuildContext context) => [
-    AndroidServicesPanel(
-      prefs: view.prefs,
-      active: false,
-      showNotifications: false,
-    ),
+    if (!isWebRuntime)
+      AndroidServicesPanel(
+        prefs: view.prefs,
+        active: false,
+        showNotifications: false,
+      ),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-account'),
@@ -183,7 +184,14 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         title: const Text('Widgets e notificações'),
         subtitle: const Text('Tela inicial e lembretes'),
         children: [
-          if (Platform.isAndroid)
+          if (isWebRuntime)
+            WebPushTile(
+              onEnabled: () async {
+                await syncWorkReminders(items, view.prefs);
+                await calendar.schedule(items);
+              },
+            ),
+          if (isAndroidNative)
             HomeWidgetSettings(
               prefs: view.prefs,
               onChanged: () =>
@@ -204,16 +212,17 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               ),
             ),
           ),
-          AndroidServicesPanel(
-            prefs: view.prefs,
-            active: false,
-            showUpdates: false,
-            onNotificationsChanged: () async {
-              await syncWorkReminders(items, view.prefs);
-              await calendar.schedule(items);
-              calendarChanged();
-            },
-          ),
+          if (!isWebRuntime)
+            AndroidServicesPanel(
+              prefs: view.prefs,
+              active: false,
+              showUpdates: false,
+              onNotificationsChanged: () async {
+                await syncWorkReminders(items, view.prefs);
+                await calendar.schedule(items);
+                calendarChanged();
+              },
+            ),
         ],
       ),
     ),
@@ -224,86 +233,108 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         dense: true,
         leading: const Icon(Icons.live_tv_rounded),
         title: const Text('Catálogos e disponibilidade'),
-        subtitle: const Text('Fontes, região e chaves'),
+        subtitle: const Text('Fontes, região e chaves pessoais'),
         children: [
           AvailabilityCountryTile(prefs: view.prefs),
           StreamingPreferencesTile(prefs: view.prefs),
-          const CatalogSettings(),
+          ListTile(
+            leading: const Icon(Icons.visibility_off_outlined),
+            title: const Text('Obras ocultas no Descobrir'),
+            subtitle: const Text('Gerenciar obras bloqueadas'),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => HiddenDiscoverPage(
+                  prefs: view.prefs,
+                  onChanged: scheduleCloudBackup,
+                ),
+              ),
+            ),
+          ),
+          if (webAccountEnabled)
+            const CatalogSettings()
+          else
+            const ListTile(
+              title: Text('Catálogo Miau'),
+              subtitle: Text(
+                'Use o catálogo compartilhado na prévia web. Chaves pessoais serão liberadas com a Conta Miau.',
+              ),
+            ),
         ],
       ),
     ),
-    Card(
-      child: ExpansionTile(
-        key: const PageStorageKey<String>('settings-games'),
-        maintainState: true,
-        dense: true,
-        leading: const Icon(Icons.sports_esports_outlined),
-        title: const Text('Jogos e integrações'),
-        subtitle: const Text('Steam e PlayStation'),
-        children: [
-          Card(
-            child: Column(
-              children: [
-                for (final provider in ['Steam', 'PlayStation'])
-                  ListTile(
-                    leading: const Icon(Icons.sync_rounded),
-                    title: Text('Sincronizar $provider agora'),
-                    subtitle: Text(
-                      lastSyncLabel(
-                        view.prefs.getInt(
-                          provider == 'Steam'
-                              ? 'steam_last_sync'
-                              : 'psn_last_sync',
+    if (webAccountEnabled)
+      Card(
+        child: ExpansionTile(
+          key: const PageStorageKey<String>('settings-games'),
+          maintainState: true,
+          dense: true,
+          leading: const Icon(Icons.sports_esports_outlined),
+          title: const Text('Jogos e integrações'),
+          subtitle: const Text('Steam e PlayStation'),
+          children: [
+            Card(
+              child: Column(
+                children: [
+                  for (final provider in ['Steam', 'PlayStation'])
+                    ListTile(
+                      leading: const Icon(Icons.sync_rounded),
+                      title: Text('Sincronizar $provider agora'),
+                      subtitle: Text(
+                        lastSyncLabel(
+                          view.prefs.getInt(
+                            provider == 'Steam'
+                                ? 'steam_last_sync'
+                                : 'psn_last_sync',
+                          ),
                         ),
                       ),
+                      onTap: syncingSteam || syncingPlayStation
+                          ? null
+                          : () async {
+                              if (provider == 'Steam') {
+                                await syncSteamOnOpen(force: true);
+                              } else {
+                                await syncPlayStationOnOpen(force: true);
+                              }
+                              if (mounted) rebuild(() {});
+                            },
                     ),
-                    onTap: syncingSteam || syncingPlayStation
-                        ? null
-                        : () async {
-                            if (provider == 'Steam') {
-                              await syncSteamOnOpen(force: true);
-                            } else {
-                              await syncPlayStationOnOpen(force: true);
-                            }
-                            if (mounted) rebuild(() {});
-                          },
+                ],
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.sports_esports_outlined),
+              title: const Text('Integração Steam'),
+              subtitle: const Text('Biblioteca, horas e conquistas'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => SteamPage(
+                    entries: items,
+                    prefs: view.prefs,
+                    save: saveSteamLibrary,
                   ),
-              ],
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.sports_esports_outlined),
-            title: const Text('Integração Steam'),
-            subtitle: const Text('Biblioteca, horas e conquistas'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => SteamPage(
-                  entries: items,
-                  prefs: view.prefs,
-                  save: saveSteamLibrary,
                 ),
               ),
             ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.sports_esports_outlined),
-            title: const Text('Integração PlayStation'),
-            subtitle: const Text('PS4, PS5, horas e troféus'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => PlayStationPage(
-                  entries: items,
-                  prefs: view.prefs,
-                  save: saveSteamLibrary,
+            ListTile(
+              leading: const Icon(Icons.sports_esports_outlined),
+              title: const Text('Integração PlayStation'),
+              subtitle: const Text('PS4, PS5, horas e troféus'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => PlayStationPage(
+                    entries: items,
+                    prefs: view.prefs,
+                    save: saveSteamLibrary,
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-about'),
@@ -313,6 +344,32 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         title: const Text('Sobre e manutenção'),
         subtitle: const Text('Versão, cache e créditos'),
         children: [
+          if (isWebRuntime)
+            ListTile(
+              leading: const Icon(Icons.install_mobile_outlined),
+              title: const Text('Instalar Miauboxd'),
+              subtitle: const Text(
+                'Usar como aplicativo no celular ou computador',
+              ),
+              onTap: () => showDialog<void>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('Instalar Miauboxd'),
+                  content: const Text(
+                    'iPhone/iPad: abra no Safari, toque em Compartilhar e em Adicionar à Tela de Início.\n\n'
+                    'Android: abra no Chrome e use Instalar app ou Adicionar à tela inicial.\n\n'
+                    'Computador: use o ícone de instalação na barra de endereço ou a opção de instalar site como aplicativo, quando disponível.\n\n'
+                    'Você também pode continuar usando normalmente no navegador.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Fechar'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ListTile(
             leading: const Icon(Icons.help_outline_rounded),
             title: const Text('Ver tutorial novamente'),
