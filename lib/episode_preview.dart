@@ -880,7 +880,12 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
 
   Future<void> _sendQuickComment() async {
     final body = _quickComment.text.trim();
-    if (_openingComments || busy || !watched || body.isEmpty || body.runes.length > 500) return;
+    if (_openingComments ||
+        busy ||
+        !watched ||
+        body.isEmpty ||
+        body.runes.length > 500)
+      return;
     final target = number;
     _commentId ??= newSocialReplyId();
     final id = _commentId!;
@@ -888,11 +893,20 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
     try {
       if (!await saveReaction() || !mounted || number != target) return;
       if (!context.mounted) return;
-      await openEpisodeComments(context, entry, episode: target, text: body, id: id,
+      await openEpisodeComments(
+        context,
+        entry,
+        episode: target,
+        text: body,
+        id: id,
         onMissingWork: widget.onMissingCommunityWork,
         onConfirmed: () {
           if (!mounted || number != target || _commentId != id) return;
-          setState(() { _quickComment.clear(); _commentId = null; _commentDrafts.remove(target); });
+          setState(() {
+            _quickComment.clear();
+            _commentId = null;
+            _commentDrafts.remove(target);
+          });
         },
       );
     } finally {
@@ -911,7 +925,8 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                 entry.watchedEpisodes.any((episode) => episode > number));
 
   Future<void> navigate(int direction) async {
-    if (busy || _openingComments || (direction < 0 ? !canPrevious : !canNext)) return;
+    if (busy || _openingComments || (direction < 0 ? !canPrevious : !canNext))
+      return;
     if (!await saveReaction() || !mounted) return;
     setState(() {
       _commentDrafts[number] = (_quickComment.text, _commentId);
@@ -1384,22 +1399,38 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                               child: TextField(
                                 controller: _quickComment,
                                 enabled: !busy && !_openingComments,
-                                minLines: 1, maxLines: 3, maxLength: 500,
-                                onChanged: (_) => setState(() => _commentId = null),
+                                minLines: 1,
+                                maxLines: 3,
+                                maxLength: 500,
+                                onChanged: (_) =>
+                                    setState(() => _commentId = null),
                                 decoration: InputDecoration(
-                                  isDense: true, counterText: '',
+                                  isDense: true,
+                                  counterText: '',
                                   hintText: 'Comente sobre este episódio…',
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(18),
+                                  ),
                                   suffixIcon: IconButton(
                                     tooltip: 'Enviar comentário',
-                                    onPressed: busy || _openingComments || _quickComment.text.trim().isEmpty ? null : _sendQuickComment,
+                                    onPressed:
+                                        busy ||
+                                            _openingComments ||
+                                            _quickComment.text.trim().isEmpty
+                                        ? null
+                                        : _sendQuickComment,
                                     icon: const Icon(Icons.send_rounded),
                                   ),
                                 ),
                               ),
                             ),
                           TextButton(
-                            onPressed: busy ? null : () => setState(() {rating = 0; dirty = true;}),
+                            onPressed: busy
+                                ? null
+                                : () => setState(() {
+                                    rating = 0;
+                                    dirty = true;
+                                  }),
                             child: const Text('Remover nota'),
                           ),
                           if (review.text.trim().isNotEmpty)

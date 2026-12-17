@@ -54,7 +54,9 @@ Future<void> openCommunityReviewComposer(
 
 /// Opens the comments tab carrying a single explicit send intent. The caller
 /// retains its draft and UUID until the server confirms the write.
-Future<void> openEpisodeComments(BuildContext context, MediaEntry entry, {
+Future<void> openEpisodeComments(
+  BuildContext context,
+  MediaEntry entry, {
   required int episode,
   required String text,
   required String id,
@@ -63,14 +65,23 @@ Future<void> openEpisodeComments(BuildContext context, MediaEntry entry, {
 }) async {
   final catalog = socialCatalogId(entry);
   if (catalog.isEmpty || episode <= 0 || !entry.episodic) return;
-  await Navigator.of(context).push<void>(MaterialPageRoute(
-    builder: (_) => _CommunityReviewsDialog(
-      work: entry, kind: entry.kind, workTitle: entry.title,
-      workKey: socialWorkKey(entry), catalog: catalog, episode: episode,
-      cache: _CommunityReviewCache(), onMissingWork: onMissingWork,
-      initialComment: text, initialCommentId: id, onCommentConfirmed: onConfirmed,
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => _CommunityReviewsDialog(
+        work: entry,
+        kind: entry.kind,
+        workTitle: entry.title,
+        workKey: socialWorkKey(entry),
+        catalog: catalog,
+        episode: episode,
+        cache: _CommunityReviewCache(),
+        onMissingWork: onMissingWork,
+        initialComment: text,
+        initialCommentId: id,
+        onCommentConfirmed: onConfirmed,
+      ),
     ),
-  ));
+  );
 }
 
 /// Load only on explicit tap. Avoid network work in offline/local details.
@@ -487,7 +498,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         if (tab == 2) _criticsVisited = true;
         if (tab == 3) _commentsVisited = true;
       });
-      if (!_busy && (changed || (tab == 0 && !_hasData))) await _load(sessionOnly: tab != 0);
+      if (!_busy && (changed || (tab == 0 && !_hasData)))
+        await _load(sessionOnly: tab != 0);
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -540,7 +552,11 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
     super.dispose();
   }
 
-  Future<void> _load({bool append = false, bool flush = false, bool sessionOnly = false}) async {
+  Future<void> _load({
+    bool append = false,
+    bool flush = false,
+    bool sessionOnly = false,
+  }) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -706,7 +722,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
               ? _refreshReviews
               : _tab == 1
               ? _refreshPosts
-              : _tab == 3 ? _refreshComments
+              : _tab == 3
+              ? _refreshComments
               : () async {
                   await _criticsKey.currentState?.refresh();
                 },
@@ -856,23 +873,35 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                         child: SingleChildScrollView(
                           physics: const AlwaysScrollableScrollPhysics(),
                           controller: _episodeCommentScroll,
-                          padding: const EdgeInsets.fromLTRB(16,4,16,16),
-                          child: _user != null && _commentsVisited && _hasEpisodeComments
-                            ? CommunityPostsPanel(
-                                key: _commentsKey,
-                                externalRefresh: true, showHeading: false,
-                                service: _posts, user: _user!, kind: widget.kind,
-                                catalog: widget.catalog, episode: widget.episode,
-                                workKey: widget.workKey,
-                                episodeComments: true,
-                                initialDraft: _initialCommentConsumed ? '' : widget.initialComment,
-                                initialId: _initialCommentConsumed ? null : widget.initialCommentId,
-                                onMissingWork: widget.onMissingWork,
-                                onConfirmed: () {
-                                  _initialCommentConsumed = true;
-                                  widget.onCommentConfirmed?.call();
-                                },
-                              ) : const SizedBox.shrink(),
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                          child:
+                              _user != null &&
+                                  _commentsVisited &&
+                                  _hasEpisodeComments
+                              ? CommunityPostsPanel(
+                                  key: _commentsKey,
+                                  externalRefresh: true,
+                                  showHeading: false,
+                                  service: _posts,
+                                  user: _user!,
+                                  kind: widget.kind,
+                                  catalog: widget.catalog,
+                                  episode: widget.episode,
+                                  workKey: widget.workKey,
+                                  episodeComments: true,
+                                  initialDraft: _initialCommentConsumed
+                                      ? ''
+                                      : widget.initialComment,
+                                  initialId: _initialCommentConsumed
+                                      ? null
+                                      : widget.initialCommentId,
+                                  onMissingWork: widget.onMissingWork,
+                                  onConfirmed: () {
+                                    _initialCommentConsumed = true;
+                                    widget.onCommentConfirmed?.call();
+                                  },
+                                )
+                              : const SizedBox.shrink(),
                         ),
                       ),
                     ),

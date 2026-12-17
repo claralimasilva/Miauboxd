@@ -492,8 +492,13 @@ class CommunityPosts {
     Future<bool> Function(String user)? onMissingWork,
   }) async {
     final body = content.trim();
-    if (episodeComment && (episode <= 0 || (kind != MediaKind.series && kind != MediaKind.anime) || body.runes.length > 500)) {
-      throw const CloudFailure('Escreva um comentário de até 500 caracteres para este episódio.');
+    if (episodeComment &&
+        (episode <= 0 ||
+            (kind != MediaKind.series && kind != MediaKind.anime) ||
+            body.runes.length > 500)) {
+      throw const CloudFailure(
+        'Escreva um comentário de até 500 caracteres para este episódio.',
+      );
     }
     if (body.isEmpty || body.runes.length > 2000 || !_uuid.hasMatch(id)) {
       throw const CloudFailure(
@@ -567,7 +572,8 @@ class CommunityPosts {
     if (post.id != id ||
         post.author != user ||
         post.body != body ||
-        post.isPrivate != isPrivate || post.isEpisodeComment != episodeComment) {
+        post.isPrivate != isPrivate ||
+        post.isEpisodeComment != episodeComment) {
       throw const CloudFailure('Não foi possível confirmar a publicação.');
     }
     return (await _withEvaluations(
