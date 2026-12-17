@@ -145,6 +145,7 @@ class EntryDialog extends StatefulWidget {
     this.onHiddenChanged,
     this.onOpenArtistWork,
     this.onAddArtistCollection,
+    this.onReadCollectionWork,
     this.onQuickAdd,
     this.onSavePosterAction,
   });
@@ -158,6 +159,7 @@ class EntryDialog extends StatefulWidget {
   final VoidCallback? onHiddenChanged;
   final Future<void> Function(MediaEntry)? onOpenArtistWork;
   final ArtistCollectionSave? onAddArtistCollection;
+  final MediaEntry? Function(MediaEntry)? onReadCollectionWork;
   final Future<bool> Function(MediaEntry)? onQuickAdd;
   final Future<bool> Function(MediaEntry previous, MediaEntry next)?
   onSavePosterAction;
@@ -315,6 +317,33 @@ class _EntryDialogState extends State<EntryDialog> {
     );
   }
 
+  Future<void> _addToCollection() async {
+    final entry = currentEntry;
+    final save = widget.onAddArtistCollection;
+    if (entry == null || save == null || _adding) return;
+    final wasSaved = isSaved;
+    setState(() => _adding = true);
+    try {
+      final ok = await chooseArtistCollection(context, [entry], save);
+      if (!mounted) return;
+      // The existing collection transaction may have saved a new library
+      // entry even if the subsequent collection write failed.
+      if (!wasSaved) {
+        final saved = widget.onReadCollectionWork?.call(entry);
+        if (saved != null) {
+          setState(() {
+            _addedHere = true;
+            currentEntry = MediaEntry.fromJson(saved.toJson());
+            status ??= saved.status;
+          });
+        }
+      }
+      if (ok) _showFeedback('Obra adicionada à coleção.');
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
+  }
+
   Future<void> _quickAdd() async {
     final entry = currentEntry;
     if (entry == null || _adding || isSaved || status != null) return;
@@ -443,6 +472,7 @@ class _EntryDialogState extends State<EntryDialog> {
           builder: (context, constraints) {
             final count =
                 4 +
+                (widget.onAddArtistCollection != null ? 1 : 0) +
                 (widget.prefs != null ? 1 : 0) +
                 (widget.prefs != null && isOnlineCatalogEntry(currentEntry!)
                     ? 1
@@ -558,6 +588,13 @@ class _EntryDialogState extends State<EntryDialog> {
                             ),
                           );
                         },
+                      ),
+                    if (widget.onAddArtistCollection != null)
+                      IconButton.filled(
+                        style: posterActionStyle,
+                        tooltip: 'Adicionar à coleção',
+                        icon: const Icon(Icons.collections_bookmark_outlined),
+                        onPressed: _adding ? null : _addToCollection,
                       ),
                     IconButton.filled(
                       style: posterActionStyle,
