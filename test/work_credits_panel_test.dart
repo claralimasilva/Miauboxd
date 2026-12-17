@@ -124,4 +124,55 @@ void main() {
     await tester.pumpAndSettle();
     expect(opened, 1);
   });
+
+  testWidgets('expanding credits reveals them in the parent scroll view', (
+    tester,
+  ) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    var requests = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            controller: scroll,
+            child: Column(
+              children: [
+                const SizedBox(height: 480),
+                WorkCreditsPanel(
+                  entry: MediaEntry(
+                    id: 'tmdb:movie:42',
+                    title: 'Filme',
+                    kind: MediaKind.film,
+                  ),
+                  loadCredits: (_) async {
+                    requests++;
+                    return const [
+                      ArtistCredit(
+                        id: 'tmdb:person:1',
+                        name: 'Pessoa Um',
+                        role: ArtistRole.actor,
+                      ),
+                    ];
+                  },
+                ),
+                const SizedBox(height: 300),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Ver elenco'));
+    await tester.pumpAndSettle();
+    expect(scroll.offset, greaterThan(0));
+    expect(find.text('Pessoa Um').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Ocultar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Elenco').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Ver elenco'));
+    await tester.pumpAndSettle();
+    expect(requests, 1);
+    expect(tester.takeException(), isNull);
+  });
 }
