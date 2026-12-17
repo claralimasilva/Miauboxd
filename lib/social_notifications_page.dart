@@ -462,12 +462,20 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
           }
           final posts = CommunityPosts(MiauCloud(_client));
           final post = await posts.readById(row.post!, user: _user);
-          if (post == null) throw const CloudFailure('A publicação não está mais disponível.');
+          if (post == null)
+            throw const CloudFailure('A publicação não está mais disponível.');
           await _service.mark(_user, row.id);
           if (!mounted) return;
-          await Navigator.of(context).push<void>(MaterialPageRoute(
-            builder: (_) => CommunityRepliesPage(post: post, service: posts, user: _user, showPost: true),
-          ));
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => CommunityRepliesPage(
+                post: post,
+                service: posts,
+                user: _user,
+                showPost: true,
+              ),
+            ),
+          );
           return;
         }
         final target = await _service.target(_user, row);

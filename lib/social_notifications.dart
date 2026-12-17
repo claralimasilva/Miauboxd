@@ -34,7 +34,9 @@ class SocialNotice {
       at: DateTime.parse(row['created_at'] as String),
       review: row['review_id'] as String?,
       activity: row['activity_id'] as String?,
-      reply: (row['review_reply'] ?? row['activity_reply'] ?? row['post_reply']) as String?,
+      reply:
+          (row['review_reply'] ?? row['activity_reply'] ?? row['post_reply'])
+              as String?,
       post: row['post_id'] as String?,
     );
   }
@@ -250,12 +252,16 @@ class SocialNotifications {
   }
 
   Future<bool> visible(String user, SocialNotice notice) async {
-    final rows = await _request(table, user, query: {
-      'select': 'id',
-      'recipient': 'eq.$user',
-      'id': 'eq.${notice.id}',
-      'limit': '1',
-    });
+    final rows = await _request(
+      table,
+      user,
+      query: {
+        'select': 'id',
+        'recipient': 'eq.$user',
+        'id': 'eq.${notice.id}',
+        'limit': '1',
+      },
+    );
     return rows is List && rows.length == 1;
   }
 
