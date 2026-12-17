@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:miauboxd/shared_catalog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -64,6 +65,32 @@ void main() {
       ),
       isNull,
     );
+  });
+
+  test('old blank credentials automatically select shared metadata', () {
+    for (final key in ['', ' ', '\t']) {
+      final marker = catalogAccessKey(key, enabled: true);
+      final request = sharedCatalogRequest(
+        Uri.https('api.themoviedb.org', '/3/movie/popular', {
+          'api_key': marker,
+        }),
+      );
+      expect(request?['provider'], 'tmdb');
+    }
+    expect(catalogAccessKey(' personal ', enabled: true), 'personal');
+  });
+
+  test('shared errors do not ask for a personal API key', () {
+    expect(
+      sharedCatalogError(http.Response('{"error":"sign_in_required"}', 401)),
+      contains('visitantes'),
+    );
+    expect(
+      sharedCatalogError(http.Response('{"error":"catalog_unavailable"}', 503)),
+      contains('temporariamente indisponível'),
+    );
+    expect(sharedCatalogError(http.Response('', 429)), contains('Limite'));
+    expect(sharedCatalogError(http.Response('{}', 200)), isNull);
   });
 
   test('only public metadata parameters reach the proxy', () {
