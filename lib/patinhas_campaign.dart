@@ -87,6 +87,13 @@ const patinhasAnimatedAsset =
     'assets/banner_patinhas_do_ano_2026_corrigido.gif';
 const patinhasStaticAsset = 'assets/patinhas_banner_2026_estatico.png';
 const patinhasPosterAsset = 'assets/patinhas_poster_2026.png';
+const patinhasEventAnimatedAsset = 'assets/patinhas_evento_2026.gif';
+const patinhasEventStaticAsset = 'assets/patinhas_evento_2026_estatico.png';
+
+String? patinhasEventArt(int year, {required bool reducedMotion}) =>
+    year == 2026
+        ? (reducedMotion ? patinhasEventStaticAsset : patinhasEventAnimatedAsset)
+        : null;
 
 bool patinhasUseAnimatedArt(
   int year,
@@ -252,23 +259,7 @@ class PatinhasCampaignPage extends StatelessWidget {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Center(
-          child: Icon(
-            Icons.pets_rounded,
-            size: 48,
-            color: Theme.of(context).colorScheme.primary,
-          ),
-        ),
-        Text(
-          'Patinhas do Ano $year',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Um ano de histórias, emoções e patinhas.',
-          textAlign: TextAlign.center,
-        ),
+        PatinhasEventHero(year: year),
         const SizedBox(height: 20),
         Card(
           child: ListTile(
@@ -312,4 +303,43 @@ class PatinhasCampaignPage extends StatelessWidget {
       ],
     ),
   );
+}
+
+class PatinhasEventHero extends StatelessWidget {
+  const PatinhasEventHero({super.key, required this.year});
+  final int year;
+
+  @override
+  Widget build(BuildContext context) {
+    final reducedMotion = MediaQuery.disableAnimationsOf(context) ||
+        !TickerMode.of(context);
+    final art = patinhasEventArt(year, reducedMotion: reducedMotion);
+    Widget fallback() => Column(
+      children: [
+        Icon(Icons.pets_rounded, size: 48,
+            color: Theme.of(context).colorScheme.primary),
+        Text('Patinhas do Ano $year',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: 8),
+        const Text('Um ano de histórias, emoções e patinhas.',
+            textAlign: TextAlign.center),
+      ],
+    );
+    if (art == null) return fallback();
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 340),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: Image.asset(
+            art,
+            fit: BoxFit.contain,
+            semanticLabel: 'Patinhas do Ano $year. Minha retrospectiva, Miau de Ouro e Bola de Pelo de Ouro.',
+            errorBuilder: (_, _, _) => fallback(),
+          ),
+        ),
+      ),
+    );
+  }
 }
