@@ -1,5 +1,47 @@
 /* Miauboxd push service worker. No API/credential caching. */
 const root = new URL(self.registration.scope);
+importScripts('./miau-offline-manifest.js');
+const cachePrefix='miauboxd-shell-';
+const cacheName=cachePrefix+self.MIAU_BUILD;
+const assetUrls=new Set(self.MIAU_PUBLIC_ASSETS.map(name=>new URL(name,root).href));
+const shell=new URL('index.html',root).href;
+self.addEventListener('install',event=>{
+  // Populate an entirely new build before it can serve requests.
+  event.waitUntil((async()=>{
+    const cache=await caches.open(cacheName);
+    const assets=[...assetUrls];
+    try {
+      for(let i=0;i<assets.length;i+=8){
+        await cache.addAll(assets.slice(i,i+8).map(url=>new Request(url,{cache:'reload',credentials:'omit'})));
+      }
+    }catch(error){await caches.delete(cacheName);throw error;}
+  })());
+});
+self.addEventListener('activate',event=>{
+  event.waitUntil((async()=>{
+    for(const key of await caches.keys())if(key.startsWith(cachePrefix)&&key!==cacheName)await caches.delete(key);
+    await self.clients.claim();
+  })());
+});
+self.addEventListener('fetch',event=>{
+  const request=event.request;
+  if(request.method!=='GET')return;
+  const url=new URL(request.url);
+  if(url.origin!==root.origin)return;
+  // Navigation returns only the public shell; never cache a callback URL.
+  if(request.mode==='navigate'&&(url.pathname===root.pathname||url.pathname===root.pathname+'index.html')){
+    event.respondWith((async()=>{
+      const cache=await caches.open(cacheName);
+      return await cache.match(shell)||fetch(request);
+    })());
+    return;
+  }
+  if(!assetUrls.has(url.href)||request.headers.has('Authorization'))return;
+  event.respondWith((async()=>{
+    const cache=await caches.open(cacheName);
+    return await cache.match(url.href)||fetch(request);
+  })());
+});
 function destination(raw) {
   try {
     const url = new URL(typeof raw === 'string' ? raw : './',root);
