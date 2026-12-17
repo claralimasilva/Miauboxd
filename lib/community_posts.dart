@@ -288,7 +288,7 @@ class CommunityPosts {
         'author_id': 'eq.$user',
         'select': _select,
       },
-      body: {'body': body, if (isPrivate != null) 'is_private': isPrivate},
+      body: {'body': body, 'is_private': ?isPrivate},
     );
     if (rows is! List || rows.length != 1) {
       throw const CloudFailure('Publicação indisponível.');
