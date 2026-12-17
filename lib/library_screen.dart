@@ -42,6 +42,54 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   late final ReleaseCalendarController calendar;
+  int? _patinhasYear = patinhasCampaignYear(DateTime.now());
+  bool _patinhasPopupBusy = false;
+  final _patinhasShown = <int>{};
+
+  void _updatePatinhasSeason() {
+    if (!mounted) return;
+    final year = patinhasCampaignYear(DateTime.now());
+    if (_patinhasYear != year) setState(() => _patinhasYear = year);
+  }
+
+  Future<void> openPatinhasCampaign() async {
+    final year = patinhasCampaignYear(DateTime.now());
+    if (!mounted || year == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => PatinhasCampaignPage(
+          year: year, entries: List.of(items), prefs: widget.prefs,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showPatinhasCampaignOnce() async {
+    if (!mounted || _patinhasPopupBusy || settingsOpen ||
+        tab != 0 || ModalRoute.of(context)?.isCurrent != true ||
+        widget.sharedDestination != null || _pendingProfileHandle != null ||
+        _pendingWorkLink != null || _openingEntry ||
+        _openingProfileLink || _readingWorkLink) return;
+    final year = patinhasCampaignYear(DateTime.now());
+    if (year == null || _patinhasShown.contains(year) ||
+        widget.prefs.getBool(patinhasSeenKey(year)) == true) return;
+    _patinhasPopupBusy = true;
+    _patinhasShown.add(year);
+    try {
+      final open = await showDialog<bool>(
+        context: context,
+        builder: (_) => PatinhasCampaignDialog(year: year),
+      );
+      try {
+        await widget.prefs.setBool(patinhasSeenKey(year), true);
+      } catch (_) {
+        // The session guard still prevents another popup in this session.
+      }
+      if (mounted && open == true) await openPatinhasCampaign();
+    } finally {
+      _patinhasPopupBusy = false;
+    }
+  }
   DateTime? lastRefresh;
 
   void calendarChanged() {
@@ -280,6 +328,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) socialTimer?.cancel();
     if (state == AppLifecycleState.resumed) {
+      _updatePatinhasSeason();
       if (!savingProgress) {
         unawaited(syncWorkReminders(items, widget.prefs, force: true));
       }
@@ -612,6 +661,13 @@ class _LibraryScreenState extends State<LibraryScreen>
       unawaited(AndroidSocialPush.sync());
       unawaited(openSharedProfile());
       unawaited(openSharedWorkLink());
+      // Avoid competing with startup routes; a normal Home entry owns this popup.
+      if (widget.sharedDestination == null && widget.initialTab == 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_showPatinhasCampaignOnce());
+        });
+        WidgetsBinding.instance.ensureVisualUpdate();
+      }
     });
     diaryOpen =
         (widget.prefs.getStringList('diary_open_sections') ?? ['history'])
@@ -1035,6 +1091,12 @@ class _LibraryScreenState extends State<LibraryScreen>
                             tab = value;
                             revealedId = null;
                           });
+                          if (value == 0) {
+                            _updatePatinhasSeason();
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (mounted) unawaited(_showPatinhasCampaignOnce());
+                            });
+                          }
                           final timer = _tabTimer;
                           if (_tabTarget == value && timer != null) {
                             _tabTimer = null;

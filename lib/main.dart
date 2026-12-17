@@ -51,7 +51,7 @@ import 'release_calendar.dart';
 import 'work_reminders.dart';
 import 'releases.dart';
 import 'statistics_page.dart';
-import 'miau_year_page.dart';
+import 'patinhas_campaign.dart';
 import 'personal_profile.dart';
 import 'profile_summary.dart';
 import 'social_profile_view.dart';

@@ -17,7 +17,8 @@ import 'share_image_file.dart';
 import 'statistics.dart';
 
 class MiauYearPage extends StatefulWidget {
-  const MiauYearPage({super.key, required this.entries, required this.prefs});
+  const MiauYearPage({super.key, required this.entries, required this.prefs, this.initialYear});
+  final int? initialYear;
   final List<MediaEntry> entries;
   final SharedPreferences prefs;
 
@@ -29,7 +30,9 @@ class _MiauYearPageState extends State<MiauYearPage> {
   final controller = PageController();
   final boundaries = List.generate(9, (_) => GlobalKey());
   final now = DateTime.now();
-  late final years = MiauYear.availableYears(widget.entries, now);
+  late final years = ({...MiauYear.availableYears(widget.entries, now),
+    if (widget.initialYear != null && widget.initialYear! <= now.year && widget.initialYear! > 0) widget.initialYear!,
+  }.toList()..sort((a, b) => b.compareTo(a)));
   late final editions = <int, MiauYear>{};
   late final credits = ArtistCreditIndex.decode(
     widget.prefs.getString(ArtistCreditIndex.key),
@@ -44,7 +47,7 @@ class _MiauYearPageState extends State<MiauYearPage> {
     }
   }
 
-  late int year = years.first;
+  late int year = years.contains(widget.initialYear) ? widget.initialYear! : years.first;
   int index = 0;
   bool busy = false;
   bool includeTitles = false;

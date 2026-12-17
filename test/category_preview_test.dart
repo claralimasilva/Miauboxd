@@ -7,7 +7,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('home category preview expands on demand', (tester) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+    });
     final prefs = await SharedPreferences.getInstance();
     final entries = [
       for (var i = 1; i <= 7; i++)
