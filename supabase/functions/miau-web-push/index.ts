@@ -54,7 +54,11 @@ Deno.serve(async request=>{
   for(let i=0;i<expected.length;i++)mismatch|=(provided.charCodeAt(i)||0)^expected.charCodeAt(i);
   if(request.method!=="POST"||! /^[a-f0-9]{64}$/.test(token)||mismatch!==0)return reply(403,{error:"forbidden"});
   const vapidDetails={subject:env("MIAU_WEB_PUSH_SUBJECT"),publicKey:env("MIAU_WEB_PUSH_PUBLIC_KEY"),privateKey:env("MIAU_WEB_PUSH_PRIVATE_KEY")};
-  if(!/^mailto:[^\s@]+@[^\s@]+$/.test(vapidDetails.subject)||! /^[A-Za-z0-9_-]{87}$/.test(vapidDetails.publicKey)||! /^[A-Za-z0-9_-]{43}$/.test(vapidDetails.privateKey))return reply(503,{error:"configuration"});
+  const check=request.headers.get("X-Miau-Check")==="readiness";
+  const validSubject=/^mailto:[^\s@]+@[^\s@]+$/.test(vapidDetails.subject);
+  const validPublic=/^[A-Za-z0-9_-]{87}$/.test(vapidDetails.publicKey);
+  const validPrivate=/^[A-Za-z0-9_-]{43}$/.test(vapidDetails.privateKey);
+  if(!validSubject||!validPublic||!validPrivate)return reply(503,check?{error:"configuration",validSubject,validPublic,validPrivate}:{error:"configuration"});
   let keyMatches=false;
   try {
     const ecdh=createECDH("prime256v1");
@@ -63,7 +67,7 @@ Deno.serve(async request=>{
     const actual=ecdh.getPublicKey();
     const configured=decode(vapidDetails.publicKey);
     keyMatches=actual.length===configured.length&&actual.every((byte,i)=>byte===configured[i]);
-  }catch{return reply(503,{error:"configuration"});}
+  }catch{return reply(503,{error:"key_validation"});}
   if(!keyMatches)return reply(503,{error:"key_mismatch"});
   if(request.headers.get("X-Miau-Check")==="readiness"){
     return reply(200,{ready:true,enabled:env("MIAU_WEB_PUSH_ENABLED")==="true",
