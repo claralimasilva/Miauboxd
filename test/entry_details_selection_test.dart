@@ -135,7 +135,8 @@ void main() {
       'Adicionar a ${statusLabel(MediaKind.film, MediaStatus.planned)}',
     );
     final first = tester.getRect(add);
-    final last = tester.getRect(community);
+    final share = posterButton('Compartilhar link da obra');
+    final last = tester.getRect(share);
     final statusRect = tester.getRect(status);
     expect(first.left, greaterThanOrEqualTo(statusRect.left - 1));
     expect(last.right, lessThanOrEqualTo(statusRect.right + 1));
@@ -188,7 +189,11 @@ void main() {
     final share = find.byTooltip('Compartilhar link da obra');
     expect(hide, findsOneWidget);
     expect(tester.getCenter(hide).dy, tester.getCenter(share).dy);
-    expect(tester.getCenter(hide).dx, greaterThan(tester.getCenter(share).dx));
+    expect(tester.getCenter(hide).dx, lessThan(tester.getCenter(share).dx));
+    final community = posterButton('Avaliações da comunidade');
+    final favorite = posterButton('Adicionar aos favoritos');
+    expect(tester.getCenter(favorite).dx, lessThan(tester.getCenter(community).dx));
+    expect(tester.getCenter(community).dx, lessThan(tester.getCenter(hide).dx));
     expect(
       (tester.widget<IconButton>(hide).icon as Icon).icon,
       Icons.visibility_off_outlined,
