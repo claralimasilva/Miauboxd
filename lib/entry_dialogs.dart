@@ -232,7 +232,10 @@ class _EntryDialogState extends State<EntryDialog> {
     final previousStatus = isSaved ? original.status : null;
     if (!needsReviewStatus(widget.kind, previousStatus)) return true;
     final choice = await askReviewStatus(
-      dialogContext, widget.kind, noStatus: previousStatus == null, posting: true,
+      dialogContext,
+      widget.kind,
+      noStatus: previousStatus == null,
+      posting: true,
     );
     if (!mounted || choice == null) return false;
     final target = reviewStatusAfter(previousStatus, choice);
@@ -909,12 +912,19 @@ class _EntryDialogState extends State<EntryDialog> {
               ? null
               : () async {
                   if (!form.currentState!.validate()) return;
-                  final changedRating = rating > 0 && rating != (currentEntry?.rating ?? 0);
-                  final changedReview = review.text.trim().isNotEmpty &&
+                  final changedRating =
+                      rating > 0 && rating != (currentEntry?.rating ?? 0);
+                  final changedReview =
+                      review.text.trim().isNotEmpty &&
                       review.text != (currentEntry?.review ?? '');
                   var markCompletion = false;
-                  if ((changedRating || changedReview) && needsReviewStatus(widget.kind, status)) {
-                    final choice = await askReviewStatus(context, widget.kind, noStatus: status == null);
+                  if ((changedRating || changedReview) &&
+                      needsReviewStatus(widget.kind, status)) {
+                    final choice = await askReviewStatus(
+                      context,
+                      widget.kind,
+                      noStatus: status == null,
+                    );
                     if (!mounted || choice == null) return;
                     markCompletion = choice == ReviewStatusChoice.completed;
                     status = reviewStatusAfter(status, choice);
@@ -950,9 +960,16 @@ class _EntryDialogState extends State<EntryDialog> {
                       history: [
                         ...?currentEntry?.history,
                         if (markCompletion && !episodic)
-                          ActivityRecord(DateTime.now(), null,
-                            widget.kind == MediaKind.game ? 'Jogo concluído' : 'Filme assistido',
-                            minutes: widget.kind == MediaKind.film ? currentEntry?.runtimeMinutes : null),
+                          ActivityRecord(
+                            DateTime.now(),
+                            null,
+                            widget.kind == MediaKind.game
+                                ? 'Jogo concluído'
+                                : 'Filme assistido',
+                            minutes: widget.kind == MediaKind.film
+                                ? currentEntry?.runtimeMinutes
+                                : null,
+                          ),
                       ],
                       favorite: favorite,
                       gameStoryPercent:

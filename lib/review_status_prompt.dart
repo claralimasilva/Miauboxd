@@ -13,8 +13,11 @@ bool needsReviewStatus(MediaKind kind, MediaStatus? status) =>
 enum ReviewStatusChoice { keep, started, completed }
 
 Future<ReviewStatusChoice?> askReviewStatus(
-  BuildContext context, MediaKind kind, {bool noStatus = false, bool posting = false}
-) {
+  BuildContext context,
+  MediaKind kind, {
+  bool noStatus = false,
+  bool posting = false,
+}) {
   final game = kind == MediaKind.game;
   final film = kind == MediaKind.film;
   return showDialog<ReviewStatusChoice>(
