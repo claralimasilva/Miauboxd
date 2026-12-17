@@ -278,7 +278,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       // Keep the library and collection references consistent: store works first.
       // On a preference failure retain the saved works and allow retry.
       if (plan.addedWorks > 0) {
-        if (!await commitCollectionChange(plan.entries, evaluateRewards: false)) {
+        if (!await commitCollectionChange(plan.entries, evaluateRewards: false, refreshReleases: false)) {
           throw StateError('Library write failed');
         }
         librarySaved = true;
@@ -293,7 +293,9 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
           !plan.entries.every((e) => items.any((item) => item.id == e.id))) {
         throw StateError('Collection changed');
       }
-      if (!await prefs.setString(key, encodeCollections(plan.collections))) {
+      final nextRaw = encodeCollections(plan.collections);
+      if (nextRaw == raw) return true;
+      if (!await prefs.setString(key, nextRaw)) {
         throw StateError('Collection write failed');
       }
       if (mounted) scheduleCloudBackup();
@@ -310,6 +312,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     List<MediaEntry> next, {
     String? undoMessage,
     bool evaluateRewards = true,
+    bool refreshReleases = true,
   }) async {
     if (!mounted || savingProgress) return false;
     final previous = decodeLibrary(encodeLibrary(items));
@@ -359,11 +362,13 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
             ),
           );
       }
-      try {
-        await calendar.schedule(items);
-        refreshCalendar(force: true);
-      } catch (_) {
-        // Notification scheduling must not invalidate a successful write.
+      if (refreshReleases) {
+        try {
+          await calendar.schedule(items);
+          refreshCalendar(force: true);
+        } catch (_) {
+          // Notification scheduling must not invalidate a successful write.
+        }
       }
       return true;
     } finally {
