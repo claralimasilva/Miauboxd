@@ -481,6 +481,23 @@ class _LibraryScreenState extends State<LibraryScreen>
   bool rewardsBusy = false;
 
   bool _openingEntry = false;
+  final _nestedArtistWorks = <String>{};
+
+  Future<void> openArtistWork(MediaEntry entry) async {
+    if (!mounted || savingProgress) return;
+    final existing = items.where((item) => sameCatalogWork(item, entry)).firstOrNull;
+    final target = existing ?? entry;
+    if (!_openingEntry) {
+      await edit(target, null, null, true);
+      return;
+    }
+    if (_nestedArtistWorks.length >= 3 || !_nestedArtistWorks.add(target.id)) return;
+    try {
+      await _editEntry(target, null, null, true);
+    } finally {
+      _nestedArtistWorks.remove(target.id);
+    }
+  }
 
   Future<void> edit([
     MediaEntry? entry,
@@ -530,6 +547,8 @@ class _LibraryScreenState extends State<LibraryScreen>
         isSaved: saved != null,
         onDelete: () => deleteRequested = true,
         onHiddenChanged: scheduleCloudBackup,
+        onOpenArtistWork: openArtistWork,
+        onAddArtistCollection: saveArtistCollection,
         onQuickAdd: (planned) async {
           if (!mounted || !routeOpen || savingProgress) return false;
           if (items.any((item) => sameCatalogWork(item, planned))) {
@@ -706,6 +725,11 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
     if (result == null || savingProgress) return;
     final index = items.indexWhere((item) => item.id == result.id);
+    if (index >= 0 && (savedEntry == null || encodeLibrary([items[index]]) != deletionSnapshot)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('A obra mudou. Abra os detalhes novamente.')));
+      return;
+    }
+    if (index < 0 && savedEntry != null) return;
     bool saved;
     if (index < 0) {
       if (items.any((item) => sameCatalogWork(item, result))) return;
