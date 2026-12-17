@@ -271,6 +271,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   final _socialBadgeCache = SocialInboxBadgeCache();
+  final _homeFeedCache = SocialFeedCache();
   bool _openingSocialInbox = false;
 
   Future<void> openSocialPushInbox() async {
@@ -480,6 +481,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         });
       }
       _socialBadgeCache.clear();
+      _homeFeedCache.clear();
       await calendar.inbox.clear();
       calendar.releases = [];
       await clearAccountPreferences(widget.prefs);
@@ -1032,6 +1034,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                     ),
                     if (tab == 0)
                       HomeFriendsActivityButton(
+                        cache: _homeFeedCache,
                         onOpen: (entry) => edit(entry),
                         library: items,
                         onAccount: () => toggleSettings(true),
