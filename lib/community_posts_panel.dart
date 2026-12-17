@@ -4,11 +4,14 @@ import 'package:flutter/material.dart';
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'community_posts.dart';
+import 'emotions.dart';
 import 'library.dart';
+import 'rating_stars.dart';
 import 'social_avatar.dart';
 import 'social_connections.dart';
 import 'social_profile_view.dart';
 import 'social_review_interactions.dart';
+import 'social_review_projection.dart';
 
 /// New posts are independent of existing evaluations and are not cached
 /// across account changes or route reopenings.
@@ -308,6 +311,30 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
                 ),
               ],
             ),
+            if (verified) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: post.rating != null
+                        ? RatingStars(rating: post.rating!, size: 18)
+                        : Text(
+                            post.evaluationAvailable
+                                ? 'Não avaliou'
+                                : 'Avaliação indisponível',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                  ),
+                  if (post.emotion != null &&
+                      post.emotion! >= 0 &&
+                      post.emotion! < socialEmotionKeys.length)
+                    EmotionCat(
+                      emotion: socialEmotionKeys[post.emotion!],
+                      size: 32,
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 8),
             if (verified)
               CommunitySpoilerContent(
