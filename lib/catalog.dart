@@ -63,6 +63,10 @@ class Catalog {
           }
         }
       }
+      if (shared != null) {
+        final message = sharedCatalogError(response);
+        if (message != null) throw CatalogException(message);
+      }
       if (response.statusCode == 429) {
         throw CatalogException(AppFailure.message(FailureKind.rateLimited));
       }
