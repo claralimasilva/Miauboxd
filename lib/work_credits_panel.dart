@@ -9,6 +9,7 @@ import 'api_cache.dart';
 import 'artist_catalog.dart';
 import 'artist_collection_plan.dart';
 import 'artist_feature_cache.dart';
+import 'artist_statistics.dart';
 import 'artist_page.dart';
 import 'artist_favorite_widgets.dart';
 import 'catalog_screen.dart' show storage;
@@ -83,6 +84,7 @@ class _WorkCreditsPanelState extends State<WorkCreditsPanel> {
     final credits = await ArtistCatalog(transport).credits(entry, tmdb: key);
     if (mounted && ticket == generation) {
       ArtistFeatureCache.remember(entry, credits.map((credit) => credit.id));
+      unawaited(ArtistCreditIndex.remember(prefs, [(entry, credits)]));
     }
     return credits;
   }
