@@ -37,7 +37,15 @@ void main() {
     }
 
     await openSettings();
+    final maintenance = find.widgetWithText(ExpansionTile, 'Aplicativo e armazenamento');
+    await tester.scrollUntilVisible(maintenance, 150);
+    await tester.tap(maintenance);
+    await tester.pumpAndSettle();
     expect(find.text('Verificar atualizações'), findsOneWidget);
+    await tester.tap(maintenance);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byKey(const ValueKey('settings-scroll')), const Offset(0, 1200));
+    await tester.pumpAndSettle();
     final appearance = find.widgetWithText(ExpansionTile, 'Aparência');
     await tester.ensureVisible(appearance);
     await tester.tap(appearance);
