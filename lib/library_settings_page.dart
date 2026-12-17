@@ -250,11 +250,12 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               ),
             ),
           ),
-          const CatalogSettings(),
+          if (webAccountEnabled) const CatalogSettings() else
+            const ListTile(title: Text('Catálogo Miau'), subtitle: Text('Use o catálogo compartilhado na prévia web. Chaves pessoais serão liberadas com a Conta Miau.')),
         ],
       ),
     ),
-    Card(
+    if (webAccountEnabled) Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-games'),
         maintainState: true,
