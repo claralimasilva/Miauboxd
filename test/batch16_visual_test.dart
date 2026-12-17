@@ -43,9 +43,9 @@ void main() {
         status: MediaStatus.planned,
       );
       SharedPreferences.setMockInitialValues({
-      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
-      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
-      
+        'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+        'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+
         'library_v1': encodeLibrary([entry]),
       });
       final prefs = await SharedPreferences.getInstance();

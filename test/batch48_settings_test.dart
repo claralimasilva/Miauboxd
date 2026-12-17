@@ -14,7 +14,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
       'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
-      });
+    });
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
     await tester.pumpAndSettle();

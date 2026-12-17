@@ -16,8 +16,8 @@ void main() {
     'all palettes have distinct backgrounds and retain light/dark modes',
     () async {
       SharedPreferences.setMockInitialValues({
-      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
-      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+        'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+        'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
       });
       final app = MiauboxdApp(prefs: await SharedPreferences.getInstance());
       expect(MiauPalette.values.length, 6);
@@ -41,8 +41,8 @@ void main() {
     'spoiler protection is optional and only affects unwatched episodes',
     () async {
       SharedPreferences.setMockInitialValues({
-      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
-      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+        'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+        'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
       });
       final prefs = await SharedPreferences.getInstance();
       expect(hideEpisodeSpoilers(prefs, false), isFalse);
@@ -120,8 +120,8 @@ void main() {
     'haptic preference suppresses the platform call when disabled',
     () async {
       SharedPreferences.setMockInitialValues({
-      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
-      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+        'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+        'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
       });
       final prefs = await SharedPreferences.getInstance();
       var calls = 0;
@@ -176,7 +176,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
       'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
-      });
+    });
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
       MiauboxdApp(

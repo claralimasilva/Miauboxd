@@ -16,9 +16,9 @@ void main() {
     'work collection popup lists saved collections and supports creating a new one',
     (tester) async {
       SharedPreferences.setMockInitialValues({
-      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
-      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
-      
+        'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+        'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+
         'media_collections_v1': '[{"id":"c","title":"Minha coleção","ids":[]}]',
       });
       final entry = MediaEntry(
@@ -214,7 +214,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
       'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
-      });
+    });
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
       MaterialApp(
@@ -281,7 +281,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
       'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
-      });
+    });
     final prefs = await SharedPreferences.getInstance();
     final entry = MediaEntry(
       id: 'tmdb:movie:42',
@@ -382,7 +382,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
       'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
-      });
+    });
     FlutterSecureStorage.setMockInitialValues({});
     for (final kind in [MediaKind.film, MediaKind.game]) {
       MediaEntry? result;
@@ -497,9 +497,9 @@ void main() {
         status: MediaStatus.active,
       );
       SharedPreferences.setMockInitialValues({
-      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
-      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
-      
+        'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+        'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+
         'library_v1': encodeLibrary([entry]),
       });
       final prefs = await SharedPreferences.getInstance();

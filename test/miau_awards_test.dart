@@ -38,7 +38,10 @@ void main() {
         row('a', AwardCategory.worstFilm, 2027, AwardModeration.approved),
       ],
     );
-    expect(edition.approvedFor(AwardCategory.bestFilm).map((row) => row.workId), ['a', 'b']);
+    expect(
+      edition.approvedFor(AwardCategory.bestFilm).map((row) => row.workId),
+      ['a', 'b'],
+    );
     expect(edition.approvedFor(AwardCategory.worstFilm).single.workId, 'a');
   });
 

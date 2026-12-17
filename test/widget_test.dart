@@ -13,7 +13,8 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
       'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
-      'theme_mode': 'dark'});
+      'theme_mode': 'dark',
+    });
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
     await tester.pumpAndSettle();
@@ -53,7 +54,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
       'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
-      });
+    });
     final app = MiauboxdApp(prefs: await SharedPreferences.getInstance());
     for (final brightness in Brightness.values) {
       final theme = app.theme(brightness);
@@ -156,7 +157,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
       'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
-      });
+    });
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
       MaterialApp(
@@ -187,7 +188,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
       'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
-      });
+    });
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
     await tester.pumpAndSettle();
@@ -246,7 +247,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
       'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
-      });
+    });
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
     await tester.tap(find.byTooltip('Ajustes'));
