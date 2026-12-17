@@ -13,6 +13,7 @@ import 'social_avatar.dart';
 import 'social_connections.dart';
 import 'social_hidden_works.dart';
 import 'social_reviews.dart';
+import 'social_review_projection.dart';
 import 'social_review_thread.dart';
 import 'social_profile_view.dart';
 import 'social_mention_text.dart';
