@@ -312,52 +312,54 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
                                 ),
                               ),
                               if (row.author == widget.user)
+                                IconButton(
+                                  tooltip: 'Editar comentário',
+                                  icon: const Icon(Icons.edit_outlined),
+                                  onPressed: _busy
+                                      ? null
+                                      : () {
+                                          setState(() {
+                                            _editing = row.id;
+                                            _text.text = row.body;
+                                          });
+                                          _focus.requestFocus();
+                                        },
+                                ),
+                              if (row.author == widget.user)
                                 PopupMenuButton<String>(
                                   enabled: !_busy,
                                   onSelected: (action) async {
-                                    if (action == 'edit') {
-                                      setState(() {
-                                        _editing = row.id;
-                                        _text.text = row.body;
-                                      });
-                                      _focus.requestFocus();
-                                    } else {
-                                      final yes = await showDialog<bool>(
-                                        context: context,
-                                        builder: (context) => AlertDialog(
-                                          title: const Text(
-                                            'Excluir resposta?',
+                                    final yes = await showDialog<bool>(
+                                      context: context,
+                                      builder: (context) => AlertDialog(
+                                        title: const Text(
+                                          'Excluir resposta?',
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(context, false),
+                                            child: const Text('Cancelar'),
                                           ),
-                                          actions: [
-                                            TextButton(
-                                              onPressed: () =>
-                                                  Navigator.pop(context, false),
-                                              child: const Text('Cancelar'),
-                                            ),
-                                            FilledButton(
-                                              onPressed: () =>
-                                                  Navigator.pop(context, true),
-                                              child: const Text('Excluir'),
-                                            ),
-                                          ],
+                                          FilledButton(
+                                            onPressed: () =>
+                                                Navigator.pop(context, true),
+                                            child: const Text('Excluir'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                    if (mounted && yes == true) {
+                                      await _mutate(
+                                        () => _service.remove(
+                                          widget.root,
+                                          row.id,
+                                          user: widget.user,
                                         ),
                                       );
-                                      if (mounted && yes == true) {
-                                        await _mutate(
-                                          () => _service.remove(
-                                            widget.root,
-                                            row.id,
-                                            user: widget.user,
-                                          ),
-                                        );
-                                      }
                                     }
                                   },
                                   itemBuilder: (_) => const [
-                                    PopupMenuItem(
-                                      value: 'edit',
-                                      child: Text('Editar'),
-                                    ),
                                     PopupMenuItem(
                                       value: 'delete',
                                       child: Text('Excluir'),
