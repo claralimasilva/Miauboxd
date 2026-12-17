@@ -35,10 +35,12 @@ class CommunityEditDialog extends StatefulWidget {
     required this.initial,
     required this.save,
     this.limit = 2000,
+    this.title = 'Editar comentário',
   });
   final String initial;
   final Future<void> Function(String) save;
   final int limit;
+  final String title;
 
   @override
   State<CommunityEditDialog> createState() => _CommunityEditDialogState();
@@ -75,7 +77,7 @@ class _CommunityEditDialogState extends State<CommunityEditDialog> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
     child: AlertDialog(
-      title: const Text('Editar comentário'),
+      title: Text(widget.title),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
