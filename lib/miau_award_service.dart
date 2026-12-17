@@ -33,7 +33,30 @@ class MiauAwardService {
     return jsonDecode(response.body);
   }
 
-  Future<AwardEdition?> current() async {
+  static (DateTime, AwardEdition?)? _publicEdition;
+  static Future<AwardEdition?>? _pendingEdition;
+
+  /// Only public approved slate; never store private receipts here.
+  Future<AwardEdition?> current({bool force = false}) async {
+    final cached = _publicEdition;
+    if (!force && cached != null &&
+        DateTime.now().difference(cached.$1) < const Duration(minutes: 2)) {
+      return cached.$2;
+    }
+    final pending = _pendingEdition;
+    if (pending != null) return pending;
+    final task = _fetchCurrent();
+    _pendingEdition = task;
+    try {
+      final value = await task;
+      _publicEdition = (DateTime.now(), value);
+      return value;
+    } finally {
+      if (identical(_pendingEdition, task)) _pendingEdition = null;
+    }
+  }
+
+  Future<AwardEdition?> _fetchCurrent() async {
     final response = await transport.post(
       uri('rpc/miauboxd_award_current'),
       headers: {'apikey': cloudKey, 'Content-Type': 'application/json'},
