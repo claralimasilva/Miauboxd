@@ -44,12 +44,74 @@ class _LibraryScreenState extends State<LibraryScreen>
   late final ReleaseCalendarController calendar;
   int? _patinhasYear = patinhasCampaignYear(DateTime.now());
   bool _patinhasPopupBusy = false;
+  AwardEdition? _awardEdition;
+  bool _awardLoading = false;
+  bool _nominating = false;
+
+  Future<void> _refreshAwardEdition() async {
+    if (!mounted || _awardLoading ||
+        !const bool.fromEnvironment('MIAU_AWARDS_ENABLED')) return;
+    final year = patinhasCampaignYear(DateTime.now());
+    if (year == null) return;
+    _awardLoading = true;
+    final client = http.Client();
+    try {
+      final result = await MiauAwardService(MiauCloud(client)).current();
+      if (mounted) setState(() => _awardEdition = result?.year == year ? result : null);
+    } catch (_) {
+      if (mounted) setState(() => _awardEdition = null);
+    } finally {
+      client.close();
+      _awardLoading = false;
+    }
+  }
+
+  Future<void> _nominateWork(BuildContext detailsContext, MediaEntry work) async {
+    final edition = _awardEdition;
+    final id = awardCatalogId(work);
+    if (_nominating || edition == null || id == null ||
+        !edition.acceptsSuggestions(DateTime.now())) return;
+    _nominating = true;
+    final client = http.Client();
+    try {
+      final service = MiauAwardService(MiauCloud(client));
+      final user = await service.account();
+      if (!detailsContext.mounted) return;
+      if (user == null) {
+        ScaffoldMessenger.of(detailsContext).showSnackBar(
+          const SnackBar(content: Text('Entre na Conta Miau pelo Perfil para indicar obras.')));
+        return;
+      }
+      final prize = await showDialog<AwardPrize>(
+        context: detailsContext,
+        builder: (context) => SimpleDialog(
+          title: Text('Indicar ${work.title}'),
+          children: [
+            for (final prize in AwardPrize.values)
+              SimpleDialogOption(onPressed: () => Navigator.pop(context, prize),
+                child: Text('${prize.label} · ${awardCategoryFor(prize, work.kind).label}')),
+            SimpleDialogOption(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+          ],
+        ),
+      );
+      if (!detailsContext.mounted || prize == null || !edition.acceptsSuggestions(DateTime.now())) return;
+      final added = await service.suggest(edition.year, awardCategoryFor(prize, work.kind), id, work.title, user);
+      if (detailsContext.mounted) ScaffoldMessenger.of(detailsContext).showSnackBar(SnackBar(
+        content: Text(added ? 'Indicação enviada para verificação.' : 'Obra já indicada ou já presente na cédula.')));
+    } catch (_) {
+      if (detailsContext.mounted) ScaffoldMessenger.of(detailsContext).showSnackBar(
+        const SnackBar(content: Text('Não foi possível indicar. Confira o período de indicações e seu limite.')));
+    } finally {
+      client.close();
+      _nominating = false;
+    }
+  }
   final _patinhasShown = <int>{};
 
   void _updatePatinhasSeason() {
     if (!mounted) return;
     final year = patinhasCampaignYear(DateTime.now());
-    if (_patinhasYear != year) setState(() => _patinhasYear = year);
+    if (_patinhasYear != year) setState(() { _patinhasYear = year; _awardEdition = null; });
   }
 
   Future<void> openPatinhasCampaign() async {
@@ -64,6 +126,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         ),
       ),
     );
+    if (mounted) unawaited(_refreshAwardEdition());
   }
 
   Future<void> _showPatinhasCampaignOnce() async {
@@ -357,6 +420,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (state != AppLifecycleState.resumed) socialTimer?.cancel();
     if (state == AppLifecycleState.resumed) {
       _updatePatinhasSeason();
+      unawaited(_refreshAwardEdition());
       if (!savingProgress) {
         unawaited(syncWorkReminders(items, widget.prefs, force: true));
       }
@@ -661,6 +725,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       ).catchError((Object _) {}),
     );
     calendar = ReleaseCalendarController(widget.prefs)..restore();
+    unawaited(_refreshAwardEdition());
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -775,6 +840,8 @@ class _LibraryScreenState extends State<LibraryScreen>
         heroTag: animateCover ? heroTag : null,
         isSaved: saved != null,
         onDelete: () => deleteRequested = true,
+        nominationEdition: _awardEdition,
+        onNominate: _nominateWork,
         onHiddenChanged: scheduleCloudBackup,
         onOpenArtistWork: openArtistWork,
         onAddArtistCollection: saveArtistCollection,
