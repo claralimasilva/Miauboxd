@@ -77,7 +77,7 @@ void main() {
         find.byType(TextField).hitTestable(),
         'Meu rascunho',
       );
-      await tester.tap(find.text('Comentários'));
+      await tester.tap(find.text('Resenhas'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Publicações'));
       await tester.pumpAndSettle();
