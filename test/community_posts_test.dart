@@ -109,12 +109,9 @@ void main() {
       return http.Response('[]', 200);
     });
     addTearDown(client.close);
-    final page = await CommunityPosts(MiauCloud(client)).read(
-      MediaKind.anime,
-      'mal:1',
-      0,
-      user: owner,
-    );
+    final page = await CommunityPosts(
+      MiauCloud(client),
+    ).read(MediaKind.anime, 'mal:1', 0, user: owner);
     expect(page.posts, isEmpty);
     expect(page.more, isFalse);
     expect(calls, 1);
@@ -132,10 +129,9 @@ void main() {
       return http.Response('[]', 200);
     });
     addTearDown(client.close);
-    final replies = await CommunityPosts(MiauCloud(client)).replies(
-      id,
-      user: owner,
-    );
+    final replies = await CommunityPosts(
+      MiauCloud(client),
+    ).replies(id, user: owner);
     expect(replies, isEmpty);
     expect(calls, 1);
   });
@@ -151,12 +147,9 @@ void main() {
     });
     addTearDown(client.close);
     await expectLater(
-      CommunityPosts(MiauCloud(client)).read(
-        MediaKind.anime,
-        'mal:1',
-        0,
-        user: owner,
-      ),
+      CommunityPosts(
+        MiauCloud(client),
+      ).read(MediaKind.anime, 'mal:1', 0, user: owner),
       throwsA(
         isA<CloudFailure>().having(
           (e) => e.message,
