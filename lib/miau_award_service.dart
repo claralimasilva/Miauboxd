@@ -39,7 +39,9 @@ class MiauAwardService {
       body: '{}',
     );
     final value = decode(response);
-    return value == null ? null : AwardEdition.fromJson(value as Map<String, dynamic>);
+    return value == null
+        ? null
+        : AwardEdition.fromJson(value as Map<String, dynamic>);
   }
 
   Future<String?> account() async {
@@ -47,29 +49,46 @@ class MiauAwardService {
     return cloud.userId;
   }
 
-  Future<AwardReceipt?> receipt(int year, AwardCategory category, String user) async {
+  Future<AwardReceipt?> receipt(
+    int year,
+    AwardCategory category,
+    String user,
+  ) async {
     final headers = await cloud.headers(expectedUser: user);
     final response = await transport.get(
-      uri('miauboxd_award_votes').replace(queryParameters: {
-        'year': 'eq.$year',
-        'category_key': 'eq.${category.key}',
-        'user_id': 'eq.$user',
-        'select': 'work_id,updated_at',
-        'limit': '1',
-      }),
+      uri('miauboxd_award_votes').replace(
+        queryParameters: {
+          'year': 'eq.$year',
+          'category_key': 'eq.${category.key}',
+          'user_id': 'eq.$user',
+          'select': 'work_id,updated_at',
+          'limit': '1',
+        },
+      ),
       headers: headers,
     );
     await cloud.requireAccount(expectedUser: user);
     final rows = decode(response) as List;
-    return rows.isEmpty ? null : AwardReceipt.fromJson(rows.single as Map<String, dynamic>);
+    return rows.isEmpty
+        ? null
+        : AwardReceipt.fromJson(rows.single as Map<String, dynamic>);
   }
 
-  Future<AwardReceipt> vote(int year, AwardCategory category, String? work, String user) async {
+  Future<AwardReceipt> vote(
+    int year,
+    AwardCategory category,
+    String? work,
+    String user,
+  ) async {
     final headers = await cloud.headers(expectedUser: user);
     final response = await transport.post(
       uri('rpc/miauboxd_award_cast_vote'),
       headers: headers,
-      body: jsonEncode({'p_year': year, 'p_category': category.key, 'p_work': work}),
+      body: jsonEncode({
+        'p_year': year,
+        'p_category': category.key,
+        'p_work': work,
+      }),
     );
     await cloud.requireAccount(expectedUser: user);
     return AwardReceipt.fromJson(decode(response) as Map<String, dynamic>);

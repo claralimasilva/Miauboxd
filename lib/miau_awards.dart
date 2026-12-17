@@ -81,7 +81,9 @@ class AwardEdition {
           AwardNominee(
             workId: row['work_id'] as String,
             title: row['title'] as String,
-            category: AwardCategory.values.firstWhere((c) => c.key == row['category']),
+            category: AwardCategory.values.firstWhere(
+              (c) => c.key == row['category'],
+            ),
             releaseYear: row['release_year'] as int,
             moderation: AwardModeration.approved,
             poster: row['poster'] as String? ?? '',

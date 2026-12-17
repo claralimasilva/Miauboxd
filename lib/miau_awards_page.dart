@@ -32,12 +32,19 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
 
   Future<void> load() async {
     if (loading) return;
-    setState(() { loading = true; failed = false; });
+    setState(() {
+      loading = true;
+      failed = false;
+    });
     try {
       final result = await service.current();
       if (mounted) setState(() => edition = result);
     } catch (_) {
-      if (mounted) setState(() { edition = null; failed = true; });
+      if (mounted)
+        setState(() {
+          edition = null;
+          failed = true;
+        });
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -75,7 +82,9 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                     OutlinedButton.icon(
                       onPressed: load,
                       icon: const Icon(Icons.refresh),
-                      label: const Text('Não foi possível consultar. Tentar novamente'),
+                      label: const Text(
+                        'Não foi possível consultar. Tentar novamente',
+                      ),
                     )
                   else if (edition == null)
                     const Text(
@@ -89,8 +98,11 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                       textAlign: TextAlign.center,
                     ),
                   if (widget.enabled && !loading && !failed)
-                    TextButton.icon(onPressed: load, icon: const Icon(Icons.refresh),
-                      label: const Text('Atualizar edição')),
+                    TextButton.icon(
+                      onPressed: load,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Atualizar edição'),
+                    ),
                   const SizedBox(height: 16),
                   for (final prize in AwardPrize.values)
                     Card(
@@ -124,12 +136,11 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                                 ),
                                 onTap: () => Navigator.of(context).push<void>(
                                   MaterialPageRoute(
-                                    builder: (_) =>
-                                        AwardCategoryPage(
-                                          category: category,
-                                          edition: edition,
-                                          service: widget.enabled ? service : null,
-                                        ),
+                                    builder: (_) => AwardCategoryPage(
+                                      category: category,
+                                      edition: edition,
+                                      service: widget.enabled ? service : null,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -140,7 +151,9 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
                     onPressed: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(builder: (_) => AwardRulesPage(edition: edition)),
+                      MaterialPageRoute(
+                        builder: (_) => AwardRulesPage(edition: edition),
+                      ),
                     ),
                     icon: const Icon(Icons.description_outlined),
                     label: const Text('Regulamento e calendário'),
@@ -170,7 +183,12 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
 }
 
 class AwardCategoryPage extends StatefulWidget {
-  const AwardCategoryPage({super.key, required this.category, this.edition, this.service});
+  const AwardCategoryPage({
+    super.key,
+    required this.category,
+    this.edition,
+    this.service,
+  });
   final AwardCategory category;
   final AwardEdition? edition;
   final MiauAwardService? service;
@@ -193,13 +211,26 @@ class _AwardCategoryPageState extends State<AwardCategoryPage> {
 
   Future<void> loadReceipt() async {
     if (busy) return;
-    setState(() { busy = true; accountError = false; user = null; receipt = null; });
+    setState(() {
+      busy = true;
+      accountError = false;
+      user = null;
+      receipt = null;
+    });
     try {
       final current = await widget.service!.account();
-      final row = current == null ? null : await widget.service!.receipt(
-        widget.edition!.year, widget.category, current,
-      );
-      if (mounted) setState(() { user = current; receipt = row; });
+      final row = current == null
+          ? null
+          : await widget.service!.receipt(
+              widget.edition!.year,
+              widget.category,
+              current,
+            );
+      if (mounted)
+        setState(() {
+          user = current;
+          receipt = row;
+        });
     } catch (_) {
       if (mounted) setState(() => accountError = true);
     } finally {
@@ -214,12 +245,21 @@ class _AwardCategoryPageState extends State<AwardCategoryPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(nominee == null ? 'Retirar meu voto?' : 'Confirmar voto?'),
-        content: Text(nominee == null ? 'Você ficará sem voto nesta categoria.'
-            : 'Seu voto em ${widget.category.label}: ${nominee.title}. '
-              'Você pode alterar a escolha enquanto a votação estiver aberta.'),
+        content: Text(
+          nominee == null
+              ? 'Você ficará sem voto nesta categoria.'
+              : 'Seu voto em ${widget.category.label}: ${nominee.title}. '
+                    'Você pode alterar a escolha enquanto a votação estiver aberta.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Confirmar')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Confirmar'),
+          ),
         ],
       ),
     );
@@ -227,18 +267,31 @@ class _AwardCategoryPageState extends State<AwardCategoryPage> {
     setState(() => busy = true);
     try {
       final saved = await widget.service!.vote(
-        widget.edition!.year, widget.category, nominee?.workId, current,
+        widget.edition!.year,
+        widget.category,
+        nominee?.workId,
+        current,
       );
       if (mounted) setState(() => receipt = saved);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Escolha registrada.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Escolha registrada.')));
+      }
     } catch (_) {
       if (mounted) {
-        setState(() { user = null; receipt = null; accountError = true; });
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Não foi possível confirmar o voto. Atualize a edição e consulte seu recibo.'),
-        ));
+        setState(() {
+          user = null;
+          receipt = null;
+          accountError = true;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Não foi possível confirmar o voto. Atualize a edição e consulte seu recibo.',
+            ),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -250,58 +303,98 @@ class _AwardCategoryPageState extends State<AwardCategoryPage> {
     final category = widget.category;
     final edition = widget.edition;
     final rows = edition?.approvedFor(category) ?? const <AwardNominee>[];
-    final filtered = rows.where((r) => r.title.toLowerCase().contains(query.trim().toLowerCase()));
-    final canVote = edition?.isOpen == true && user != null && !busy && !accountError;
+    final filtered = rows.where(
+      (r) => r.title.toLowerCase().contains(query.trim().toLowerCase()),
+    );
+    final canVote =
+        edition?.isOpen == true && user != null && !busy && !accountError;
     return Scaffold(
       appBar: AppBar(title: Text(category.label)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Center(child: MiauAwardTrophy(prize: category.prize)),
-          Text(category.prize.label, textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleLarge),
+          Text(
+            category.prize.label,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
           const SizedBox(height: 16),
           if (edition == null)
-            const Text('Os indicados ainda não foram publicados.', textAlign: TextAlign.center)
+            const Text(
+              'Os indicados ainda não foram publicados.',
+              textAlign: TextAlign.center,
+            )
           else ...[
             Text('Edição ${edition.year}', textAlign: TextAlign.center),
             if (busy) const LinearProgressIndicator(),
             if (accountError)
-              OutlinedButton(onPressed: busy ? null : loadReceipt,
-                child: const Text('Não foi possível consultar seu voto. Tentar novamente'))
+              OutlinedButton(
+                onPressed: busy ? null : loadReceipt,
+                child: const Text(
+                  'Não foi possível consultar seu voto. Tentar novamente',
+                ),
+              )
             else if (user == null && !busy && edition.isOpen)
               const Text('Entre na Conta Miau pelo Perfil para votar.'),
             if (receipt != null)
-              Text(receipt!.workId == null ? 'Recibo: abstenção registrada.'
-                  : 'Recibo: voto registrado. A escolha aparece marcada abaixo.'),
+              Text(
+                receipt!.workId == null
+                    ? 'Recibo: abstenção registrada.'
+                    : 'Recibo: voto registrado. A escolha aparece marcada abaixo.',
+              ),
             if (rows.isEmpty)
-              const Text('Nenhum indicado publicado nesta categoria.', textAlign: TextAlign.center)
+              const Text(
+                'Nenhum indicado publicado nesta categoria.',
+                textAlign: TextAlign.center,
+              )
             else ...[
-              TextField(onChanged: (value) => setState(() => query = value),
-                decoration: const InputDecoration(labelText: 'Buscar indicado', prefixIcon: Icon(Icons.search))),
+              TextField(
+                onChanged: (value) => setState(() => query = value),
+                decoration: const InputDecoration(
+                  labelText: 'Buscar indicado',
+                  prefixIcon: Icon(Icons.search),
+                ),
+              ),
               if (filtered.isEmpty) const Text('Nenhum indicado encontrado.'),
               for (final row in filtered)
                 Card(
                   child: ListTile(
-                    leading: SizedBox(width: 42, height: 60, child:
-                      row.poster.startsWith('https://')
-                        ? CachedNetworkImage(imageUrl: row.poster, fit: BoxFit.cover,
-                            memCacheWidth: 120, errorWidget: (_, _, _) => const Icon(Icons.image_outlined))
-                        : const Icon(Icons.image_outlined)),
+                    leading: SizedBox(
+                      width: 42,
+                      height: 60,
+                      child: row.poster.startsWith('https://')
+                          ? CachedNetworkImage(
+                              imageUrl: row.poster,
+                              fit: BoxFit.cover,
+                              memCacheWidth: 120,
+                              errorWidget: (_, _, _) =>
+                                  const Icon(Icons.image_outlined),
+                            )
+                          : const Icon(Icons.image_outlined),
+                    ),
                     title: Text(row.title),
                     subtitle: Text('${row.releaseYear}'),
                     selected: receipt?.workId == row.workId,
-                    trailing: receipt?.workId == row.workId ? const Icon(Icons.check_circle) : null,
+                    trailing: receipt?.workId == row.workId
+                        ? const Icon(Icons.check_circle)
+                        : null,
                     onTap: canVote ? () => choose(row) : null,
                   ),
                 ),
             ],
             if (canVote && receipt?.workId != null)
-              OutlinedButton(onPressed: () => choose(null), child: const Text('Retirar voto')),
+              OutlinedButton(
+                onPressed: () => choose(null),
+                child: const Text('Retirar voto'),
+              ),
           ],
           const SizedBox(height: 16),
           if (edition?.isOpen != true)
-            const Text('Votação ainda indisponível.', textAlign: TextAlign.center),
+            const Text(
+              'Votação ainda indisponível.',
+              textAlign: TextAlign.center,
+            ),
         ],
       ),
     );
@@ -318,55 +411,59 @@ class AwardRulesPage extends StatelessWidget {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: edition != null
-          ? [Text('Edição ${edition!.year}'), const SizedBox(height: 12), Text(edition!.rules)]
+          ? [
+              Text('Edição ${edition!.year}'),
+              const SizedBox(height: 12),
+              Text(edition!.rules),
+            ]
           : const [
-        Text('Proposta de regulamento — ainda não aprovada'),
-        SizedBox(height: 16),
-        ListTile(
-          title: Text('Calendário sugerido'),
-          subtitle: Text(
-            '1º de novembro a 15 de dezembro de 2027, horário de Brasília. '
-            'Resultados a partir de 16 de dezembro, após apuração.',
-          ),
-        ),
-        ListTile(
-          title: Text('Obras elegíveis'),
-          subtitle: Text(
-            'Estreias originais no ano da edição, identificadas pelo catálogo. '
-            'Novas temporadas de obras antigas não entram nesta proposta; '
-            'a regra final será divulgada antes da votação.',
-          ),
-        ),
-        ListTile(
-          title: Text('Indicação e moderação'),
-          subtitle: Text(
-            'Identidades e datas verificadas; duplicatas de fontes diferentes '
-            'devem ser reconciliadas antes da publicação.',
-          ),
-        ),
-        ListTile(
-          title: Text('Voto independente'),
-          subtitle: Text(
-            'Uma Conta Miau, um voto por categoria. Participação opcional, '
-            'alteração até o encerramento e possibilidade de abstenção.',
-          ),
-        ),
-        ListTile(
-          title: Text('Privacidade'),
-          subtitle: Text(
-            'Votos individuais privados, sem placar parcial. '
-            'Resultados agregados somente depois da apuração.',
-          ),
-        ),
-        ListTile(
-          title: Text('Empate e ausência de votos'),
-          subtitle: Text(
-            'Empate na maior contagem: vencedores compartilhados. '
-            'Sem votos válidos: categoria sem vencedor. Regra proposta.',
-          ),
-        ),
-        ListTile(title: Text('Sem apostas ou prêmio financeiro')),
-      ],
+              Text('Proposta de regulamento — ainda não aprovada'),
+              SizedBox(height: 16),
+              ListTile(
+                title: Text('Calendário sugerido'),
+                subtitle: Text(
+                  '1º de novembro a 15 de dezembro de 2027, horário de Brasília. '
+                  'Resultados a partir de 16 de dezembro, após apuração.',
+                ),
+              ),
+              ListTile(
+                title: Text('Obras elegíveis'),
+                subtitle: Text(
+                  'Estreias originais no ano da edição, identificadas pelo catálogo. '
+                  'Novas temporadas de obras antigas não entram nesta proposta; '
+                  'a regra final será divulgada antes da votação.',
+                ),
+              ),
+              ListTile(
+                title: Text('Indicação e moderação'),
+                subtitle: Text(
+                  'Identidades e datas verificadas; duplicatas de fontes diferentes '
+                  'devem ser reconciliadas antes da publicação.',
+                ),
+              ),
+              ListTile(
+                title: Text('Voto independente'),
+                subtitle: Text(
+                  'Uma Conta Miau, um voto por categoria. Participação opcional, '
+                  'alteração até o encerramento e possibilidade de abstenção.',
+                ),
+              ),
+              ListTile(
+                title: Text('Privacidade'),
+                subtitle: Text(
+                  'Votos individuais privados, sem placar parcial. '
+                  'Resultados agregados somente depois da apuração.',
+                ),
+              ),
+              ListTile(
+                title: Text('Empate e ausência de votos'),
+                subtitle: Text(
+                  'Empate na maior contagem: vencedores compartilhados. '
+                  'Sem votos válidos: categoria sem vencedor. Regra proposta.',
+                ),
+              ),
+              ListTile(title: Text('Sem apostas ou prêmio financeiro')),
+            ],
     ),
   );
 }
