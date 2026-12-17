@@ -369,6 +369,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                     review: review,
                     user: _user!,
                     verified: !_busy,
+                    service: _posts,
                   ),
                 if (_more)
                   TextButton(
@@ -394,25 +395,21 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   );
 }
 
-class _ReviewTile extends StatefulWidget {
+class _ReviewTile extends StatelessWidget {
   const _ReviewTile({
     super.key,
     required this.review,
     required this.user,
     required this.verified,
+    required this.service,
   });
   final bool verified;
   final SocialReview review;
   final String user;
-  @override
-  State<_ReviewTile> createState() => _ReviewTileState();
-}
+  final CommunityPosts service;
 
-class _ReviewTileState extends State<_ReviewTile> {
-  bool _show = false;
   @override
   Widget build(BuildContext context) {
-    final review = widget.review;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(10),
@@ -429,13 +426,13 @@ class _ReviewTileState extends State<_ReviewTile> {
                     children: [
                       Text(review.name),
                       InkWell(
-                        onTap: !widget.verified
+                        onTap: !verified
                             ? null
                             : () => Navigator.of(context).push<void>(
                                 MaterialPageRoute(
                                   builder: (_) => VisitorSocialProfilePage(
                                     profileId: review.author,
-                                    expectedUser: widget.user,
+                                    expectedUser: user,
                                   ),
                                 ),
                               ),
@@ -449,11 +446,11 @@ class _ReviewTileState extends State<_ReviewTile> {
                 ),
               ],
             ),
-            if (widget.verified && review.author != widget.user)
+            if (verified && review.author != user)
               Align(
                 alignment: Alignment.centerRight,
                 child: SocialReportButton(
-                  user: widget.user,
+                  user: user,
                   target: review.id,
                   scope: 0,
                 ),
@@ -462,16 +459,7 @@ class _ReviewTileState extends State<_ReviewTile> {
               RatingStars(rating: review.rating!, size: 18)
             else
               const Text('Não avaliou'),
-            if (review.review.isNotEmpty || review.emotion != null)
-              TextButton(
-                onPressed: !widget.verified
-                    ? null
-                    : () => setState(() => _show = !_show),
-                child: Text(
-                  _show ? 'Ocultar comentário' : 'Revelar comentário / emoção',
-                ),
-              ),
-            if (_show && widget.verified) ...[
+            if (verified) ...[
               if (review.emotion != null &&
                   review.emotion! >= 0 &&
                   review.emotion! < socialEmotionKeys.length)
@@ -480,29 +468,44 @@ class _ReviewTileState extends State<_ReviewTile> {
                   size: 36,
                 ),
               if (review.review.isNotEmpty)
-                SocialMentionText(
-                  body: review.review,
-                  user: widget.user,
-                  source: review.id,
-                  scope: 0,
-                ),
-            ],
-            if (widget.verified &&
-                (_show || (review.review.isEmpty && review.emotion == null)))
-              OutlinedButton.icon(
-                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
-                label: const Text('Curtidas e respostas'),
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => SocialReviewThreadDialog(
-                    review: review,
-                    user: widget.user,
+                CommunitySpoilerContent(
+                  key: ValueKey('legacy-spoiler:${review.id}'),
+                  reported: review.spoilerReported,
+                  onReport: review.author == user
+                      ? null
+                      : () => service.reportSpoiler(
+                          review.id,
+                          user: user,
+                          legacyReview: true,
+                        ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SocialMentionText(
+                        body: review.review,
+                        user: user,
+                        source: review.id,
+                        scope: 0,
+                      ),
+                      _threadButton(context),
+                    ],
                   ),
-                ),
-              ),
+                )
+              else
+                _threadButton(context),
+            ],
           ],
         ),
       ),
     );
   }
+  Widget _threadButton(BuildContext context) => OutlinedButton.icon(
+    icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
+    label: const Text('Curtidas e respostas'),
+    onPressed: () => showDialog<void>(
+      context: context,
+      builder: (_) => SocialReviewThreadDialog(review: review, user: user),
+    ),
+  );
+
 }
