@@ -170,8 +170,12 @@ class MediaPoster extends StatelessWidget {
 /// and the existing disk-backed cache, without looking up catalog metadata.
 class ExpandableWorkPoster extends StatelessWidget {
   const ExpandableWorkPoster({
-    super.key, required this.url, required this.kind, required this.title,
-    this.height = 200, this.imageProvider,
+    super.key,
+    required this.url,
+    required this.kind,
+    required this.title,
+    this.height = 200,
+    this.imageProvider,
   });
   final String url, title;
   final MediaKind kind;
@@ -186,11 +190,19 @@ class ExpandableWorkPoster extends StatelessWidget {
         (uri == null || uri.scheme != 'https' || uri.host.isEmpty)) {
       return fallback;
     }
-    final width = (MediaQuery.sizeOf(context).width.clamp(1.0, 640.0) *
-        MediaQuery.devicePixelRatioOf(context)).round().clamp(1, 1080).toInt();
-    final provider = imageProvider ?? ResizeImage.resizeIfNeeded(
-      width, null, CachedNetworkImageProvider(url),
-    );
+    final width =
+        (MediaQuery.sizeOf(context).width.clamp(1.0, 640.0) *
+                MediaQuery.devicePixelRatioOf(context))
+            .round()
+            .clamp(1, 1080)
+            .toInt();
+    final provider =
+        imageProvider ??
+        ResizeImage.resizeIfNeeded(
+          width,
+          null,
+          CachedNetworkImageProvider(url),
+        );
     return Semantics(
       button: true,
       label: 'Ampliar capa de $title',
@@ -215,7 +227,8 @@ class ExpandableWorkPoster extends StatelessWidget {
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
                         maxWidth: 1000,
-                        maxHeight: MediaQuery.sizeOf(dialogContext).height * .85,
+                        maxHeight:
+                            MediaQuery.sizeOf(dialogContext).height * .85,
                       ),
                       child: Image(
                         image: provider,
@@ -225,16 +238,23 @@ class ExpandableWorkPoster extends StatelessWidget {
                         semanticLabel: 'Capa ampliada de $title',
                         errorBuilder: (_, _, _) => const Padding(
                           padding: EdgeInsets.all(32),
-                          child: Text('Capa indisponível', style: TextStyle(color: Colors.white)),
+                          child: Text(
+                            'Capa indisponível',
+                            style: TextStyle(color: Colors.white),
+                          ),
                         ),
                       ),
                     ),
                   ),
                   Positioned(
-                    top: 4, right: 4,
+                    top: 4,
+                    right: 4,
                     child: IconButton.filled(
                       tooltip: 'Fechar capa ampliada',
-                      style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.black54,
+                        foregroundColor: Colors.white,
+                      ),
                       onPressed: () => Navigator.pop(dialogContext),
                       icon: const Icon(Icons.close_rounded),
                     ),
@@ -248,11 +268,12 @@ class ExpandableWorkPoster extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
           child: Image(
             image: provider,
-            height: height, width: height * .7,
+            height: height,
+            width: height * .7,
             fit: BoxFit.cover,
             semanticLabel: 'Capa de $title',
             frameBuilder: (_, child, frame, synchronous) =>
-              synchronous || frame != null ? child : fallback,
+                synchronous || frame != null ? child : fallback,
             errorBuilder: (_, _, _) => fallback,
           ),
         ),

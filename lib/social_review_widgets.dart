@@ -674,7 +674,10 @@ class _ReviewTile extends StatelessWidget {
                 ),
               ),
             if (verified) ...[
-              CommunityEvaluation(rating: review.rating, emotion: review.emotion),
+              CommunityEvaluation(
+                rating: review.rating,
+                emotion: review.emotion,
+              ),
               if (review.review.isNotEmpty)
                 CommunitySpoilerContent(
                   key: ValueKey('legacy-spoiler:${review.id}'),

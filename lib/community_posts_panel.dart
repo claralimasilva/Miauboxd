@@ -454,7 +454,8 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
             if (verified) ...[
               const SizedBox(height: 8),
               CommunityEvaluation(
-                rating: post.rating, emotion: post.emotion,
+                rating: post.rating,
+                emotion: post.emotion,
                 available: post.evaluationAvailable,
               ),
             ],

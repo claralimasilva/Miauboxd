@@ -200,7 +200,12 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
 
 /// Identical evaluation layout in both community tabs.
 class CommunityEvaluation extends StatelessWidget {
-  const CommunityEvaluation({super.key, this.rating, this.emotion, this.available = true});
+  const CommunityEvaluation({
+    super.key,
+    this.rating,
+    this.emotion,
+    this.available = true,
+  });
   final double? rating;
   final int? emotion;
   final bool available;
@@ -208,15 +213,21 @@ class CommunityEvaluation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasRating = rating != null && rating!.isFinite && rating! > 0;
-    final hasEmotion = emotion != null && emotion! >= 0 && emotion! < socialEmotionKeys.length;
+    final hasEmotion =
+        emotion != null && emotion! >= 0 && emotion! < socialEmotionKeys.length;
     return Wrap(
-      spacing: 10, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 10,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         if (hasRating) RatingStars(rating: rating!, size: 18),
-        if (hasEmotion) EmotionCat(emotion: socialEmotionKeys[emotion!], size: 32),
+        if (hasEmotion)
+          EmotionCat(emotion: socialEmotionKeys[emotion!], size: 32),
         if (!hasRating && !hasEmotion)
-          Text(available ? 'Não avaliou' : 'Avaliação indisponível',
-            style: Theme.of(context).textTheme.bodySmall),
+          Text(
+            available ? 'Não avaliou' : 'Avaliação indisponível',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
       ],
     );
   }
