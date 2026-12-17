@@ -31,28 +31,31 @@ void main() {
     expect(cache.read('alice'), isNull);
   });
 
-  test('concurrent badge reads share one request and reuse its result', () async {
-    final cache = SocialInboxBadgeCache();
-    final response = Completer<bool>();
-    var calls = 0;
-    Future<bool> load() {
-      calls++;
-      return response.future;
-    }
+  test(
+    'concurrent badge reads share one request and reuse its result',
+    () async {
+      final cache = SocialInboxBadgeCache();
+      final response = Completer<bool>();
+      var calls = 0;
+      Future<bool> load() {
+        calls++;
+        return response.future;
+      }
 
-    final first = cache.resolve('alice', load);
-    final second = cache.resolve('alice', load);
-    expect(calls, 1);
-    response.complete(true);
-    expect(await first, isTrue);
-    expect(await second, isTrue);
-    expect(await cache.resolve('alice', load), isTrue);
-    expect(calls, 1);
-    expect(
-      await cache.resolve('alice', () async => false, force: true),
-      isFalse,
-    );
-  });
+      final first = cache.resolve('alice', load);
+      final second = cache.resolve('alice', load);
+      expect(calls, 1);
+      response.complete(true);
+      expect(await first, isTrue);
+      expect(await second, isTrue);
+      expect(await cache.resolve('alice', load), isTrue);
+      expect(calls, 1);
+      expect(
+        await cache.resolve('alice', () async => false, force: true),
+        isFalse,
+      );
+    },
+  );
 
   test('account reset cannot repopulate a cache from an old request', () async {
     final cache = SocialInboxBadgeCache();

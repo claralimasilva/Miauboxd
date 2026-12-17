@@ -589,10 +589,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
     super.dispose();
   }
 
-  Future<void> _load({
-    bool append = false,
-    bool allowCache = false,
-  }) async {
+  Future<void> _load({bool append = false, bool allowCache = false}) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -610,7 +607,8 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
       final cached = allowCache && own && !append
           ? _cache.read(widget.user, own)
           : null;
-      final rows = cached?.$1 ??
+      final rows =
+          cached?.$1 ??
           await _library.combinedFeed(
             expectedUser: widget.user,
             offset: append ? _offset : 0,
@@ -618,7 +616,9 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
           );
       await _cloud.requireAccount(expectedUser: widget.user);
       if (revision != SocialConnections.revision) {
-        throw const CloudFailure('As conexões mudaram. Atualize as atividades.');
+        throw const CloudFailure(
+          'As conexões mudaram. Atualize as atividades.',
+        );
       }
       if (!mounted) return;
       if (own && !append && cached == null) {
