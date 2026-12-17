@@ -121,9 +121,17 @@ class SocialProfiles {
     SocialProfileDraft profile, {
     required String expectedUser,
     required bool create,
+    bool identityOnly = false,
+    bool privacyOnly = false,
   }) async {
     final headers = await cloud.headers(expectedUser: expectedUser);
-    final body = jsonEncode(profile.toJson(create: create));
+    final fields = profile.toJson(create: create);
+    if (!create && identityOnly) {
+      fields.removeWhere((key, _) => !const {'username','display_name','biography','avatar'}.contains(key));
+    } else if (!create && privacyOnly) {
+      fields.removeWhere((key, _) => const {'username','display_name','biography','avatar'}.contains(key));
+    }
+    final body = jsonEncode(fields);
     final response = create
         ? await transport.post(
             Uri.parse('$cloudUrl/rest/v1/miauboxd_social_profiles'),
