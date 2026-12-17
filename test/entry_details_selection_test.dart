@@ -8,6 +8,53 @@ import 'package:miauboxd/discover_hidden.dart';
 import 'package:miauboxd/main.dart';
 
 void main() {
+  testWidgets('quick actions confirm above the card after successful writes', (
+    tester,
+  ) async {
+    MediaEntry? committed;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EntryDialog(
+            kind: MediaKind.film,
+            entry: MediaEntry(
+              id: 'feedback-film',
+              title: 'Filme',
+              kind: MediaKind.film,
+            ),
+            isSaved: false,
+            onQuickAdd: (entry) async {
+              committed = entry;
+              return true;
+            },
+            onSavePosterAction: (previous, next) async {
+              committed = next;
+              return true;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byTooltip(
+        'Adicionar a ${statusLabel(MediaKind.film, MediaStatus.planned)}',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(committed?.status, MediaStatus.planned);
+    expect(find.byType(EntryDialog), findsOneWidget);
+    expect(find.text('Obra adicionada à biblioteca'), findsOneWidget);
+    expect(find.byTooltip('Obra já adicionada à biblioteca'), findsOneWidget);
+    await tester.tap(find.byTooltip('Adicionar aos favoritos'));
+    await tester.pumpAndSettle();
+    expect(committed?.favorite, isTrue);
+    expect(find.text('Adicionado aos favoritos'), findsOneWidget);
+    expect(find.text('Obra adicionada à biblioteca'), findsNothing);
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.byKey(const ValueKey('entry-action-feedback')), findsNothing);
+  });
+
   testWidgets('compact details show release year and status before metadata', (
     tester,
   ) async {
