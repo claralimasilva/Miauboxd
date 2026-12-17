@@ -68,8 +68,9 @@ class ArtistFilmography {
     if (page != 1) return const ArtistFilmographyPage([]);
     if (parts[0] == 'tmdb' && parts[1] == 'person') {
       tmdb = catalogAccessKey(tmdb);
-      if (tmdb.isEmpty)
+      if (tmdb.isEmpty) {
         throw const CatalogException('Configure a chave TMDB nos Ajustes.');
+      }
       return _tmdb(id, tmdb);
     }
     if (parts[0] == 'tvmaze' && parts[1] == 'person') return _tvmaze(id);
@@ -93,8 +94,9 @@ class ArtistFilmography {
     ]) {
       for (final row in _rows(data[group])) {
         if (row['adult'] == true ||
-            (role == ArtistRole.director && row['job'] != 'Director'))
+            (role == ArtistRole.director && row['job'] != 'Director')) {
           continue;
+        }
         final type = row['media_type'];
         final workId = ArtistCatalog.providerId(row['id']);
         final title = preferredTitle(
@@ -103,8 +105,9 @@ class ArtistFilmography {
         );
         if (workId == null ||
             title.isEmpty ||
-            (type != 'movie' && type != 'tv'))
+            (type != 'movie' && type != 'tv')) {
           continue;
+        }
         final path = cleanText(row['poster_path']);
         works.add(
           _work(
@@ -148,11 +151,13 @@ class ArtistFilmography {
           }),
         )
         .timeout(const Duration(seconds: 20));
-    if (response.statusCode != 200)
+    if (response.statusCode != 200) {
       throw const CatalogException('Filmografia indisponível.');
+    }
     final data = _map(jsonDecode(response.body));
-    if (data['errors'] != null)
+    if (data['errors'] != null) {
       throw const CatalogException('Filmografia indisponível.');
+    }
     final staff = _map(_map(data['data'])['Staff']);
     final works = <ArtistWork>[];
     var more = false;
@@ -164,8 +169,9 @@ class ArtistFilmography {
       more = more || _map(connection['pageInfo'])['hasNextPage'] == true;
       for (final edge in _rows(connection['edges'])) {
         if (role == ArtistRole.director &&
-            cleanText(edge['staffRole']).toLowerCase() != 'director')
+            cleanText(edge['staffRole']).toLowerCase() != 'director') {
           continue;
+        }
         final media = _map(edge['node']);
         if (media['type'] != 'ANIME' || media['isAdult'] == true) continue;
         final workId = ArtistCatalog.providerId(media['id']);
@@ -243,8 +249,9 @@ class ArtistFilmography {
     ]) {
       for (final row in _rows(data[group])) {
         if (role == ArtistRole.director &&
-            cleanText(row['position']).toLowerCase() != 'director')
+            cleanText(row['position']).toLowerCase() != 'director') {
           continue;
+        }
         final anime = _map(row['anime']);
         final workId = ArtistCatalog.providerId(anime['mal_id']);
         final title = cleanText(anime['title']);
