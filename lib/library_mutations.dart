@@ -45,14 +45,17 @@ class LibraryMutations {
         minutes: minutes,
       );
     }
-    if (quickRating != null && quickRating.isFinite &&
-        quickRating >= 0 && quickRating <= 5 &&
+    if (quickRating != null &&
+        quickRating.isFinite &&
+        quickRating >= 0 &&
+        quickRating <= 5 &&
         next.history.length > current.history.length) {
       if (current.kind == MediaKind.film) {
         next.rating = quickRating;
       } else if (current.episodic) {
         final episode = current.nextUnwatched;
-        if (next.watchedEpisodes.contains(episode) && !current.watchedEpisodes.contains(episode)) {
+        if (next.watchedEpisodes.contains(episode) &&
+            !current.watchedEpisodes.contains(episode)) {
           final key = 'episode:$episode';
           if (quickRating == 0) {
             next.subRatings.remove(key);

@@ -187,7 +187,10 @@ extension _LibraryActivityActions on _LibraryScreenState {
       // Record the known runtime automatically; no activity-time prompt.
       minutes = item.runtimeMinutes;
     } else if (episode != null && item.status != MediaStatus.completed) {
-      episodeRating = await showFilmExperienceDialog(context, item.subRatings['episode:$episode'] ?? 0);
+      episodeRating = await showFilmExperienceDialog(
+        context,
+        item.subRatings['episode:$episode'] ?? 0,
+      );
       if (!mounted || episodeRating == null) return;
     }
     if (!mounted || savingProgress || encodeLibrary([item]) != snapshot) return;

@@ -575,14 +575,11 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
         _offset += rows.length;
         _more = rows.length == SocialLibrary.pageSize;
         for (final row in rows) {
-          if (!_events.any(
-            (e) => e.feedKey == row.feedKey,
-          )) {
+          if (!_events.any((e) => e.feedKey == row.feedKey)) {
             _events.add(row);
           }
         }
       });
-
     } catch (error) {
       _cache.clear();
       if (mounted) {
@@ -606,12 +603,20 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Atenção: spoilers'),
-          content: Text(event.spoilerReported
-            ? 'Esta resenha foi relatada como spoiler.'
-            : 'Você ainda não marcou esta obra ou episódio como assistido ou concluído. A resenha pode conter spoilers.'),
+          content: Text(
+            event.spoilerReported
+                ? 'Esta resenha foi relatada como spoiler.'
+                : 'Você ainda não marcou esta obra ou episódio como assistido ou concluído. A resenha pode conter spoilers.',
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Voltar')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Revelar')),
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Voltar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Revelar'),
+            ),
           ],
         ),
       );
@@ -619,42 +624,70 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
     }
     setState(() => _busy = true);
     try {
-      final review = await _library.openFeedReview(event, expectedUser: widget.user, own: _own);
+      final review = await _library.openFeedReview(
+        event,
+        expectedUser: widget.user,
+        own: _own,
+      );
       if (!mounted) return;
       if (review == null) {
         _cache.clear();
         setState(() => _events.remove(event));
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Resenha não está mais disponível.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Resenha não está mais disponível.')),
+        );
         return;
       }
       if (!_own && !warned && review.spoilerReported) {
-        final reveal = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
-          title: const Text('Atenção: spoilers'), content: const Text('Esta resenha foi relatada como spoiler.'),
-          actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Voltar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Revelar'))],
-        ));
+        final reveal = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Atenção: spoilers'),
+            content: const Text('Esta resenha foi relatada como spoiler.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Voltar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Revelar'),
+              ),
+            ],
+          ),
+        );
         if (!mounted || reveal != true) return;
       }
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text(review.work.title),
-          content: SingleChildScrollView(child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('@${review.username}${review.episode == null ? '' : ' · Episódio ${review.episode}'}'),
-              const SizedBox(height: 12),
-              SelectableText(review.body!),
-            ],
-          )),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '@${review.username}${review.episode == null ? '' : ' · Episódio ${review.episode}'}',
+                ),
+                const SizedBox(height: 12),
+                SelectableText(review.body!),
+              ],
+            ),
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fechar')),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Fechar'),
+            ),
           ],
         ),
       );
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+      if (mounted)
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -722,12 +755,17 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
             key: ValueKey(event.feedKey),
             child: ListTile(
               leading: const Icon(Icons.rate_review_outlined),
-              title: Text('@${event.username} publicou uma resenha em ${event.work.title}'),
-              subtitle: Text([
-                if (event.episode != null) 'Episódio ${event.episode}',
-                if (!_own && feedReviewNeedsSpoiler(event, widget.library)) 'Possível spoiler',
-                if (!event.dateKnown) 'Data não registrada',
-              ].join(' · ')),
+              title: Text(
+                '@${event.username} publicou uma resenha em ${event.work.title}',
+              ),
+              subtitle: Text(
+                [
+                  if (event.episode != null) 'Episódio ${event.episode}',
+                  if (!_own && feedReviewNeedsSpoiler(event, widget.library))
+                    'Possível spoiler',
+                  if (!event.dateKnown) 'Data não registrada',
+                ].join(' · '),
+              ),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: _busy ? null : () => _openReview(event),
             ),

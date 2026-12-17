@@ -210,7 +210,9 @@ class SocialActivity {
     row['user_id'] as String,
     (row['author'] as Map)['username'] as String,
     SharedWork.fromJson(row['work'] as Map),
-    row['happened_at'] == null ? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true) : DateTime.parse(row['happened_at'] as String),
+    row['happened_at'] == null
+        ? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true)
+        : DateTime.parse(row['happened_at'] as String),
     episode: row['episode'] as int?,
     id: row['id'] as String,
     eventType: row['event_type'] as String? ?? 'activity',
@@ -229,14 +231,20 @@ class SocialActivity {
   final int? episode;
 }
 
-bool feedReviewNeedsSpoiler(SocialActivity event, Iterable<MediaEntry> library) =>
-    event.spoilerReported || !library.any((entry) =>
-      entry.kind == event.work.kind &&
-      event.work.catalogId.isNotEmpty &&
-      catalogIdentifiers(entry).contains(event.work.catalogId) &&
-      (event.episode != null && event.episode! > 0
-        ? entry.watchedEpisodes.contains(event.episode)
-        : entry.status == MediaStatus.completed));
+bool feedReviewNeedsSpoiler(
+  SocialActivity event,
+  Iterable<MediaEntry> library,
+) =>
+    event.spoilerReported ||
+    !library.any(
+      (entry) =>
+          entry.kind == event.work.kind &&
+          event.work.catalogId.isNotEmpty &&
+          catalogIdentifiers(entry).contains(event.work.catalogId) &&
+          (event.episode != null && event.episode! > 0
+              ? entry.watchedEpisodes.contains(event.episode)
+              : entry.status == MediaStatus.completed),
+    );
 
 /// Local modification clock, recorded only after a successful library write.
 /// Unknown pre-upgrade data uses the epoch and cannot replace a newer version.
@@ -531,26 +539,45 @@ class SocialLibrary {
   }
 
   Future<List<SocialActivity>> combinedFeed({
-    required String expectedUser, bool own = false, int offset = 0,
+    required String expectedUser,
+    bool own = false,
+    int offset = 0,
   }) async {
-    final rows = await _request('rpc/miauboxd_social_feed_v2', expectedUser,
-      body: {'own': own, 'page_offset': offset, 'page_limit': pageSize});
+    final rows = await _request(
+      'rpc/miauboxd_social_feed_v2',
+      expectedUser,
+      body: {'own': own, 'page_offset': offset, 'page_limit': pageSize},
+    );
     if (rows is! List || rows.length > pageSize) {
       throw const FormatException('Feed inválido.');
     }
     return rows.map((row) => SocialActivity.fromJson(row as Map)).toList();
   }
 
-  Future<SocialActivity?> openFeedReview(SocialActivity event, {
-    required String expectedUser, required bool own,
+  Future<SocialActivity?> openFeedReview(
+    SocialActivity event, {
+    required String expectedUser,
+    required bool own,
   }) async {
     if (!event.isReview) return null;
-    final rows = await _request('rpc/miauboxd_social_feed_v2', expectedUser,
-      body: {'own': own, 'page_limit': 1, 'target_id': event.id, 'target_type': event.eventType});
+    final rows = await _request(
+      'rpc/miauboxd_social_feed_v2',
+      expectedUser,
+      body: {
+        'own': own,
+        'page_limit': 1,
+        'target_id': event.id,
+        'target_type': event.eventType,
+      },
+    );
     if (rows is! List || rows.length != 1) return null;
     final row = SocialActivity.fromJson(rows.single as Map);
-    if (row.feedKey != event.feedKey || row.owner != event.owner ||
-        row.body == null || row.body!.trim().isEmpty) return null;
+    if (row.feedKey != event.feedKey ||
+        row.owner != event.owner ||
+        row.body == null ||
+        row.body!.trim().isEmpty) {
+      return null;
+    }
     return row;
   }
 

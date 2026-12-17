@@ -166,7 +166,11 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => people
-            ? SocialConnectionsPage(expectedUser: user, onOpen: widget.onOpen, library: widget.library)
+            ? SocialConnectionsPage(
+                expectedUser: user,
+                onOpen: widget.onOpen,
+                library: widget.library,
+              )
             : SocialFeedPage(
                 user: user,
                 onOpen: widget.onOpen,
