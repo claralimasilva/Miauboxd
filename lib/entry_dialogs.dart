@@ -143,6 +143,8 @@ class EntryDialog extends StatefulWidget {
     this.isSaved,
     this.onDelete,
     this.onHiddenChanged,
+    this.onOpenArtistWork,
+    this.onAddArtistCollection,
     this.onQuickAdd,
     this.onSavePosterAction,
   });
@@ -154,6 +156,8 @@ class EntryDialog extends StatefulWidget {
   final bool? isSaved;
   final VoidCallback? onDelete;
   final VoidCallback? onHiddenChanged;
+  final Future<void> Function(MediaEntry)? onOpenArtistWork;
+  final ArtistCollectionSave? onAddArtistCollection;
   final Future<bool> Function(MediaEntry)? onQuickAdd;
   final Future<bool> Function(MediaEntry previous, MediaEntry next)?
   onSavePosterAction;
@@ -888,6 +892,8 @@ class _EntryDialogState extends State<EntryDialog> {
                       key: ValueKey('credits:${currentEntry!.id}'),
                       entry: currentEntry!,
                       onFavoriteChanged: widget.onHiddenChanged,
+                      onOpenWork: widget.onOpenArtistWork,
+                      onAddToCollection: widget.onAddArtistCollection,
                     ),
                 ],
               ),
