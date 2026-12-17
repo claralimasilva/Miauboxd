@@ -1310,11 +1310,6 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                             style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(color: colors.onSurfaceVariant),
                           ),
-                        CommunityReviewButton(
-                          entry: entry,
-                          episode: number,
-                          key: ValueKey('community-$number'),
-                        ),
                         if (watched && widget.onReaction != null) ...[
                           const Divider(height: 24),
                           const Text('Como você se sentiu?'),
@@ -1400,6 +1395,16 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                             ),
                           ),
                         ],
+                        const SizedBox(height: 8),
+                        CommunityReviewButton(
+                          entry: entry,
+                          episode: number,
+                          key: ValueKey('community-$number'),
+                          beforeOpen: () async {
+                            if (busy) return false;
+                            return saveReaction();
+                          },
+                        ),
                         if (busy) const LinearProgressIndicator(),
                         if (error.isNotEmpty)
                           Text(error, style: TextStyle(color: colors.error)),
