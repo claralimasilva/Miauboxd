@@ -187,6 +187,38 @@ void main() {
     },
   );
 
+  test('concurrent clients reuse the refreshed session instead of rotating twice', () async {
+    FlutterSecureStorage.setMockInitialValues({
+      MiauCloud.sessionKey: jsonEncode({
+        'user': {'id':'user-1'},
+        'access_token':'expired',
+        'refresh_token':'old-refresh',
+        'local_expiry':0,
+      }),
+    });
+    var refreshes = 0;
+    final client = MockClient((request) async {
+      refreshes++;
+      expect(request.url.queryParameters['grant_type'], 'refresh_token');
+      expect(jsonDecode(request.body)['refresh_token'], 'old-refresh');
+      return http.Response(jsonEncode({
+        'user': {'id':'user-1'},
+        'access_token':'new',
+        'refresh_token':'new-refresh',
+        'expires_in':3600,
+      }),200);
+    });
+    addTearDown(client.close);
+    final headers = await Future.wait(List.generate(6, (_) => MiauCloud(client).headers()));
+    expect(refreshes, 1);
+    expect(headers.every((h) => h['Authorization'] == 'Bearer new'), isTrue);
+    final reopened = MiauCloud(client);
+    await reopened.readSession();
+    expect(reopened.userId, 'user-1');
+    expect((await reopened.headers())['Authorization'], 'Bearer new');
+    expect(refreshes, 1);
+  });
+
   test('refresh cannot revive a disconnected account', () async {
     FlutterSecureStorage.setMockInitialValues({
       MiauCloud.sessionKey: jsonEncode({
