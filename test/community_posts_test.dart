@@ -280,8 +280,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Minha publicação');
-    await tester.ensureVisible(find.text('Postar'));
-    await tester.tap(find.text('Postar'));
+    // onChanged schedules a rebuild; wait for the formerly disabled
+    // button to become enabled before simulating the first tap.
+    await tester.pumpAndSettle();
+    final publishButton = find.widgetWithText(FilledButton, 'Postar');
+    await tester.ensureVisible(publishButton);
+    expect(tester.widget<FilledButton>(publishButton).onPressed, isNotNull);
+    await tester.tap(publishButton);
     for (var i = 0; i < 30; i++) {
       await tester.pump(const Duration(milliseconds: 50));
       if (sent.length == 1 && find.text('Postar').evaluate().isNotEmpty) break;
