@@ -713,7 +713,12 @@ class _ReviewTile extends StatelessWidget {
                   scope: 0,
                 ),
               ),
-            if (verified) ...[
+            Visibility(
+              visible: verified,
+              maintainState: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
               CommunityEvaluation(
                 rating: review.rating,
                 emotion: review.emotion,
@@ -746,7 +751,9 @@ class _ReviewTile extends StatelessWidget {
                 )
               else
                 _inlineActions(context),
-            ],
+                ],
+              ),
+            ),
           ],
         ),
       ),
