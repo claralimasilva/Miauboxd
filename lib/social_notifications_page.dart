@@ -92,7 +92,9 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
     _lastCheck = DateTime.now();
     final client = http.Client();
     try {
-      final status = await SocialNotifications(MiauCloud(client)).inboxStatus(user);
+      final status = await SocialNotifications(
+        MiauCloud(client),
+      ).inboxStatus(user);
       final unread = status.unread;
       if (mounted && generation == _generation) {
         setState(() => _unread = unread);
@@ -547,17 +549,21 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
     try {
       await _service.markDigest(_user, id: digest.id);
       if (!mounted) return;
-      await Navigator.of(context).push<void>(MaterialPageRoute(
-        builder: (_) => SocialFeedPage(
-          user: _user,
-          onOpen: widget.onOpen,
-          library: widget.library,
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => SocialFeedPage(
+            user: _user,
+            onOpen: widget.onOpen,
+            library: widget.library,
+          ),
         ),
-      ));
-    } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_message(error))),
       );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(_message(error))));
+      }
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -592,7 +598,11 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
       actions: [
         IconButton(
           tooltip: 'Marcar todas como lidas',
-          onPressed: _busy || (_enabled != true && _digest?.seen != false && !_local.any((n) => !n.seen))
+          onPressed:
+              _busy ||
+                  (_enabled != true &&
+                      _digest?.seen != false &&
+                      !_local.any((n) => !n.seen))
               ? null
               : _markAll,
           icon: const Icon(Icons.done_all_rounded),
@@ -690,18 +700,32 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
           SwitchListTile(
             dense: true,
             title: const Text('Resumo semanal de atividades'),
-            subtitle: const Text('Só quando houver novidades de quem você segue. No máximo uma vez por semana.'),
+            subtitle: const Text(
+              'Só quando houver novidades de quem você segue. No máximo uma vez por semana.',
+            ),
             value: _weeklyEnabled!,
-            onChanged: _busy ? null : (value) => _change(() => _service.setWeekly(_user, value)),
+            onChanged: _busy
+                ? null
+                : (value) => _change(() => _service.setWeekly(_user, value)),
           ),
         if (_digest != null)
           ListTile(
             key: ValueKey('weekly:${_digest!.id}'),
             leading: const Icon(Icons.dynamic_feed_rounded),
-            title: Text('Miau! Tem novidades de quem você segue.',
-              style: TextStyle(fontWeight: _digest!.seen ? FontWeight.normal : FontWeight.bold)),
+            title: Text(
+              'Miau! Tem novidades de quem você segue.',
+              style: TextStyle(
+                fontWeight: _digest!.seen ? FontWeight.normal : FontWeight.bold,
+              ),
+            ),
             subtitle: Text('Veja as atividades · ${_date(_digest!.at)}'),
-            trailing: _digest!.seen ? null : Icon(Icons.circle,size: 9,color: Theme.of(context).colorScheme.primary),
+            trailing: _digest!.seen
+                ? null
+                : Icon(
+                    Icons.circle,
+                    size: 9,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
             onTap: _busy ? null : _openDigest,
           ),
         if (_busy) const LinearProgressIndicator(),

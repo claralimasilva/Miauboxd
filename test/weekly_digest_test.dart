@@ -22,29 +22,41 @@ void main() {
     });
   });
 
-  test('one inbox request includes weekly unread without fetching feed', () async {
-    var calls = 0;
-    final client = MockClient((request) async {
-      calls++;
-      expect(request.url.path, '/rest/v1/rpc/miauboxd_inbox_status');
-      expect(request.method, 'POST');
-      expect(jsonDecode(request.body)['p_offset'], isA<int>());
-      return http.Response(jsonEncode({
-        'social_enabled': false,
-        'weekly_enabled': true,
-        'unread': true,
-        'digest': {'id': 'notice', 'at': '2026-12-17T13:00:00Z', 'seen': false},
-      }), 200);
-    });
-    addTearDown(client.close);
-    final status = await SocialNotifications(MiauCloud(client)).inboxStatus('owner');
-    expect(status.weeklyEnabled, isTrue);
-    expect(status.socialEnabled, isFalse);
-    expect(status.unread, isTrue);
-    expect(status.digest?.id, 'notice');
-    expect(status.digest?.seen, isFalse);
-    expect(calls, 1);
-  });
+  test(
+    'one inbox request includes weekly unread without fetching feed',
+    () async {
+      var calls = 0;
+      final client = MockClient((request) async {
+        calls++;
+        expect(request.url.path, '/rest/v1/rpc/miauboxd_inbox_status');
+        expect(request.method, 'POST');
+        expect(jsonDecode(request.body)['p_offset'], isA<int>());
+        return http.Response(
+          jsonEncode({
+            'social_enabled': false,
+            'weekly_enabled': true,
+            'unread': true,
+            'digest': {
+              'id': 'notice',
+              'at': '2026-12-17T13:00:00Z',
+              'seen': false,
+            },
+          }),
+          200,
+        );
+      });
+      addTearDown(client.close);
+      final status = await SocialNotifications(
+        MiauCloud(client),
+      ).inboxStatus('owner');
+      expect(status.weeklyEnabled, isTrue);
+      expect(status.socialEnabled, isFalse);
+      expect(status.unread, isTrue);
+      expect(status.digest?.id, 'notice');
+      expect(status.digest?.seen, isFalse);
+      expect(calls, 1);
+    },
+  );
 
   test('weekly opt-out and read use account scoped RPCs', () async {
     final calls = <String>[];
@@ -63,6 +75,9 @@ void main() {
     final service = SocialNotifications(MiauCloud(client));
     await service.setWeekly('owner', false);
     await service.markDigest('owner', id: 'notice');
-    expect(calls, ['miauboxd_weekly_digest_preference', 'miauboxd_weekly_digest_read']);
+    expect(calls, [
+      'miauboxd_weekly_digest_preference',
+      'miauboxd_weekly_digest_read',
+    ]);
   });
 }

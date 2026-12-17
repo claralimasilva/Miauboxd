@@ -210,12 +210,20 @@ class _LibraryScreenState extends State<LibraryScreen>
       final cloud = MiauCloud(client);
       await cloud.readSession();
       if (!mounted || cloud.userId == null) return;
-      final feed = await androidServices.invokeMethod<bool>('consumeSocialFeed');
+      final feed = await androidServices.invokeMethod<bool>(
+        'consumeSocialFeed',
+      );
       if (!mounted) return;
       if (feed == true) {
-        await Navigator.of(context).push<void>(MaterialPageRoute(
-          builder: (_) => SocialFeedPage(user: cloud.userId!, onOpen: (entry) => edit(entry), library: items),
-        ));
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => SocialFeedPage(
+              user: cloud.userId!,
+              onOpen: (entry) => edit(entry),
+              library: items,
+            ),
+          ),
+        );
         return;
       }
       await Navigator.of(context).push<void>(
