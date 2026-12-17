@@ -839,6 +839,7 @@ Future<void> clearAccountPreferences(SharedPreferences prefs) async {
             key.startsWith('miauboxd_cloud_base_') ||
             key.startsWith('miauboxd_cloud_first_backup_') ||
             key.startsWith('social_sync_cursor:') ||
+            key.startsWith('social_synced_local:') ||
             key.startsWith('social_sync_conflict:') ||
             key.startsWith('social_private_withdrawal_pending:') ||
             key.startsWith('steam_full_sync:'),
