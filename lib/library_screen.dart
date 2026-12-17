@@ -501,8 +501,21 @@ class _LibraryScreenState extends State<LibraryScreen>
         prefs: widget.prefs,
         heroTag: animateCover ? heroTag : null,
         isSaved: saved != null,
-        onDelete: saved == null ? null : () => deleteRequested = true,
+        onDelete: () => deleteRequested = true,
         onHiddenChanged: scheduleCloudBackup,
+        onQuickAdd: (planned) async {
+          if (!mounted || !routeOpen || savingProgress) return false;
+          if (items.any((item) => sameCatalogWork(item, planned))) {
+            return false;
+          }
+          final added = await commitCollectionChange([...items, planned]);
+          if (added && mounted) {
+            savedEntry = items.where((item) => item.id == planned.id).firstOrNull;
+            final saved = savedEntry;
+            deletionSnapshot = saved == null ? null : encodeLibrary([saved]);
+          }
+          return added;
+        },
       );
     }
 
