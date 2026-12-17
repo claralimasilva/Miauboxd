@@ -137,6 +137,7 @@ class EntryDialog extends StatefulWidget {
     this.heroTag,
     this.isSaved,
     this.onDelete,
+    this.onHiddenChanged,
   });
 
   final MediaKind kind;
@@ -145,6 +146,7 @@ class EntryDialog extends StatefulWidget {
   final String? heroTag;
   final bool? isSaved;
   final VoidCallback? onDelete;
+  final VoidCallback? onHiddenChanged;
 
   @override
   State<EntryDialog> createState() => _EntryDialogState();
@@ -439,6 +441,18 @@ class _EntryDialogState extends State<EntryDialog> {
                     WorkAvailabilityPanel(entry: currentEntry!),
                   if (currentEntry != null)
                     CommunityReviewButton(entry: currentEntry!),
+                  if (currentEntry != null && widget.prefs != null && isOnlineCatalogEntry(currentEntry!))
+                    ValueListenableBuilder<int>(
+                      valueListenable: discoverHiddenRevision,
+                      builder: (context, _, _) {
+                        final hidden = isDiscoverHidden(currentEntry!, readHiddenDiscover(widget.prefs!));
+                        return TextButton.icon(
+                          icon: Icon(hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                          label: Text(hidden ? 'Mostrar no Descobrir' : 'Não mostrar no Descobrir'),
+                          onPressed: () => confirmDiscoverVisibility(context, widget.prefs!, currentEntry!, onChanged: widget.onHiddenChanged),
+                        );
+                      },
+                    ),
                   const SizedBox(height: 12),
                   if (currentEntry == null)
                     Align(
