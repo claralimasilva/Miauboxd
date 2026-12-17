@@ -9,6 +9,7 @@ void main() {
   testWidgets('quick add returns planned work without a second confirmation', (
     tester,
   ) async {
+    SharedPreferences.setMockInitialValues({});
     for (final kind in [MediaKind.film, MediaKind.game]) {
       MediaEntry? result;
       final entry = MediaEntry(
