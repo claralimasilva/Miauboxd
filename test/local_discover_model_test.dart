@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/discover_preferences.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/local_discover_model.dart';
+import 'package:miauboxd/artist_feature_cache.dart';
 
 MediaEntry sample(String id, String genre, double rating) => MediaEntry(
   id: id,
@@ -12,6 +13,28 @@ MediaEntry sample(String id, String genre, double rating) => MediaEntry(
 );
 
 void main() {
+  test('cached artist credits contribute without fetching additional data', () {
+    MediaEntry film(int id, double rating) => MediaEntry(id:'tmdb:movie:$id',
+      title:'Film $id',kind:MediaKind.film,rating:rating,genres:['Drama']);
+    final history = [
+      for(var i=1;i<=4;i++) film(i,5),
+      for(var i=5;i<=8;i++) film(i,1),
+    ];
+    for (final entry in history.take(4)) {
+      ArtistFeatureCache.remember(entry,['tmdb:person:100']);
+    }
+    for (final entry in history.skip(4)) {
+      ArtistFeatureCache.remember(entry,['tmdb:person:200']);
+    }
+    final a = film(9,0), b = film(10,0);
+    ArtistFeatureCache.remember(a,['tmdb:person:100']);
+    ArtistFeatureCache.remember(b,['tmdb:person:200']);
+    final memo = DiscoverModelMemo();
+    expect(recommendDiscover([b,a], history, memo:memo), [a,b]);
+    expect(identical(memo.read(history), memo.read(history)), isTrue);
+    final edited = [...history]..removeLast();
+    expect(identical(memo.read(history), memo.read(edited)), isFalse);
+  });
   final history = [
     for (var i = 0; i < 4; i++) sample('liked$i', 'Romance', 5),
     for (var i = 0; i < 4; i++) sample('disliked$i', 'Terror', 1),
