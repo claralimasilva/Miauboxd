@@ -16,6 +16,7 @@ import 'rating_stars.dart';
 import 'episode_preview.dart';
 import 'experience_preferences.dart';
 import 'work_availability.dart';
+import 'social_review_widgets.dart';
 
 class EpisodeRow {
   const EpisodeRow(
@@ -1158,7 +1159,16 @@ class _EpisodeRatingDialogState extends State<EpisodeRatingDialog> {
                     : 'Conforme permissões do perfil',
               ),
               value: privateReview,
-              onChanged: (value) => setState(() => privateReview = value),
+              onChanged: (value) async {
+                if (await confirmLegacyReviewVisibility(
+                  context,
+                  wasPrivate: privateReview,
+                  nextPrivate: value,
+                  legacyText: review.text,
+                ) && mounted) {
+                  setState(() => privateReview = value);
+                }
+              },
               secondary: Icon(
                 privateReview ? Icons.lock_outline : Icons.public_rounded,
               ),
