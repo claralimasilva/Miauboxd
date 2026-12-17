@@ -151,7 +151,21 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
     if (provider === "igdb") {
       // Return only expected public fields; no tokens or arbitrary provider fields.
       const fields = target.pathname === "/v4/games" ? ["id","name","first_release_date"] : ["game_id","hastily","normally","completely","count"];
-      const rows = data.slice(0,50).map((row: Record<string,unknown>) => Object.fromEntries(fields.filter(k=>typeof row?.[k] === "number" || (k === "name" && typeof row?.[k] === "string")).map(k=>[k,row[k]])));
+      const detailed = target.pathname === "/v4/games" && (target.searchParams.has("id") || target.searchParams.get("metadata") === "1");
+      const rows = data.slice(0,50).filter((row: unknown) => row && typeof row === "object").map((row: Record<string,unknown>) => {
+        const basic = Object.fromEntries(fields.filter(k=>typeof row?.[k] === "number" || (k === "name" && typeof row?.[k] === "string")).map(k=>[k,row[k]]));
+        if (!detailed) return basic;
+        const names = (value: unknown) => Array.isArray(value) ? value.slice(0,30).filter(v=>v && typeof v.name === "string").map(v=>({name:v.name.slice(0,150)})) : [];
+        const image = (row.cover as Record<string,unknown> | null)?.image_id;
+        return {
+          ...basic,
+          ...Object.fromEntries(["aggregated_rating","aggregated_rating_count","rating","rating_count"].filter(k=>typeof row[k] === "number").map(k=>[k,row[k]])),
+          ...(typeof row.summary === "string" ? {summary:row.summary.slice(0,12000)} : {}),
+          ...(typeof row.url === "string" && /^https:\/\/(www\.)?igdb\.com\/games\/[a-z0-9-]+$/i.test(row.url) ? {url:row.url} : {}),
+          ...(typeof image === "string" && /^[a-z0-9_]+$/i.test(image) ? {cover:{image_id:image}} : {}),
+          platforms:names(row.platforms), genres:names(row.genres),
+        };
+      });
       await db("miau_catalog_cache","POST",{cache_key:cacheKey,payload:rows,expires_at:new Date(Date.now()+24*60*60*1000).toISOString()});
       return rows;
     }
@@ -239,7 +253,7 @@ Deno.serve(async req => {
       await reserve("user:"+await hash(userId),150);
     }
     if (body.provider === "opencritic" && userId === null) throw new Failure(403,"sign_in_required");
-    const data = await publicData(body.provider as Provider,target,await hash((body.provider === "opencritic" ? "oc-v1:" : "")+target.href),userId === null);
+    const data = await publicData(body.provider as Provider,target,await hash((body.provider === "opencritic" ? "oc-v1:" : body.provider === "igdb" && target.pathname === "/v4/games" && (target.searchParams.has("id") || target.searchParams.get("metadata") === "1") ? "igdb-meta-v2:" : "")+target.href),userId === null);
     return reply(200,data);
   } catch (error) {
     // Never expose an upstream URL, query, token or secret through logs/errors.
