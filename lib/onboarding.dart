@@ -140,10 +140,10 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                         accountOnly: true,
                       ),
                       const SizedBox(height: 12),
-                      const Card(
+                      Card(
                         child: ListTile(
-                          leading: Icon(Icons.movie_outlined),
-                          title: Text('Catálogo de obras'),
+                          leading: const Icon(Icons.movie_outlined),
+                          title: const Text('Catálogo de obras'),
                           subtitle: Text(
                             !webAccountEnabled
                                 ? 'Use o catálogo Miau compartilhado sem criar conta. A configuração de chaves próprias será liberada com o acesso seguro à Conta Miau.'
@@ -167,10 +167,10 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                     webAccountEnabled
                         ? 'Se quiser importar jogos, horas e conquistas, abra Ajustes → Jogos e integrações. Na Steam, informe sua chave da API e seu SteamID64. Na PlayStation, use a autorização NPSSO da sua própria conta. Essas integrações são opcionais.'
                         : 'Você pode cadastrar e registrar jogos manualmente. As conexões pessoais com Steam e PlayStation permanecem no Android até a liberação da Conta Miau Web.',
-                    const [
+                    [
                       ListTile(
-                        leading: Icon(Icons.videogame_asset_outlined),
-                        title: Text('Steam e PlayStation'),
+                        leading: const Icon(Icons.videogame_asset_outlined),
+                        title: const Text('Steam e PlayStation'),
                         subtitle: Text(
                           webAccountEnabled
                               ? 'Instruções e conexão nos Ajustes'
