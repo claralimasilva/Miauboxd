@@ -44,6 +44,24 @@ String? gameSessionDuration(MediaEntry entry, ActivityRecord? record) {
       : '${minutes ~/ 60}h ${minutes % 60}min';
 }
 
+/// Use a specific diary record first; otherwise resolve only relevant local
+/// activity, not a release date, import date or the day of sharing.
+DateTime? shareActivityDate(MediaEntry entry, ActivityRecord? record, {int? episodeNumber}) {
+  if (record != null && (episodeNumber == null || record.episode == episodeNumber)) {
+    return DateUtils.dateOnly(record.at.toLocal());
+  }
+  final episode = episodeNumber ?? record?.episode;
+  DateTime? latest;
+  for (final activity in entry.history) {
+    if (episode != null && activity.episode != episode) continue;
+    if (latest == null || activity.at.isAfter(latest)) latest = activity.at;
+  }
+  return latest == null ? null : DateUtils.dateOnly(latest.toLocal());
+}
+
+String shareDateLabel(DateTime date) =>
+    '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+
 String shareCategory(MediaKind kind) => switch (kind) {
   MediaKind.series => 'Série',
   MediaKind.film => 'Filme',
@@ -93,6 +111,24 @@ class _ShareCardPageState extends State<ShareCardPage> {
   bool emotion = true;
   bool hours = true;
   bool sessionDuration = true;
+  bool showActivityDate = true;
+  DateTime? activityDate;
+
+  DateTime? get recordedDate => shareActivityDate(widget.entry, widget.record, episodeNumber: widget.episodeNumber);
+
+  Future<void> chooseActivityDate() async {
+    if (busy) return;
+    final today = DateUtils.dateOnly(DateTime.now());
+    final selected = activityDate ?? today;
+    final first = DateTime(1900);
+    final initial = selected.isBefore(first) ? first : selected;
+    final picked = await showDatePicker(
+      context: context, initialDate: initial, firstDate: first,
+      lastDate: initial.isAfter(today) ? initial : today,
+      helpText: widget.entry.kind == MediaKind.game ? 'Data em que jogou' : 'Data em que assistiu',
+    );
+    if (mounted && picked != null) setState(() { activityDate = picked; showActivityDate = true; });
+  }
   bool achievements = true;
   bool psnHours = true;
   bool psnTrophies = true;
@@ -104,6 +140,8 @@ class _ShareCardPageState extends State<ShareCardPage> {
   @override
   void initState() {
     super.initState();
+    activityDate = recordedDate;
+    showActivityDate = activityDate != null;
     final url = Uri.tryParse(widget.entry.poster);
     if (url != null && url.scheme == 'https' && url.host.isNotEmpty) {
       poster = NetworkImage(url.toString());
@@ -210,6 +248,8 @@ class _ShareCardPageState extends State<ShareCardPage> {
                       showEmotion: emotion,
                       showHours: hours,
                       showSessionDuration: sessionDuration,
+                      showActivityDate: showActivityDate,
+                      activityDate: activityDate,
                       showAchievements: achievements,
                       showPsnHours: psnHours,
                       showPsnTrophies: psnTrophies,
@@ -231,6 +271,30 @@ class _ShareCardPageState extends State<ShareCardPage> {
               ? null
               : (value) => setState(() => useAppColors = value),
         ),
+        SwitchListTile(
+          title: const Text('Incluir data da atividade'),
+          subtitle: Text(activityDate == null ? 'Escolha quando assistiu ou jogou' : shareDateLabel(activityDate!)),
+          value: showActivityDate,
+          onChanged: busy ? null : (value) {
+            if (value && activityDate == null) {
+              chooseActivityDate();
+            } else {
+              setState(() => showActivityDate = value);
+            }
+          },
+        ),
+        if (showActivityDate || activityDate == null)
+          ListTile(
+            leading: const Icon(Icons.calendar_today_outlined),
+            title: Text(activityDate == null ? 'Escolher data' : 'Alterar data do card'),
+            subtitle: const Text('Não altera o histórico do Diário.'),
+            trailing: const Icon(Icons.chevron_right),
+            enabled: !busy,
+            onTap: busy ? null : chooseActivityDate,
+          ),
+        if (showActivityDate && recordedDate != null && activityDate != recordedDate)
+          TextButton(onPressed: busy ? null : () => setState(() => activityDate = recordedDate),
+            child: const Text('Usar data do histórico')),
         if (emotionLabels.containsKey(
           widget
               .entry
@@ -333,6 +397,8 @@ class ShareCardArtwork extends StatelessWidget {
     this.showEmotion = true,
     this.showHours = true,
     this.showSessionDuration = true,
+    this.showActivityDate = true,
+    this.activityDate,
     this.showAchievements = true,
     this.showPsnHours = true,
     this.showPsnTrophies = true,
@@ -349,6 +415,8 @@ class ShareCardArtwork extends StatelessWidget {
   final bool showEmotion;
   final bool showHours;
   final bool showSessionDuration;
+  final bool showActivityDate;
+  final DateTime? activityDate;
   final bool showAchievements;
   final bool showPsnHours;
   final bool showPsnTrophies;
@@ -366,10 +434,8 @@ class ShareCardArtwork extends StatelessWidget {
         ? entry.subReviews[episodeKey] ?? ''
         : entry.review;
     final emotion = entry.subEmotions[episodeKey];
-    final date = record?.at.toLocal();
-    final dateLabel = date == null
-        ? ''
-        : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+    final date = activityDate ?? shareActivityDate(entry, record, episodeNumber: episodeNumber);
+    final dateLabel = showActivityDate && date != null ? shareDateLabel(date) : '';
     final colors = Theme.of(context).colorScheme;
     final start = useAppColors
         ? colors.primaryContainer
@@ -473,7 +539,6 @@ class ShareCardArtwork extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                        if (dateLabel.isNotEmpty) Text(dateLabel),
                         if (showHours && entry.steamMinutes != null)
                           Text(
                             'Steam: ${entry.steamMinutes! ~/ 60}h ${entry.steamMinutes! % 60}min',
@@ -535,11 +600,14 @@ class ShareCardArtwork extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 10),
-            Image.asset(
-              'assets/logo.png',
-              width: 145,
-              height: 44,
-              fit: BoxFit.contain,
+            Row(
+              mainAxisAlignment: dateLabel.isEmpty ? MainAxisAlignment.center : MainAxisAlignment.spaceBetween,
+              children: [
+                if (dateLabel.isNotEmpty)
+                  Flexible(child: Text(dateLabel, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700))),
+                Image.asset('assets/logo.png', width: 145, height: 44, fit: BoxFit.contain),
+              ],
             ),
           ],
         ),
