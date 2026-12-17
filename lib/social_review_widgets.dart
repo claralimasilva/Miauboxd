@@ -4,6 +4,8 @@ import 'package:http/http.dart' as http;
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'community_posts.dart';
+import 'community_inline_actions.dart';
+import 'social_review_interactions.dart';
 import 'community_posts_panel.dart';
 import 'emotions.dart';
 import 'library.dart';
@@ -213,6 +215,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   late final _service = SocialReviews(_cloud);
   late final _posts = CommunityPosts(_cloud);
   final _rows = <SocialReview>[];
+  final _interactions = <String, CommunityInteraction>{};
+  late final _reviewActions = SocialReviewInteractions(_cloud);
   bool _busy = false, _more = false;
   String? _error, _user, _nextCursor;
   double? _average;
@@ -238,6 +242,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           _permissionRevision = SocialConnections.revision;
           widget.cache.clear();
           _rows.clear();
+          _interactions.clear();
           _hasData = false;
           _average = null;
           _count = 0;
@@ -254,6 +259,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           _user = null;
           _tab = 0;
           _rows.clear();
+          _interactions.clear();
           _hasData = false;
           _average = null;
           _count = 0;
@@ -269,7 +275,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   }
 
   void _apply(SocialReviewPageData data, {bool append = false}) {
-    if (!append) _rows.clear();
+    if (!append) { _rows.clear(); _interactions.clear(); }
     _rows.addAll(data.reviews);
     _average = data.average;
     _count = data.count;
@@ -336,6 +342,15 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       if (revision != SocialConnections.revision) {
         throw const CloudFailure('As permissões mudaram. Atualize novamente.');
       }
+      Map<String, CommunityInteraction> counts = {};
+      try {
+        counts = await _reviewActions.summaries(data.reviews.map((r)=>r.id).toList(),user:user);
+      } catch (_) {
+        // A missing summary must not hide a readable review.
+        await _cloud.requireAccount(expectedUser:user);
+      }
+      if (!mounted) return;
+      if (revision != SocialConnections.revision) throw const CloudFailure('As permissões mudaram. Atualize novamente.');
       if (!append) {
         widget.cache.store(
           user,
@@ -348,6 +363,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       setState(() {
         _permissionRevision = revision;
         _apply(data, append: append);
+        _interactions.addAll(counts);
       });
     } catch (error) {
       widget.cache.clear();
@@ -367,6 +383,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           }
           _hasData = false;
           _rows.clear();
+          _interactions.clear();
           _average = null;
           _count = 0;
           _more = false;
@@ -589,11 +606,15 @@ class _ReviewTile extends StatelessWidget {
     required this.user,
     required this.verified,
     required this.service,
+    required this.actions,
+    required this.interaction,
   });
   final bool verified;
   final SocialReview review;
   final String user;
   final CommunityPosts service;
+  final SocialReviewInteractions actions;
+  final CommunityInteraction? interaction;
 
   @override
   Widget build(BuildContext context) {
@@ -674,12 +695,12 @@ class _ReviewTile extends StatelessWidget {
                         source: review.id,
                         scope: 0,
                       ),
-                      _threadButton(context),
+                      _inlineActions(context),
                     ],
                   ),
                 )
               else
-                _threadButton(context),
+                _inlineActions(context),
             ],
           ],
         ),
@@ -687,13 +708,18 @@ class _ReviewTile extends StatelessWidget {
     );
   }
 
-  Widget _threadButton(BuildContext context) => OutlinedButton.icon(
-    icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
-    label: const Text('Curtidas e respostas'),
-    onPressed: () => showDialog<void>(
-      context: context,
-      builder: (_) => SocialReviewThreadDialog(review: review, user: user),
-    ),
+  Widget _inlineActions(BuildContext context) => CommunityInlineActions(
+    key: ValueKey('review-actions:${review.id}'),
+    interaction:interaction,enabled:verified,
+    refresh:() async {
+      final values=await actions.summaries([review.id],user:user);
+      return values[review.id] ?? (throw const CloudFailure('Comentário indisponível.'));
+    },
+    setLike:(wanted)=>actions.like(review.id,review.id,user:user,wanted:wanted),
+    sendReply:(id,body)=>actions.sendConfirmed(review.id,id,review.author,body,user:user),
+    openReplies:() async {
+      await showDialog<void>(context:context,builder:(_)=>SocialReviewThreadDialog(review:review,user:user));
+    },
   );
 }
 
