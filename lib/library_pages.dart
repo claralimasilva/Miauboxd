@@ -135,7 +135,7 @@ extension _LibraryPages on _LibraryScreenState {
               style: Theme.of(context).textTheme.headlineSmall,
             ),
           ),
-          if ((tab == 2 || tab == 3) && bulkCandidates.isNotEmpty)
+          if (tab == 3 && bulkCandidates.isNotEmpty)
             IconButton(
               tooltip: 'Selecionar obras',
               color: Theme.of(context).colorScheme.onSurface,
@@ -158,42 +158,71 @@ extension _LibraryPages on _LibraryScreenState {
         ],
       ),
       const SizedBox(height: 12),
-      if (tab == 2 && !favorites && _patinhasYear != null) ...[
-        OutlinedButton.icon(
-          onPressed: openPatinhasCampaign,
-          icon: const Icon(Icons.pets_outlined, size: 18),
-          label: const Text('Patinhas do Ano'),
+      if (tab == 2) ...[
+        CompactDiaryShortcuts(
+          shortcuts: [
+            if (_patinhasYear != null && !favorites)
+              DiaryShortcut(
+                Icons.pets_outlined,
+                'Patinhas do Ano',
+                openPatinhasCampaign,
+              ),
+            DiaryShortcut(
+              Icons.collections_bookmark_outlined,
+              'Minhas coleções',
+              () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => CollectionsPage(
+                    prefs: view.prefs,
+                    entries: () => List.of(items),
+                    onOpen: (item) => edit(item),
+                  ),
+                ),
+              ),
+            ),
+            DiaryShortcut(
+              Icons.favorite_border_rounded,
+              'Artistas favoritos',
+              () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => FavoriteArtistsPage(
+                    onChanged: scheduleCloudBackup,
+                    onOpenWork: openArtistWork,
+                    onAddToCollection: saveArtistCollection,
+                  ),
+                ),
+              ),
+            ),
+            DiaryShortcut(
+              Icons.checklist_rounded,
+              'Selecionar obras',
+              savingProgress || bulkCandidates.isEmpty
+                  ? null
+                  : () => deleteWorksInBulk(bulkCandidates),
+            ),
+          ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
       ],
-      if (favorites)
-        OutlinedButton.icon(
-          onPressed: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => FavoriteArtistsPage(
-                onChanged: scheduleCloudBackup,
-                onOpenWork: openArtistWork,
-                onAddToCollection: saveArtistCollection,
+      if (favorites && tab != 2) ...[
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => FavoriteArtistsPage(
+                  onChanged: scheduleCloudBackup,
+                  onOpenWork: openArtistWork,
+                  onAddToCollection: saveArtistCollection,
+                ),
               ),
             ),
+            icon: const Icon(Icons.favorite_border_rounded),
+            label: const Text('Artistas favoritos'),
           ),
-          icon: const Icon(Icons.favorite_border_rounded),
-          label: const Text('Artistas favoritos'),
         ),
-      if (tab == 2)
-        OutlinedButton.icon(
-          onPressed: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => CollectionsPage(
-                prefs: view.prefs,
-                entries: () => List.of(items),
-                onOpen: (item) => edit(item),
-              ),
-            ),
-          ),
-          icon: const Icon(Icons.collections_bookmark_outlined),
-          label: const Text('Minhas coleções'),
-        ),
+        const SizedBox(height: 12),
+      ],
       if (tab == 3) ...[
         CompactDiaryShortcuts(
           shortcuts: [
