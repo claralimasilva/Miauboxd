@@ -79,6 +79,9 @@ void main() {
                   200,
                 );
               }
+              if (request.url.path.endsWith('/miauboxd_community_posts')) {
+                return http.Response('[]', 200);
+              }
               return http.Response(
                 jsonEncode([
                   {
