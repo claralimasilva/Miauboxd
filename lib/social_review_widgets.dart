@@ -3,11 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'app_failure.dart';
 import 'cloud_backup.dart';
+import 'community_posts.dart';
+import 'community_posts_panel.dart';
 import 'emotions.dart';
 import 'library.dart';
 import 'rating_stars.dart';
 import 'social_avatar.dart';
 import 'social_connections.dart';
+import 'social_hidden_works.dart';
 import 'social_review_projection.dart';
 import 'social_reviews.dart';
 import 'social_review_thread.dart';
@@ -66,6 +69,7 @@ class _CommunityReviewButtonState extends State<CommunityReviewButton> {
             builder: (_) => _CommunityReviewsDialog(
               kind: widget.entry.kind,
               workTitle: widget.entry.title,
+              workKey: socialWorkKey(widget.entry),
               catalog: catalog,
               episode: widget.episode,
               cache: _cache,
@@ -144,6 +148,7 @@ class _CommunityReviewsDialog extends StatefulWidget {
   const _CommunityReviewsDialog({
     required this.kind,
     required this.workTitle,
+    required this.workKey,
     required this.catalog,
     required this.episode,
     required this.cache,
@@ -153,6 +158,7 @@ class _CommunityReviewsDialog extends StatefulWidget {
   final http.Client Function()? clientFactory;
   final MediaKind kind;
   final String workTitle;
+  final String workKey;
   final String catalog;
   final int episode;
   @override
@@ -164,6 +170,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   late final _client = widget.clientFactory?.call() ?? http.Client();
   late final _cloud = MiauCloud(_client);
   late final _service = SocialReviews(_cloud);
+  late final _posts = CommunityPosts(_cloud);
   final _rows = <SocialReview>[];
   bool _busy = false, _more = false, _revealed = false;
   String? _error, _user, _nextCursor;
@@ -318,6 +325,23 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                         size: 22,
                       ),
                     ],
+                  ],
+                  if (_error == null && _hasData && _user != null)
+                    CommunityPostsPanel(
+                      key: ValueKey('posts:${_user!}:${widget.catalog}:${widget.episode}'),
+                      service: _posts,
+                      user: _user!,
+                      kind: widget.kind,
+                      catalog: widget.catalog,
+                      episode: widget.episode,
+                      workKey: widget.workKey,
+                    ),
+                  if (_rows.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      'Avaliações e resenhas anteriores',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                   ],
                   for (final review in _rows)
                     _ReviewTile(
