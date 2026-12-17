@@ -125,7 +125,10 @@ extension _LibraryPages on _LibraryScreenState {
     }.values.toList();
     final header = <Widget>[
       if (tab == 0 && _patinhasYear != null) ...[
-        PatinhasCampaignBanner(year: _patinhasYear!, onTap: openPatinhasCampaign),
+        PatinhasCampaignBanner(
+          year: _patinhasYear!,
+          onTap: openPatinhasCampaign,
+        ),
         const SizedBox(height: 12),
       ],
       Row(
@@ -201,27 +204,59 @@ extension _LibraryPages on _LibraryScreenState {
       if (tab == 3) ...[
         CompactDiaryShortcuts(
           shortcuts: [
-            DiaryShortcut(Icons.emoji_events_outlined, 'Conquistas Miauboxd', () =>
-              Navigator.of(context).push<void>(MaterialPageRoute(
-                builder: (_) => MiauRewardsPage(entries: items, prefs: view.prefs),
-              ))),
-            DiaryShortcut(Icons.person_outline_rounded, 'Cartão do perfil', () =>
-              Navigator.of(context).push<void>(MaterialPageRoute(
-                builder: (_) => PersonalProfilePage(entries: List.of(items), prefs: view.prefs),
-              ))),
-            DiaryShortcut(Icons.bar_chart_rounded, 'Minhas estatísticas', () =>
-              Navigator.of(context).push<void>(MaterialPageRoute(
-                builder: (_) => StatisticsPage(entries: items, store: view.store),
-              ))),
-            DiaryShortcut(Icons.people_outline_rounded, 'Artistas mais assistidos', () =>
-              Navigator.of(context).push<void>(MaterialPageRoute(
-                builder: (_) => ArtistStatisticsPage(
-                  entries: items, prefs: view.prefs, onOpenWork: openArtistWork,
-                  onAddToCollection: saveArtistCollection, onFavoriteChanged: scheduleCloudBackup,
+            DiaryShortcut(
+              Icons.emoji_events_outlined,
+              'Conquistas Miauboxd',
+              () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      MiauRewardsPage(entries: items, prefs: view.prefs),
                 ),
-              ))),
+              ),
+            ),
+            DiaryShortcut(
+              Icons.person_outline_rounded,
+              'Cartão do perfil',
+              () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => PersonalProfilePage(
+                    entries: List.of(items),
+                    prefs: view.prefs,
+                  ),
+                ),
+              ),
+            ),
+            DiaryShortcut(
+              Icons.bar_chart_rounded,
+              'Minhas estatísticas',
+              () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      StatisticsPage(entries: items, store: view.store),
+                ),
+              ),
+            ),
+            DiaryShortcut(
+              Icons.people_outline_rounded,
+              'Artistas mais assistidos',
+              () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => ArtistStatisticsPage(
+                    entries: items,
+                    prefs: view.prefs,
+                    onOpenWork: openArtistWork,
+                    onAddToCollection: saveArtistCollection,
+                    onFavoriteChanged: scheduleCloudBackup,
+                  ),
+                ),
+              ),
+            ),
             if (_patinhasYear != null && !favorites)
-              DiaryShortcut(Icons.pets_outlined, 'Patinhas do Ano', openPatinhasCampaign),
+              DiaryShortcut(
+                Icons.pets_outlined,
+                'Patinhas do Ano',
+                openPatinhasCampaign,
+              ),
           ],
         ),
         const SizedBox(height: 12),

@@ -58,21 +58,34 @@ class _LibraryScreenState extends State<LibraryScreen>
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => PatinhasCampaignPage(
-          year: year, entries: List.of(items), prefs: widget.prefs,
+          year: year,
+          entries: List.of(items),
+          prefs: widget.prefs,
         ),
       ),
     );
   }
 
   Future<void> _showPatinhasCampaignOnce() async {
-    if (!mounted || _patinhasPopupBusy || settingsOpen ||
-        tab != 0 || ModalRoute.of(context)?.isCurrent != true ||
-        widget.sharedDestination != null || _pendingProfileHandle != null ||
-        _pendingWorkLink != null || _openingEntry ||
-        _openingProfileLink || _readingWorkLink) return;
+    if (!mounted ||
+        _patinhasPopupBusy ||
+        settingsOpen ||
+        tab != 0 ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        widget.sharedDestination != null ||
+        _pendingProfileHandle != null ||
+        _pendingWorkLink != null ||
+        _openingEntry ||
+        _openingProfileLink ||
+        _readingWorkLink) {
+      return;
+    }
     final year = patinhasCampaignYear(DateTime.now());
-    if (year == null || _patinhasShown.contains(year) ||
-        widget.prefs.getBool(patinhasSeenKey(year)) == true) return;
+    if (year == null ||
+        _patinhasShown.contains(year) ||
+        widget.prefs.getBool(patinhasSeenKey(year)) == true) {
+      return;
+    }
     _patinhasPopupBusy = true;
     _patinhasShown.add(year);
     try {
@@ -90,6 +103,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       _patinhasPopupBusy = false;
     }
   }
+
   // Wait for the existing startup/deep-link handlers, not a fixed delay.
   // A normal home entry shows the campaign; a pushed destination wins.
   Future<void> _openDestinationsAndCampaign() async {
@@ -1093,7 +1107,8 @@ class _LibraryScreenState extends State<LibraryScreen>
                           if (value == 0) {
                             _updatePatinhasSeason();
                             WidgetsBinding.instance.addPostFrameCallback((_) {
-                              if (mounted) unawaited(_showPatinhasCampaignOnce());
+                              if (mounted)
+                                unawaited(_showPatinhasCampaignOnce());
                             });
                           }
                           final timer = _tabTimer;

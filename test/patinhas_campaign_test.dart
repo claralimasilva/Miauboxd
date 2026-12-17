@@ -4,37 +4,74 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/patinhas_campaign.dart';
 
 void main() {
-  test('2026 special campaign and regular annual season have bounded dates', () {
-    expect(patinhasCampaignYear(DateTime(2026,12,16)), isNull);
-    expect(patinhasCampaignYear(DateTime(2026,12,17)), 2026);
-    expect(patinhasCampaignYear(DateTime(2026,12,30)), 2026);
-    expect(patinhasCampaignYear(DateTime(2027,1,1)), isNull);
-    expect(patinhasCampaignYear(DateTime(2027,10,31)), isNull);
-    expect(patinhasCampaignYear(DateTime(2027,11,1)), 2027);
-    expect(patinhasCampaignYear(DateTime(2028,1,7,23,59)), 2027);
-    expect(patinhasCampaignYear(DateTime(2028,1,8)), isNull);
-    expect(patinhasSeenKey(2026), isNot(patinhasSeenKey(2027)));
-  });
-  testWidgets('diary shortcuts fit narrow layout without hiding labels', (tester) async {
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: SizedBox(
-      width: 330,
-      child: CompactDiaryShortcuts(shortcuts: [
-        DiaryShortcut(Icons.emoji_events_outlined, 'Conquistas Miauboxd', () {}),
-        DiaryShortcut(Icons.person_outline_rounded, 'Cartão do perfil', () {}),
-        DiaryShortcut(Icons.bar_chart_rounded, 'Minhas estatísticas', () {}),
-        DiaryShortcut(Icons.people_outline_rounded, 'Artistas mais assistidos', () {}),
-      ]),
-    )))));
+  test(
+    '2026 special campaign and regular annual season have bounded dates',
+    () {
+      expect(patinhasCampaignYear(DateTime(2026, 12, 16)), isNull);
+      expect(patinhasCampaignYear(DateTime(2026, 12, 17)), 2026);
+      expect(patinhasCampaignYear(DateTime(2026, 12, 30)), 2026);
+      expect(patinhasCampaignYear(DateTime(2027, 1, 1)), isNull);
+      expect(patinhasCampaignYear(DateTime(2027, 10, 31)), isNull);
+      expect(patinhasCampaignYear(DateTime(2027, 11, 1)), 2027);
+      expect(patinhasCampaignYear(DateTime(2028, 1, 7, 23, 59)), 2027);
+      expect(patinhasCampaignYear(DateTime(2028, 1, 8)), isNull);
+      expect(patinhasSeenKey(2026), isNot(patinhasSeenKey(2027)));
+    },
+  );
+  testWidgets('diary shortcuts fit narrow layout without hiding labels', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 330,
+              child: CompactDiaryShortcuts(
+                shortcuts: [
+                  DiaryShortcut(
+                    Icons.emoji_events_outlined,
+                    'Conquistas Miauboxd',
+                    () {},
+                  ),
+                  DiaryShortcut(
+                    Icons.person_outline_rounded,
+                    'Cartão do perfil',
+                    () {},
+                  ),
+                  DiaryShortcut(
+                    Icons.bar_chart_rounded,
+                    'Minhas estatísticas',
+                    () {},
+                  ),
+                  DiaryShortcut(
+                    Icons.people_outline_rounded,
+                    'Artistas mais assistidos',
+                    () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
     expect(find.text('Artistas mais assistidos'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('Conquistas Miauboxd')).dy,
-      closeTo(tester.getTopLeft(find.text('Cartão do perfil')).dy, 22));
+    expect(
+      tester.getTopLeft(find.text('Conquistas Miauboxd')).dy,
+      closeTo(tester.getTopLeft(find.text('Cartão do perfil')).dy, 22),
+    );
     expect(tester.takeException(), isNull);
   });
   testWidgets('season banner is clickable', (tester) async {
     var opened = false;
-    await tester.pumpWidget(MaterialApp(home: Scaffold(
-      body: PatinhasCampaignBanner(year: 2026, onTap: () => opened = true),
-    )));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PatinhasCampaignBanner(year: 2026, onTap: () => opened = true),
+        ),
+      ),
+    );
     await tester.tap(find.text('Patinhas do Ano 2026'));
     expect(opened, isTrue);
   });
