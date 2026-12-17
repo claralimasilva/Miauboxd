@@ -459,17 +459,19 @@ class _EntryDialogState extends State<EntryDialog> {
         Center(
           key: const ValueKey('entry-details-poster'),
           child: widget.heroTag == null
-              ? MediaPoster(
+              ? ExpandableWorkPoster(
                   url: currentEntry!.poster,
                   height: wide ? 220 : 200,
                   kind: widget.kind,
+                  title: currentEntry!.title,
                 )
               : Hero(
                   tag: widget.heroTag!,
-                  child: MediaPoster(
+                  child: ExpandableWorkPoster(
                     url: currentEntry!.poster,
                     height: wide ? 220 : 200,
                     kind: widget.kind,
+                    title: currentEntry!.title,
                   ),
                 ),
         ),
