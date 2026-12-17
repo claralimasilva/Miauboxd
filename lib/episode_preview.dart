@@ -1357,7 +1357,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                           if (review.text.trim().isNotEmpty)
                             ExpansionTile(
                               tilePadding: EdgeInsets.zero,
-                              title: const Text('Comentário anterior'),
+                              title: const Text('Resenha anterior'),
                               subtitle: Text(
                                 privateReview
                                     ? 'Privado'
@@ -1404,6 +1404,16 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                           entry: entry,
                           episode: number,
                           onMissingWork: widget.onMissingCommunityWork,
+                          focusReview: watched && widget.onReaction != null,
+                          onSaveReview: !watched || widget.onReaction == null ? null : (_, text, isPrivate) async {
+                            if (!mounted || busy || !watched) return false;
+                            setState(() {
+                              review.text = text;
+                              privateReview = isPrivate;
+                              dirty = true;
+                            });
+                            return saveReaction();
+                          },
                           key: ValueKey('community-$number'),
                           beforeOpen: () async {
                             if (busy) return false;
