@@ -8,6 +8,9 @@ extension _LibraryPages on _LibraryScreenState {
         entries: items,
         prefs: view.prefs,
         restoreAccountLibrary: restoreAccountLibrary,
+        onAccountConnected: () {
+          if (_pendingProfileHandle != null) unawaited(openSharedProfile());
+        },
         onOpen: (entry) async {
           final existing = items.where((item) => sameCatalogWork(item, entry));
           await edit(existing.isEmpty ? entry : existing.first);
