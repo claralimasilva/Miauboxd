@@ -102,7 +102,7 @@ jobs:
       - name: Build web app for GitHub Pages
         env:
           MIAU_WEB_PUSH_ENABLED: ${{ vars.MIAU_WEB_PUSH_ENABLED || 'false' }}
-          MIAU_WEB_PUSH_PUBLIC_KEY: ${{ vars.MIAU_WEB_PUSH_PUBLIC_KEY }}
+          MIAU_WEB_PUSH_PUBLIC_KEY: ${{ vars.MIAU_WEB_PUSH_PUBLIC_KEY || 'BGlJoQp1u1OBMt9NxcNkll7fJPxyk3C68kLyadJfKMJvDXq2OtSQ_6tFx1d7WzmgHJUkfkZInqKng5c1R4oeH7A' }}
           MIAU_OAUTH_WEB_ENABLED: ${{ vars.MIAU_OAUTH_WEB_ENABLED || 'false' }}
           MIAU_OAUTH_WEB_CLIENT_ID: ${{ vars.MIAU_OAUTH_WEB_CLIENT_ID || '9ba73ad7-6021-4119-a689-2ab14e2b6b27' }}
           MIAU_SHARED_CATALOG_ENABLED: ${{ vars.MIAU_SHARED_CATALOG_ENABLED || 'true' }}
