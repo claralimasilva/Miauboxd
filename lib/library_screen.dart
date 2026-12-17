@@ -516,6 +516,23 @@ class _LibraryScreenState extends State<LibraryScreen>
           }
           return added;
         },
+        onSavePosterAction: (previous, next) async {
+          if (!mounted || !routeOpen || savingProgress) return false;
+          final index = items.indexWhere((item) => item.id == previous.id);
+          if (index < 0 ||
+              encodeLibrary([items[index]]) != encodeLibrary([previous])) {
+            return false;
+          }
+          final saved = await persistOpenedEntry(index, next);
+          if (saved && mounted) {
+            savedEntry = items.where((item) => item.id == next.id).firstOrNull;
+            final current = savedEntry;
+            deletionSnapshot = current == null
+                ? null
+                : encodeLibrary([current]);
+          }
+          return saved;
+        },
       );
     }
 
