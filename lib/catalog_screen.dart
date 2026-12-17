@@ -1862,6 +1862,7 @@ class _DiscoverPageState extends State<DiscoverPage>
             if (submitted.isEmpty)
               DiscoverFriends(
                 active: widget.active,
+                library: widget.library,
                 onOpen: widget.onSelect,
                 onAccount: widget.onAccount,
               ),
