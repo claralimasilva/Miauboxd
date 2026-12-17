@@ -28,99 +28,223 @@ void main() {
     entry.status = MediaStatus.active;
   });
 
-  test('known future release survives restart and appears once when due', () async {
-    final prefs = await SharedPreferences.getInstance();
-    final first = ReleaseInbox(prefs);
-    await first.reconcile([next], [entry], now: now, enabled: true, muted: {});
-    expect(first.notices, isEmpty);
-    first.dispose();
+  test(
+    'known future release survives restart and appears once when due',
+    () async {
+      final prefs = await SharedPreferences.getInstance();
+      final first = ReleaseInbox(prefs);
+      await first.reconcile(
+        [next],
+        [entry],
+        now: now,
+        enabled: true,
+        muted: {},
+      );
+      expect(first.notices, isEmpty);
+      first.dispose();
 
-    final second = ReleaseInbox(prefs);
-    final later = now.add(const Duration(days: 3));
-    // Calendar provider can already have advanced to another episode.
-    await second.reconcile([], [entry], now: later, enabled: true, muted: {});
-    expect(second.notices.single.release.key, next.key);
-    expect(second.unread, isTrue);
-    await second.mark(second.notices.single.id, expectedScope: second.scope);
-    await second.reconcile([next], [entry], now: later, enabled: true, muted: {});
-    expect(second.notices, hasLength(1));
-    expect(second.unread, isFalse);
-    second.dispose();
+      final second = ReleaseInbox(prefs);
+      final later = now.add(const Duration(days: 3));
+      // Calendar provider can already have advanced to another episode.
+      await second.reconcile([], [entry], now: later, enabled: true, muted: {});
+      expect(second.notices.single.release.key, next.key);
+      expect(second.unread, isTrue);
+      await second.mark(second.notices.single.id, expectedScope: second.scope);
+      await second.reconcile(
+        [next],
+        [entry],
+        now: later,
+        enabled: true,
+        muted: {},
+      );
+      expect(second.notices, hasLength(1));
+      expect(second.unread, isFalse);
+      second.dispose();
 
-    final third = ReleaseInbox(prefs);
-    expect(third.notices.single.seen, isTrue);
-    await third.reconcile([], [entry], now: later.add(const Duration(days: 31)),
-        enabled: true, muted: {});
-    expect(third.notices, isEmpty);
-    third.dispose();
-  });
+      final third = ReleaseInbox(prefs);
+      expect(third.notices.single.seen, isTrue);
+      await third.reconcile(
+        [],
+        [entry],
+        now: later.add(const Duration(days: 31)),
+        enabled: true,
+        muted: {},
+      );
+      expect(third.notices, isEmpty);
+      third.dispose();
+    },
+  );
 
-  test('history is not replayed and mute or status cancels pending notices', () async {
-    final prefs = await SharedPreferences.getInstance();
-    final inbox = ReleaseInbox(prefs);
-    final later = now.add(const Duration(hours: 2));
-    await inbox.reconcile([next], [entry], now: later, enabled: true, muted: {});
-    expect(inbox.notices, isEmpty);
-    await inbox.reconcile([next], [entry], now: now, enabled: true, muted: {});
-    await inbox.reconcile([next], [entry], now: now, enabled: true, muted: {entry.id});
-    await inbox.reconcile([next], [entry], now: later, enabled: true, muted: {});
-    expect(inbox.notices, isEmpty);
-    await inbox.reconcile([next], [entry], now: now, enabled: true, muted: {});
-    entry.status = MediaStatus.completed;
-    await inbox.reconcile([next], [entry], now: later, enabled: true, muted: {});
-    expect(inbox.notices, isEmpty);
-    inbox.dispose();
-  });
+  test(
+    'history is not replayed and mute or status cancels pending notices',
+    () async {
+      final prefs = await SharedPreferences.getInstance();
+      final inbox = ReleaseInbox(prefs);
+      final later = now.add(const Duration(hours: 2));
+      await inbox.reconcile(
+        [next],
+        [entry],
+        now: later,
+        enabled: true,
+        muted: {},
+      );
+      expect(inbox.notices, isEmpty);
+      await inbox.reconcile(
+        [next],
+        [entry],
+        now: now,
+        enabled: true,
+        muted: {},
+      );
+      await inbox.reconcile(
+        [next],
+        [entry],
+        now: now,
+        enabled: true,
+        muted: {entry.id},
+      );
+      await inbox.reconcile(
+        [next],
+        [entry],
+        now: later,
+        enabled: true,
+        muted: {},
+      );
+      expect(inbox.notices, isEmpty);
+      await inbox.reconcile(
+        [next],
+        [entry],
+        now: now,
+        enabled: true,
+        muted: {},
+      );
+      entry.status = MediaStatus.completed;
+      await inbox.reconcile(
+        [next],
+        [entry],
+        now: later,
+        enabled: true,
+        muted: {},
+      );
+      expect(inbox.notices, isEmpty);
+      inbox.dispose();
+    },
+  );
 
-  test('rescheduling, disabled notifications and account switch do not replay data', () async {
-    final prefs = await SharedPreferences.getInstance();
-    final inbox = ReleaseInbox(prefs);
-    final postponed = EpisodeRelease(
-      entryId: entry.id, title: entry.title, episode: next.episode,
-      at: next.at.add(const Duration(days: 1)), exactTime: true,
-    );
-    await inbox.reconcile([next], [entry], now: now, enabled: true, muted: {});
-    await inbox.reconcile([postponed], [entry], now: now.add(const Duration(hours: 2)),
-        enabled: true, muted: {});
-    expect(inbox.notices, isEmpty);
-    await inbox.reconcile([postponed], [entry], now: postponed.at, enabled: true, muted: {});
-    expect(inbox.unread, isTrue);
-    await prefs.setString(cloudLocalOwnerKey, 'other-account');
-    expect(inbox.notices, isEmpty);
-    await inbox.reconcile([postponed], [entry], now: postponed.at, enabled: true, muted: {});
-    expect(inbox.notices, isEmpty);
-    await inbox.reconcile([postponed], [entry], now: now, enabled: true, muted: {});
-    await inbox.reconcile([postponed], [entry], now: postponed.at, enabled: false, muted: {});
-    expect(inbox.notices, isEmpty);
-    await inbox.clear();
-    expect(prefs.containsKey(ReleaseInbox.storageKey), isFalse);
-    inbox.dispose();
-  });
+  test(
+    'rescheduling, disabled notifications and account switch do not replay data',
+    () async {
+      final prefs = await SharedPreferences.getInstance();
+      final inbox = ReleaseInbox(prefs);
+      final postponed = EpisodeRelease(
+        entryId: entry.id,
+        title: entry.title,
+        episode: next.episode,
+        at: next.at.add(const Duration(days: 1)),
+        exactTime: true,
+      );
+      await inbox.reconcile(
+        [next],
+        [entry],
+        now: now,
+        enabled: true,
+        muted: {},
+      );
+      await inbox.reconcile(
+        [postponed],
+        [entry],
+        now: now.add(const Duration(hours: 2)),
+        enabled: true,
+        muted: {},
+      );
+      expect(inbox.notices, isEmpty);
+      await inbox.reconcile(
+        [postponed],
+        [entry],
+        now: postponed.at,
+        enabled: true,
+        muted: {},
+      );
+      expect(inbox.unread, isTrue);
+      await prefs.setString(cloudLocalOwnerKey, 'other-account');
+      expect(inbox.notices, isEmpty);
+      await inbox.reconcile(
+        [postponed],
+        [entry],
+        now: postponed.at,
+        enabled: true,
+        muted: {},
+      );
+      expect(inbox.notices, isEmpty);
+      await inbox.reconcile(
+        [postponed],
+        [entry],
+        now: now,
+        enabled: true,
+        muted: {},
+      );
+      await inbox.reconcile(
+        [postponed],
+        [entry],
+        now: postponed.at,
+        enabled: false,
+        muted: {},
+      );
+      expect(inbox.notices, isEmpty);
+      await inbox.clear();
+      expect(prefs.containsKey(ReleaseInbox.storageKey), isFalse);
+      inbox.dispose();
+    },
+  );
 
-  testWidgets('offline bell opens releases, marks read and opens the local work', (tester) async {
-    final prefs = await SharedPreferences.getInstance();
-    final inbox = ReleaseInbox(prefs);
-    await inbox.reconcile([next], [entry], now: now, enabled: true, muted: {});
-    await inbox.reconcile([next], [entry], now: next.at, enabled: true, muted: {});
-    String? opened;
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SocialInboxButton(
-      user: null, releaseInbox: inbox,
-      onOpenRelease: (id) async { opened = id; },
-    ))));
-    expect(tester.widget<Badge>(find.byType(Badge)).isLabelVisible, isTrue);
-    await tester.tap(find.byTooltip('Notificações'));
-    await tester.pumpAndSettle();
-    expect(find.text('Lançamentos'), findsOneWidget);
-    expect(find.text(entry.title), findsOneWidget);
-    expect(find.text('Comunidade'), findsOneWidget);
-    await tester.tap(find.text(entry.title));
-    await tester.pumpAndSettle();
-    expect(opened, entry.id);
-    expect(inbox.unread, isFalse);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(tester.widget<Badge>(find.byType(Badge)).isLabelVisible, isFalse);
-    await tester.pumpWidget(const SizedBox.shrink());
-    inbox.dispose();
-  });
+  testWidgets(
+    'offline bell opens releases, marks read and opens the local work',
+    (tester) async {
+      final prefs = await SharedPreferences.getInstance();
+      final inbox = ReleaseInbox(prefs);
+      await inbox.reconcile(
+        [next],
+        [entry],
+        now: now,
+        enabled: true,
+        muted: {},
+      );
+      await inbox.reconcile(
+        [next],
+        [entry],
+        now: next.at,
+        enabled: true,
+        muted: {},
+      );
+      String? opened;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SocialInboxButton(
+              user: null,
+              releaseInbox: inbox,
+              onOpenRelease: (id) async {
+                opened = id;
+              },
+            ),
+          ),
+        ),
+      );
+      expect(tester.widget<Badge>(find.byType(Badge)).isLabelVisible, isTrue);
+      await tester.tap(find.byTooltip('Notificações'));
+      await tester.pumpAndSettle();
+      expect(find.text('Lançamentos'), findsOneWidget);
+      expect(find.text(entry.title), findsOneWidget);
+      expect(find.text('Comunidade'), findsOneWidget);
+      await tester.tap(find.text(entry.title));
+      await tester.pumpAndSettle();
+      expect(opened, entry.id);
+      expect(inbox.unread, isFalse);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(tester.widget<Badge>(find.byType(Badge)).isLabelVisible, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+      inbox.dispose();
+    },
+  );
 }

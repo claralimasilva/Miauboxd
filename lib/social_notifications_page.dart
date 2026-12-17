@@ -32,7 +32,8 @@ class SocialInboxButton extends StatefulWidget {
   State<SocialInboxButton> createState() => _SocialInboxButtonState();
 }
 
-class _SocialInboxButtonState extends State<SocialInboxButton> with WidgetsBindingObserver {
+class _SocialInboxButtonState extends State<SocialInboxButton>
+    with WidgetsBindingObserver {
   bool _unread = false;
   int _generation = 0;
   DateTime? _lastCheck;
@@ -60,7 +61,8 @@ class _SocialInboxButtonState extends State<SocialInboxButton> with WidgetsBindi
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed &&
         (_lastCheck == null ||
-            DateTime.now().difference(_lastCheck!) >= const Duration(minutes: 1))) {
+            DateTime.now().difference(_lastCheck!) >=
+                const Duration(minutes: 1))) {
       _check();
     }
   }
@@ -85,9 +87,7 @@ class _SocialInboxButtonState extends State<SocialInboxButton> with WidgetsBindi
     _lastCheck = DateTime.now();
     final client = http.Client();
     try {
-      final unread = await SocialNotifications(
-        MiauCloud(client),
-      ).unread(user);
+      final unread = await SocialNotifications(MiauCloud(client)).unread(user);
       if (mounted && generation == _generation) {
         setState(() => _unread = unread);
       }
@@ -517,31 +517,46 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
         if (widget.releaseInbox != null) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: Text('Lançamentos', style: Theme.of(context).textTheme.titleMedium),
+            child: Text(
+              'Lançamentos',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
           ),
           if (_local.isEmpty)
             const ListTile(title: Text('Nenhum aviso de lançamento recente.')),
           for (final notice in _local)
             ListTile(
               key: ValueKey('release:${notice.id}'),
-              leading: Icon(notice.release.wholeWork
-                  ? Icons.event_available_outlined
-                  : Icons.play_circle_outline_rounded),
+              leading: Icon(
+                notice.release.wholeWork
+                    ? Icons.event_available_outlined
+                    : Icons.play_circle_outline_rounded,
+              ),
               title: Text(
                 notice.release.title,
-                style: TextStyle(fontWeight: notice.seen ? FontWeight.normal : FontWeight.bold),
+                style: TextStyle(
+                  fontWeight: notice.seen ? FontWeight.normal : FontWeight.bold,
+                ),
               ),
               subtitle: Text(
                 '${notice.release.episode} · Estreia prevista pelo catálogo\n${_date(notice.release.at)}',
               ),
-              trailing: notice.seen ? null : Icon(Icons.circle, size: 9,
-                  color: Theme.of(context).colorScheme.primary),
+              trailing: notice.seen
+                  ? null
+                  : Icon(
+                      Icons.circle,
+                      size: 9,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
               onTap: () => _openLocal(notice),
             ),
           const Divider(),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: Text('Comunidade', style: Theme.of(context).textTheme.titleMedium),
+            child: Text(
+              'Comunidade',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
           ),
         ],
         if (widget.user == null)
@@ -558,8 +573,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
             value: _enabled!,
             onChanged: _busy
                 ? null
-                : (value) =>
-                      _change(() => _service.setEnabled(_user, value)),
+                : (value) => _change(() => _service.setEnabled(_user, value)),
           ),
         if (_busy) const LinearProgressIndicator(),
         if (_error != null) ...[

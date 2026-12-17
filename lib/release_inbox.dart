@@ -13,10 +13,7 @@ class ReleaseNotice {
   final bool seen;
   String get id => '${release.key}:${release.at.millisecondsSinceEpoch}';
 
-  Map<String, Object> toJson() => {
-    'release': release.toJson(),
-    'seen': seen,
-  };
+  Map<String, Object> toJson() => {'release': release.toJson(), 'seen': seen};
 
   factory ReleaseNotice.fromJson(Map<String, dynamic> json) => ReleaseNotice(
     EpisodeRelease.fromJson(Map<String, dynamic>.from(json['release'] as Map)),
@@ -57,11 +54,15 @@ class ReleaseInbox extends ChangeNotifier {
       final row = jsonDecode(prefs.getString(storageKey) ?? '{}') as Map;
       if (row['owner'] != _loadedScope) return;
       for (final raw in (row['pending'] as List).take(500)) {
-        final release = EpisodeRelease.fromJson(Map<String, dynamic>.from(raw as Map));
+        final release = EpisodeRelease.fromJson(
+          Map<String, dynamic>.from(raw as Map),
+        );
         _pending[release.key] = release;
       }
       for (final raw in (row['notices'] as List).take(100)) {
-        final notice = ReleaseNotice.fromJson(Map<String, dynamic>.from(raw as Map));
+        final notice = ReleaseNotice.fromJson(
+          Map<String, dynamic>.from(raw as Map),
+        );
         _notices[notice.release.key] = notice;
       }
     } catch (_) {
