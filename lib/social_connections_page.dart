@@ -69,6 +69,26 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
     super.dispose();
   }
 
+  DateTime? _lastRefresh;
+  String? _refreshScope;
+
+  Future<void> _refresh() async {
+    if (_busy || (_mode == _Mode.search && _query.text.trim().length < 3)) {
+      return;
+    }
+    final scope = '$_mode:${_query.text.trim()}';
+    final now = DateTime.now();
+    final last = _lastRefresh;
+    if (_refreshScope == scope &&
+        last != null &&
+        now.difference(last) < const Duration(seconds: 15)) {
+      return;
+    }
+    _refreshScope = scope;
+    _lastRefresh = now;
+    await _load();
+  }
+
   Future<void> _load({bool append = false}) async {
     if (_busy) return;
     setState(() {
@@ -205,11 +225,26 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Amigos')),
-    body: ListView(
-      padding: const EdgeInsets.all(16),
+    appBar: AppBar(
+      title: const Text('Amigos'),
+      actions: [
+        if (MediaQuery.sizeOf(context).width >= 720 && _mode != _Mode.search)
+          IconButton(
+            tooltip: 'Atualizar',
+            onPressed: _busy ? null : _refresh,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+      ],
+    ),
+    body: RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
       children: [
-        OutlinedButton.icon(
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
           onPressed: _busy
               ? null
               : () async {
@@ -227,7 +262,9 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                 },
           icon: const Icon(Icons.dynamic_feed_rounded),
           label: const Text('Atividades'),
+          ),
         ),
+        const SizedBox(height: 8),
         Wrap(
           spacing: 8,
           children: [
@@ -382,9 +419,8 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
             onPressed: _busy ? null : () => _load(append: true),
             child: const Text('Carregar mais'),
           ),
-        if (_mode != _Mode.search && !_busy)
-          TextButton(onPressed: () => _load(), child: const Text('Atualizar')),
       ],
+      ),
     ),
   );
 }
