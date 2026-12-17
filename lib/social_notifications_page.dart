@@ -452,12 +452,27 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
     );
   }
 
+  Future<void> _markRead(SocialNotice row) async {
+    if (!row.seen) {
+      await _service.mark(_user, row.id);
+    } else {
+      await MiauCloud(_client).requireAccount(expectedUser: _user);
+    }
+    if (!mounted) return;
+    setState(() {
+      final index = _rows.indexWhere((notice) => notice.id == row.id);
+      if (index >= 0) _rows[index] = _rows[index].asSeen();
+    });
+  }
+
   Future<void> _open(SocialNotice row) async {
     if (_busy) return;
     setState(() => _busy = true);
+    final revision = SocialConnections.revision;
+    var revalidate = false;
     try {
       if (row.kind <= 2) {
-        await _service.mark(_user, row.id);
+        await _markRead(row);
         if (!mounted) return;
         if (row.kind == 0) {
           await Navigator.of(context).push<void>(
@@ -508,8 +523,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
           if (post == null) {
             throw const CloudFailure('A publicação não está mais disponível.');
           }
-          await _service.mark(_user, row.id);
+          await _markRead(row);
           if (!mounted) return;
+          revalidate = true;
           await Navigator.of(context).push<void>(
             MaterialPageRoute(
               builder: (_) => CommunityRepliesPage(
@@ -526,8 +542,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
         if (target == null) {
           throw const CloudFailure('A publicação não está mais disponível.');
         }
-        await _service.mark(_user, row.id);
+        await _markRead(row);
         if (!mounted) return;
+        revalidate = true;
         await showDialog<void>(
           context: context,
           builder: (_) => SocialReviewThreadDialog.fromNotice(
@@ -542,6 +559,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
         );
       }
     } catch (error) {
+      revalidate = true;
       if (mounted) {
         ScaffoldMessenger.of(
           context,
@@ -550,7 +568,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
     } finally {
       if (mounted) {
         setState(() => _busy = false);
-        await _load();
+        if (revalidate || revision != SocialConnections.revision) {
+          await _load();
+        }
       }
     }
   }
@@ -602,10 +622,31 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
       await widget.releaseInbox?.markAll(expectedScope: scope);
     }
     if (mounted && (_enabled == true || _digest?.seen == false)) {
-      await _change(() async {
-        if (_enabled == true) await _service.markAll(_user);
-        if (_digest?.seen == false) await _service.markDigest(_user);
-      });
+      if (_busy) return;
+      setState(() => _busy = true);
+      try {
+        if (_enabled == true) {
+          await _service.markAll(_user);
+          if (!mounted) return;
+          setState(() {
+            for (var i = 0; i < _rows.length; i++) {
+              _rows[i] = _rows[i].asSeen();
+            }
+          });
+        }
+        final digest = _digest;
+        if (digest != null && !digest.seen) {
+          await _service.markDigest(_user, id: digest.id);
+          if (!mounted) return;
+          setState(() {
+            _digest = WeeklyDigestNotice(digest.id, digest.at, true);
+          });
+        }
+      } catch (error) {
+        if (mounted) setState(() => _error = _message(error));
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
     }
   }
 
@@ -615,8 +656,15 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
     if (digest == null) return;
     setState(() => _busy = true);
     try {
-      await _service.markDigest(_user, id: digest.id);
+      if (!digest.seen) {
+        await _service.markDigest(_user, id: digest.id);
+      } else {
+        await MiauCloud(_client).requireAccount(expectedUser: _user);
+      }
       if (!mounted) return;
+      setState(() {
+        _digest = WeeklyDigestNotice(digest.id, digest.at, true);
+      });
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => SocialFeedPage(
@@ -635,7 +683,6 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
     } finally {
       if (mounted) {
         setState(() => _busy = false);
-        await _load();
       }
     }
   }
@@ -801,7 +848,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
                   ),
             onTap: _busy ? null : _openDigest,
           ),
-        if (_busy) const LinearProgressIndicator(),
+        if (_busy && _enabled == null) const LinearProgressIndicator(),
         if (_error != null) ...[
           Text(_error!),
           TextButton(
