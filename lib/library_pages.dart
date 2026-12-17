@@ -155,6 +155,12 @@ extension _LibraryPages on _LibraryScreenState {
         ],
       ),
       const SizedBox(height: 12),
+      if (favorites)
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => FavoriteArtistsPage(onChanged: scheduleCloudBackup))),
+          icon: const Icon(Icons.favorite_border_rounded),
+          label: const Text('Artistas favoritos'),
+        ),
       if (tab == 2)
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).push<void>(
