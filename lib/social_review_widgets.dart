@@ -23,11 +23,15 @@ class CommunityReviewButton extends StatefulWidget {
     this.episode = 0,
     this.clientFactory,
     this.beforeOpen,
+    this.iconOnly = false,
+    this.iconStyle,
   });
   final MediaEntry entry;
   final int episode;
   final http.Client Function()? clientFactory;
   final Future<bool> Function()? beforeOpen;
+  final bool iconOnly;
+  final ButtonStyle? iconStyle;
 
   @override
   State<CommunityReviewButton> createState() => _CommunityReviewButtonState();
@@ -51,33 +55,41 @@ class _CommunityReviewButtonState extends State<CommunityReviewButton> {
   Widget build(BuildContext context) {
     final catalog = socialCatalogId(widget.entry);
     if (catalog.isEmpty) return const SizedBox.shrink();
+    Future<void> open() async {
+      setState(() => _opening = true);
+      try {
+        final beforeOpen = widget.beforeOpen;
+        if (beforeOpen != null && !await beforeOpen()) return;
+        if (!context.mounted) return;
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => _CommunityReviewsDialog(
+              kind: widget.entry.kind,
+              workTitle: widget.entry.title,
+              catalog: catalog,
+              episode: widget.episode,
+              cache: _cache,
+              clientFactory: widget.clientFactory,
+            ),
+          ),
+        );
+      } finally {
+        if (mounted) setState(() => _opening = false);
+      }
+    }
+
+    if (widget.iconOnly) {
+      return IconButton.filled(
+        style: widget.iconStyle,
+        tooltip: 'Avaliações da comunidade',
+        icon: const Icon(Icons.chat_bubble_outline_rounded),
+        onPressed: _opening ? null : open,
+      );
+    }
     return OutlinedButton.icon(
-      icon: const Icon(Icons.people_outline_rounded),
+      icon: const Icon(Icons.chat_bubble_outline_rounded),
       label: const Text('Avaliações da comunidade'),
-      onPressed: _opening
-          ? null
-          : () async {
-              setState(() => _opening = true);
-              try {
-                final beforeOpen = widget.beforeOpen;
-                if (beforeOpen != null && !await beforeOpen()) return;
-                if (!context.mounted) return;
-                await Navigator.of(context).push<void>(
-                  MaterialPageRoute(
-                    builder: (_) => _CommunityReviewsDialog(
-                      kind: widget.entry.kind,
-                      workTitle: widget.entry.title,
-                      catalog: catalog,
-                      episode: widget.episode,
-                      cache: _cache,
-                      clientFactory: widget.clientFactory,
-                    ),
-                  ),
-                );
-              } finally {
-                if (mounted) setState(() => _opening = false);
-              }
-            },
+      onPressed: _opening ? null : open,
     );
   }
 }
