@@ -195,6 +195,7 @@ jobs:
           deno-version: v2.x
       - run: deno check supabase/functions/miau-catalog/index.ts
       - run: deno test supabase/functions/miau-catalog/routes_test.ts
+      - run: deno check supabase/functions/miau-android-social-push/index.ts
       - run: deno check supabase/functions/miau-web-push/index.ts
       - run: deno check supabase/functions/miau-web-push-schedule/index.ts
       - run: deno test supabase/functions/miau-web-push/rules_test.ts
