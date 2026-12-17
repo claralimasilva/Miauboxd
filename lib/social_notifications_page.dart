@@ -13,6 +13,7 @@ import 'social_review_thread.dart';
 import 'release_inbox.dart';
 import 'android_social_push.dart';
 import 'platform_support.dart';
+import 'library.dart';
 
 class SocialInboxButton extends StatefulWidget {
   const SocialInboxButton({
@@ -23,6 +24,7 @@ class SocialInboxButton extends StatefulWidget {
     this.releaseInbox,
     this.refreshLocal,
     this.onOpenRelease,
+    this.library = const [],
   });
   final Color? color;
   final String? user;
@@ -30,6 +32,7 @@ class SocialInboxButton extends StatefulWidget {
   final ReleaseInbox? releaseInbox;
   final Future<void> Function()? refreshLocal;
   final Future<void> Function(String id)? onOpenRelease;
+  final List<MediaEntry> library;
   @override
   State<SocialInboxButton> createState() => _SocialInboxButtonState();
 }
@@ -89,7 +92,8 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
     _lastCheck = DateTime.now();
     final client = http.Client();
     try {
-      final unread = await SocialNotifications(MiauCloud(client)).unread(user);
+      final status = await SocialNotifications(MiauCloud(client)).inboxStatus(user);
+      final unread = status.unread;
       if (mounted && generation == _generation) {
         setState(() => _unread = unread);
       }
@@ -119,6 +123,7 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
             releaseInbox: widget.releaseInbox,
             refreshLocal: widget.refreshLocal,
             onOpenRelease: widget.onOpenRelease,
+            library: widget.library,
           ),
         ),
       );
@@ -136,12 +141,14 @@ class HomeSocialInboxButton extends StatefulWidget {
     this.releaseInbox,
     this.refreshLocal,
     this.onOpenRelease,
+    this.library = const [],
   });
   final SocialOpenWork? onOpen;
   final VoidCallback onAccount;
   final ReleaseInbox? releaseInbox;
   final Future<void> Function()? refreshLocal;
   final Future<void> Function(String id)? onOpenRelease;
+  final List<MediaEntry> library;
 
   @override
   State<HomeSocialInboxButton> createState() => _HomeSocialInboxButtonState();
@@ -176,6 +183,7 @@ class _HomeSocialInboxButtonState extends State<HomeSocialInboxButton> {
           releaseInbox: widget.releaseInbox,
           refreshLocal: widget.refreshLocal,
           onOpenRelease: widget.onOpenRelease,
+          library: widget.library,
         );
       }
       return IconButton(
@@ -198,12 +206,14 @@ class SocialNotificationsPage extends StatefulWidget {
     this.releaseInbox,
     this.refreshLocal,
     this.onOpenRelease,
+    this.library = const [],
   });
   final String? user;
   final SocialOpenWork? onOpen;
   final ReleaseInbox? releaseInbox;
   final Future<void> Function()? refreshLocal;
   final Future<void> Function(String id)? onOpenRelease;
+  final List<MediaEntry> library;
   @override
   State<SocialNotificationsPage> createState() =>
       _SocialNotificationsPageState();
@@ -220,7 +230,8 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
   late final _connections = SocialConnections(MiauCloud(_client));
   final _rows = <SocialNotice>[];
   final _following = <String, bool>{};
-  bool? _enabled;
+  bool? _enabled, _weeklyEnabled;
+  WeeklyDigestNotice? _digest;
   bool _pushConfigured = false, _pushActive = false, _pushBusy = false;
   bool _busy = false, _more = false;
   int _offset = 0;
@@ -259,7 +270,8 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
       _error = null;
     });
     try {
-      final enabled = await _service.enabled(_user);
+      final status = await _service.inboxStatus(_user);
+      final enabled = status.socialEnabled;
       final data = enabled
           ? await _service.list(_user, offset: append ? _offset : 0)
           : <SocialNotice>[];
@@ -276,6 +288,8 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
         }
         _following.addAll(following);
         _enabled = enabled;
+        _weeklyEnabled = status.weeklyEnabled;
+        _digest = status.digest;
         _offset += data.length;
         _more = data.length == SocialNotifications.pageSize;
         for (final row in data) {
@@ -288,6 +302,8 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
           _error = _message(error);
           _rows.clear();
           _enabled = null;
+          _weeklyEnabled = null;
+          _digest = null;
           _more = false;
         });
       }
@@ -515,8 +531,38 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
     if (scope != null) {
       await widget.releaseInbox?.markAll(expectedScope: scope);
     }
-    if (mounted && _enabled == true) {
-      await _change(() => _service.markAll(_user));
+    if (mounted && (_enabled == true || _digest?.seen == false)) {
+      await _change(() async {
+        if (_enabled == true) await _service.markAll(_user);
+        if (_digest?.seen == false) await _service.markDigest(_user);
+      });
+    }
+  }
+
+  Future<void> _openDigest() async {
+    if (_busy || widget.user == null) return;
+    final digest = _digest;
+    if (digest == null) return;
+    setState(() => _busy = true);
+    try {
+      await _service.markDigest(_user, id: digest.id);
+      if (!mounted) return;
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => SocialFeedPage(
+          user: _user,
+          onOpen: widget.onOpen,
+          library: widget.library,
+        ),
+      ));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_message(error))),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        await _load();
+      }
     }
   }
 
@@ -546,7 +592,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
       actions: [
         IconButton(
           tooltip: 'Marcar todas como lidas',
-          onPressed: _busy || (_enabled != true && !_local.any((n) => !n.seen))
+          onPressed: _busy || (_enabled != true && _digest?.seen != false && !_local.any((n) => !n.seen))
               ? null
               : _markAll,
           icon: const Icon(Icons.done_all_rounded),
@@ -640,6 +686,24 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
             value: _pushActive,
             onChanged: _pushBusy ? null : _togglePush,
           ),
+        if (_weeklyEnabled != null)
+          SwitchListTile(
+            dense: true,
+            title: const Text('Resumo semanal de atividades'),
+            subtitle: const Text('Só quando houver novidades de quem você segue. No máximo uma vez por semana.'),
+            value: _weeklyEnabled!,
+            onChanged: _busy ? null : (value) => _change(() => _service.setWeekly(_user, value)),
+          ),
+        if (_digest != null)
+          ListTile(
+            key: ValueKey('weekly:${_digest!.id}'),
+            leading: const Icon(Icons.dynamic_feed_rounded),
+            title: Text('Miau! Tem novidades de quem você segue.',
+              style: TextStyle(fontWeight: _digest!.seen ? FontWeight.normal : FontWeight.bold)),
+            subtitle: Text('Veja as atividades · ${_date(_digest!.at)}'),
+            trailing: _digest!.seen ? null : Icon(Icons.circle,size: 9,color: Theme.of(context).colorScheme.primary),
+            onTap: _busy ? null : _openDigest,
+          ),
         if (_busy) const LinearProgressIndicator(),
         if (_error != null) ...[
           Text(_error!),
@@ -653,7 +717,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
             title: Text('Notificações desativadas.'),
             subtitle: Text('Ative para receber novas interações.'),
           ),
-        if (_enabled == true && _rows.isEmpty && !_busy)
+        if (_enabled == true && _rows.isEmpty && _digest == null && !_busy)
           const ListTile(title: Text('Nenhuma notificação recente.')),
         for (final row in _rows)
           ListTile(

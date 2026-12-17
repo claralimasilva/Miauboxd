@@ -106,10 +106,13 @@ object SocialPush {
             "3" -> "Você recebeu novas curtidas."
             "4" -> "Você recebeu uma resposta."
             "5" -> "Você recebeu uma menção."
+            "6" -> "Tem novidades de quem você segue. Veja as atividades."
             else -> return
         }
-        val open = PendingIntent.getActivity(c, 7306, Intent(c, MainActivity::class.java)
+        val weekly = data["kind"] == "6"
+        val open = PendingIntent.getActivity(c, if (weekly) 7307 else 7306, Intent(c, MainActivity::class.java)
             .setAction(OPEN)
+            .putExtra("socialFeed", weekly)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         manager(c).notify(if (Build.VERSION.SDK_INT >= 23) "social:" + event else "social", 7306,

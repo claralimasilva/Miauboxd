@@ -61,6 +61,31 @@ class SocialNoticeTarget {
   final String? focus, contextLabel;
 }
 
+class WeeklyDigestNotice {
+  const WeeklyDigestNotice(this.id, this.at, this.seen);
+  final String id;
+  final DateTime at;
+  final bool seen;
+
+  factory WeeklyDigestNotice.fromJson(Map row) => WeeklyDigestNotice(
+    row['id'] as String,
+    DateTime.parse(row['at'] as String),
+    row['seen'] == true,
+  );
+}
+
+class SocialInboxStatus {
+  const SocialInboxStatus({
+    required this.socialEnabled,
+    required this.unread,
+    this.weeklyEnabled,
+    this.digest,
+  });
+  final bool socialEnabled, unread;
+  final bool? weeklyEnabled;
+  final WeeklyDigestNotice? digest;
+}
+
 class SocialNotifications {
   SocialNotifications(this.cloud)
     : transport = IntegrationHttp(cloud.client, const Duration(seconds: 20));
@@ -91,9 +116,58 @@ class SocialNotifications {
         AppFailure.message(
           AppFailure.fromStatus(response.statusCode, account: true),
         ),
+        code: '${response.statusCode}',
       );
     }
     return response.body.isEmpty ? null : jsonDecode(response.body);
+  }
+
+  Future<SocialInboxStatus> inboxStatus(String user) async {
+    try {
+      final row = await _request(
+        'rpc/miauboxd_inbox_status',
+        user,
+        method: 'POST',
+        body: {'p_offset': DateTime.now().timeZoneOffset.inMinutes},
+      );
+      if (row is! Map) throw const CloudFailure('Perfil indisponível.');
+      return SocialInboxStatus(
+        socialEnabled: row['social_enabled'] == true,
+        unread: row['unread'] == true,
+        weeklyEnabled: row['weekly_enabled'] == true,
+        digest: row['digest'] is Map
+            ? WeeklyDigestNotice.fromJson(row['digest'] as Map)
+            : null,
+      );
+    } on CloudFailure catch (error) {
+      if (error.code != '404') rethrow;
+      // Existing installations remain usable during the staged DB deployment.
+      return SocialInboxStatus(
+        socialEnabled: await enabled(user),
+        unread: await unread(user),
+      );
+    }
+  }
+
+  Future<void> setWeekly(String user, bool value) async {
+    await _request(
+      'rpc/miauboxd_weekly_digest_preference',
+      user,
+      method: 'POST',
+      body: {
+        'p_enabled': value,
+        'p_offset': DateTime.now().timeZoneOffset.inMinutes,
+      },
+    );
+  }
+
+  Future<void> markDigest(String user, {String? id}) async {
+    await _request(
+      'rpc/miauboxd_weekly_digest_read',
+      user,
+      method: 'POST',
+      body: {'p_id': id},
+    );
   }
 
   Future<bool> enabled(String user) async {
