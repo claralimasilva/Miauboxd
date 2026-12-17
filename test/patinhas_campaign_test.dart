@@ -64,14 +64,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
   test('approved GIF is limited to the preview and motion preference', () {
-    expect(patinhasUseAnimatedArt(2026, DateTime(2026, 12, 28),
-      reducedMotion: false), isTrue);
-    expect(patinhasUseAnimatedArt(2026, DateTime(2026, 12, 28),
-      reducedMotion: true), isFalse);
-    expect(patinhasUseAnimatedArt(2026, DateTime(2026, 12, 29),
-      reducedMotion: false), isFalse);
-    expect(patinhasUseAnimatedArt(2027, DateTime(2027, 12, 1),
-      reducedMotion: false), isFalse);
+    expect(
+      patinhasUseAnimatedArt(
+        2026,
+        DateTime(2026, 12, 28),
+        reducedMotion: false,
+      ),
+      isTrue,
+    );
+    expect(
+      patinhasUseAnimatedArt(2026, DateTime(2026, 12, 28), reducedMotion: true),
+      isFalse,
+    );
+    expect(
+      patinhasUseAnimatedArt(
+        2026,
+        DateTime(2026, 12, 29),
+        reducedMotion: false,
+      ),
+      isFalse,
+    );
+    expect(
+      patinhasUseAnimatedArt(2027, DateTime(2027, 12, 1), reducedMotion: false),
+      isFalse,
+    );
   });
   testWidgets('season banner is clickable', (tester) async {
     var opened = false;

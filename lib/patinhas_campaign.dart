@@ -83,12 +83,19 @@ class CompactDiaryShortcuts extends StatelessWidget {
   );
 }
 
-const patinhasAnimatedAsset = 'assets/banner_patinhas_do_ano_2026_corrigido.gif';
+const patinhasAnimatedAsset =
+    'assets/banner_patinhas_do_ano_2026_corrigido.gif';
 const patinhasStaticAsset = 'assets/patinhas_banner_2026_estatico.png';
 const patinhasPosterAsset = 'assets/patinhas_poster_2026.png';
 
-bool patinhasUseAnimatedArt(int year, DateTime now, {required bool reducedMotion}) =>
-    year == 2026 && now.toLocal().isBefore(DateTime(2026, 12, 29)) && !reducedMotion;
+bool patinhasUseAnimatedArt(
+  int year,
+  DateTime now, {
+  required bool reducedMotion,
+}) =>
+    year == 2026 &&
+    now.toLocal().isBefore(DateTime(2026, 12, 29)) &&
+    !reducedMotion;
 
 class PatinhasCampaignBanner extends StatelessWidget {
   const PatinhasCampaignBanner({
@@ -106,8 +113,8 @@ class PatinhasCampaignBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final date = now ?? DateTime.now();
-    final useArt = year == 2026 &&
-        MediaQuery.textScalerOf(context).scale(14) <= 20;
+    final useArt =
+        year == 2026 && MediaQuery.textScalerOf(context).scale(14) <= 20;
     Widget fallback() => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Row(
@@ -115,18 +122,25 @@ class PatinhasCampaignBanner extends StatelessWidget {
         children: [
           const Icon(Icons.pets_rounded, size: 22),
           const SizedBox(width: 8),
-          Flexible(child: Text(
-            'Patinhas do Ano $year',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontFamily: 'Fredoka', fontSize: 16),
-          )),
+          Flexible(
+            child: Text(
+              'Patinhas do Ano $year',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontFamily: 'Fredoka', fontSize: 16),
+            ),
+          ),
         ],
       ),
     );
-    final asset = patinhasUseAnimatedArt(year, date,
-        reducedMotion: MediaQuery.disableAnimationsOf(context))
-        ? patinhasAnimatedAsset : patinhasStaticAsset;
+    final asset =
+        patinhasUseAnimatedArt(
+          year,
+          date,
+          reducedMotion: MediaQuery.disableAnimationsOf(context),
+        )
+        ? patinhasAnimatedAsset
+        : patinhasStaticAsset;
     return Semantics(
       button: true,
       label: 'Patinhas do Ano $year. Retrospectiva e premiações da comunidade.',
@@ -165,17 +179,20 @@ class PatinhasCampaignDialog extends StatelessWidget {
     final pilot = year == 2026;
     final message = pilot
         ? local.isBefore(DateTime(2026, 12, 29))
-            ? 'Confira sua retrospectiva especial e acompanhe as premiações da comunidade. Prévia até 28/12; edição final em 30/12.'
-            : local.isBefore(DateTime(2026, 12, 30))
-                ? 'A prévia foi encerrada. A retrospectiva final chega em 30/12.'
-                : 'Sua retrospectiva final de 2026 chegou! Confira também as premiações da comunidade.'
+              ? 'Confira sua retrospectiva especial e acompanhe as premiações da comunidade. Prévia até 28/12; edição final em 30/12.'
+              : local.isBefore(DateTime(2026, 12, 30))
+              ? 'A prévia foi encerrada. A retrospectiva final chega em 30/12.'
+              : 'Sua retrospectiva final de 2026 chegou! Confira também as premiações da comunidade.'
         : 'Reviva seu ano e confira a votação, o calendário e os resultados das premiações.';
     Widget heading() => Column(
       children: [
         Icon(Icons.pets_rounded, size: 42, color: colors.primary),
         const SizedBox(height: 8),
-        Text('Patinhas do Ano $year', textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.headlineSmall),
+        Text(
+          'Patinhas do Ano $year',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
       ],
     );
     return AlertDialog(
@@ -192,21 +209,27 @@ class PatinhasCampaignDialog extends StatelessWidget {
                 child: Image.asset(
                   patinhasPosterAsset,
                   fit: BoxFit.contain,
-                  semanticLabel: 'Patinhas do Ano 2026. Um ano de histórias, emoções e patinhas.',
+                  semanticLabel:
+                      'Patinhas do Ano 2026. Um ano de histórias, emoções e patinhas.',
                   errorBuilder: (_, _, _) => heading(),
                 ),
               )
-            else heading(),
+            else
+              heading(),
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center),
           ],
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false),
-          child: const Text('Agora não')),
-        FilledButton(onPressed: () => Navigator.pop(context, true),
-          child: const Text('Ver Patinhas do Ano')),
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Agora não'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Ver Patinhas do Ano'),
+        ),
       ],
     );
   }
