@@ -94,7 +94,9 @@ List<MediaEntry> recommendDiscover(
   final result = candidates
       .where((entry) => ![entry.id, ...entry.externalIds].any(ids.contains))
       .toList();
-  final model = adaptive ? LocalDiscoverModel.train(known, discoverGenre) : null;
+  final model = adaptive
+      ? LocalDiscoverModel.train(known, discoverGenre)
+      : null;
   final scores = {
     for (final entry in result)
       entry: model?.score(entry, discoverGenre) ?? score(entry),

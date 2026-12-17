@@ -19,21 +19,47 @@ class LocalDiscoverModel {
     MediaEntry entry,
     String Function(String) normalizeGenre,
   ) {
-    final genres = entry.genres.map(normalizeGenre)
-        .where((g) => g.isNotEmpty && g.length <= 80).toSet().toList()..sort();
+    final genres =
+        entry.genres
+            .map(normalizeGenre)
+            .where((g) => g.isNotEmpty && g.length <= 80)
+            .toSet()
+            .toList()
+          ..sort();
     final year = int.tryParse(entry.releaseYear);
     final duration = entry.runtimeMinutes;
     final formats = entry.kind == MediaKind.anime
-        ? entry.platforms.map((value) => value.trim().toLowerCase())
-            .where((value) => const {'tv', 'movie', 'ova', 'ona', 'special', 'tv_special', 'music'}.contains(value))
-            .toSet().toList()
+        ? entry.platforms
+              .map((value) => value.trim().toLowerCase())
+              .where(
+                (value) => const {
+                  'tv',
+                  'movie',
+                  'ova',
+                  'ona',
+                  'special',
+                  'tv_special',
+                  'music',
+                }.contains(value),
+              )
+              .toSet()
+              .toList()
         : const <String>[];
     return {
       'kind:${entry.kind.name}': .5,
-      for (final genre in genres.take(12)) 'genre:$genre': 1.0 / math.sqrt(math.max(1, genres.take(12).length)),
-      if (year != null && year >= 1900 && year <= 2100) 'decade:${year ~/ 10 * 10}': .35,
+      for (final genre in genres.take(12))
+        'genre:$genre': 1.0 / math.sqrt(math.max(1, genres.take(12).length)),
+      if (year != null && year >= 1900 && year <= 2100)
+        'decade:${year ~/ 10 * 10}': .35,
       if (duration != null && duration > 0)
-        'duration:${entry.kind.name}:${duration < 30 ? 'short' : duration < 60 ? 'medium' : duration < 120 ? 'long' : 'extended'}': .35,
+        'duration:${entry.kind.name}:${duration < 30
+                ? 'short'
+                : duration < 60
+                ? 'medium'
+                : duration < 120
+                ? 'long'
+                : 'extended'}':
+            .35,
       for (final format in formats) 'format:$format': .4,
     };
   }
@@ -79,26 +105,39 @@ class LocalDiscoverModel {
       if (samples.length >= maxExamples) break;
     }
     final positives = samples.where((sample) => sample.$2 == 1).length;
-    if (samples.length < minExamples || positives < 2 || samples.length - positives < 2) {
+    if (samples.length < minExamples ||
+        positives < 2 ||
+        samples.length - positives < 2) {
       return null;
     }
-    final ranked = counts.keys.toList()..sort((a, b) {
-      final count = counts[b]!.compareTo(counts[a]!);
-      return count != 0 ? count : a.compareTo(b);
-    });
+    final ranked = counts.keys.toList()
+      ..sort((a, b) {
+        final count = counts[b]!.compareTo(counts[a]!);
+        return count != 0 ? count : a.compareTo(b);
+      });
     final features = ranked.take(maxFeatures).toSet();
     final weights = <String, double>{};
     final signed = <String, double>{};
     final mass = <String, double>{};
     for (final (vector, label, strength) in samples) {
-      for (final feature in vector.entries.where((f) => features.contains(f.key))) {
-        signed.update(feature.key, (v) => v + (2 * label - 1) * strength * feature.value,
-          ifAbsent: () => (2 * label - 1) * strength * feature.value);
-        mass.update(feature.key, (v) => v + strength * feature.value,
-          ifAbsent: () => strength * feature.value);
+      for (final feature in vector.entries.where(
+        (f) => features.contains(f.key),
+      )) {
+        signed.update(
+          feature.key,
+          (v) => v + (2 * label - 1) * strength * feature.value,
+          ifAbsent: () => (2 * label - 1) * strength * feature.value,
+        );
+        mass.update(
+          feature.key,
+          (v) => v + strength * feature.value,
+          ifAbsent: () => strength * feature.value,
+        );
       }
     }
-    final profile = {for (final key in signed.keys) key: signed[key]! / (2 + mass[key]!)};
+    final profile = {
+      for (final key in signed.keys) key: signed[key]! / (2 + mass[key]!),
+    };
     // Online stochastic-gradient updates with L2 shrinkage on active weights.
     // Alternate order between epochs to reduce deterministic order bias.
     for (var epoch = 0; epoch < 8; epoch++) {
@@ -112,19 +151,29 @@ class LocalDiscoverModel {
         final predicted = _sigmoid(logit);
         // Balance labels to keep a majority of positive ratings from
         // overwhelming the sparse negative examples.
-        final classWeight = math.min(3.0, samples.length / (2 * (label == 1 ? positives : samples.length - positives)));
+        final classWeight = math.min(
+          3.0,
+          samples.length /
+              (2 * (label == 1 ? positives : samples.length - positives)),
+        );
         final error = (label - predicted) * strength * classWeight;
         weights['bias'] = (weights['bias'] ?? 0) + rate * error;
-        for (final feature in vector.entries.where((f) => features.contains(f.key))) {
+        for (final feature in vector.entries.where(
+          (f) => features.contains(f.key),
+        )) {
           final old = weights[feature.key] ?? 0.0;
-          weights[feature.key] = (old + rate * (error * feature.value - .02 * old)).clamp(-5.0, 5.0).toDouble();
+          weights[feature.key] =
+              (old + rate * (error * feature.value - .02 * old))
+                  .clamp(-5.0, 5.0)
+                  .toDouble();
         }
       }
     }
     return LocalDiscoverModel._(weights, profile, features);
   }
 
-  static double _sigmoid(double value) => 1 / (1 + math.exp(-value.clamp(-20.0, 20.0)));
+  static double _sigmoid(double value) =>
+      1 / (1 + math.exp(-value.clamp(-20.0, 20.0)));
 
   /// Ranking affinity only, not a calibrated probability of liking a work.
   double score(MediaEntry entry, String Function(String) normalizeGenre) {
@@ -132,7 +181,9 @@ class LocalDiscoverModel {
     var logit = _weights['bias'] ?? 0.0;
     var affinity = 0.0;
     var mass = 0.0;
-    for (final feature in vector.entries.where((f) => _features.contains(f.key))) {
+    for (final feature in vector.entries.where(
+      (f) => _features.contains(f.key),
+    )) {
       logit += (_weights[feature.key] ?? 0) * feature.value;
       affinity += (_profile[feature.key] ?? 0) * feature.value;
       mass += feature.value;

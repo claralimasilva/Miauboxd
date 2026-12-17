@@ -962,7 +962,8 @@ class _DiscoverPageState extends State<DiscoverPage>
         checkingOffers = false;
       }
       hideSpecials = prefs.getBool('discover_hide_specials') ?? false;
-      adaptiveRecommendations = prefs.getBool('discover_adaptive_recommendations') ?? true;
+      adaptiveRecommendations =
+          prefs.getBool('discover_adaptive_recommendations') ?? true;
       _hidden = readHiddenDiscover(prefs);
     });
   }
@@ -1426,7 +1427,11 @@ class _DiscoverPageState extends State<DiscoverPage>
         submitted.isEmpty &&
             (chart == 'recommended' ||
                 (category == null && mode == 'recommended'))
-        ? recommendDiscover(filtered, widget.library, adaptive: adaptiveRecommendations)
+        ? recommendDiscover(
+            filtered,
+            widget.library,
+            adaptive: adaptiveRecommendations,
+          )
         : filtered;
     final label = submitted.isNotEmpty
         ? 'resultados'
@@ -1687,12 +1692,17 @@ class _DiscoverPageState extends State<DiscoverPage>
                       SwitchListTile(
                         dense: true,
                         title: const Text('Aprendizado personalizado'),
-                        subtitle: const Text('Usa suas avaliações e preferências localmente. Desative para usar a ordenação anterior.'),
+                        subtitle: const Text(
+                          'Usa suas avaliações e preferências localmente. Desative para usar a ordenação anterior.',
+                        ),
                         value: adaptiveRecommendations,
                         onChanged: (value) async {
                           setState(() => adaptiveRecommendations = value);
                           final prefs = await SharedPreferences.getInstance();
-                          await prefs.setBool('discover_adaptive_recommendations', value);
+                          await prefs.setBool(
+                            'discover_adaptive_recommendations',
+                            value,
+                          );
                         },
                       ),
                     if (onlySubscriptions)
