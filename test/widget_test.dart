@@ -78,7 +78,7 @@ void main() {
     expect(find.widgetWithText(TextField, 'Título'), findsNothing);
     expect(find.widgetWithText(TextField, 'Sinopse'), findsNothing);
     expect(find.byType(MiauStatusSelector), findsOneWidget);
-    expect(find.byType(RatingStars), findsNothing);
+    expect(find.byType(RatingStars), findsOneWidget);
     expect(find.widgetWithText(TextField, 'Resenha (opcional)'), findsNothing);
   });
 
