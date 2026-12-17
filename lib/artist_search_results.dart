@@ -119,8 +119,9 @@ class _ArtistSearchResultsState extends State<ArtistSearchResults> {
               for (final row in ArtistCatalog.rows(data['results'])) {
                 final id = ArtistCatalog.providerId(row['id']);
                 final name = cleanText(row['name']);
-                if (id == null || name.isEmpty || row['adult'] == true)
+                if (id == null || name.isEmpty || row['adult'] == true) {
                   continue;
+                }
                 result.add(
                   ArtistCredit(
                     id: 'tmdb:person:$id',

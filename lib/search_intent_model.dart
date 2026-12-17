@@ -136,8 +136,9 @@ class SearchIntentModel {
         if (row is! List ||
             row.length != 2 ||
             !categories.contains(row[0]) ||
-            row[1] is! List)
+            row[1] is! List) {
           continue;
+        }
         final words = (row[1] as List)
             .whereType<String>()
             .where((v) => RegExp(r'^[a-f0-9]{64}$').hasMatch(v))

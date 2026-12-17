@@ -907,8 +907,9 @@ class _DiscoverPageState extends State<DiscoverPage>
   final discoverModelMemo = DiscoverModelMemo();
   SearchIntentStore? intentStore;
   List<int> get intentOrder {
-    if (submitted.isEmpty || intentStore?.enabled != true)
+    if (submitted.isEmpty || intentStore?.enabled != true) {
       return [1, 2, 3, 4, 5, 6];
+    }
     final term = SearchIntentModel.normalize(submitted);
     final relevance = <int, double>{};
     for (final kind in MediaKind.values) {
