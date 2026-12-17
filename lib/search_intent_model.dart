@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:http/http.dart' as http;
+import 'cloud_backup.dart';
 
 /// Category intent, not a relevance score for individual works.
 /// Stable category IDs match the search tabs (1–4 works, 5 people, 6 artists).
@@ -112,4 +114,21 @@ class SearchIntentStore {
   }
   Future<void> reset() async { await prefs.remove(key); }
   Future<void> setEnabled(bool value) async { await prefs.setBool(enabledKey, value); }
+}
+
+Future<SearchIntentStore?> currentSearchIntentStore() async {
+  final client = http.Client();
+  try {
+    final cloud = MiauCloud(client);
+    await cloud.readSession();
+    final prefs = await SharedPreferences.getInstance();
+    final user = cloud.userId;
+    final scope = user == null ? 'guest' : sha256.convert(utf8.encode(user)).toString();
+    return SearchIntentStore(prefs, scope);
+  } catch (_) {
+    // A storage/session failure must not fall back to another person's model.
+    return null;
+  } finally {
+    client.close();
+  }
 }
