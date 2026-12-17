@@ -58,6 +58,7 @@ import 'social_profile_link.dart';
 import 'social_search_results.dart';
 import 'artist_search_results.dart';
 import 'artist_collection_plan.dart';
+import 'artist_collection_picker.dart';
 import 'collections.dart';
 import 'artist_favorite_widgets.dart';
 import 'search_intent_model.dart';
