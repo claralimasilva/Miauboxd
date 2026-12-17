@@ -32,3 +32,44 @@ class SocialAvatar extends StatelessWidget {
     ),
   );
 }
+
+
+/// Large preview for the existing six built-in avatar choices.
+class SocialAvatarSelector extends StatelessWidget {
+  const SocialAvatarSelector({super.key, required this.index, this.onChanged});
+
+  final int index;
+  final ValueChanged<int>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = socialAvatarColors.length;
+    final selected = index.clamp(0, count - 1).toInt();
+    return Column(
+      children: [
+        const Text('Foto de perfil'),
+        const SizedBox(height: 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            IconButton(
+              tooltip: 'Avatar anterior',
+              onPressed: onChanged == null ? null : () => onChanged!((selected + count - 1) % count),
+              icon: const Icon(Icons.chevron_left_rounded),
+            ),
+            const SizedBox(width: 12),
+            SocialAvatar(index: selected, radius: 52),
+            const SizedBox(width: 12),
+            IconButton(
+              tooltip: 'Próximo avatar',
+              onPressed: onChanged == null ? null : () => onChanged!((selected + 1) % count),
+              icon: const Icon(Icons.chevron_right_rounded),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text('${selected + 1} de $count', style: Theme.of(context).textTheme.labelMedium),
+      ],
+    );
+  }
+}
