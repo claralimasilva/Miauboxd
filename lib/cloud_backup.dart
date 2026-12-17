@@ -429,7 +429,10 @@ class MiauCloud {
   Future<Map<String, String>> headers({String? expectedUser}) async {
     final user = await requireAccount(expectedUser: expectedUser);
     final result = _headerQueue.then((_) => _sessionHeaders(user));
-    _headerQueue = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    _headerQueue = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
     return result;
   }
 
