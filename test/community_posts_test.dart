@@ -38,6 +38,38 @@ void main() {
     });
   });
 
+  test('missing shared work triggers a single recovery, already shared works do not', () async {
+    var finds=0, flushes=0, sends=0;
+    final client=MockClient((request) async {
+      if(request.url.path.endsWith('/miauboxd_social_works')) {
+        finds++;
+        return http.Response(finds==1 ? '[]' : jsonEncode([{'work_key':workKey}]),200);
+      }
+      if(request.url.path.endsWith('/miauboxd_social_reviews')) return http.Response('[]',200);
+      sends++;
+      return http.Response(jsonEncode([post(id,'Review')]),201);
+    });
+    addTearDown(client.close);
+    final service=CommunityPosts(MiauCloud(client));
+    Future<bool> flush(String user) async { expect(user,owner); flushes++; return true; }
+    await service.publish(MediaKind.anime,'mal:1',2,id,'Review',user:owner,preferredWorkKey:workKey,onMissingWork:flush);
+    expect(finds,2);
+    expect(flushes,1);
+    expect(sends,1);
+    await service.publish(MediaKind.anime,'mal:1',2,id,'Review',user:owner,preferredWorkKey:workKey,onMissingWork:flush);
+    expect(finds,3);
+    expect(flushes,1);
+    expect(sends,2);
+  });
+
+  test('ambiguous relation is reported distinctly from an empty feed', () async {
+    final client=MockClient((_) async=>http.Response('{}',300));
+    addTearDown(client.close);
+    final service=CommunityPosts(MiauCloud(client));
+    await expectLater(service.read(MediaKind.anime,'mal:1',0,user:owner),
+      throwsA(isA<CloudFailure>().having((e)=>e.message,'message',contains('ambígua'))));
+  });
+
   test(
     'post retries resolve the same ID without overwriting content',
     () async {
