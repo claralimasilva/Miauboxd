@@ -1605,6 +1605,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     active: widget.active,
     preview: preview,
     onShowAll: () => selectSearchCategory(artistsSearchCategory),
+    onFavoriteChanged: widget.onHiddenChanged,
     onSelected: () => unawaited(learnIntent(artistsSearchCategory, submitted)),
   );
 
