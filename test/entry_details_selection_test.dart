@@ -131,6 +131,17 @@ void main() {
     );
     final community = posterButton('Avaliações da comunidade');
     expect(community, findsOneWidget);
+    final add = posterButton(
+      'Adicionar a ${statusLabel(MediaKind.film, MediaStatus.planned)}',
+    );
+    final first = tester.getRect(add);
+    final last = tester.getRect(community);
+    final statusRect = tester.getRect(status);
+    expect(first.left, closeTo(statusRect.left, 1));
+    expect(last.right, closeTo(statusRect.right, 1));
+    expect(first.center.dy, closeTo(last.center.dy, 1));
+    expect(first.width, closeTo(last.width, 1));
+    expect(first.width, greaterThanOrEqualTo(48));
     expect(
       (tester.widget<IconButton>(community).icon as Icon).icon,
       Icons.chat_bubble_outline_rounded,
