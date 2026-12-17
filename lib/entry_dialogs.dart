@@ -264,12 +264,10 @@ class _EntryDialogState extends State<EntryDialog> {
   Future<void> _quickAdd() async {
     final entry = currentEntry;
     if (entry == null || _adding || isSaved || status != null) return;
-    final planned = MediaEntry.fromJson({
-      ...entry.toJson(),
-      'reminder': reminder?.toJson(),
-    })
-      ..status = MediaStatus.planned
-      ..favorite = favorite;
+    final planned =
+        MediaEntry.fromJson({...entry.toJson(), 'reminder': reminder?.toJson()})
+          ..status = MediaStatus.planned
+          ..favorite = favorite;
     final save = widget.onQuickAdd;
     if (save == null) {
       Navigator.pop(context, planned);
