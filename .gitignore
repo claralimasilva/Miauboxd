@@ -8,3 +8,5 @@ android/key.properties
 
 # Local private Web Push provisioning
 .miau-web-push.env
+
+/.vercel-flutter/
