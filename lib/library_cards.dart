@@ -321,7 +321,8 @@ extension _LibraryCards on _LibraryScreenState {
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                     ),
-                                  if (item.kind == MediaKind.game && !item.isSoftware &&
+                                  if (item.kind == MediaKind.game &&
+                                      !item.isSoftware &&
                                       (item.steamAppId != null ||
                                           item.playStation.isNotEmpty))
                                     TextButton.icon(
@@ -366,7 +367,8 @@ extension _LibraryCards on _LibraryScreenState {
                               ],
                             ),
                           ),
-                          if (item.status != MediaStatus.completed && !item.isSoftware)
+                          if (item.status != MediaStatus.completed &&
+                              !item.isSoftware)
                             Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [

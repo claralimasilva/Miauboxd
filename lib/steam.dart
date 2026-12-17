@@ -71,7 +71,14 @@ class SteamApi {
           id: 'steam:${row['appid']}',
           title: row['name'] as String,
           kind: MediaKind.game,
-          status: const ['software', 'application', 'tool', 'video', 'music'].contains(row['type'])
+          status:
+              const [
+                'software',
+                'application',
+                'tool',
+                'video',
+                'music',
+              ].contains(row['type'])
               ? MediaStatus.notGame
               : (row['playtime_forever'] as int? ?? 0) > 0
               ? MediaStatus.active

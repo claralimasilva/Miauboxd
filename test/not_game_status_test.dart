@@ -26,16 +26,19 @@ void main() {
     restored.recordActivity(date, gameSession: true);
     expect(restored.status, MediaStatus.notGame);
     expect(restored.history, hasLength(1));
-    final updated = mergeSteam([restored], [
-      MediaEntry(
-        id: 'steam:123',
-        title: 'Software',
-        kind: MediaKind.game,
-        status: MediaStatus.active,
-        steamAppId: 123,
-        steamMinutes: 180,
-      ),
-    ]).single;
+    final updated = mergeSteam(
+      [restored],
+      [
+        MediaEntry(
+          id: 'steam:123',
+          title: 'Software',
+          kind: MediaKind.game,
+          status: MediaStatus.active,
+          steamAppId: 123,
+          steamMinutes: 180,
+        ),
+      ],
+    ).single;
     expect(updated.status, MediaStatus.notGame);
     expect(updated.steamMinutes, 180);
     expect(LibraryStatistics([updated], 2026).playedMinutes, 0);

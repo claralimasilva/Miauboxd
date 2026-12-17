@@ -41,38 +41,39 @@ class MiauStatusSelector extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       for (final status in MediaStatus.values)
-                        if (status != MediaStatus.notGame || kind == MediaKind.game)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Material(
-                            color: status == value
-                                ? colors.primaryContainer
-                                : colors.surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(20),
-                            child: ListTile(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              leading: Icon(
-                                statusIcon(status),
-                                color: colors.primary,
-                              ),
-                              title: Text(
-                                statusLabel(kind, status),
-                                style: theme.textTheme.bodyLarge?.copyWith(
-                                  fontWeight: FontWeight.w700,
+                        if (status != MediaStatus.notGame ||
+                            kind == MediaKind.game)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Material(
+                              color: status == value
+                                  ? colors.primaryContainer
+                                  : colors.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(20),
+                              child: ListTile(
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(20),
                                 ),
+                                leading: Icon(
+                                  statusIcon(status),
+                                  color: colors.primary,
+                                ),
+                                title: Text(
+                                  statusLabel(kind, status),
+                                  style: theme.textTheme.bodyLarge?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                trailing: status == value
+                                    ? Icon(
+                                        Icons.check_rounded,
+                                        color: colors.primary,
+                                      )
+                                    : null,
+                                onTap: () => Navigator.pop(context, status),
                               ),
-                              trailing: status == value
-                                  ? Icon(
-                                      Icons.check_rounded,
-                                      color: colors.primary,
-                                    )
-                                  : null,
-                              onTap: () => Navigator.pop(context, status),
                             ),
                           ),
-                        ),
                     ],
                   ),
                 ),
@@ -474,7 +475,9 @@ class _EntryDialogState extends State<EntryDialog> {
                       }
                     }),
                   ),
-                  if (widget.prefs != null && status != null && status != MediaStatus.notGame) ...[
+                  if (widget.prefs != null &&
+                      status != null &&
+                      status != MediaStatus.notGame) ...[
                     const SizedBox(height: 8),
                     WorkReminderTile(
                       reminder: reminder,
@@ -524,7 +527,9 @@ class _EntryDialogState extends State<EntryDialog> {
                       },
                     ),
                   ],
-                  if (status != null && status != MediaStatus.planned && status != MediaStatus.notGame) ...[
+                  if (status != null &&
+                      status != MediaStatus.planned &&
+                      status != MediaStatus.notGame) ...[
                     const SizedBox(height: 12),
                     Text(
                       'Minha avaliação: ${rating == 0 ? 'Sem nota' : rating}',

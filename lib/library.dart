@@ -94,7 +94,8 @@ class MediaEntry {
   final Map<String, String> subReviews;
   final Map<String, String> subEmotions;
   MediaStatus status;
-  bool get isSoftware => kind == MediaKind.game && status == MediaStatus.notGame;
+  bool get isSoftware =>
+      kind == MediaKind.game && status == MediaStatus.notGame;
   int total;
   int progress;
   double rating;
