@@ -73,6 +73,7 @@ import 'discover_hidden.dart';
 import 'discover_hidden_page.dart';
 import 'web_push_tile.dart';
 import 'rating_stars.dart';
+import 'film_experience_dialog.dart';
 import 'social_review_widgets.dart';
 import 'android_services_panel.dart';
 import 'backup_panel.dart';
