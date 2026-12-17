@@ -6,6 +6,33 @@ import 'package:miauboxd/library.dart';
 import 'package:miauboxd/main.dart';
 
 void main() {
+  testWidgets('quick add returns planned work without a second confirmation', (tester) async {
+    for (final kind in [MediaKind.film, MediaKind.game]) {
+      MediaEntry? result;
+      final entry = MediaEntry(id: 'quick-${kind.name}', title: 'Nova obra', kind: kind);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+        builder: (context) => TextButton(
+          onPressed: () async {
+            result = await showDialog<MediaEntry>(context: context, builder: (_) =>
+              EntryDialog(kind: kind, entry: entry, isSaved: false));
+          },
+          child: const Text('Abrir'),
+        ),
+      ))));
+      await tester.tap(find.text('Abrir'));
+      await tester.pumpAndSettle();
+      final add = find.byTooltip('Adicionar a ${statusLabel(kind, MediaStatus.planned)}');
+      expect(add, findsOneWidget);
+      expect(tester.getCenter(add).dy, lessThan(tester.getCenter(find.byTooltip('Adicionar aos favoritos')).dy));
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(result?.status, MediaStatus.planned);
+      expect(result?.id, entry.id);
+      expect(find.byType(EntryDialog), findsNothing);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets(
     'unsaved catalog work requires explicit status and shows poster favorite',
     (tester) async {
