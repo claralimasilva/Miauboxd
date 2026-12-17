@@ -541,7 +541,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
   @override
   void initState() {
     super.initState();
-    _load(useCache: true);
+    _load();
   }
 
   @override
@@ -550,7 +550,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
     super.dispose();
   }
 
-  Future<void> _load({bool append = false, bool useCache = false}) async {
+  Future<void> _load({bool append = false}) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -559,18 +559,6 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
     try {
       await _cloud.requireAccount(expectedUser: widget.user);
       if (!mounted) return;
-      if (!append && !_hasData) {
-        final cached = _cache.read(widget.user, _own);
-        if (cached != null) {
-          setState(() {
-            _events.addAll(cached.$1);
-            _offset = cached.$2;
-            _more = _offset == SocialLibrary.pageSize;
-            _hasData = true;
-          });
-          // Always revalidate review visibility, including own activities.
-        }
-      }
       final rows = await _library.combinedFeed(
         expectedUser: widget.user,
         offset: append ? _offset : 0,
@@ -594,7 +582,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
           }
         }
       });
-      if (!append) _cache.store(widget.user, _own, _events, rows.length);
+
     } catch (error) {
       _cache.clear();
       if (mounted) {
@@ -610,19 +598,10 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
     }
   }
 
-  bool _consumed(SocialActivity event) {
-    return widget.library.any((entry) =>
-      entry.kind == event.work.kind &&
-      event.work.catalogId.isNotEmpty &&
-      catalogIdentifiers(entry).contains(event.work.catalogId) &&
-      (event.episode != null && event.episode! > 0
-        ? entry.watchedEpisodes.contains(event.episode)
-        : entry.status == MediaStatus.completed));
-  }
-
   Future<void> _openReview(SocialActivity event) async {
     if (_busy) return;
-    if (!_own && (event.spoilerReported || !_consumed(event))) {
+    final warned = !_own && feedReviewNeedsSpoiler(event, widget.library);
+    if (warned) {
       final allowed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -647,6 +626,14 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
         setState(() => _events.remove(event));
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Resenha não está mais disponível.')));
         return;
+      }
+      if (!_own && !warned && review.spoilerReported) {
+        final reveal = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+          title: const Text('Atenção: spoilers'), content: const Text('Esta resenha foi relatada como spoiler.'),
+          actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Voltar')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Revelar'))],
+        ));
+        if (!mounted || reveal != true) return;
       }
       await showDialog<void>(
         context: context,
@@ -690,7 +677,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                     _revealed.clear();
                     _offset = 0;
                   });
-                  _load(useCache: true);
+                  _load();
                 },
           icon: Icon(_own ? Icons.people_outline : Icons.person_outline),
         ),
@@ -738,7 +725,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
               title: Text('@${event.username} publicou uma resenha em ${event.work.title}'),
               subtitle: Text([
                 if (event.episode != null) 'Episódio ${event.episode}',
-                if (!_own && (event.spoilerReported || !_consumed(event))) 'Possível spoiler',
+                if (!_own && feedReviewNeedsSpoiler(event, widget.library)) 'Possível spoiler',
                 if (!event.dateKnown) 'Data não registrada',
               ].join(' · ')),
               trailing: const Icon(Icons.chevron_right_rounded),
