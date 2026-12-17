@@ -5,3 +5,6 @@ android/local.properties
 android/key.properties
 *.jks
 *.keystore
+
+# Local private Web Push provisioning
+.miau-web-push.env
