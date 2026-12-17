@@ -59,12 +59,13 @@ class AwardEdition {
     this.opensAt,
     this.closesAt,
     this.isOpen = false,
+    this.hasResults = false,
   });
   final int year;
   final List<AwardNominee> nominees;
   final String rules;
   final DateTime? opensAt, closesAt;
-  final bool isOpen;
+  final bool isOpen, hasResults;
 
   factory AwardEdition.fromJson(Map<String, dynamic> json) {
     final year = json['year'] as int;
@@ -76,6 +77,7 @@ class AwardEdition {
       opensAt: DateTime.parse(json['opens_at'] as String),
       closesAt: DateTime.parse(json['closes_at'] as String),
       isOpen: json['is_open'] == true,
+      hasResults: json['has_results'] == true,
       nominees: [
         for (final row in rows)
           AwardNominee(
