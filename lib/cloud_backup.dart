@@ -130,7 +130,10 @@ class MiauCloud {
         ? bool.fromEnvironment('MIAU_OAUTH_WEB_ENABLED')
         : bool.fromEnvironment('MIAU_OAUTH_ENABLED');
     const id = kIsWeb
-        ? String.fromEnvironment('MIAU_OAUTH_WEB_CLIENT_ID')
+        ? String.fromEnvironment(
+            'MIAU_OAUTH_WEB_CLIENT_ID',
+            defaultValue: '9ba73ad7-6021-4119-a689-2ab14e2b6b27',
+          )
         : String.fromEnvironment(
             'MIAU_OAUTH_CLIENT_ID',
             defaultValue: '47128ba6-85fd-4eae-b1b3-fba54ce7138a',
