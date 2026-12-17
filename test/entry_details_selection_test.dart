@@ -137,11 +137,18 @@ void main() {
     final first = tester.getRect(add);
     final last = tester.getRect(community);
     final statusRect = tester.getRect(status);
-    expect(first.left, closeTo(statusRect.left, 1));
-    expect(last.right, closeTo(statusRect.right, 1));
+    expect(first.left, greaterThanOrEqualTo(statusRect.left - 1));
+    expect(last.right, lessThanOrEqualTo(statusRect.right + 1));
+    expect((first.left + last.right) / 2, closeTo(statusRect.center.dx, 1));
     expect(first.center.dy, closeTo(last.center.dy, 1));
     expect(first.width, closeTo(last.width, 1));
     expect(first.width, greaterThanOrEqualTo(48));
+    expect(first.width, lessThanOrEqualTo(50));
+    final style = tester.widget<IconButton>(add).style!;
+    expect(style.fixedSize!.resolve({}), const Size.square(40));
+    expect(style.iconSize!.resolve({}), 22);
+    final poster = find.byKey(const ValueKey('entry-details-poster'));
+    expect(tester.getSize(poster).height, greaterThanOrEqualTo(200));
     expect(
       (tester.widget<IconButton>(community).icon as Icon).icon,
       Icons.chat_bubble_outline_rounded,
