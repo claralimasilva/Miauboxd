@@ -215,11 +215,15 @@ class _EntryDialogState extends State<EntryDialog> {
 
   Future<void> _matchMetadata() async {
     if (title.text.trim().length < 2) {
-      _showFeedback('Informe o título da obra antes de pesquisar.', error: true);
+      _showFeedback(
+        'Informe o título da obra antes de pesquisar.',
+        error: true,
+      );
       return;
     }
-    if (_adding ||
-        status == MediaStatus.notGame) return;
+    if (_adding || status == MediaStatus.notGame) {
+      return;
+    }
     final original = currentEntry;
     final candidate = await Navigator.of(context).push<MediaEntry>(
       MaterialPageRoute(
@@ -229,7 +233,8 @@ class _EntryDialogState extends State<EntryDialog> {
           matchMode: true,
           existingWork: original,
           alreadySaved: (work) {
-            if (original != null && conflictingCatalogIdentity(original, work)) {
+            if (original != null &&
+                conflictingCatalogIdentity(original, work)) {
               return true;
             }
             final proposed = original == null
@@ -242,15 +247,19 @@ class _EntryDialogState extends State<EntryDialog> {
     );
     if (!mounted || candidate == null) return;
     if (original != null && conflictingCatalogIdentity(original, candidate)) {
-      _showFeedback('A obra possui um identificador incompatível.', error: true);
+      _showFeedback(
+        'A obra possui um identificador incompatível.',
+        error: true,
+      );
       return;
     }
     final base = MediaEntry.fromJson({
-      ...(original?.toJson() ?? MediaEntry(
-        id: DateTime.now().microsecondsSinceEpoch.toString(),
-        title: title.text.trim(),
-        kind: widget.kind,
-      ).toJson()),
+      ...(original?.toJson() ??
+          MediaEntry(
+            id: DateTime.now().microsecondsSinceEpoch.toString(),
+            title: title.text.trim(),
+            kind: widget.kind,
+          ).toJson()),
       'title': title.text.trim(),
       'synopsis': synopsis.text,
     });
@@ -262,8 +271,10 @@ class _EntryDialogState extends State<EntryDialog> {
     setState(() {
       currentEntry = next;
       synopsis.text = next.synopsis;
-      if (original == null && episodic &&
-          (int.tryParse(total.text) ?? 0) == 0 && candidate.total > 0) {
+      if (original == null &&
+          episodic &&
+          (int.tryParse(total.text) ?? 0) == 0 &&
+          candidate.total > 0) {
         total.text = '${candidate.total}';
       }
     });
@@ -757,20 +768,22 @@ class _EntryDialogState extends State<EntryDialog> {
         ),
       ],
       if (status != MediaStatus.notGame &&
-        (currentEntry == null ||
-            missingWorkMetadata(currentEntry!) ||
-            currentEntry!.source.isEmpty)) ...[
-      const SizedBox(height: 8),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: OutlinedButton.icon(
-          onPressed: _adding ? null : _matchMetadata,
-          icon: const Icon(Icons.manage_search_rounded),
-          label: Text(currentEntry == null
-              ? 'Buscar correspondência no catálogo'
-              : 'Completar capa e sinopse'),
+          (currentEntry == null ||
+              missingWorkMetadata(currentEntry!) ||
+              currentEntry!.source.isEmpty)) ...[
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: _adding ? null : _matchMetadata,
+            icon: const Icon(Icons.manage_search_rounded),
+            label: Text(
+              currentEntry == null
+                  ? 'Buscar correspondência no catálogo'
+                  : 'Completar capa e sinopse',
+            ),
+          ),
         ),
-      ),
       ],
     ];
     final statusSelector = MiauStatusSelector(

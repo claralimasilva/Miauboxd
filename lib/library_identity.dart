@@ -95,10 +95,8 @@ MediaEntry fillMissingWorkMetadata(MediaEntry entry, MediaEntry candidate) {
     json['runtimeMinutes'] = candidate.runtimeMinutes;
   }
   if (entry.sourceUrl.isEmpty) json['sourceUrl'] = candidate.sourceUrl;
-  final aliases = {
-    ...entry.externalIds,
-    ...catalogIdentifiers(candidate),
-  }..remove(entry.id);
+  final aliases = {...entry.externalIds, ...catalogIdentifiers(candidate)}
+    ..remove(entry.id);
   json['externalIds'] = aliases.toList();
   return MediaEntry.fromJson(json);
 }

@@ -279,7 +279,9 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           ListTile(
             leading: const Icon(Icons.image_search_outlined),
             title: const Text('Completar capas e sinopses'),
-            subtitle: const Text('Revisar obras incompletas sem consultas automáticas'),
+            subtitle: const Text(
+              'Revisar obras incompletas sem consultas automáticas',
+            ),
             onTap: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
                 builder: (_) => _MetadataReviewPage(
@@ -530,7 +532,6 @@ extension _LibrarySettingsPage on _LibraryScreenState {
   ];
 }
 
-
 /// Reviews local records only. Each provider lookup requires a deliberate
 /// choice in the details dialog, never a background sweep of the library.
 class _MetadataReviewPage extends StatefulWidget {
@@ -554,7 +555,9 @@ class _MetadataReviewPageState extends State<_MetadataReviewPage> {
         padding: const EdgeInsets.all(16),
         children: [
           Text('${entries.length} obras sem capa ou sinopse.'),
-          const Text('Abra uma obra e escolha a correspondência. Seus dados pessoais não serão substituídos.'),
+          const Text(
+            'Abra uma obra e escolha a correspondência. Seus dados pessoais não serão substituídos.',
+          ),
           if (entries.isEmpty)
             const ListTile(title: Text('Nenhuma obra incompleta.')),
           for (final entry in entries.take(limit))
@@ -562,10 +565,12 @@ class _MetadataReviewPageState extends State<_MetadataReviewPage> {
               key: ValueKey(entry.id),
               leading: MediaPoster(url: entry.poster, kind: entry.kind),
               title: Text(entry.title),
-              subtitle: Text([
-                if (!validCatalogPoster(entry.poster)) 'Sem capa',
-                if (entry.synopsis.trim().isEmpty) 'Sem sinopse',
-              ].join(' · ')),
+              subtitle: Text(
+                [
+                  if (!validCatalogPoster(entry.poster)) 'Sem capa',
+                  if (entry.synopsis.trim().isEmpty) 'Sem sinopse',
+                ].join(' · '),
+              ),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () async {
                 await widget.onOpen(entry);

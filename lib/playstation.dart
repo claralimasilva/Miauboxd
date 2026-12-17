@@ -109,13 +109,9 @@ class PlayStationApi {
                 ? MediaStatus.active
                 : MediaStatus.planned,
             source: 'PlayStation',
-            poster: [
-              row['localizedImageUrl'],
-              row['imageUrl'],
-            ].whereType<String>().firstWhere(
-              validCatalogPoster,
-              orElse: () => '',
-            ),
+            poster: [row['localizedImageUrl'], row['imageUrl']]
+                .whereType<String>()
+                .firstWhere(validCatalogPoster, orElse: () => ''),
             playStation: {
               'played:${row['titleId']}': PlayStationGame(
                 id: 'played:${row['titleId']}',

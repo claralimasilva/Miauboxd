@@ -442,10 +442,10 @@ class Catalog {
           final show = row['show'] as JsonMap;
           final id = show['id'];
           final image = show['image'] as JsonMap?;
-        fillPoster(image?['original']);
-        fillPoster(image?['medium']);
-        if (synopsis.isEmpty) synopsis = cleanText(show['summary']);
-        final imdb = (show['externals'] as JsonMap?)?['imdb'];
+          fillPoster(image?['original']);
+          fillPoster(image?['medium']);
+          if (synopsis.isEmpty) synopsis = cleanText(show['summary']);
+          final imdb = (show['externals'] as JsonMap?)?['imdb'];
           return MediaEntry(
             id: 'tvmaze:$id',
             externalIds: [
@@ -495,7 +495,10 @@ class Catalog {
             releaseYear: cleanText(row['released']).split('-').first,
             platforms: (row['platforms'] as List? ?? [])
                 .whereType<JsonMap>()
-                .map((value) => cleanText((value['platform'] as JsonMap?)?['name']))
+                .map(
+                  (value) =>
+                      cleanText((value['platform'] as JsonMap?)?['name']),
+                )
                 .where((name) => name.isNotEmpty)
                 .toList(),
           );
