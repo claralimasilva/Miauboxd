@@ -52,6 +52,7 @@ Deno.serve(async request=>{
   const vapidDetails={subject:env("MIAU_WEB_PUSH_SUBJECT"),publicKey:env("MIAU_WEB_PUSH_PUBLIC_KEY"),privateKey:env("MIAU_WEB_PUSH_PRIVATE_KEY")};
   if(!/^mailto:[^\s@]+@[^\s@]+$/.test(vapidDetails.subject)||! /^[A-Za-z0-9_-]{87}$/.test(vapidDetails.publicKey)||! /^[A-Za-z0-9_-]{43}$/.test(vapidDetails.privateKey))return reply(503,{error:"configuration"});
   try {
+    await db("rpc/miau_web_push_collect_social","POST",{});
     const jobs=await db("rpc/miau_web_push_claim","POST",{p_limit:10}) as Job[];
     const counts:Record<string,number>={};
     // Two concurrent sends at most. No endpoints, tokens or payloads in logs.
