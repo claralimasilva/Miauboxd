@@ -249,33 +249,63 @@ void main() {
   test('share title includes release year only when known', () {
     for (final kind in MediaKind.values) {
       final entry = MediaEntry(
-        id: 'example', title: 'Obra', kind: kind, releaseYear: '2020',
+        id: 'example',
+        title: 'Obra',
+        kind: kind,
+        releaseYear: '2020',
       );
       expect(shareWorkTitle(entry), 'Obra (2020)');
     }
-    expect(shareWorkTitle(MediaEntry(id: 'unknown', title: 'Obra',
-      kind: MediaKind.film)), 'Obra');
-    expect(shareWorkTitle(MediaEntry(id: 'duplicate', title: 'Obra (2020)',
-      kind: MediaKind.film, releaseYear: '2020')), 'Obra (2020)');
+    expect(
+      shareWorkTitle(
+        MediaEntry(id: 'unknown', title: 'Obra', kind: MediaKind.film),
+      ),
+      'Obra',
+    );
+    expect(
+      shareWorkTitle(
+        MediaEntry(
+          id: 'duplicate',
+          title: 'Obra (2020)',
+          kind: MediaKind.film,
+          releaseYear: '2020',
+        ),
+      ),
+      'Obra (2020)',
+    );
   });
 
-  testWidgets('release year appears alongside title in both share formats', (tester) async {
+  testWidgets('release year appears alongside title in both share formats', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(800, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final entry = MediaEntry(id: 'game', title: 'Hades', kind: MediaKind.game,
-      releaseYear: '2020');
+    final entry = MediaEntry(
+      id: 'game',
+      title: 'Hades',
+      kind: MediaKind.game,
+      releaseYear: '2020',
+    );
     for (final story in [false, true]) {
-      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(
-        child: ShareCardArtwork(entry: entry, story: story,
-          record: ActivityRecord(DateTime(2026,12,17), null, 'Jogou')),
-      ))));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: ShareCardArtwork(
+                entry: entry,
+                story: story,
+                record: ActivityRecord(DateTime(2026, 12, 17), null, 'Jogou'),
+              ),
+            ),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Hades (2020)'), findsOneWidget);
       expect(find.text('17/12/2026'), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
   });
-
 }

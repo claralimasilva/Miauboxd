@@ -710,7 +710,12 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   Future<void> _editReview(SocialReview review) async {
     final user = _user;
     final save = widget.onEditReview;
-    if (_busy || _savingReview || user == null || review.author != user || save == null) return;
+    if (_busy ||
+        _savingReview ||
+        user == null ||
+        review.author != user ||
+        save == null)
+      return;
     await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -733,8 +738,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           await _cloud.requireAccount(expectedUser: user);
           if (!mounted || _user != user) return;
           // Keep the separate composer aligned unless it holds a newer draft.
-          if (_ownReview.text.trim() == review.review &&
-              !_privateReview) {
+          if (_ownReview.text.trim() == review.review && !_privateReview) {
             _ownReview.text = text;
             _lastSavedBody = text;
             _lastSavedPrivacy = false;
@@ -891,8 +895,11 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                                     service: _posts,
                                     actions: _reviewActions,
                                     interaction: _interactions[review.id],
-                                    onEdit: widget.onEditReview == null || review.author != _user
-                                        ? null : () => _editReview(review),
+                                    onEdit:
+                                        widget.onEditReview == null ||
+                                            review.author != _user
+                                        ? null
+                                        : () => _editReview(review),
                                   ),
                               if (_more)
                                 TextButton(
