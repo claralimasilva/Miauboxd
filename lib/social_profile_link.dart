@@ -100,13 +100,13 @@ MediaEntry? parseSharedWorkLink(String raw) {
   );
 }
 
-const miauboxdWebOrigin = 'https://claralimasilva.github.io/Miauboxd/';
+const miauboxdWebOrigin = 'https://miauboxd.vercel.app/';
 
 bool isMiauboxdWebLink(Uri uri) =>
     uri.scheme == 'https' &&
-    uri.host == 'claralimasilva.github.io' &&
+    uri.host == 'miauboxd.vercel.app' &&
     uri.port == 443 &&
-    uri.path == '/Miauboxd/' &&
+    uri.path == '/' &&
     uri.userInfo.isEmpty &&
     !uri.hasFragment;
 
