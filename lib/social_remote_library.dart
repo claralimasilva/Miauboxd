@@ -707,8 +707,17 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       automaticallyImplyLeading: !widget.popup,
-      leading: widget.popup ? IconButton(tooltip: 'Fechar atividades', icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.of(context).pop()) : null,
-      title: Text(_own ? 'Minhas atividades' : 'Atividades dos amigos', maxLines: 2),
+      leading: widget.popup
+          ? IconButton(
+              tooltip: 'Fechar atividades',
+              icon: const Icon(Icons.close_rounded),
+              onPressed: () => Navigator.of(context).pop(),
+            )
+          : null,
+      title: Text(
+        _own ? 'Minhas atividades' : 'Atividades dos amigos',
+        maxLines: 2,
+      ),
       actions: [
         IconButton(
           tooltip: _own ? 'Atividades dos amigos' : 'Minhas atividades',
@@ -719,7 +728,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                     _own = !_own;
                     _hasData = false;
                     _events.clear();
-                              _offset = 0;
+                    _offset = 0;
                   });
                   _load();
                 },
@@ -773,13 +782,17 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text([
-                    if (event.episode != null) 'Episódio ${event.episode}',
-                    if (!_own && feedReviewNeedsSpoiler(event, widget.library))
-                      'Resenha · possível spoiler',
-                    if (!event.dateKnown) 'Data não registrada',
-                  ].join(' · ')),
-                  if (event.rating != null) RatingStars(rating: event.rating!, size: 18),
+                  Text(
+                    [
+                      if (event.episode != null) 'Episódio ${event.episode}',
+                      if (!_own &&
+                          feedReviewNeedsSpoiler(event, widget.library))
+                        'Resenha · possível spoiler',
+                      if (!event.dateKnown) 'Data não registrada',
+                    ].join(' · '),
+                  ),
+                  if (event.rating != null)
+                    RatingStars(rating: event.rating!, size: 18),
                 ],
               ),
               trailing: const Icon(Icons.chevron_right_rounded),
@@ -795,11 +808,13 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
               ListTile(
                 leading: SocialAvatar(index: event.avatar),
                 title: Text('@${event.username}'),
-                subtitle: Text(event.isRating
-                    ? 'Avaliou ${event.work.title}'
-                    : event.episode == null
-                        ? '${sharedStatus(event.work.status)} · ${event.work.title}'
-                        : 'Assistiu ao episódio ${event.episode} · ${event.work.title}'),
+                subtitle: Text(
+                  event.isRating
+                      ? 'Avaliou ${event.work.title}'
+                      : event.episode == null
+                      ? '${sharedStatus(event.work.status)} · ${event.work.title}'
+                      : 'Assistiu ao episódio ${event.episode} · ${event.work.title}',
+                ),
                 trailing: _own && !event.isRating
                     ? IconButton(
                         tooltip: 'Remover atividade',
@@ -839,27 +854,52 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
               ),
               if (event.rating != null)
                 Padding(
-                  padding: const EdgeInsets.only(left: 16, right: 16, bottom: 4),
-                  child: Align(alignment: Alignment.centerLeft, child: RatingStars(rating: event.rating!, size: 20)),
+                  padding: const EdgeInsets.only(
+                    left: 16,
+                    right: 16,
+                    bottom: 4,
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: RatingStars(rating: event.rating!, size: 20),
+                  ),
                 ),
               if (event.emotion != null && event.rating == null)
-                const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Registrou uma emoção')),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: Text('Registrou uma emoção'),
+                ),
               ListTile(
                 dense: true,
                 leading: Icon(mediaKindIconForFeed(event.work.kind)),
                 title: Text(event.work.title),
                 trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: _busy ? null : () async {
-                  setState(() => _busy = true);
-                  try {
-                    final catalog = await resolveSharedCatalog(event.work);
-                    if (!context.mounted) return;
-                    await openSharedWork(context, _library, event.owner, widget.user, event.work, catalog, widget.onOpen,
-                      onAccessLost: () { if (mounted) setState(() => _events.remove(event)); });
-                  } finally {
-                    if (mounted) setState(() => _busy = false);
-                  }
-                },
+                onTap: _busy
+                    ? null
+                    : () async {
+                        setState(() => _busy = true);
+                        try {
+                          final catalog = await resolveSharedCatalog(
+                            event.work,
+                          );
+                          if (!context.mounted) return;
+                          await openSharedWork(
+                            context,
+                            _library,
+                            event.owner,
+                            widget.user,
+                            event.work,
+                            catalog,
+                            widget.onOpen,
+                            onAccessLost: () {
+                              if (mounted)
+                                setState(() => _events.remove(event));
+                            },
+                          );
+                        } finally {
+                          if (mounted) setState(() => _busy = false);
+                        }
+                      },
               ),
               if (!event.isRating && !_own && event.id.isNotEmpty)
                 Align(

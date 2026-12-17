@@ -21,7 +21,8 @@ class HomeFriendsActivityButton extends StatefulWidget {
   final http.Client Function()? clientFactory;
 
   @override
-  State<HomeFriendsActivityButton> createState() => _HomeFriendsActivityButtonState();
+  State<HomeFriendsActivityButton> createState() =>
+      _HomeFriendsActivityButtonState();
 }
 
 class _HomeFriendsActivityButtonState extends State<HomeFriendsActivityButton> {
@@ -41,14 +42,22 @@ class _HomeFriendsActivityButtonState extends State<HomeFriendsActivityButton> {
           context: context,
           builder: (dialogContext) => AlertDialog(
             title: const Text('Atividades dos amigos'),
-            content: const Text('Entre na Conta Miau para acompanhar as atividades de quem você segue.'),
+            content: const Text(
+              'Entre na Conta Miau para acompanhar as atividades de quem você segue.',
+            ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Fechar')),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Fechar'),
+              ),
               if (widget.onAccount != null)
-                FilledButton(onPressed: () {
-                  Navigator.pop(dialogContext);
-                  widget.onAccount?.call();
-                }, child: const Text('Entrar na conta')),
+                FilledButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                    widget.onAccount?.call();
+                  },
+                  child: const Text('Entrar na conta'),
+                ),
             ],
           ),
         );
@@ -60,7 +69,10 @@ class _HomeFriendsActivityButtonState extends State<HomeFriendsActivityButton> {
           final size = MediaQuery.sizeOf(context);
           return Dialog(
             clipBehavior: Clip.antiAlias,
-            insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 24,
+            ),
             child: SizedBox(
               width: 600,
               height: size.height * .78,

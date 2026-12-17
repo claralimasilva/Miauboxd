@@ -918,7 +918,9 @@ class _LibraryScreenState extends State<LibraryScreen>
               ? const Text('Ajustes', style: TextStyle(color: Colors.white))
               : Image.asset(
                   'assets/logo.png',
-                  width: !settingsOpen && tab == 0 && viewportWidth < 420 ? 128 : 184,
+                  width: !settingsOpen && tab == 0 && viewportWidth < 420
+                      ? 128
+                      : 184,
                   fit: BoxFit.contain,
                   semanticLabel: 'Miauboxd',
                 ),
