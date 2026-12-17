@@ -175,6 +175,10 @@ extension _LibraryActivityActions on _LibraryScreenState {
         ? episodeRuntimes['${item.id}:${item.nextUnwatched}']
         : null;
     double? filmRating, episodeRating;
+    var wantsReview = false;
+    var activitySaved = false;
+    final canReview = socialCatalogId(item).isNotEmpty;
+    void requestReview() => wantsReview = true;
     final episode = item.episodic ? item.nextUnwatched : null;
     final snapshot = encodeLibrary([item]);
     if (item.kind == MediaKind.game) {
@@ -182,7 +186,7 @@ extension _LibraryActivityActions on _LibraryScreenState {
       if (!mounted || result == null) return;
       minutes = result == 0 ? null : result;
     } else if (item.kind == MediaKind.film) {
-      filmRating = await showFilmExperienceDialog(context, item.rating);
+      filmRating = await showFilmExperienceDialog(context, item.rating, onReviewRequested: canReview ? requestReview : null);
       if (!mounted || filmRating == null) return;
       // Record the known runtime automatically; no activity-time prompt.
       minutes = item.runtimeMinutes;
@@ -190,6 +194,7 @@ extension _LibraryActivityActions on _LibraryScreenState {
       episodeRating = await showFilmExperienceDialog(
         context,
         item.subRatings['episode:$episode'] ?? 0,
+        onReviewRequested: canReview ? requestReview : null,
       );
       if (!mounted || episodeRating == null) return;
     }
@@ -225,6 +230,7 @@ extension _LibraryActivityActions on _LibraryScreenState {
         items[index] = next;
         confirmingEpisodeId = null;
       });
+      activitySaved = true;
       await calendar.schedule(items);
       if (!mounted) return;
       refreshCalendar(force: true);
@@ -292,6 +298,26 @@ extension _LibraryActivityActions on _LibraryScreenState {
           confirmingEpisodeId = null;
         });
       }
+    }
+    if (wantsReview && activitySaved && mounted) {
+      final number = episode ?? 0;
+      await openCommunityReviewComposer(context, next,
+        episode: number,
+        onSyncReview: syncCommunityWork,
+        onSaveReview: (_, text, isPrivate) async {
+          if (!mounted || savingProgress) return false;
+          final position = items.indexWhere((entry) => entry.id == next.id);
+          if (position < 0) return false;
+          final live = items[position];
+          if (number != 0) {
+            final key = 'episode:$number';
+            return saveEpisodeReaction(live.id, number, live.subRatings[key] ?? 0,
+              text, live.subEmotions[key] ?? '', isPrivate);
+          }
+          final updated = MediaEntry.fromJson(live.toJson())..review = text..privateReview = isPrivate;
+          return persistOpenedEntry(position, updated);
+        },
+      );
     }
   }
 }
