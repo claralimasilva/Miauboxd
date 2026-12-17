@@ -19,8 +19,10 @@ class SocialConnectionsPage extends StatefulWidget {
     this.openRequests = false,
     this.initialList,
     this.initialQuery = '',
+    this.library = const [],
   });
   final bool openRequests;
+  final List<MediaEntry> library;
   final SocialConnectionList? initialList;
   final String initialQuery;
 
@@ -216,6 +218,7 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                         user: _user,
                         onOpen: widget.onOpen,
                         cache: _feedCache,
+                        library: widget.library,
                       ),
                     ),
                   );
