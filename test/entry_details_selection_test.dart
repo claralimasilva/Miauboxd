@@ -7,6 +7,10 @@ import 'package:miauboxd/library.dart';
 import 'package:miauboxd/discover_hidden.dart';
 import 'package:miauboxd/main.dart';
 
+Finder posterButton(String tooltip) => find.byWidgetPredicate(
+  (widget) => widget is IconButton && widget.tooltip == tooltip,
+);
+
 void main() {
   testWidgets('source is a compact link without a visible raw URL', (
     tester,
@@ -125,7 +129,7 @@ void main() {
       tester.getBottomLeft(status).dy,
       lessThan(tester.getTopLeft(find.text('IMDb 7.4/10')).dy),
     );
-    final community = find.byTooltip('Avaliações da comunidade');
+    final community = posterButton('Avaliações da comunidade');
     expect(community, findsOneWidget);
     expect(
       (tester.widget<IconButton>(community).icon as Icon).icon,
@@ -162,7 +166,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final hide = find.byTooltip('Não mostrar no Descobrir');
+    final hide = posterButton('Não mostrar no Descobrir');
     final share = find.byTooltip('Compartilhar link da obra');
     expect(hide, findsOneWidget);
     expect(tester.getCenter(hide).dy, tester.getCenter(share).dy);
@@ -173,7 +177,7 @@ void main() {
     );
     await hideDiscoverWork(prefs, entry);
     await tester.pumpAndSettle();
-    final show = find.byTooltip('Mostrar no Descobrir');
+    final show = posterButton('Mostrar no Descobrir');
     expect(show, findsOneWidget);
     expect(
       (tester.widget<IconButton>(show).icon as Icon).icon,
@@ -212,14 +216,14 @@ void main() {
         'Adicionar aos favoritos',
         'Compartilhar link da obra',
       ]) {
-        final button = tester.widget<IconButton>(find.byTooltip(tooltip));
+        final button = tester.widget<IconButton>(posterButton(tooltip));
         expect(button.style!.backgroundColor!.resolve({}), colors.primary);
         expect(button.style!.foregroundColor!.resolve({}), colors.onPrimary);
       }
       await tester.tap(find.byTooltip('Adicionar aos favoritos'));
       await tester.pumpAndSettle();
       final favorite = tester.widget<IconButton>(
-        find.byTooltip('Remover dos favoritos'),
+        posterButton('Remover dos favoritos'),
       );
       expect(favorite.isSelected, isTrue);
       expect(
@@ -360,7 +364,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(EntryDialog), findsOneWidget);
       final added = tester.widget<IconButton>(
-        find.byTooltip('Obra já adicionada à biblioteca'),
+        posterButton('Obra já adicionada à biblioteca'),
       );
       expect(added.onPressed, isNull);
       expect((added.icon as Icon).icon, Icons.check_rounded);
