@@ -81,11 +81,12 @@ Status: implementação inicial, **não aprovada** até CI e smoke test de naveg
 - [ ] Testar sucesso e falha por provedor, sem chaves, limites, concorrência, expiração, login/logout e CORS. Nenhuma configuração de produção alterada nesta etapa.
 
 ## 54.9 — Não mostrar no Descobrir
-- [ ] Ação "Não mostrar no Descobrir" no card/detalhes; confirmação leve, feedback e desfazer.
-- [ ] Guardar identificadores canônicos e aliases para evitar reaparecimento da mesma obra por outro provedor.
-- [ ] Excluir de populares, tendências, lançamentos e recomendações do Descobrir; preservar busca manual, biblioteca, progresso e perfil. Não confundir com ocultar obra da biblioteca social.
-- [ ] Lista de obras bloqueadas em Ajustes, desbloqueio individual e sincronização da preferência via Conta Miau (incluindo exclusões e restauração).
-- [ ] Filtrar cache já carregado sem novas consultas; aplicar em novas páginas, não esvaziar resultados artificialmente; testes web/Android.
+- [x] Ação ao pressionar card e nos detalhes, confirmação e desfazer.
+- [x] Identificadores canônicos e aliases conhecidos, sem bloquear títulos homônimos.
+- [x] Filtro de populares, tendências, lançamentos e recomendações; busca manual e biblioteca preservadas.
+- [x] Ajustes → Catálogos e disponibilidade → Obras ocultas no Descobrir, com desbloqueio.
+- [x] Incluído em backup Conta Miau, merge por registro e reset de conta; solicita backup automático quando habilitado.
+- [ ] Validar CI, interação em Android/web, backup real e conflito entre dispositivos. Clientes antigos não conhecem a preferência; atualizar todos os dispositivos. Alias só funciona quando identificador conhecido, sem consulta adicional. Atividades de amigos não são filtradas por esta preferência.
 
 ### 54.8 — Segunda etapa
 - Episódios (temporadas, detalhes e IDs externos), lançamentos, disponibilidade TMDB/JustWatch e lojas RAWG passam a aceitar catálogo compartilhado quando a flag for ativada. Chave própria mantém prioridade.
