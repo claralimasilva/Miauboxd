@@ -184,6 +184,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         title: const Text('Widgets e notificações'),
         subtitle: const Text('Tela inicial e lembretes'),
         children: [
+          if (isWebRuntime) const WebPushTile(),
           if (isAndroidNative)
             HomeWidgetSettings(
               prefs: view.prefs,
