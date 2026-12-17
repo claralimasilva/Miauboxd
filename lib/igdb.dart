@@ -86,7 +86,10 @@ MediaEntry? igdbMetadataEntry(Map<String, dynamic> row) {
       : '';
   final released = row['first_release_date'];
   final year = released is int && released.abs() < 100000000000
-      ? DateTime.fromMillisecondsSinceEpoch(released * 1000, isUtc: true).year.toString()
+      ? DateTime.fromMillisecondsSinceEpoch(
+          released * 1000,
+          isUtc: true,
+        ).year.toString()
       : '';
   List<String> names(Object? raw) => raw is List
       ? raw.whereType<Map>().map((v) => v['name']).whereType<String>().toList()
@@ -100,8 +103,13 @@ MediaEntry? igdbMetadataEntry(Map<String, dynamic> row) {
     synopsis: row['summary'] is String ? row['summary'] as String : '',
     releaseYear: year,
     source: 'IGDB',
-    sourceUrl: uri != null && uri.host == 'www.igdb.com' &&
-        uri.scheme == 'https' && uri.userInfo.isEmpty ? uri.toString() : '',
+    sourceUrl:
+        uri != null &&
+            uri.host == 'www.igdb.com' &&
+            uri.scheme == 'https' &&
+            uri.userInfo.isEmpty
+        ? uri.toString()
+        : '',
     platforms: names(row['platforms']),
     genres: names(row['genres']),
   );
@@ -176,7 +184,9 @@ class IgdbClient {
   Future<List<MediaEntry>> metadata(String title, {int? id}) async {
     final term = title.trim().replaceAll(RegExp(r'[\x00-\x1f\x7f]'), ' ');
     if ((id == null && (term.length < 2 || term.length > 120)) ||
-        (id != null && id <= 0)) return [];
+        (id != null && id <= 0)) {
+      return [];
+    }
     final key = id != null ? 'id:$id' : 'title:${term.toLowerCase()}';
     final cached = _metadataCache[key];
     if (cached != null &&
@@ -195,7 +205,8 @@ class IgdbClient {
             : 'fields $_metadataFields; where id = $id; limit 1;',
         id == null ? {'title': term, 'metadata': '1'} : {'id': '$id'},
       );
-      final result = rows.whereType<Map<String, dynamic>>()
+      final result = rows
+          .whereType<Map<String, dynamic>>()
           .map(igdbMetadataEntry)
           .whereType<MediaEntry>()
           .where((entry) => id == null || entry.id == 'igdb:$id')
@@ -207,9 +218,10 @@ class IgdbClient {
       return result;
     });
     _metadataPending[key] = work;
-    _queue = work.then<void>((_) => Future<void>.delayed(
-      const Duration(milliseconds: 550),
-    ), onError: (Object _, StackTrace _) {});
+    _queue = work.then<void>(
+      (_) => Future<void>.delayed(const Duration(milliseconds: 550)),
+      onError: (Object _, StackTrace _) {},
+    );
     try {
       return await work;
     } finally {

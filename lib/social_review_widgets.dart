@@ -758,7 +758,11 @@ class _ReviewTile extends StatelessWidget {
     interaction: interaction,
     enabled: verified,
     refresh: () async {
-      final values = await actions.summaries([review.id], user: user, includePreview: true);
+      final values = await actions.summaries(
+        [review.id],
+        user: user,
+        includePreview: true,
+      );
       return values[review.id] ??
           (throw const CloudFailure('Comentário indisponível.'));
     },
@@ -767,10 +771,12 @@ class _ReviewTile extends StatelessWidget {
     sendReply: (id, body) =>
         actions.sendConfirmed(review.id, id, review.author, body, user: user),
     currentUser: user,
-    loadInlineReplies: (offset) => actions.inlineReplies(review.id, user: user, offset: offset),
+    loadInlineReplies: (offset) =>
+        actions.inlineReplies(review.id, user: user, offset: offset),
     sendMentionReply: (id, recipient, body) =>
         actions.sendConfirmed(review.id, id, recipient, body, user: user),
-    editInlineReply: (id, body) => actions.edit(review.id, id, body, user: user),
+    editInlineReply: (id, body) =>
+        actions.edit(review.id, id, body, user: user),
     deleteInlineReply: (id) => actions.remove(review.id, id, user: user),
     // Other callers still use the standalone thread for notification deep links.
     openReplies: () async => false,

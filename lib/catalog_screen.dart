@@ -803,9 +803,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
   MediaEntry? _resolvedExact;
   bool _igdbResults = false;
 
-  Future<List<MediaEntry>> _igdb(String term, {int? id}) async =>
-      IgdbClient(client, await SharedPreferences.getInstance())
-          .metadata(term, id: id);
+  Future<List<MediaEntry>> _igdb(String term, {int? id}) async => IgdbClient(
+    client,
+    await SharedPreferences.getInstance(),
+  ).metadata(term, id: id);
 
   @override
   void initState() {
@@ -846,17 +847,22 @@ class _CatalogScreenState extends State<CatalogScreen> {
         if (widget.replaceBrokenPoster) 'poster': '',
       });
       final candidate = exact.startsWith('igdb:')
-          ? (await _igdb(work.title, id: int.parse(exact.split(':').last))).first
+          ? (await _igdb(
+              work.title,
+              id: int.parse(exact.split(':').last),
+            )).first
           : await (await catalogFuture).details(
-        base,
-        omdb: await storage.read(key: 'omdb') ?? '',
-        rawg: await storage.read(key: 'rawg') ?? '',
-        tmdb: await storage.read(key: 'tmdb') ?? '',
-      );
+              base,
+              omdb: await storage.read(key: 'omdb') ?? '',
+              rawg: await storage.read(key: 'rawg') ?? '',
+              tmdb: await storage.read(key: 'tmdb') ?? '',
+            );
       if (!mounted) return;
       if ((!validCatalogPoster(work.poster) || widget.replaceBrokenPoster) &&
-              validCatalogPoster(candidate.poster) && candidate.poster != work.poster ||
-          work.synopsis.trim().isEmpty && candidate.synopsis.trim().isNotEmpty) {
+              validCatalogPoster(candidate.poster) &&
+              candidate.poster != work.poster ||
+          work.synopsis.trim().isEmpty &&
+              candidate.synopsis.trim().isNotEmpty) {
         setState(() {
           _resolvedExact = candidate;
           results = [candidate];
@@ -919,20 +925,26 @@ class _CatalogScreenState extends State<CatalogScreen> {
       List<MediaEntry> found;
       try {
         found = await (await catalogFuture).search(
-        widget.kind,
-        term,
-        omdb: await storage.read(key: 'omdb') ?? '',
-        rawg: await storage.read(key: 'rawg') ?? '',
-        tmdb: await storage.read(key: 'tmdb') ?? '',
-        page: requestedPage,
-      );
+          widget.kind,
+          term,
+          omdb: await storage.read(key: 'omdb') ?? '',
+          rawg: await storage.read(key: 'rawg') ?? '',
+          tmdb: await storage.read(key: 'tmdb') ?? '',
+          page: requestedPage,
+        );
       } catch (_) {
-        if (!widget.matchMode || widget.kind != MediaKind.game || requestedPage != 1) rethrow;
+        if (!widget.matchMode ||
+            widget.kind != MediaKind.game ||
+            requestedPage != 1)
+          rethrow;
         found = await _igdb(term);
         _igdbResults = true;
       }
-      if (widget.matchMode && widget.kind == MediaKind.game &&
-          requestedPage == 1 && found.isEmpty && !_igdbResults) {
+      if (widget.matchMode &&
+          widget.kind == MediaKind.game &&
+          requestedPage == 1 &&
+          found.isEmpty &&
+          !_igdbResults) {
         found = await _igdb(term);
         _igdbResults = true;
       }
@@ -941,8 +953,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
         results = found;
         if (widget.matchMode) {
           _matchCache[cacheKey] = (found, _igdbResults);
-          if (_matchCache.length > 12)
+          if (_matchCache.length > 12) {
             _matchCache.remove(_matchCache.keys.first);
+          }
         }
         page = requestedPage;
         message = found.isEmpty ? 'Nenhum resultado.' : '';
@@ -972,7 +985,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
   Future<void> _searchIgdb() async {
     if (busy || query.text.trim().length < 2) return;
     _matchDebounce?.cancel();
-    setState(() { busy = true; message = ''; retry = null; });
+    setState(() {
+      busy = true;
+      message = '';
+      retry = null;
+    });
     try {
       final found = await _igdb(query.text);
       if (!mounted) return;
@@ -983,10 +1000,13 @@ class _CatalogScreenState extends State<CatalogScreen> {
         message = found.isEmpty ? 'Nenhum resultado no IGDB.' : '';
       });
     } catch (_) {
-      if (mounted) setState(() {
-        message = 'IGDB indisponível. Tente novamente ou use o catálogo normal.';
-        retry = _searchIgdb;
-      });
+      if (mounted) {
+        setState(() {
+          message =
+              'IGDB indisponível. Tente novamente ou use o catálogo normal.';
+          retry = _searchIgdb;
+        });
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -994,7 +1014,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   Future<void> select(MediaEntry entry) async {
     if (busy || widget.alreadySaved?.call(entry) == true) return;
-    if (widget.deferDetails || identical(entry, _resolvedExact) || entry.id.startsWith('igdb:')) {
+    if (widget.deferDetails ||
+        identical(entry, _resolvedExact) ||
+        entry.id.startsWith('igdb:')) {
       busy = true;
       Navigator.pop(context, entry);
       return;
@@ -1118,12 +1140,17 @@ class _CatalogScreenState extends State<CatalogScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             TextButton(
-              onPressed: busy || _igdbResults || page <= 1 ? null : () => search(page - 1),
+              onPressed: busy || _igdbResults || page <= 1
+                  ? null
+                  : () => search(page - 1),
               child: const Text('Anterior'),
             ),
             TextButton(
               onPressed:
-                  busy || _igdbResults || results.isEmpty || (widget.matchMode && page >= 3)
+                  busy ||
+                      _igdbResults ||
+                      results.isEmpty ||
+                      (widget.matchMode && page >= 3)
                   ? null
                   : () => search(page + 1),
               child: const Text('Próxima'),

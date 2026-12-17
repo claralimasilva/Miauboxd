@@ -162,7 +162,8 @@ class SocialReviewInteractions {
     if (rows is! List || rows.length > pageSize) {
       throw const FormatException('Respostas inválidas.');
     }
-    return rows.whereType<Map>()
+    return rows
+        .whereType<Map>()
         .where((row) => row['author'] is Map)
         .map(CommunityReplyPreview.fromJson)
         .toList();

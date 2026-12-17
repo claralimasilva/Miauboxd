@@ -270,7 +270,10 @@ class _EntryDialogState extends State<EntryDialog> {
       replaceBrokenPoster: replaceBrokenPoster,
     );
     if (replaceBrokenPoster && next.poster == base.poster) {
-      _showFeedback('A fonte não forneceu uma capa diferente. Tente outra correspondência.', error: true);
+      _showFeedback(
+        'A fonte não forneceu uma capa diferente. Tente outra correspondência.',
+        error: true,
+      );
       return;
     }
     if (widget.isCatalogDuplicate?.call(next) == true) {
@@ -543,7 +546,9 @@ class _EntryDialogState extends State<EntryDialog> {
                   height: wide ? 220 : 200,
                   kind: widget.kind,
                   title: currentEntry!.title,
-                  onRepair: status == MediaStatus.notGame ? null : () => _matchMetadata(replaceBrokenPoster: true),
+                  onRepair: status == MediaStatus.notGame
+                      ? null
+                      : () => _matchMetadata(replaceBrokenPoster: true),
                 )
               : Hero(
                   tag: widget.heroTag!,
@@ -552,7 +557,9 @@ class _EntryDialogState extends State<EntryDialog> {
                     height: wide ? 220 : 200,
                     kind: widget.kind,
                     title: currentEntry!.title,
-                    onRepair: status == MediaStatus.notGame ? null : () => _matchMetadata(replaceBrokenPoster: true),
+                    onRepair: status == MediaStatus.notGame
+                        ? null
+                        : () => _matchMetadata(replaceBrokenPoster: true),
                   ),
                 ),
         ),

@@ -34,8 +34,10 @@ class CommunityInlineActions extends StatefulWidget {
   final Future<void> Function(bool wanted) setLike;
   final Future<void> Function(String id, String body) sendReply;
   final Future<bool> Function() openReplies;
-  final Future<List<CommunityReplyPreview>> Function(int offset)? loadInlineReplies;
-  final Future<void> Function(String id, String recipient, String body)? sendMentionReply;
+  final Future<List<CommunityReplyPreview>> Function(int offset)?
+  loadInlineReplies;
+  final Future<void> Function(String id, String recipient, String body)?
+  sendMentionReply;
   final Future<void> Function(String id)? deleteInlineReply;
   final Future<void> Function(String id, String body)? editInlineReply;
   final String? currentUser;
@@ -176,7 +178,10 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
       throw const CloudFailure('As permissões mudaram. Atualize novamente.');
     }
     setState(() {
-      if (reset) { _replies.clear(); _offset = 0; }
+      if (reset) {
+        _replies.clear();
+        _offset = 0;
+      }
       final seen = _replies.map((row) => row.id).toSet();
       _replies.addAll(rows.where((row) => seen.add(row.id)));
       _offset += rows.length;
@@ -208,29 +213,51 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(row.name, style: Theme.of(context).textTheme.labelMedium),
-              Text('@${row.username}', style: Theme.of(context).textTheme.bodySmall),
-              Text('${row.recipientHandle == null ? '' : '@${row.recipientHandle} '}${row.body}'),
+              Text(
+                '@${row.username}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              Text(
+                '${row.recipientHandle == null ? '' : '@${row.recipientHandle} '}${row.body}',
+              ),
               Wrap(
                 children: [
                   if (widget.sendMentionReply != null)
-                    TextButton(onPressed: _busy ? null : () => _target(row), child: const Text('Responder')),
-                  if (row.author == widget.currentUser && widget.editInlineReply != null)
-                    TextButton(onPressed: _busy ? null : () => _target(row, edit: true), child: const Text('Editar')),
-                  if (row.author == widget.currentUser && widget.deleteInlineReply != null)
                     TextButton(
-                      onPressed: _busy ? null : () async {
-                        if (!await confirmCommunityDelete(context, 'Excluir resposta?') || !mounted) return;
-                        await _run(() async {
-                          await widget.deleteInlineReply!(row.id);
-                          if (!mounted) return;
-                          setState(() {
-                            _replies.removeWhere((reply) => reply.id == row.id);
-                            _invalid = true;
-                          });
-                          await _refresh();
-                          if (_expanded) await _loadPage(reset: true);
-                        });
-                      },
+                      onPressed: _busy ? null : () => _target(row),
+                      child: const Text('Responder'),
+                    ),
+                  if (row.author == widget.currentUser &&
+                      widget.editInlineReply != null)
+                    TextButton(
+                      onPressed: _busy ? null : () => _target(row, edit: true),
+                      child: const Text('Editar'),
+                    ),
+                  if (row.author == widget.currentUser &&
+                      widget.deleteInlineReply != null)
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () async {
+                              if (!await confirmCommunityDelete(
+                                    context,
+                                    'Excluir resposta?',
+                                  ) ||
+                                  !mounted)
+                                return;
+                              await _run(() async {
+                                await widget.deleteInlineReply!(row.id);
+                                if (!mounted) return;
+                                setState(() {
+                                  _replies.removeWhere(
+                                    (reply) => reply.id == row.id,
+                                  );
+                                  _invalid = true;
+                                });
+                                await _refresh();
+                                if (_expanded) await _loadPage(reset: true);
+                              });
+                            },
                       child: const Text('Excluir'),
                     ),
                 ],
@@ -299,31 +326,53 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
               ),
           ],
         ),
-        if (widget.enabled && _revision == SocialConnections.revision &&
+        if (widget.enabled &&
+            _revision == SocialConnections.revision &&
             widget.loadInlineReplies != null) ...[
           if (_expanded) ...[
             if (_replies.isEmpty) const Text('Nenhuma resposta ainda.'),
             for (final reply in _replies) _replyTile(reply),
-            if (_more) TextButton(
-              onPressed: enabled ? () => _run(_loadPage) : null,
-              child: const Text('Carregar mais respostas'),
+            if (_more)
+              TextButton(
+                onPressed: enabled ? () => _run(_loadPage) : null,
+                child: const Text('Carregar mais respostas'),
+              ),
+            TextButton(
+              onPressed: enabled ? _open : null,
+              child: const Text('Ver menos'),
             ),
-            TextButton(onPressed: enabled ? _open : null, child: const Text('Ver menos')),
           ] else ...[
             if (value?.preview != null) _replyTile(value!.preview!),
             if ((value?.replies ?? 0) > (value?.preview == null ? 0 : 1))
-              TextButton(onPressed: enabled ? _open : null, child: const Text('Ver mais')),
+              TextButton(
+                onPressed: enabled ? _open : null,
+                child: const Text('Ver mais'),
+              ),
           ],
           if (_recipient != null || _editing != null)
-            Row(children: [
-              Expanded(child: Text(_editing != null ? 'Editando resposta' : 'Respondendo a @${_recipient!.username}')),
-              IconButton(tooltip: 'Cancelar resposta direcionada', onPressed: enabled ? () => setState(() {
-                _recipient = null;
-                _editing = null;
-                _pendingId = null;
-                _pendingBody = null;
-              }) : null, icon: const Icon(Icons.close)),
-            ]),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _editing != null
+                        ? 'Editando resposta'
+                        : 'Respondendo a @${_recipient!.username}',
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Cancelar resposta direcionada',
+                  onPressed: enabled
+                      ? () => setState(() {
+                          _recipient = null;
+                          _editing = null;
+                          _pendingId = null;
+                          _pendingBody = null;
+                        })
+                      : null,
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
         ],
         TextField(
           controller: _text,

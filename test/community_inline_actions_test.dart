@@ -130,28 +130,52 @@ void main() {
 
   testWidgets('reply preview expands in place only on demand', (tester) async {
     const first = CommunityReplyPreview(
-      id: '1', author: 'a', username: 'ana', name: 'Ana', avatar: 0,
+      id: '1',
+      author: 'a',
+      username: 'ana',
+      name: 'Ana',
+      avatar: 0,
       body: 'Mais recente',
     );
     const second = CommunityReplyPreview(
-      id: '2', author: 'b', username: 'bia', name: 'Bia', avatar: 1,
+      id: '2',
+      author: 'b',
+      username: 'bia',
+      name: 'Bia',
+      avatar: 1,
       body: 'Outra resposta',
     );
     var loads = 0;
     var popups = 0;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: SingleChildScrollView(
-        child: CommunityInlineActions(
-          interaction: const CommunityInteraction(0, false, 2, preview: first),
-          enabled: true,
-          refresh: () async => const CommunityInteraction(0, false, 2, preview: first),
-          setLike: (_) async {},
-          sendReply: (_, _) async {},
-          openReplies: () async { popups++; return false; },
-          loadInlineReplies: (offset) async { loads++; return [first, second]; },
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CommunityInlineActions(
+              interaction: const CommunityInteraction(
+                0,
+                false,
+                2,
+                preview: first,
+              ),
+              enabled: true,
+              refresh: () async =>
+                  const CommunityInteraction(0, false, 2, preview: first),
+              setLike: (_) async {},
+              sendReply: (_, _) async {},
+              openReplies: () async {
+                popups++;
+                return false;
+              },
+              loadInlineReplies: (offset) async {
+                loads++;
+                return [first, second];
+              },
+            ),
+          ),
         ),
-      )),
-    ));
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Mais recente'), findsOneWidget);
     expect(find.text('Outra resposta'), findsNothing);

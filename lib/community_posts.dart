@@ -586,13 +586,20 @@ class CommunityReplyPreview {
       name: author['display_name'] as String,
       avatar: author['avatar'] as int,
       body: row['body'] as String,
-      recipientHandle: recipient is Map ? recipient['username'] as String? : null,
+      recipientHandle: recipient is Map
+          ? recipient['username'] as String?
+          : null,
     );
   }
 }
 
 class CommunityInteraction {
-  const CommunityInteraction(this.likes, this.liked, this.replies, {this.preview});
+  const CommunityInteraction(
+    this.likes,
+    this.liked,
+    this.replies, {
+    this.preview,
+  });
   final int likes, replies;
   final bool liked;
   final CommunityReplyPreview? preview;
