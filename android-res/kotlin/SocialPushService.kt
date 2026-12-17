@@ -60,14 +60,14 @@ object SocialPush {
     @Synchronized
     fun clear(c: Context) {
         // Reject already queued messages immediately, even when offline.
-        val oldOwner = prefs(c).getString("owner", null)
-        check(prefs(c).edit().remove("owner").remove("device").commit())
+        val hadRegistration = prefs(c).contains("device") || prefs(c).contains("owner")
+        check(prefs(c).edit().remove("owner").remove("device").remove("seen").commit())
         if (Build.VERSION.SDK_INT >= 23) {
             for (notice in manager(c).activeNotifications) {
                 if (notice.tag?.startsWith("social:") == true) manager(c).cancel(notice.tag, notice.id)
             }
         } else manager(c).cancel("social", 7306)
-        if (oldOwner != null && configured(c)) {
+        if (hadRegistration && configured(c)) {
             val messaging = FirebaseMessaging.getInstance()
             messaging.isAutoInitEnabled = false
             messaging.deleteToken()

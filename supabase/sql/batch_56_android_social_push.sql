@@ -24,6 +24,14 @@ using(user_id=(select auth.uid()));
 create function miauboxd_private.stamp_android_push_device()
 returns trigger language plpgsql security invoker set search_path='' as $$
 begin
+  if tg_op='INSERT' then
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(new.user_id::text,5616));
+    if (select count(*) from public.miauboxd_android_push_devices d
+      where d.user_id=new.user_id and d.device_id<>new.device_id)>=10 then
+      raise exception 'Device limit reached' using errcode='22023';
+    end if;
+    return new;
+  end if;
   if new.user_id is distinct from old.user_id or new.device_id is distinct from old.device_id then
     raise exception 'Device identity cannot change' using errcode='42501';
   end if;
@@ -32,7 +40,7 @@ begin
   return new;
 end $$;
 revoke all on function miauboxd_private.stamp_android_push_device() from public,anon,authenticated;
-create trigger stamp_android_push_device before update on public.miauboxd_android_push_devices
+create trigger stamp_android_push_device before insert or update on public.miauboxd_android_push_devices
 for each row execute function miauboxd_private.stamp_android_push_device();
 
 create table public.miauboxd_android_push_jobs (

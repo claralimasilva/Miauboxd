@@ -217,6 +217,15 @@ class _LibraryScreenState extends State<LibraryScreen>
             onOpen: (entry) => edit(entry),
             releaseInbox: calendar.inbox,
             refreshLocal: () => calendar.syncInbox(items),
+            onOpenRelease: (id) async {
+              if (!mounted) return;
+              for (final entry in items) {
+                if (entry.id == id) {
+                  await edit(entry);
+                  break;
+                }
+              }
+            },
           ),
         ),
       );

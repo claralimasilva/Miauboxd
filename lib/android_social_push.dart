@@ -94,7 +94,10 @@ class AndroidSocialPush {
         await _clear(cloud, prefs);
         return false;
       }
-      if (!enable && prefs.getString(preference) != user) return false;
+      if (!enable && prefs.getString(preference) != user) {
+        if (local['owner'] != null) await _clear(cloud, prefs);
+        return false;
+      }
       if (enable) {
         final allowed = await androidServices.invokeMethod<bool>(
           'requestNotifications',

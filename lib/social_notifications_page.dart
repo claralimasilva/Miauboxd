@@ -618,7 +618,17 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
             value: _enabled!,
             onChanged: _busy
                 ? null
-                : (value) => _change(() => _service.setEnabled(_user, value)),
+                : (value) => _change(() async {
+                    await _service.setEnabled(_user, value);
+                    if (!value && isAndroidNative) {
+                      final cloud = MiauCloud(_client);
+                      await cloud.readSession();
+                      if (cloud.userId == widget.user) {
+                        await AndroidSocialPush.revoke(cloud);
+                        await _readPush();
+                      }
+                    }
+                  }),
           ),
         if (isAndroidNative && _enabled == true && _pushConfigured)
           SwitchListTile(
