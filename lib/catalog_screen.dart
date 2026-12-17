@@ -239,10 +239,49 @@ class CatalogSettings extends StatefulWidget {
 
 class _CatalogSettingsState extends State<CatalogSettings> {
   String? testing;
+  String? sharedStatus;
+  bool checkingShared = false;
+
+  Future<void> checkShared() async {
+    setState(() {
+      checkingShared = true;
+      sharedStatus = null;
+    });
+    String message;
+    try {
+      final response = await requestSharedCatalog({
+        'provider': 'tmdb',
+        'path': '/3/movie/popular',
+        'params': {'language': 'pt-BR', 'page': '1', 'include_adult': 'false'},
+      });
+      final error = sharedCatalogError(response);
+      if (error != null) {
+        message = error;
+      } else if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        message =
+            data is Map &&
+                data['results'] is List &&
+                (data['results'] as List).isNotEmpty
+            ? 'Catálogo Miau conectado (TMDB).'
+            : 'Catálogo Miau retornou dados vazios ou inválidos.';
+      } else {
+        message = 'Não foi possível consultar o Catálogo Miau.';
+      }
+    } catch (_) {
+      message = 'Não foi possível conectar ao Catálogo Miau.';
+    }
+    if (!mounted) return;
+    setState(() {
+      checkingShared = false;
+      sharedStatus = message;
+    });
+  }
+
   final statuses = <String, Future<String>>{};
   Future<String> status(String key) async {
     try {
-      return (await storage.read(key: key) ?? '').isEmpty
+      return (await storage.read(key: key) ?? '').trim().isEmpty
           ? (sharedCatalogEnabled
                 ? 'Catálogo Miau · automático'
                 : 'Não configurada')
@@ -451,6 +490,17 @@ class _CatalogSettingsState extends State<CatalogSettings> {
               subtitle: Text(
                 'O catálogo Miau funciona sem conta. Chaves próprias têm prioridade, ampliam seu limite de consultas e poupam a cota coletiva. Ao atingir a cota pessoal, o app tenta o catálogo Miau, se disponível.',
               ),
+            ),
+          if (sharedCatalogEnabled)
+            ListTile(
+              leading: const Icon(Icons.wifi_find_rounded),
+              title: const Text('Testar conexão com o Catálogo Miau'),
+              subtitle: Text(
+                checkingShared
+                    ? 'Verificando…'
+                    : sharedStatus ?? 'Teste a consulta sem usar sua chave.',
+              ),
+              onTap: checkingShared ? null : checkShared,
             ),
           if (testing != null) const LinearProgressIndicator(),
           ListTile(
@@ -811,8 +861,10 @@ class DiscoverPage extends StatefulWidget {
     this.onAccount,
     this.onHiddenChanged,
     this.deferDetails = false,
+    this.consumeReload,
   });
   final bool deferDetails;
+  final bool Function()? consumeReload;
   final Future<void> Function(MediaEntry) onSelect;
   final Set<String> savedIds;
   final Catalog? catalogOverride;
@@ -889,7 +941,9 @@ class _DiscoverPageState extends State<DiscoverPage>
     super.didUpdateWidget(oldWidget);
     if (widget.active && !oldWidget.active) {
       readPreferences();
-      if (cache.isEmpty && !busy) load();
+      if (cache.isEmpty && !busy) {
+        load(revalidate: widget.consumeReload?.call() ?? false);
+      }
     }
   }
 
@@ -1076,7 +1130,7 @@ class _DiscoverPageState extends State<DiscoverPage>
       if (mounted) {
         readPreferences();
         if (widget.active) {
-          load();
+          load(revalidate: widget.consumeReload?.call() ?? false);
         } else {
           setState(() => busy = false);
         }
@@ -1131,7 +1185,11 @@ class _DiscoverPageState extends State<DiscoverPage>
     };
   }
 
-  Future<void> load({bool refresh = false, bool append = false}) async {
+  Future<void> load({
+    bool refresh = false,
+    bool append = false,
+    bool revalidate = false,
+  }) async {
     final request = ++generation;
     offerGeneration++;
     onlySubscriptions = false;
@@ -1177,6 +1235,7 @@ class _DiscoverPageState extends State<DiscoverPage>
         client,
         prefs,
         closeInner: false,
+        revalidateFreshCache: revalidate,
         isCancelled: () => !mounted || request != generation,
       );
       searchClient = scoped;

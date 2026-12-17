@@ -150,8 +150,9 @@ class WorkAvailability {
           throw const CatalogException('Indisponível');
         }
         final data = jsonDecode(response.body) as JsonMap;
-        if (data['errors'] != null)
+        if (data['errors'] != null) {
           throw const CatalogException('Indisponível');
+        }
         final media = (data['data'] as JsonMap?)?['Media'] as JsonMap?;
         final offers = <String, AvailabilityOffer>{};
         String providerKey(String name) =>
@@ -568,9 +569,9 @@ class _AvailabilityTile extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         offer.name,
-                      style: theme.textTheme.labelSmall,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
+                        style: theme.textTheme.labelSmall,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ],

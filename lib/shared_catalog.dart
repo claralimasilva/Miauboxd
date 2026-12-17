@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -7,13 +8,14 @@ import 'cloud_backup.dart';
 
 const sharedCatalogEnabled = bool.fromEnvironment(
   'MIAU_SHARED_CATALOG_ENABLED',
+  defaultValue: kReleaseMode,
 );
 const _marker = 'miau-shared-catalog-v1';
 
 String catalogAccessKey(
   String personal, {
   bool enabled = sharedCatalogEnabled,
-}) => personal.isEmpty && enabled ? _marker : personal;
+}) => personal.trim().isEmpty && enabled ? _marker : personal.trim();
 
 /// Only replace our own sentinel, never forward a personal API key.
 Map<String, Object>? sharedCatalogRequest(Uri uri) {
@@ -84,6 +86,35 @@ bool catalogQuotaExceeded(http.Response response) {
   }
 }
 
+/// Public catalog failures are not missing personal credentials.
+String? sharedCatalogError(http.Response response) {
+  if (response.statusCode == 200) return null;
+  String? code;
+  try {
+    final data = jsonDecode(response.body);
+    if (data is Map) code = data['error']?.toString();
+  } catch (_) {
+    // Gateway errors may not contain JSON.
+  }
+  if (response.statusCode == 429) {
+    return 'Limite do Catálogo Miau atingido. Tente novamente mais tarde.';
+  }
+  if (code == 'sign_in_required') {
+    return 'Catálogo Miau para visitantes indisponível. Entre na Conta Miau '
+        'ou tente novamente mais tarde.';
+  }
+  if (code == 'invalid_session') {
+    return 'Sessão da Conta Miau inválida. Entre novamente.';
+  }
+  if (response.statusCode >= 500 ||
+      response.statusCode == 401 ||
+      response.statusCode == 403) {
+    return 'Catálogo Miau temporariamente indisponível. '
+        'Tente novamente mais tarde.';
+  }
+  return null;
+}
+
 /// Local installation budget; the server enforces independent durable caps.
 int sharedDailyLimit({required bool signedIn}) => signedIn ? 150 : 35;
 
@@ -119,7 +150,13 @@ Future<http.Response> requestSharedCatalog(Map<String, Object> request) async {
   final client = http.Client();
   try {
     final cloud = MiauCloud(client);
-    await cloud.readSession();
+    // Public metadata must still work when an old installation cannot read
+    // its optional account storage. Never send an unverified bearer token.
+    try {
+      await cloud.readSession();
+    } catch (_) {
+      // A guest request only accesses the public, quota-limited catalog.
+    }
     final signedIn = cloud.userId != null;
     final prefs = await SharedPreferences.getInstance();
     if (!await reserveSharedLocal(prefs, signedIn: signedIn)) {
