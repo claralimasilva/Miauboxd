@@ -11,6 +11,7 @@ import 'artist_collection_plan.dart';
 import 'artist_favorite_widgets.dart';
 import 'artist_page.dart';
 import 'catalog.dart';
+import 'library.dart';
 import 'catalog_screen.dart' show storage;
 import 'shared_catalog.dart';
 import 'search_intent_model.dart';
