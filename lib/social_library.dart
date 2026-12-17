@@ -393,6 +393,28 @@ class SocialLibrary {
   final IntegrationHttp transport;
   static const pageSize = 20;
   static const autoOwnerKey = 'social_sync_device_owner';
+  static String syncedLocalKey(String user) => 'social_synced_local:$user';
+
+  static bool needsAutomaticSync(SharedPreferences prefs, String user) {
+    if (prefs.getBool(cloudResetPendingKey) == true || prefs.getString(autoOwnerKey) != user) return false;
+    final owner = prefs.getString(cloudLocalOwnerKey);
+    if (owner != null && owner != user) return false;
+    if (prefs.getBool(privateWithdrawalPendingKey(user)) == true) return true;
+    final version = SocialLocalVersion.read(prefs);
+    return version == null || version.digest != prefs.getString(syncedLocalKey(user));
+  }
+
+  /// Null is legacy consent: never infer an opt-in on another device.
+  static Future<void> applyAutoConsent(SharedPreferences prefs, String user, SocialProfileDraft? profile, {bool invalidate = true}) async {
+    final owner = prefs.getString(cloudLocalOwnerKey);
+    if (prefs.getBool(cloudResetPendingKey) == true || (owner != null && owner != user)) return;
+    if (profile?.shareLibrary != true || profile?.autoSync == false) {
+      if (prefs.getString(autoOwnerKey) == user) await prefs.remove(autoOwnerKey);
+    } else if (profile?.autoSync == true && (owner == user || prefs.getString(autoOwnerKey) == user)) {
+      await prefs.setString(autoOwnerKey, user);
+    }
+    if (invalidate) await prefs.remove(syncedLocalKey(user));
+  }
   static final _syncing = <String>{};
   static const fields =
       'work_key,kind,status,favorite,title,catalog_id,platform';
@@ -624,6 +646,10 @@ class SocialLibrary {
         }
         throw const CloudFailure('Ative o compartilhamento da biblioteca.');
       }
+      if (!force && profile?.autoSync == false) {
+        await prefs.remove(autoOwnerKey);
+        return false;
+      }
       final pending = privateWithdrawalPendingKey(expectedUser);
       if (prefs.getBool(pending) == true) {
         final withdrawn = await withdrawPrivateReviews(
@@ -687,6 +713,7 @@ class SocialLibrary {
           cursor.pendingId == null &&
           remote == cursor.revision) {
         await cursorSave(prefs, key, cursor);
+        await prefs.setString(syncedLocalKey(expectedUser), version.digest);
         return true;
       }
       cursor = cursor.prepare(cursor.revision, digest);
@@ -717,6 +744,8 @@ class SocialLibrary {
           key,
           SocialSyncCursor(revision: cursor.revision, digest: cursor.digest),
         );
+        // Another device won. Retry only after a new local modification.
+        await prefs.setString(syncedLocalKey(expectedUser), version.digest);
         return false;
       }
       final revision = result['revision'] as String;
@@ -728,6 +757,7 @@ class SocialLibrary {
         key,
         SocialSyncCursor(revision: revision, digest: digest),
       );
+      await prefs.setString(syncedLocalKey(expectedUser), version.digest);
       return true;
     } finally {
       _syncing.remove(expectedUser);
