@@ -394,7 +394,7 @@ class _EntryDialogState extends State<EntryDialog> {
             // use balanced rows only when the available width is too small.
             final columns = width >= count * 48 ? count : (count + 1) ~/ 2;
             final gap = ((width - columns * 48) / (columns - 1))
-                .clamp(0.0, 4.0).toDouble();
+                .clamp(0.0, 4.0).floorToDouble();
             final buttonSize = ((width - (columns - 1) * gap) / columns)
                 .floorToDouble().clamp(48.0, 72.0).toDouble();
             final posterActionStyle = IconButton.styleFrom(
@@ -406,6 +406,7 @@ class _EntryDialogState extends State<EntryDialog> {
               maximumSize: Size.square(buttonSize),
               fixedSize: Size.square(buttonSize),
               visualDensity: VisualDensity.standard,
+              iconSize: buttonSize * .5,
               shape: const CircleBorder(),
             );
             final savedActionStyle = posterActionStyle.copyWith(
