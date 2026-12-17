@@ -267,17 +267,20 @@ class ReleaseCalendarPage extends StatelessWidget {
         appBar: AppBar(
           title: const Text('Próximos lançamentos'),
           actions: [
-            IconButton(
-              tooltip: 'Atualizar calendário',
-              onPressed: controller.busy
-                  ? null
-                  : () => controller.refresh(entries, manual: true),
-              icon: const Icon(Icons.refresh_rounded),
-            ),
+            if (MediaQuery.sizeOf(context).width >= 720)
+              IconButton(
+                tooltip: 'Atualizar calendário',
+                onPressed: controller.busy
+                    ? null
+                    : () => controller.refresh(entries, manual: true),
+                icon: const Icon(Icons.refresh_rounded),
+              ),
           ],
         ),
         body: RefreshIndicator(
-          onRefresh: () => controller.refresh(entries),
+          onRefresh: () => controller.busy
+              ? Future<void>.value()
+              : controller.refresh(entries, manual: true),
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16),
