@@ -25,7 +25,8 @@ Future<bool> confirmCommunityDelete(BuildContext context, String title) async =>
           ),
         ],
       ),
-    ) == true;
+    ) ==
+    true;
 
 class CommunityEditDialog extends StatefulWidget {
   const CommunityEditDialog({
@@ -141,10 +142,9 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
       _error = null;
     });
     try {
-      final summary = await widget.service.interactions(
-        [widget.post.id],
-        user: widget.user,
-      );
+      final summary = await widget.service.interactions([
+        widget.post.id,
+      ], user: widget.user);
       if (!summary.containsKey(widget.post.id)) {
         throw const CloudFailure('Publicação indisponível.');
       }
@@ -162,12 +162,14 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
         _visible = true;
       });
     } catch (error) {
-      if (mounted) setState(() {
-        _error = communityError(error);
-        _visible = false;
-        _rows.clear();
-        _more = false;
-      });
+      if (mounted) {
+        setState(() {
+          _error = communityError(error);
+          _visible = false;
+          _rows.clear();
+          _more = false;
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -186,7 +188,10 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
     });
     try {
       await widget.service.saveReply(
-        widget.post.id, _pendingId!, body, user: widget.user,
+        widget.post.id,
+        _pendingId!,
+        body,
+        user: widget.user,
       );
       if (!mounted) return;
       _text.clear();
@@ -195,10 +200,12 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
       setState(() => _busy = false);
       await _load();
     } catch (error) {
-      if (mounted) setState(() {
-        _error = communityError(error);
-        _busy = false;
-      });
+      if (mounted) {
+        setState(() {
+          _error = communityError(error);
+          _busy = false;
+        });
+      }
     }
   }
 
@@ -210,7 +217,11 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
         initial: row.body,
         limit: 1000,
         save: (text) => widget.service.saveReply(
-          widget.post.id, row.id, text, user: widget.user, editing: true,
+          widget.post.id,
+          row.id,
+          text,
+          user: widget.user,
+          editing: true,
         ),
       ),
     );
@@ -219,10 +230,17 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
 
   Future<void> _delete(CommunityPost row) async {
     if (!await confirmCommunityDelete(context, 'Excluir resposta?') ||
-        !mounted || _busy) return;
+        !mounted ||
+        _busy) {
+      return;
+    }
     setState(() => _busy = true);
     try {
-      await widget.service.removeReply(widget.post.id, row.id, user: widget.user);
+      await widget.service.removeReply(
+        widget.post.id,
+        row.id,
+        user: widget.user,
+      );
       if (mounted) setState(() => _rows.removeWhere((r) => r.id == row.id));
     } catch (error) {
       if (mounted) setState(() => _error = communityError(error));
@@ -241,7 +259,10 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
           if (_busy) const LinearProgressIndicator(),
           if (_error != null) ...[
             Text(_error!),
-            TextButton(onPressed: _busy ? null : () => _load(), child: const Text('Atualizar')),
+            TextButton(
+              onPressed: _busy ? null : () => _load(),
+              child: const Text('Atualizar'),
+            ),
           ],
           if (_visible) ...[
             Text('@${widget.post.username}'),
@@ -258,13 +279,17 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
                         children: [
                           SocialAvatar(index: row.avatar),
                           const SizedBox(width: 8),
-                          Expanded(child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(row.name),
-                              Text('@${row.username}${row.editedAt == null ? '' : ' · Editado'}'),
-                            ],
-                          )),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(row.name),
+                                Text(
+                                  '@${row.username}${row.editedAt == null ? '' : ' · Editado'}',
+                                ),
+                              ],
+                            ),
+                          ),
                           if (row.author == widget.user) ...[
                             IconButton(
                               tooltip: 'Editar comentário',

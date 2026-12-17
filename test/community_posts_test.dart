@@ -98,12 +98,7 @@ void main() {
     final cloud = MiauCloud(client);
     await cloud.readSession();
     final service = CommunityPosts(cloud);
-    final first = await service.read(
-      MediaKind.anime,
-      'mal:1',
-      0,
-      user: owner,
-    );
+    final first = await service.read(MediaKind.anime, 'mal:1', 0, user: owner);
     await service.read(
       MediaKind.anime,
       'mal:1',
@@ -115,69 +110,81 @@ void main() {
     client.close();
   });
 
-  test('posts attach only visible evaluation metadata and query authors once', () async {
-    const other = '00000000-0000-0000-0000-000000000002';
-    var evaluationRequests = 0;
-    final client = MockClient((request) async {
-      if (request.url.path.endsWith('/miauboxd_social_reviews')) {
-        evaluationRequests++;
-        final query = request.url.queryParameters;
-        expect(query['select'], 'user_id,rating,emotion');
-        expect(query['user_id'], 'in.($owner,$other)');
-        expect(query['episode'], 'eq.2');
-        return http.Response(jsonEncode([
-          {'user_id': owner, 'rating': 9, 'emotion': 1},
-        ]), 200);
-      }
-      return http.Response(jsonEncode([
-        post(id, 'First'),
-        post('20000000-0000-0000-0000-000000000002', 'Second'),
-        {
-          ...post('20000000-0000-0000-0000-000000000003', 'Private rating'),
-          'author_id': other,
-        },
-      ]), 200);
-    });
-    final cloud = MiauCloud(client);
-    await cloud.readSession();
-    final result = await CommunityPosts(cloud).read(
-      MediaKind.anime,
-      'mal:1',
-      2,
-      user: owner,
-    );
-    expect(evaluationRequests, 1);
-    expect(result.posts.map((p) => p.rating), [4.5, 4.5, null]);
-    expect(result.posts.map((p) => p.emotion), [1, 1, null]);
-    expect(result.posts.last.evaluationAvailable, isTrue);
-    client.close();
-  });
+  test(
+    'posts attach only visible evaluation metadata and query authors once',
+    () async {
+      const other = '00000000-0000-0000-0000-000000000002';
+      var evaluationRequests = 0;
+      final client = MockClient((request) async {
+        if (request.url.path.endsWith('/miauboxd_social_reviews')) {
+          evaluationRequests++;
+          final query = request.url.queryParameters;
+          expect(query['select'], 'user_id,rating,emotion');
+          expect(query['user_id'], 'in.($owner,$other)');
+          expect(query['episode'], 'eq.2');
+          return http.Response(
+            jsonEncode([
+              {'user_id': owner, 'rating': 9, 'emotion': 1},
+            ]),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode([
+            post(id, 'First'),
+            post('20000000-0000-0000-0000-000000000002', 'Second'),
+            {
+              ...post('20000000-0000-0000-0000-000000000003', 'Private rating'),
+              'author_id': other,
+            },
+          ]),
+          200,
+        );
+      });
+      final cloud = MiauCloud(client);
+      await cloud.readSession();
+      final result = await CommunityPosts(
+        cloud,
+      ).read(MediaKind.anime, 'mal:1', 2, user: owner);
+      expect(evaluationRequests, 1);
+      expect(result.posts.map((p) => p.rating), [4.5, 4.5, null]);
+      expect(result.posts.map((p) => p.emotion), [1, 1, null]);
+      expect(result.posts.last.evaluationAvailable, isTrue);
+      client.close();
+    },
+  );
 
-  test('post edit preserves identity and evaluation and only sends body', () async {
-    final original = CommunityPost.fromJson(
-      Map<String, dynamic>.from(post(id, 'First')),
-    ).withEvaluation(rating: 4.5, emotion: 1);
-    final client = MockClient((request) async {
-      expect(request.method, 'PATCH');
-      expect(request.url.queryParameters['id'], 'eq.$id');
-      expect(request.url.queryParameters['author_id'], 'eq.$owner');
-      expect(jsonDecode(request.body), {'body': 'Edited'});
-      return http.Response(jsonEncode([
-        {...post(id, 'Edited'), 'edited_at': '2026-12-16T22:00:00Z'},
-      ]), 200);
-    });
-    final cloud = MiauCloud(client);
-    await cloud.readSession();
-    final edited = await CommunityPosts(cloud).editPost(
-      original, 'Edited', user: owner,
-    );
-    expect(edited.id, original.id);
-    expect(edited.createdAt, original.createdAt);
-    expect(edited.rating, 4.5);
-    expect(edited.emotion, 1);
-    expect(edited.editedAt, isNotNull);
-    client.close();
-  });
+  test(
+    'post edit preserves identity and evaluation and only sends body',
+    () async {
+      final original = CommunityPost.fromJson(
+        Map<String, dynamic>.from(post(id, 'First')),
+      ).withEvaluation(rating: 4.5, emotion: 1);
+      final client = MockClient((request) async {
+        expect(request.method, 'PATCH');
+        expect(request.url.queryParameters['id'], 'eq.$id');
+        expect(request.url.queryParameters['author_id'], 'eq.$owner');
+        expect(jsonDecode(request.body), {'body': 'Edited'});
+        return http.Response(
+          jsonEncode([
+            {...post(id, 'Edited'), 'edited_at': '2026-12-16T22:00:00Z'},
+          ]),
+          200,
+        );
+      });
+      final cloud = MiauCloud(client);
+      await cloud.readSession();
+      final edited = await CommunityPosts(
+        cloud,
+      ).editPost(original, 'Edited', user: owner);
+      expect(edited.id, original.id);
+      expect(edited.createdAt, original.createdAt);
+      expect(edited.rating, 4.5);
+      expect(edited.emotion, 1);
+      expect(edited.editedAt, isNotNull);
+      client.close();
+    },
+  );
 
   testWidgets('only reported comment is hidden and can be revealed', (
     tester,

@@ -303,9 +303,9 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
   String? _error;
 
   Future<CommunityInteraction> _refreshInteractions() async {
-    final values = await widget.service.interactions(
-      [widget.post.id], user: widget.user,
-    );
+    final values = await widget.service.interactions([
+      widget.post.id,
+    ], user: widget.user);
     final value = values[widget.post.id];
     if (value == null) throw const CloudFailure('Publicação indisponível.');
     if (mounted) widget.onInteraction(value);
@@ -335,7 +335,9 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
         initial: widget.post.body,
         save: (text) async {
           final updated = await widget.service.editPost(
-            widget.post, text, user: widget.user,
+            widget.post,
+            text,
+            user: widget.user,
           );
           if (mounted) widget.onEdited(updated);
         },
@@ -345,7 +347,9 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
 
   Future<void> _delete() async {
     if (!await confirmCommunityDelete(context, 'Excluir publicação?') ||
-        !mounted) return;
+        !mounted) {
+      return;
+    }
     await _mutate(() async {
       await widget.service.removePost(widget.post.id, user: widget.user);
       if (mounted) widget.onDeleted();
@@ -356,11 +360,16 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => CommunityRepliesPage(
-          post: widget.post, service: widget.service, user: widget.user,
+          post: widget.post,
+          service: widget.service,
+          user: widget.user,
         ),
       ),
     );
-    if (mounted) await _mutate(() async { await _refreshInteractions(); });
+    if (mounted)
+      await _mutate(() async {
+        await _refreshInteractions();
+      });
   }
 
   @override
@@ -466,26 +475,38 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
               Row(
                 children: [
                   TextButton.icon(
-                    onPressed: _busy ? null : () => _mutate(() async {
-                      final current = widget.interaction ?? await _refreshInteractions();
-                      if (!mounted) return;
-                      final wanted = !current.liked;
-                      await widget.service.setLike(post.id, user: user, wanted: wanted);
-                      await _refreshInteractions();
-                    }),
+                    onPressed: _busy
+                        ? null
+                        : () => _mutate(() async {
+                            final current =
+                                widget.interaction ??
+                                await _refreshInteractions();
+                            if (!mounted) return;
+                            final wanted = !current.liked;
+                            await widget.service.setLike(
+                              post.id,
+                              user: user,
+                              wanted: wanted,
+                            );
+                            await _refreshInteractions();
+                          }),
                     icon: Icon(
                       widget.interaction?.liked == true
                           ? Icons.favorite_rounded
                           : Icons.favorite_border_rounded,
                       color: widget.interaction?.liked == true
-                          ? theme.colorScheme.primary : null,
+                          ? theme.colorScheme.primary
+                          : null,
                       size: 20,
                     ),
                     label: Text(widget.interaction?.likes.toString() ?? '—'),
                   ),
                   TextButton.icon(
                     onPressed: _busy ? null : _reply,
-                    icon: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
+                    icon: const Icon(
+                      Icons.chat_bubble_outline_rounded,
+                      size: 20,
+                    ),
                     label: Text(widget.interaction?.replies.toString() ?? '—'),
                   ),
                 ],
