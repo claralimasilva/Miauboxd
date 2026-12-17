@@ -26,6 +26,7 @@ class CommunityReviewButton extends StatefulWidget {
     this.episode = 0,
     this.clientFactory,
     this.beforeOpen,
+    this.beforePublish,
     this.iconOnly = false,
     this.iconStyle,
     this.alreadyWatched,
@@ -34,6 +35,7 @@ class CommunityReviewButton extends StatefulWidget {
   final int episode;
   final http.Client Function()? clientFactory;
   final Future<bool> Function()? beforeOpen;
+  final Future<bool> Function(BuildContext)? beforePublish;
   final bool iconOnly;
   final ButtonStyle? iconStyle;
   final bool? alreadyWatched;
@@ -105,6 +107,7 @@ class _CommunityReviewButtonState extends State<CommunityReviewButton> {
               episode: widget.episode,
               cache: _cache,
               clientFactory: widget.clientFactory,
+              beforePublish: widget.beforePublish,
             ),
           ),
         );
@@ -184,8 +187,10 @@ class _CommunityReviewsDialog extends StatefulWidget {
     required this.episode,
     required this.cache,
     this.clientFactory,
+    this.beforePublish,
   });
   final _CommunityReviewCache cache;
+  final Future<bool> Function(BuildContext)? beforePublish;
   final http.Client Function()? clientFactory;
   final MediaKind kind;
   final String workTitle;
@@ -355,6 +360,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                     episode: widget.episode,
                     workKey: widget.workKey,
                     quietLoading: _busy && _hasData,
+                    beforePublish: widget.beforePublish,
                   ),
                 if (_rows.isNotEmpty) ...[
                   const SizedBox(height: 16),
