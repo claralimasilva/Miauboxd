@@ -2,6 +2,9 @@
 import 'package:flutter/material.dart';
 
 import 'community_posts.dart';
+import 'emotions.dart';
+import 'rating_stars.dart';
+import 'social_review_projection.dart';
 import 'community_reply_page.dart';
 import 'cloud_backup.dart';
 import 'social_connections.dart';
@@ -190,6 +193,30 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
             child: const Text('Atualizar contadores'),
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// Identical evaluation layout in both community tabs.
+class CommunityEvaluation extends StatelessWidget {
+  const CommunityEvaluation({super.key, this.rating, this.emotion, this.available = true});
+  final double? rating;
+  final int? emotion;
+  final bool available;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasRating = rating != null && rating!.isFinite && rating! > 0;
+    final hasEmotion = emotion != null && emotion! >= 0 && emotion! < socialEmotionKeys.length;
+    return Wrap(
+      spacing: 10, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (hasRating) RatingStars(rating: rating!, size: 18),
+        if (hasEmotion) EmotionCat(emotion: socialEmotionKeys[emotion!], size: 32),
+        if (!hasRating && !hasEmotion)
+          Text(available ? 'Não avaliou' : 'Avaliação indisponível',
+            style: Theme.of(context).textTheme.bodySmall),
       ],
     );
   }
