@@ -83,3 +83,5 @@ jobs:
 
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_56_review_feed.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/review_feed_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_56_social_auto_sync.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_auto_sync_test.sql
