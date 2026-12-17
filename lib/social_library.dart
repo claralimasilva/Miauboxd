@@ -396,25 +396,42 @@ class SocialLibrary {
   static String syncedLocalKey(String user) => 'social_synced_local:$user';
 
   static bool needsAutomaticSync(SharedPreferences prefs, String user) {
-    if (prefs.getBool(cloudResetPendingKey) == true || prefs.getString(autoOwnerKey) != user) return false;
+    if (prefs.getBool(cloudResetPendingKey) == true ||
+        prefs.getString(autoOwnerKey) != user)
+      return false;
     final owner = prefs.getString(cloudLocalOwnerKey);
     if (owner != null && owner != user) return false;
     if (prefs.getBool(privateWithdrawalPendingKey(user)) == true) return true;
     final version = SocialLocalVersion.read(prefs);
-    return version == null || version.digest != prefs.getString(syncedLocalKey(user));
+    return version == null ||
+        version.digest != prefs.getString(syncedLocalKey(user));
   }
 
   /// Null is legacy consent: never infer an opt-in on another device.
-  static Future<void> applyAutoConsent(SharedPreferences prefs, String user, SocialProfileDraft? profile, {bool invalidate = true, bool explicitDeviceConsent = false}) async {
+  static Future<void> applyAutoConsent(
+    SharedPreferences prefs,
+    String user,
+    SocialProfileDraft? profile, {
+    bool invalidate = true,
+    bool explicitDeviceConsent = false,
+  }) async {
     final owner = prefs.getString(cloudLocalOwnerKey);
-    if (prefs.getBool(cloudResetPendingKey) == true || (owner != null && owner != user)) return;
+    if (prefs.getBool(cloudResetPendingKey) == true ||
+        (owner != null && owner != user))
+      return;
     if (profile?.shareLibrary != true || profile?.autoSync == false) {
-      if (prefs.getString(autoOwnerKey) == user) await prefs.remove(autoOwnerKey);
-    } else if (profile?.autoSync == true && (owner == user || prefs.getString(autoOwnerKey) == user || explicitDeviceConsent)) {
-      if (prefs.getString(autoOwnerKey) != user) await prefs.setString(autoOwnerKey, user);
+      if (prefs.getString(autoOwnerKey) == user)
+        await prefs.remove(autoOwnerKey);
+    } else if (profile?.autoSync == true &&
+        (owner == user ||
+            prefs.getString(autoOwnerKey) == user ||
+            explicitDeviceConsent)) {
+      if (prefs.getString(autoOwnerKey) != user)
+        await prefs.setString(autoOwnerKey, user);
     }
     if (invalidate) await prefs.remove(syncedLocalKey(user));
   }
+
   static final _syncing = <String>{};
   static const fields =
       'work_key,kind,status,favorite,title,catalog_id,platform';

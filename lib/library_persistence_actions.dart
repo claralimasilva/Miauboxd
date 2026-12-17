@@ -58,7 +58,10 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
   }
 
   Future<void> initializeSocialSync() async {
-    if (!mounted || socialConsentChecking || view.prefs.getBool(cloudResetPendingKey) == true) return;
+    if (!mounted ||
+        socialConsentChecking ||
+        view.prefs.getBool(cloudResetPendingKey) == true)
+      return;
     socialConsentChecking = true;
     final client = http.Client();
     try {
@@ -68,12 +71,18 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       if (!mounted || user == null) return;
       final prefs = view.prefs;
       final owner = prefs.getString(cloudLocalOwnerKey);
-      if (owner != user && prefs.getString(SocialLibrary.autoOwnerKey) != user) return;
+      if (owner != user && prefs.getString(SocialLibrary.autoOwnerKey) != user)
+        return;
       if (socialConsentCheckedUser != user) {
         final profile = await SocialProfiles(cloud).read(expectedUser: user);
         if (!mounted) return;
         await cloud.requireAccount(expectedUser: user);
-        await SocialLibrary.applyAutoConsent(prefs, user, profile, invalidate: false);
+        await SocialLibrary.applyAutoConsent(
+          prefs,
+          user,
+          profile,
+          invalidate: false,
+        );
         socialConsentCheckedUser = user;
       }
       if (mounted) scheduleSocialSync();
@@ -106,8 +115,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
           )
         : const Duration(seconds: 45);
     socialTimer = Timer(delay, () async {
-      if (!mounted ||
-          !SocialLibrary.needsAutomaticSync(view.prefs, owner)) {
+      if (!mounted || !SocialLibrary.needsAutomaticSync(view.prefs, owner)) {
         return;
       }
       if (savingProgress || socialSyncBusy) {

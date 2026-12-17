@@ -479,10 +479,15 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
   Future<void> _editProfile() async {
     var changed = false;
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => SocialProfilePage(
-        onOpen: widget.onOpen,
-        onSocialChanged: () { changed = true; widget.onSocialChanged?.call(); },
-      )),
+      MaterialPageRoute(
+        builder: (_) => SocialProfilePage(
+          onOpen: widget.onOpen,
+          onSocialChanged: () {
+            changed = true;
+            widget.onSocialChanged?.call();
+          },
+        ),
+      ),
     );
     if (mounted && widget.active && changed) await _load();
   }
@@ -494,15 +499,34 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
     final client = http.Client();
     try {
       final published = await SocialLibrary(MiauCloud(client)).sync(
-        List.of(widget.entries), expectedUser: user, prefs: widget.prefs, force: true,
+        List.of(widget.entries),
+        expectedUser: user,
+        prefs: widget.prefs,
+        force: true,
       );
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
-        published ? 'Biblioteca social sincronizada.' : 'A biblioteca mais recente já está publicada.',
-      )));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              published
+                  ? 'Biblioteca social sincronizada.'
+                  : 'A biblioteca mais recente já está publicada.',
+            ),
+          ),
+        );
+      }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
-        error is CloudFailure ? error.message : AppFailure.describe(error),
-      )));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error is CloudFailure
+                  ? error.message
+                  : AppFailure.describe(error),
+            ),
+          ),
+        );
+      }
     } finally {
       client.close();
       if (mounted) setState(() => _publishing = false);
@@ -636,7 +660,14 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
                                     cache: _hiddenCache,
                                     onChanged: () {
                                       _feedCache.clear();
-                                      widget.prefs.remove(SocialLibrary.syncedLocalKey(user)).then((_) => widget.onSocialChanged?.call());
+                                      widget.prefs
+                                          .remove(
+                                            SocialLibrary.syncedLocalKey(user),
+                                          )
+                                          .then(
+                                            (_) =>
+                                                widget.onSocialChanged?.call(),
+                                          );
                                     },
                                   ),
                                 ),
@@ -687,14 +718,23 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
           ListTile(
             dense: true,
             leading: const Icon(Icons.sync_rounded),
-            title: Text(widget.prefs.getString(SocialLibrary.autoOwnerKey) == _user
-              ? 'Sincronização automática' : 'Biblioteca compartilhada'),
+            title: Text(
+              widget.prefs.getString(SocialLibrary.autoOwnerKey) == _user
+                  ? 'Sincronização automática'
+                  : 'Biblioteca compartilhada',
+            ),
             subtitle: const Text('Gerencie em Ajustes → Privacidade social'),
             onTap: widget.onSettings,
             trailing: IconButton(
               tooltip: 'Sincronizar agora',
               onPressed: _busy || _publishing ? null : _publish,
-              icon: _publishing ? const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)) : const Icon(Icons.refresh_rounded),
+              icon: _publishing
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh_rounded),
             ),
           ),
       ],

@@ -126,7 +126,10 @@ void main() {
     expect(draft.isPrivate, isFalse);
     expect(draft.toJson(create: true)['notify_social'], isTrue);
     expect(draft.toJson(create: true)['auto_sync_social'], isTrue);
-    expect(draft.toJson(create: false).containsKey('auto_sync_social'), isFalse);
+    expect(
+      draft.toJson(create: false).containsKey('auto_sync_social'),
+      isFalse,
+    );
     final selected = SocialProfileDraft(
       username: 'miau',
       displayName: 'Miau',

@@ -127,9 +127,23 @@ class SocialProfiles {
     final headers = await cloud.headers(expectedUser: expectedUser);
     final fields = profile.toJson(create: create);
     if (!create && identityOnly) {
-      fields.removeWhere((key, _) => !const {'username','display_name','biography','avatar'}.contains(key));
+      fields.removeWhere(
+        (key, _) => !const {
+          'username',
+          'display_name',
+          'biography',
+          'avatar',
+        }.contains(key),
+      );
     } else if (!create && privacyOnly) {
-      fields.removeWhere((key, _) => const {'username','display_name','biography','avatar'}.contains(key));
+      fields.removeWhere(
+        (key, _) => const {
+          'username',
+          'display_name',
+          'biography',
+          'avatar',
+        }.contains(key),
+      );
     }
     final body = jsonEncode(fields);
     final response = create

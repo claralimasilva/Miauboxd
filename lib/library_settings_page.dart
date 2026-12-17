@@ -78,16 +78,22 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         ],
       ),
     ),
-    Card(child: ListTile(
-      leading: const Icon(Icons.privacy_tip_outlined),
-      title: const Text('Privacidade social'),
-      subtitle: const Text('Perfil, compartilhamento e sincronização'),
-      trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => SocialProfilePage(
-        privacyOnly: true,
-        onSocialChanged: scheduleSocialSync,
-      ))),
-    )),
+    Card(
+      child: ListTile(
+        leading: const Icon(Icons.privacy_tip_outlined),
+        title: const Text('Privacidade social'),
+        subtitle: const Text('Perfil, compartilhamento e sincronização'),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => SocialProfilePage(
+              privacyOnly: true,
+              onSocialChanged: scheduleSocialSync,
+            ),
+          ),
+        ),
+      ),
+    ),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-appearance'),
