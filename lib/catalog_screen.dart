@@ -17,6 +17,8 @@ import 'shared_catalog.dart';
 import 'library.dart';
 import 'igdb_panel.dart';
 import 'discover_preferences.dart';
+import 'discover_hidden.dart';
+import 'discover_hidden_page.dart';
 import 'work_availability.dart';
 import 'discover_friends.dart';
 import 'social_search_results.dart';
@@ -737,9 +739,11 @@ class DiscoverPosterCard extends StatelessWidget {
     super.key,
     required this.entry,
     required this.onTap,
+    this.onLongPress,
   });
   final MediaEntry entry;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -749,6 +753,7 @@ class DiscoverPosterCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -804,6 +809,7 @@ class DiscoverPage extends StatefulWidget {
     this.library = const [],
     this.active = true,
     this.onAccount,
+    this.onHiddenChanged,
     this.deferDetails = false,
   });
   final bool deferDetails;
@@ -813,6 +819,7 @@ class DiscoverPage extends StatefulWidget {
   final List<MediaEntry> library;
   final bool active;
   final VoidCallback? onAccount;
+  final VoidCallback? onHiddenChanged;
   @override
   State<DiscoverPage> createState() => _DiscoverPageState();
 }
@@ -855,6 +862,18 @@ class _DiscoverPageState extends State<DiscoverPage>
   final confirmedOffers = <String, bool>{};
   final _offerMemo = <String, (DateTime, List<AvailabilityOffer>)>{};
   static const _offerBatchSize = 12;
+  List<HiddenDiscoverWork> _hidden = [];
+
+  void _hiddenChanged() { if (mounted) unawaited(readHidden()); }
+  Future<void> readHidden() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) setState(() => _hidden = readHiddenDiscover(prefs));
+  }
+  Future<void> toggleHidden(MediaEntry entry) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    await confirmDiscoverVisibility(context, prefs, entry, onChanged: widget.onHiddenChanged);
+  }
 
   @override
   void didUpdateWidget(covariant DiscoverPage oldWidget) {
@@ -879,6 +898,7 @@ class _DiscoverPageState extends State<DiscoverPage>
         checkingOffers = false;
       }
       hideSpecials = prefs.getBool('discover_hide_specials') ?? false;
+      _hidden = readHiddenDiscover(prefs);
     });
   }
 
@@ -958,6 +978,7 @@ class _DiscoverPageState extends State<DiscoverPage>
             .where(
               (entry) =>
                   entry.kind != MediaKind.game &&
+                  (submitted.isNotEmpty || !isDiscoverHidden(entry, _hidden)) &&
                   (category == null || entry.kind == category),
             )
             .toList(),
@@ -1040,6 +1061,8 @@ class _DiscoverPageState extends State<DiscoverPage>
   @override
   void initState() {
     super.initState();
+    discoverHiddenRevision.addListener(_hiddenChanged);
+    unawaited(readHidden());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         readPreferences();
@@ -1054,6 +1077,7 @@ class _DiscoverPageState extends State<DiscoverPage>
 
   @override
   void dispose() {
+    discoverHiddenRevision.removeListener(_hiddenChanged);
     debounce?.cancel();
     generation++;
     searchClient?.close();
@@ -1278,6 +1302,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     final filtered = raw
         .where(
           (entry) =>
+              (submitted.isNotEmpty || !isDiscoverHidden(entry, _hidden)) &&
               (!hideSpecials || !isAnimeSpecial(entry)) &&
               (!onlySubscriptions ||
                   entry.kind == MediaKind.game ||
@@ -1347,6 +1372,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                 return DiscoverPosterCard(
                   entry: entry,
                   onTap: () => select(entry),
+                  onLongPress: () => toggleHidden(entry),
                 );
               }
 
