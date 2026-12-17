@@ -17,6 +17,8 @@ import 'social_review_projection.dart';
 import 'social_profile_view.dart';
 import 'social_mention_text.dart';
 import 'social_report_button.dart';
+import 'external_reviews.dart';
+import 'external_reviews_panel.dart';
 
 /// Load only on explicit tap. Avoid network work in offline/local details.
 class CommunityReviewButton extends StatefulWidget {
@@ -102,6 +104,7 @@ class _CommunityReviewButtonState extends State<CommunityReviewButton> {
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
             builder: (_) => _CommunityReviewsDialog(
+              work: widget.entry,
               kind: widget.entry.kind,
               workTitle: widget.entry.title,
               workKey: socialWorkKey(widget.entry),
@@ -183,6 +186,7 @@ class _CommunityReviewCache {
 
 class _CommunityReviewsDialog extends StatefulWidget {
   const _CommunityReviewsDialog({
+    required this.work,
     required this.kind,
     required this.workTitle,
     required this.workKey,
@@ -193,6 +197,7 @@ class _CommunityReviewsDialog extends StatefulWidget {
     this.beforePublish,
     this.onMissingWork,
   });
+  final MediaEntry work;
   final _CommunityReviewCache cache;
   final Future<bool> Function(BuildContext)? beforePublish;
   final Future<bool> Function(String user)? onMissingWork;
@@ -222,6 +227,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   bool _hasData = false;
   int _tab = 0;
   bool _postsVisited = false, _switching = false;
+  bool _criticsVisited = false;
+  final _criticsKey = GlobalKey<ExternalReviewsPanelState>();
+  late final _externalReviews = ExternalReviews(_client);
   int _permissionRevision = SocialConnections.revision;
   final _commentScroll = ScrollController();
   final _postScroll = ScrollController();
@@ -268,6 +276,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           _postsVisited = false;
         }
         if (tab == 1) _postsVisited = true;
+        if (tab == 2) _criticsVisited = true;
       });
       if (changed && !_busy) await _load();
     } catch (_) {
@@ -437,12 +446,12 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       ),
       actions: [
         IconButton(
-          tooltip: _tab == 0 ? 'Atualizar avaliações' : 'Atualizar publicações',
+          tooltip: switch (_tab) {0 => 'Atualizar avaliações', 1 => 'Atualizar publicações', _ => 'Atualizar críticas'},
           onPressed: _busy || _switching
               ? null
               : _tab == 0
               ? _refreshReviews
-              : _refreshPosts,
+              : _tab == 1 ? _refreshPosts : () async { await _criticsKey.currentState?.refresh(); },
           icon: const Icon(Icons.refresh_rounded),
         ),
       ],
@@ -467,7 +476,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     const SizedBox(height: 8),
-                    if (_error == null && _hasData)
+                    if (_tab != 2 && _error == null && _hasData)
                       if (_average == null)
                         const Text('Ainda sem avaliações')
                       else ...[
@@ -479,7 +488,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                           size: 22,
                         ),
                       ]
-                    else if (_error != null && _user != null)
+                    else if (_tab != 2 && _error != null && _user != null)
                       const Text('Nota geral indisponível'),
                     if (_user != null) ...[
                       const SizedBox(height: 10),
@@ -563,6 +572,12 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                         ),
                       ),
                     ),
+                    ExcludeFocus(
+                      excluding: _tab != 2,
+                      child: _user != null && _criticsVisited
+                          ? ExternalReviewsPanel(key: _criticsKey, work: widget.work, episode: widget.episode, service: _externalReviews)
+                          : const SizedBox.shrink(),
+                    ),
                   ],
                 ),
               ),
@@ -601,8 +616,9 @@ class _CommunityTabs extends StatelessWidget {
             for (final (i, label) in [
               'Comentários',
               'Publicações',
+              'Críticos',
             ].indexed) ...[
-              if (i == 1)
+              if (i > 0)
                 VerticalDivider(
                   width: 1,
                   thickness: 1,
