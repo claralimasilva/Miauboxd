@@ -18,6 +18,7 @@ import 'catalog.dart';
 import 'shared_catalog.dart';
 import 'library.dart';
 import 'igdb_panel.dart';
+import 'igdb.dart';
 import 'discover_preferences.dart';
 import 'discover_hidden.dart';
 import 'discover_hidden_page.dart';
@@ -33,6 +34,7 @@ const storage = FlutterSecureStorage();
 
 bool isOnlineCatalogEntry(MediaEntry entry) => const [
   'rawg:',
+  'igdb:',
   'imdb:',
   'tvmaze:',
   'tmdb:',
@@ -200,7 +202,9 @@ class ExpandableWorkPoster extends StatelessWidget {
     required this.title,
     this.height = 200,
     this.imageProvider,
+    this.onRepair,
   });
+  final VoidCallback? onRepair;
   final String url, title;
   final MediaKind kind;
   final double height;
@@ -298,7 +302,19 @@ class ExpandableWorkPoster extends StatelessWidget {
             semanticLabel: 'Capa de $title',
             frameBuilder: (_, child, frame, synchronous) =>
                 synchronous || frame != null ? child : fallback,
-            errorBuilder: (_, _, _) => fallback,
+            errorBuilder: (_, _, _) => onRepair == null
+                ? fallback
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      fallback,
+                      TextButton.icon(
+                        onPressed: onRepair,
+                        icon: const Icon(Icons.image_search_outlined),
+                        label: const Text('Recuperar capa'),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),
@@ -757,12 +773,14 @@ class CatalogScreen extends StatefulWidget {
     this.matchMode = false,
     this.alreadySaved,
     this.existingWork,
+    this.replaceBrokenPoster = false,
   });
 
   final bool deferDetails;
   final bool matchMode;
   final bool Function(MediaEntry)? alreadySaved;
   final MediaEntry? existingWork;
+  final bool replaceBrokenPoster;
   final MediaKind kind;
   final String query;
   final VoidCallback? onCustom;
@@ -784,6 +802,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
   Timer? _matchDebounce;
   final _matchCache = <String, List<MediaEntry>>{};
   MediaEntry? _resolvedExact;
+  bool _igdbResults = false;
+
+  Future<List<MediaEntry>> _igdb(String term, {int? id}) async =>
+      IgdbClient(client, await SharedPreferences.getInstance())
+          .metadata(term, id: id);
 
   @override
   void initState() {
@@ -805,6 +828,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
             'tmdb:tv:',
             'imdb:',
             'rawg:',
+            'igdb:',
             'mal:',
             'anilist:',
             'tvmaze:',
@@ -817,15 +841,23 @@ class _CatalogScreenState extends State<CatalogScreen> {
     }
     setState(() => busy = true);
     try {
-      final candidate = await (await catalogFuture).details(
-        MediaEntry.fromJson({...work.toJson(), 'id': exact}),
+      final base = MediaEntry.fromJson({
+        ...work.toJson(),
+        'id': exact,
+        if (widget.replaceBrokenPoster) 'poster': '',
+      });
+      final candidate = exact.startsWith('igdb:')
+          ? (await _igdb(work.title, id: int.parse(exact.split(':').last))).first
+          : await (await catalogFuture).details(
+        base,
         omdb: await storage.read(key: 'omdb') ?? '',
         rawg: await storage.read(key: 'rawg') ?? '',
         tmdb: await storage.read(key: 'tmdb') ?? '',
       );
       if (!mounted) return;
-      if (validCatalogPoster(candidate.poster) ||
-          candidate.synopsis.trim().isNotEmpty) {
+      if ((!validCatalogPoster(work.poster) || widget.replaceBrokenPoster) &&
+              validCatalogPoster(candidate.poster) && candidate.poster != work.poster ||
+          work.synopsis.trim().isEmpty && candidate.synopsis.trim().isNotEmpty) {
         setState(() {
           _resolvedExact = candidate;
           results = [candidate];
@@ -881,9 +913,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
       message = '';
       retry = null;
       if (requestedPage == 1) results = [];
+      _igdbResults = false;
     });
     try {
-      final found = await (await catalogFuture).search(
+      List<MediaEntry> found;
+      try {
+        found = await (await catalogFuture).search(
         widget.kind,
         term,
         omdb: await storage.read(key: 'omdb') ?? '',
@@ -891,6 +926,16 @@ class _CatalogScreenState extends State<CatalogScreen> {
         tmdb: await storage.read(key: 'tmdb') ?? '',
         page: requestedPage,
       );
+      } catch (_) {
+        if (!widget.matchMode || widget.kind != MediaKind.game || requestedPage != 1) rethrow;
+        found = await _igdb(term);
+        _igdbResults = true;
+      }
+      if (widget.matchMode && widget.kind == MediaKind.game &&
+          requestedPage == 1 && found.isEmpty && !_igdbResults) {
+        found = await _igdb(term);
+        _igdbResults = true;
+      }
       if (!mounted) return;
       setState(() {
         results = found;
@@ -924,9 +969,32 @@ class _CatalogScreenState extends State<CatalogScreen> {
     }
   }
 
+  Future<void> _searchIgdb() async {
+    if (busy || query.text.trim().length < 2) return;
+    _matchDebounce?.cancel();
+    setState(() { busy = true; message = ''; retry = null; });
+    try {
+      final found = await _igdb(query.text);
+      if (!mounted) return;
+      setState(() {
+        _igdbResults = true;
+        results = found;
+        page = 1;
+        message = found.isEmpty ? 'Nenhum resultado no IGDB.' : '';
+      });
+    } catch (_) {
+      if (mounted) setState(() {
+        message = 'IGDB indisponível. Tente novamente ou use o catálogo normal.';
+        retry = _searchIgdb;
+      });
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> select(MediaEntry entry) async {
     if (busy || widget.alreadySaved?.call(entry) == true) return;
-    if (widget.deferDetails || identical(entry, _resolvedExact)) {
+    if (widget.deferDetails || identical(entry, _resolvedExact) || entry.id.startsWith('igdb:')) {
       busy = true;
       Navigator.pop(context, entry);
       return;
@@ -1000,6 +1068,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
             onPressed: busy ? null : widget.onCustom,
             child: const Text('Adicionar personalizado'),
           ),
+        if (widget.matchMode && widget.kind == MediaKind.game)
+          TextButton.icon(
+            onPressed: busy ? null : _searchIgdb,
+            icon: const Icon(Icons.sports_esports_outlined),
+            label: const Text('Buscar no IGDB'),
+          ),
         if (widget.matchMode)
           const Text(
             'Escolha a obra correspondente ou volte para continuar manualmente.',
@@ -1044,12 +1118,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             TextButton(
-              onPressed: busy || page <= 1 ? null : () => search(page - 1),
+              onPressed: busy || _igdbResults || page <= 1 ? null : () => search(page - 1),
               child: const Text('Anterior'),
             ),
             TextButton(
               onPressed:
-                  busy || results.isEmpty || (widget.matchMode && page >= 3)
+                  busy || _igdbResults || results.isEmpty || (widget.matchMode && page >= 3)
                   ? null
                   : () => search(page + 1),
               child: const Text('Próxima'),
