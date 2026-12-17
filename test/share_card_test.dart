@@ -222,7 +222,9 @@ void main() {
       );
       await tester.ensureVisible(toggle);
       expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
-      await tester.tap(toggle);
+      await tester.ensureVisible(find.text('Incluir data da atividade'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Incluir data da atividade').hitTestable());
       await tester.pumpAndSettle();
       expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
       expect(
@@ -231,7 +233,9 @@ void main() {
             .showActivityDate,
         isFalse,
       );
-      await tester.tap(toggle);
+      await tester.ensureVisible(find.text('Incluir data da atividade'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Incluir data da atividade').hitTestable());
       await tester.pumpAndSettle();
       final picker = find.text('Alterar data do card');
       await tester.ensureVisible(picker);
