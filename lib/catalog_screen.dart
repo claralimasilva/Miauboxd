@@ -1095,6 +1095,37 @@ class _DiscoverPageState extends State<DiscoverPage>
     super.dispose();
   }
 
+  // Keep the general tab's existing mode and cache keys. Individual tabs
+  // expose the separate charts rather than mixing premiere and popularity.
+  List<String> _charts(MediaKind kind, MediaKind? selected, String search) {
+    if (search.isNotEmpty) return ['popular'];
+    if (selected != null) {
+      return [
+        'popular',
+        'trending',
+        'recent',
+        if (kind == MediaKind.series) 'seasons',
+        if (mode == 'recommended') 'recommended',
+      ];
+    }
+    return [
+      if (mode == 'trending') 'trending' else 'popular',
+      if (mode == 'recent') 'recent',
+    ];
+  }
+
+  String _chartKey(MediaKind kind, String chart, MediaKind? selected, String search) {
+    if (selected == MediaKind.series && search.isEmpty && chart == 'recent') {
+      return '${kind.name}:true:premieres:$search';
+    }
+    return switch (chart) {
+      'seasons' => '${kind.name}:true:seasons:$search',
+      'trending' => '${kind.name}:false:trend:$search',
+      'recent' => '${kind.name}:true:$search',
+      _ => '${kind.name}:false:$search',
+    };
+  }
+
   Future<void> load({bool refresh = false, bool append = false}) async {
     final request = ++generation;
     offerGeneration++;
@@ -1118,12 +1149,8 @@ class _DiscoverPageState extends State<DiscoverPage>
       loading.clear();
 
       for (final kind in types) {
-        for (final recent in [
-          false,
-          if (search.isEmpty && (selected != null || mode == 'recent')) true,
-        ]) {
-          final key =
-              '${kind.name}:$recent:${mode == 'trending' && search.isEmpty && !recent ? 'trend:' : ''}$search';
+        for (final chart in _charts(kind, selected, search).where((chart) => chart != 'recommended')) {
+          final key = _chartKey(kind, chart, selected, search);
           if (refresh || append || !cache.containsKey(key)) {
             loading.add(key);
             errors.remove(key);
@@ -1161,14 +1188,10 @@ class _DiscoverPageState extends State<DiscoverPage>
     }
     await Future.wait([
       for (final kind in types)
-        for (final recent in [
-          false,
-          if (search.isEmpty && (selected != null || mode == 'recent')) true,
-        ])
+        for (final chart in _charts(kind, selected, search).where((chart) => chart != 'recommended'))
           () async {
             if (!mounted || request != generation) return;
-            final key =
-                '${kind.name}:$recent:${mode == 'trending' && search.isEmpty && !recent ? 'trend:' : ''}$search';
+            final key = _chartKey(kind, chart, selected, search);
             if (!refresh && !append && cache.containsKey(key)) return;
             try {
               final sectionPage = append
@@ -1184,18 +1207,25 @@ class _DiscoverPageState extends State<DiscoverPage>
                       tmdb: tmdb,
                       page: sectionPage,
                     )
-                  : mode == 'trending' && search.isEmpty && !recent
+                  : chart == 'trending'
                   ? await requestCatalog.trending(
                       kind,
                       tmdb: tmdb,
                       rawg: rawg,
                       page: sectionPage,
                     )
+                  : selected == MediaKind.series && search.isEmpty &&
+                        (chart == 'recent' || chart == 'seasons')
+                  ? await requestCatalog.seriesPremieres(
+                      tmdb: tmdb,
+                      page: sectionPage,
+                      returning: chart == 'seasons',
+                    )
                   : await requestCatalog.popular(
                       kind,
                       tmdb: tmdb,
                       rawg: rawg,
-                      recent: recent,
+                      recent: chart == 'recent',
                       query: search,
                       page: sectionPage,
                     );
@@ -1304,9 +1334,8 @@ class _DiscoverPageState extends State<DiscoverPage>
     }
   }
 
-  Widget section(MediaKind kind, bool recent) {
-    final key =
-        '${kind.name}:$recent:${mode == 'trending' && submitted.isEmpty && !recent ? 'trend:' : ''}$submitted';
+  Widget section(MediaKind kind, String chart) {
+    final key = _chartKey(kind, chart, category, submitted);
     final raw = cache[key] ?? [];
     final filtered = raw
         .where(
@@ -1318,27 +1347,32 @@ class _DiscoverPageState extends State<DiscoverPage>
                   confirmedOffers[entry.id] == true),
         )
         .toList();
-    final entries = mode == 'recommended' && submitted.isEmpty
+    final entries = submitted.isEmpty &&
+            (chart == 'recommended' ||
+                (category == null && mode == 'recommended'))
         ? recommendDiscover(filtered, widget.library)
         : filtered;
+    final label = submitted.isNotEmpty
+        ? 'resultados'
+        : chart == 'seasons'
+        ? 'novas temporadas'
+        : chart == 'recent'
+        ? (category == MediaKind.series ? 'estreias dos últimos 90 dias' : 'lançamentos recentes')
+        : chart == 'recommended' || (category == null && mode == 'recommended')
+        ? 'para você'
+        : chart == 'trending'
+        ? (kind == MediaKind.game
+            ? 'populares entre lançamentos'
+            : kind == MediaKind.anime
+            ? 'em alta / em exibição'
+            : 'em alta na semana')
+        : 'populares';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 16),
         Text(
-          '${searchCategories[kind.index + 1]} — ${submitted.isNotEmpty
-              ? 'resultados'
-              : recent
-              ? 'lançamentos recentes'
-              : mode == 'recommended'
-              ? 'para você'
-              : mode == 'trending'
-              ? (kind == MediaKind.game
-                    ? 'populares entre lançamentos'
-                    : kind == MediaKind.anime
-                    ? 'em alta / em exibição'
-                    : 'em alta na semana')
-              : 'populares'}',
+          '${searchCategories[kind.index + 1]} — $label',
           style: Theme.of(context).textTheme.titleMedium,
         ),
         if (errors.containsKey(key))
@@ -1385,7 +1419,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                 );
               }
 
-              if (desktop || category != null) {
+              if (desktop || (category != null && submitted.isNotEmpty)) {
                 return GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
@@ -1608,12 +1642,13 @@ class _DiscoverPageState extends State<DiscoverPage>
               },
             ),
             for (final kind
-                in category == null ? MediaKind.values : [category!]) ...[
-              if (mode != 'recent' || submitted.isNotEmpty)
-                section(kind, false),
-              if (submitted.isEmpty && (category != null || mode == 'recent'))
-                section(kind, true),
-            ],
+                in category == null ? MediaKind.values : [category!])
+              for (final chart in _charts(kind, category, submitted))
+                if (category != null ||
+                    mode != 'recent' ||
+                    submitted.isNotEmpty ||
+                    chart == 'recent')
+                  section(kind, chart),
             TextButton(
               onPressed: busy
                   ? null
