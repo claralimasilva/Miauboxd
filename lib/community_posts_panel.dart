@@ -184,6 +184,11 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
                       ),
                     ],
                   ),
+                  if (widget.episode > 0)
+                    Text(
+                      'Comente apenas sobre este episódio e os anteriores.',
+                      style: theme.textTheme.bodySmall,
+                    ),
                   if (_sendError != null)
                     Text(
                       _sendError!,
@@ -219,6 +224,7 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
             post: post,
             user: widget.user,
             verified: !_loading,
+            service: widget.service,
           ),
         if (_more)
           TextButton(
@@ -230,20 +236,30 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
   }
 }
 
-class _CommunityPostTile extends StatelessWidget {
+class _CommunityPostTile extends StatefulWidget {
   const _CommunityPostTile({
     super.key,
     required this.post,
     required this.user,
     required this.verified,
+    required this.service,
   });
 
   final CommunityPost post;
   final String user;
   final bool verified;
+  final CommunityPosts service;
 
   @override
+  State<_CommunityPostTile> createState() => _CommunityPostTileState();
+}
+
+class _CommunityPostTileState extends State<_CommunityPostTile> {
+  @override
   Widget build(BuildContext context) {
+    final post = widget.post;
+    final verified = widget.verified;
+    final user = widget.user;
     final theme = Theme.of(context);
     final local = post.createdAt.toLocal();
     final labels = MaterialLocalizations.of(context);
@@ -293,10 +309,150 @@ class _CommunityPostTile extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            if (verified) Text(post.body),
+            if (verified)
+              CommunitySpoilerContent(
+                key: ValueKey('spoiler:${post.id}'),
+                reported: post.spoilerReported,
+                onReport: post.author == user
+                    ? null
+                    : () => widget.service.reportSpoiler(post.id, user: user),
+                child: Text(post.body),
+              ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Hide only the text of a flagged comment; users explicitly choose to reveal it.
+class CommunitySpoilerContent extends StatefulWidget {
+  const CommunitySpoilerContent({
+    super.key,
+    required this.reported,
+    required this.child,
+    this.onReport,
+  });
+
+  final bool reported;
+  final Widget child;
+  final Future<void> Function()? onReport;
+
+  @override
+  State<CommunitySpoilerContent> createState() => _CommunitySpoilerContentState();
+}
+
+class _CommunitySpoilerContentState extends State<CommunitySpoilerContent> {
+  bool _revealed = false, _reportedHere = false, _busy = false;
+  String? _error;
+  bool get _flagged => widget.reported || _reportedHere;
+
+  @override
+  void didUpdateWidget(covariant CommunitySpoilerContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.reported && !oldWidget.reported && !_reportedHere) {
+      _revealed = false;
+    }
+  }
+
+  Future<void> _report() async {
+    final report = widget.onReport;
+    if (report == null || _busy || _flagged) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Marcar como spoiler?'),
+        content: const Text(
+          'Marque apenas se o comentário revelar acontecimentos além desta obra ou episódio.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Marcar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await report();
+      if (mounted) {
+        setState(() {
+          _reportedHere = true;
+          _revealed = false;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = error is CloudFailure
+            ? error.message
+            : AppFailure.describe(error));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_flagged && !_revealed)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              children: [
+                const Icon(Icons.visibility_off_outlined, size: 30),
+                const SizedBox(height: 8),
+                const Text(
+                  'Esse comentário foi relatado como spoiler!',
+                  textAlign: TextAlign.center,
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _revealed = true),
+                  child: const Text('Mostrar'),
+                ),
+              ],
+            ),
+          )
+        else ...[
+          widget.child,
+          if (_flagged)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => setState(() => _revealed = false),
+                icon: const Icon(Icons.visibility_off_outlined, size: 18),
+                label: const Text('Ocultar'),
+              ),
+            )
+          else if (widget.onReport != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: _busy ? null : _report,
+                icon: const Icon(Icons.flag_outlined, size: 18),
+                label: const Text('Marcar como spoiler'),
+              ),
+            ),
+        ],
+        if (_error != null)
+          Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+      ],
     );
   }
 }
