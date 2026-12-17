@@ -165,6 +165,100 @@ class MediaPoster extends StatelessWidget {
   }
 }
 
+/// Only used in work details. The preview and viewer share an identical
+/// image provider/key, so opening the viewer can reuse the decoded image
+/// and the existing disk-backed cache, without looking up catalog metadata.
+class ExpandableWorkPoster extends StatelessWidget {
+  const ExpandableWorkPoster({
+    super.key, required this.url, required this.kind, required this.title,
+    this.height = 200, this.imageProvider,
+  });
+  final String url, title;
+  final MediaKind kind;
+  final double height;
+  final ImageProvider<Object>? imageProvider;
+
+  @override
+  Widget build(BuildContext context) {
+    final uri = Uri.tryParse(url);
+    final fallback = MediaPoster(url: '', kind: kind, height: height);
+    if (imageProvider == null &&
+        (uri == null || uri.scheme != 'https' || uri.host.isEmpty)) {
+      return fallback;
+    }
+    final width = (MediaQuery.sizeOf(context).width.clamp(1.0, 640.0) *
+        MediaQuery.devicePixelRatioOf(context)).round().clamp(1, 1080).toInt();
+    final provider = imageProvider ?? ResizeImage.resizeIfNeeded(
+      width, null, CachedNetworkImageProvider(url),
+    );
+    return Semantics(
+      button: true,
+      label: 'Ampliar capa de $title',
+      child: GestureDetector(
+        key: const ValueKey('expand-work-poster'),
+        onTap: () => showDialog<void>(
+          context: context,
+          barrierDismissible: true,
+          barrierColor: Colors.black87,
+          builder: (dialogContext) => Dialog(
+            backgroundColor: Colors.transparent,
+            shadowColor: Colors.transparent,
+            insetPadding: const EdgeInsets.all(12),
+            child: SafeArea(
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  GestureDetector(
+                    key: const ValueKey('expanded-work-poster'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => Navigator.pop(dialogContext),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: 1000,
+                        maxHeight: MediaQuery.sizeOf(dialogContext).height * .85,
+                      ),
+                      child: Image(
+                        image: provider,
+                        fit: BoxFit.contain,
+                        semanticLabel: 'Capa ampliada de $title',
+                        errorBuilder: (_, _, _) => const Padding(
+                          padding: EdgeInsets.all(32),
+                          child: Text('Capa indisponível', style: TextStyle(color: Colors.white)),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 4, right: 4,
+                    child: IconButton.filled(
+                      tooltip: 'Fechar capa ampliada',
+                      style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
+                      onPressed: () => Navigator.pop(dialogContext),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Image(
+            image: provider,
+            height: height, width: height * .7,
+            fit: BoxFit.cover,
+            semanticLabel: 'Capa de $title',
+            frameBuilder: (_, child, frame, synchronous) =>
+              synchronous || frame != null ? child : fallback,
+            errorBuilder: (_, _, _) => fallback,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 enum CatalogKeyResult {
   valid,
   empty,
