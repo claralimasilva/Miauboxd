@@ -368,7 +368,10 @@ void main() {
       ),
       'Minha resenha',
     );
-    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    final saveButton = find.widgetWithText(FilledButton, 'Salvar');
+    expect(tester.widget<FilledButton>(saveButton).onPressed, isNotNull);
+    await tester.tap(saveButton);
     await tester.pumpAndSettle();
     expect(saved, 'Minha resenha');
     expect(find.byType(AlertDialog), findsNothing);
