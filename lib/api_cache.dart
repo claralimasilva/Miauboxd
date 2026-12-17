@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io';
+import 'http_date.dart';
 import 'api_diagnostics.dart';
 import 'shared_catalog.dart';
 import 'cache_store.dart';
@@ -227,12 +227,10 @@ class ApiCacheClient extends http.BaseClient {
         if (proposed.isAfter(until)) until = proposed;
       } else {
         try {
-          final proposed = HttpDate.parse(retry);
+          final proposed = parseMiauHttpDate(retry);
           if (proposed.isAfter(until)) until = proposed;
         } on FormatException {
           // Malformed header: use the conservative minimum.
-        } on HttpException {
-          // Malformed HTTP date: use the conservative minimum.
         }
       }
     }
