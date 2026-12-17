@@ -8,6 +8,42 @@ import 'package:miauboxd/discover_hidden.dart';
 import 'package:miauboxd/main.dart';
 
 void main() {
+  testWidgets('source is a compact link without a visible raw URL', (
+    tester,
+  ) async {
+    const url = 'https://www.themoviedb.org/movie/42';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EntryDialog(
+            kind: MediaKind.film,
+            entry: MediaEntry(
+              id: 'tmdb:movie:42',
+              title: 'Filme',
+              kind: MediaKind.film,
+              source: 'TMDB',
+              sourceUrl: url,
+            ),
+            isSaved: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final source = find.widgetWithText(TextButton, 'TMDB');
+    expect(source, findsOneWidget);
+    expect(
+      find.descendant(
+        of: source,
+        matching: find.byIcon(Icons.open_in_new_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.widget<TextButton>(source).onPressed, isNotNull);
+    expect(find.text(url), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('quick actions confirm above the card after successful writes', (
     tester,
   ) async {
