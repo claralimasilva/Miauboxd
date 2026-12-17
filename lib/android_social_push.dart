@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:flutter/services.dart';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -6,6 +9,37 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_updater.dart';
 import 'cloud_backup.dart';
 import 'platform_support.dart';
+
+enum AndroidPushResult {
+  registered('Este aparelho foi registrado.'),
+  unsupported('Avisos na gaveta estão disponíveis somente no APK Android.'),
+  configuration('Este APK não contém a configuração do Firebase. Atualize o aplicativo.'),
+  account('Entre novamente na Conta Miau para ativar os avisos.'),
+  disabled('Avisos sociais desativados neste aparelho.'),
+  permission('Permita notificações do Miauboxd nas configurações do Android.'),
+  channel('Ative o canal Comunidade Miauboxd nas configurações do Android.'),
+  firebase('Não foi possível obter o registro do Firebase. Verifique a conexão e o Google Play Services.'),
+  authorization('O servidor recusou a autorização. Entre novamente na Conta Miau e tente de novo.'),
+  server('Não foi possível registrar o aparelho no servidor. Tente novamente mais tarde.'),
+  binding('Não foi possível confirmar a ativação neste aparelho. Tente novamente.'),
+  network('Não foi possível conectar ao serviço de notificações. Verifique a internet.');
+
+  const AndroidPushResult(this.message);
+  final String message;
+  bool get success => this == registered;
+  bool get needsSettings => this == permission || this == channel;
+
+  static AndroidPushResult fromNativeCode(String code) => switch (code) {
+    'firebase_config' => configuration,
+    'permission' => permission,
+    'channel' => channel,
+    'firebase_token' => firebase,
+    _ => binding,
+  };
+
+  static AndroidPushResult fromHttp(int status) =>
+      status == 401 || status == 403 ? authorization : server;
+}
 
 /// Optional per-device push. No token is stored in Flutter preferences,
 /// backup payloads or logs. Native delivery also verifies the bound account.
@@ -18,10 +52,14 @@ class AndroidSocialPush {
   static Future<Map<Object?, Object?>> state() async {
     if (!isAndroidNative) return {};
     try {
-      return await androidServices.invokeMapMethod<Object?, Object?>(
-            'socialPushState',
-          ) ??
-          {};
+      final native = await androidServices.invokeMapMethod<Object?, Object?>(
+        'socialPushState',
+      );
+      final prefs = await SharedPreferences.getInstance();
+      return {
+        ...?native,
+        'registeredOwner': prefs.getString(preference),
+      };
     } catch (_) {
       return {};
     }
@@ -71,14 +109,17 @@ class AndroidSocialPush {
     await work;
   }
 
-  static Future<bool> sync({bool enable = false}) async {
-    if (!isAndroidNative) return false;
+  static Future<bool> sync({bool enable = false}) async =>
+      (await syncDetailed(enable: enable)).success;
+
+  static Future<AndroidPushResult> syncDetailed({bool enable = false}) async {
+    if (!isAndroidNative) return AndroidPushResult.unsupported;
     final work = _queue.then((_) => _sync(enable: enable));
     _queue = work.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     return work;
   }
 
-  static Future<bool> _sync({required bool enable}) async {
+  static Future<AndroidPushResult> _sync({required bool enable}) async {
     final client = http.Client();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -86,40 +127,49 @@ class AndroidSocialPush {
       await cloud.readSession();
       final user = cloud.userId;
       final local = await state();
-      if (local['configured'] != true) return false;
+      if (local['configured'] != true) return AndroidPushResult.configuration;
       if (user == null ||
           (prefs.getString(cloudLocalOwnerKey) != null &&
               prefs.getString(cloudLocalOwnerKey) != user) ||
           (local['owner'] != null && local['owner'] != user)) {
         await _clear(cloud, prefs);
-        return false;
+        return AndroidPushResult.account;
       }
       if (!enable && prefs.getString(preference) != user) {
         if (local['owner'] != null) await _clear(cloud, prefs);
-        return false;
+        return AndroidPushResult.disabled;
       }
       if (enable) {
         final allowed = await androidServices.invokeMethod<bool>(
           'requestNotifications',
         );
-        if (allowed != true) return false;
+        if (allowed != true) return AndroidPushResult.permission;
       } else if (local['allowed'] != true) {
         await _clear(cloud, prefs);
-        return false;
+        return AndroidPushResult.permission;
+      }
+      if (local['channelAllowed'] == false) {
+        return AndroidPushResult.channel;
       }
       final registration = await androidServices
           .invokeMapMethod<String, String>('socialPushToken')
           .timeout(const Duration(seconds: 15));
       final token = registration?['token'];
       final device = registration?['device'];
-      if (token == null || device == null || token.length > 4096) return false;
+      if (token == null ||
+          token.isEmpty ||
+          device == null ||
+          device.isEmpty ||
+          token.length > 4096) {
+        return AndroidPushResult.firebase;
+      }
       final identity = '$user:$device:$token';
       if (!enable &&
           identity == _registered &&
           _registeredAt != null &&
           DateTime.now().difference(_registeredAt!) <
               const Duration(hours: 24)) {
-        return true;
+        return AndroidPushResult.registered;
       }
       final headers = await cloud.headers(expectedUser: user);
       final response = await client
@@ -138,22 +188,32 @@ class AndroidSocialPush {
             }),
           )
           .timeout(const Duration(seconds: 10));
-      if (response.statusCode < 200 || response.statusCode >= 300) return false;
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return AndroidPushResult.fromHttp(response.statusCode);
+      }
       await cloud.requireAccount(expectedUser: user);
       final bound = await androidServices.invokeMethod<bool>('socialPushBind', {
         'owner': user,
         'device': device,
       });
-      if (bound != true) return false;
+      if (bound != true) return AndroidPushResult.binding;
       if (!await prefs.setString(preference, user)) {
         await _clear(cloud, prefs);
-        return false;
+        return AndroidPushResult.binding;
       }
       _registered = identity;
       _registeredAt = DateTime.now();
-      return true;
+      return AndroidPushResult.registered;
+    } on PlatformException catch (error) {
+      return AndroidPushResult.fromNativeCode(error.code);
+    } on TimeoutException {
+      return AndroidPushResult.network;
+    } on http.ClientException {
+      return AndroidPushResult.network;
+    } on CloudFailure {
+      return AndroidPushResult.authorization;
     } catch (_) {
-      return false;
+      return AndroidPushResult.server;
     } finally {
       client.close();
     }
