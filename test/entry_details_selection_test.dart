@@ -55,7 +55,10 @@ void main() {
       expect(tester.getCenter(add).dy, tester.getCenter(favorite).dy);
       expect(tester.getCenter(favorite).dy, tester.getCenter(share).dy);
       expect(tester.getCenter(add).dx, lessThan(tester.getCenter(favorite).dx));
-      expect(tester.getCenter(favorite).dx, lessThan(tester.getCenter(share).dx));
+      expect(
+        tester.getCenter(favorite).dx,
+        lessThan(tester.getCenter(share).dx),
+      );
       await tester.tap(add);
       await tester.pumpAndSettle();
       expect(result?.status, MediaStatus.planned);
