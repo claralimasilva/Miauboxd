@@ -57,11 +57,40 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     }
   }
 
+  Future<void> initializeSocialSync() async {
+    if (!mounted || socialConsentChecking || view.prefs.getBool(cloudResetPendingKey) == true) return;
+    socialConsentChecking = true;
+    final client = http.Client();
+    try {
+      final cloud = MiauCloud(client);
+      await cloud.readSession();
+      final user = cloud.userId;
+      if (!mounted || user == null) return;
+      final prefs = view.prefs;
+      final owner = prefs.getString(cloudLocalOwnerKey);
+      if (owner != user && prefs.getString(SocialLibrary.autoOwnerKey) != user) return;
+      if (socialConsentCheckedUser != user) {
+        final profile = await SocialProfiles(cloud).read(expectedUser: user);
+        if (!mounted) return;
+        await cloud.requireAccount(expectedUser: user);
+        await SocialLibrary.applyAutoConsent(prefs, user, profile, invalidate: false);
+        socialConsentCheckedUser = user;
+      }
+      if (mounted) scheduleSocialSync();
+    } catch (_) {
+      // Offline: keep previously authorized local state and retry on resume.
+      if (mounted) scheduleSocialSync();
+    } finally {
+      client.close();
+      socialConsentChecking = false;
+    }
+  }
+
   void scheduleSocialSync({bool retry = false}) {
     final owner = view.prefs.getString(SocialLibrary.autoOwnerKey);
     if (owner == null ||
         !mounted ||
-        view.prefs.getBool(cloudResetPendingKey) == true) {
+        !SocialLibrary.needsAutomaticSync(view.prefs, owner)) {
       return;
     }
     socialTimer?.cancel();
@@ -78,7 +107,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
         : const Duration(seconds: 45);
     socialTimer = Timer(delay, () async {
       if (!mounted ||
-          view.prefs.getString(SocialLibrary.autoOwnerKey) != owner) {
+          !SocialLibrary.needsAutomaticSync(view.prefs, owner)) {
         return;
       }
       if (savingProgress || socialSyncBusy) {
