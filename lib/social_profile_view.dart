@@ -356,6 +356,18 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
   DateTime? _lastLoaded;
   int? _loadedConnectionRevision;
   Future<void>? _activationLoad;
+  DateTime? _lastManualRefresh;
+
+  Future<void> _refreshOwnProfile() async {
+    if (_busy || _publishing || _activationLoad != null) return;
+    final now = DateTime.now();
+    final last = _lastManualRefresh;
+    if (last != null && now.difference(last) < const Duration(seconds: 15)) {
+      return;
+    }
+    _lastManualRefresh = now;
+    await _load();
+  }
   static const _refreshInterval = Duration(minutes: 2);
 
   @override
@@ -555,8 +567,11 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
   Widget build(BuildContext context) {
     super.build(context);
     final profile = _profile;
-    return ListView(
-      key: const PageStorageKey('my-profile-scroll'),
+    return RefreshIndicator(
+      onRefresh: _refreshOwnProfile,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        key: const PageStorageKey('my-profile-scroll'),
       padding: const EdgeInsets.all(16),
       children: [
         Row(
@@ -573,12 +588,13 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
                 onOpen: widget.onOpen,
                 color: Theme.of(context).colorScheme.onSurface,
               ),
-            IconButton(
-              tooltip: 'Atualizar perfil',
-              color: Theme.of(context).colorScheme.onSurface,
-              onPressed: _busy || _publishing ? null : _load,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
+            if (MediaQuery.sizeOf(context).width >= 720)
+              IconButton(
+                tooltip: 'Atualizar perfil',
+                color: Theme.of(context).colorScheme.onSurface,
+                onPressed: _busy || _publishing ? null : _refreshOwnProfile,
+                icon: const Icon(Icons.refresh_rounded),
+              ),
           ],
         ),
         if (_busy && profile == null) const LinearProgressIndicator(),
@@ -756,6 +772,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
             ),
           ),
       ],
+      ),
     );
   }
 }
@@ -839,6 +856,24 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
       _libraryReadFailed = false;
       _person = _load();
     });
+  }
+
+  DateTime? _lastManualRefresh;
+
+  Future<void> _refreshFromGesture() async {
+    if (_refreshing || _changing) return;
+    final now = DateTime.now();
+    final last = _lastManualRefresh;
+    if (last != null && now.difference(last) < const Duration(seconds: 15)) {
+      return;
+    }
+    _lastManualRefresh = now;
+    _refresh();
+    try {
+      await _person;
+    } catch (_) {
+      // The FutureBuilder presents the error and explicit retry.
+    }
   }
 
   void _refreshIfStale() {
@@ -961,11 +996,12 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
     appBar: AppBar(
       title: const Text('Perfil'),
       actions: [
-        IconButton(
-          tooltip: 'Atualizar perfil',
-          onPressed: _changing ? null : _refresh,
-          icon: const Icon(Icons.refresh_rounded),
-        ),
+        if (MediaQuery.sizeOf(context).width >= 720)
+          IconButton(
+            tooltip: 'Atualizar perfil',
+            onPressed: _changing ? null : _refreshFromGesture,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
       ],
     ),
     body:
@@ -980,14 +1016,18 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
             }
             final person = snapshot.data?.$1;
             if (snapshot.hasError || person == null) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+              return RefreshIndicator(
+                onRefresh: _refreshFromGesture,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(16),
                   children: [
-                    const Text('Perfil indisponível.'),
-                    TextButton(
-                      onPressed: _refresh,
-                      child: const Text('Atualizar'),
+                    const Center(child: Text('Perfil indisponível.')),
+                    Center(
+                      child: TextButton(
+                        onPressed: _refresh,
+                        child: const Text('Tentar novamente'),
+                      ),
                     ),
                   ],
                 ),
@@ -1006,8 +1046,11 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
                 (!refreshing || !person.isPrivate) &&
                 person.shareLibrary != false &&
                 (person.shareLibrary == true || works.isNotEmpty);
-            return ListView(
-              padding: const EdgeInsets.all(16),
+            return RefreshIndicator(
+              onRefresh: _refreshFromGesture,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
               children: [
                 if (refreshing) const LinearProgressIndicator(),
                 if (person.id != widget.expectedUser)
@@ -1085,6 +1128,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
                       : 'Nenhuma obra compartilhada ou acesso restrito.',
                 ),
               ],
+              ),
             );
           },
         ),
