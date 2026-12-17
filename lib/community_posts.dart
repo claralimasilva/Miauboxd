@@ -16,6 +16,7 @@ class CommunityPost {
     required this.createdAt,
     this.editedAt,
     this.spoilerReported = false,
+    this.isPrivate = false,
     this.rating,
     this.emotion,
     this.evaluationAvailable = true,
@@ -25,7 +26,7 @@ class CommunityPost {
   final int avatar;
   final DateTime createdAt;
   final DateTime? editedAt;
-  final bool spoilerReported;
+  final bool spoilerReported, isPrivate;
   final double? rating;
   final int? emotion;
   final bool evaluationAvailable;
@@ -44,6 +45,7 @@ class CommunityPost {
     createdAt: createdAt,
     editedAt: editedAt,
     spoilerReported: spoilerReported,
+    isPrivate: isPrivate,
     rating: rating,
     emotion: emotion,
     evaluationAvailable: available,
@@ -59,6 +61,7 @@ class CommunityPost {
       avatar: profile['avatar'] as int,
       body: row['body'] as String,
       spoilerReported: row['spoiler_reported'] == true,
+      isPrivate: row['is_private'] == true,
       createdAt: DateTime.parse(row['created_at'] as String),
       editedAt: row['edited_at'] == null
           ? null
@@ -82,7 +85,7 @@ class CommunityPosts {
   static const pageSize = 20;
   static const _table = 'miauboxd_community_posts';
   static const _select =
-      'id,author_id,body,created_at,edited_at,spoiler_reported,author:miauboxd_social_profiles!miauboxd_community_posts_author_id_fkey!inner(username,display_name,avatar)';
+      'id,author_id,body,created_at,edited_at,spoiler_reported,is_private,author:miauboxd_social_profiles!miauboxd_community_posts_author_id_fkey!inner(username,display_name,avatar)';
   static final _uuid = RegExp(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
     caseSensitive: false,
@@ -270,6 +273,7 @@ class CommunityPosts {
     CommunityPost post,
     String text, {
     required String user,
+    bool? isPrivate,
   }) async {
     final body = text.trim();
     if (body.isEmpty || body.runes.length > 2000 || post.author != user) {
@@ -284,7 +288,7 @@ class CommunityPosts {
         'author_id': 'eq.$user',
         'select': _select,
       },
-      body: {'body': body},
+      body: {'body': body, if (isPrivate != null) 'is_private': isPrivate},
     );
     if (rows is! List || rows.length != 1) {
       throw const CloudFailure('Publicação indisponível.');
@@ -478,6 +482,7 @@ class CommunityPosts {
     String content, {
     required String user,
     required String preferredWorkKey,
+    bool isPrivate = false,
     Future<bool> Function(String user)? onMissingWork,
   }) async {
     final body = content.trim();
@@ -525,6 +530,7 @@ class CommunityPosts {
         'catalog_id': catalog,
         'episode': episode,
         'body': body,
+        'is_private': isPrivate,
       },
     );
     // A lost response must not produce a duplicate on retry. Resolve the
@@ -548,7 +554,7 @@ class CommunityPosts {
     final post = CommunityPost.fromJson(
       Map<String, dynamic>.from(rows.single as Map),
     );
-    if (post.id != id || post.author != user || post.body != body) {
+    if (post.id != id || post.author != user || post.body != body || post.isPrivate != isPrivate) {
       throw const CloudFailure('Não foi possível confirmar a publicação.');
     }
     return (await _withEvaluations(
