@@ -337,22 +337,6 @@ class _EntryDialogState extends State<EntryDialog> {
     return true;
   }
 
-  Future<bool> _prepareReview() async {
-    if (!await _confirmPublicationStatus(context) ||
-        !mounted ||
-        currentEntry == null) {
-      return false;
-    }
-    final current = currentEntry!;
-    if (current.rating == rating && current.privateReview == privateReview) {
-      return true;
-    }
-    final next = MediaEntry.fromJson(current.toJson())
-      ..rating = rating
-      ..privateReview = privateReview;
-    return _savePosterChange(next);
-  }
-
   Future<bool> _confirmPublicationStatus(BuildContext dialogContext) async {
     if (!mounted || _adding || currentEntry == null) return false;
     // Only persisted status counts when the user publishes before saving.
@@ -1029,31 +1013,6 @@ class _EntryDialogState extends State<EntryDialog> {
                         onChanged: (value) => setState(() => rating = value),
                       ),
                     ),
-                    SliderTheme(
-                      data: SliderTheme.of(
-                        context,
-                      ).copyWith(showValueIndicator: ShowValueIndicator.never),
-                      child: Slider(
-                        value: rating,
-                        max: 5,
-                        divisions: 10,
-                        onChanged: (value) => setState(() => rating = value),
-                      ),
-                    ),
-                    if (currentEntry != null &&
-                        widget.onSavePosterAction != null &&
-                        socialCatalogId(currentEntry!).isNotEmpty)
-                      Center(
-                        child: CommunityReviewButton(
-                          entry: currentEntry!,
-                          focusReview: true,
-                          readEntry: () => currentEntry,
-                          beforeOpen: _prepareReview,
-                          beforePublish: _confirmPublicationStatus,
-                          onSaveReview: _saveOwnReview,
-                          onMissingWork: widget.onMissingCommunityWork,
-                        ),
-                      ),
                     const SizedBox(height: 12),
                     if (review.text.trim().isNotEmpty)
                       ExpansionTile(
