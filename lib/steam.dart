@@ -253,7 +253,9 @@ List<MediaEntry> mergeSteam(
         );
       }
     } else if (matches.length == 1) {
-      final entry = matches.single;
+      final original = matches.single;
+      final entry = fillMissingWorkMetadata(original, game);
+      result[result.indexOf(original)] = entry;
       entry.steamAppId = id;
       entry.steamMinutes = game.steamMinutes ?? entry.steamMinutes;
       entry.steamLastPlayed = game.steamLastPlayed ?? entry.steamLastPlayed;
