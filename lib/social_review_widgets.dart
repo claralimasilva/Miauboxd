@@ -7,13 +7,11 @@ import 'community_posts.dart';
 import 'community_inline_actions.dart';
 import 'social_review_interactions.dart';
 import 'community_posts_panel.dart';
-import 'emotions.dart';
 import 'library.dart';
 import 'rating_stars.dart';
 import 'social_avatar.dart';
 import 'social_connections.dart';
 import 'social_hidden_works.dart';
-import 'social_review_projection.dart';
 import 'social_reviews.dart';
 import 'social_review_thread.dart';
 import 'social_profile_view.dart';
@@ -674,18 +672,8 @@ class _ReviewTile extends StatelessWidget {
                   scope: 0,
                 ),
               ),
-            if (review.rating != null)
-              RatingStars(rating: review.rating!, size: 18)
-            else
-              const Text('Não avaliou'),
             if (verified) ...[
-              if (review.emotion != null &&
-                  review.emotion! >= 0 &&
-                  review.emotion! < socialEmotionKeys.length)
-                EmotionCat(
-                  emotion: socialEmotionKeys[review.emotion!],
-                  size: 36,
-                ),
+              CommunityEvaluation(rating: review.rating, emotion: review.emotion),
               if (review.review.isNotEmpty)
                 CommunitySpoilerContent(
                   key: ValueKey('legacy-spoiler:${review.id}'),
