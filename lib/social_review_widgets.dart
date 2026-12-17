@@ -226,6 +226,18 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   int _permissionRevision = SocialConnections.revision;
   final _commentScroll = ScrollController();
   final _postScroll = ScrollController();
+  DateTime? _lastManualRefresh;
+
+  Future<void> _refreshReviews() async {
+    if (_busy || _switching || _tab != 0) return;
+    final now = DateTime.now();
+    final last = _lastManualRefresh;
+    if (last != null && now.difference(last) < const Duration(seconds: 15)) {
+      return;
+    }
+    _lastManualRefresh = now;
+    await _load();
+  }
 
   Future<void> _selectTab(int tab) async {
     if (_tab == tab || _switching || _user == null) return;
@@ -413,6 +425,14 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
             ? 'Avaliações da comunidade'
             : 'Comunidade · episódio ${widget.episode}',
       ),
+      actions: [
+        if (_tab == 0)
+          IconButton(
+            tooltip: 'Atualizar avaliações',
+            onPressed: _busy ? null : _refreshReviews,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+      ],
     ),
     body: SafeArea(
       child: Align(
@@ -461,8 +481,11 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                   children: [
                     ExcludeFocus(
                       excluding: _tab != 0,
-                      child: SingleChildScrollView(
-                        controller: _commentScroll,
+                      child: RefreshIndicator(
+                        onRefresh: _refreshReviews,
+                        child: SingleChildScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          controller: _commentScroll,
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -497,6 +520,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                                 child: const Text('Carregar mais'),
                               ),
                           ],
+                        ),
                         ),
                       ),
                     ),
