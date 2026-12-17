@@ -43,4 +43,32 @@ create trigger award_prepare_publication before insert on public.miauboxd_award_
 for each row execute function miauboxd_award_private.prepare_publication();
 -- No public insert/update/delete; no automatic publishing. After reviewing a
 -- closed edition, operator can insert only its year; duplicate is a no-op.
+create or replace function public.miauboxd_award_current()
+returns jsonb language sql stable security invoker set search_path = '' as $$
+  select coalesce((select jsonb_build_object(
+    'year', e.year, 'rules', e.rules, 'opens_at', e.opens_at, 'closes_at', e.closes_at,
+    'is_open', statement_timestamp() >= e.opens_at and statement_timestamp() < e.closes_at,
+    'has_results', exists(select 1 from public.miauboxd_award_publications p where p.year=e.year),
+    'nominees', coalesce((select jsonb_agg(jsonb_build_object(
+       'work_id', w.id, 'category', n.category_key, 'title', w.title,
+       'release_year', w.year, 'poster', w.poster_url) order by w.title, w.id)
+       from public.miauboxd_award_nominees n join public.miauboxd_award_works w on w.id = n.work_id
+       where n.year = e.year and n.moderation = 'approved'), '[]'::jsonb))
+    from public.miauboxd_award_editions e where e.published order by e.year desc limit 1), 'null'::jsonb)
+$$;
+
+-- Public lifecycle metadata: no personal information, slate or vote counts.
+create function public.miauboxd_award_notice() returns jsonb
+language sql stable security invoker set search_path = '' as $notice$
+  select coalesce((select jsonb_build_object('year',e.year,'phase',
+    case when exists(select 1 from public.miauboxd_award_publications p where p.year=e.year)
+      then 'results'
+      when statement_timestamp() >= e.closes_at then 'closed'
+      when statement_timestamp() < e.opens_at then 'upcoming'
+      when statement_timestamp() >= e.closes_at - interval '3 days' then 'deadline'
+      else 'open' end)
+    from public.miauboxd_award_editions e where e.published order by e.year desc limit 1), 'null'::jsonb)
+$notice$;
+revoke all on function public.miauboxd_award_notice() from public, anon, authenticated;
+grant execute on function public.miauboxd_award_notice() to anon, authenticated;
 commit;
