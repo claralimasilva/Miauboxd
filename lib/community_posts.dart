@@ -1,0 +1,198 @@
+import 'dart:convert';
+
+import 'app_failure.dart';
+import 'cloud_backup.dart';
+import 'integration_http.dart';
+import 'library.dart';
+
+class CommunityPost {
+  const CommunityPost({
+    required this.id,
+    required this.author,
+    required this.username,
+    required this.name,
+    required this.avatar,
+    required this.body,
+    required this.createdAt,
+    this.editedAt,
+  });
+
+  final String id, author, username, name, body;
+  final int avatar;
+  final DateTime createdAt;
+  final DateTime? editedAt;
+
+  factory CommunityPost.fromJson(Map<String, dynamic> row) {
+    final profile = row['author'] as Map;
+    return CommunityPost(
+      id: row['id'] as String,
+      author: row['author_id'] as String,
+      username: profile['username'] as String,
+      name: profile['display_name'] as String,
+      avatar: profile['avatar'] as int,
+      body: row['body'] as String,
+      createdAt: DateTime.parse(row['created_at'] as String),
+      editedAt: row['edited_at'] == null
+          ? null
+          : DateTime.parse(row['edited_at'] as String),
+    );
+  }
+}
+
+class CommunityPostPage {
+  const CommunityPostPage(this.posts, this.more);
+  final List<CommunityPost> posts;
+  final bool more;
+}
+
+class CommunityPosts {
+  CommunityPosts(this.cloud)
+    : transport = IntegrationHttp(cloud.client, const Duration(seconds: 20));
+
+  final MiauCloud cloud;
+  final IntegrationHttp transport;
+  static const pageSize = 20;
+  static const _table = 'miauboxd_community_posts';
+  static const _select =
+      'id,author_id,body,created_at,edited_at,author:miauboxd_social_profiles!inner(username,display_name,avatar)';
+  static final _uuid = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    caseSensitive: false,
+  );
+
+  Future<dynamic> _request(
+    String table,
+    String user, {
+    required Map<String, String> query,
+    Map<String, Object?>? body,
+  }) async {
+    final headers = await cloud.headers(expectedUser: user);
+    final uri = Uri.parse(
+      '$cloudUrl/rest/v1/$table',
+    ).replace(queryParameters: query);
+    final response = body == null
+        ? await transport.get(uri, headers: headers)
+        : await transport.post(uri, headers: headers, body: jsonEncode(body));
+    await cloud.requireAccount(expectedUser: user);
+    if (response.statusCode == 409 && body != null) return null;
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw CloudFailure(
+        AppFailure.message(
+          AppFailure.fromStatus(response.statusCode, account: true),
+        ),
+      );
+    }
+    return jsonDecode(response.body);
+  }
+
+  Map<String, String> _scope(MediaKind kind, String catalog, int episode) => {
+    'kind': 'eq.${kind.index}',
+    'catalog_id': 'eq.$catalog',
+    'episode': 'eq.$episode',
+  };
+
+  Future<CommunityPostPage> read(
+    MediaKind kind,
+    String catalog,
+    int episode, {
+    required String user,
+    CommunityPost? after,
+  }) async {
+    if (after != null && !_uuid.hasMatch(after.id)) {
+      throw const FormatException('Cursor inválido.');
+    }
+    final cursor = after?.createdAt.toUtc().toIso8601String();
+    final rows = await _request(
+      _table,
+      user,
+      query: {
+        'select': _select,
+        ..._scope(kind, catalog, episode),
+        'order': 'created_at.desc,id.desc',
+        'limit': '${pageSize + 1}',
+        if (after != null)
+          'or': '(created_at.lt.$cursor,and(created_at.eq.$cursor,id.lt.${after.id}))',
+      },
+    );
+    if (rows is! List || rows.length > pageSize + 1) {
+      throw const FormatException('Publicações inválidas.');
+    }
+    return CommunityPostPage(
+      rows.take(pageSize).map((row) =>
+          CommunityPost.fromJson(Map<String, dynamic>.from(row as Map))).toList(),
+      rows.length > pageSize,
+    );
+  }
+
+  Future<CommunityPost> publish(
+    MediaKind kind,
+    String catalog,
+    int episode,
+    String id,
+    String content, {
+    required String user,
+    required String preferredWorkKey,
+  }) async {
+    final body = content.trim();
+    if (body.isEmpty || body.runes.length > 2000 || !_uuid.hasMatch(id)) {
+      throw const CloudFailure('Escreva uma publicação de até 2.000 caracteres.');
+    }
+    final works = await _request(
+      'miauboxd_social_works',
+      user,
+      query: {
+        'select': 'work_key',
+        'user_id': 'eq.$user',
+        'kind': 'eq.${kind.index}',
+        'catalog_id': 'eq.$catalog',
+        'order': 'work_key.asc',
+        'limit': '100',
+      },
+    );
+    if (works is! List || works.isEmpty) {
+      throw const CloudFailure(
+        'Adicione a obra à sua biblioteca compartilhada e sincronize para postar.',
+      );
+    }
+    final keys = works.map((row) => row['work_key'] as String).toList();
+    final workKey = keys.contains(preferredWorkKey)
+        ? preferredWorkKey
+        : keys.first;
+    final result = await _request(
+      _table,
+      user,
+      query: {'select': _select},
+      body: {
+        'id': id,
+        'work_key': workKey,
+        'kind': kind.index,
+        'catalog_id': catalog,
+        'episode': episode,
+        'body': body,
+      },
+    );
+    // A lost response must not produce a duplicate on retry. Resolve the
+    // existing ID without overwriting a publication with different content.
+    final rows = result ?? await _request(
+      _table,
+      user,
+      query: {
+        'select': _select,
+        ..._scope(kind, catalog, episode),
+        'id': 'eq.$id',
+        'author_id': 'eq.$user',
+        'limit': '1',
+      },
+    );
+    if (rows is! List || rows.length != 1) {
+      throw const CloudFailure('Não foi possível confirmar a publicação.');
+    }
+    final post = CommunityPost.fromJson(
+      Map<String, dynamic>.from(rows.single as Map),
+    );
+    if (post.id != id || post.author != user || post.body != body) {
+      throw const CloudFailure('Não foi possível confirmar a publicação.');
+    }
+    return post;
+  }
+}
