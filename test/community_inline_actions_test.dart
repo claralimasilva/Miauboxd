@@ -2,8 +2,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/community_inline_actions.dart';
 import 'package:miauboxd/community_posts.dart';
+import 'package:miauboxd/rating_stars.dart';
+import 'package:miauboxd/emotions.dart';
 
 void main() {
+  testWidgets('evaluation shows stars, emotion or an explicit empty state', (tester) async {
+    Future<void> show(CommunityEvaluation widget) => tester.pumpWidget(
+      MaterialApp(home:Scaffold(body:widget)));
+    await show(const CommunityEvaluation(rating:4.5,emotion:1));
+    expect(find.byType(RatingStars),findsOneWidget);
+    expect(find.byType(EmotionCat),findsOneWidget);
+    expect(find.text('Não avaliou'),findsNothing);
+    await show(const CommunityEvaluation(emotion:1));
+    expect(find.byType(RatingStars),findsNothing);
+    expect(find.byType(EmotionCat),findsOneWidget);
+    expect(find.text('Não avaliou'),findsNothing);
+    await show(const CommunityEvaluation());
+    expect(find.text('Não avaliou'),findsOneWidget);
+    await show(const CommunityEvaluation(available:false));
+    expect(find.text('Avaliação indisponível'),findsOneWidget);
+  });
+
   testWidgets(
     'inline actions refresh only after a write and preserve failed draft ID',
     (tester) async {
@@ -37,6 +56,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(refreshes, 0);
+      final heart = tester.getCenter(find.byIcon(Icons.favorite_border_rounded));
+      final comment = tester.getCenter(find.byIcon(Icons.chat_bubble_outline_rounded));
+      expect(heart.dy, closeTo(comment.dy, 1));
+      expect(comment.dx, greaterThan(heart.dx));
       await tester.tap(find.byIcon(Icons.favorite_border_rounded));
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
