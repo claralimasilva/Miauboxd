@@ -323,6 +323,7 @@ class MySocialProfileTab extends StatefulWidget {
     required this.onSettings,
     this.clientFactory,
     this.restoreAccountLibrary,
+    this.onAccountConnected,
   });
 
   final bool active;
@@ -332,6 +333,7 @@ class MySocialProfileTab extends StatefulWidget {
   final VoidCallback onSettings;
   final http.Client Function()? clientFactory;
   final Future<bool> Function(List<MediaEntry>)? restoreAccountLibrary;
+  final VoidCallback? onAccountConnected;
 
   @override
   State<MySocialProfileTab> createState() => _MySocialProfileTabState();
@@ -605,7 +607,10 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
             entries: widget.entries,
             restore: widget.restoreAccountLibrary!,
             accountOnly: true,
-            onConnected: () => _load(),
+            onConnected: () async {
+              await _load();
+              if (mounted && _user != null) widget.onAccountConnected?.call();
+            },
           ),
           const SizedBox(height: 12),
         ],
