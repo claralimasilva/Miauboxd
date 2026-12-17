@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'library.dart';
+import 'artist_feature_cache.dart';
 import 'local_discover_model.dart';
 import 'work_availability.dart';
 
@@ -59,10 +61,35 @@ bool matchesDiscoverSubscriptions(
   List<AvailabilityOffer> offers,
   Set<String> subscriptions,
 ) => offers.any((offer) => isPreferredStreamingOffer(offer, subscriptions));
+/// Owned by one Discover screen; invalidated by current library evidence or
+/// public credits cache revision, not by each section redraw.
+class DiscoverModelMemo {
+  String? _signature;
+  LocalDiscoverModel? _model;
+
+  LocalDiscoverModel? read(List<MediaEntry> library) {
+    final signature = jsonEncode([
+      ArtistFeatureCache.revision,
+      for (final entry in library)
+        [entry.id, entry.kind.index, entry.rating, entry.favorite, entry.status.index,
+          entry.releaseYear, entry.runtimeMinutes, entry.genres, entry.platforms,
+          ...catalogIdentifiers(entry).toList()..sort()],
+    ]);
+    if (_signature != signature) {
+      _signature = signature;
+      _model = LocalDiscoverModel.train(library, discoverGenre);
+    }
+    return _model;
+  }
+
+  void clear() { _signature = null; _model = null; }
+}
+
 List<MediaEntry> recommendDiscover(
   Iterable<MediaEntry> candidates,
   Iterable<MediaEntry> library, {
   bool adaptive = true,
+  DiscoverModelMemo? memo,
 }) {
   final known = library.toList();
   final ids = known.expand((entry) => [entry.id, ...entry.externalIds]).toSet();
@@ -95,7 +122,7 @@ List<MediaEntry> recommendDiscover(
       .where((entry) => ![entry.id, ...entry.externalIds].any(ids.contains))
       .toList();
   final model = adaptive
-      ? LocalDiscoverModel.train(known, discoverGenre)
+      ? (memo == null ? LocalDiscoverModel.train(known, discoverGenre) : memo.read(known))
       : null;
   final scores = {
     for (final entry in result)
