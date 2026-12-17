@@ -218,7 +218,6 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 12),
         if (widget.showHeading || !widget.externalRefresh)
           Row(
             children: [
@@ -239,7 +238,7 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
         if (_loaded || widget.episodeComments)
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -247,15 +246,15 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (own == null)
-                        const CircleAvatar(child: Icon(Icons.person_outline))
+                        const CircleAvatar(radius: 18, child: Icon(Icons.person_outline))
                       else
-                        SocialAvatar(index: own.avatar),
+                        SocialAvatar(index: own.avatar, radius: 18),
                       const SizedBox(width: 8),
                       Expanded(
                         child: TextField(
                           controller: _draft,
                           enabled: !_sending,
-                          minLines: 2,
+                          minLines: 1,
                           maxLines: 5,
                           maxLength: widget.episodeComments ? 500 : 2000,
                           onChanged: (_) => setState(() {}),
@@ -263,6 +262,8 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
                             hintText: widget.episodeComments
                                 ? 'Comente sobre este episódio…'
                                 : 'O que você achou?',
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(vertical: 8),
                             border: InputBorder.none,
                           ),
                         ),
@@ -551,7 +552,7 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
               ],
             ),
             if (verified) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               CommunityEvaluation(
                 rating: post.rating,
                 emotion: post.emotion,
