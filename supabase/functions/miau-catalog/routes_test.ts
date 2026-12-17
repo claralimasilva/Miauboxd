@@ -48,3 +48,15 @@ Deno.test("IGDB accepts only bounded public metadata queries", () => {
     check(rejected);
   }
 });
+
+Deno.test("allows public cast, artist search and filmography without broadening private access", () => {
+  for (const path of ["/3/movie/42/credits", "/3/tv/42/credits", "/3/person/42", "/3/person/42/combined_credits"]) {
+    check(catalogRoute("tmdb", path, {language:"pt-BR"}).pathname === path);
+  }
+  check(catalogRoute("tmdb", "/3/search/person", {query:"Jessy",page:"1"}).searchParams.get("include_adult") === "false");
+  for (const path of ["/3/person/0", "/3/person/42/account_states", "/3/person/42/../42", "/3/person/42/changes", "/3/person/42/images"]) {
+    let rejected = false;
+    try { catalogRoute("tmdb",path,{}); } catch { rejected = true; }
+    check(rejected);
+  }
+});
