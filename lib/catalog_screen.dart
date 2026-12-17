@@ -756,11 +756,13 @@ class CatalogScreen extends StatefulWidget {
     this.deferDetails = false,
     this.matchMode = false,
     this.alreadySaved,
+    this.existingWork,
   });
 
   final bool deferDetails;
   final bool matchMode;
   final bool Function(MediaEntry)? alreadySaved;
+  final MediaEntry? existingWork;
   final MediaKind kind;
   final String query;
   final VoidCallback? onCustom;
@@ -785,16 +787,54 @@ class _CatalogScreenState extends State<CatalogScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.matchMode && query.text.trim().length >= 3) {
+    if (widget.matchMode && query.text.trim().length >= 2) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) search(1);
+        if (mounted) _initialMatch();
       });
     }
   }
 
+  Future<void> _initialMatch() async {
+    final work = widget.existingWork;
+    final ids = work == null ? <String>{} : catalogIdentifiers(work);
+    final exact = ids.where((id) => const [
+      'tmdb:movie:', 'tmdb:tv:', 'imdb:', 'rawg:', 'mal:', 'anilist:', 'tvmaze:',
+    ].any(id.startsWith)).firstOrNull;
+    if (work == null || exact == null) {
+      await search(1);
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      final candidate = await (await catalogFuture).details(
+        MediaEntry.fromJson({
+          ...work.toJson(),
+          'id': exact,
+        }),
+        omdb: await storage.read(key: 'omdb') ?? '',
+        rawg: await storage.read(key: 'rawg') ?? '',
+        tmdb: await storage.read(key: 'tmdb') ?? '',
+      );
+      if (!mounted) return;
+      if (validCatalogPoster(candidate.poster) ||
+          candidate.synopsis.trim().isNotEmpty) {
+        setState(() {
+          results = [candidate];
+          message = 'Correspondência pelo identificador existente.';
+        });
+        return;
+      }
+    } catch (_) {
+      // Keep manual lookup available if the exact provider is unavailable.
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+    if (mounted) await search(1);
+  }
+
   void _scheduleMatch(String text) {
     _matchDebounce?.cancel();
-    if (!widget.matchMode || text.trim().length < 3) return;
+    if (!widget.matchMode || text.trim().length < 2) return;
     _matchDebounce = Timer(const Duration(milliseconds: 900), () {
       if (mounted) search(1);
     });
@@ -812,7 +852,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     _matchDebounce?.cancel();
     final term = query.text.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (busy || term.isEmpty || (widget.matchMode &&
-        (term.length < 3 || requestedPage > 3))) return;
+        (term.length < 2 || requestedPage > 3))) return;
     final cacheKey = '${term.toLowerCase()}:$requestedPage';
     final cached = widget.matchMode ? _matchCache[cacheKey] : null;
     if (cached != null) {
