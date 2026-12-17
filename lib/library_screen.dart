@@ -90,6 +90,18 @@ class _LibraryScreenState extends State<LibraryScreen>
       _patinhasPopupBusy = false;
     }
   }
+  // Wait for the existing startup/deep-link handlers, not a fixed delay.
+  // A normal home entry shows the campaign; a pushed destination wins.
+  Future<void> _openDestinationsAndCampaign() async {
+    await Future.wait<void>([
+      openReleaseNotification(),
+      openSocialPushInbox(),
+      openSharedProfile(),
+      openSharedWorkLink(),
+    ]);
+    if (mounted) await _showPatinhasCampaignOnce();
+  }
+
   DateTime? lastRefresh;
 
   void calendarChanged() {
@@ -342,11 +354,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       unawaited(initializeSocialSync());
       syncSteamOnOpen();
       syncPlayStationOnOpen();
-      openReleaseNotification();
-      unawaited(openSocialPushInbox());
       unawaited(AndroidSocialPush.sync());
-      unawaited(openSharedProfile());
-      unawaited(openSharedWorkLink());
+      unawaited(_openDestinationsAndCampaign());
     }
   }
 
@@ -656,18 +665,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       refreshCalendar(force: true);
       syncSteamOnOpen();
       syncPlayStationOnOpen();
-      openReleaseNotification();
-      unawaited(openSocialPushInbox());
       unawaited(AndroidSocialPush.sync());
-      unawaited(openSharedProfile());
-      unawaited(openSharedWorkLink());
-      // Avoid competing with startup routes; a normal Home entry owns this popup.
-      if (widget.sharedDestination == null && widget.initialTab == 0) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) unawaited(_showPatinhasCampaignOnce());
-        });
-        WidgetsBinding.instance.ensureVisualUpdate();
-      }
+      unawaited(_openDestinationsAndCampaign());
     });
     diaryOpen =
         (widget.prefs.getStringList('diary_open_sections') ?? ['history'])
