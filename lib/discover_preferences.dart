@@ -71,9 +71,9 @@ class DiscoverModelMemo {
     final signature = jsonEncode([
       ArtistFeatureCache.revision,
       for (final entry in library)
-        [entry.id, entry.kind.index, entry.rating, entry.favorite, entry.status.index,
+        [entry.id, entry.kind.index, entry.rating.isFinite ? entry.rating : 0, entry.favorite, entry.status.index,
           entry.releaseYear, entry.runtimeMinutes, entry.genres, entry.platforms,
-          ...catalogIdentifiers(entry).toList()..sort()],
+          ...(catalogIdentifiers(entry).toList()..sort())],
     ]);
     if (_signature != signature) {
       _signature = signature;
