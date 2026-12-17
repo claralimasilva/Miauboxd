@@ -45,18 +45,28 @@ class _ArtistCollectionPickerState extends State<_ArtistCollectionPicker> {
     content: SizedBox(width: 360, child: SingleChildScrollView(child: Column(
       mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('${widget.count} obras selecionadas. As que ainda não estão na biblioteca serão adicionadas à lista de desejos.'),
+        Text(widget.count == 1 ? 'Escolha uma coleção. Se a obra ainda não estiver na biblioteca, ela será adicionada à lista de desejos.' : '${widget.count} obras selecionadas. As que ainda não estão na biblioteca serão adicionadas à lista de desejos.'),
         const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          initialValue: selected ?? '',
-          isExpanded: true,
-          decoration: const InputDecoration(labelText:'Coleção'),
-          items: [
-            const DropdownMenuItem(value:'',child:Text('Criar nova coleção')),
-            for(final c in widget.collections)
-              DropdownMenuItem(value:c.id,child:Text(c.title,overflow:TextOverflow.ellipsis)),
-          ],
-          onChanged:(value)=>setState(()=>selected=value),
+        for (final collection in widget.collections)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.collections_bookmark_outlined),
+            title: Text(collection.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+            trailing: Icon(selected == collection.id
+                ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+            selected: selected == collection.id,
+            onTap: () => setState(() => selected = collection.id),
+          ),
+        ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.add_circle_outline_rounded),
+          title: const Text('Criar nova coleção'),
+          selected: selected == null || selected!.isEmpty,
+          trailing: Icon(selected == null || selected!.isEmpty
+              ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+          onTap: () => setState(() => selected = ''),
         ),
         if (selected == null || selected!.isEmpty)
           TextField(controller:name, maxLength:120,
