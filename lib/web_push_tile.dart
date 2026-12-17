@@ -23,20 +23,22 @@ class _WebPushTileState extends State<WebPushTile> {
 
   Future<void> load() async {
     if (!webPushEnabled || webPushPublicKey.isEmpty) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => message = 'Notificações web aguardam ativação do serviço.',
         );
+      }
       return;
     }
     try {
       await cloud.readSession();
       if (cloud.userId == null) {
-        if (mounted)
+        if (mounted) {
           setState(
             () => message =
                 'Entre na Conta Miau para receber notificações neste dispositivo.',
           );
+        }
         return;
       }
       final available = await prepareWebPush();
@@ -51,8 +53,9 @@ class _WebPushTileState extends State<WebPushTile> {
         });
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => message = 'Notificações indisponíveis neste navegador.');
+      }
     }
   }
 
@@ -73,18 +76,20 @@ class _WebPushTileState extends State<WebPushTile> {
         }
         if (mounted) setState(() => subscribed = true);
       }
-      if (mounted)
+      if (mounted) {
         setState(
           () => message = subscribed
               ? 'Notificações ativadas neste dispositivo.'
               : 'Notificações desativadas.',
         );
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => message =
               'Não foi possível alterar as notificações. Confira as permissões e a conexão.',
         );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }

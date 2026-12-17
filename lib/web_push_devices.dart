@@ -74,9 +74,10 @@ class WebPushDevices {
         'Não foi possível remover as notificações deste dispositivo.',
       );
     }
-    if (!await unsubscribeWebPush())
+    if (!await unsubscribeWebPush()) {
       throw const CloudFailure(
         'Não foi possível desativar as notificações do navegador.',
       );
+    }
   }
 }
