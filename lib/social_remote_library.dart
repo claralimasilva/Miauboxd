@@ -684,10 +684,11 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
         ),
       );
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
