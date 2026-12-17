@@ -12,7 +12,8 @@ void main() {
         id: 'tmdb:movie:42',
         title: 'Filme',
         kind: MediaKind.film,
-      )..reminder = WorkReminder(hour: 18, minute: 30, weekdays: {now.weekday});
+        reminder: WorkReminder(hour: 18, minute: 30, weekdays: {now.weekday}),
+      );
       final events = webReminderEvents([entry], now, enabled: true);
       expect(events, hasLength(2));
       expect(
