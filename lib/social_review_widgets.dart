@@ -388,6 +388,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         );
       }
       setState(() {
+        if (_permissionRevision != revision) {
+          _postsKey = GlobalKey<CommunityPostsPanelState>();
+        }
         _permissionRevision = revision;
         _apply(data, append: append);
         _interactions.addAll(counts);
