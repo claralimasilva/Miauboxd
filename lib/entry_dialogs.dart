@@ -244,16 +244,14 @@ class _EntryDialogState extends State<EntryDialog> {
     final cover = <Widget>[
       if (currentEntry != null) ...[
         Center(
-          child: Stack(
-            children: [
-              if (widget.heroTag == null)
-                MediaPoster(
+          key: const ValueKey('entry-details-poster'),
+          child: widget.heroTag == null
+              ? MediaPoster(
                   url: currentEntry!.poster,
                   height: 180,
                   kind: widget.kind,
                 )
-              else
-                Hero(
+              : Hero(
                   tag: widget.heroTag!,
                   child: MediaPoster(
                     url: currentEntry!.poster,
@@ -261,93 +259,65 @@ class _EntryDialogState extends State<EntryDialog> {
                     kind: widget.kind,
                   ),
                 ),
-              Positioned(
-                top: 4,
-                right: 4,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (!isSaved && status == null) ...[
-                      Material(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainerHighest,
-                        shape: const CircleBorder(),
-                        child: IconButton(
-                          tooltip:
-                              'Adicionar a ${statusLabel(widget.kind, MediaStatus.planned)}',
-                          icon: Icon(
-                            Icons.add_rounded,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                          onPressed: () {
-                            final entry = currentEntry;
-                            if (entry == null) return;
-                            final planned = MediaEntry.fromJson(entry.toJson())
-                              ..status = MediaStatus.planned
-                              ..favorite = favorite;
-                            Navigator.pop(context, planned);
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                    ],
-                    Material(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.surfaceContainerHighest,
-                      shape: const CircleBorder(),
-                      child: IconButton(
-                        tooltip: favorite
-                            ? 'Remover dos favoritos'
-                            : 'Adicionar aos favoritos',
-                        isSelected: favorite,
-                        icon: Icon(
-                          Icons.favorite_border_rounded,
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                        selectedIcon: Icon(
-                          Icons.favorite_rounded,
-                          color: Theme.of(context).brightness == Brightness.dark
-                              ? const Color(0xFFFFACC9)
-                              : Theme.of(context).colorScheme.primary,
-                        ),
-                        onPressed: () => setState(() => favorite = !favorite),
-                      ),
-                    ),
-                    if (workShareUrl(currentEntry!) != null) ...[
-                      const SizedBox(height: 6),
-                      Material(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainerHighest,
-                        shape: const CircleBorder(),
-                        child: IconButton(
-                          tooltip: 'Compartilhar link da obra',
-                          icon: Icon(
-                            Icons.share_outlined,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                          onPressed: () {
-                            final entry = currentEntry!;
-                            final url = workShareUrl(entry);
-                            if (url != null) {
-                              SharePlus.instance.share(
-                                ShareParams(
-                                  text: '${entry.title} no Miauboxd: $url',
-                                ),
-                              );
-                            }
-                          },
-                        ),
-                      ),
-                    ],
-                  ],
+        ),
+        const SizedBox(height: 8),
+        Center(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: [
+              IconButton.filledTonal(
+                tooltip: isSaved
+                    ? 'Obra já adicionada à biblioteca'
+                    : 'Adicionar a ${statusLabel(widget.kind, MediaStatus.planned)}',
+                icon: const Icon(Icons.add_rounded),
+                onPressed: isSaved || status != null
+                    ? null
+                    : () {
+                        final entry = currentEntry;
+                        if (entry == null) return;
+                        final planned = MediaEntry.fromJson(entry.toJson())
+                          ..status = MediaStatus.planned
+                          ..favorite = favorite;
+                        Navigator.pop(context, planned);
+                      },
+              ),
+              IconButton.filledTonal(
+                tooltip: favorite
+                    ? 'Remover dos favoritos'
+                    : 'Adicionar aos favoritos',
+                isSelected: favorite,
+                icon: const Icon(Icons.favorite_border_rounded),
+                selectedIcon: Icon(
+                  Icons.favorite_rounded,
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? const Color(0xFFFFACC9)
+                      : Theme.of(context).colorScheme.primary,
                 ),
+                onPressed: () => setState(() => favorite = !favorite),
+              ),
+              IconButton.filledTonal(
+                tooltip: 'Compartilhar link da obra',
+                icon: const Icon(Icons.share_outlined),
+                onPressed: workShareUrl(currentEntry!) == null
+                    ? null
+                    : () {
+                        final entry = currentEntry!;
+                        final url = workShareUrl(entry);
+                        if (url != null) {
+                          SharePlus.instance.share(
+                            ShareParams(
+                              text: '${entry.title} no Miauboxd: $url',
+                            ),
+                          );
+                        }
+                      },
               ),
             ],
           ),
         ),
+        const SizedBox(height: 8),
         Text(currentEntry!.externalRating),
         if (currentEntry!.runtimeMinutes != null &&
             currentEntry!.runtimeMinutes! > 0)

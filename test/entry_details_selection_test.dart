@@ -45,12 +45,17 @@ void main() {
         'Adicionar a ${statusLabel(kind, MediaStatus.planned)}',
       );
       expect(add, findsOneWidget);
+      final favorite = find.byTooltip('Adicionar aos favoritos');
+      final share = find.byTooltip('Compartilhar link da obra');
+      final poster = find.byKey(const ValueKey('entry-details-poster'));
       expect(
-        tester.getCenter(add).dy,
-        lessThan(
-          tester.getCenter(find.byTooltip('Adicionar aos favoritos')).dy,
-        ),
+        tester.getTopLeft(add).dy,
+        greaterThan(tester.getBottomLeft(poster).dy),
       );
+      expect(tester.getCenter(add).dy, tester.getCenter(favorite).dy);
+      expect(tester.getCenter(favorite).dy, tester.getCenter(share).dy);
+      expect(tester.getCenter(add).dx, lessThan(tester.getCenter(favorite).dx));
+      expect(tester.getCenter(favorite).dx, lessThan(tester.getCenter(share).dx));
       await tester.tap(add);
       await tester.pumpAndSettle();
       expect(result?.status, MediaStatus.planned);

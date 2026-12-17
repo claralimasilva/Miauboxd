@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 flutter pub get
-dart run sqflite_common_ffi_web:setup
+dart run sqflite_common_ffi_web:setup --force
 test -s web/sqlite3.wasm
 test -s web/sqflite_sw.js
 mkdir -p web/icons
