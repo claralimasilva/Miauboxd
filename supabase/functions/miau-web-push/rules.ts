@@ -13,8 +13,8 @@ export function allowedEndpoint(raw: string): URL | null {
 export function workDestination(raw: unknown): string {
   if (typeof raw !== "string" || raw.length > 256 || !raw.startsWith("./?")) return "./";
   try {
-    const url = new URL(raw, "https://claralimasilva.github.io/Miauboxd/");
-    if (url.origin !== "https://claralimasilva.github.io" || url.pathname !== "/Miauboxd/" || url.hash || [...url.searchParams.keys()].sort().join(",") !== "k,t,w" || url.searchParams.get("t") !== "Obra") return "./";
+    const url = new URL(raw, "https://miauboxd.vercel.app/");
+    if (url.origin !== "https://miauboxd.vercel.app" || url.pathname !== "/" || url.hash || [...url.searchParams.keys()].sort().join(",") !== "k,t,w" || url.searchParams.get("t") !== "Obra") return "./";
     const kind=url.searchParams.get("k")??"", id=url.searchParams.get("w")??"";
     const patterns:Record<string,RegExp>={series:/^(tmdb:tv:[0-9]{1,12}|imdb:tt[0-9]{1,12}|tvmaze:[0-9]{1,12})$/,film:/^(tmdb:movie:[0-9]{1,12}|imdb:tt[0-9]{1,12})$/,anime:/^(mal|anilist):[0-9]{1,12}$/,game:/^rawg:[0-9]{1,12}$/};
     return Object.hasOwn(patterns,kind)&&patterns[kind].test(id)?"./?"+new URLSearchParams({w:id,k:kind,t:"Obra"}):"./";
