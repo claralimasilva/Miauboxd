@@ -29,10 +29,12 @@ DateTime parse(String value) {
       day > 31 ||
       hour > 23 ||
       minute > 59 ||
-      second > 59)
+      second > 59) {
     throw const FormatException('Invalid HTTP date');
+  }
   final date = DateTime.utc(year, month, day, hour, minute, second);
-  if (date.month != month || date.day != day)
+  if (date.month != month || date.day != day) {
     throw const FormatException('Invalid HTTP date');
+  }
   return date;
 }
