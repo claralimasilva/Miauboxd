@@ -62,6 +62,7 @@ void main() {
         'share_progress',
         'share_library',
         'notify_social',
+        'auto_sync_social',
       });
       expect(body['is_private'], isFalse);
       for (final key in [
@@ -71,6 +72,7 @@ void main() {
         'share_progress',
         'share_library',
         'notify_social',
+        'auto_sync_social',
       ]) {
         expect(body[key], isTrue);
       }
@@ -123,6 +125,8 @@ void main() {
     expect(draft.shareActivity, isTrue);
     expect(draft.isPrivate, isFalse);
     expect(draft.toJson(create: true)['notify_social'], isTrue);
+    expect(draft.toJson(create: true)['auto_sync_social'], isTrue);
+    expect(draft.toJson(create: false).containsKey('auto_sync_social'), isFalse);
     final selected = SocialProfileDraft(
       username: 'miau',
       displayName: 'Miau',
