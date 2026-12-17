@@ -487,7 +487,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         if (tab == 2) _criticsVisited = true;
         if (tab == 3) _commentsVisited = true;
       });
-      if (changed && !_busy) await _load();
+      if (!_busy && (changed || (tab == 0 && !_hasData))) await _load(sessionOnly: tab != 0);
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -500,6 +500,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           _count = 0;
           _more = false;
           _postsVisited = false;
+          _commentsVisited = false;
+          _commentsKey = GlobalKey<CommunityPostsPanelState>();
           widget.cache.clear();
           _error = 'A conta mudou. Reabra as avaliações.';
         });
@@ -525,7 +527,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   @override
   void initState() {
     super.initState();
-    _load(flush: widget.onSaveReview != null);
+    _load(flush: widget.onSaveReview != null, sessionOnly: _tab == 3);
   }
 
   @override
@@ -538,7 +540,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
     super.dispose();
   }
 
-  Future<void> _load({bool append = false, bool flush = false}) async {
+  Future<void> _load({bool append = false, bool flush = false, bool sessionOnly = false}) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -563,6 +565,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         });
         unawaited(_checkExternal());
       }
+      if (sessionOnly) return;
       if (flush && widget.onMissingWork != null) {
         try {
           await widget.onMissingWork!(user);
@@ -652,6 +655,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
             _user = null;
             _tab = 0;
             _postsVisited = false;
+            _commentsVisited = false;
+            _commentsKey = GlobalKey<CommunityPostsPanelState>();
           }
           _hasData = false;
           _rows.clear();
