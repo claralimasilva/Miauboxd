@@ -158,6 +158,16 @@ extension _LibraryPages on _LibraryScreenState {
         ],
       ),
       const SizedBox(height: 12),
+      if ((tab == 3 && !favorites) || (tab == 0 && DateTime.now().month == 12))
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => MiauYearPage(entries: List.of(items)),
+            ),
+          ),
+          icon: const Icon(Icons.auto_awesome_rounded),
+          label: const Text('Meu Ano Miau'),
+        ),
       if (favorites)
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).push<void>(

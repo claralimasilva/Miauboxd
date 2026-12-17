@@ -1,0 +1,300 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:share_plus/share_plus.dart';
+
+import 'library.dart';
+import 'miau_year.dart';
+import 'share_image_file.dart';
+import 'statistics.dart';
+
+class MiauYearPage extends StatefulWidget {
+  const MiauYearPage({super.key, required this.entries});
+  final List<MediaEntry> entries;
+
+  @override
+  State<MiauYearPage> createState() => _MiauYearPageState();
+}
+
+class _MiauYearPageState extends State<MiauYearPage> {
+  final controller = PageController();
+  final boundaries = List.generate(6, (_) => GlobalKey());
+  final now = DateTime.now();
+  late final years = MiauYear.availableYears(widget.entries, now);
+  late final editions = <int, MiauYear>{};
+  late int year = years.first;
+  int index = 0;
+  bool busy = false;
+  bool includeTitles = false;
+
+  MiauYear get edition => editions.putIfAbsent(
+    year,
+    () => MiauYear(widget.entries, year, now: now),
+  );
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  void move(int target) {
+    if (busy || target < 0 || target >= boundaries.length) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      controller.jumpToPage(target);
+    } else {
+      controller.animateToPage(
+        target,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  Future<void> share() async {
+    if (busy || (index == 4 && !includeTitles)) return;
+    final selected = index;
+    setState(() => busy = true);
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      final render = boundaries[selected].currentContext?.findRenderObject()
+          as RenderRepaintBoundary?;
+      if (render == null || render.size.width <= 0) {
+        throw StateError('Card indisponível');
+      }
+      final image = await render.toImage(pixelRatio: 1080 / render.size.width);
+      final bytes = await (() async {
+        try {
+          return await image.toByteData(format: ui.ImageByteFormat.png);
+        } finally {
+          image.dispose();
+        }
+      })();
+      if (bytes == null) throw StateError('Imagem indisponível');
+      final file = await createShareImage(
+        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+        'meu-ano-miau-$year-${selected + 1}.png',
+      );
+      if (!mounted) return;
+      await SharePlus.instance.share(ShareParams(files: [file]));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível compartilhar.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  List<String> lines(MiauYear data, int page) {
+    final stats = data.stats;
+    const names = {
+      MediaKind.film: 'Filmes',
+      MediaKind.series: 'Séries',
+      MediaKind.anime: 'Animes',
+      MediaKind.game: 'Jogos',
+    };
+    String time(int value) => value > 0 ? durationLabel(value) : 'Sem tempo conhecido';
+    return switch (page) {
+      0 => [
+        '${data.totalWorks} obras com registros no ano',
+        '${stats.episodes} episódios',
+        '${stats.activities} atividades',
+        '${data.activeDays} dias ativos',
+      ],
+      1 => [
+        for (final kind in names.keys)
+          '${names[kind]}: ${data.worksByKind[kind]}',
+      ],
+      2 => [
+        'Assistindo: ${time(stats.watchedMinutes)}',
+        'Jogando (manual): ${time(stats.playedMinutes)}',
+        'Jogando (API): ${time(stats.syncedPlayedMinutes)}',
+        '${stats.unknownDuration} atividades sem duração conhecida',
+        'Horas manuais e sincronizadas não são somadas.',
+      ],
+      3 => [
+        'Maior sequência: ${data.longestStreak} dias',
+        'Recorde diário: ${data.busiestDay} atividades',
+        if (data.busiestMonth != null)
+          'Mês mais ativo: ${const ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'][data.busiestMonth! - 1]}',
+        if (data.genres.isNotEmpty)
+          'Gêneros: ${data.genres.keys.take(3).join(', ')}',
+      ],
+      4 => [
+        if (data.topRated.isEmpty && data.favorites.isEmpty)
+          'Nenhuma obra avaliada ou favorita no período.',
+        for (final (name, rating) in data.topRated)
+          '$name · ${rating.toStringAsFixed(1)} ★',
+        if (data.favorites.isNotEmpty)
+          'Favoritos atuais: ${data.favorites.take(3).join(', ')}',
+        'Notas e favoritos refletem o estado atual da biblioteca.',
+      ],
+      _ => [
+        if (!data.hasPrevious)
+          'Sem registros do ano anterior para comparar.'
+        else ...[
+          '${data.previous.year}: ${data.previous.activities} atividades',
+          '${data.year}: ${stats.activities} atividades',
+          '${data.previous.episodes} → ${stats.episodes} episódios',
+          if (data.partial) 'Comparação até a mesma data dos dois anos.',
+        ],
+        'Meu Ano Miau · Miauboxd',
+      ],
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = edition;
+    final colors = Theme.of(context).colorScheme;
+    const titles = [
+      'Meu Ano Miau',
+      'Meu universo',
+      'Tempo de diversão',
+      'Meu ritmo',
+      'Meus destaques',
+      'Minha evolução',
+    ];
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Meu Ano Miau'),
+        actions: [
+          DropdownButton<int>(
+            value: year,
+            onChanged: busy
+                ? null
+                : (value) {
+                    if (value == null) return;
+                    setState(() {
+                      year = value;
+                      index = 0;
+                      includeTitles = false;
+                    });
+                    controller.jumpToPage(0);
+                  },
+            items: [
+              for (final value in years)
+                DropdownMenuItem(value: value, child: Text('$value')),
+            ],
+          ),
+          const SizedBox(width: 12),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  for (var i = 0; i < boundaries.length; i++)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: LinearProgressIndicator(
+                          value: i <= index ? 1 : 0,
+                          semanticsLabel: 'Página ${i + 1} de ${boundaries.length}',
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: PageView.builder(
+                controller: controller,
+                physics: busy ? const NeverScrollableScrollPhysics() : null,
+                itemCount: boundaries.length,
+                onPageChanged: (value) => setState(() {
+                  index = value;
+                  includeTitles = false;
+                }),
+                itemBuilder: (context, page) => LayoutBuilder(
+                  builder: (context, constraints) => SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: RepaintBoundary(
+                      key: boundaries[page],
+                      child: Container(
+                        constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: colors.primaryContainer,
+                          borderRadius: BorderRadius.circular(28),
+                        ),
+                        child: DefaultTextStyle(
+                          style: TextStyle(
+                            fontFamily: 'Nunito',
+                            fontSize: 19,
+                            color: colors.onPrimaryContainer,
+                          ),
+                          textAlign: TextAlign.center,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Image.asset('assets/logo.png', height: 56),
+                              const SizedBox(height: 24),
+                              Text(titles[page], style: TextStyle(
+                                fontFamily: 'Fredoka',
+                                fontSize: 32,
+                                color: colors.onPrimaryContainer,
+                              )),
+                              Text('$year · ${data.partial ? 'Parcial' : 'Ano encerrado'}'),
+                              const SizedBox(height: 24),
+                              for (final line in lines(data, page))
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 8),
+                                  child: Text(line),
+                                ),
+                              const SizedBox(height: 16),
+                              const Text('Miauboxd', style: TextStyle(fontSize: 14)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (index == 4)
+              CheckboxListTile(
+                value: includeTitles,
+                onChanged: busy ? null : (value) => setState(() => includeTitles = value ?? false),
+                title: const Text('Incluir títulos e notas ao compartilhar'),
+                controlAffinity: ListTileControlAffinity.leading,
+              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                IconButton(
+                  tooltip: 'Anterior',
+                  onPressed: busy || index == 0 ? null : () => move(index - 1),
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                FilledButton.icon(
+                  onPressed: busy || (index == 4 && !includeTitles) ? null : share,
+                  icon: const Icon(Icons.share_outlined),
+                  label: const Text('Compartilhar card'),
+                ),
+                IconButton(
+                  tooltip: 'Próximo',
+                  onPressed: busy || index == boundaries.length - 1
+                      ? null
+                      : () => move(index + 1),
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+}
