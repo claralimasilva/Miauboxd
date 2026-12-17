@@ -13,16 +13,28 @@ import 'platform_support.dart';
 enum AndroidPushResult {
   registered('Este aparelho foi registrado.'),
   unsupported('Avisos na gaveta estão disponíveis somente no APK Android.'),
-  configuration('Este APK não contém a configuração do Firebase. Atualize o aplicativo.'),
+  configuration(
+    'Este APK não contém a configuração do Firebase. Atualize o aplicativo.',
+  ),
   account('Entre novamente na Conta Miau para ativar os avisos.'),
   disabled('Avisos sociais desativados neste aparelho.'),
   permission('Permita notificações do Miauboxd nas configurações do Android.'),
   channel('Ative o canal Comunidade Miauboxd nas configurações do Android.'),
-  firebase('Não foi possível obter o registro do Firebase. Verifique a conexão e o Google Play Services.'),
-  authorization('O servidor recusou a autorização. Entre novamente na Conta Miau e tente de novo.'),
-  server('Não foi possível registrar o aparelho no servidor. Tente novamente mais tarde.'),
-  binding('Não foi possível confirmar a ativação neste aparelho. Tente novamente.'),
-  network('Não foi possível conectar ao serviço de notificações. Verifique a internet.');
+  firebase(
+    'Não foi possível obter o registro do Firebase. Verifique a conexão e o Google Play Services.',
+  ),
+  authorization(
+    'O servidor recusou a autorização. Entre novamente na Conta Miau e tente de novo.',
+  ),
+  server(
+    'Não foi possível registrar o aparelho no servidor. Tente novamente mais tarde.',
+  ),
+  binding(
+    'Não foi possível confirmar a ativação neste aparelho. Tente novamente.',
+  ),
+  network(
+    'Não foi possível conectar ao serviço de notificações. Verifique a internet.',
+  );
 
   const AndroidPushResult(this.message);
   final String message;
@@ -56,10 +68,7 @@ class AndroidSocialPush {
         'socialPushState',
       );
       final prefs = await SharedPreferences.getInstance();
-      return {
-        ...?native,
-        'registeredOwner': prefs.getString(preference),
-      };
+      return {...?native, 'registeredOwner': prefs.getString(preference)};
     } catch (_) {
       return {};
     }

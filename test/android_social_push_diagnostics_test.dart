@@ -3,7 +3,10 @@ import 'package:miauboxd/android_social_push.dart';
 
 void main() {
   test('permission and channel failures offer Android settings', () {
-    expect(AndroidPushResult.fromNativeCode('permission').needsSettings, isTrue);
+    expect(
+      AndroidPushResult.fromNativeCode('permission').needsSettings,
+      isTrue,
+    );
     expect(AndroidPushResult.fromNativeCode('channel').needsSettings, isTrue);
     expect(
       AndroidPushResult.fromNativeCode('firebase_token'),
@@ -30,7 +33,10 @@ void main() {
     expect(AndroidSocialPush.isRegistered(state, 'bob'), isFalse);
     expect(AndroidSocialPush.isRegistered(state, null), isFalse);
     expect(
-      AndroidSocialPush.isRegistered({...state, 'channelAllowed': false}, 'alice'),
+      AndroidSocialPush.isRegistered({
+        ...state,
+        'channelAllowed': false,
+      }, 'alice'),
       isFalse,
     );
     expect(
@@ -38,7 +44,10 @@ void main() {
       isFalse,
     );
     expect(
-      AndroidSocialPush.isRegistered({...state, 'registeredOwner': null}, 'alice'),
+      AndroidSocialPush.isRegistered({
+        ...state,
+        'registeredOwner': null,
+      }, 'alice'),
       isFalse,
     );
     expect(

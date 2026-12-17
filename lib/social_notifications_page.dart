@@ -373,7 +373,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && !_pushBusy && widget.user != null) {
+    if (state == AppLifecycleState.resumed &&
+        !_pushBusy &&
+        widget.user != null) {
       _readPush();
     }
   }
@@ -682,7 +684,8 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       _pushChecked = true;
       _pushConfigured = state['configured'] == true;
       _pushActive = AndroidSocialPush.isRegistered(state, widget.user);
-      _pushProblem = failure ??
+      _pushProblem =
+          failure ??
           (!_pushConfigured
               ? AndroidPushResult.configuration
               : state['allowed'] != true
@@ -699,7 +702,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Abra as configurações de notificações do Android.')),
+          const SnackBar(
+            content: Text('Abra as configurações de notificações do Android.'),
+          ),
         );
       }
     }
@@ -954,9 +959,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                 _pushBusy
                     ? 'Confirmando o registro deste aparelho…'
                     : _pushProblem?.message ??
-                        (_pushActive
-                            ? 'Aparelho registrado para receber avisos sociais.'
-                            : 'Receber avisos neste aparelho com o aplicativo fechado.'),
+                          (_pushActive
+                              ? 'Aparelho registrado para receber avisos sociais.'
+                              : 'Receber avisos neste aparelho com o aplicativo fechado.'),
               ),
               value: _pushActive,
               onChanged: _pushBusy || !_pushChecked || !_pushConfigured
