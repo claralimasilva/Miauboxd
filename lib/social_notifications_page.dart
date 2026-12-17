@@ -126,13 +126,6 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
     _check();
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && !_pushBusy && widget.user != null) {
-      _readPush();
-    }
-  }
-
   void _localChanged() {
     if (mounted) setState(() {});
   }
@@ -374,6 +367,13 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     widget.releaseInbox?.addListener(_localChanged);
     if (widget.user != null) {
       _load();
+      _readPush();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_pushBusy && widget.user != null) {
       _readPush();
     }
   }
