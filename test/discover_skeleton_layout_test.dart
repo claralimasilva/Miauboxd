@@ -21,13 +21,13 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('desktop skeleton uses a grid with poster proportions', (
+  testWidgets('search grid skeleton uses the poster proportions', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(1200, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: DiscoverSkeleton())),
+      const MaterialApp(home: Scaffold(body: DiscoverSkeleton(searchGrid: true))),
     );
     expect(find.byType(GridView), findsOneWidget);
     final rect = tester.getSize(find.byType(SkeletonBlock).first);
