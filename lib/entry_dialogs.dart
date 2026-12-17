@@ -213,7 +213,7 @@ class _EntryDialogState extends State<EntryDialog> {
     });
   }
 
-  Future<void> _matchMetadata() async {
+  Future<void> _matchMetadata({bool replaceBrokenPoster = false}) async {
     if (title.text.trim().length < 2) {
       _showFeedback(
         'Informe o título da obra antes de pesquisar.',
@@ -232,6 +232,7 @@ class _EntryDialogState extends State<EntryDialog> {
           query: title.text.trim(),
           matchMode: true,
           existingWork: original,
+          replaceBrokenPoster: replaceBrokenPoster,
           alreadySaved: (work) {
             if (original != null &&
                 conflictingCatalogIdentity(original, work)) {
@@ -263,7 +264,15 @@ class _EntryDialogState extends State<EntryDialog> {
       'title': title.text.trim(),
       'synopsis': synopsis.text,
     });
-    final next = fillMissingWorkMetadata(base, candidate);
+    final next = fillMissingWorkMetadata(
+      base,
+      candidate,
+      replaceBrokenPoster: replaceBrokenPoster,
+    );
+    if (replaceBrokenPoster && next.poster == base.poster) {
+      _showFeedback('A fonte não forneceu uma capa diferente. Tente outra correspondência.', error: true);
+      return;
+    }
     if (widget.isCatalogDuplicate?.call(next) == true) {
       _showFeedback('Esta obra já está na biblioteca.', error: true);
       return;
@@ -534,6 +543,7 @@ class _EntryDialogState extends State<EntryDialog> {
                   height: wide ? 220 : 200,
                   kind: widget.kind,
                   title: currentEntry!.title,
+                  onRepair: status == MediaStatus.notGame ? null : () => _matchMetadata(replaceBrokenPoster: true),
                 )
               : Hero(
                   tag: widget.heroTag!,
@@ -542,6 +552,7 @@ class _EntryDialogState extends State<EntryDialog> {
                     height: wide ? 220 : 200,
                     kind: widget.kind,
                     title: currentEntry!.title,
+                    onRepair: status == MediaStatus.notGame ? null : () => _matchMetadata(replaceBrokenPoster: true),
                   ),
                 ),
         ),
