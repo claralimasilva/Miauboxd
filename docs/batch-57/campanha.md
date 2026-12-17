@@ -5,3 +5,6 @@
 - Popup na primeira abertura do Início durante a edição, uma vez por dispositivo/ano, respeitando rotas de onboarding e links. Banner abaixo do masthead e atalho compacto na Lista/Diário só durante a campanha. Sem requisições adicionais ao mostrar esses elementos.
 - Hub separa retrospectiva pessoal da votação coletiva, com histórico e resultados na página de premiações.
 - Atalhos permanentes do Diário em duas colunas em celular, quatro em telas largas e uma em telas muito estreitas ou texto ampliado.
+
+## Arte aprovada de 2026
+Adicionar na branch os três arquivos binários em `assets/`: `banner_patinhas_do_ano_2026_corrigido.gif`, `patinhas_banner_2026_estatico.png` e `patinhas_poster_2026.png`. O pubspec já inclui `assets/`. A faixa fica no bottom do AppBar, sem seta, com 48 dp de área de toque e proporção original. GIF até 28/12, PNG estático quando redução de movimento ou depois do prazo; imagem ausente usa texto nativo. O pôster é apenas a arte aprovada, com botões nativos e mensagem da fase. Próximas edições usam fallback dinâmico até receber arte própria. O protótipo da Lista não é asset.

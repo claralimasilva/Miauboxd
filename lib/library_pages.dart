@@ -124,13 +124,6 @@ extension _LibraryPages on _LibraryScreenState {
           if (item.history.isNotEmpty) item.id: item,
     }.values.toList();
     final header = <Widget>[
-      if (tab == 0 && _patinhasYear != null) ...[
-        PatinhasCampaignBanner(
-          year: _patinhasYear!,
-          onTap: openPatinhasCampaign,
-        ),
-        const SizedBox(height: 12),
-      ],
       Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
