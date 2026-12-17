@@ -143,6 +143,7 @@ class EntryDialog extends StatefulWidget {
     this.isSaved,
     this.onDelete,
     this.onHiddenChanged,
+    this.onQuickAdd,
   });
 
   final MediaKind kind;
@@ -152,6 +153,7 @@ class EntryDialog extends StatefulWidget {
   final bool? isSaved;
   final VoidCallback? onDelete;
   final VoidCallback? onHiddenChanged;
+  final Future<bool> Function(MediaEntry)? onQuickAdd;
 
   @override
   State<EntryDialog> createState() => _EntryDialogState();
@@ -166,7 +168,12 @@ class _EntryDialogState extends State<EntryDialog> {
     text: '${currentEntry?.progress ?? 0}',
   );
   late final review = TextEditingController(text: currentEntry?.review);
-  bool get isSaved => widget.isSaved ?? widget.entry != null;
+  bool _addedHere = false;
+  bool _adding = false;
+  Timer? _feedbackTimer;
+  String? _feedback;
+  bool _feedbackError = false;
+  bool get isSaved => _addedHere || (widget.isSaved ?? widget.entry != null);
   late MediaStatus? status = isSaved ? currentEntry?.status : null;
   late double rating = currentEntry?.rating ?? 0;
   late bool privateReview = currentEntry?.privateReview ?? false;
@@ -177,6 +184,69 @@ class _EntryDialogState extends State<EntryDialog> {
 
   bool get episodic =>
       widget.kind == MediaKind.series || widget.kind == MediaKind.anime;
+
+  void _showFeedback(String message, {bool error = false}) {
+    if (!mounted) return;
+    _feedbackTimer?.cancel();
+    setState(() {
+      _feedback = message;
+      _feedbackError = error;
+    });
+    _feedbackTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _feedback = null);
+    });
+  }
+
+  void _toggleFavorite() {
+    setState(() => favorite = !favorite);
+    _showFeedback(
+      favorite
+          ? 'Favorito selecionado. Salve para confirmar.'
+          : 'Favorito removido da seleção. Salve para confirmar.',
+    );
+  }
+
+  void _changeReminder(WorkReminder? value) {
+    setState(() => reminder = value);
+    _showFeedback(
+      value == null
+          ? 'Lembrete removido. Salve para confirmar.'
+          : 'Lembrete configurado. Salve para confirmar.',
+    );
+  }
+
+  Future<void> _quickAdd() async {
+    final entry = currentEntry;
+    if (entry == null || _adding || isSaved || status != null) return;
+    final planned = MediaEntry.fromJson(entry.toJson())
+      ..status = MediaStatus.planned
+      ..favorite = favorite
+      ..reminder = reminder;
+    final save = widget.onQuickAdd;
+    if (save == null) {
+      Navigator.pop(context, planned);
+      return;
+    }
+    setState(() => _adding = true);
+    try {
+      final saved = await save(planned);
+      if (!mounted) return;
+      if (!saved) {
+        _showFeedback('Não foi possível adicionar a obra.', error: true);
+        return;
+      }
+      setState(() {
+        _addedHere = true;
+        currentEntry = MediaEntry.fromJson(planned.toJson());
+        status = MediaStatus.planned;
+      });
+      _showFeedback('Obra adicionada à biblioteca');
+    } catch (_) {
+      _showFeedback('Não foi possível adicionar a obra.', error: true);
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
+  }
 
   Future<void> openEpisodes() async {
     final entry = currentEntry;
@@ -233,6 +303,7 @@ class _EntryDialogState extends State<EntryDialog> {
 
   @override
   void dispose() {
+    _feedbackTimer?.cancel();
     title.dispose();
     synopsis.dispose();
     total.dispose();
@@ -294,17 +365,9 @@ class _EntryDialogState extends State<EntryDialog> {
                     ? 'Salve para adicionar à biblioteca'
                     : 'Adicionar a ${statusLabel(widget.kind, MediaStatus.planned)}',
                 icon: Icon(isSaved ? Icons.check_rounded : Icons.add_rounded),
-                onPressed: isSaved || status != null
+                onPressed: isSaved || status != null || _adding
                     ? null
-                    : () {
-                        final entry = currentEntry;
-                        if (entry == null) return;
-                        final planned = MediaEntry.fromJson(entry.toJson())
-                          ..status = MediaStatus.planned
-                          ..favorite = favorite
-                          ..reminder = reminder;
-                        Navigator.pop(context, planned);
-                      },
+                    : _quickAdd,
               ),
               IconButton.filled(
                 style: posterActionStyle,
@@ -314,7 +377,7 @@ class _EntryDialogState extends State<EntryDialog> {
                 isSelected: favorite,
                 icon: const Icon(Icons.favorite_border_rounded),
                 selectedIcon: const Icon(Icons.favorite_rounded),
-                onPressed: () => setState(() => favorite = !favorite),
+                onPressed: _adding ? null : _toggleFavorite,
               ),
               IconButton.filled(
                 style: posterActionStyle,
@@ -339,10 +402,10 @@ class _EntryDialogState extends State<EntryDialog> {
                   reminder: reminder,
                   globallyEnabled:
                       widget.prefs!.getBool('notifications_enabled') ?? true,
-                  onChanged: (value) => setState(() => reminder = value),
+                  onChanged: _changeReminder,
                   iconOnly: true,
                   iconStyle: posterActionStyle,
-                  enabled: status != MediaStatus.notGame,
+                  enabled: !_adding && status != MediaStatus.notGame,
                 ),
               if (widget.prefs != null && isOnlineCatalogEntry(currentEntry!))
                 ValueListenableBuilder<int>(
@@ -367,6 +430,8 @@ class _EntryDialogState extends State<EntryDialog> {
                         widget.prefs!,
                         currentEntry!,
                         onChanged: widget.onHiddenChanged,
+                        onFeedback: (message, error) =>
+                            _showFeedback(message, error: error),
                       ),
                     );
                   },
@@ -447,7 +512,7 @@ class _EntryDialogState extends State<EntryDialog> {
     final workTitle = currentEntry == null
         ? 'Nova obra'
         : '${currentEntry!.title}${year.isEmpty ? '' : ' ($year)'}';
-    return AlertDialog(
+    final dialog = AlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       constraints: BoxConstraints(maxWidth: wide ? 900 : 560),
       title: Text(workTitle),
@@ -520,7 +585,7 @@ class _EntryDialogState extends State<EntryDialog> {
                           Icons.favorite_rounded,
                           color: Theme.of(context).colorScheme.primary,
                         ),
-                        onPressed: () => setState(() => favorite = !favorite),
+                        onPressed: _adding ? null : _toggleFavorite,
                       ),
                     ),
                   if (currentEntry == null) statusSelector,
@@ -534,7 +599,7 @@ class _EntryDialogState extends State<EntryDialog> {
                       globallyEnabled:
                           widget.prefs!.getBool('notifications_enabled') ??
                           true,
-                      onChanged: (value) => setState(() => reminder = value),
+                      onChanged: _changeReminder,
                     ),
                   ],
                   if (episodic &&
@@ -654,7 +719,7 @@ class _EntryDialogState extends State<EntryDialog> {
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: status == null
+          onPressed: status == null || _adding
               ? null
               : () {
                   if (!form.currentState!.validate()) return;
@@ -721,6 +786,63 @@ class _EntryDialogState extends State<EntryDialog> {
                 },
           child: const Text('Salvar'),
         ),
+      ],
+    );
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        dialog,
+        if (_feedback != null)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 40),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Material(
+                      key: const ValueKey('entry-action-feedback'),
+                      color: _feedbackError
+                          ? colors.errorContainer
+                          : colors.inverseSurface,
+                      borderRadius: BorderRadius.circular(18),
+                      elevation: 8,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _feedbackError
+                                  ? Icons.error_outline_rounded
+                                  : Icons.check_circle_outline_rounded,
+                              color: _feedbackError
+                                  ? colors.onErrorContainer
+                                  : colors.onInverseSurface,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                _feedback!,
+                                style: TextStyle(
+                                  color: _feedbackError
+                                      ? colors.onErrorContainer
+                                      : colors.onInverseSurface,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
