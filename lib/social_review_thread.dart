@@ -17,6 +17,7 @@ class SocialReviewThreadDialog extends StatefulWidget {
     super.key,
     required SocialReview review,
     required this.user,
+    this.onChanged,
   }) : root = review.id,
        author = review.author,
        handle = review.username,
@@ -31,6 +32,7 @@ class SocialReviewThreadDialog extends StatefulWidget {
        author = event.owner,
        handle = event.username,
        activity = true,
+       onChanged = null,
        focus = null,
        contextLabel = null;
   const SocialReviewThreadDialog.fromNotice({
@@ -42,9 +44,11 @@ class SocialReviewThreadDialog extends StatefulWidget {
     required this.activity,
     this.focus,
     this.contextLabel,
+    this.onChanged,
   });
   final String root, author, handle, user;
   final bool activity;
+  final VoidCallback? onChanged;
   final String? focus, contextLabel;
   @override
   State<SocialReviewThreadDialog> createState() =>
@@ -147,6 +151,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
     });
     try {
       await action();
+      widget.onChanged?.call();
       if (!mounted) return;
       if (clear) {
         _text.clear();
@@ -236,7 +241,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Curtidas e respostas'),
+    title: const Text('Comentários'),
     content: SizedBox(
       width: 420,
       child: SingleChildScrollView(
