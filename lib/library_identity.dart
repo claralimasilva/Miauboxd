@@ -58,6 +58,51 @@ bool sameCatalogWork(MediaEntry a, MediaEntry b) {
   return catalogIdentifiers(a).intersection(catalogIdentifiers(b)).isNotEmpty;
 }
 
+/// Accept only remote HTTPS image URLs. No credentials or local file paths.
+bool validCatalogPoster(String value) {
+  final uri = Uri.tryParse(value.trim());
+  return uri != null &&
+      uri.scheme == 'https' &&
+      uri.host.isNotEmpty &&
+      uri.userInfo.isEmpty &&
+      (uri.path.isNotEmpty && uri.path != '/');
+}
+
+bool missingWorkMetadata(MediaEntry entry) =>
+    !entry.isSoftware &&
+    (!validCatalogPoster(entry.poster) || entry.synopsis.trim().isEmpty);
+
+/// Call only for a verified provider ID or an explicitly selected match.
+/// Never replace local identity, personal data, platforms or populated fields.
+MediaEntry fillMissingWorkMetadata(MediaEntry entry, MediaEntry candidate) {
+  if (entry.isSoftware || conflictingCatalogIdentity(entry, candidate)) {
+    return entry;
+  }
+  final json = entry.toJson();
+  if (!validCatalogPoster(entry.poster) &&
+      validCatalogPoster(candidate.poster)) {
+    json['poster'] = candidate.poster.trim();
+  }
+  if (entry.synopsis.trim().isEmpty && candidate.synopsis.trim().isNotEmpty) {
+    json['synopsis'] = candidate.synopsis;
+  }
+  if (entry.releaseYear.isEmpty) json['releaseYear'] = candidate.releaseYear;
+  if (entry.externalRating.isEmpty) {
+    json['externalRating'] = candidate.externalRating;
+  }
+  if (entry.genres.isEmpty) json['genres'] = candidate.genres;
+  if (entry.runtimeMinutes == null || entry.runtimeMinutes! <= 0) {
+    json['runtimeMinutes'] = candidate.runtimeMinutes;
+  }
+  if (entry.sourceUrl.isEmpty) json['sourceUrl'] = candidate.sourceUrl;
+  final aliases = {
+    ...entry.externalIds,
+    ...catalogIdentifiers(candidate),
+  }..remove(entry.id);
+  json['externalIds'] = aliases.toList();
+  return MediaEntry.fromJson(json);
+}
+
 /// Preserve the first record's data; only accumulate verified provider aliases.
 MediaEntry withCatalogAliases(MediaEntry first, MediaEntry other) {
   if (conflictingCatalogIdentity(first, other)) return first;
