@@ -1157,34 +1157,6 @@ class _EpisodeRatingDialogState extends State<EpisodeRatingDialog> {
                 ),
                 children: [SelectableText(review.text)],
               ),
-            if (widget.allowEmotion)
-              SwitchListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  privateReview ? 'Avaliação privada' : 'Avaliação pública',
-                ),
-                subtitle: Text(
-                  privateReview
-                      ? 'Somente você'
-                      : 'Conforme permissões do perfil',
-                ),
-                value: privateReview,
-                onChanged: (value) async {
-                  if (await confirmLegacyReviewVisibility(
-                        context,
-                        wasPrivate: privateReview,
-                        nextPrivate: value,
-                        legacyText: review.text,
-                      ) &&
-                      mounted) {
-                    setState(() => privateReview = value);
-                  }
-                },
-                secondary: Icon(
-                  privateReview ? Icons.lock_outline : Icons.public_rounded,
-                ),
-              ),
           ],
         ),
       ),
@@ -1194,6 +1166,20 @@ class _EpisodeRatingDialogState extends State<EpisodeRatingDialog> {
         onPressed: () => Navigator.pop(context),
         child: const Text('Cancelar'),
       ),
+      if (widget.allowEmotion)
+        ReviewVisibilityButton(
+          isPrivate: privateReview,
+          onChanged: (value) async {
+            if (await confirmLegacyReviewVisibility(
+              context,
+              wasPrivate: privateReview,
+              nextPrivate: value,
+              legacyText: review.text,
+            ) && mounted) {
+              setState(() => privateReview = value);
+            }
+          },
+        ),
       FilledButton(
         onPressed: () => Navigator.pop(context, (
           rating: rating,
