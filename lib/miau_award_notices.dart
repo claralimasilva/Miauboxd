@@ -19,8 +19,9 @@ class AwardNotice {
     _ => null,
   };
   static AwardNotice? parse(Object? json) {
-    if (json is! Map || json['year'] is! int || json['phase'] is! String)
+    if (json is! Map || json['year'] is! int || json['phase'] is! String) {
       return null;
+    }
     final row = AwardNotice(json['year'] as int, json['phase'] as String);
     return row.title == null ? null : row;
   }
