@@ -299,7 +299,8 @@ class _EntryDialogState extends State<EntryDialog> {
                         if (entry == null) return;
                         final planned = MediaEntry.fromJson(entry.toJson())
                           ..status = MediaStatus.planned
-                          ..favorite = favorite;
+                          ..favorite = favorite
+                          ..reminder = reminder;
                         Navigator.pop(context, planned);
                       },
               ),
@@ -331,6 +332,16 @@ class _EntryDialogState extends State<EntryDialog> {
                         }
                       },
               ),
+              if (widget.prefs != null)
+                WorkReminderTile(
+                  reminder: reminder,
+                  globallyEnabled:
+                      widget.prefs!.getBool('notifications_enabled') ?? true,
+                  onChanged: (value) => setState(() => reminder = value),
+                  iconOnly: true,
+                  iconStyle: posterActionStyle,
+                  enabled: status != MediaStatus.notGame,
+                ),
               if (widget.prefs != null && isOnlineCatalogEntry(currentEntry!))
                 ValueListenableBuilder<int>(
                   valueListenable: discoverHiddenRevision,
@@ -486,7 +497,8 @@ class _EntryDialogState extends State<EntryDialog> {
                       }
                     }),
                   ),
-                  if (widget.prefs != null &&
+                  if (currentEntry == null &&
+                      widget.prefs != null &&
                       status != null &&
                       status != MediaStatus.notGame) ...[
                     const SizedBox(height: 8),
