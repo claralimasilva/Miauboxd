@@ -345,8 +345,9 @@ class _ReleaseAgendaPageState extends State<ReleaseAgendaPage> {
                       return Focus(
                         focusNode: _calendarFocus,
                         onKeyEvent: (_, event) {
-                          if (event is! KeyDownEvent)
+                          if (event is! KeyDownEvent) {
                             return KeyEventResult.ignored;
+                          }
                           final delta = switch (event.logicalKey) {
                             LogicalKeyboardKey.arrowLeft => -1,
                             LogicalKeyboardKey.arrowRight => 1,
