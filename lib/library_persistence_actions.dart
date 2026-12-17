@@ -60,8 +60,9 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
   Future<void> initializeSocialSync() async {
     if (!mounted ||
         socialConsentChecking ||
-        view.prefs.getBool(cloudResetPendingKey) == true)
+        view.prefs.getBool(cloudResetPendingKey) == true) {
       return;
+    }
     socialConsentChecking = true;
     final client = http.Client();
     try {
@@ -71,8 +72,10 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       if (!mounted || user == null) return;
       final prefs = view.prefs;
       final owner = prefs.getString(cloudLocalOwnerKey);
-      if (owner != user && prefs.getString(SocialLibrary.autoOwnerKey) != user)
+      if (owner != user &&
+          prefs.getString(SocialLibrary.autoOwnerKey) != user) {
         return;
+      }
       if (socialConsentCheckedUser != user) {
         final profile = await SocialProfiles(cloud).read(expectedUser: user);
         if (!mounted) return;

@@ -397,8 +397,9 @@ class SocialLibrary {
 
   static bool needsAutomaticSync(SharedPreferences prefs, String user) {
     if (prefs.getBool(cloudResetPendingKey) == true ||
-        prefs.getString(autoOwnerKey) != user)
+        prefs.getString(autoOwnerKey) != user) {
       return false;
+    }
     final owner = prefs.getString(cloudLocalOwnerKey);
     if (owner != null && owner != user) return false;
     if (prefs.getBool(privateWithdrawalPendingKey(user)) == true) return true;
@@ -417,17 +418,20 @@ class SocialLibrary {
   }) async {
     final owner = prefs.getString(cloudLocalOwnerKey);
     if (prefs.getBool(cloudResetPendingKey) == true ||
-        (owner != null && owner != user))
+        (owner != null && owner != user)) {
       return;
+    }
     if (profile?.shareLibrary != true || profile?.autoSync == false) {
-      if (prefs.getString(autoOwnerKey) == user)
+      if (prefs.getString(autoOwnerKey) == user) {
         await prefs.remove(autoOwnerKey);
+      }
     } else if (profile?.autoSync == true &&
         (owner == user ||
             prefs.getString(autoOwnerKey) == user ||
             explicitDeviceConsent)) {
-      if (prefs.getString(autoOwnerKey) != user)
+      if (prefs.getString(autoOwnerKey) != user) {
         await prefs.setString(autoOwnerKey, user);
+      }
     }
     if (invalidate) await prefs.remove(syncedLocalKey(user));
   }
