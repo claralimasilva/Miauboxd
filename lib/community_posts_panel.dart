@@ -26,6 +26,7 @@ class CommunityPostsPanel extends StatefulWidget {
     required this.episode,
     required this.workKey,
     this.quietLoading = false,
+    this.beforePublish,
   });
 
   final CommunityPosts service;
@@ -33,6 +34,7 @@ class CommunityPostsPanel extends StatefulWidget {
   final MediaKind kind;
   final int episode;
   final bool quietLoading;
+  final Future<bool> Function(BuildContext)? beforePublish;
 
   @override
   State<CommunityPostsPanel> createState() => _CommunityPostsPanelState();
@@ -127,6 +129,9 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
       _sendError = null;
     });
     try {
+      final beforePublish = widget.beforePublish;
+      if (beforePublish != null && !await beforePublish(context)) return;
+      if (!mounted) return;
       final post = await widget.service.publish(
         widget.kind,
         widget.catalog,
