@@ -312,7 +312,8 @@ class PatinhasEventHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reducedMotion =
-        MediaQuery.disableAnimationsOf(context) || !TickerMode.valuesOf(context).enabled;
+        MediaQuery.disableAnimationsOf(context) ||
+        !TickerMode.valuesOf(context).enabled;
     final art = patinhasEventArt(year, reducedMotion: reducedMotion);
     Widget fallback() => Column(
       children: [
