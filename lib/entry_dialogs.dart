@@ -156,7 +156,7 @@ class EntryDialog extends StatefulWidget {
   final VoidCallback? onHiddenChanged;
   final Future<bool> Function(MediaEntry)? onQuickAdd;
   final Future<bool> Function(MediaEntry previous, MediaEntry next)?
-      onSavePosterAction;
+  onSavePosterAction;
 
   @override
   State<EntryDialog> createState() => _EntryDialogState();
@@ -245,7 +245,8 @@ class _EntryDialogState extends State<EntryDialog> {
     if (_adding) return;
     final immediate = isSaved && widget.onSavePosterAction != null;
     if (immediate) {
-      final next = MediaEntry.fromJson(currentEntry!.toJson())..reminder = value;
+      final next = MediaEntry.fromJson(currentEntry!.toJson())
+        ..reminder = value;
       if (!await _savePosterChange(next) || !mounted) return;
     }
     setState(() => reminder = value);

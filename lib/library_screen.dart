@@ -510,7 +510,9 @@ class _LibraryScreenState extends State<LibraryScreen>
           }
           final added = await commitCollectionChange([...items, planned]);
           if (added && mounted) {
-            savedEntry = items.where((item) => item.id == planned.id).firstOrNull;
+            savedEntry = items
+                .where((item) => item.id == planned.id)
+                .firstOrNull;
             final saved = savedEntry;
             deletionSnapshot = saved == null ? null : encodeLibrary([saved]);
           }
