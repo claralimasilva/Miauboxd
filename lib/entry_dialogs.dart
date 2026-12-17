@@ -502,13 +502,11 @@ class _EntryDialogState extends State<EntryDialog> {
         if (widget.kind == MediaKind.game && status != MediaStatus.notGame)
           GameEstimatePanel(entry: currentEntry!),
         if (currentEntry!.source.isNotEmpty)
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: Text('Fonte: ${currentEntry!.source}'),
-            children: [
-              if (currentEntry!.sourceUrl.isNotEmpty)
-                SelectableText(currentEntry!.sourceUrl),
-            ],
+          _WorkSourceLink(
+            name: currentEntry!.source,
+            url: currentEntry!.sourceUrl,
+            onFailure: () =>
+                _showFeedback('Não foi possível abrir a fonte.', error: true),
           ),
         if (isSaved && currentEntry!.status != MediaStatus.planned)
           OutlinedButton.icon(
@@ -890,6 +888,72 @@ class _EntryDialogState extends State<EntryDialog> {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _WorkSourceLink extends StatelessWidget {
+  const _WorkSourceLink({
+    required this.name,
+    required this.url,
+    required this.onFailure,
+  });
+
+  final String name;
+  final String url;
+  final VoidCallback onFailure;
+
+  @override
+  Widget build(BuildContext context) {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null ||
+        !const ['http', 'https'].contains(uri.scheme) ||
+        uri.host.isEmpty) {
+      return Text(name);
+    }
+    final theme = Theme.of(context);
+    final linkColor = theme.brightness == Brightness.dark
+        ? const Color(0xFF90CAF9)
+        : const Color(0xFF1565C0);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton(
+        style: TextButton.styleFrom(
+          foregroundColor: linkColor,
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          minimumSize: const Size(0, 40),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          alignment: Alignment.centerLeft,
+        ),
+        onPressed: () async {
+          try {
+            final opened = await launchUrl(
+              uri,
+              mode: LaunchMode.externalApplication,
+            );
+            if (!opened && context.mounted) onFailure();
+          } catch (_) {
+            if (context.mounted) onFailure();
+          }
+        },
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                name,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: linkColor,
+                  decoration: TextDecoration.underline,
+                  decorationColor: linkColor,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            const Icon(Icons.open_in_new_rounded, size: 16),
+          ],
+        ),
+      ),
     );
   }
 }
