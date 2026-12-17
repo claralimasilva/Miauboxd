@@ -123,4 +123,55 @@ void main() {
     expect(data.artists.rows.single.artist.id, artist.id);
     expect(data.medals.map((r) => r.id), ['film1']);
   });
+
+  test('2026 pilot preview closes on 28 December and final reveals on 30', () {
+    final item = MediaEntry(
+      id: 'pilot',
+      title: 'Filme',
+      kind: MediaKind.film,
+      history: [
+        ActivityRecord(DateTime(2026, 12, 28, 23, 59), null, 'Assistiu'),
+        ActivityRecord(DateTime(2026, 12, 29), null, 'Assistiu'),
+        ActivityRecord(DateTime(2026, 12, 31), null, 'Assistiu'),
+        ActivityRecord(DateTime(2025, 12, 28), null, 'Assistiu'),
+        ActivityRecord(DateTime(2025, 12, 29), null, 'Assistiu'),
+      ],
+    );
+    MiauYear data(DateTime now) => MiauYear(
+      [item], 2026, now: now,
+      unlockedRewards: {
+        'film1': DateTime(2026, 12, 28, 23, 59).toIso8601String(),
+        'game1': DateTime(2026, 12, 29).toIso8601String(),
+      },
+    );
+    expect(data(DateTime(2026, 12, 28, 23, 59)).partial, isTrue);
+    final waiting = data(DateTime(2026, 12, 29));
+    expect(waiting.partial, isTrue);
+    expect(waiting.awaitingReveal, isTrue);
+    expect(waiting.stats.activities, 1);
+    final revealed = data(DateTime(2026, 12, 30));
+    expect(revealed.partial, isFalse);
+    expect(revealed.awaitingReveal, isFalse);
+    expect(revealed.stats.activities, 1);
+    expect(revealed.previous.activities, 1);
+    expect(revealed.medals.map((r) => r.id), ['film1']);
+    expect(data(DateTime(2027, 1, 1)).stats.activities, 1);
+  });
+
+  test('regular 2027 edition still closes on January 1', () {
+    final item = MediaEntry(
+      id: 'regular',
+      title: 'Filme',
+      kind: MediaKind.film,
+      history: [
+        ActivityRecord(DateTime(2027, 12, 31, 23, 59), null, 'Assistiu'),
+      ],
+    );
+    final partial = MiauYear([item], 2027, now: DateTime(2027, 12, 30));
+    expect(partial.partial, isTrue);
+    expect(partial.stats.activities, 0);
+    final finalEdition = MiauYear([item], 2027, now: DateTime(2028));
+    expect(finalEdition.partial, isFalse);
+    expect(finalEdition.stats.activities, 1);
+  });
 }
