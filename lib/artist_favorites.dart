@@ -32,7 +32,7 @@ class ArtistFavorite {
     return ArtistFavorite(ArtistCredit(
       id: id, name: name, role: ArtistRole.values.byName(role),
       photo: ArtistCatalog.photo(row['photo']),
-      language: row['language'] is String ? (row['language'] as String).substring(0, (row['language'] as String).length.clamp(0, 80)) : '',
+      language: row['language'] is String ? (row['language'] as String).substring(0, (row['language'] as String).length.clamp(0, 80).toInt()) : '',
     ), removed: row['removed'] as bool);
   }
 }
