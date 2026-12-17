@@ -21,6 +21,7 @@ void main() {
         DateTime(2026, 12, 16, 18, 30),
       );
       expect(events.first['event_key'], hasLength(64));
+      expect(Uri.parse(events.first['destination']!).queryParameters, {'w':'tmdb:movie:42','k':'film','t':'Obra'});
       expect(
         webReminderEvents(
           [entry],
