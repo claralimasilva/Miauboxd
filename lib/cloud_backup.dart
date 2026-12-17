@@ -19,7 +19,8 @@ const cloudKey = 'sb_publishable_s_rss8MaInl5RhnhbaltRQ_ey0oqBMM';
 const cloudApp = 'miauboxd';
 // Shared Pages paths are not isolated browser origins. Enable web account
 // storage only after the operator approves the origin trust boundary.
-const webAccountEnabled = !kIsWeb || bool.fromEnvironment('MIAU_OAUTH_WEB_ENABLED');
+const webAccountEnabled =
+    !kIsWeb || bool.fromEnvironment('MIAU_OAUTH_WEB_ENABLED');
 const cloudStringKeys = [
   'media_collections_v1',
   'miau_goals_v1',

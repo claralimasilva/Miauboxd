@@ -250,83 +250,91 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               ),
             ),
           ),
-          if (webAccountEnabled) const CatalogSettings() else
-            const ListTile(title: Text('Catálogo Miau'), subtitle: Text('Use o catálogo compartilhado na prévia web. Chaves pessoais serão liberadas com a Conta Miau.')),
+          if (webAccountEnabled)
+            const CatalogSettings()
+          else
+            const ListTile(
+              title: Text('Catálogo Miau'),
+              subtitle: Text(
+                'Use o catálogo compartilhado na prévia web. Chaves pessoais serão liberadas com a Conta Miau.',
+              ),
+            ),
         ],
       ),
     ),
-    if (webAccountEnabled) Card(
-      child: ExpansionTile(
-        key: const PageStorageKey<String>('settings-games'),
-        maintainState: true,
-        dense: true,
-        leading: const Icon(Icons.sports_esports_outlined),
-        title: const Text('Jogos e integrações'),
-        subtitle: const Text('Steam e PlayStation'),
-        children: [
-          Card(
-            child: Column(
-              children: [
-                for (final provider in ['Steam', 'PlayStation'])
-                  ListTile(
-                    leading: const Icon(Icons.sync_rounded),
-                    title: Text('Sincronizar $provider agora'),
-                    subtitle: Text(
-                      lastSyncLabel(
-                        view.prefs.getInt(
-                          provider == 'Steam'
-                              ? 'steam_last_sync'
-                              : 'psn_last_sync',
+    if (webAccountEnabled)
+      Card(
+        child: ExpansionTile(
+          key: const PageStorageKey<String>('settings-games'),
+          maintainState: true,
+          dense: true,
+          leading: const Icon(Icons.sports_esports_outlined),
+          title: const Text('Jogos e integrações'),
+          subtitle: const Text('Steam e PlayStation'),
+          children: [
+            Card(
+              child: Column(
+                children: [
+                  for (final provider in ['Steam', 'PlayStation'])
+                    ListTile(
+                      leading: const Icon(Icons.sync_rounded),
+                      title: Text('Sincronizar $provider agora'),
+                      subtitle: Text(
+                        lastSyncLabel(
+                          view.prefs.getInt(
+                            provider == 'Steam'
+                                ? 'steam_last_sync'
+                                : 'psn_last_sync',
+                          ),
                         ),
                       ),
+                      onTap: syncingSteam || syncingPlayStation
+                          ? null
+                          : () async {
+                              if (provider == 'Steam') {
+                                await syncSteamOnOpen(force: true);
+                              } else {
+                                await syncPlayStationOnOpen(force: true);
+                              }
+                              if (mounted) rebuild(() {});
+                            },
                     ),
-                    onTap: syncingSteam || syncingPlayStation
-                        ? null
-                        : () async {
-                            if (provider == 'Steam') {
-                              await syncSteamOnOpen(force: true);
-                            } else {
-                              await syncPlayStationOnOpen(force: true);
-                            }
-                            if (mounted) rebuild(() {});
-                          },
+                ],
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.sports_esports_outlined),
+              title: const Text('Integração Steam'),
+              subtitle: const Text('Biblioteca, horas e conquistas'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => SteamPage(
+                    entries: items,
+                    prefs: view.prefs,
+                    save: saveSteamLibrary,
                   ),
-              ],
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.sports_esports_outlined),
-            title: const Text('Integração Steam'),
-            subtitle: const Text('Biblioteca, horas e conquistas'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => SteamPage(
-                  entries: items,
-                  prefs: view.prefs,
-                  save: saveSteamLibrary,
                 ),
               ),
             ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.sports_esports_outlined),
-            title: const Text('Integração PlayStation'),
-            subtitle: const Text('PS4, PS5, horas e troféus'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => PlayStationPage(
-                  entries: items,
-                  prefs: view.prefs,
-                  save: saveSteamLibrary,
+            ListTile(
+              leading: const Icon(Icons.sports_esports_outlined),
+              title: const Text('Integração PlayStation'),
+              subtitle: const Text('PS4, PS5, horas e troféus'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => PlayStationPage(
+                    entries: items,
+                    prefs: view.prefs,
+                    save: saveSteamLibrary,
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-about'),

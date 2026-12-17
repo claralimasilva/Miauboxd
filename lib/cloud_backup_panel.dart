@@ -562,159 +562,179 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
 
   @override
   Widget build(BuildContext context) => !webAccountEnabled
-      ? const Card(child: ListTile(leading: Icon(Icons.cloud_off_outlined), title: Text('Conta Miau e nuvem'), subtitle: Text('A versão web está em prévia. Login e backup serão liberados após a validação de segurança. Você pode usar a biblioteca local normalmente.')))
-      : Card(
-    child: Column(
-      children: [
-        ListTile(
-          leading: const Icon(Icons.cloud_outlined),
-          title: const Text('Conta Miau e nuvem'),
-          subtitle: Text(
-            !sessionReady
-                ? 'Verificando conta…'
-                : cloud.userId != null
-                ? 'Conectado · ${cloud.email ?? "Conta Miau"}'
-                : 'Opcional · o aplicativo funciona offline',
-          ),
-        ),
-        if (busy) const LinearProgressIndicator(),
-        if (!sessionReady) ...[
-          if (message.isEmpty)
-            const LinearProgressIndicator()
-          else
-            ListTile(
-              title: const Text('Tentar verificar conta novamente'),
-              onTap: loadSession,
-            ),
-        ] else if (cloud.userId == null) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (MiauAuthDialog.centralAvailable(cloud)) ...[
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Theme.of(
-                        context,
-                      ).colorScheme.primaryContainer,
-                      foregroundColor: Theme.of(
-                        context,
-                      ).colorScheme.onPrimaryContainer,
-                      minimumSize: const Size.fromHeight(56),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      textStyle: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    onPressed: busy
-                        ? null
-                        : () => run(() => login(false, centralOnly: true)),
-                    icon: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      alignment: Alignment.center,
-                      child: const GoogleMark(size: 24),
-                    ),
-                    label: const Text('Continuar com Google'),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Use sua Conta Miau em todos os nossos apps.',
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: busy ? null : () => run(() => login(false)),
-                    icon: const Icon(Icons.mail_outline_rounded),
-                    label: const Text('Entrar ou criar conta com e-mail'),
-                  ),
-                ] else ...[
-                  FilledButton.icon(
-                    onPressed: busy ? null : () => run(() => login(true)),
-                    icon: const Icon(Icons.person_add_alt_1_rounded),
-                    label: const Text('Criar Conta Miau'),
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: busy ? null : () => run(() => login(false)),
-                    icon: const Icon(Icons.login_rounded),
-                    label: const Text('Já tenho uma conta'),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ] else if (!widget.accountOnly) ...[
-          SwitchListTile(
-            title: const Text('Backup automático'),
+      ? const Card(
+          child: ListTile(
+            leading: Icon(Icons.cloud_off_outlined),
+            title: Text('Conta Miau e nuvem'),
             subtitle: Text(
-              autoStatus.isEmpty
-                  ? 'Ao abrir o app ou salvar alterações; requer um backup confirmado.'
-                  : autoStatus,
+              'A versão web está em prévia. Login e backup serão liberados após a validação de segurança. Você pode usar a biblioteca local normalmente.',
             ),
-            value: automatic,
-            onChanged: busy
-                ? null
-                : (value) => run(() async {
-                    final prefs = await SharedPreferences.getInstance();
-                    await prefs.setBool(cloudAutoKey, value);
-                    if (mounted) setState(() => automatic = value);
-                  }),
           ),
-          ListTile(
-            leading: const Icon(Icons.cloud_upload_outlined),
-            title: const Text('Enviar backup'),
-            onTap: busy ? null : () => run(upload),
+        )
+      : Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.cloud_outlined),
+                title: const Text('Conta Miau e nuvem'),
+                subtitle: Text(
+                  !sessionReady
+                      ? 'Verificando conta…'
+                      : cloud.userId != null
+                      ? 'Conectado · ${cloud.email ?? "Conta Miau"}'
+                      : 'Opcional · o aplicativo funciona offline',
+                ),
+              ),
+              if (busy) const LinearProgressIndicator(),
+              if (!sessionReady) ...[
+                if (message.isEmpty)
+                  const LinearProgressIndicator()
+                else
+                  ListTile(
+                    title: const Text('Tentar verificar conta novamente'),
+                    onTap: loadSession,
+                  ),
+              ] else if (cloud.userId == null) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (MiauAuthDialog.centralAvailable(cloud)) ...[
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Theme.of(
+                              context,
+                            ).colorScheme.primaryContainer,
+                            foregroundColor: Theme.of(
+                              context,
+                            ).colorScheme.onPrimaryContainer,
+                            minimumSize: const Size.fromHeight(56),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            textStyle: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          onPressed: busy
+                              ? null
+                              : () =>
+                                    run(() => login(false, centralOnly: true)),
+                          icon: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            alignment: Alignment.center,
+                            child: const GoogleMark(size: 24),
+                          ),
+                          label: const Text('Continuar com Google'),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Use sua Conta Miau em todos os nossos apps.',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: busy
+                              ? null
+                              : () => run(() => login(false)),
+                          icon: const Icon(Icons.mail_outline_rounded),
+                          label: const Text('Entrar ou criar conta com e-mail'),
+                        ),
+                      ] else ...[
+                        FilledButton.icon(
+                          onPressed: busy ? null : () => run(() => login(true)),
+                          icon: const Icon(Icons.person_add_alt_1_rounded),
+                          label: const Text('Criar Conta Miau'),
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: busy
+                              ? null
+                              : () => run(() => login(false)),
+                          icon: const Icon(Icons.login_rounded),
+                          label: const Text('Já tenho uma conta'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ] else if (!widget.accountOnly) ...[
+                SwitchListTile(
+                  title: const Text('Backup automático'),
+                  subtitle: Text(
+                    autoStatus.isEmpty
+                        ? 'Ao abrir o app ou salvar alterações; requer um backup confirmado.'
+                        : autoStatus,
+                  ),
+                  value: automatic,
+                  onChanged: busy
+                      ? null
+                      : (value) => run(() async {
+                          final prefs = await SharedPreferences.getInstance();
+                          await prefs.setBool(cloudAutoKey, value);
+                          if (mounted) setState(() => automatic = value);
+                        }),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.cloud_upload_outlined),
+                  title: const Text('Enviar backup'),
+                  onTap: busy ? null : () => run(upload),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.cloud_download_outlined),
+                  title: const Text('Restaurar backup'),
+                  onTap: busy ? null : () => run(restore),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.merge_type),
+                  title: const Text('Mesclar dispositivos'),
+                  onTap: busy ? null : () => run(resolveConflicts),
+                ),
+                ListTile(
+                  title: const Text('Excluir backup da nuvem'),
+                  onTap: busy ? null : () => run(remove),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.person_remove_outlined),
+                  title: const Text('Excluir Conta Miau'),
+                  onTap: busy ? null : () => run(deleteAccount),
+                ),
+                if (widget.resetLocal != null)
+                  ListTile(
+                    leading: const Icon(Icons.logout_rounded),
+                    title: const Text('Sair da Conta Miau'),
+                    subtitle: const Text(
+                      'Salvar backup e limpar este aparelho',
+                    ),
+                    onTap: busy ? null : () => run(signOutAndReset),
+                  ),
+              ],
+              if (sessionReady && cloud.userId != null)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.cloud_upload_outlined),
+                  title: const Text('Proteger dados deste aparelho'),
+                  subtitle: const Text(
+                    'Primeiro backup, sem sobrescrever a nuvem.',
+                  ),
+                  onTap: busy ? null : () => run(firstBackup),
+                ),
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text(
+                  'A nuvem guarda uma cópia dos seus dados pessoais de mídia. Inclui chaves de API e autorizações de integrações em backup separado, privado da conta. Não envia sua senha da Conta Miau. Ao sair, os dados pessoais locais são limpos somente após confirmar o backup.',
+                ),
+              ),
+              if (message.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(message),
+                ),
+            ],
           ),
-          ListTile(
-            leading: const Icon(Icons.cloud_download_outlined),
-            title: const Text('Restaurar backup'),
-            onTap: busy ? null : () => run(restore),
-          ),
-          ListTile(
-            leading: const Icon(Icons.merge_type),
-            title: const Text('Mesclar dispositivos'),
-            onTap: busy ? null : () => run(resolveConflicts),
-          ),
-          ListTile(
-            title: const Text('Excluir backup da nuvem'),
-            onTap: busy ? null : () => run(remove),
-          ),
-          ListTile(
-            leading: const Icon(Icons.person_remove_outlined),
-            title: const Text('Excluir Conta Miau'),
-            onTap: busy ? null : () => run(deleteAccount),
-          ),
-          if (widget.resetLocal != null)
-            ListTile(
-              leading: const Icon(Icons.logout_rounded),
-              title: const Text('Sair da Conta Miau'),
-              subtitle: const Text('Salvar backup e limpar este aparelho'),
-              onTap: busy ? null : () => run(signOutAndReset),
-            ),
-        ],
-        if (sessionReady && cloud.userId != null)
-          ListTile(
-            dense: true,
-            leading: const Icon(Icons.cloud_upload_outlined),
-            title: const Text('Proteger dados deste aparelho'),
-            subtitle: const Text('Primeiro backup, sem sobrescrever a nuvem.'),
-            onTap: busy ? null : () => run(firstBackup),
-          ),
-        const Padding(
-          padding: EdgeInsets.all(12),
-          child: Text(
-            'A nuvem guarda uma cópia dos seus dados pessoais de mídia. Inclui chaves de API e autorizações de integrações em backup separado, privado da conta. Não envia sua senha da Conta Miau. Ao sair, os dados pessoais locais são limpos somente após confirmar o backup.',
-          ),
-        ),
-        if (message.isNotEmpty)
-          Padding(padding: const EdgeInsets.all(12), child: Text(message)),
-      ],
-    ),
-  );
+        );
 }

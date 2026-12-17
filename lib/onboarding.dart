@@ -171,7 +171,11 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                       ListTile(
                         leading: Icon(Icons.videogame_asset_outlined),
                         title: Text('Steam e PlayStation'),
-                        subtitle: Text(webAccountEnabled ? 'Instruções e conexão nos Ajustes' : 'Integrações pessoais disponíveis no Android'),
+                        subtitle: Text(
+                          webAccountEnabled
+                              ? 'Instruções e conexão nos Ajustes'
+                              : 'Integrações pessoais disponíveis no Android',
+                        ),
                       ),
                     ],
                   ),
