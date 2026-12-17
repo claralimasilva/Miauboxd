@@ -233,8 +233,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   bool _externalChecked = false;
 
   Future<void> _checkExternal() async {
-    if (_externalChecked || widget.episode != 0 || widget.work.isSoftware)
+    if (_externalChecked || widget.episode != 0 || widget.work.isSoftware) {
       return;
+    }
     _externalChecked = true;
     try {
       final data = await _externalReviews.read(
