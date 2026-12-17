@@ -275,7 +275,10 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   }
 
   void _apply(SocialReviewPageData data, {bool append = false}) {
-    if (!append) { _rows.clear(); _interactions.clear(); }
+    if (!append) {
+      _rows.clear();
+      _interactions.clear();
+    }
     _rows.addAll(data.reviews);
     _average = data.average;
     _count = data.count;
@@ -316,11 +319,12 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         throw const CloudFailure('A conta mudou. Reabra as avaliações.');
       }
       if (!mounted) return;
-      if (_user == null)
+      if (_user == null) {
         setState(() {
           _user = user;
           _permissionRevision = SocialConnections.revision;
         });
+      }
       if (!append && !_hasData) {
         final cached = widget.cache.read(
           user,
@@ -344,13 +348,17 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       }
       Map<String, CommunityInteraction> counts = {};
       try {
-        counts = await _reviewActions.summaries(data.reviews.map((r)=>r.id).toList(),user:user);
+        counts = await _reviewActions.summaries(
+          data.reviews.map((r) => r.id).toList(),
+          user: user,
+        );
       } catch (_) {
         // A missing summary must not hide a readable review.
-        await _cloud.requireAccount(expectedUser:user);
+        await _cloud.requireAccount(expectedUser: user);
       }
       if (!mounted) return;
-      if (revision != SocialConnections.revision) throw const CloudFailure('As permissões mudaram. Atualize novamente.');
+      if (revision != SocialConnections.revision)
+        throw const CloudFailure('As permissões mudaram. Atualize novamente.');
       if (!append) {
         widget.cache.store(
           user,
@@ -712,16 +720,27 @@ class _ReviewTile extends StatelessWidget {
 
   Widget _inlineActions(BuildContext context) => CommunityInlineActions(
     key: ValueKey('review-actions:${review.id}'),
-    interaction:interaction,enabled:verified,
-    refresh:() async {
-      final values=await actions.summaries([review.id],user:user);
-      return values[review.id] ?? (throw const CloudFailure('Comentário indisponível.'));
+    interaction: interaction,
+    enabled: verified,
+    refresh: () async {
+      final values = await actions.summaries([review.id], user: user);
+      return values[review.id] ??
+          (throw const CloudFailure('Comentário indisponível.'));
     },
-    setLike:(wanted)=>actions.like(review.id,review.id,user:user,wanted:wanted),
-    sendReply:(id,body)=>actions.sendConfirmed(review.id,id,review.author,body,user:user),
-    openReplies:() async {
-      var changed=false;
-      await showDialog<void>(context:context,builder:(_)=>SocialReviewThreadDialog(review:review,user:user,onChanged:()=>changed=true));
+    setLike: (wanted) =>
+        actions.like(review.id, review.id, user: user, wanted: wanted),
+    sendReply: (id, body) =>
+        actions.sendConfirmed(review.id, id, review.author, body, user: user),
+    openReplies: () async {
+      var changed = false;
+      await showDialog<void>(
+        context: context,
+        builder: (_) => SocialReviewThreadDialog(
+          review: review,
+          user: user,
+          onChanged: () => changed = true,
+        ),
+      );
       return changed;
     },
   );

@@ -374,9 +374,16 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
   }
 
   Future<bool> _reply() async {
-    var changed=false;
+    var changed = false;
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => CommunityRepliesPage(post:widget.post,service:widget.service,user:widget.user,onChanged:()=>changed=true)),
+      MaterialPageRoute(
+        builder: (_) => CommunityRepliesPage(
+          post: widget.post,
+          service: widget.service,
+          user: widget.user,
+          onChanged: () => changed = true,
+        ),
+      ),
     );
     return changed;
   }
@@ -478,18 +485,30 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
                 onReport: post.author == user
                     ? null
                     : () => widget.service.reportSpoiler(post.id, user: user),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Text(post.body),
-                  CommunityInlineActions(
-                key: ValueKey('actions:${post.id}'),
-                interaction: widget.interaction,
-                enabled: !_busy,
-                refresh: _refreshInteractions,
-                setLike: (wanted)=>widget.service.setLike(post.id,user:user,wanted:wanted),
-                sendReply: (id,body)=>widget.service.saveReply(post.id,id,body,user:user),
-                openReplies: _reply,
-                  ),
-                ]),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(post.body),
+                    CommunityInlineActions(
+                      key: ValueKey('actions:${post.id}'),
+                      interaction: widget.interaction,
+                      enabled: !_busy,
+                      refresh: _refreshInteractions,
+                      setLike: (wanted) => widget.service.setLike(
+                        post.id,
+                        user: user,
+                        wanted: wanted,
+                      ),
+                      sendReply: (id, body) => widget.service.saveReply(
+                        post.id,
+                        id,
+                        body,
+                        user: user,
+                      ),
+                      openReplies: _reply,
+                    ),
+                  ],
+                ),
               ),
             if (_error != null)
               Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
