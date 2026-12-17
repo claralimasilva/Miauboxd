@@ -1577,6 +1577,7 @@ class _DiscoverPageState extends State<DiscoverPage>
   }
 
   Widget peopleResults({bool preview = false}) => SocialSearchResults(
+    key: const ValueKey('discover-people-search'),
     query: submitted, cache: peopleCache, active: widget.active,
     onOpen: widget.onSelect, onAccount: widget.onAccount, preview: preview,
     onShowAll: () => selectSearchCategory(usersSearchCategory),
@@ -1584,6 +1585,7 @@ class _DiscoverPageState extends State<DiscoverPage>
   );
 
   Widget artistResults({bool preview = false}) => ArtistSearchResults(
+    key: const ValueKey('discover-artist-search'),
     query: submitted, active: widget.active, preview: preview,
     onShowAll: () => selectSearchCategory(artistsSearchCategory),
     onSelected: () => unawaited(learnIntent(artistsSearchCategory, submitted)),
@@ -1609,7 +1611,7 @@ class _DiscoverPageState extends State<DiscoverPage>
             onChanged: scheduleSearch,
             onSubmitted: (_) => search(),
             decoration: InputDecoration(
-              labelText: 'Buscar obras ou @usuário',
+              labelText: 'Buscar obras, artistas ou @usuário',
               suffixIcon: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
