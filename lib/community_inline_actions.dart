@@ -18,7 +18,7 @@ class CommunityInlineActions extends StatefulWidget {
   final Future<CommunityInteraction> Function() refresh;
   final Future<void> Function(bool wanted) setLike;
   final Future<void> Function(String id,String body) sendReply;
-  final Future<void> Function() openReplies;
+  final Future<bool> Function() openReplies;
 
   @override
   State<CommunityInlineActions> createState()=>_CommunityInlineActionsState();
@@ -28,12 +28,12 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
   final _text=TextEditingController();
   CommunityInteraction? _confirmed;
   String? _error,_pendingId,_pendingBody;
-  bool _busy=false;
-  CommunityInteraction? get _value=>_confirmed ?? widget.interaction;
+  bool _busy=false, _invalid=false;
+  CommunityInteraction? get _value=>_invalid ? null : (_confirmed ?? widget.interaction);
   @override
   void didUpdateWidget(covariant CommunityInlineActions oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.interaction != widget.interaction) _confirmed=null;
+    if (oldWidget.interaction != widget.interaction) { _confirmed=null; _invalid=false; }
   }
   @override
   void dispose(){_text.dispose();super.dispose();}
@@ -54,7 +54,7 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
 
   Future<void> _refresh() async {
     final value=await widget.refresh();
-    if(mounted)setState(()=>_confirmed=value);
+    if(mounted)setState((){_confirmed=value;_invalid=false;});
   }
 
   Future<void> _like()=>_run(() async {
@@ -64,7 +64,7 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
     await widget.setLike(wanted);
     if(!mounted)return;
     // Don't display an old count if the confirmation request fails.
-    setState(()=>_confirmed=null);
+    setState((){_confirmed=null;_invalid=true;});
     await _refresh();
   });
 
@@ -78,14 +78,14 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
     if(!mounted)return;
     _text.clear();
     _pendingId=null;_pendingBody=null;
-    setState(()=>_confirmed=null);
+    setState((){_confirmed=null;_invalid=true;});
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Resposta enviada.')));
     await _refresh();
   });
 
   Future<void> _open()=>_run(() async {
-    await widget.openReplies();
-    if(mounted)await _refresh();
+    final changed=await widget.openReplies();
+    if(mounted && changed){setState(()=>_invalid=true);await _refresh();}
   });
 
   @override
