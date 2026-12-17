@@ -22,10 +22,12 @@ class CommunityReviewButton extends StatefulWidget {
     required this.entry,
     this.episode = 0,
     this.clientFactory,
+    this.beforeOpen,
   });
   final MediaEntry entry;
   final int episode;
   final http.Client Function()? clientFactory;
+  final Future<bool> Function()? beforeOpen;
 
   @override
   State<CommunityReviewButton> createState() => _CommunityReviewButtonState();
@@ -57,14 +59,18 @@ class _CommunityReviewButtonState extends State<CommunityReviewButton> {
           : () async {
               setState(() => _opening = true);
               try {
-                await showDialog<void>(
-                  context: context,
-                  builder: (_) => _CommunityReviewsDialog(
-                    kind: widget.entry.kind,
-                    catalog: catalog,
-                    episode: widget.episode,
-                    cache: _cache,
-                    clientFactory: widget.clientFactory,
+                final beforeOpen = widget.beforeOpen;
+                if (beforeOpen != null && !await beforeOpen()) return;
+                if (!context.mounted) return;
+                await Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => _CommunityReviewsDialog(
+                      kind: widget.entry.kind,
+                      catalog: catalog,
+                      episode: widget.episode,
+                      cache: _cache,
+                      clientFactory: widget.clientFactory,
+                    ),
                   ),
                 );
               } finally {
@@ -242,72 +248,83 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(
-      widget.episode == 0
-          ? 'Comunidade Miauboxd'
-          : 'Comunidade · episódio ${widget.episode}',
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(
+        widget.episode == 0
+            ? 'Avaliações da comunidade'
+            : 'Comunidade · episódio ${widget.episode}',
+      ),
     ),
-    content: SizedBox(
-      width: 420,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.episode != 0 && !_revealed) ...[
-              const Text(
-                'Notas, emoções e comentários deste episódio podem conter spoilers.',
-              ),
-              FilledButton(
-                onPressed: () {
-                  setState(() => _revealed = true);
-                  _load();
-                },
-                child: const Text('Revelar avaliações'),
-              ),
-            ] else ...[
-              if (_busy && !_hasData) const LinearProgressIndicator(),
-              if (_error != null) ...[
-                Text(_error!),
-                TextButton(
-                  onPressed: _busy ? null : () => _load(),
-                  child: const Text('Tentar novamente'),
-                ),
-              ],
-              if (_error == null && _hasData) ...[
-                if (_average == null)
-                  const Text('Ainda sem avaliações')
-                else ...[
-                  Text(
-                    '${_average!.toStringAsFixed(1).replaceAll('.', ',')} / 5 · $_count avaliações',
-                  ),
-                  RatingStars(rating: (_average! * 2).round() / 2, size: 22),
+    body: SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (widget.episode != 0 && !_revealed) ...[
+                    const Text(
+                      'Notas, emoções e comentários deste episódio podem conter spoilers.',
+                    ),
+                    FilledButton(
+                      onPressed: () {
+                        setState(() => _revealed = true);
+                        _load();
+                      },
+                      child: const Text('Revelar avaliações'),
+                    ),
+                  ] else ...[
+                    if (_busy && !_hasData) const LinearProgressIndicator(),
+                    if (_error != null) ...[
+                      Text(_error!),
+                      TextButton(
+                        onPressed: _busy ? null : () => _load(),
+                        child: const Text('Tentar novamente'),
+                      ),
+                    ],
+                    if (_error == null && _hasData) ...[
+                      if (_average == null)
+                        const Text('Ainda sem avaliações')
+                      else ...[
+                        Text(
+                          '${_average!.toStringAsFixed(1).replaceAll('.', ',')} / 5 · $_count avaliações',
+                        ),
+                        RatingStars(rating: (_average! * 2).round() / 2, size: 22),
+                      ],
+                    ],
+                    for (final review in _rows)
+                      _ReviewTile(
+                        key: ValueKey(review.id),
+                        review: review,
+                        user: _user!,
+                        verified: !_busy,
+                      ),
+                    if (_more)
+                      TextButton(
+                        onPressed: _busy ? null : () => _load(append: true),
+                        child: const Text('Carregar mais'),
+                      ),
+                  ],
                 ],
-              ],
-              for (final review in _rows)
-                _ReviewTile(
-                  key: ValueKey(review.id),
-                  review: review,
-                  user: _user!,
-                  verified: !_busy,
-                ),
-              if (_more)
-                TextButton(
-                  onPressed: _busy ? null : () => _load(append: true),
-                  child: const Text('Carregar mais'),
-                ),
-            ],
-          ],
+            ),
+          ),
         ),
       ),
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Fechar'),
+    bottomNavigationBar: SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Fechar'),
+        ),
       ),
-    ],
+    ),
   );
 }
 
