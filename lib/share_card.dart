@@ -67,6 +67,14 @@ DateTime? shareActivityDate(
 String shareDateLabel(DateTime date) =>
     '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
 
+/// Use the catalog release year, not the date of the user's activity.
+String shareWorkTitle(MediaEntry entry) {
+  final year = entry.releaseYear.trim();
+  if (!RegExp(r'^[1-9][0-9]{3}$').hasMatch(year)) return entry.title;
+  if (entry.title.trimRight().endsWith('($year)')) return entry.title;
+  return '${entry.title} ($year)';
+}
+
 String shareCategory(MediaKind kind) => switch (kind) {
   MediaKind.series => 'Série',
   MediaKind.film => 'Filme',
@@ -536,7 +544,7 @@ class ShareCardArtwork extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          entry.title,
+                          shareWorkTitle(entry),
                           maxLines: story ? 5 : 3,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
