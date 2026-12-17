@@ -892,8 +892,9 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                             catalog,
                             widget.onOpen,
                             onAccessLost: () {
-                              if (mounted)
+                              if (mounted) {
                                 setState(() => _events.remove(event));
+                              }
                             },
                           );
                         } finally {
