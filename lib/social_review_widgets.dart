@@ -664,7 +664,7 @@ class _ReviewTile extends StatelessWidget {
                 ),
               ],
             ),
-            if (verified && review.author != user)
+            if (verified && review.author != user && review.review.isEmpty)
               Align(
                 alignment: Alignment.centerRight,
                 child: SocialReportButton(
@@ -689,6 +689,8 @@ class _ReviewTile extends StatelessWidget {
                 CommunitySpoilerContent(
                   key: ValueKey('legacy-spoiler:${review.id}'),
                   reported: review.spoilerReported,
+                  reportUser: review.author == user ? null : user,
+                  reportTarget: review.author == user ? null : review.id,
                   onReport: review.author == user
                       ? null
                       : () => service.reportSpoiler(
