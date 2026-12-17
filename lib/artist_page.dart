@@ -1,0 +1,200 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'api_cache.dart';
+import 'artist_catalog.dart';
+import 'artist_filmography.dart';
+import 'catalog_screen.dart' show storage;
+import 'library.dart';
+import 'loading_skeleton.dart';
+
+String artistRoleLabel(ArtistRole role) => switch (role) {
+  ArtistRole.actor => 'Ator / atriz',
+  ArtistRole.voiceActor => 'Dublagem',
+  ArtistRole.director => 'Direção',
+};
+
+String artistWorkCategory(MediaKind kind) => switch (kind) {
+  MediaKind.film => 'Filmes',
+  MediaKind.series => 'Séries',
+  MediaKind.anime => 'Animes',
+  MediaKind.game => 'Jogos',
+};
+
+class ArtistPage extends StatefulWidget {
+  const ArtistPage({super.key, required this.artist, this.loadPage, this.onOpenWork});
+  final ArtistCredit artist;
+  final Future<ArtistFilmographyPage> Function(int page)? loadPage;
+  final ValueChanged<MediaEntry>? onOpenWork;
+
+  @override
+  State<ArtistPage> createState() => _ArtistPageState();
+}
+
+class _ArtistPageState extends State<ArtistPage> {
+  ApiCacheClient? client;
+  final search = TextEditingController();
+  List<ArtistWork> works = [];
+  int page = 0, limit = 24;
+  bool busy = false, more = false, failed = false, partial = false;
+  MediaKind? category;
+  ArtistRole? role;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    if (busy) return;
+    setState(() { busy = true; failed = false; });
+    try {
+      final next = page + 1;
+      final ArtistFilmographyPage result;
+      if (widget.loadPage != null) {
+        result = await widget.loadPage!(next);
+      } else {
+        final prefs = await SharedPreferences.getInstance();
+        final key = await storage.read(key: 'tmdb') ?? '';
+        if (!mounted) return;
+        client ??= ApiCacheClient(http.Client(), prefs, isCancelled: () => !mounted);
+        result = await ArtistFilmography(client!).load(widget.artist, tmdb: key, page: next);
+        partial = client!.usedStaleData;
+      }
+      if (!mounted) return;
+      setState(() {
+        works = mergeArtistWorks([...works, ...result.works]);
+        page = next;
+        more = result.hasNext;
+        limit += next == 1 ? 0 : 24;
+      });
+    } catch (_) {
+      if (mounted) setState(() => failed = true);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    client?.close();
+    search.dispose();
+    super.dispose();
+  }
+
+  Future<void> openWork(MediaEntry entry) async {
+    if (widget.onOpenWork != null) {
+      widget.onOpenWork!(entry);
+      return;
+    }
+    final uri = Uri.tryParse(entry.sourceUrl);
+    if (uri == null || uri.scheme != 'https') return;
+    try {
+      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+    } catch (_) {}
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Não foi possível abrir a obra.')));
+  }
+
+  Widget portrait(String url, {double width = 84, double height = 110}) {
+    final placeholder = ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      child: const Center(child: Icon(Icons.person_outline_rounded, size: 28)));
+    return SizedBox(width: width, height: height,
+      child: ClipRRect(borderRadius: BorderRadius.circular(12),
+        child: url.isEmpty ? placeholder : CachedNetworkImage(
+          imageUrl: url, fit: BoxFit.cover, memCacheWidth: 185,
+          placeholder: (_, _) => placeholder, errorWidget: (_, _, _) => placeholder,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final artist = widget.artist;
+    final roles = {artist.role, for (final work in works) ...work.roles};
+    final query = search.text.trim().toLowerCase();
+    final filtered = works.where((work) =>
+      (category == null || work.entry.kind == category) &&
+      (role == null || work.roles.contains(role)) &&
+      (query.isEmpty || work.entry.title.toLowerCase().contains(query) ||
+        work.characters.any((c) => c.toLowerCase().contains(query)))).toList();
+    final visible = filtered.take(limit).toList();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Artista')),
+      body: SafeArea(child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            portrait(artist.photo),
+            const SizedBox(width: 14),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(artist.name, style: theme.textTheme.headlineSmall),
+              const SizedBox(height: 6),
+              Text(roles.map(artistRoleLabel).join(' · ')),
+              if (artist.language.isNotEmpty) Text(artist.language),
+            ])),
+          ]),
+          const SizedBox(height: 20),
+          Text('Filmografia', style: theme.textTheme.titleLarge),
+          const SizedBox(height: 8),
+          if (partial) const Text('Dados em cache; podem estar desatualizados.'),
+          TextField(controller: search, onChanged: (_) => setState(() => limit = 24),
+            decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'Buscar nas obras carregadas')),
+          const SizedBox(height: 8),
+          Wrap(spacing: 6, children: [
+            ChoiceChip(label: const Text('Todas'), selected: category == null,
+              onSelected: (_) => setState(() { category = null; limit = 24; })),
+            for (final kind in MediaKind.values)
+              if (works.any((w) => w.entry.kind == kind))
+                ChoiceChip(label: Text(artistWorkCategory(kind)), selected: category == kind,
+                  onSelected: (_) => setState(() { category = kind; limit = 24; })),
+          ]),
+          if (roles.length > 1) Wrap(spacing: 6, children: [
+            ChoiceChip(label: const Text('Todas as funções'), selected: role == null,
+              onSelected: (_) => setState(() { role = null; limit = 24; })),
+            for (final value in roles) ChoiceChip(label: Text(artistRoleLabel(value)), selected: role == value,
+              onSelected: (_) => setState(() { role = value; limit = 24; })),
+          ]),
+          Text('${filtered.length} obras carregadas', style: theme.textTheme.bodySmall),
+          for (final kind in MediaKind.values)
+            if (visible.any((work) => work.entry.kind == kind)) ...[
+              Padding(padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text(artistWorkCategory(kind), style: theme.textTheme.titleMedium)),
+              for (final work in visible.where((w) => w.entry.kind == kind))
+                Card(child: ListTile(
+                  leading: portrait(work.entry.poster, width: 44, height: 64),
+                  title: Text(work.entry.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  subtitle: Text([
+                    if (work.entry.releaseYear.isNotEmpty) work.entry.releaseYear,
+                    ...work.roles.map(artistRoleLabel),
+                    ...work.characters,
+                  ].join(' · '), maxLines: 3, overflow: TextOverflow.ellipsis),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => openWork(work.entry),
+                )),
+            ],
+          if (visible.length < filtered.length)
+            TextButton(onPressed: () => setState(() => limit += 24), child: const Text('Mostrar mais obras')),
+          if (busy) const Padding(padding: EdgeInsets.all(12), child: SkeletonBlock(height: 70)),
+          if (failed) ...[
+            const Text('Não foi possível carregar a filmografia.'),
+            TextButton(onPressed: load, child: const Text('Tentar novamente')),
+          ] else if (!busy && more)
+            TextButton(onPressed: load, child: const Text('Carregar mais obras')),
+          if (!busy && !failed && filtered.isEmpty)
+            Text(more ? 'Nenhuma obra corresponde nas páginas carregadas.' : 'Nenhuma obra encontrada.'),
+          const SizedBox(height: 8),
+          Text('Créditos conforme a fonte. A filmografia pode ser parcial.',
+            style: theme.textTheme.bodySmall),
+        ],
+      )),
+    );
+  }
+}
