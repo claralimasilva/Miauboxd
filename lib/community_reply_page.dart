@@ -245,6 +245,7 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
         row.id,
         user: widget.user,
       );
+      widget.onChanged?.call();
       if (mounted) setState(() => _rows.removeWhere((r) => r.id == row.id));
     } catch (error) {
       if (mounted) setState(() => _error = communityError(error));
