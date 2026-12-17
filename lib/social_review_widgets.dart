@@ -54,7 +54,9 @@ class CommunityReviewButton extends StatefulWidget {
     this.alreadyWatched,
     this.onSaveReview,
     this.focusReview = false,
+    this.readEntry,
   });
+  final MediaEntry? Function()? readEntry;
   final SaveOwnReview? onSaveReview;
   final bool focusReview;
   final MediaEntry entry;
@@ -95,11 +97,14 @@ class _CommunityReviewButtonState extends State<CommunityReviewButton> {
         final beforeOpen = widget.beforeOpen;
         if (beforeOpen != null && !await beforeOpen()) return;
         if (!context.mounted) return;
+        final entry = widget.readEntry?.call() ?? widget.entry;
+        final currentCatalog = socialCatalogId(entry);
+        if (currentCatalog.isEmpty) return;
         final watched =
             widget.alreadyWatched ??
             (widget.episode > 0
-                ? widget.entry.watchedEpisodes.contains(widget.episode)
-                : widget.entry.status == MediaStatus.completed);
+                ? entry.watchedEpisodes.contains(widget.episode)
+                : entry.status == MediaStatus.completed);
         if (!watched) {
           final proceed = await showDialog<bool>(
             context: context,
@@ -127,11 +132,11 @@ class _CommunityReviewButtonState extends State<CommunityReviewButton> {
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
             builder: (_) => _CommunityReviewsDialog(
-              work: widget.entry,
-              kind: widget.entry.kind,
-              workTitle: widget.entry.title,
-              workKey: socialWorkKey(widget.entry),
-              catalog: catalog,
+              work: entry,
+              kind: entry.kind,
+              workTitle: entry.title,
+              workKey: socialWorkKey(entry),
+              catalog: currentCatalog,
               episode: widget.episode,
               cache: _cache,
               clientFactory: widget.clientFactory,
@@ -288,6 +293,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   late bool _privateReview = widget.episode == 0 ? widget.work.privateReview : widget.work.privateEpisodeReviews.contains(widget.episode);
   bool _savingReview = false, _flushAfterLoad = false;
   String? _reviewFeedback;
+  String? _lastSavedBody;
+  bool? _lastSavedPrivacy;
+  bool get _reviewChanged => _lastSavedBody != _ownReview.text.trim() || _lastSavedPrivacy != _privateReview;
 
   Future<void> _saveOwnReview() async {
     final save = widget.onSaveReview;
@@ -302,6 +310,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       }
       if (!mounted) return;
       widget.cache.clear();
+      _lastSavedBody = body;
+      _lastSavedPrivacy = _privateReview;
       setState(() => _reviewFeedback = _privateReview ? 'Resenha privada salva.' : 'Resenha salva no aparelho. Sincronizando com a comunidade…');
       if (_busy) {
         _flushAfterLoad = true;
@@ -326,7 +336,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       ),
       Row(mainAxisAlignment: MainAxisAlignment.end, children: [
         ReviewVisibilityButton(isPrivate: _privateReview, onChanged: _savingReview ? null : (value) => setState(() => _privateReview = value)),
-        FilledButton(onPressed: _savingReview || _ownReview.text.trim().isEmpty ? null : _saveOwnReview,
+        FilledButton(onPressed: _savingReview || !_reviewChanged || _ownReview.text.trim().isEmpty ? null : _saveOwnReview,
           child: Text(_savingReview ? 'Salvando…' : 'Salvar resenha')),
       ]),
       if (_reviewFeedback != null) Text(_reviewFeedback!),
@@ -413,7 +423,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   @override
   void initState() {
     super.initState();
-    _load(flush: widget.focusReview);
+    _load(flush: widget.onSaveReview != null);
   }
 
   @override
@@ -539,6 +549,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           _average = null;
           _count = 0;
           _more = false;
+          if (_reviewFeedback != null && !_privateReview) {
+            _reviewFeedback = 'Resenha salva no aparelho. Publicação pendente de sincronização.';
+          }
           _error = error is CloudFailure
               ? error.message
               : AppFailure.describe(error);
@@ -921,6 +934,7 @@ class _ReviewTile extends StatelessWidget {
 
   Widget _inlineActions(BuildContext context) => CommunityInlineActions(
     key: ValueKey('review-actions:${review.id}'),
+    hintText: 'Responder à resenha…',
     interaction: interaction,
     enabled: verified,
     refresh: () async {
