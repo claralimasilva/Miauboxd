@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'discover_hidden.dart';
@@ -59,7 +60,7 @@ Future<bool> confirmDiscoverVisibility(
                       await unhideDiscoverWork(prefs, entry);
                       onChanged?.call();
                     } catch (_) {
-                      messenger?.showSnackBar(
+                      messenger.showSnackBar(
                         const SnackBar(
                           content: Text('Não foi possível desfazer.'),
                         ),
