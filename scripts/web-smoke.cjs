@@ -12,7 +12,14 @@ const assert = require('node:assert/strict');
       await page.waitForFunction(()=>!document.getElementById('loading'),{},{timeout:60000});
       assert.equal(await page.title(),'Miauboxd');
     }
-    console.log('Browser database startup, reload and first frame passed at three viewport sizes.');
+    await page.evaluate(async()=>{await navigator.serviceWorker.ready});
+    await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:120000});
+    await page.context().setOffline(true);
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>window.miauboxdDatabaseReady===true,{},{timeout:60000});
+    await page.waitForFunction(()=>!document.getElementById('loading'),{},{timeout:60000});
+    assert.equal(await page.title(),'Miauboxd');
+    console.log('Database startup, reload, three viewport sizes and offline shell passed.');
   } finally {
     await browser.close();
   }
