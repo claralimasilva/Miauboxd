@@ -34,7 +34,6 @@ const storage = FlutterSecureStorage();
 
 bool isOnlineCatalogEntry(MediaEntry entry) => const [
   'rawg:',
-  'igdb:',
   'imdb:',
   'tvmaze:',
   'tmdb:',
@@ -800,7 +799,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   bool busy = false;
   int page = 1;
   Timer? _matchDebounce;
-  final _matchCache = <String, List<MediaEntry>>{};
+  final _matchCache = <String, (List<MediaEntry>, bool)>{};
   MediaEntry? _resolvedExact;
   bool _igdbResults = false;
 
@@ -901,10 +900,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
     final cached = widget.matchMode ? _matchCache[cacheKey] : null;
     if (cached != null) {
       setState(() {
-        results = cached;
+        results = cached.$1;
+        _igdbResults = cached.$2;
         page = requestedPage;
         retry = null;
-        message = cached.isEmpty ? 'Nenhum resultado.' : '';
+        message = cached.$1.isEmpty ? 'Nenhum resultado.' : '';
       });
       return;
     }
@@ -940,7 +940,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       setState(() {
         results = found;
         if (widget.matchMode) {
-          _matchCache[cacheKey] = found;
+          _matchCache[cacheKey] = (found, _igdbResults);
           if (_matchCache.length > 12)
             _matchCache.remove(_matchCache.keys.first);
         }
