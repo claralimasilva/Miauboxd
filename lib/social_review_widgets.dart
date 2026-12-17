@@ -353,6 +353,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                     catalog: widget.catalog,
                     episode: widget.episode,
                     workKey: widget.workKey,
+                    quietLoading: _busy && _hasData,
                   ),
                 if (_rows.isNotEmpty) ...[
                   const SizedBox(height: 16),
