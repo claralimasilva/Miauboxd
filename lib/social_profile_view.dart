@@ -469,6 +469,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
           expectedUser: user,
           initialList: kind,
           onOpen: widget.onOpen,
+          library: widget.entries,
         ),
       ),
     );
@@ -653,6 +654,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
                               user: _user!,
                               cache: _feedCache,
                               onOpen: widget.onOpen,
+                              library: widget.entries,
                             ),
                           ),
                         );
