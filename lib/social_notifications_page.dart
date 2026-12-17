@@ -462,8 +462,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
           }
           final posts = CommunityPosts(MiauCloud(_client));
           final post = await posts.readById(row.post!, user: _user);
-          if (post == null)
+          if (post == null) {
             throw const CloudFailure('A publicação não está mais disponível.');
+          }
           await _service.mark(_user, row.id);
           if (!mounted) return;
           await Navigator.of(context).push<void>(
