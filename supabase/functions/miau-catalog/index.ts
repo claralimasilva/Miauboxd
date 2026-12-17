@@ -1,6 +1,6 @@
 import { catalogRoute, igdbQuery, type Provider } from "./routes.ts";
 
-const origin = "https://claralimasilva.github.io";
+const origin = "https://miauboxd.vercel.app";
 const limits: Record<Provider, number> = {tmdb: 4000, omdb: 800, rawg: 550, igdb: 600};
 const names: Record<Exclude<Provider,"igdb">, string> = {tmdb:"MIAU_TMDB_KEY", omdb:"MIAU_OMDB_KEY", rawg:"MIAU_RAWG_KEY"};
 const pending = new Map<string, Promise<unknown>>();
