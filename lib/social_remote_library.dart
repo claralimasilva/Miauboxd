@@ -361,6 +361,19 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
     super.dispose();
   }
 
+  DateTime? _lastManualRefresh;
+
+  Future<void> _refresh() async {
+    if (_busy) return;
+    final now = DateTime.now();
+    final last = _lastManualRefresh;
+    if (last != null && now.difference(last) < const Duration(seconds: 15)) {
+      return;
+    }
+    _lastManualRefresh = now;
+    await _load();
+  }
+
   Future<void> _load({bool append = false}) async {
     if (_busy) return;
     setState(() {
@@ -404,14 +417,18 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
         '${profileLibraryStatus(widget.status)} · ${sharedKind(widget.kind)}',
       ),
       actions: [
-        IconButton(
-          tooltip: 'Atualizar',
-          onPressed: _busy ? null : () => _load(),
-          icon: const Icon(Icons.refresh_rounded),
-        ),
+        if (MediaQuery.sizeOf(context).width >= 720)
+          IconButton(
+            tooltip: 'Atualizar',
+            onPressed: _busy ? null : _refresh,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
       ],
     ),
-    body: ListView.builder(
+    body: RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
       itemCount: _works.length + 1,
       itemBuilder: (context, index) {
         if (index < _works.length) {
@@ -466,6 +483,7 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
         }
         return const SizedBox.shrink();
       },
+      ),
     ),
   );
 }
@@ -587,6 +605,19 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
     _scroll.dispose();
     _client.close();
     super.dispose();
+  }
+
+  DateTime? _lastManualRefresh;
+
+  Future<void> _refresh() async {
+    if (_busy) return;
+    final now = DateTime.now();
+    final last = _lastManualRefresh;
+    if (last != null && now.difference(last) < const Duration(seconds: 15)) {
+      return;
+    }
+    _lastManualRefresh = now;
+    await _load();
   }
 
   Future<void> _load({bool append = false, bool allowCache = false}) async {
@@ -793,14 +824,18 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                 },
           icon: Icon(_own ? Icons.people_outline : Icons.person_outline),
         ),
-        IconButton(
-          tooltip: 'Atualizar',
-          onPressed: _busy ? null : () => _load(),
-          icon: const Icon(Icons.refresh_rounded),
-        ),
+        if (MediaQuery.sizeOf(context).width >= 720)
+          IconButton(
+            tooltip: 'Atualizar',
+            onPressed: _busy ? null : _refresh,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
       ],
     ),
-    body: ListView.builder(
+    body: RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
       controller: _scroll,
       padding: const EdgeInsets.all(12),
       itemCount: _events.length + 1,
@@ -994,6 +1029,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
           ),
         );
       },
+      ),
     ),
   );
 }
