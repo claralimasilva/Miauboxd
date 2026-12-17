@@ -106,6 +106,17 @@ jobs:
           MIAU_SHARED_CATALOG_ENABLED: ${{ vars.MIAU_SHARED_CATALOG_ENABLED || 'true' }}
         run: |
           set -euo pipefail
+          if [[ "$MIAU_OAUTH_WEB_ENABLED" == "true" ]]; then
+            if [[ ! "$MIAU_OAUTH_WEB_CLIENT_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
+              echo "::error::Configure a valid public OAuth client ID for Miauboxd Web."
+              exit 1
+            fi
+            case "${MIAU_OAUTH_WEB_CLIENT_ID,,}" in
+              47128ba6-85fd-4eae-b1b3-fba54ce7138a|f590cad9-3865-4b04-bd93-b539bae0d34f)
+                echo "::error::Do not reuse an Android OAuth client for the browser."
+                exit 1 ;;
+            esac
+          fi
           python -m pip install Pillow
           bash scripts/bootstrap-web.sh
           flutter build web --release --base-href /Miauboxd/ --dart-define="MIAU_OAUTH_WEB_ENABLED=$MIAU_OAUTH_WEB_ENABLED" --dart-define="MIAU_OAUTH_WEB_CLIENT_ID=$MIAU_OAUTH_WEB_CLIENT_ID" --dart-define="MIAU_SHARED_CATALOG_ENABLED=$MIAU_SHARED_CATALOG_ENABLED" --build-name "1.0.$GITHUB_RUN_NUMBER" --build-number "$GITHUB_RUN_NUMBER"
