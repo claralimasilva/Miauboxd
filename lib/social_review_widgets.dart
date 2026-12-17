@@ -28,6 +28,7 @@ class CommunityReviewButton extends StatefulWidget {
     this.beforeOpen,
     this.iconOnly = false,
     this.iconStyle,
+    this.alreadyWatched,
   });
   final MediaEntry entry;
   final int episode;
@@ -35,6 +36,7 @@ class CommunityReviewButton extends StatefulWidget {
   final Future<bool> Function()? beforeOpen;
   final bool iconOnly;
   final ButtonStyle? iconStyle;
+  final bool? alreadyWatched;
 
   @override
   State<CommunityReviewButton> createState() => _CommunityReviewButtonState();
@@ -64,6 +66,34 @@ class _CommunityReviewButtonState extends State<CommunityReviewButton> {
         final beforeOpen = widget.beforeOpen;
         if (beforeOpen != null && !await beforeOpen()) return;
         if (!context.mounted) return;
+        final watched = widget.alreadyWatched ??
+            (widget.episode > 0
+                ? widget.entry.watchedEpisodes.contains(widget.episode)
+                : widget.entry.status == MediaStatus.completed);
+        if (!watched) {
+          final proceed = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Atenção: spoilers'),
+              content: Text(
+                widget.episode > 0
+                    ? 'Você ainda não marcou este episódio como assistido. Os comentários podem conter spoilers até este episódio.'
+                    : 'Você ainda não concluiu esta obra. As avaliações podem conter spoilers.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Voltar'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Continuar mesmo assim'),
+                ),
+              ],
+            ),
+          );
+          if (proceed != true || !context.mounted) return;
+        }
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
             builder: (_) => _CommunityReviewsDialog(
@@ -172,7 +202,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   late final _service = SocialReviews(_cloud);
   late final _posts = CommunityPosts(_cloud);
   final _rows = <SocialReview>[];
-  bool _busy = false, _more = false, _revealed = false;
+  bool _busy = false, _more = false;
   String? _error, _user, _nextCursor;
   double? _average;
   int _count = 0;
@@ -191,7 +221,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   @override
   void initState() {
     super.initState();
-    if (widget.episode == 0) _load();
+    _load();
   }
 
   @override
@@ -293,71 +323,58 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 12),
-                if (widget.episode != 0 && !_revealed) ...[
-                  const Text(
-                    'Notas, emoções e comentários deste episódio podem conter spoilers.',
+                if (_busy && !_hasData) const LinearProgressIndicator(),
+                if (_error != null) ...[
+                  Text(_error!),
+                  TextButton(
+                    onPressed: _busy ? null : () => _load(),
+                    child: const Text('Tentar novamente'),
                   ),
-                  FilledButton(
-                    onPressed: () {
-                      setState(() => _revealed = true);
-                      _load();
-                    },
-                    child: const Text('Revelar avaliações'),
-                  ),
-                ] else ...[
-                  if (_busy && !_hasData) const LinearProgressIndicator(),
-                  if (_error != null) ...[
-                    Text(_error!),
-                    TextButton(
-                      onPressed: _busy ? null : () => _load(),
-                      child: const Text('Tentar novamente'),
-                    ),
-                  ],
-                  if (_error == null && _hasData) ...[
-                    if (_average == null)
-                      const Text('Ainda sem avaliações')
-                    else ...[
-                      Text(
-                        '${_average!.toStringAsFixed(1).replaceAll('.', ',')} / 5 · $_count avaliações',
-                      ),
-                      RatingStars(
-                        rating: (_average! * 2).round() / 2,
-                        size: 22,
-                      ),
-                    ],
-                  ],
-                  if (_error == null && _hasData && _user != null)
-                    CommunityPostsPanel(
-                      key: ValueKey(
-                        'posts:${_user!}:${widget.catalog}:${widget.episode}',
-                      ),
-                      service: _posts,
-                      user: _user!,
-                      kind: widget.kind,
-                      catalog: widget.catalog,
-                      episode: widget.episode,
-                      workKey: widget.workKey,
-                    ),
-                  if (_rows.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      'Avaliações e resenhas anteriores',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ],
-                  for (final review in _rows)
-                    _ReviewTile(
-                      key: ValueKey(review.id),
-                      review: review,
-                      user: _user!,
-                      verified: !_busy,
-                    ),
-                  if (_more)
-                    TextButton(
-                      onPressed: _busy ? null : () => _load(append: true),
-                      child: const Text('Carregar mais'),
-                    ),
                 ],
+                if (_error == null && _hasData) ...[
+                  if (_average == null)
+                    const Text('Ainda sem avaliações')
+                  else ...[
+                    Text(
+                      '${_average!.toStringAsFixed(1).replaceAll('.', ',')} / 5 · $_count avaliações',
+                    ),
+                    RatingStars(
+                      rating: (_average! * 2).round() / 2,
+                      size: 22,
+                    ),
+                  ],
+                ],
+                if (_error == null && _hasData && _user != null)
+                  CommunityPostsPanel(
+                    key: ValueKey(
+                      'posts:${_user!}:${widget.catalog}:${widget.episode}',
+                    ),
+                    service: _posts,
+                    user: _user!,
+                    kind: widget.kind,
+                    catalog: widget.catalog,
+                    episode: widget.episode,
+                    workKey: widget.workKey,
+                  ),
+                if (_rows.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    'Avaliações e resenhas anteriores',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ],
+                for (final review in _rows)
+                  _ReviewTile(
+                    key: ValueKey(review.id),
+                    review: review,
+                    user: _user!,
+                    verified: !_busy,
+                  ),
+                if (_more)
+                  TextButton(
+                    onPressed: _busy ? null : () => _load(append: true),
+                    child: const Text('Carregar mais'),
+                  ),
               ],
             ),
           ),
