@@ -441,15 +441,33 @@ class _EntryDialogState extends State<EntryDialog> {
                     WorkAvailabilityPanel(entry: currentEntry!),
                   if (currentEntry != null)
                     CommunityReviewButton(entry: currentEntry!),
-                  if (currentEntry != null && widget.prefs != null && isOnlineCatalogEntry(currentEntry!))
+                  if (currentEntry != null &&
+                      widget.prefs != null &&
+                      isOnlineCatalogEntry(currentEntry!))
                     ValueListenableBuilder<int>(
                       valueListenable: discoverHiddenRevision,
                       builder: (context, _, _) {
-                        final hidden = isDiscoverHidden(currentEntry!, readHiddenDiscover(widget.prefs!));
+                        final hidden = isDiscoverHidden(
+                          currentEntry!,
+                          readHiddenDiscover(widget.prefs!),
+                        );
                         return TextButton.icon(
-                          icon: Icon(hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                          label: Text(hidden ? 'Mostrar no Descobrir' : 'Não mostrar no Descobrir'),
-                          onPressed: () => confirmDiscoverVisibility(context, widget.prefs!, currentEntry!, onChanged: widget.onHiddenChanged),
+                          icon: Icon(
+                            hidden
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
+                          label: Text(
+                            hidden
+                                ? 'Mostrar no Descobrir'
+                                : 'Não mostrar no Descobrir',
+                          ),
+                          onPressed: () => confirmDiscoverVisibility(
+                            context,
+                            widget.prefs!,
+                            currentEntry!,
+                            onChanged: widget.onHiddenChanged,
+                          ),
                         );
                       },
                     ),

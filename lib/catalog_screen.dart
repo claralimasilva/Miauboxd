@@ -864,15 +864,24 @@ class _DiscoverPageState extends State<DiscoverPage>
   static const _offerBatchSize = 12;
   List<HiddenDiscoverWork> _hidden = [];
 
-  void _hiddenChanged() { if (mounted) unawaited(readHidden()); }
+  void _hiddenChanged() {
+    if (mounted) unawaited(readHidden());
+  }
+
   Future<void> readHidden() async {
     final prefs = await SharedPreferences.getInstance();
     if (mounted) setState(() => _hidden = readHiddenDiscover(prefs));
   }
+
   Future<void> toggleHidden(MediaEntry entry) async {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
-    await confirmDiscoverVisibility(context, prefs, entry, onChanged: widget.onHiddenChanged);
+    await confirmDiscoverVisibility(
+      context,
+      prefs,
+      entry,
+      onChanged: widget.onHiddenChanged,
+    );
   }
 
   @override

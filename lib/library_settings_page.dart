@@ -234,9 +234,14 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             leading: const Icon(Icons.visibility_off_outlined),
             title: const Text('Obras ocultas no Descobrir'),
             subtitle: const Text('Gerenciar obras bloqueadas'),
-            onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
-              builder: (_) => HiddenDiscoverPage(prefs: view.prefs, onChanged: scheduleCloudBackup),
-            )),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => HiddenDiscoverPage(
+                  prefs: view.prefs,
+                  onChanged: scheduleCloudBackup,
+                ),
+              ),
+            ),
           ),
           const CatalogSettings(),
         ],
