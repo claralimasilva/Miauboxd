@@ -86,6 +86,35 @@ bool catalogQuotaExceeded(http.Response response) {
   }
 }
 
+/// Public catalog failures are not missing personal credentials.
+String? sharedCatalogError(http.Response response) {
+  if (response.statusCode == 200) return null;
+  String? code;
+  try {
+    final data = jsonDecode(response.body);
+    if (data is Map) code = data['error']?.toString();
+  } catch (_) {
+    // Gateway errors may not contain JSON.
+  }
+  if (response.statusCode == 429) {
+    return 'Limite do Catálogo Miau atingido. Tente novamente mais tarde.';
+  }
+  if (code == 'sign_in_required') {
+    return 'Catálogo Miau para visitantes indisponível. Entre na Conta Miau '
+        'ou tente novamente mais tarde.';
+  }
+  if (code == 'invalid_session') {
+    return 'Sessão da Conta Miau inválida. Entre novamente.';
+  }
+  if (response.statusCode >= 500 ||
+      response.statusCode == 401 ||
+      response.statusCode == 403) {
+    return 'Catálogo Miau temporariamente indisponível. '
+        'Tente novamente mais tarde.';
+  }
+  return null;
+}
+
 /// Local installation budget; the server enforces independent durable caps.
 int sharedDailyLimit({required bool signedIn}) => signedIn ? 150 : 35;
 
