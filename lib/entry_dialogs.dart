@@ -225,6 +225,50 @@ class _EntryDialogState extends State<EntryDialog> {
     }
   }
 
+  Future<bool> _confirmPublicationStatus(BuildContext dialogContext) async {
+    if (!mounted || _adding || currentEntry == null) return false;
+    // Only persisted status counts when the user publishes before saving.
+    final original = currentEntry!;
+    final previousStatus = isSaved ? original.status : null;
+    if (!needsReviewStatus(widget.kind, previousStatus)) return true;
+    final choice = await askReviewStatus(
+      dialogContext, widget.kind, noStatus: previousStatus == null, posting: true,
+    );
+    if (!mounted || choice == null) return false;
+    final target = reviewStatusAfter(previousStatus, choice);
+    if (isSaved && target == previousStatus) return true;
+    final next = MediaEntry.fromJson(original.toJson());
+    if (target == MediaStatus.completed && !next.episodic) {
+      next.recordActivity(DateTime.now());
+    }
+    next.status = target;
+    if (target == MediaStatus.completed && next.episodic && next.total > 0) {
+      next.markEpisodes(List.generate(next.total, (index) => index + 1));
+    }
+    if (isSaved) {
+      if (!await _savePosterChange(next) || !mounted) return false;
+    } else {
+      final save = widget.onQuickAdd;
+      if (save == null) return false;
+      setState(() => _adding = true);
+      try {
+        if (!await save(next) || !mounted) return false;
+        setState(() {
+          _addedHere = true;
+          currentEntry = MediaEntry.fromJson(next.toJson());
+        });
+      } finally {
+        if (mounted) setState(() => _adding = false);
+      }
+    }
+    if (!mounted) return false;
+    setState(() {
+      status = next.status;
+      progress.text = '${next.progress}';
+    });
+    return true;
+  }
+
   Future<void> _toggleFavorite() async {
     if (_adding) return;
     final wanted = !favorite;
@@ -465,6 +509,7 @@ class _EntryDialogState extends State<EntryDialog> {
                       entry: currentEntry!,
                       iconOnly: true,
                       iconStyle: posterActionStyle,
+                      beforePublish: _confirmPublicationStatus,
                     ),
                     if (widget.prefs != null)
                       WorkReminderTile(
@@ -766,9 +811,8 @@ class _EntryDialogState extends State<EntryDialog> {
                       },
                     ),
                   ],
-                  if (status != null &&
-                      status != MediaStatus.planned &&
-                      status != MediaStatus.notGame) ...[
+                  if (status != MediaStatus.notGame &&
+                      (status != null || currentEntry != null)) ...[
                     const SizedBox(height: 12),
                     Text(
                       'Minha avaliação: ${rating == 0 ? 'Sem nota' : rating}',
@@ -861,10 +905,21 @@ class _EntryDialogState extends State<EntryDialog> {
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: status == null || _adding
+          onPressed: (status == null && rating <= 0) || _adding
               ? null
-              : () {
+              : () async {
                   if (!form.currentState!.validate()) return;
+                  final changedRating = rating > 0 && rating != (currentEntry?.rating ?? 0);
+                  final changedReview = review.text.trim().isNotEmpty &&
+                      review.text != (currentEntry?.review ?? '');
+                  var markCompletion = false;
+                  if ((changedRating || changedReview) && needsReviewStatus(widget.kind, status)) {
+                    final choice = await askReviewStatus(context, widget.kind, noStatus: status == null);
+                    if (!mounted || choice == null) return;
+                    markCompletion = choice == ReviewStatusChoice.completed;
+                    status = reviewStatusAfter(status, choice);
+                  }
+                  if (!mounted || status == null) return;
                   final count = int.tryParse(total.text) ?? 0;
                   var watched = int.tryParse(progress.text) ?? 0;
                   if (status == MediaStatus.completed && count > 0) {
@@ -892,7 +947,13 @@ class _EntryDialogState extends State<EntryDialog> {
                       source: currentEntry?.source ?? '',
                       sourceUrl: currentEntry?.sourceUrl ?? '',
                       externalIds: currentEntry?.externalIds ?? const [],
-                      history: currentEntry?.history,
+                      history: [
+                        ...?currentEntry?.history,
+                        if (markCompletion && !episodic)
+                          ActivityRecord(DateTime.now(), null,
+                            widget.kind == MediaKind.game ? 'Jogo concluído' : 'Filme assistido',
+                            minutes: widget.kind == MediaKind.film ? currentEntry?.runtimeMinutes : null),
+                      ],
                       favorite: favorite,
                       gameStoryPercent:
                           widget.kind == MediaKind.game &&
