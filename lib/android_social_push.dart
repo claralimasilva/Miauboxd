@@ -65,6 +65,20 @@ class AndroidSocialPush {
     }
   }
 
+  static bool isRegistered(Map<Object?, Object?> state, String? user) =>
+      user != null &&
+      state['configured'] == true &&
+      state['allowed'] == true &&
+      state['channelAllowed'] != false &&
+      state['owner'] == user &&
+      state['registeredOwner'] == user &&
+      state['device'] is String;
+
+  static Future<void> openSettings() async {
+    if (!isAndroidNative) return;
+    await androidServices.invokeMethod<bool>('openNotificationSettings');
+  }
+
   static Future<void> _delete(
     MiauCloud cloud,
     String user,
