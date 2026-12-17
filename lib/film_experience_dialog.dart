@@ -11,7 +11,10 @@ Future<double?> showFilmExperienceDialog(BuildContext context, double initial) {
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, update) => AlertDialog(
-        title: const Text('Como foi sua experiência?', textAlign: TextAlign.center),
+        title: const Text(
+          'Como foi sua experiência?',
+          textAlign: TextAlign.center,
+        ),
         content: SizedBox(
           width: 240,
           child: RatingStars(
