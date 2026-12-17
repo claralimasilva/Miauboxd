@@ -1,3 +1,15 @@
+# Novidades — Batch 58
+
+- Perfil, atividades de amigos, notificações e ajustes com navegação mais fluida, cache de dados e atualização por gesto.
+- Atalhos da Lista e do Diário padronizados, carregamento visual do catálogo e melhorias nas telas pequenas e grandes.
+- Resenhas com editor próprio e lápis de edição no card; respostas inline, seletor discreto de privacidade e comentários rápidos separados de episódios.
+- Calendário mensal e semanal de lançamentos conhecidos e lembretes personalizados.
+- Patinhas do Ano: prévia dos indicados aprovados, botão de indicação acima da capa durante o período e banner com proporção corrigida.
+- Obras salvas podem ser removidas pelo ícone de confirmação, com confirmação de exclusão e opção Desfazer.
+- Recuperação de capas e correspondência de metadados; notas e críticas externas quando houver dados disponíveis.
+- Cards compartilháveis com título e ano de lançamento e opção de incluir a data registrada da atividade (nunca a data de compartilhamento automaticamente).
+- Correções de autorização da Conta Miau para perfil, resenhas, publicações, backups e notificações; acesso confirmado em teste beta.
+
 # Correção — edição de resenhas
 
 - Edite ou escreva sua própria resenha pelo lápis no card de avaliações da comunidade, mantendo a nota, as reações e a sincronização da biblioteca.
