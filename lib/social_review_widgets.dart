@@ -27,6 +27,7 @@ class CommunityReviewButton extends StatefulWidget {
     this.clientFactory,
     this.beforeOpen,
     this.beforePublish,
+    this.onMissingWork,
     this.iconOnly = false,
     this.iconStyle,
     this.alreadyWatched,
@@ -36,6 +37,7 @@ class CommunityReviewButton extends StatefulWidget {
   final http.Client Function()? clientFactory;
   final Future<bool> Function()? beforeOpen;
   final Future<bool> Function(BuildContext)? beforePublish;
+  final Future<bool> Function(String user)? onMissingWork;
   final bool iconOnly;
   final ButtonStyle? iconStyle;
   final bool? alreadyWatched;
@@ -108,6 +110,7 @@ class _CommunityReviewButtonState extends State<CommunityReviewButton> {
               cache: _cache,
               clientFactory: widget.clientFactory,
               beforePublish: widget.beforePublish,
+              onMissingWork: widget.onMissingWork,
             ),
           ),
         );
@@ -188,9 +191,11 @@ class _CommunityReviewsDialog extends StatefulWidget {
     required this.cache,
     this.clientFactory,
     this.beforePublish,
+    this.onMissingWork,
   });
   final _CommunityReviewCache cache;
   final Future<bool> Function(BuildContext)? beforePublish;
+  final Future<bool> Function(String user)? onMissingWork;
   final http.Client Function()? clientFactory;
   final MediaKind kind;
   final String workTitle;
@@ -254,7 +259,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         throw const CloudFailure('A conta mudou. Reabra as avaliações.');
       }
       if (!mounted) return;
-      _user = user;
+      if (_user == null) setState(() => _user = user);
       if (!append && !_hasData) {
         final cached = widget.cache.read(
           user,
@@ -288,8 +293,13 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       setState(() => _apply(data, append: append));
     } catch (error) {
       widget.cache.clear();
+      var verified = false;
+      if (_user != null) {
+        try { await _cloud.requireAccount(expectedUser: _user); verified = true; } catch (_) {}
+      }
       if (mounted) {
         setState(() {
+          if (!verified) _user = null;
           _hasData = false;
           _rows.clear();
           _average = null;
@@ -348,7 +358,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                     RatingStars(rating: (_average! * 2).round() / 2, size: 22),
                   ],
                 ],
-                if (_error == null && _hasData && _user != null)
+                if (_user != null)
                   CommunityPostsPanel(
                     key: ValueKey(
                       'posts:${_user!}:${widget.catalog}:${widget.episode}',
@@ -361,6 +371,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                     workKey: widget.workKey,
                     quietLoading: _busy && _hasData,
                     beforePublish: widget.beforePublish,
+                    onMissingWork: widget.onMissingWork,
                   ),
                 if (_rows.isNotEmpty) ...[
                   const SizedBox(height: 16),
