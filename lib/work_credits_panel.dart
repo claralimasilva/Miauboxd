@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -43,8 +44,15 @@ class _WorkCreditsPanelState extends State<WorkCreditsPanel> {
       client?.close();
       client = null;
       pending = null;
-      if (expanded) pending = load();
+      if (expanded) pending = startLoad();
     }
+  }
+
+  Future<List<ArtistCredit>> startLoad() {
+    final future = load();
+    // A fast failure can arrive before FutureBuilder subscribes on the next frame.
+    unawaited(future.then<void>((_) {}, onError: (Object _, StackTrace _) {}));
+    return future;
   }
 
   Future<List<ArtistCredit>> load() async {
@@ -91,7 +99,7 @@ class _WorkCreditsPanelState extends State<WorkCreditsPanel> {
             TextButton.icon(
               onPressed: () => setState(() {
                 expanded = !expanded;
-                if (expanded) pending ??= load();
+                if (expanded) pending ??= startLoad();
               }),
               icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
               label: Text(expanded ? 'Ocultar' : 'Ver elenco'),
@@ -122,7 +130,7 @@ class _WorkCreditsPanelState extends State<WorkCreditsPanel> {
                   children: [
                     const Text('Não foi possível carregar o elenco.'),
                     TextButton.icon(
-                      onPressed: () => setState(() => pending = load()),
+                      onPressed: () => setState(() => pending = startLoad()),
                       icon: const Icon(Icons.refresh_rounded),
                       label: const Text('Tentar novamente'),
                     ),
