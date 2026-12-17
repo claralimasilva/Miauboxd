@@ -22,6 +22,32 @@ import 'library.dart';
 /// A different account or connection revision invalidates the snapshot.
 class SocialInboxBadgeCache {
   (String, int, DateTime, bool)? _value;
+  (String, int, Future<bool>)? _pending;
+
+  Future<bool> resolve(
+    String user,
+    Future<bool> Function() load, {
+    bool force = false,
+  }) async {
+    final revision = SocialConnections.revision;
+    if (!force) {
+      final cached = read(user);
+      if (cached != null) return cached;
+      final pending = _pending;
+      if (pending != null && pending.$1 == user && pending.$2 == revision) {
+        return pending.$3;
+      }
+    }
+    final task = load();
+    _pending = (user, revision, task);
+    try {
+      final value = await task;
+      if (identical(_pending?.$3, task)) store(user, revision, value);
+      return value;
+    } finally {
+      if (identical(_pending?.$3, task)) _pending = null;
+    }
+  }
 
   bool? read(String user) {
     final value = _value;
@@ -41,7 +67,10 @@ class SocialInboxBadgeCache {
     }
   }
 
-  void clear() => _value = null;
+  void clear() {
+    _value = null;
+    _pending = null;
+  }
 }
 
 class SocialInboxButton extends StatefulWidget {
@@ -130,12 +159,14 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
       final cloud = MiauCloud(client);
       await cloud.requireAccount(expectedUser: user);
       if (!mounted || generation != _generation) return;
-      final revision = SocialConnections.revision;
-      final cached = force ? null : widget.badgeCache?.read(user);
-      final unread =
-          cached ?? (await SocialNotifications(cloud).inboxStatus(user)).unread;
+      Future<bool> load() async =>
+          (await SocialNotifications(cloud).inboxStatus(user)).unread;
+      final cache = widget.badgeCache;
+      final unread = cache == null
+          ? await load()
+          : await cache.resolve(user, load, force: force);
+      await cloud.requireAccount(expectedUser: user);
       if (mounted && generation == _generation) {
-        if (cached == null) widget.badgeCache?.store(user, revision, unread);
         setState(() => _unread = unread);
       }
     } catch (_) {
