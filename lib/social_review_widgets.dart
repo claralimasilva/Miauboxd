@@ -542,24 +542,24 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                       child: RefreshIndicator(
                         onRefresh: _refreshPosts,
                         child: SingleChildScrollView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        controller: _postScroll,
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                        child: _user != null && _postsVisited
-                            ? CommunityPostsPanel(
-                                key: _postsKey,
-                                externalRefresh: true,
-                                service: _posts,
-                                user: _user!,
-                                kind: widget.kind,
-                                catalog: widget.catalog,
-                                episode: widget.episode,
-                                workKey: widget.workKey,
-                                showHeading: false,
-                                beforePublish: widget.beforePublish,
-                                onMissingWork: widget.onMissingWork,
-                              )
-                            : const SizedBox.shrink(),
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          controller: _postScroll,
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                          child: _user != null && _postsVisited
+                              ? CommunityPostsPanel(
+                                  key: _postsKey,
+                                  externalRefresh: true,
+                                  service: _posts,
+                                  user: _user!,
+                                  kind: widget.kind,
+                                  catalog: widget.catalog,
+                                  episode: widget.episode,
+                                  workKey: widget.workKey,
+                                  showHeading: false,
+                                  beforePublish: widget.beforePublish,
+                                  onMissingWork: widget.onMissingWork,
+                                )
+                              : const SizedBox.shrink(),
                         ),
                       ),
                     ),

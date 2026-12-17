@@ -187,21 +187,21 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
         const SizedBox(height: 12),
         if (widget.showHeading || !widget.externalRefresh)
           Row(
-          children: [
-            Expanded(
-              child: widget.showHeading
-                  ? Text('Publicações', style: theme.textTheme.titleMedium)
-                  : const SizedBox.shrink(),
-            ),
-            if (!widget.externalRefresh)
-              IconButton(
-              tooltip: 'Atualizar publicações',
-              color: theme.colorScheme.onSurface,
-              onPressed: _loading || _sending ? null : refresh,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-          ],
-        ),
+            children: [
+              Expanded(
+                child: widget.showHeading
+                    ? Text('Publicações', style: theme.textTheme.titleMedium)
+                    : const SizedBox.shrink(),
+              ),
+              if (!widget.externalRefresh)
+                IconButton(
+                  tooltip: 'Atualizar publicações',
+                  color: theme.colorScheme.onSurface,
+                  onPressed: _loading || _sending ? null : refresh,
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+            ],
+          ),
         if (_loaded)
           Card(
             child: Padding(
