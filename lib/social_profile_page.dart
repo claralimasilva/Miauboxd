@@ -35,6 +35,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
   String? _error;
   bool _busy = true;
   bool _exists = false;
+  SocialProfileDraft? _original;
   int _avatar = 0;
   bool _private = false;
   bool _discoverable = true;
@@ -62,6 +63,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
   }
 
   void _setProfile(SocialProfileDraft? profile) {
+    _original = profile;
     _exists = profile != null;
     _savedUsername = profile?.username;
     _avatar = profile?.avatar ?? 0;
@@ -112,6 +114,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
       _error = null;
     });
     try {
+      final original = _original;
       SocialProfileDraft? saved;
       final prefs = await SharedPreferences.getInstance();
       await _cloud.requireAccount(expectedUser: user);
@@ -135,10 +138,17 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
           draft,
           expectedUser: user,
           create: !_exists,
+          identityOnly: _exists && !widget.privacyOnly,
+          privacyOnly: widget.privacyOnly,
         );
       }
       await _cloud.requireAccount(expectedUser: user);
-      await SocialLibrary.applyAutoConsent(prefs, user, saved);
+      final changed = original == null || saved == null ||
+          original.autoSync != saved.autoSync || original.shareLibrary != saved.shareLibrary ||
+          original.shareProgress != saved.shareProgress || original.shareReviews != saved.shareReviews ||
+          original.shareActivity != saved.shareActivity || original.isPrivate != saved.isPrivate ||
+          original.discoverable != saved.discoverable;
+      await SocialLibrary.applyAutoConsent(prefs, user, saved, invalidate: changed);
       widget.onSocialChanged?.call();
       if (!mounted) return;
       setState(() => _setProfile(saved));
