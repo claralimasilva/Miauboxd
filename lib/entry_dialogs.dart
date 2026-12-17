@@ -265,6 +265,25 @@ class _EntryDialogState extends State<EntryDialog> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (!isSaved && status == null) ...[
+                      Material(
+                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                        shape: const CircleBorder(),
+                        child: IconButton(
+                          tooltip: 'Adicionar a ${statusLabel(widget.kind, MediaStatus.planned)}',
+                          icon: Icon(Icons.add_rounded, color: Theme.of(context).colorScheme.onSurface),
+                          onPressed: () {
+                            final entry = currentEntry;
+                            if (entry == null) return;
+                            final planned = MediaEntry.fromJson(entry.toJson())
+                              ..status = MediaStatus.planned
+                              ..favorite = favorite;
+                            Navigator.pop(context, planned);
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                    ],
                     Material(
                       color: Theme.of(
                         context,
