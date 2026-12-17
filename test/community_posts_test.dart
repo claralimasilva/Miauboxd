@@ -293,7 +293,12 @@ void main() {
       'Minha publicação',
     );
     await tester.ensureVisible(find.text('Postar'));
-    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Postar')).onPressed, isNotNull);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Postar'))
+          .onPressed,
+      isNotNull,
+    );
     await tester.tap(find.text('Postar'));
     for (var i = 0; i < 30; i++) {
       await tester.pump(const Duration(milliseconds: 50));
