@@ -112,6 +112,7 @@ void main() {
         ),
       ),
     );
+    expect(find.text('Meus streamings'), findsNothing);
     expect(find.byTooltip('Netflix · Assinatura'), findsOneWidget);
     expect(find.byTooltip('Prime Video · Assinatura'), findsNothing);
     expect(find.text('Compra'), findsNothing);
