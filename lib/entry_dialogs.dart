@@ -146,6 +146,7 @@ class EntryDialog extends StatefulWidget {
     this.onOpenArtistWork,
     this.onAddArtistCollection,
     this.onReadCollectionWork,
+    this.onMissingCommunityWork,
     this.onQuickAdd,
     this.onSavePosterAction,
   });
@@ -160,6 +161,7 @@ class EntryDialog extends StatefulWidget {
   final Future<void> Function(MediaEntry)? onOpenArtistWork;
   final ArtistCollectionSave? onAddArtistCollection;
   final MediaEntry? Function(MediaEntry)? onReadCollectionWork;
+  final Future<bool> Function(String user)? onMissingCommunityWork;
   final Future<bool> Function(MediaEntry)? onQuickAdd;
   final Future<bool> Function(MediaEntry previous, MediaEntry next)?
   onSavePosterAction;
@@ -547,6 +549,7 @@ class _EntryDialogState extends State<EntryDialog> {
                       iconOnly: true,
                       iconStyle: posterActionStyle,
                       beforePublish: _confirmPublicationStatus,
+                      onMissingWork: widget.onMissingCommunityWork,
                     ),
                     if (widget.prefs != null)
                       WorkReminderTile(
