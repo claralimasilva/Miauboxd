@@ -29,17 +29,17 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
   @override
   void initState() {
     super.initState();
-    if (widget.enabled) load();
+    if (widget.enabled) load(force: false);
   }
 
-  Future<void> load() async {
+  Future<void> load({bool force = true}) async {
     if (loading) return;
     setState(() {
       loading = true;
       failed = false;
     });
     try {
-      final result = await service.current();
+      final result = await service.current(force: force);
       if (mounted) setState(() => edition = result);
     } catch (_) {
       if (mounted) {
