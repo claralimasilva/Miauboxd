@@ -25,12 +25,14 @@ class CommunityPostsPanel extends StatefulWidget {
     required this.catalog,
     required this.episode,
     required this.workKey,
+    this.quietLoading = false,
   });
 
   final CommunityPosts service;
   final String user, catalog, workKey;
   final MediaKind kind;
   final int episode;
+  final bool quietLoading;
 
   @override
   State<CommunityPostsPanel> createState() => _CommunityPostsPanelState();
@@ -228,7 +230,9 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
               ),
             ),
           ),
-        if (_loading) const LinearProgressIndicator(),
+        if (_loading && !widget.quietLoading) const LinearProgressIndicator(),
+        if (_loading && widget.quietLoading)
+          const Text('Atualizando publicações…'),
         if (_loadError != null) ...[
           Text(_loadError!),
           TextButton(
