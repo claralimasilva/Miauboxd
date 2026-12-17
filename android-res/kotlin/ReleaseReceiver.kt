@@ -36,7 +36,7 @@ object ReleaseAlarms {
             val row = old.getJSONObject(i)
             alarm(context).cancel(pending(context, row.getString("key")))
         }
-        prefs(context).edit().putString("scheduled", next.toString()).commit()
+        check(prefs(context).edit().putString("scheduled", next.toString()).commit())
         restore(context)
     }
 
@@ -47,7 +47,15 @@ object ReleaseAlarms {
             val row = rows.getJSONObject(i)
             val key = row.getString("key")
             val at = row.getLong("at")
-            if (at <= System.currentTimeMillis() || prefs(context).contains("sent:" + key)) continue
+            if (prefs(context).contains("sent:" + key)) continue
+            val now = System.currentTimeMillis()
+            if (at <= now) {
+                // Recover a recently missed scheduled release after reboot,
+                // update or a clock change. deliver() rechecks the age,
+                // notification permission and channel before posting.
+                if (now - at <= 86400000L) deliver(context, key)
+                continue
+            }
             val intent = pending(context, key)
             if (Build.VERSION.SDK_INT >= 23) {
                 alarm(context).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
