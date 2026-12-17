@@ -564,6 +564,27 @@ class _EntryDialogState extends State<EntryDialog> {
     final colors = Theme.of(context).colorScheme;
     final cover = <Widget>[
       if (currentEntry != null) ...[
+        if (widget.nominationEdition?.acceptsSuggestions(DateTime.now()) == true &&
+            widget.onNominate != null &&
+            status != MediaStatus.notGame &&
+            awardCatalogId(currentEntry!) != null &&
+            (int.tryParse(currentEntry!.releaseYear) ?? 0) <= widget.nominationEdition!.year)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                key: const ValueKey('nominate-work-above-cover'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: colors.primaryContainer,
+                  foregroundColor: colors.onPrimaryContainer,
+                ),
+                onPressed: _adding ? null : () => widget.onNominate!(context, currentEntry!),
+                icon: const Icon(Icons.emoji_events_outlined),
+                label: const Text('Indicar esta obra'),
+              ),
+            ),
+          ),
         Center(
           key: const ValueKey('entry-details-poster'),
           child: widget.heroTag == null
@@ -747,17 +768,7 @@ class _EntryDialogState extends State<EntryDialog> {
             );
           },
         ),
-        if (widget.nominationEdition?.acceptsSuggestions(DateTime.now()) == true &&
-            widget.onNominate != null && awardCatalogId(currentEntry!) != null &&
-            (int.tryParse(currentEntry!.releaseYear) ?? 0) <= widget.nominationEdition!.year)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Center(child: OutlinedButton.icon(
-              onPressed: _adding ? null : () => widget.onNominate!(context, currentEntry!),
-              icon: const Icon(Icons.emoji_events_outlined, size: 18),
-              label: const Text('Indicar esta obra'),
-            )),
-          ),
+
       ],
     ];
     final metadata = <Widget>[
