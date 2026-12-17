@@ -498,8 +498,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         if (tab == 2) _criticsVisited = true;
         if (tab == 3) _commentsVisited = true;
       });
-      if (!_busy && (changed || (tab == 0 && !_hasData)))
+      if (!_busy && (changed || (tab == 0 && !_hasData))) {
         await _load(sessionOnly: tab != 0);
+      }
     } catch (_) {
       if (mounted) {
         setState(() {

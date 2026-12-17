@@ -884,8 +884,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
         busy ||
         !watched ||
         body.isEmpty ||
-        body.runes.length > 500)
+        body.runes.length > 500) {
       return;
+    }
     final target = number;
     _commentId ??= newSocialReplyId();
     final id = _commentId!;
@@ -925,8 +926,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                 entry.watchedEpisodes.any((episode) => episode > number));
 
   Future<void> navigate(int direction) async {
-    if (busy || _openingComments || (direction < 0 ? !canPrevious : !canNext))
+    if (busy || _openingComments || (direction < 0 ? !canPrevious : !canNext)) {
       return;
+    }
     if (!await saveReaction() || !mounted) return;
     setState(() {
       _commentDrafts[number] = (_quickComment.text, _commentId);
