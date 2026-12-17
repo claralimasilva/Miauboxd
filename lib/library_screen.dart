@@ -549,6 +549,15 @@ class _LibraryScreenState extends State<LibraryScreen>
         onHiddenChanged: scheduleCloudBackup,
         onOpenArtistWork: openArtistWork,
         onAddArtistCollection: saveArtistCollection,
+        onReadCollectionWork: (work) {
+          if (!mounted || !routeOpen) return null;
+          final matches = items.where((item) => sameCatalogWork(item, work)).toList();
+          if (matches.length != 1) return null;
+          final saved = matches.single;
+          savedEntry = saved;
+          deletionSnapshot = encodeLibrary([saved]);
+          return saved;
+        },
         onQuickAdd: (planned) async {
           if (!mounted || !routeOpen || savingProgress) return false;
           if (items.any((item) => sameCatalogWork(item, planned))) {
