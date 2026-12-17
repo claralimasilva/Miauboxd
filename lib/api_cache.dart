@@ -356,7 +356,7 @@ class ApiCacheClient extends http.BaseClient {
         }
       }
       if (response.statusCode == 429 && shared == null) {
-        return fallback(response);
+        return await fallback(response);
       }
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
@@ -369,7 +369,7 @@ class ApiCacheClient extends http.BaseClient {
             if (next > (prefs.getInt(cooldownKey) ?? 0)) {
               await prefs.setInt(cooldownKey, next);
             }
-            return fallback(response);
+            return await fallback(response);
           }
           return response;
         }
