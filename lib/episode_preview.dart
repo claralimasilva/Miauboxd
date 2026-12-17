@@ -1347,15 +1347,15 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                   }),
                             child: const Text('Remover nota'),
                           ),
-                          TextField(
-                            controller: review,
-                            enabled: !busy,
-                            maxLines: 3,
-                            onChanged: (_) => setState(() => dirty = true),
-                            decoration: const InputDecoration(
-                              labelText: 'Comentário (opcional)',
+                          if (review.text.trim().isNotEmpty)
+                            ExpansionTile(
+                              tilePadding: EdgeInsets.zero,
+                              title: const Text('Comentário anterior'),
+                              subtitle: Text(
+                                privateReview ? 'Privado' : 'Registro preservado',
+                              ),
+                              children: [SelectableText(review.text)],
                             ),
-                          ),
                           SwitchListTile(
                             dense: true,
                             contentPadding: EdgeInsets.zero,
