@@ -27,6 +27,7 @@ class CommunityPostsPanel extends StatefulWidget {
     required this.workKey,
     this.quietLoading = false,
     this.beforePublish,
+    this.onMissingWork,
   });
 
   final CommunityPosts service;
@@ -35,6 +36,7 @@ class CommunityPostsPanel extends StatefulWidget {
   final int episode;
   final bool quietLoading;
   final Future<bool> Function(BuildContext)? beforePublish;
+  final Future<bool> Function(String user)? onMissingWork;
 
   @override
   State<CommunityPostsPanel> createState() => _CommunityPostsPanelState();
@@ -140,6 +142,7 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
         text,
         user: widget.user,
         preferredWorkKey: widget.workKey,
+        onMissingWork: widget.onMissingWork,
       );
       if (!mounted) return;
       if (revision != SocialConnections.revision) {
