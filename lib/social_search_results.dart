@@ -16,8 +16,10 @@ const searchCategories = [
   'Animes',
   'Jogos',
   'Usuários',
+  'Artistas',
 ];
 const usersSearchCategory = 5;
+const artistsSearchCategory = 6;
 
 int searchCategoryForQuery(String query, int current) =>
     query.trim().startsWith('@') ? usersSearchCategory : current;
@@ -37,16 +39,18 @@ class SearchCategoryBar extends StatelessWidget {
     super.key,
     required this.selected,
     required this.onChanged,
+    this.order,
   });
   final int selected;
   final ValueChanged<int> onChanged;
+  final List<int>? order;
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     scrollDirection: Axis.horizontal,
     child: Row(
       children: [
-        for (var i = 0; i < searchCategories.length; i++)
+        for (final i in [0, ...(order ?? [1, 2, 3, 4, 5, 6])])
           Padding(
             padding: const EdgeInsets.only(right: 6),
             child: ChoiceChip(
@@ -109,6 +113,7 @@ class SocialSearchResults extends StatefulWidget {
     this.onAccount,
     this.preview = false,
     this.onShowAll,
+    this.onSelected,
     this.cache,
     this.clientFactory,
     this.active = true,
@@ -119,6 +124,7 @@ class SocialSearchResults extends StatefulWidget {
   final VoidCallback? onAccount;
   final bool preview;
   final VoidCallback? onShowAll;
+  final VoidCallback? onSelected;
   final PeopleSearchCache? cache;
   final http.Client Function()? clientFactory;
   final bool active;
@@ -293,6 +299,7 @@ class _SocialSearchResultsState extends State<SocialSearchResults> {
                   ? null
                   : () async {
                       final user = _user!;
+                      widget.onSelected?.call();
                       await Navigator.of(context).push<void>(
                         MaterialPageRoute(
                           builder: (_) => VisitorSocialProfilePage(
