@@ -144,38 +144,62 @@ List<ExternalRating> igdbReviewRatings(Map row) {
 
 /// Require a unique title, matching release year and known platform when present.
 /// Unknown or ambiguous titles are deliberately left without an OpenCritic match.
-String _ocTitle(String value) => value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9\u00c0-\u024f]+'), ' ').trim();
+String _ocTitle(String value) => value
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^a-z0-9\u00c0-\u024f]+'), ' ')
+    .trim();
 
 bool openCriticMatch(MediaEntry work, Map row) {
   final name = row['name'];
   final year = int.tryParse(work.releaseYear);
   final date = row['firstReleaseDate'];
-  if (name is! String || _ocTitle(name) != _ocTitle(work.title) ||
-      year == null || date is! String || DateTime.tryParse(date)?.year != year) {
+  if (name is! String ||
+      _ocTitle(name) != _ocTitle(work.title) ||
+      year == null ||
+      date is! String ||
+      DateTime.tryParse(date)?.year != year) {
     return false;
   }
   String platform(String value) {
     final p = _ocTitle(value);
-    if (p == 'steam' || p == 'pc' || p == 'windows' || p == 'pc windows') return 'pc';
+    if (p == 'steam' || p == 'pc' || p == 'windows' || p == 'pc windows')
+      return 'pc';
     if (p == 'ps5' || p == 'playstation 5') return 'ps5';
     if (p == 'ps4' || p == 'playstation 4') return 'ps4';
-    if (p == 'xbox series x s' || p == 'xbox series x' || p == 'xbox series s') return 'xbox series';
+    if (p == 'xbox series x s' || p == 'xbox series x' || p == 'xbox series s')
+      return 'xbox series';
     if (p == 'xbox one') return 'xbox one';
     if (p == 'nintendo switch' || p == 'switch') return 'switch';
     return '';
   }
+
   final known = work.platforms.map(platform).where((p) => p.isNotEmpty).toSet();
-  final found = (row['platforms'] as List? ?? []).whereType<String>().map(platform).where((p) => p.isNotEmpty).toSet();
+  final found = (row['platforms'] as List? ?? [])
+      .whereType<String>()
+      .map(platform)
+      .where((p) => p.isNotEmpty)
+      .toSet();
   return known.isEmpty || known.intersection(found).isNotEmpty;
 }
 
 String? _ocReviewUrl(Object? raw) {
   if (raw is! String) return null;
   final uri = Uri.tryParse(raw);
-  if (uri == null || uri.scheme != 'https' || uri.userInfo.isNotEmpty ||
-      uri.port != 443 || !RegExp(r'^[a-z0-9-]+(?:\.[a-z0-9-]+)+$', caseSensitive: false).hasMatch(uri.host) ||
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      uri.userInfo.isNotEmpty ||
+      uri.port != 443 ||
+      !RegExp(
+        r'^[a-z0-9-]+(?:\.[a-z0-9-]+)+$',
+        caseSensitive: false,
+      ).hasMatch(uri.host) ||
       RegExp(r'^[0-9.]+$').hasMatch(uri.host) ||
-      RegExp(r'\.(local|internal|test|localhost)$', caseSensitive: false).hasMatch(uri.host)) return null;
+      RegExp(
+        r'\.(local|internal|test|localhost)$',
+        caseSensitive: false,
+      ).hasMatch(uri.host)) {
+    return null;
+  }
   return uri.toString();
 }
 
@@ -193,7 +217,8 @@ class ExternalReviews {
     }
     final ids = catalogIdentifiers(work).toList()..sort();
     final platforms = work.platforms.toList()..sort();
-    final key = '${work.kind.index}:${ids.join(',')}:${work.kind == MediaKind.game ? "${work.title}:${work.releaseYear}:${platforms.join(',')}" : ""}';
+    final key =
+        '${work.kind.index}:${ids.join(',')}:${work.kind == MediaKind.game ? "${work.title}:${work.releaseYear}:${platforms.join(',')}" : ""}';
     final cached = _cache[key];
     if (cached != null &&
         DateTime.now().difference(cached.$1) <
@@ -362,31 +387,45 @@ class ExternalReviews {
         await attempt(() async {
           Future<dynamic> oc(String path, Map<String, String> params) async {
             final response = await requestSharedCatalog({
-              'provider': 'opencritic', 'path': path, 'params': params,
+              'provider': 'opencritic',
+              'path': path,
+              'params': params,
             });
             if (response.statusCode != 200) {
               throw const CatalogException('OpenCritic indisponível.');
             }
             return jsonDecode(response.body);
           }
+
           final title = work.title.trim();
           if (title.length < 2 || title.length > 120) return;
           final candidates = await oc('/game/search', {'criteria': title});
           if (candidates is! List) return;
           final matching = candidates.whereType<Map>().where((row) {
             final name = row['name'];
-            return name is String && _ocTitle(name) == _ocTitle(title) &&
-                row['id'] is int && (row['id'] as int) > 0;
+            return name is String &&
+                _ocTitle(name) == _ocTitle(title) &&
+                row['id'] is int &&
+                (row['id'] as int) > 0;
           }).toList();
           // Search results can be lightweight. Verify full metadata before
           // attributing any score. Never select the first ambiguous title.
           if (matching.length != 1) return;
           final gameId = matching.single['id'] as int;
           final detail = await oc('/game/$gameId', {});
-          if (detail is! Map || detail['id'] != gameId || !openCriticMatch(work, detail)) return;
+          if (detail is! Map ||
+              detail['id'] != gameId ||
+              !openCriticMatch(work, detail))
+            return;
           final url = 'https://opencritic.com/game/$gameId';
-          add('OpenCritic', detail['topCriticScore'], 100,
-            critics: true, count: (detail['numReviews'] as num?)?.toInt(), url: url);
+          add(
+            'OpenCritic',
+            detail['topCriticScore'],
+            100,
+            critics: true,
+            count: (detail['numReviews'] as num?)?.toInt(),
+            url: url,
+          );
           // One page, maximum five rendered reviews, never quote unlicensed text.
           final reviews = await oc('/review/game/$gameId', {});
           if (reviews is! List) return;
@@ -394,19 +433,34 @@ class ExternalReviews {
           for (final review in reviews.whereType<Map>()) {
             final outlet = review['outlet'];
             final link = _ocReviewUrl(review['url']);
-            if (outlet is! String || outlet.isEmpty || link == null || !seen.add(link)) continue;
-            final authors = (review['authors'] as List? ?? []).whereType<String>().join(', ');
+            if (outlet is! String ||
+                outlet.isEmpty ||
+                link == null ||
+                !seen.add(link))
+              continue;
+            final authors = (review['authors'] as List? ?? [])
+                .whereType<String>()
+                .join(', ');
             final lang = review['language'];
-            final date = review['publishedDate'] is String ? DateTime.tryParse(review['publishedDate'] as String) : null;
+            final date = review['publishedDate'] is String
+                ? DateTime.tryParse(review['publishedDate'] as String)
+                : null;
             final metadata = [
               if (lang is String && lang.isNotEmpty) lang,
-              if (date != null) '${date.day.toString().padLeft(2,'0')}/${date.month.toString().padLeft(2,'0')}/${date.year}',
+              if (date != null)
+                '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}',
             ].join(' · ');
             // Review score formats vary; avoid assuming a denominator.
-            links.add(ExternalReviewLink('OpenCritic · $outlet',
-              authors.isEmpty ? outlet : authors, link,
-              language: metadata.isEmpty ? null : metadata,
-              individual: true, critics: true));
+            links.add(
+              ExternalReviewLink(
+                'OpenCritic · $outlet',
+                authors.isEmpty ? outlet : authors,
+                link,
+                language: metadata.isEmpty ? null : metadata,
+                individual: true,
+                critics: true,
+              ),
+            );
             if (seen.length >= 5) break;
           }
         });
