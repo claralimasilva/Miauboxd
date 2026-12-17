@@ -496,6 +496,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         heroTag: animateCover ? heroTag : null,
         isSaved: saved != null,
         onDelete: saved == null ? null : () => deleteRequested = true,
+        onHiddenChanged: scheduleCloudBackup,
       );
     }
 
