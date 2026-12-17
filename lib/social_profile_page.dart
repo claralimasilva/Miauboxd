@@ -148,7 +148,8 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
           original.shareProgress != saved.shareProgress || original.shareReviews != saved.shareReviews ||
           original.shareActivity != saved.shareActivity || original.isPrivate != saved.isPrivate ||
           original.discoverable != saved.discoverable;
-      await SocialLibrary.applyAutoConsent(prefs, user, saved, invalidate: changed);
+      await SocialLibrary.applyAutoConsent(prefs, user, saved, invalidate: changed,
+        explicitDeviceConsent: saved?.autoSync == true && (original == null || original.autoSync != true) && !remove);
       widget.onSocialChanged?.call();
       if (!mounted) return;
       setState(() => _setProfile(saved));
@@ -324,7 +325,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
             onChanged: _busy || !_shareLibrary ? null : (value) => setState(() => _autoSync = value),
           ),
           if (_autoSync == null && _shareLibrary)
-            OutlinedButton(onPressed: _busy ? null : () => setState(() => _autoSync = true), child: const Text('Ativar novo padrão de sincronização')),
+            OutlinedButton(onPressed: _busy ? null : () async { setState(() => _autoSync = true); await _change(); }, child: const Text('Ativar novo padrão de sincronização')),
           ],
           const SizedBox(height: 12),
           FilledButton(
