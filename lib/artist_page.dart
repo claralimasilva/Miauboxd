@@ -101,13 +101,23 @@ class _ArtistPageState extends State<ArtistPage> {
       }
       if (creditPrefs != null) {
         final artist = widget.artist;
-        unawaited(ArtistCreditIndex.remember(creditPrefs, [
-          for (final work in result.works)
-            (work.entry, [
-              for (final role in work.roles)
-                ArtistCredit(id: artist.id, name: artist.name, role: role, photo: artist.photo),
-            ]),
-        ]));
+        unawaited(
+          ArtistCreditIndex.remember(creditPrefs, [
+            for (final work in result.works)
+              (
+                work.entry,
+                [
+                  for (final role in work.roles)
+                    ArtistCredit(
+                      id: artist.id,
+                      name: artist.name,
+                      role: role,
+                      photo: artist.photo,
+                    ),
+                ],
+              ),
+          ]),
+        );
       }
       setState(() {
         works = mergeArtistWorks([...works, ...result.works]);
