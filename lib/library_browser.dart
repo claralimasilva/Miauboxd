@@ -333,7 +333,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                 setState(() => peopleQuery = value);
               },
               decoration: const InputDecoration(
-                labelText: 'Buscar obras ou @usuário',
+                labelText: 'Buscar obras, artistas ou @usuário',
                 prefixIcon: Icon(Icons.search),
               ),
             ),
@@ -548,7 +548,11 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                    peopleResults(preview: true),
+                                    for (final category in intentOrder)
+                                      if (category == usersSearchCategory)
+                                        peopleResults(preview: true)
+                                      else if (category == artistsSearchCategory)
+                                        artistResults(preview: true),
                                     const SizedBox(height: 12),
                                     Text(
                                       'Obras',
