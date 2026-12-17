@@ -783,6 +783,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   int page = 1;
   Timer? _matchDebounce;
   final _matchCache = <String, List<MediaEntry>>{};
+  MediaEntry? _resolvedExact;
 
   @override
   void initState() {
@@ -819,6 +820,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       if (validCatalogPoster(candidate.poster) ||
           candidate.synopsis.trim().isNotEmpty) {
         setState(() {
+          _resolvedExact = candidate;
           results = [candidate];
           message = 'Correspondência pelo identificador existente.';
         });
@@ -913,7 +915,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   Future<void> select(MediaEntry entry) async {
     if (busy || widget.alreadySaved?.call(entry) == true) return;
-    if (widget.deferDetails) {
+    if (widget.deferDetails || identical(entry, _resolvedExact)) {
       busy = true;
       Navigator.pop(context, entry);
       return;
