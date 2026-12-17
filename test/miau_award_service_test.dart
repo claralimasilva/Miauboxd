@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import '../lib/miau_awards.dart';
-import '../lib/miau_award_service.dart';
+import 'package:miauboxd/miau_awards.dart';
+import 'package:miauboxd/miau_award_service.dart';
 
 void main() {
   test('server status is authoritative, approved nominee parsed', () {

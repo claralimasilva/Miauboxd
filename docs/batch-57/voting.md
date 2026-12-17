@@ -7,3 +7,5 @@ Aplicar primeiro award-candidate-schema.sql e depois award-voting-candidate.sql,
 - Apuração administrativa bloqueia a edição, grava snapshot idempotente, não considera abstenções, empates compartilham vitória e zero votos não produz vencedor. Nenhum resultado público nesta etapa.
 - A exclusão da Conta Miau remove os votos individuais via FK; o agregado já apurado não é recalculado. Nenhum dado do backup é utilizado.
 - Revisar permissões de service_role, guardas existentes, concorrência, exclusão de conta, fronteiras de horário e taxa de requisições antes da implantação.
+
+O cliente Flutter usa `--dart-define=MIAU_AWARDS_ENABLED=true` somente após implantação e validação. Desabilitado por padrão. Consulta pública uma vez ao abrir, atualização manual e leitura do recibo por categoria; busca de candidatos local, sem polling. O teste SQL candidato requer fixture isolada de autenticação/guarda e ainda não foi executado.

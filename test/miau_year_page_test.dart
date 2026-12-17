@@ -1,8 +1,9 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../lib/miau_year_page.dart';
+import 'package:miauboxd/miau_year_page.dart';
 
 void main() {
   testWidgets('offline stories, private share consent and summary navigation', (

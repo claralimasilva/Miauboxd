@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/artist_catalog.dart';
-import '../lib/library.dart';
-import '../lib/miau_year.dart';
+import 'package:miauboxd/artist_catalog.dart';
+import 'package:miauboxd/library.dart';
+import 'package:miauboxd/miau_year.dart';
 
 void main() {
   test('partial edition excludes future dates and compares same dates', () {
