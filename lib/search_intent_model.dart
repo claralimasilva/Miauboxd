@@ -13,6 +13,7 @@ class SearchIntentModel {
   static const maxEvents = 240;
   static const maxTokens = 12;
   final List<(int, List<String>)> _events = [];
+  final _rankCache = <String, List<int>>{};
 
   static String normalize(String value) {
     var result = value.toLowerCase();
@@ -67,12 +68,16 @@ class SearchIntentModel {
     if (!categories.contains(category)) return;
     final vector = tokens(query);
     if (vector.isEmpty) return;
+    _rankCache.clear();
     _events.add((category, vector));
     if (_events.length > maxEvents) _events.removeAt(0);
   }
 
   List<int> rank(String query, {Map<int, double> relevance = const {}}) {
     if (query.trim().startsWith('@')) return [5, 1, 2, 3, 4, 6];
+    final cacheKey = jsonEncode([normalize(query), for(final category in categories) relevance[category] ?? 0]);
+    final cached = _rankCache[cacheKey];
+    if (cached != null) return List.of(cached);
     final vector = tokens(query);
     final docs = <int, double>{};
     final totals = <int, double>{};
@@ -100,7 +105,13 @@ class SearchIntentModel {
     // Ignore unseen tokens, rather than letting class-specific denominators
     // manufacture evidence for a query with no learned words.
     final known = vector.where(vocabulary.contains).toList();
-    if (known.isEmpty) return result;
+    if (known.isEmpty) {
+      result.sort((a,b) {
+        final diff = (relevance[b] ?? 0).compareTo(relevance[a] ?? 0);
+        return diff != 0 ? diff : a.compareTo(b);
+      });
+      return _rememberRank(cacheKey, result);
+    }
     final total = docs.values.fold<double>(0, (a, b) => a + b);
     double score(int category) {
       var score = math.log(
@@ -119,7 +130,13 @@ class SearchIntentModel {
       final compared = score(b).compareTo(score(a));
       return compared != 0 ? compared : a.compareTo(b);
     });
-    return result;
+    return _rememberRank(cacheKey, result);
+  }
+
+  List<int> _rememberRank(String key, List<int> order) {
+    if (_rankCache.length >= 32) _rankCache.remove(_rankCache.keys.first);
+    _rankCache[key] = List.unmodifiable(order);
+    return order;
   }
 
   String encode() => jsonEncode([
@@ -160,15 +177,31 @@ class SearchIntentStore {
   String get key => 'search_intent_v1:$scope';
   String get enabledKey => 'search_intent_enabled_v1:$scope';
   bool get enabled => prefs.getBool(enabledKey) ?? true;
-  SearchIntentModel read() => SearchIntentModel.decode(prefs.getString(key));
-  Future<void> observe(String query, int category) async {
-    if (!enabled) return;
-    final model = read()..observe(query, category);
-    await prefs.setString(key, model.encode());
+  String? _raw;
+  SearchIntentModel? _model;
+  static Future<void> _writes = Future.value();
+  SearchIntentModel read() {
+    final raw = prefs.getString(key);
+    if (_model == null || raw != _raw) {
+      _raw = raw;
+      _model = SearchIntentModel.decode(raw);
+    }
+    return _model!;
+  }
+  Future<void> observe(String query, int category) {
+    final work = _writes.then((_) async {
+      if (!enabled || prefs.getBool(cloudResetPendingKey) == true) return;
+      final model = SearchIntentModel.decode(prefs.getString(key))..observe(query, category);
+      await prefs.setString(key, model.encode());
+    });
+    _writes = work.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return work;
   }
 
   Future<void> reset() async {
-    await prefs.remove(key);
+    final work = _writes.then((_) async { await prefs.remove(key); });
+    _writes = work.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    await work;
   }
 
   Future<void> setEnabled(bool value) async {
@@ -183,6 +216,8 @@ Future<SearchIntentStore?> currentSearchIntentStore() async {
     await cloud.readSession();
     final prefs = await SharedPreferences.getInstance();
     final user = cloud.userId;
+    final owner = prefs.getString(cloudLocalOwnerKey);
+    if (prefs.getBool(cloudResetPendingKey) == true || (owner != null && owner != user)) return null;
     final scope = user == null
         ? 'guest'
         : sha256.convert(utf8.encode(user)).toString();
