@@ -256,10 +256,15 @@ class _ReleaseCalendarPageState extends State<ReleaseCalendarPage> {
   }
 
   Future<void> _openAgenda() async {
-    await Navigator.of(context).push<void>(MaterialPageRoute(
-      builder: (_) => ReleaseAgendaPage(controller: controller,
-        entries: () => entries, onOpen: onOpen),
-    ));
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => ReleaseAgendaPage(
+          controller: controller,
+          entries: () => entries,
+          onOpen: onOpen,
+        ),
+      ),
+    );
     if (mounted) setState(() {});
   }
 
@@ -288,8 +293,11 @@ class _ReleaseCalendarPageState extends State<ReleaseCalendarPage> {
         appBar: AppBar(
           title: const Text('Próximos lançamentos'),
           actions: [
-            IconButton(tooltip: 'Abrir calendário', onPressed: _openAgenda,
-              icon: const Icon(Icons.calendar_month_outlined)),
+            IconButton(
+              tooltip: 'Abrir calendário',
+              onPressed: _openAgenda,
+              icon: const Icon(Icons.calendar_month_outlined),
+            ),
             if (MediaQuery.sizeOf(context).width >= 720)
               IconButton(
                 tooltip: 'Atualizar calendário',

@@ -3,6 +3,7 @@ import 'releases.dart';
 import 'work_reminders.dart';
 
 enum AgendaEventType { release, reminder }
+
 enum AgendaFilter { all, releases, reminders }
 
 DateTime agendaDay(DateTime value) {
@@ -68,7 +69,8 @@ Map<DateTime, List<AgendaEvent>> agendaEvents({
   void add(AgendaEvent event) {
     final day = agendaDay(event.at);
     if (day.isBefore(start) || !day.isBefore(end)) return;
-    final key = '${event.entry.id}:${event.type.name}:${event.label}:${event.at.millisecondsSinceEpoch}';
+    final key =
+        '${event.entry.id}:${event.type.name}:${event.label}:${event.at.millisecondsSinceEpoch}';
     if (!keys.add(key)) return;
     result.putIfAbsent(day, () => []).add(event);
   }
@@ -77,11 +79,16 @@ Map<DateTime, List<AgendaEvent>> agendaEvents({
     for (final release in releases) {
       final entry = byId[release.entryId];
       if (entry == null || !releaseTracked(entry, now)) continue;
-      add(AgendaEvent(
-        entry: entry, at: release.at.toLocal(), type: AgendaEventType.release,
-        label: release.episode, exactTime: release.exactTime,
-        noticeEnabled: enabled && !muted.contains(entry.id),
-      ));
+      add(
+        AgendaEvent(
+          entry: entry,
+          at: release.at.toLocal(),
+          type: AgendaEventType.release,
+          label: release.episode,
+          exactTime: release.exactTime,
+          noticeEnabled: enabled && !muted.contains(entry.id),
+        ),
+      );
     }
   }
   if (filter != AgendaFilter.releases) {
@@ -89,12 +96,22 @@ Map<DateTime, List<AgendaEvent>> agendaEvents({
       final reminder = entry.reminder!;
       for (var day = start; day.isBefore(end); day = agendaAddDays(day, 1)) {
         if (!reminder.weekdays.contains(day.weekday)) continue;
-        add(AgendaEvent(
-          entry: entry,
-          at: DateTime(day.year, day.month, day.day, reminder.hour, reminder.minute),
-          type: AgendaEventType.reminder, label: 'Lembrete personalizado',
-          exactTime: true, noticeEnabled: enabled,
-        ));
+        add(
+          AgendaEvent(
+            entry: entry,
+            at: DateTime(
+              day.year,
+              day.month,
+              day.day,
+              reminder.hour,
+              reminder.minute,
+            ),
+            type: AgendaEventType.reminder,
+            label: 'Lembrete personalizado',
+            exactTime: true,
+            noticeEnabled: enabled,
+          ),
+        );
       }
     }
   }
