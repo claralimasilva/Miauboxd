@@ -19,11 +19,21 @@ class _IgdbSettingsState extends State<IgdbSettings> {
   final storage = const FlutterSecureStorage();
   Future<void> configure() async {
     if (kIsWeb) {
-      await showDialog<void>(context: context, builder: (context) => AlertDialog(
-        title: const Text('IGDB na versão web'),
-        content: const Text('A IGDB não aceita consultas diretas de navegadores. O Miauboxd usa o catálogo compartilhado na web quando disponível. Suas credenciais pessoais continuam disponíveis no Android.'),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Entendi'))],
-      ));
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('IGDB na versão web'),
+          content: const Text(
+            'A IGDB não aceita consultas diretas de navegadores. O Miauboxd usa o catálogo compartilhado na web quando disponível. Suas credenciais pessoais continuam disponíveis no Android.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Entendi'),
+            ),
+          ],
+        ),
+      );
       return;
     }
     final id = TextEditingController(
@@ -147,7 +157,11 @@ class _IgdbSettingsState extends State<IgdbSettings> {
   Widget build(BuildContext context) => ListTile(
     leading: const Icon(Icons.timer_outlined),
     title: const Text('IGDB — tempo estimado de jogo'),
-    subtitle: Text(kIsWeb ? 'Catálogo compartilhado na web' : 'Credenciais pessoais · configuração e teste de conexão'),
+    subtitle: Text(
+      kIsWeb
+          ? 'Catálogo compartilhado na web'
+          : 'Credenciais pessoais · configuração e teste de conexão',
+    ),
     onTap: configure,
   );
 }
