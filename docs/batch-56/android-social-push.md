@@ -20,3 +20,9 @@ A função Edge respondeu HTTP 200 com `ready: true` no teste de prontidão aute
 O APK passa a diferenciar configuração ausente, falha de permissão/canal, token indisponível, autorização recusada, conexão e falha de vínculo. A central exibe confirmação de registro (não confirmação de entrega), abre configurações do Android e reavalia o estado ao voltar. Chamadas automáticas simultâneas são coalescidas; a ativação explícita valida a conta esperada.
 
 Validação restante: usar APK atualizado com Firebase, ativar avisos sociais, confirmar que o aparelho foi registrado, gerar uma interação real de uma segunda conta com o app em segundo plano e fazer um despacho controlado pelo operador. Conferir a gaveta e a abertura da central, repetir com app aberto, testar logout/troca de conta e canal desabilitado. Só então ativar cron. Não confundir sucesso HTTP de prontidão ou aceitação pelo FCM com entrega ao aparelho.
+
+## Validação real — 17/12/2026
+
+Novo seguidor real gerou evento canônico não lido e elegível em dispositivo previamente registrado. Despacho controlado respondeu HTTP 200, claimed=1, sent=1; fila registrou uma tentativa. A mantenedora confirmou recebimento na gaveta. Cron existente miauboxd-android-social-push ativado e conferido: */2 * * * *. Preferências, RLS e deduplicação mantidas. Não significa que todos os cenários de entrega foram validados.
+
+Batch 58: solicitação de permissão Android na abertura normal (intervalo de sete dias se ainda não concedida), convite de ativação social por conta quando elegível, respeitando recusa/desativação explícita; cache de notificações em memória por 45 segundos e invalidação por conta, revisão de relações, mutações e entrada por push. CI e teste visual do novo fluxo pendentes.
