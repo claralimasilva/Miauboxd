@@ -46,7 +46,10 @@ void main() {
                     200,
                   );
                 }
-                if (request.url.path.endsWith('/miauboxd_community_posts')) {
+                if (request.url.path.endsWith('/miauboxd_social_review_interaction_summary')) {
+                return http.Response('[{"review_id":"review","likes":0,"liked":false,"replies":0}]', 200);
+              }
+              if (request.url.path.endsWith('/miauboxd_community_posts')) {
                   posts++;
                   return http.Response('[]', 200);
                 }
