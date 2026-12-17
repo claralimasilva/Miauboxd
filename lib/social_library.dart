@@ -201,16 +201,29 @@ class SocialActivity {
     this.at, {
     this.episode,
     this.id = '',
+    this.eventType = 'activity',
+    this.spoilerReported = false,
+    this.body,
+    this.dateKnown = true,
   });
   factory SocialActivity.fromJson(Map row) => SocialActivity(
     row['user_id'] as String,
     (row['author'] as Map)['username'] as String,
     SharedWork.fromJson(row['work'] as Map),
-    DateTime.parse(row['happened_at'] as String),
+    row['happened_at'] == null ? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true) : DateTime.parse(row['happened_at'] as String),
     episode: row['episode'] as int?,
     id: row['id'] as String,
+    eventType: row['event_type'] as String? ?? 'activity',
+    spoilerReported: row['spoiler_reported'] == true,
+    body: row['body'] as String?,
+    dateKnown: row['happened_at'] != null,
   );
   final String owner, username, id;
+  final String eventType;
+  final bool spoilerReported, dateKnown;
+  final String? body;
+  bool get isReview => eventType == 'post' || eventType == 'review';
+  String get feedKey => '$eventType:$id';
   final SharedWork work;
   final DateTime at;
   final int? episode;
@@ -506,6 +519,30 @@ class SocialLibrary {
       results.add(SocialActivity.fromJson({...row, 'author': author}));
     }
     return results;
+  }
+
+  Future<List<SocialActivity>> combinedFeed({
+    required String expectedUser, bool own = false, int offset = 0,
+  }) async {
+    final rows = await _request('rpc/miauboxd_social_feed_v2', expectedUser,
+      body: {'own': own, 'page_offset': offset, 'page_limit': pageSize});
+    if (rows is! List || rows.length > pageSize) {
+      throw const FormatException('Feed inválido.');
+    }
+    return rows.map((row) => SocialActivity.fromJson(row as Map)).toList();
+  }
+
+  Future<SocialActivity?> openFeedReview(SocialActivity event, {
+    required String expectedUser, required bool own,
+  }) async {
+    if (!event.isReview) return null;
+    final rows = await _request('rpc/miauboxd_social_feed_v2', expectedUser,
+      body: {'own': own, 'page_limit': 1, 'target_id': event.id, 'target_type': event.eventType});
+    if (rows is! List || rows.length != 1) return null;
+    final row = SocialActivity.fromJson(rows.single as Map);
+    if (row.feedKey != event.feedKey || row.owner != event.owner ||
+        row.body == null || row.body!.trim().isEmpty) return null;
+    return row;
   }
 
   /// The newest local modification wins; a reconnect does not renew its date.
