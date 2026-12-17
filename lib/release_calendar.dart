@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_updater.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
+import 'web_push_schedule.dart';
 import 'home_widgets.dart';
 import 'releases.dart';
 import 'api_cache.dart';
@@ -38,7 +39,12 @@ class ReleaseCalendarController extends ChangeNotifier {
   }
 
   Future<void> schedule(List<MediaEntry> entries) async {
-    if (!isAndroidNative || disposed) return;
+    if (disposed) return;
+    if (isWebRuntime) {
+      await WebPushSchedule.sync('episode', webEpisodeEvents(entries, releases, DateTime.now(), enabled: enabled, muted: muted), prefs);
+      return;
+    }
+    if (!isAndroidNative) return;
     await publishHomeWidgets(entries, releases, prefs);
     final rows = [
       for (final release in eligibleReleases(
