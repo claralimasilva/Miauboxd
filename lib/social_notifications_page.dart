@@ -18,12 +18,34 @@ import 'android_social_push.dart';
 import 'platform_support.dart';
 import 'library.dart';
 
-/// Retains only the unread indicator, never notification text or authors.
-/// A different account or connection revision invalidates the snapshot.
+/// In-memory, account-scoped inbox cache. No notification content is persisted.
+/// A different account or connection revision invalidates every snapshot.
 class SocialInboxBadgeCache {
   (String, int, DateTime, bool)? _value;
   (String, int, Future<bool>)? _pending;
   (String, int, double)? _position;
+  (String, int, DateTime, SocialInboxStatus, List<SocialNotice>, Map<String, bool>)? _inbox;
+
+  (SocialInboxStatus, List<SocialNotice>, Map<String, bool>)? readInbox(String user) {
+    final value = _inbox;
+    if (value == null || value.$1 != user ||
+        value.$2 != SocialConnections.revision ||
+        DateTime.now().difference(value.$3) >= const Duration(seconds: 45)) {
+      _inbox = null;
+      return null;
+    }
+    return (value.$4, List.of(value.$5), Map.of(value.$6));
+  }
+
+  void storeInbox(String user, int revision, SocialInboxStatus status,
+      List<SocialNotice> rows, Map<String, bool> following) {
+    if (revision != SocialConnections.revision) return;
+    _inbox = (user, revision, DateTime.now(), status,
+      List.of(rows.take(SocialNotifications.pageSize)), Map.of(following));
+    store(user, revision, status.unread);
+  }
+
+  void invalidateInbox() { _inbox = null; _value = null; }
 
   double position(String user) {
     final value = _position;
@@ -85,6 +107,7 @@ class SocialInboxBadgeCache {
     _value = null;
     _pending = null;
     _position = null;
+    _inbox = null;
   }
 }
 
@@ -224,7 +247,7 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
                   ),
                 ),
               );
-              if (mounted) await _check(force: true);
+              if (mounted) await _check();
             } finally {
               if (mounted) setState(() => _opening = false);
             }
@@ -367,7 +390,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     _localScope = widget.releaseInbox?.scope;
     widget.releaseInbox?.addListener(_localChanged);
     if (widget.user != null) {
-      _load();
+      _restoreInbox();
       _readPush();
     }
   }
@@ -400,14 +423,55 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   String _message(Object error) =>
       error is CloudFailure ? error.message : AppFailure.describe(error);
 
+  Future<void> _restoreInbox() async {
+    try {
+      await MiauCloud(_client).requireAccount(expectedUser: _user);
+      if (!mounted) return;
+      final cached = widget.badgeCache?.readInbox(_user);
+      if (cached == null) {
+        await _load();
+        return;
+      }
+      final (status, rows, following) = cached;
+      setState(() {
+        _enabled = status.socialEnabled;
+        _weeklyEnabled = status.weeklyEnabled;
+        _digest = status.digest;
+        _rows.addAll(rows);
+        _following.addAll(following);
+        _offset = rows.length;
+        _more = rows.length == SocialNotifications.pageSize;
+      });
+      _restoreScroll();
+    } catch (_) {
+      if (mounted) await _load();
+    }
+  }
+
+  void _restoreScroll() {
+    if (!_restorePosition) return;
+    _restorePosition = false;
+    final position = widget.badgeCache?.position(_user) ?? 0.0;
+    if (position <= 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      _scroll.jumpTo(position.clamp(0.0, _scroll.position.maxScrollExtent).toDouble());
+    });
+  }
+
+  void _invalidateInbox() => widget.badgeCache?.invalidateInbox();
+
   Future<void> _load({bool append = false}) async {
     if (_busy || widget.user == null) return;
     setState(() {
       _busy = true;
       _error = null;
     });
+    final revision = SocialConnections.revision;
     try {
-      final status = await _service.inboxStatus(_user);
+      final status = append && _enabled != null
+          ? SocialInboxStatus(socialEnabled: _enabled!, unread: _rows.any((r) => !r.seen), weeklyEnabled: _weeklyEnabled, digest: _digest)
+          : await _service.inboxStatus(_user);
       final enabled = status.socialEnabled;
       final data = enabled
           ? await _service.list(_user, offset: append ? _offset : 0)
@@ -433,21 +497,12 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
           if (!_rows.any((r) => r.id == row.id)) _rows.add(row);
         }
       });
-      if (_restorePosition) {
-        _restorePosition = false;
-        final position = widget.badgeCache?.position(_user) ?? 0.0;
-        if (position > 0) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted || !_scroll.hasClients) return;
-            _scroll.jumpTo(
-              position.clamp(0.0, _scroll.position.maxScrollExtent).toDouble(),
-            );
-          });
-        }
-      }
+      if (!append) widget.badgeCache?.storeInbox(_user, revision, status, _rows, _following);
+      _restoreScroll();
     } catch (error) {
       if (mounted) {
         setState(() {
+          _invalidateInbox();
           _error = _message(error);
           _rows.clear();
           _enabled = null;
@@ -466,6 +521,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     setState(() => _busy = true);
     try {
       await action();
+      _invalidateInbox();
       if (!mounted) return;
       setState(() => _busy = false);
       await _load();
@@ -541,6 +597,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                 : () => _change(() async {
                     await _followBack(row);
                     await _service.mark(_user, row.id);
+      _invalidateInbox();
                   }),
             child: Text(
               status == true
@@ -671,6 +728,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       if (mounted) {
         setState(() => _busy = false);
         if (revalidate || revision != SocialConnections.revision) {
+          _invalidateInbox();
           await _load();
         }
       }
@@ -751,6 +809,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       try {
         if (_enabled == true) {
           await _service.markAll(_user);
+          _invalidateInbox();
           if (!mounted) return;
           setState(() {
             for (var i = 0; i < _rows.length; i++) {
@@ -761,6 +820,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         final digest = _digest;
         if (digest != null && !digest.seen) {
           await _service.markDigest(_user, id: digest.id);
+          _invalidateInbox();
           if (!mounted) return;
           setState(() {
             _digest = WeeklyDigestNotice(digest.id, digest.at, true);
