@@ -83,13 +83,16 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Assinatura'), findsNWidgets(5));
+      expect(find.text('Por assinatura'), findsOneWidget);
+      expect(find.text('Assinatura'), findsNothing);
+      expect(find.byTooltip('Disney+ · Assinatura'), findsOneWidget);
+      expect(find.byTooltip('Claro tv+ · Assinatura'), findsOneWidget);
       expect(find.text('Grátis'), findsOneWidget);
       expect(find.text('Aluguel'), findsNothing);
       expect(find.text('Prime Video'), findsNothing);
       expect(find.byTooltip('Amazon Prime Video · Assinatura'), findsOneWidget);
       expect(find.text('Compra'), findsNothing);
-      await tester.tap(find.text('Ver mais (2)'));
+      await tester.tap(find.text('Compra e aluguel (2)'));
       await tester.pumpAndSettle();
       expect(find.text('Aluguel'), findsOneWidget);
       expect(find.text('Compra'), findsOneWidget);
@@ -119,6 +122,8 @@ void main() {
       ),
     );
     expect(find.text('Meus streamings'), findsNothing);
+    expect(find.text('Por assinatura'), findsOneWidget);
+    expect(find.text('Assinatura'), findsNothing);
     expect(find.byTooltip('Netflix · Assinatura'), findsOneWidget);
     expect(find.byTooltip('Prime Video · Assinatura'), findsOneWidget);
     expect(
@@ -126,7 +131,7 @@ void main() {
       lessThan(tester.getCenter(find.byTooltip('Prime Video · Assinatura')).dx),
     );
     expect(find.text('Compra'), findsNothing);
-    await tester.tap(find.text('Ver mais (1)'));
+    await tester.tap(find.text('Compra (1)'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Prime Video · Assinatura'), findsOneWidget);
     expect(find.text('Compra'), findsOneWidget);
