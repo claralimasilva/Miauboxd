@@ -386,17 +386,23 @@ class _EntryDialogState extends State<EntryDialog> {
         const SizedBox(height: 8),
         LayoutBuilder(
           builder: (context, constraints) {
-            final count = 4 +
+            final count =
+                4 +
                 (widget.prefs != null ? 1 : 0) +
-                (widget.prefs != null && isOnlineCatalogEntry(currentEntry!) ? 1 : 0);
+                (widget.prefs != null && isOnlineCatalogEntry(currentEntry!)
+                    ? 1
+                    : 0);
             final width = constraints.maxWidth;
             // Preserve a 48dp touch target. Prefer one row with even spacing;
             // use balanced rows only when the available width is too small.
             final columns = width >= count * 48 ? count : (count + 1) ~/ 2;
             final gap = ((width - columns * 48) / (columns - 1))
-                .clamp(0.0, 4.0).floorToDouble();
+                .clamp(0.0, 4.0)
+                .floorToDouble();
             final buttonSize = ((width - (columns - 1) * gap) / columns)
-                .floorToDouble().clamp(48.0, 72.0).toDouble();
+                .floorToDouble()
+                .clamp(48.0, 72.0)
+                .toDouble();
             final posterActionStyle = IconButton.styleFrom(
               backgroundColor: colors.primary,
               foregroundColor: colors.onPrimary,
@@ -410,7 +416,9 @@ class _EntryDialogState extends State<EntryDialog> {
               shape: const CircleBorder(),
             );
             final savedActionStyle = posterActionStyle.copyWith(
-              backgroundColor: WidgetStatePropertyAll(colors.surfaceContainerHighest),
+              backgroundColor: WidgetStatePropertyAll(
+                colors.surfaceContainerHighest,
+              ),
               foregroundColor: WidgetStatePropertyAll(colors.onSurfaceVariant),
               side: WidgetStatePropertyAll(BorderSide(color: colors.outline)),
             );
@@ -428,7 +436,9 @@ class _EntryDialogState extends State<EntryDialog> {
                         : status != null
                         ? 'Salve para adicionar à biblioteca'
                         : 'Adicionar a ${statusLabel(widget.kind, MediaStatus.planned)}',
-                    icon: Icon(isSaved ? Icons.check_rounded : Icons.add_rounded),
+                    icon: Icon(
+                      isSaved ? Icons.check_rounded : Icons.add_rounded,
+                    ),
                     onPressed: isSaved || status != null || _adding
                         ? null
                         : _quickAdd,
@@ -465,13 +475,15 @@ class _EntryDialogState extends State<EntryDialog> {
                     WorkReminderTile(
                       reminder: reminder,
                       globallyEnabled:
-                          widget.prefs!.getBool('notifications_enabled') ?? true,
+                          widget.prefs!.getBool('notifications_enabled') ??
+                          true,
                       onChanged: _changeReminder,
                       iconOnly: true,
                       iconStyle: posterActionStyle,
                       enabled: !_adding && status != MediaStatus.notGame,
                     ),
-                  if (widget.prefs != null && isOnlineCatalogEntry(currentEntry!))
+                  if (widget.prefs != null &&
+                      isOnlineCatalogEntry(currentEntry!))
                     ValueListenableBuilder<int>(
                       valueListenable: discoverHiddenRevision,
                       builder: (context, _, _) {
