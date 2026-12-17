@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'integration_http.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -95,7 +96,7 @@ class IgdbClient {
       (await storage.read(key: secretKey) ?? '').isNotEmpty;
 
   Future<bool> configured() async =>
-      sharedCatalogEnabled || await personalConfigured();
+      sharedCatalogEnabled || (!kIsWeb && await personalConfigured());
 
   Future<List<dynamic>> _sharedQuery(
     String endpoint,
@@ -117,6 +118,9 @@ class IgdbClient {
     String body,
     Map<String, String> params,
   ) async {
+    // IGDB does not support direct cross-origin browser calls. Never send
+    // personal client secrets to the shared proxy.
+    if (kIsWeb && sharedCatalogEnabled) return _sharedQuery(endpoint, params);
     if (!await personalConfigured() && sharedCatalogEnabled) {
       return _sharedQuery(endpoint, params);
     }
@@ -221,6 +225,7 @@ class IgdbClient {
   }
 
   Future<void> testConnection() async {
+    if (kIsWeb) throw StateError('Use o catálogo IGDB compartilhado na web.');
     await query('games', 'fields id; limit 1;');
   }
 
