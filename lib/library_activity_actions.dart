@@ -199,17 +199,8 @@ extension _LibraryActivityActions on _LibraryScreenState {
       DateTime.now(),
       gameSession: gameSession,
       minutes: minutes,
+      quickRating: filmRating ?? episodeRating,
     );
-    if (filmRating != null) next.rating = filmRating;
-    if (episodeRating != null && episode != null &&
-        next.watchedEpisodes.contains(episode) && !item.watchedEpisodes.contains(episode)) {
-      final key = 'episode:$episode';
-      if (episodeRating == 0) {
-        next.subRatings.remove(key);
-      } else {
-        next.subRatings[key] = episodeRating;
-      }
-    }
     if (!mounted || savingProgress || !items.contains(item)) return;
     rebuild(() => savingProgress = true);
     try {
