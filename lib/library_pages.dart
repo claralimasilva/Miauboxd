@@ -21,6 +21,7 @@ extension _LibraryPages on _LibraryScreenState {
         active: this.tab == 1,
         onAccount: () => selectTab(4),
         savedIds: libraryIndex.byId.keys.toSet(),
+        onHiddenChanged: scheduleCloudBackup,
         library: List.of(items),
         onSelect: (entry) async {
           final existing = items.where((item) => sameCatalogWork(item, entry));
