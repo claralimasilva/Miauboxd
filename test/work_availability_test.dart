@@ -23,6 +23,10 @@ void main() {
       );
       expect(offers.map((offer) => offer.name), ['Netflix', 'Apple TV']);
       expect(offers.map((offer) => offer.group), ['Assinatura', 'Aluguel']);
+      expect(
+        offers.map((offer) => offer.url),
+        everyElement('https://www.themoviedb.org/movie/42/watch'),
+      );
     },
   );
 
@@ -55,7 +59,7 @@ void main() {
     );
     expect(offers.single.url, 'https://store.steampowered.com/app/42/');
   });
-  testWidgets('offers group by type and expand without losing providers', (
+  testWidgets('logo tiles show offer types and expand without losing providers', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -76,13 +80,15 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Assinatura'), findsOneWidget);
-    expect(find.text('Prime Video'), findsOneWidget);
+    expect(find.text('Assinatura'), findsNWidgets(4));
+    expect(find.text('Prime Video'), findsNothing);
+    expect(find.byTooltip('Amazon Prime Video · Assinatura'), findsOneWidget);
     expect(find.text('Compra'), findsNothing);
     await tester.tap(find.text('Mais 1 opções'));
     await tester.pumpAndSettle();
     expect(find.text('Compra'), findsOneWidget);
-    expect(find.text('Amazon Video'), findsOneWidget);
+    expect(find.text('Amazon Video'), findsNothing);
+    expect(find.byTooltip('Amazon Video · Compra'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('Ver menos'));
     await tester.pumpAndSettle();
@@ -105,12 +111,12 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Netflix'), findsOneWidget);
-    expect(find.text('Prime Video'), findsNothing);
+    expect(find.byTooltip('Netflix · Assinatura'), findsOneWidget);
+    expect(find.byTooltip('Prime Video · Assinatura'), findsNothing);
     expect(find.text('Compra'), findsNothing);
     await tester.tap(find.text('Ver mais (2)'));
     await tester.pumpAndSettle();
-    expect(find.text('Prime Video'), findsOneWidget);
+    expect(find.byTooltip('Prime Video · Assinatura'), findsOneWidget);
     expect(find.text('Compra'), findsOneWidget);
   });
 }
