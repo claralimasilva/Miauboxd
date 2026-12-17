@@ -2103,10 +2103,8 @@ class DiscoverSkeleton extends StatelessWidget {
         final desktop =
             useSideNavigation(MediaQuery.sizeOf(context).width) &&
             constraints.maxWidth >= 720;
-        Widget cardAt(BuildContext context, int index) => const SkeletonBlock(
-          height: double.infinity,
-          radius: 12,
-        );
+        Widget cardAt(BuildContext context, int index) =>
+            const SkeletonBlock(height: double.infinity, radius: 12);
         if (desktop || searchGrid) {
           final count = desktop
               ? (constraints.maxWidth / 176).ceil().clamp(1, 12).toInt()

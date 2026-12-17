@@ -486,41 +486,41 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                         child: SingleChildScrollView(
                           physics: const AlwaysScrollableScrollPhysics(),
                           controller: _commentScroll,
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (_busy && !_hasData)
-                              const LinearProgressIndicator(),
-                            if (_error != null) ...[
-                              Text(_error!),
-                              TextButton(
-                                onPressed: _busy ? null : () => _load(),
-                                child: const Text('Tentar novamente'),
-                              ),
-                            ],
-                            if (_hasData && _rows.isEmpty && !_busy)
-                              const Text('Ainda não há comentários.'),
-                            for (final review in _rows)
-                              if (_user != null)
-                                _ReviewTile(
-                                  key: ValueKey(review.id),
-                                  review: review,
-                                  user: _user!,
-                                  verified: !_busy,
-                                  service: _posts,
-                                  actions: _reviewActions,
-                                  interaction: _interactions[review.id],
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (_busy && !_hasData)
+                                const LinearProgressIndicator(),
+                              if (_error != null) ...[
+                                Text(_error!),
+                                TextButton(
+                                  onPressed: _busy ? null : () => _load(),
+                                  child: const Text('Tentar novamente'),
                                 ),
-                            if (_more)
-                              TextButton(
-                                onPressed: _busy
-                                    ? null
-                                    : () => _load(append: true),
-                                child: const Text('Carregar mais'),
-                              ),
-                          ],
-                        ),
+                              ],
+                              if (_hasData && _rows.isEmpty && !_busy)
+                                const Text('Ainda não há comentários.'),
+                              for (final review in _rows)
+                                if (_user != null)
+                                  _ReviewTile(
+                                    key: ValueKey(review.id),
+                                    review: review,
+                                    user: _user!,
+                                    verified: !_busy,
+                                    service: _posts,
+                                    actions: _reviewActions,
+                                    interaction: _interactions[review.id],
+                                  ),
+                              if (_more)
+                                TextButton(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _load(append: true),
+                                  child: const Text('Carregar mais'),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

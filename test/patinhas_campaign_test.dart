@@ -132,7 +132,11 @@ void main() {
           body: CompactDiaryShortcuts(
             shortcuts: [
               DiaryShortcut(Icons.pets, 'Patinhas do Ano', () {}),
-              DiaryShortcut(Icons.collections_bookmark, 'Minhas coleções', () {}),
+              DiaryShortcut(
+                Icons.collections_bookmark,
+                'Minhas coleções',
+                () {},
+              ),
               DiaryShortcut(Icons.favorite_border, 'Artistas favoritos', () {}),
             ],
           ),

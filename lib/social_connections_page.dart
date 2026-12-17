@@ -241,185 +241,186 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
-      children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton.icon(
-          onPressed: _busy
-              ? null
-              : () async {
-                  await Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) => SocialFeedPage(
-                        user: _user,
-                        onOpen: widget.onOpen,
-                        cache: _feedCache,
-                        library: widget.library,
-                      ),
-                    ),
-                  );
-                  if (mounted && _mode != _Mode.search) await _load();
-                },
-          icon: const Icon(Icons.dynamic_feed_rounded),
-          label: const Text('Atividades'),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final mode in _Mode.values)
-              ChoiceChip(
-                label: Text(_label(mode)),
-                selected: _mode == mode,
-                onSelected: _busy
-                    ? null
-                    : (_) {
-                        if (_mode == mode) return;
-                        setState(() {
-                          _mode = mode;
-                          _people.clear();
-                          _following.clear();
-                          _searched = false;
-                          _more = false;
-                          _error = null;
-                        });
-                        if (mode != _Mode.search) _load();
-                      },
-              ),
-          ],
-        ),
-        if (_mode == _Mode.search)
-          TextField(
-            controller: _query,
-            enabled: !_busy,
-            autocorrect: false,
-            maxLength: 50,
-            textInputAction: TextInputAction.search,
-            onChanged: (_) => setState(() {
-              _people.clear();
-              _following.clear();
-              _searched = false;
-              _more = false;
-            }),
-            onSubmitted: (_) => _load(),
-            decoration: InputDecoration(
-              labelText: 'Nome ou @username',
-              helperText: 'Digite pelo menos 3 caracteres',
-              suffixIcon: IconButton(
-                tooltip: 'Buscar',
-                onPressed: _busy ? null : () => _load(),
-                icon: const Icon(Icons.search_rounded),
-              ),
-            ),
-          ),
-        if (_busy) const LinearProgressIndicator(),
-        if (_error != null)
-          Text(
-            _error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-        if (!_busy && _error != null)
-          OutlinedButton(
-            onPressed: () => _load(),
-            child: const Text('Tentar novamente'),
-          ),
-        if (!_busy && _searched && _people.isEmpty && _error == null)
-          const Text('Nenhum perfil encontrado.'),
-        for (final person in _people)
-          Card(
-            key: ValueKey(person.id),
-            child: ListTile(
-              leading: SocialAvatar(index: person.avatar),
-              title: Text(person.name),
-              onTap: _busy || _mode == _Mode.blocked || person.username.isEmpty
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: _busy
                   ? null
                   : () async {
                       await Navigator.of(context).push<void>(
                         MaterialPageRoute(
-                          builder: (_) => VisitorSocialProfilePage(
-                            profileId: person.id,
-                            expectedUser: _user,
+                          builder: (_) => SocialFeedPage(
+                            user: _user,
                             onOpen: widget.onOpen,
+                            cache: _feedCache,
+                            library: widget.library,
                           ),
                         ),
                       );
-                      if (mounted) await _load();
+                      if (mounted && _mode != _Mode.search) await _load();
                     },
-              subtitle: Text(
-                [
-                  if (person.username.isNotEmpty) '@${person.username}',
-                  if (_mode == _Mode.sentRequests) 'Aguardando aprovação',
-                  if (person.biography.isNotEmpty) person.biography,
-                ].join('\n'),
-              ),
-              trailing: _mode == _Mode.search
-                  ? TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => _act(
-                              _following.containsKey(person.id)
-                                  ? 'remove'
-                                  : 'follow',
-                              person,
-                            ),
-                      child: Text(
-                        _following[person.id] == true
-                            ? 'Seguindo'
-                            : _following[person.id] == false
-                            ? 'Solicitado'
-                            : person.isPrivate
-                            ? 'Solicitar'
-                            : 'Seguir',
-                      ),
-                    )
-                  : PopupMenuButton<String>(
-                      enabled: !_busy,
-                      onSelected: (action) => _act(action, person),
-                      itemBuilder: (_) => [
-                        if (_mode == _Mode.search)
-                          const PopupMenuItem(
-                            value: 'follow',
-                            child: Text('Seguir'),
-                          ),
-                        if (_mode == _Mode.requests)
-                          const PopupMenuItem(
-                            value: 'accept',
-                            child: Text('Aceitar'),
-                          ),
-                        if (_mode != _Mode.search && _mode != _Mode.blocked)
-                          PopupMenuItem(
-                            value: 'remove',
-                            child: Text(
-                              _mode == _Mode.requests
-                                  ? 'Recusar'
-                                  : _mode == _Mode.sentRequests
-                                  ? 'Cancelar solicitação'
-                                  : _mode == _Mode.following
-                                  ? 'Deixar de seguir'
-                                  : 'Remover seguidor',
-                            ),
-                          ),
-                        if (_mode == _Mode.blocked)
-                          const PopupMenuItem(
-                            value: 'unblock',
-                            child: Text('Desbloquear'),
-                          )
-                        else
-                          const PopupMenuItem(
-                            value: 'block',
-                            child: Text('Bloquear'),
-                          ),
-                      ],
-                    ),
+              icon: const Icon(Icons.dynamic_feed_rounded),
+              label: const Text('Atividades'),
             ),
           ),
-        if (_more)
-          OutlinedButton(
-            onPressed: _busy ? null : () => _load(append: true),
-            child: const Text('Carregar mais'),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final mode in _Mode.values)
+                ChoiceChip(
+                  label: Text(_label(mode)),
+                  selected: _mode == mode,
+                  onSelected: _busy
+                      ? null
+                      : (_) {
+                          if (_mode == mode) return;
+                          setState(() {
+                            _mode = mode;
+                            _people.clear();
+                            _following.clear();
+                            _searched = false;
+                            _more = false;
+                            _error = null;
+                          });
+                          if (mode != _Mode.search) _load();
+                        },
+                ),
+            ],
           ),
-      ],
+          if (_mode == _Mode.search)
+            TextField(
+              controller: _query,
+              enabled: !_busy,
+              autocorrect: false,
+              maxLength: 50,
+              textInputAction: TextInputAction.search,
+              onChanged: (_) => setState(() {
+                _people.clear();
+                _following.clear();
+                _searched = false;
+                _more = false;
+              }),
+              onSubmitted: (_) => _load(),
+              decoration: InputDecoration(
+                labelText: 'Nome ou @username',
+                helperText: 'Digite pelo menos 3 caracteres',
+                suffixIcon: IconButton(
+                  tooltip: 'Buscar',
+                  onPressed: _busy ? null : () => _load(),
+                  icon: const Icon(Icons.search_rounded),
+                ),
+              ),
+            ),
+          if (_busy) const LinearProgressIndicator(),
+          if (_error != null)
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          if (!_busy && _error != null)
+            OutlinedButton(
+              onPressed: () => _load(),
+              child: const Text('Tentar novamente'),
+            ),
+          if (!_busy && _searched && _people.isEmpty && _error == null)
+            const Text('Nenhum perfil encontrado.'),
+          for (final person in _people)
+            Card(
+              key: ValueKey(person.id),
+              child: ListTile(
+                leading: SocialAvatar(index: person.avatar),
+                title: Text(person.name),
+                onTap:
+                    _busy || _mode == _Mode.blocked || person.username.isEmpty
+                    ? null
+                    : () async {
+                        await Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => VisitorSocialProfilePage(
+                              profileId: person.id,
+                              expectedUser: _user,
+                              onOpen: widget.onOpen,
+                            ),
+                          ),
+                        );
+                        if (mounted) await _load();
+                      },
+                subtitle: Text(
+                  [
+                    if (person.username.isNotEmpty) '@${person.username}',
+                    if (_mode == _Mode.sentRequests) 'Aguardando aprovação',
+                    if (person.biography.isNotEmpty) person.biography,
+                  ].join('\n'),
+                ),
+                trailing: _mode == _Mode.search
+                    ? TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _act(
+                                _following.containsKey(person.id)
+                                    ? 'remove'
+                                    : 'follow',
+                                person,
+                              ),
+                        child: Text(
+                          _following[person.id] == true
+                              ? 'Seguindo'
+                              : _following[person.id] == false
+                              ? 'Solicitado'
+                              : person.isPrivate
+                              ? 'Solicitar'
+                              : 'Seguir',
+                        ),
+                      )
+                    : PopupMenuButton<String>(
+                        enabled: !_busy,
+                        onSelected: (action) => _act(action, person),
+                        itemBuilder: (_) => [
+                          if (_mode == _Mode.search)
+                            const PopupMenuItem(
+                              value: 'follow',
+                              child: Text('Seguir'),
+                            ),
+                          if (_mode == _Mode.requests)
+                            const PopupMenuItem(
+                              value: 'accept',
+                              child: Text('Aceitar'),
+                            ),
+                          if (_mode != _Mode.search && _mode != _Mode.blocked)
+                            PopupMenuItem(
+                              value: 'remove',
+                              child: Text(
+                                _mode == _Mode.requests
+                                    ? 'Recusar'
+                                    : _mode == _Mode.sentRequests
+                                    ? 'Cancelar solicitação'
+                                    : _mode == _Mode.following
+                                    ? 'Deixar de seguir'
+                                    : 'Remover seguidor',
+                              ),
+                            ),
+                          if (_mode == _Mode.blocked)
+                            const PopupMenuItem(
+                              value: 'unblock',
+                              child: Text('Desbloquear'),
+                            )
+                          else
+                            const PopupMenuItem(
+                              value: 'block',
+                              child: Text('Bloquear'),
+                            ),
+                        ],
+                      ),
+              ),
+            ),
+          if (_more)
+            OutlinedButton(
+              onPressed: _busy ? null : () => _load(append: true),
+              child: const Text('Carregar mais'),
+            ),
+        ],
       ),
     ),
   );
