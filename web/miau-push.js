@@ -3,11 +3,23 @@
   const supported = () => window.isSecureContext && 'serviceWorker' in navigator &&
       'PushManager' in window && 'Notification' in window;
   let registering;
+  function updateNotice(reg){
+    if(!reg.waiting || !navigator.serviceWorker.controller || document.getElementById('miau-update'))return;
+    const notice=document.createElement('div');
+    notice.id='miau-update';notice.setAttribute('role','status');
+    notice.style.cssText='position:fixed;z-index:10000;left:12px;right:12px;bottom:12px;margin:auto;max-width:520px;padding:12px;border-radius:12px;background:#432b39;color:white;font:14px system-ui;box-shadow:0 2px 12px #0004';
+    notice.textContent='Nova versão pronta. Feche todas as abas do Miauboxd e abra novamente para atualizar.';
+    const close=document.createElement('button');close.textContent='Fechar aviso';close.style.cssText='margin-left:8px;padding:6px;border-radius:6px';close.onclick=()=>notice.remove();notice.append(close);document.body.append(notice);
+  }
   function registerShell(){
     if(!window.isSecureContext || !('serviceWorker' in navigator))return Promise.resolve(null);
     const scope=new URL('./',document.baseURI);
     registering ??= navigator.serviceWorker.register(new URL('miau-sw.js',scope),{scope:scope.href,updateViaCache:'none'})
-      .then(value=>{registration=value;return value;})
+      .then(value=>{
+        registration=value;updateNotice(value);
+        value.addEventListener('updatefound',()=>{const worker=value.installing;worker?.addEventListener('statechange',()=>{if(worker.state==='installed')updateNotice(value);});});
+        return value;
+      })
       .catch(error=>{registering=null;throw error;});
     return registering;
   }
