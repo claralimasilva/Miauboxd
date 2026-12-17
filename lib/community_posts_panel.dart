@@ -26,6 +26,7 @@ class CommunityPostsPanel extends StatefulWidget {
     required this.episode,
     required this.workKey,
     this.quietLoading = false,
+    this.showHeading = true,
     this.beforePublish,
     this.onMissingWork,
   });
@@ -34,7 +35,7 @@ class CommunityPostsPanel extends StatefulWidget {
   final String user, catalog, workKey;
   final MediaKind kind;
   final int episode;
-  final bool quietLoading;
+  final bool quietLoading, showHeading;
   final Future<bool> Function(BuildContext)? beforePublish;
   final Future<bool> Function(String user)? onMissingWork;
 
@@ -174,7 +175,7 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
         Row(
           children: [
             Expanded(
-              child: Text('Publicações', style: theme.textTheme.titleMedium),
+              child: widget.showHeading ? Text('Publicações', style: theme.textTheme.titleMedium) : const SizedBox.shrink(),
             ),
             IconButton(
               tooltip: 'Atualizar publicações',
