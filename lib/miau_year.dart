@@ -1,10 +1,19 @@
+import 'artist_catalog.dart';
+import 'artist_statistics.dart';
 import 'diary_insights.dart';
+import 'miau_rewards.dart';
 import 'library.dart';
 import 'statistics.dart';
 
 /// A local, date-bounded edition. No catalog or social calls.
 class MiauYear {
-  MiauYear(Iterable<MediaEntry> entries, this.year, {required DateTime now})
+  MiauYear(
+    Iterable<MediaEntry> entries,
+    this.year, {
+    required DateTime now,
+    Map<String, List<ArtistCredit>> credits = const {},
+    Map<String, String> unlockedRewards = const {},
+  })
     : partial = year == now.toLocal().year {
     final local = now.toLocal();
     if (year < 1 || year > local.year) {
@@ -47,6 +56,13 @@ class MiauYear {
       last = row.key;
     }
     genres = insights.genres(year);
+    // Only recorded unlock timestamps, never current lifetime trophy totals.
+    medals = [
+      for (final reward in miauRewards)
+        if (unlockedRewards[reward.id] case final raw?)
+          if (DateTime.tryParse(raw) case final at?)
+            if (at.toLocal().year == year && !at.isAfter(local)) reward,
+    ];
     final works = uniqueCatalogWorks(
       currentEntries.where((entry) {
         if (entry.isSoftware) return false;
@@ -56,6 +72,7 @@ class MiauYear {
             LibraryStatistics([entry], year).syncedPlayedMinutes > 0;
       }),
     );
+    artists = ArtistStatistics.build(currentEntries, credits, year: year);
     worksByKind = {
       for (final kind in MediaKind.values)
         kind: works.where((entry) => entry.kind == kind).length,
@@ -81,6 +98,8 @@ class MiauYear {
   final bool partial;
   late final LibraryStatistics stats;
   late final LibraryStatistics previous;
+  late final ArtistStatistics artists;
+  late final List<MiauReward> medals;
   late final Map<MediaKind, int> worksByKind;
   late final Map<String, int> genres;
   late final List<String> favorites;

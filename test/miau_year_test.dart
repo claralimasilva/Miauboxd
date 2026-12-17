@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import '../lib/artist_catalog.dart';
 import '../lib/library.dart';
 import '../lib/miau_year.dart';
 
@@ -81,5 +82,47 @@ void main() {
     expect(data.busiestMonth, isNull);
     expect(data.longestStreak, 0);
     expect(data.totalWorks, 0);
+  });
+
+  test('artist coverage and rewards use only local dated data', () {
+    final film = MediaEntry(
+      id: 'tmdb:movie:1',
+      title: 'Filme',
+      kind: MediaKind.film,
+      status: MediaStatus.completed,
+      history: [
+        ActivityRecord(DateTime(2026, 5, 1), null, 'Assistiu'),
+      ],
+    );
+    final future = MediaEntry(
+      id: 'tmdb:movie:2',
+      title: 'Futuro',
+      kind: MediaKind.film,
+      status: MediaStatus.completed,
+      history: [
+        ActivityRecord(DateTime(2026, 12, 31), null, 'Assistiu'),
+      ],
+    );
+    const artist = ArtistCredit(
+      id: 'tmdb:person:1',
+      name: 'Artista',
+      role: ArtistRole.actor,
+    );
+    final data = MiauYear(
+      [film, future],
+      2026,
+      now: DateTime(2026, 12, 17),
+      credits: {'film:tmdb:movie:1': [artist]},
+      unlockedRewards: {
+        'film1': DateTime(2026, 5, 1).toIso8601String(),
+        'anime1': DateTime(2025, 5, 1).toIso8601String(),
+        'game1': DateTime(2026, 12, 31).toIso8601String(),
+        'series1': 'invalid',
+      },
+    );
+    expect(data.artists.total, 1);
+    expect(data.artists.covered, 1);
+    expect(data.artists.rows.single.artist.id, artist.id);
+    expect(data.medals.map((r) => r.id), ['film1']);
   });
 }

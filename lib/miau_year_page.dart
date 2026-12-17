@@ -1,8 +1,14 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'artist_statistics.dart';
+import 'miau_rewards.dart';
+import 'miau_rewards_page.dart' show MiauMedal;
 
 import 'library.dart';
 import 'miau_year.dart';
@@ -10,8 +16,9 @@ import 'share_image_file.dart';
 import 'statistics.dart';
 
 class MiauYearPage extends StatefulWidget {
-  const MiauYearPage({super.key, required this.entries});
+  const MiauYearPage({super.key, required this.entries, required this.prefs});
   final List<MediaEntry> entries;
+  final SharedPreferences prefs;
 
   @override
   State<MiauYearPage> createState() => _MiauYearPageState();
@@ -19,10 +26,22 @@ class MiauYearPage extends StatefulWidget {
 
 class _MiauYearPageState extends State<MiauYearPage> {
   final controller = PageController();
-  final boundaries = List.generate(6, (_) => GlobalKey());
+  final boundaries = List.generate(9, (_) => GlobalKey());
   final now = DateTime.now();
   late final years = MiauYear.availableYears(widget.entries, now);
   late final editions = <int, MiauYear>{};
+  late final credits = ArtistCreditIndex.decode(
+    widget.prefs.getString(ArtistCreditIndex.key),
+  );
+  late final rewards = readRewards();
+
+  Map<String, String> readRewards() {
+    try {
+      return MiauRewardStore(widget.prefs).read();
+    } catch (_) {
+      return {};
+    }
+  }
   late int year = years.first;
   int index = 0;
   bool busy = false;
@@ -30,7 +49,13 @@ class _MiauYearPageState extends State<MiauYearPage> {
 
   MiauYear get edition => editions.putIfAbsent(
     year,
-    () => MiauYear(widget.entries, year, now: now),
+    () => MiauYear(
+      widget.entries,
+      year,
+      now: now,
+      credits: credits,
+      unlockedRewards: rewards,
+    ),
   );
 
   @override
@@ -52,8 +77,10 @@ class _MiauYearPageState extends State<MiauYearPage> {
     }
   }
 
+  bool get sensitiveCard => index == 4 || index == 6;
+
   Future<void> share() async {
-    if (busy || (index == 4 && !includeTitles)) return;
+    if (busy || (sensitiveCard && !includeTitles)) return;
     final selected = index;
     setState(() => busy = true);
     try {
@@ -65,7 +92,9 @@ class _MiauYearPageState extends State<MiauYearPage> {
       if (render == null || render.size.width <= 0) {
         throw StateError('Card indisponível');
       }
-      final image = await render.toImage(pixelRatio: 1080 / render.size.width);
+      final image = await render.toImage(
+        pixelRatio: math.min(1080 / render.size.width, 2400 / render.size.height),
+      );
       final bytes = await (() async {
         try {
           return await image.toByteData(format: ui.ImageByteFormat.png);
@@ -76,7 +105,7 @@ class _MiauYearPageState extends State<MiauYearPage> {
       if (bytes == null) throw StateError('Imagem indisponível');
       final file = await createShareImage(
         bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
-        'meu-ano-miau-$year-${selected + 1}.png',
+        'meu-ano-miau-$year-${selected + 1}-${DateTime.now().microsecondsSinceEpoch}.png',
       );
       if (!mounted) return;
       await SharePlus.instance.share(ShareParams(files: [file]));
@@ -136,7 +165,7 @@ class _MiauYearPageState extends State<MiauYearPage> {
           'Favoritos atuais: ${data.favorites.take(3).join(', ')}',
         'Notas e favoritos refletem o estado atual da biblioteca.',
       ],
-      _ => [
+      5 => [
         if (!data.hasPrevious)
           'Sem registros do ano anterior para comparar.'
         else ...[
@@ -146,6 +175,28 @@ class _MiauYearPageState extends State<MiauYearPage> {
           if (data.partial) 'Comparação até a mesma data dos dois anos.',
         ],
         'Meu Ano Miau · Miauboxd',
+      ],
+      6 => [
+        if (data.artists.rows.isEmpty)
+          'Ainda não há créditos disponíveis para o período.',
+        for (final row in data.artists.rows.take(3))
+          '${row.artist.name} · ${row.count} obras',
+        'Cobertura: ${data.artists.covered}/${data.artists.total} obras concluídas com atividade no ano.',
+        'Baseado no elenco já disponível neste aparelho.',
+      ],
+      7 => [
+        '${data.medals.length} medalhas com registro de desbloqueio no ano',
+        if (data.medals.isEmpty) 'Nenhuma medalha datada neste período.',
+        for (final medal in data.medals.take(3)) medal.title,
+        'Não inclui troféus Steam/PSN sem data de obtenção.',
+      ],
+      _ => [
+        '${data.totalWorks} obras · ${stats.episodes} episódios',
+        '${data.activeDays} dias ativos',
+        'Assistindo: ${time(stats.watchedMinutes)}',
+        'Jogando (manual): ${time(stats.playedMinutes)}',
+        'Jogando (API): ${time(stats.syncedPlayedMinutes)}',
+        '${data.medals.length} medalhas Miauboxd registradas',
       ],
     };
   }
@@ -161,6 +212,20 @@ class _MiauYearPageState extends State<MiauYearPage> {
       'Meu ritmo',
       'Meus destaques',
       'Minha evolução',
+      'Artistas do meu ano',
+      'Minhas medalhas',
+      'Meu ano em um card',
+    ];
+    const icons = [
+      Icons.auto_awesome_rounded,
+      Icons.movie_creation_outlined,
+      Icons.schedule_rounded,
+      Icons.calendar_month_rounded,
+      Icons.favorite_outline_rounded,
+      Icons.insights_rounded,
+      Icons.people_outline_rounded,
+      Icons.emoji_events_outlined,
+      Icons.pets_rounded,
     ];
     return Scaffold(
       appBar: AppBar(
@@ -228,7 +293,15 @@ class _MiauYearPageState extends State<MiauYearPage> {
                         ),
                         padding: const EdgeInsets.all(24),
                         decoration: BoxDecoration(
-                          color: colors.primaryContainer,
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              colors.primaryContainer,
+                              Color.lerp(colors.primaryContainer, colors.surface, 0.22)!,
+                            ],
+                          ),
+                          border: Border.all(color: colors.outlineVariant),
                           borderRadius: BorderRadius.circular(28),
                         ),
                         child: DefaultTextStyle(
@@ -242,7 +315,14 @@ class _MiauYearPageState extends State<MiauYearPage> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Image.asset('assets/logo.png', height: 56),
+                              Center(
+                                child: CircleAvatar(
+                                  radius: 32,
+                                  backgroundColor: colors.surface,
+                                  foregroundColor: colors.primary,
+                                  child: Icon(icons[page], size: 32),
+                                ),
+                              ),
                               const SizedBox(height: 24),
                               Text(
                                 titles[page],
@@ -256,6 +336,15 @@ class _MiauYearPageState extends State<MiauYearPage> {
                                 '$year · ${data.partial ? 'Parcial' : 'Ano encerrado'}',
                               ),
                               const SizedBox(height: 24),
+                              if (page == 7 && data.medals.isNotEmpty)
+                                Wrap(
+                                  alignment: WrapAlignment.center,
+                                  spacing: 8,
+                                  children: [
+                                    for (final medal in data.medals.take(3))
+                                      MiauMedal(reward: medal, size: 56),
+                                  ],
+                                ),
                               for (final line in lines(data, page))
                                 Padding(
                                   padding: const EdgeInsets.symmetric(
@@ -264,10 +353,8 @@ class _MiauYearPageState extends State<MiauYearPage> {
                                   child: Text(line),
                                 ),
                               const SizedBox(height: 16),
-                              const Text(
-                                'Miauboxd',
-                                style: TextStyle(fontSize: 14),
-                              ),
+                              Image.asset('assets/logo.png', height: 40),
+                              const Text('Miauboxd', style: TextStyle(fontSize: 14)),
                             ],
                           ),
                         ),
@@ -277,13 +364,15 @@ class _MiauYearPageState extends State<MiauYearPage> {
                 ),
               ),
             ),
-            if (index == 4)
+            if (sensitiveCard)
               CheckboxListTile(
                 value: includeTitles,
                 onChanged: busy
                     ? null
                     : (value) => setState(() => includeTitles = value ?? false),
-                title: const Text('Incluir títulos e notas ao compartilhar'),
+                title: Text(index == 4
+                    ? 'Incluir títulos e notas ao compartilhar'
+                    : 'Incluir nomes de artistas ao compartilhar'),
                 controlAffinity: ListTileControlAffinity.leading,
               ),
             Row(
@@ -295,7 +384,7 @@ class _MiauYearPageState extends State<MiauYearPage> {
                   icon: const Icon(Icons.chevron_left),
                 ),
                 FilledButton.icon(
-                  onPressed: busy || (index == 4 && !includeTitles)
+                  onPressed: busy || (sensitiveCard && !includeTitles)
                       ? null
                       : share,
                   icon: const Icon(Icons.share_outlined),

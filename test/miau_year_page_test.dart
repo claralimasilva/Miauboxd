@@ -1,0 +1,35 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../lib/miau_year_page.dart';
+
+void main() {
+  testWidgets('offline stories, private share consent and summary navigation',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(MaterialApp(
+      home: MiauYearPage(entries: const [], prefs: prefs),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Meu Ano Miau'), findsWidgets);
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(find.byTooltip('Próximo'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Meus destaques'), findsOneWidget);
+    final share = find.widgetWithText(FilledButton, 'Compartilhar card');
+    expect(tester.widget<FilledButton>(share).onPressed, isNull);
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(share).onPressed, isNotNull);
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(find.byTooltip('Próximo'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Meu ano em um card'), findsOneWidget);
+    expect(tester.widget<IconButton>(find.byTooltip('Próximo')).onPressed, isNull);
+    expect(tester.takeException(), isNull);
+  });
+}
