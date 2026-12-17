@@ -1008,37 +1008,6 @@ class _EntryDialogState extends State<EntryDialog> {
                         ),
                         children: [SelectableText(review.text)],
                       ),
-                    SwitchListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        privateReview
-                            ? 'Avaliação privada'
-                            : 'Avaliação pública',
-                      ),
-                      subtitle: Text(
-                        privateReview
-                            ? 'Somente você'
-                            : 'Conforme as permissões do seu perfil',
-                      ),
-                      value: privateReview,
-                      onChanged: (value) async {
-                        if (await confirmLegacyReviewVisibility(
-                              context,
-                              wasPrivate: privateReview,
-                              nextPrivate: value,
-                              legacyText: review.text,
-                            ) &&
-                            mounted) {
-                          setState(() => privateReview = value);
-                        }
-                      },
-                      secondary: Icon(
-                        privateReview
-                            ? Icons.lock_outline
-                            : Icons.public_rounded,
-                      ),
-                    ),
                   ],
                   if (currentEntry != null &&
                       imported &&
@@ -1068,6 +1037,20 @@ class _EntryDialogState extends State<EntryDialog> {
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancelar'),
+        ),
+        if (status != MediaStatus.notGame)
+          ReviewVisibilityButton(
+          isPrivate: privateReview,
+          onChanged: (value) async {
+            if (await confirmLegacyReviewVisibility(
+              context,
+              wasPrivate: privateReview,
+              nextPrivate: value,
+              legacyText: review.text,
+            ) && mounted) {
+              setState(() => privateReview = value);
+            }
+          },
         ),
         FilledButton(
           onPressed: (status == null && rating <= 0) || _adding
