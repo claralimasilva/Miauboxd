@@ -6,19 +6,20 @@ const names: Record<Exclude<Provider,"igdb">, string> = {tmdb:"MIAU_TMDB_KEY", o
 const pending = new Map<string, Promise<unknown>>();
 const burstLimits: Record<Provider, number> = {tmdb: 45, omdb: 12, rawg: 10, igdb: 12};
 const minuteBucket = () => new Date().toISOString().slice(0,16);
+const untilUtcTomorrow = () => Math.max(1,Math.ceil((Date.parse(new Date().toISOString().slice(0,10)+"T00:00:00Z")+86400000-Date.now())/1000));
 const cors = {
   "Access-Control-Allow-Origin": origin,
   "Access-Control-Allow-Headers": "authorization, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Expose-Headers": "X-Miau-Public-Catalog",
+  "Access-Control-Expose-Headers": "X-Miau-Public-Catalog, Retry-After",
   "Vary": "Origin",
   "Cache-Control": "no-store",
 };
 class Failure extends Error {
-  constructor(public status: number, public code: string) { super(code); }
+  constructor(public status: number, public code: string, public retryAfter?: number) { super(code); }
 }
-function reply(status: number, body: unknown) {
-  return new Response(JSON.stringify(body), {status, headers:{...cors,"Content-Type":"application/json",...(status === 200 ? {"X-Miau-Public-Catalog":"1"} : {})}});
+function reply(status: number, body: unknown, retryAfter?: number) {
+  return new Response(JSON.stringify(body), {status, headers:{...cors,"Content-Type":"application/json",...(status === 200 ? {"X-Miau-Public-Catalog":"1"} : {}),...(retryAfter ? {"Retry-After":String(retryAfter)} : {})}});
 }
 async function hash(value: string) {
   const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
@@ -41,9 +42,9 @@ async function db(path: string, method = "GET", body?: unknown) {
   const raw = await result.text();
   return raw ? JSON.parse(raw) : null;
 }
-async function reserve(scope: string, limit: number) {
+async function reserve(scope: string, limit: number, code = "catalog_quota", retryAfter = 60) {
   if (await db("rpc/miau_catalog_reserve","POST",{p_scope:scope,p_limit:limit}) !== true) {
-    throw new Failure(429,"catalog_quota");
+    throw new Failure(429,code,retryAfter);
   }
 }
 type IgdbToken = {access_token: string, expires_at: string, generation: string};
@@ -105,7 +106,12 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
   const task = (async () => {
     const secret = provider === 'igdb' ? null : config(names[provider]);
     await reserve('burst:'+provider+':'+minuteBucket(), burstLimits[provider]);
-    if (guest) await reserve('guest-provider:'+provider, Math.floor(limits[provider] / 10));
+    if (guest) {
+      // Only real cache misses spend the global daily visitor allocation.
+      // Provider caps remain unchanged; authenticated traffic has its own cap.
+      await reserve('guest:all',750,'guest_daily_quota',untilUtcTomorrow());
+      await reserve('guest-provider:'+provider,Math.floor(limits[provider]/10),'guest_provider_quota',untilUtcTomorrow());
+    }
     await reserve("provider:"+provider, limits[provider]);
     const upstream = new URL(target);
     if (secret !== null) upstream.searchParams.set(provider === "tmdb" ? "api_key" : provider === "omdb" ? "apikey" : "key",secret);
@@ -209,11 +215,10 @@ Deno.serve(async req => {
           Object.keys(body).some(k => !["provider","path","params"].includes(k))) throw new Error("shape");
       target = catalogRoute(body.provider,body.path,body.params);
     } catch (_) { throw new Failure(400,"invalid_catalog_request"); }
-    // Global guest budget intentionally cannot be bypassed by changing an
-    // installation ID, IP or browser. Cache hits also have a request cap.
+    // Cached results still count toward the global per-minute request cap,
+    // but not the daily visitor upstream allowance.
     if (userId === null) {
-      await reserve("guest-burst:"+minuteBucket(), 15);
-      await reserve("guest:all", 500);
+      await reserve("guest-burst:"+minuteBucket(),15,"guest_burst_quota",60);
     } else {
       await reserve("user:"+await hash(userId),150);
     }
@@ -221,6 +226,6 @@ Deno.serve(async req => {
     return reply(200,data);
   } catch (error) {
     // Never expose an upstream URL, query, token or secret through logs/errors.
-    return error instanceof Failure ? reply(error.status,{error:error.code}) : reply(503,{error:"catalog_unavailable"});
+    return error instanceof Failure ? reply(error.status,{error:error.code},error.retryAfter) : reply(503,{error:"catalog_unavailable"});
   }
 });

@@ -1,16 +1,13 @@
 name: Catalog production smoke
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'lib/shared_catalog.dart'
-      - 'lib/catalog.dart'
-      - 'supabase/functions/miau-catalog/**'
-      - 'scripts/smoke-shared-catalog.py'
-      - '.github/workflows/catalog-smoke.yml'
   workflow_dispatch:
+  schedule:
+    - cron: '35 4 * * *'
 permissions:
   contents: read
+concurrency:
+  group: catalog-production-smoke
+  cancel-in-progress: false
 jobs:
   guest-catalog:
     runs-on: ubuntu-latest

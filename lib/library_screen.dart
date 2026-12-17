@@ -420,8 +420,66 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
+  StreamSubscription<void>? _guestQuotaSubscription;
+  bool _guestQuotaShowing = false;
+
+  Future<void> _showGuestQuota() async {
+    if (!mounted || _guestQuotaShowing ||
+        (WidgetsBinding.instance.lifecycleState != null &&
+         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)) return;
+    _guestQuotaShowing = true;
+    final client = http.Client();
+    try {
+      final day = DateTime.now().toUtc().toIso8601String().split('T').first;
+      if (widget.prefs.getString('miau_guest_quota_notice_day') == day) return;
+      final cloud = MiauCloud(client);
+      await cloud.readSession();
+      if (!mounted || cloud.userId != null) return;
+      final create = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Limite de consultas atingido'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image.asset('assets/icon.png', height: 72),
+              const SizedBox(height: 12),
+              const Text('O Catálogo Miau atingiu o limite para visitantes. Crie sua Conta Miau gratuita para ter um limite maior de consultas. Sua biblioteca continua disponível, inclusive offline.'),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Agora não')),
+            if (webAccountEnabled)
+              FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Criar Conta Miau')),
+          ],
+        ),
+      );
+      await widget.prefs.setString('miau_guest_quota_notice_day', day);
+      if (!mounted || create != true) return;
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Conta Miau')),
+          body: ListView(padding: const EdgeInsets.all(16), children: [
+            CloudBackupPanel(
+              entries: items,
+              restore: restoreAccountLibrary,
+              accountOnly: true,
+              onConnected: () => unawaited(initializeSocialSync()),
+            ),
+          ]),
+        ),
+      ));
+    } catch (_) {
+      // An optional invitation must never break catalog or account access.
+    } finally {
+      client.close();
+      _guestQuotaShowing = false;
+    }
+  }
+
   @override
   void dispose() {
+    unawaited(_guestQuotaSubscription?.cancel());
     WidgetsBinding.instance.removeObserver(this);
     if (isAndroidNative) androidServices.setMethodCallHandler(null);
     cloudTimer?.cancel();
@@ -495,6 +553,10 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void initState() {
     super.initState();
+    _guestQuotaSubscription = guestCatalogQuotaEvents.listen((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_showGuestQuota()));
+      WidgetsBinding.instance.ensureVisualUpdate();
+    });
     final original = repository.initialEntries(widget.initialEntries);
     items = separateGameAccounts(original);
     unawaited(
