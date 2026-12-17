@@ -78,7 +78,7 @@ class DiscoverModelMemo {
           entry.rating.isFinite ? entry.rating : 0,
           entry.favorite,
           entry.status.index,
-          if (entry.episodic) entry.subRatings,
+          if (entry.episodic) {for(final pair in entry.subRatings.entries) if(pair.key.startsWith('episode:') && pair.value.isFinite) pair.key:pair.value},
           entry.releaseYear,
           entry.runtimeMinutes,
           entry.genres,
@@ -149,10 +149,10 @@ List<MediaEntry> recommendDiscover(
       else if (model == null && maxScore > 0) scores[entry] = scores[entry]! / maxScore;
     }
   }
-  final order = {for (final (index, entry) in result.indexed) entry.id: index};
+  final order = {for (final (index, entry) in result.indexed) entry: index};
   result.sort((a, b) {
     final diff = scores[b]!.compareTo(scores[a]!);
-    return diff == 0 ? order[a.id]!.compareTo(order[b.id]!) : diff;
+    return diff == 0 ? order[a]!.compareTo(order[b]!) : diff;
   });
   return result;
 }
