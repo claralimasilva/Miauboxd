@@ -97,4 +97,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/weekly_digest_test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_56_community_notices.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_58_community_post_privacy.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_58_episode_comments.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/community_notices_test.sql
