@@ -301,12 +301,23 @@ void main() {
     expect(find.text('Future event'), findsOneWidget);
     await tester.tap(find.text('Ocultar'));
     await tester.pumpAndSettle();
+    expect(find.text('Marcar como spoiler'), findsNothing);
+    await tester.tap(find.byTooltip('Opções de moderação'));
+    await tester.pumpAndSettle();
+    expect(find.text('Denunciar'), findsNothing);
     await tester.tap(find.text('Marcar como spoiler'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Marcar'));
     await tester.pumpAndSettle();
     expect(reports, 1);
     expect(find.text('Normal comment'), findsNothing);
+    await tester.tap(find.byTooltip('Opções de moderação'));
+    await tester.pumpAndSettle();
+    expect(find.text('Marcado como spoiler'), findsOneWidget);
+    await tester.tap(find.text('Marcado como spoiler'), warnIfMissed: false);
+    expect(reports, 1);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
     expect(
       find.text('Esse comentário foi relatado como spoiler!'),
       findsNWidgets(2),
