@@ -71,6 +71,18 @@ function igdbRoute(path: string, params: Record<string, unknown>): URL {
     url.searchParams.set("title", params.title);
     return url;
   }
+  if (path === "/v4/games" && Object.keys(params).length === 2 &&
+      params.metadata === "1" && typeof params.title === "string" &&
+      /^[^\x00-\x1f\x7f]{1,120}$/u.test(params.title)) {
+    url.searchParams.set("title", params.title);
+    url.searchParams.set("metadata", "1");
+    return url;
+  }
+  if (path === "/v4/games" && Object.keys(params).length === 1 &&
+      typeof params.id === "string" && /^[1-9][0-9]{0,11}$/.test(params.id)) {
+    url.searchParams.set("id", params.id);
+    return url;
+  }
   if (path === "/v4/game_time_to_beats" && Object.keys(params).length === 1 &&
       typeof params.id === "string" && /^[1-9][0-9]{0,11}$/.test(params.id)) {
     url.searchParams.set("id", params.id);
@@ -80,8 +92,13 @@ function igdbRoute(path: string, params: Record<string, unknown>): URL {
 }
 export function igdbQuery(url: URL): string {
   if (url.pathname === "/v4/games") {
+    const fields = "id,name,first_release_date,cover.image_id,summary,platforms.name,genres.name,url";
+    const id = url.searchParams.get("id");
+    if (id) return "fields " + fields + "; where id = " + id + "; limit 1;";
     const title = url.searchParams.get("title")!;
     const escaped = title.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
+    if (url.searchParams.get("metadata") === "1")
+      return 'search "' + escaped + '"; fields ' + fields + '; limit 15;';
     return 'search "' + escaped + '"; fields id,name,first_release_date; limit 50;';
   }
   return "fields game_id,hastily,normally,completely,count; where game_id = " +
