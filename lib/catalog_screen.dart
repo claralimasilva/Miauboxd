@@ -3,6 +3,8 @@ import 'adaptive_library_sidebar.dart';
 import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'loading_skeleton.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -144,6 +146,28 @@ class MediaPoster extends StatelessWidget {
       ),
     );
     if (!url.startsWith('https://')) return fallback;
+    final placeholder = SkeletonBlock(
+      width: height * .7,
+      height: height,
+      radius: 8,
+    );
+    // The cached image widget does not consistently show its placeholder on
+    // the web. Use the same provider and expose a placeholder until its first
+    // decoded frame, without making a second image request.
+    if (kIsWeb) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Image(
+          image: CachedNetworkImageProvider(url),
+          height: height,
+          width: height * .7,
+          fit: BoxFit.cover,
+          frameBuilder: (context, child, frame, synchronous) =>
+              synchronous || frame != null ? child : placeholder,
+          errorBuilder: (_, _, _) => fallback,
+        ),
+      );
+    }
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: CachedNetworkImage(
@@ -155,7 +179,7 @@ class MediaPoster extends StatelessWidget {
         height: height,
         width: height * .7,
         fit: BoxFit.cover,
-        placeholder: (_, _) => fallback,
+        placeholder: (_, _) => placeholder,
         fadeInDuration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : const Duration(milliseconds: 180),
@@ -1020,6 +1044,8 @@ class _DiscoverPageState extends State<DiscoverPage>
   MediaKind? category;
   bool busy = true;
   final loading = <String>{};
+  DateTime? _lastManualRefresh;
+  String? _lastManualScope;
   String submitted = '';
   int page = 1;
   int generation = 0;
@@ -1372,6 +1398,22 @@ class _DiscoverPageState extends State<DiscoverPage>
     };
   }
 
+  Future<void> _refreshCatalog() async {
+    if (busy || usersOnly || artistsOnly) return;
+    final scope = '$category:$mode:$submitted';
+    final now = DateTime.now();
+    final last = _lastManualRefresh;
+    if (_lastManualScope == scope &&
+        last != null &&
+        now.difference(last) < const Duration(seconds: 15)) {
+      return;
+    }
+    _lastManualScope = scope;
+    _lastManualRefresh = now;
+    page = 1;
+    await load(refresh: true);
+  }
+
   Future<void> load({
     bool refresh = false,
     bool append = false,
@@ -1659,7 +1701,7 @@ class _DiscoverPageState extends State<DiscoverPage>
               children: [
                 Text(errors[key]!),
                 TextButton.icon(
-                  onPressed: busy ? null : () => load(refresh: true),
+                  onPressed: busy ? null : _refreshCatalog,
                   icon: const Icon(Icons.refresh_rounded),
                   label: const Text('Tentar novamente'),
                 ),
@@ -1671,10 +1713,13 @@ class _DiscoverPageState extends State<DiscoverPage>
             !loading.contains(key) &&
             !errors.containsKey(key))
           const Text('Nenhuma obra encontrada.'),
-        if (entries.isEmpty &&
+        if (!cache.containsKey(key) &&
             !errors.containsKey(key) &&
-            (loading.contains(key) || !cache.containsKey(key)))
-          const DiscoverSkeleton(),
+            (busy || loading.contains(key)))
+          DiscoverSkeleton(
+            key: ValueKey('discover-skeleton:$key'),
+            searchGrid: category != null && submitted.isNotEmpty,
+          ),
         if (entries.isNotEmpty && loading.contains(key))
           const Padding(
             padding: EdgeInsets.only(top: 4),
@@ -1764,10 +1809,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     super.build(context);
     final rankedCategories = intentOrder;
     return RefreshIndicator(
-      onRefresh: () {
-        page = 1;
-        return load(refresh: true);
-      },
+      onRefresh: _refreshCatalog,
       child: ListView(
         key: const PageStorageKey('discover'),
         physics: const AlwaysScrollableScrollPhysics(),
@@ -1781,12 +1823,15 @@ class _DiscoverPageState extends State<DiscoverPage>
               !artistsOnly)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: OutlinedButton.icon(
-                onPressed: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const MiauAwardsPage()),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(builder: (_) => const MiauAwardsPage()),
+                  ),
+                  icon: const Icon(Icons.emoji_events_outlined),
+                  label: const Text('Premiações da comunidade'),
                 ),
-                icon: const Icon(Icons.emoji_events_outlined),
-                label: const Text('Premiações da comunidade'),
               ),
             ),
           TextField(
@@ -2027,15 +2072,15 @@ class _DiscoverPageState extends State<DiscoverPage>
                     },
               child: const Text('Carregar mais'),
             ),
-            TextButton(
-              onPressed: busy
-                  ? null
-                  : () {
-                      page = 1;
-                      load(refresh: true);
-                    },
-              child: const Text('Atualizar catálogo'),
-            ),
+            if (useSideNavigation(MediaQuery.sizeOf(context).width))
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: busy ? null : _refreshCatalog,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Atualizar catálogo'),
+                ),
+              ),
             const Text(
               'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb e TVmaze. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
             ),
@@ -2047,49 +2092,60 @@ class _DiscoverPageState extends State<DiscoverPage>
 }
 
 class DiscoverSkeleton extends StatelessWidget {
-  const DiscoverSkeleton({super.key});
+  const DiscoverSkeleton({super.key, this.searchGrid = false});
+  final bool searchGrid;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    Widget placeholder(double width, double height, double radius) => Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(radius),
-      ),
-    );
-    return Semantics(
-      label: 'Carregando obras',
-      child: SizedBox(
-        height: 230,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: 4,
-          separatorBuilder: (_, _) => const SizedBox(width: 8),
-          itemBuilder: (context, index) => SizedBox(
-            width: 120,
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Column(
-                  children: [
-                    placeholder(90, 128, 8),
-                    const SizedBox(height: 10),
-                    placeholder(84, 12, 6),
-                    const SizedBox(height: 6),
-                    placeholder(62, 10, 5),
-                    const SizedBox(height: 8),
-                    placeholder(38, 10, 5),
-                  ],
-                ),
-              ),
-            ),
+  Widget build(BuildContext context) => Semantics(
+    label: 'Carregando obras',
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final desktop =
+            useSideNavigation(MediaQuery.sizeOf(context).width) &&
+            constraints.maxWidth >= 720;
+        Widget cardAt(BuildContext context, int index) => const SkeletonBlock(
+          height: double.infinity,
+          radius: 12,
+        );
+        if (desktop || searchGrid) {
+          final count = desktop
+              ? (constraints.maxWidth / 176).ceil().clamp(1, 12).toInt()
+              : 3;
+          return GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: desktop
+                ? const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 176,
+                    childAspectRatio: 2 / 3,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                  )
+                : const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    childAspectRatio: 2 / 3,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                  ),
+            itemCount: count,
+            itemBuilder: cardAt,
+          );
+        }
+        final width = ((constraints.maxWidth - 16) / 3)
+            .clamp(84.0, 160.0)
+            .toDouble();
+        return SizedBox(
+          height: width * 1.5,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: 4,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, index) =>
+                SizedBox(width: width, child: cardAt(context, index)),
           ),
-        ),
-      ),
-    );
-  }
+        );
+      },
+    ),
+  );
 }
