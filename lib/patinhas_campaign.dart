@@ -40,23 +40,26 @@ class CompactDiaryShortcuts extends StatelessWidget {
     builder: (context, constraints) {
       final scaler = MediaQuery.textScalerOf(context);
       final available = constraints.maxWidth.clamp(0.0, 880.0).toDouble();
-      final columns = available < 300 || scaler.scale(14) > 20
-          ? 1
-          : 2;
+      final columns = available < 300 || scaler.scale(14) > 20 ? 1 : 2;
       const gap = 8.0;
       final width = ((available - gap * (columns - 1)) / columns)
           .clamp(0.0, 240.0)
           .toDouble();
-      final style = (Theme.of(context).textTheme.labelLarge ??
-              const TextStyle())
-          .copyWith(fontSize: 13);
+      final style =
+          (Theme.of(context).textTheme.labelLarge ?? const TextStyle())
+              .copyWith(fontSize: 13);
       var height = 48.0;
       for (final shortcut in shortcuts) {
-        final painter = TextPainter(
-          text: TextSpan(text: shortcut.label, style: style),
-          textDirection: Directionality.of(context),
-          textScaler: scaler,
-        )..layout(maxWidth: (width - 52).clamp(1.0, width > 1 ? width : 1.0).toDouble());
+        final painter =
+            TextPainter(
+              text: TextSpan(text: shortcut.label, style: style),
+              textDirection: Directionality.of(context),
+              textScaler: scaler,
+            )..layout(
+              maxWidth: (width - 52)
+                  .clamp(1.0, width > 1 ? width : 1.0)
+                  .toDouble(),
+            );
         final needed = painter.height + 20;
         if (needed > height) height = needed;
         painter.dispose();
