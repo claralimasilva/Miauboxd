@@ -494,11 +494,26 @@ class _EntryDialogState extends State<EntryDialog> {
     ];
     final metadata = <Widget>[
       if (currentEntry != null) ...[
-        if (currentEntry!.externalRating.isNotEmpty)
-          Text(currentEntry!.externalRating),
-        if (currentEntry!.runtimeMinutes != null &&
-            currentEntry!.runtimeMinutes! > 0)
-          Text('Duração: ${formatRuntime(currentEntry!.runtimeMinutes!)}'),
+        if (currentEntry!.externalRating.isNotEmpty ||
+            (currentEntry!.runtimeMinutes ?? 0) > 0)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (currentEntry!.externalRating.isNotEmpty)
+                Expanded(child: Text(currentEntry!.externalRating))
+              else
+                const Spacer(),
+              if ((currentEntry!.runtimeMinutes ?? 0) > 0) ...[
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    formatRuntime(currentEntry!.runtimeMinutes!),
+                    textAlign: TextAlign.end,
+                  ),
+                ),
+              ],
+            ],
+          ),
         if (widget.kind == MediaKind.game && status != MediaStatus.notGame)
           GameEstimatePanel(entry: currentEntry!),
         if (currentEntry!.source.isNotEmpty)
