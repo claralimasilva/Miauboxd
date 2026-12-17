@@ -73,19 +73,25 @@ void main() {
                   AvailabilityOffer('Amazon Prime Video', 'Assinatura', ''),
                   AvailabilityOffer('Globoplay', 'Assinatura', ''),
                   AvailabilityOffer('Claro tv+', 'Assinatura', ''),
+                  AvailabilityOffer('Disney+', 'Assinatura', ''),
+                  AvailabilityOffer('YouTube', 'Grátis', ''),
                   AvailabilityOffer('Amazon Video', 'Compra', ''),
+                  AvailabilityOffer('Apple TV', 'Aluguel', ''),
                 ],
               ),
             ),
           ),
         ),
       );
-      expect(find.text('Assinatura'), findsNWidgets(4));
+      expect(find.text('Assinatura'), findsNWidgets(5));
+      expect(find.text('Grátis'), findsOneWidget);
+      expect(find.text('Aluguel'), findsNothing);
       expect(find.text('Prime Video'), findsNothing);
       expect(find.byTooltip('Amazon Prime Video · Assinatura'), findsOneWidget);
       expect(find.text('Compra'), findsNothing);
-      await tester.tap(find.text('Mais 1 opções'));
+      await tester.tap(find.text('Ver mais (2)'));
       await tester.pumpAndSettle();
+      expect(find.text('Aluguel'), findsOneWidget);
       expect(find.text('Compra'), findsOneWidget);
       expect(find.text('Amazon Video'), findsNothing);
       expect(find.byTooltip('Amazon Video · Compra'), findsOneWidget);
@@ -95,7 +101,7 @@ void main() {
       expect(find.text('Compra'), findsNothing);
     },
   );
-  testWidgets('subscribed providers are visible before expanding others', (
+  testWidgets('all subscriptions are visible with preferred services first', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -114,11 +120,57 @@ void main() {
     );
     expect(find.text('Meus streamings'), findsNothing);
     expect(find.byTooltip('Netflix · Assinatura'), findsOneWidget);
-    expect(find.byTooltip('Prime Video · Assinatura'), findsNothing);
+    expect(find.byTooltip('Prime Video · Assinatura'), findsOneWidget);
+    expect(tester.getCenter(find.byTooltip('Netflix · Assinatura')).dx,
+        lessThan(tester.getCenter(find.byTooltip('Prime Video · Assinatura')).dx));
     expect(find.text('Compra'), findsNothing);
-    await tester.tap(find.text('Ver mais (2)'));
+    await tester.tap(find.text('Ver mais (1)'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Prime Video · Assinatura'), findsOneWidget);
     expect(find.text('Compra'), findsOneWidget);
   });
+  test('direct link is preferred, with regional watch page as fallback', () async {
+    const direct = 'https://www.crunchyroll.com/series/ABC';
+    const fallback = 'https://www.themoviedb.org/tv/42/watch';
+    const offer = AvailabilityOffer('Crunchyroll', 'Assinatura', direct,
+        fallbackUrl: fallback);
+    final attempts = <String>[];
+    expect(await openAvailabilityOffer(offer, open: (uri) async {
+      attempts.add(uri.toString());
+      return true;
+    }), isTrue);
+    expect(attempts, [direct]);
+    attempts.clear();
+    expect(await openAvailabilityOffer(offer, open: (uri) async {
+      attempts.add(uri.toString());
+      return uri.toString() == fallback;
+    }), isTrue);
+    expect(attempts, [direct, fallback]);
+  });
+
+  test('anime enriches only matching confirmed regional providers', () async {
+    final client = MockClient((request) async {
+      if (request.url.host == 'graphql.anilist.co') {
+        return http.Response(
+          '{"data":{"Media":{"externalLinks":[{"site":"Crunchyroll","type":"STREAMING","url":"https://www.crunchyroll.com/series/ABC"},{"site":"Other","type":"STREAMING","url":"https://example.org/show"}],"streamingEpisodes":[]}}}',
+          200,
+        );
+      }
+      expect(request.url.path, '/3/tv/42/watch/providers');
+      return http.Response(
+        '{"results":{"BR":{"link":"https://www.themoviedb.org/tv/42/watch","flatrate":[{"provider_name":"Crunchyroll"},{"provider_name":"Netflix"}]}}}',
+        200,
+      );
+    });
+    final offers = await WorkAvailability(client).load(
+      MediaEntry(id: 'mal:42', title: 'Anime', kind: MediaKind.anime,
+        externalIds: ['tmdb:tv:42']),
+      tmdb: 'key',
+    );
+    expect(offers.map((o) => o.name), ['Crunchyroll', 'Netflix']);
+    expect(offers.first.url, 'https://www.crunchyroll.com/series/ABC');
+    expect(offers.first.fallbackUrl, 'https://www.themoviedb.org/tv/42/watch');
+    expect(offers.last.url, 'https://www.themoviedb.org/tv/42/watch');
+  });
+
 }
