@@ -1,4 +1,4 @@
-import {allowedEndpoint} from "../miau-web-push/rules.ts";
+import {allowedEndpoint,workDestination} from "../miau-web-push/rules.ts";
 const env=(name:string)=>Deno.env.get(name)??"";
 const cors={"Access-Control-Allow-Origin":"https://claralimasilva.github.io","Access-Control-Allow-Headers":"authorization,apikey,content-type","Access-Control-Allow-Methods":"POST,OPTIONS","Cache-Control":"no-store","Vary":"Origin"};
 function reply(status:number,data:unknown){return Response.json(data,{status,headers:cors});}
@@ -27,7 +27,7 @@ Deno.serve(async request=>{
       if(!row||typeof row.event_key!=="string"||! /^[a-f0-9]{64}$/.test(row.event_key)||typeof row.due_at!=="string")return reply(400,{error:"event"});
       const at=Date.parse(row.due_at);
       if(!Number.isFinite(at)||at<now-300000||at>now+30*86400000)return reply(400,{error:"time"});
-      events.push({event_key:row.event_key,due_at:new Date(at).toISOString()});
+      events.push({event_key:row.event_key,due_at:new Date(at).toISOString(),destination:workDestination(row.destination)});
     }
     if(new Set(events.map(row=>row.event_key)).size!==events.length)return reply(400,{error:"duplicate"});
     const reserve=await db("miau_catalog_reserve",{p_scope:"web-push-schedule:"+user.id+":"+data.kind,p_limit:120});
