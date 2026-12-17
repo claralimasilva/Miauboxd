@@ -2,10 +2,20 @@
   let registration;
   const supported = () => window.isSecureContext && 'serviceWorker' in navigator &&
       'PushManager' in window && 'Notification' in window;
+  let registering;
+  function registerShell(){
+    if(!window.isSecureContext || !('serviceWorker' in navigator))return Promise.resolve(null);
+    const scope=new URL('./',document.baseURI);
+    registering ??= navigator.serviceWorker.register(new URL('miau-sw.js',scope),{scope:scope.href,updateViaCache:'none'})
+      .then(value=>{registration=value;return value;})
+      .catch(error=>{registering=null;throw error;});
+    return registering;
+  }
+  window.addEventListener('load',()=>{registerShell().catch(()=>{});},{once:true});
   async function prepare() {
     if (!supported()) return false;
-    const scope = new URL('./',document.baseURI);
-    registration = await navigator.serviceWorker.register(new URL('miau-sw.js',scope),{scope:scope.href});
+    registration = await registerShell();
+    if(!registration)return false;
     if (!registration.active) {
       const worker = registration.installing || registration.waiting;
       if (!worker) return false;
