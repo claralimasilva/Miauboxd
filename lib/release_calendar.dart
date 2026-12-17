@@ -21,6 +21,8 @@ class ReleaseCalendarController extends ChangeNotifier {
   bool disposed = false;
   http.Client? _refreshClient;
   List<MediaEntry>? _queuedEntries;
+  List<MediaEntry>? _latestSchedule;
+  int _scheduleGeneration = 0;
   List<EpisodeRelease> releases = [];
   bool get enabled => prefs.getBool('notifications_enabled') ?? true;
   int get hour => prefs.getInt('release_reminder_hour') ?? 18;
@@ -40,6 +42,9 @@ class ReleaseCalendarController extends ChangeNotifier {
 
   Future<void> schedule(List<MediaEntry> entries) async {
     if (disposed) return;
+    final ticket = ++_scheduleGeneration;
+    final snapshot = List<MediaEntry>.of(entries);
+    _latestSchedule = snapshot;
     if (isWebRuntime) {
       await WebPushSchedule.sync(
         'episode',
@@ -55,14 +60,16 @@ class ReleaseCalendarController extends ChangeNotifier {
       return;
     }
     if (!isAndroidNative) return;
-    await publishHomeWidgets(entries, releases, prefs);
+    await publishHomeWidgets(snapshot, releases, prefs);
+    if (disposed || ticket != _scheduleGeneration) return;
     final rows = [
       for (final release in eligibleReleases(
         releases,
-        entries,
+        snapshot,
         now: DateTime.now(),
         enabled: enabled,
         muted: muted,
+        recoverRecent: true,
       ))
         {...release.toJson(), 'key': release.key},
     ];
@@ -77,17 +84,17 @@ class ReleaseCalendarController extends ChangeNotifier {
 
   Future<void> refresh(List<MediaEntry> entries, {bool manual = false}) async {
     if (disposed) return;
+    final now = DateTime.now();
     final ids =
         entries
             .where(
-              (entry) => entry.episodic && entry.status == MediaStatus.active,
+              (entry) => releaseTracked(entry, now),
             )
             .map((entry) => entry.id)
             .toSet()
             .toList()
           ..sort();
     final signature = jsonEncode(ids);
-    final now = DateTime.now();
     final last = prefs.getInt('release_catalog_checked_at_v1') ?? 0;
     final elapsed = now.millisecondsSinceEpoch - last;
     final same = prefs.getString('release_catalog_checked_ids_v1') == signature;
@@ -111,8 +118,10 @@ class ReleaseCalendarController extends ChangeNotifier {
     _refreshClient = client;
     try {
       String tmdb = '';
+      String rawg = '';
       try {
         tmdb = await storage.read(key: 'tmdb') ?? '';
+        rawg = await storage.read(key: 'rawg') ?? '';
       } catch (_) {
         // Other providers remain available.
       }
@@ -121,6 +130,7 @@ class ReleaseCalendarController extends ChangeNotifier {
         List.of(entries),
         now: DateTime.now(),
         tmdb: tmdb,
+        rawg: rawg,
         reminderHour: hour,
         previous: releases,
       );
@@ -138,7 +148,7 @@ class ReleaseCalendarController extends ChangeNotifier {
         'release_catalog_checked_at_v1',
         now.millisecondsSinceEpoch,
       );
-      if (!disposed) await schedule(entries);
+      if (!disposed) await schedule(_latestSchedule ?? entries);
     } finally {
       client.close();
       _refreshClient = null;
@@ -180,6 +190,7 @@ class ReleaseCalendarController extends ChangeNotifier {
               value,
             ),
             exactTime: false,
+            wholeWork: release.wholeWork,
           ),
     ];
     notifyListeners();
@@ -218,7 +229,7 @@ class ReleaseCalendarPage extends StatelessWidget {
       final now = DateTime.now();
       final active = entries
           .where(
-            (entry) => entry.episodic && entry.status == MediaStatus.active,
+            (entry) => releaseTracked(entry, now),
           )
           .toList();
       final byId = {for (final entry in active) entry.id: entry};
@@ -354,7 +365,7 @@ class ReleaseCalendarPage extends StatelessWidget {
                 const Padding(
                   padding: EdgeInsets.all(24),
                   child: Text(
-                    'Adicione séries ou animes em acompanhamento para ver seus lançamentos.',
+                    'Acompanhe séries e animes ou adicione filmes e jogos com ano de estreia previsto à lista para ver seus lançamentos.',
                   ),
                 ),
               const Padding(

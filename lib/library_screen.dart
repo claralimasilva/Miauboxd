@@ -225,8 +225,10 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (!savingProgress) {
         unawaited(syncWorkReminders(items, widget.prefs, force: true));
       }
-      unawaited(publishHomeWidgets(items, calendar.releases, widget.prefs));
-      refreshCalendar();
+      // Reconcile cached alarms before a network refresh can replace them.
+      unawaited(calendar.schedule(items).then((_) {
+        if (mounted) refreshCalendar();
+      }));
       scheduleCloudBackup();
       unawaited(initializeSocialSync());
       syncSteamOnOpen();

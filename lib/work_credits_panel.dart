@@ -142,7 +142,12 @@ class _WorkCreditsPanelState extends State<WorkCreditsPanel> {
                   children: [
                     const Text('Não foi possível carregar o elenco.'),
                     TextButton.icon(
-                      onPressed: () => setState(() => pending = startLoad()),
+                      onPressed: () {
+                        final next = startLoad();
+                        setState(() {
+                          pending = next;
+                        });
+                      },
                       icon: const Icon(Icons.refresh_rounded),
                       label: const Text('Tentar novamente'),
                     ),

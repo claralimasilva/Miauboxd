@@ -76,10 +76,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(refreshes, 1);
       await tester.enterText(find.byType(TextField), 'Resposta');
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Enviar comentário'));
       await tester.pumpAndSettle();
       expect(find.text('Resposta'), findsOneWidget);
       expect(refreshes, 1);
+      expect(ids, hasLength(1));
       failSend = false;
       await tester.tap(find.byTooltip('Enviar comentário'));
       await tester.pumpAndSettle();
@@ -113,6 +115,7 @@ void main() {
       ),
     );
     await tester.enterText(find.byType(TextField), 'Texto');
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Enviar comentário'));
     await tester.pumpAndSettle();
     expect(sends, 1);
