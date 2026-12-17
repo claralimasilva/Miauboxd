@@ -754,9 +754,13 @@ class CatalogScreen extends StatefulWidget {
     required this.query,
     this.onCustom,
     this.deferDetails = false,
+    this.matchMode = false,
+    this.alreadySaved,
   });
 
   final bool deferDetails;
+  final bool matchMode;
+  final bool Function(MediaEntry)? alreadySaved;
   final MediaKind kind;
   final String query;
   final VoidCallback? onCustom;
@@ -775,16 +779,51 @@ class _CatalogScreenState extends State<CatalogScreen> {
   Future<void> Function()? retry;
   bool busy = false;
   int page = 1;
+  Timer? _matchDebounce;
+  final _matchCache = <String, List<MediaEntry>>{};
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.matchMode && query.text.trim().length >= 3) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) search(1);
+      });
+    }
+  }
+
+  void _scheduleMatch(String text) {
+    _matchDebounce?.cancel();
+    if (!widget.matchMode || text.trim().length < 3) return;
+    _matchDebounce = Timer(const Duration(milliseconds: 900), () {
+      if (mounted) search(1);
+    });
+  }
 
   @override
   void dispose() {
+    _matchDebounce?.cancel();
     client.close();
     query.dispose();
     super.dispose();
   }
 
   Future<void> search(int requestedPage) async {
-    if (busy || query.text.trim().isEmpty) return;
+    _matchDebounce?.cancel();
+    final term = query.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (busy || term.isEmpty || (widget.matchMode &&
+        (term.length < 3 || requestedPage > 3))) return;
+    final cacheKey = '${term.toLowerCase()}:$requestedPage';
+    final cached = widget.matchMode ? _matchCache[cacheKey] : null;
+    if (cached != null) {
+      setState(() {
+        results = cached;
+        page = requestedPage;
+        retry = null;
+        message = cached.isEmpty ? 'Nenhum resultado.' : '';
+      });
+      return;
+    }
     setState(() {
       busy = true;
       message = '';
@@ -794,7 +833,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     try {
       final found = await (await catalogFuture).search(
         widget.kind,
-        query.text,
+        term,
         omdb: await storage.read(key: 'omdb') ?? '',
         rawg: await storage.read(key: 'rawg') ?? '',
         tmdb: await storage.read(key: 'tmdb') ?? '',
@@ -803,6 +842,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
       if (!mounted) return;
       setState(() {
         results = found;
+        if (widget.matchMode) {
+          _matchCache[cacheKey] = found;
+          if (_matchCache.length > 12) _matchCache.remove(_matchCache.keys.first);
+        }
         page = requestedPage;
         message = found.isEmpty ? 'Nenhum resultado.' : '';
       });
@@ -829,7 +872,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   }
 
   Future<void> select(MediaEntry entry) async {
-    if (busy) return;
+    if (busy || widget.alreadySaved?.call(entry) == true) return;
     if (widget.deferDetails) {
       busy = true;
       Navigator.pop(context, entry);
@@ -847,9 +890,20 @@ class _CatalogScreenState extends State<CatalogScreen> {
         rawg: await storage.read(key: 'rawg') ?? '',
         tmdb: await storage.read(key: 'tmdb') ?? '',
       );
-      if (mounted) Navigator.pop(context, result);
+      if (mounted) {
+        if (widget.alreadySaved?.call(result) == true) {
+          setState(() => message = 'Esta obra já está na biblioteca.');
+        } else {
+          Navigator.pop(context, result);
+        }
+      }
     } catch (error) {
       if (mounted) {
+        if (widget.matchMode) {
+          // Search metadata is sufficient for an explicit match.
+          Navigator.pop(context, entry);
+          return;
+        }
         setState(() {
           message = error is CatalogException
               ? error.message
@@ -864,7 +918,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Catálogo online')),
+    appBar: AppBar(title: Text(widget.matchMode ? 'Encontrar correspondência' : 'Catálogo online')),
     body: ListView(
       padding: EdgeInsets.symmetric(
         horizontal: MediaQuery.sizeOf(context).width > 640
@@ -876,6 +930,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
         TextField(
           controller: query,
           enabled: !busy,
+          onChanged: _scheduleMatch,
           onSubmitted: (_) => search(1),
           decoration: const InputDecoration(labelText: 'Título da obra'),
         ),
@@ -888,6 +943,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
             onPressed: busy ? null : widget.onCustom,
             child: const Text('Adicionar personalizado'),
           ),
+        if (widget.matchMode)
+          const Text('Escolha a obra correspondente ou volte para continuar manualmente.'),
         if (busy) const LinearProgressIndicator(),
         if (message.isNotEmpty) Text(message),
         if (retry != null)
@@ -905,12 +962,21 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               subtitle: Text(
-                entry.externalRating.isEmpty
-                    ? entry.source
-                    : entry.externalRating,
+                [
+                  entry.releaseYear,
+                  entry.source,
+                  if (widget.matchMode) ...entry.platforms.take(3),
+                  entry.externalRating,
+                  if (widget.alreadySaved?.call(entry) == true)
+                    'Já está na biblioteca',
+                ].where((value) => value.isNotEmpty).join(' · '),
               ),
-              trailing: const Icon(Icons.add_circle_outline),
-              onTap: busy ? null : () => select(entry),
+              trailing: Icon(widget.alreadySaved?.call(entry) == true
+                  ? Icons.check_circle_outline
+                  : Icons.add_circle_outline),
+              onTap: busy || widget.alreadySaved?.call(entry) == true
+                  ? null
+                  : () => select(entry),
             ),
           ),
         Row(
@@ -921,7 +987,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
               child: const Text('Anterior'),
             ),
             TextButton(
-              onPressed: busy || results.isEmpty
+              onPressed: busy || results.isEmpty || (widget.matchMode && page >= 3)
                   ? null
                   : () => search(page + 1),
               child: const Text('Próxima'),
