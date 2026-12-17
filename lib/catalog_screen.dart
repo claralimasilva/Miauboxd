@@ -866,7 +866,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Catálogo online')),
     body: ListView(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.symmetric(
+        horizontal: MediaQuery.sizeOf(context).width > 640
+            ? (MediaQuery.sizeOf(context).width - 608) / 2
+            : 16,
+        vertical: 16,
+      ),
       children: [
         TextField(
           controller: query,
