@@ -245,8 +245,10 @@ class _EntryDialogState extends State<EntryDialog> {
     if (_adding) return;
     final immediate = isSaved && widget.onSavePosterAction != null;
     if (immediate) {
-      final next = MediaEntry.fromJson(currentEntry!.toJson())
-        ..reminder = value;
+      final next = MediaEntry.fromJson({
+        ...currentEntry!.toJson(),
+        'reminder': value?.toJson(),
+      });
       if (!await _savePosterChange(next) || !mounted) return;
     }
     setState(() => reminder = value);
@@ -262,10 +264,12 @@ class _EntryDialogState extends State<EntryDialog> {
   Future<void> _quickAdd() async {
     final entry = currentEntry;
     if (entry == null || _adding || isSaved || status != null) return;
-    final planned = MediaEntry.fromJson(entry.toJson())
+    final planned = MediaEntry.fromJson({
+      ...entry.toJson(),
+      'reminder': reminder?.toJson(),
+    })
       ..status = MediaStatus.planned
-      ..favorite = favorite
-      ..reminder = reminder;
+      ..favorite = favorite;
     final save = widget.onQuickAdd;
     if (save == null) {
       Navigator.pop(context, planned);
