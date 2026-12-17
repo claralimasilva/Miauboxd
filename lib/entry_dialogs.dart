@@ -89,10 +89,11 @@ class MiauStatusSelector extends StatelessWidget {
           if (selected != null && context.mounted) onChanged(selected);
         },
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
             color: colors.primaryContainer,
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(18),
           ),
           child: Row(
             children: [
@@ -100,29 +101,30 @@ class MiauStatusSelector extends StatelessWidget {
                 value == null
                     ? Icons.add_circle_outline_rounded
                     : statusIcon(value!),
+                size: 20,
                 color: colors.onPrimaryContainer,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Status da obra',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colors.onPrimaryContainer,
-                      ),
-                    ),
-                    Text(
-                      value == null ? 'Selecionar' : statusLabel(kind, value!),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: colors.onPrimaryContainer,
-                      ),
-                    ),
-                  ],
+              const SizedBox(width: 8),
+              Text(
+                'Status:',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colors.onPrimaryContainer,
                 ),
               ),
-              Icon(Icons.expand_more_rounded, color: colors.onPrimaryContainer),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  value == null ? 'Selecionar' : statusLabel(kind, value!),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: colors.onPrimaryContainer,
+                  ),
+                ),
+              ),
+              Icon(
+                Icons.expand_more_rounded,
+                size: 20,
+                color: colors.onPrimaryContainer,
+              ),
             ],
           ),
         ),
