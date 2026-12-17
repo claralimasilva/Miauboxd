@@ -1,0 +1,150 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:miauboxd/cloud_backup.dart';
+import 'package:miauboxd/community_posts.dart';
+import 'package:miauboxd/community_posts_panel.dart';
+import 'package:miauboxd/library.dart';
+
+void main() {
+  const id = '20000000-0000-0000-0000-000000000001';
+  final workKey = List.filled(64, 'a').join();
+
+  Map<String, Object?> post(String postId, String body) => {
+    'id': postId,
+    'author_id': 'owner',
+    'body': body,
+    'created_at': '2026-12-16T21:00:00Z',
+    'edited_at': null,
+    'author': {'username': 'miau', 'display_name': 'Miau', 'avatar': 1},
+  };
+
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({
+      MiauCloud.sessionKey: jsonEncode({
+        'user': {'id': 'owner'},
+        'access_token': 'access',
+        'refresh_token': 'refresh',
+        'local_expiry': DateTime.now()
+            .add(const Duration(hours: 1))
+            .millisecondsSinceEpoch,
+      }),
+    });
+  });
+
+  test('post retries resolve the same ID without overwriting content', () async {
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/miauboxd_social_works')) {
+        expect(request.url.queryParameters['user_id'], 'eq.owner');
+        expect(request.url.queryParameters['catalog_id'], 'eq.mal:1');
+        return http.Response(jsonEncode([{'work_key': workKey}]), 200);
+      }
+      if (request.method == 'POST') {
+        final body = jsonDecode(request.body);
+        expect(body['id'], id);
+        expect(body['body'], 'Review');
+        expect(body.containsKey('author_id'), isFalse);
+        return http.Response('{}', 409);
+      }
+      expect(request.url.queryParameters['id'], 'eq.$id');
+      expect(request.url.queryParameters['episode'], 'eq.2');
+      return http.Response(jsonEncode([post(id, 'Review')]), 200);
+    });
+    final cloud = MiauCloud(client);
+    await cloud.readSession();
+    final result = await CommunityPosts(cloud).publish(
+      MediaKind.anime,
+      'mal:1',
+      2,
+      id,
+      'Review',
+      user: 'owner',
+      preferredWorkKey: workKey,
+    );
+    expect(result.id, id);
+    client.close();
+  });
+
+  test('feed requests deterministic chronological order and cursor', () async {
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      expect(request.url.queryParameters['order'], 'created_at.desc,id.desc');
+      expect(request.url.queryParameters['episode'], 'eq.0');
+      if (calls == 2) {
+        expect(request.url.queryParameters['or'], contains('id.lt.$id'));
+      }
+      return http.Response(jsonEncode([post(id, 'Review')]), 200);
+    });
+    final cloud = MiauCloud(client);
+    await cloud.readSession();
+    final service = CommunityPosts(cloud);
+    final first = await service.read(MediaKind.anime, 'mal:1', 0, user: 'owner');
+    await service.read(
+      MediaKind.anime,
+      'mal:1',
+      0,
+      user: 'owner',
+      after: first.posts.single,
+    );
+    expect(calls, 2);
+    client.close();
+  });
+
+  testWidgets('failed publication preserves draft and retry ID', (tester) async {
+    final sent = <String>[];
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/miauboxd_social_works')) {
+        return http.Response(jsonEncode([{'work_key': workKey}]), 200);
+      }
+      if (request.method == 'POST') {
+        final body = jsonDecode(request.body);
+        sent.add(body['id'] as String);
+        if (sent.length == 1) return http.Response('{}', 503);
+        return http.Response(
+          jsonEncode([post(sent.last, body['body'] as String)]),
+          201,
+        );
+      }
+      return http.Response('[]', 200);
+    });
+    final cloud = MiauCloud(client);
+    await cloud.readSession();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CommunityPostsPanel(
+              service: CommunityPosts(cloud),
+              user: 'owner',
+              kind: MediaKind.anime,
+              catalog: 'mal:1',
+              episode: 0,
+              workKey: workKey,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Minha publicação');
+    await tester.tap(find.text('Postar'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      'Minha publicação',
+    );
+    await tester.tap(find.text('Postar'));
+    await tester.pumpAndSettle();
+    expect(sent.length, 2);
+    expect(sent.first, sent.last);
+    expect(find.text('Minha publicação'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '');
+    await tester.pumpWidget(const SizedBox.shrink());
+    client.close();
+  });
+}
