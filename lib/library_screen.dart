@@ -493,8 +493,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       await edit(target, null, null, true);
       return;
     }
-    if (_nestedArtistWorks.length >= 3 || !_nestedArtistWorks.add(target.id))
+    if (_nestedArtistWorks.length >= 3 || !_nestedArtistWorks.add(target.id)) {
       return;
+    }
     try {
       await _editEntry(target, null, null, true);
     } finally {

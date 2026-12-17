@@ -275,8 +275,9 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       if (!await canAccessArtistFavorites(prefs) ||
           !mounted ||
           savingProgress ||
-          cloudOperationBusy)
+          cloudOperationBusy) {
         return false;
+      }
       final raw = prefs.getString(key);
       final owner = prefs.getString(cloudLocalOwnerKey);
       final collections = decodeCollections(raw ?? '[]');

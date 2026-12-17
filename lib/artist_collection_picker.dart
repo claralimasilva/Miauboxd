@@ -27,10 +27,11 @@ Future<bool> chooseArtistCollection(
     if (choice == null || !context.mounted) return false;
     return await save(works, choice.$1, choice.$2);
   } catch (_) {
-    if (context.mounted)
+    if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Não foi possível carregar as coleções.')),
       );
+    }
     return false;
   }
 }
