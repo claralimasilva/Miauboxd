@@ -41,18 +41,54 @@ class AwardNominee {
     required this.title,
     required this.releaseYear,
     required this.moderation,
+    this.poster = '',
   });
   final String workId;
   final AwardCategory category;
   final String title;
   final int releaseYear;
   final AwardModeration moderation;
+  final String poster;
 }
 
 class AwardEdition {
-  const AwardEdition({required this.year, this.nominees = const []});
+  const AwardEdition({
+    required this.year,
+    this.nominees = const [],
+    this.rules = '',
+    this.opensAt,
+    this.closesAt,
+    this.isOpen = false,
+  });
   final int year;
   final List<AwardNominee> nominees;
+  final String rules;
+  final DateTime? opensAt, closesAt;
+  final bool isOpen;
+
+  factory AwardEdition.fromJson(Map<String, dynamic> json) {
+    final year = json['year'] as int;
+    final rows = json['nominees'] as List;
+    if (rows.length > 1600) throw const FormatException('Invalid slate');
+    return AwardEdition(
+      year: year,
+      rules: json['rules'] as String,
+      opensAt: DateTime.parse(json['opens_at'] as String),
+      closesAt: DateTime.parse(json['closes_at'] as String),
+      isOpen: json['is_open'] == true,
+      nominees: [
+        for (final row in rows)
+          AwardNominee(
+            workId: row['work_id'] as String,
+            title: row['title'] as String,
+            category: AwardCategory.values.firstWhere((c) => c.key == row['category']),
+            releaseYear: row['release_year'] as int,
+            moderation: AwardModeration.approved,
+            poster: row['poster'] as String? ?? '',
+          ),
+      ],
+    );
+  }
 
   List<AwardNominee> approvedFor(AwardCategory category) {
     final seen = <String>{};
