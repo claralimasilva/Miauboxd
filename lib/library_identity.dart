@@ -6,7 +6,7 @@ String? _catalogId(String raw) {
   final imdb = RegExp(r'^imdb:(tt[0-9]+)$').firstMatch(value);
   if (imdb != null) return value;
   final match = RegExp(
-    r'^(tmdb:movie|tmdb:tv|tvmaze|mal|anilist|rawg|steam|trakt:movie|trakt:show):([0-9]+)$',
+    r'^(tmdb:movie|tmdb:tv|tvmaze|mal|anilist|rawg|igdb|steam|trakt:movie|trakt:show):([0-9]+)$',
   ).firstMatch(value);
   if (match == null) return null;
   final number = int.tryParse(match.group(2)!);
@@ -74,12 +74,16 @@ bool missingWorkMetadata(MediaEntry entry) =>
 
 /// Call only for a verified provider ID or an explicitly selected match.
 /// Never replace local identity, personal data, platforms or populated fields.
-MediaEntry fillMissingWorkMetadata(MediaEntry entry, MediaEntry candidate) {
+MediaEntry fillMissingWorkMetadata(
+  MediaEntry entry,
+  MediaEntry candidate, {
+  bool replaceBrokenPoster = false,
+}) {
   if (entry.isSoftware || conflictingCatalogIdentity(entry, candidate)) {
     return entry;
   }
   final json = entry.toJson();
-  if (!validCatalogPoster(entry.poster) &&
+  if ((replaceBrokenPoster || !validCatalogPoster(entry.poster)) &&
       validCatalogPoster(candidate.poster)) {
     json['poster'] = candidate.poster.trim();
   }
@@ -94,7 +98,9 @@ MediaEntry fillMissingWorkMetadata(MediaEntry entry, MediaEntry candidate) {
   if (entry.runtimeMinutes == null || entry.runtimeMinutes! <= 0) {
     json['runtimeMinutes'] = candidate.runtimeMinutes;
   }
-  if (entry.sourceUrl.isEmpty) json['sourceUrl'] = candidate.sourceUrl;
+  if (entry.source.isEmpty && entry.sourceUrl.isEmpty) {
+    json['sourceUrl'] = candidate.sourceUrl;
+  }
   final aliases = {...entry.externalIds, ...catalogIdentifiers(candidate)}
     ..remove(entry.id);
   json['externalIds'] = aliases.toList();
