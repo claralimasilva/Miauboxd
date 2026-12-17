@@ -232,7 +232,7 @@ class _ReleaseAgendaPageState extends State<ReleaseAgendaPage> {
                   const SizedBox(height: 10),
                   LayoutBuilder(builder: (context, constraints) {
                     final wide = constraints.maxWidth >= 680;
-                    final height = (wide ? (week ? 150.0 : 94.0) : (week ? 104.0 : 70.0)) * scale.clamp(1.0, 2.5);
+                    final height = (wide ? (week ? 150.0 : 94.0) : (week ? 104.0 : 70.0)) * scale.clamp(1.0, 2.5).toDouble();
                     return Focus(
                       focusNode: _calendarFocus,
                       onKeyEvent: (_, event) {
