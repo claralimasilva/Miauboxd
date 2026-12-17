@@ -109,10 +109,12 @@ class CommunityRepliesPage extends StatefulWidget {
     required this.post,
     required this.service,
     required this.user,
+    this.onChanged,
   });
   final CommunityPost post;
   final CommunityPosts service;
   final String user;
+  final VoidCallback? onChanged;
 
   @override
   State<CommunityRepliesPage> createState() => _CommunityRepliesPageState();
@@ -194,6 +196,7 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
         body,
         user: widget.user,
       );
+      widget.onChanged?.call();
       if (!mounted) return;
       _text.clear();
       _pendingId = null;
