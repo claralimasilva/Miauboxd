@@ -821,7 +821,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -829,9 +829,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                       widget.workTitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleLarge,
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 4),
                     if (_tab != 2 && _error == null && _hasData)
                       if (_average == null)
                         const Text('Ainda sem avaliações')
@@ -847,7 +847,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                     else if (_tab != 2 && _error != null && _user != null)
                       const Text('Nota geral indisponível'),
                     if (_user != null) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                       _CommunityTabs(
                         selected: _tab,
                         onSelect: _selectTab,
@@ -1002,7 +1002,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
     bottomNavigationBar: SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
         child: TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Fechar'),
