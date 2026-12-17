@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'community_posts.dart';
+import 'community_inline_actions.dart';
 import 'community_reply_page.dart';
 import 'emotions.dart';
 import 'library.dart';
@@ -374,19 +375,8 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
 
   Future<void> _reply() async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => CommunityRepliesPage(
-          post: widget.post,
-          service: widget.service,
-          user: widget.user,
-        ),
-      ),
+      MaterialPageRoute(builder: (_) => CommunityRepliesPage(post:widget.post,service:widget.service,user:widget.user)),
     );
-    if (mounted) {
-      await _mutate(() async {
-        await _refreshInteractions();
-      });
-    }
   }
 
   @override
@@ -489,44 +479,14 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
                 child: Text(post.body),
               ),
             if (verified)
-              Row(
-                children: [
-                  TextButton.icon(
-                    onPressed: _busy
-                        ? null
-                        : () => _mutate(() async {
-                            final current =
-                                widget.interaction ??
-                                await _refreshInteractions();
-                            if (!mounted) return;
-                            final wanted = !current.liked;
-                            await widget.service.setLike(
-                              post.id,
-                              user: user,
-                              wanted: wanted,
-                            );
-                            await _refreshInteractions();
-                          }),
-                    icon: Icon(
-                      widget.interaction?.liked == true
-                          ? Icons.favorite_rounded
-                          : Icons.favorite_border_rounded,
-                      color: widget.interaction?.liked == true
-                          ? theme.colorScheme.primary
-                          : null,
-                      size: 20,
-                    ),
-                    label: Text(widget.interaction?.likes.toString() ?? '—'),
-                  ),
-                  TextButton.icon(
-                    onPressed: _busy ? null : _reply,
-                    icon: const Icon(
-                      Icons.chat_bubble_outline_rounded,
-                      size: 20,
-                    ),
-                    label: Text(widget.interaction?.replies.toString() ?? '—'),
-                  ),
-                ],
+              CommunityInlineActions(
+                key: ValueKey('actions:${post.id}'),
+                interaction: widget.interaction,
+                enabled: !_busy,
+                refresh: _refreshInteractions,
+                setLike: (wanted)=>widget.service.setLike(post.id,user:user,wanted:wanted),
+                sendReply: (id,body)=>widget.service.saveReply(post.id,id,body,user:user),
+                openReplies: _reply,
               ),
             if (_error != null)
               Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
