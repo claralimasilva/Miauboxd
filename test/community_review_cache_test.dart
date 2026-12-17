@@ -44,6 +44,35 @@ void main() {
     expect(attempts, 2);
   });
 
+  testWidgets('unwatched episode warns before opening community', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CommunityReviewButton(
+            entry: MediaEntry(
+              id: 'mal:1',
+              title: 'Anime',
+              kind: MediaKind.anime,
+            ),
+            episode: 2,
+            alreadyWatched: false,
+            clientFactory: () => throw StateError('No network before consent'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Avaliações da comunidade'));
+    await tester.pumpAndSettle();
+    expect(find.text('Atenção: spoilers'), findsOneWidget);
+    expect(find.text('Continuar mesmo assim'), findsOneWidget);
+    await tester.tap(find.text('Voltar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Atenção: spoilers'), findsNothing);
+    expect(find.text('Fechar'), findsNothing);
+  });
+
   testWidgets('community reviews reopen with cached data and no loading bar', (
     tester,
   ) async {
@@ -68,6 +97,7 @@ void main() {
               title: 'Anime',
               kind: MediaKind.anime,
             ),
+            alreadyWatched: true,
             clientFactory: () => MockClient((request) async {
               if (request.url.path.endsWith(
                 '/miauboxd_social_review_summary',
