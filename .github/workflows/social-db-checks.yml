@@ -90,3 +90,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -c "create role service_role nologin bypassrls"
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_56_android_social_push.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/android_social_push_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_56_weekly_digest.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/weekly_digest_test.sql
