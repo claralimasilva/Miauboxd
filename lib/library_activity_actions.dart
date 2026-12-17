@@ -174,13 +174,16 @@ extension _LibraryActivityActions on _LibraryScreenState {
     int? minutes = item.episodic
         ? episodeRuntimes['${item.id}:${item.nextUnwatched}']
         : null;
-    if (item.kind == MediaKind.game || item.kind == MediaKind.film) {
-      final result = await showDurationDialog(
-        context,
-        item.kind == MediaKind.film ? item.runtimeMinutes : null,
-      );
+    double? filmRating;
+    if (item.kind == MediaKind.game) {
+      final result = await showDurationDialog(context, null);
       if (!mounted || result == null) return;
       minutes = result == 0 ? null : result;
+    } else if (item.kind == MediaKind.film) {
+      filmRating = await showFilmExperienceDialog(context, item.rating);
+      if (!mounted || filmRating == null) return;
+      // Record the known runtime automatically; no activity-time prompt.
+      minutes = item.runtimeMinutes;
     }
     if (!mounted || savingProgress) return;
     final previous = MediaEntry.fromJson(item.toJson());
@@ -192,6 +195,7 @@ extension _LibraryActivityActions on _LibraryScreenState {
       gameSession: gameSession,
       minutes: minutes,
     );
+    if (filmRating != null) next.rating = filmRating;
     if (!mounted || savingProgress || !items.contains(item)) return;
     rebuild(() => savingProgress = true);
     try {
@@ -231,6 +235,8 @@ extension _LibraryActivityActions on _LibraryScreenState {
                         ? 'Sessão de jogo registrada!'
                         : item.episodic
                         ? 'Episódio assistido!'
+                        : item.kind == MediaKind.film
+                        ? 'Filme assistido!'
                         : 'Progresso salvo!',
                   ),
                 ),
