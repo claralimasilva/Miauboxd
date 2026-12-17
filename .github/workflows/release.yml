@@ -108,6 +108,12 @@ jobs:
           MIAU_SHARED_CATALOG_ENABLED: ${{ vars.MIAU_SHARED_CATALOG_ENABLED || 'true' }}
         run: |
           set -euo pipefail
+          if [[ "$MIAU_WEB_PUSH_ENABLED" == "true" ]]; then
+            if [[ "$MIAU_OAUTH_WEB_ENABLED" != "true" || ! "$MIAU_WEB_PUSH_PUBLIC_KEY" =~ ^[A-Za-z0-9_-]{87}$ ]]; then
+              echo "::error::Web Push requires an approved web account origin and a valid public VAPID key."
+              exit 1
+            fi
+          fi
           if [[ "$MIAU_OAUTH_WEB_ENABLED" == "true" ]]; then
             if [[ ! "$MIAU_OAUTH_WEB_CLIENT_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
               echo "::error::Configure a valid public OAuth client ID for Miauboxd Web."
