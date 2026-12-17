@@ -154,8 +154,9 @@ class ArtistCreditFill {
           break;
         }
       }
-      if (collected.isNotEmpty)
+      if (collected.isNotEmpty) {
         await ArtistCreditIndex.remember(prefs, collected);
+      }
       while (empty.length > 1000) {
         empty.remove(empty.keys.first);
       }
