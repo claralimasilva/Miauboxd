@@ -15,15 +15,18 @@ python -m pip install 'Pillow==12.1.1'
 bash scripts/bootstrap-web.sh
 oauth=false
 push=false
+awards=false
 # Only canonical production builds may enable account/push. Preview stays local.
 if [[ "${VERCEL_ENV:-}" == production ]]; then
   oauth="${MIAU_OAUTH_WEB_ENABLED:-false}"
   push="${MIAU_WEB_PUSH_ENABLED:-false}"
+  awards="${MIAU_AWARDS_ENABLED:-false}"
 fi
 client="${MIAU_OAUTH_WEB_CLIENT_ID:-9ba73ad7-6021-4119-a689-2ab14e2b6b27}"
 public_key="${MIAU_WEB_PUSH_PUBLIC_KEY:-BGlJoQp1u1OBMt9NxcNkll7fJPxyk3C68kLyadJfKMJvDXq2OtSQ_6tFx1d7WzmgHJUkfkZInqKng5c1R4oeH7A}"
 [[ "$oauth" == true || "$oauth" == false ]]
 [[ "$push" == true || "$push" == false ]]
+[[ "$awards" == true || "$awards" == false ]]
 if [[ "$oauth" == true ]]; then
   [[ "$client" =~ ^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]]
   case "${client,,}" in
@@ -38,5 +41,6 @@ flutter build web --release --base-href / \
   --dart-define="MIAU_OAUTH_WEB_CLIENT_ID=$client" \
   --dart-define="MIAU_WEB_PUSH_ENABLED=$push" \
   --dart-define="MIAU_WEB_PUSH_PUBLIC_KEY=$public_key" \
+  --dart-define="MIAU_AWARDS_ENABLED=$awards" \
   --dart-define="MIAU_SHARED_CATALOG_ENABLED=${MIAU_SHARED_CATALOG_ENABLED:-true}"
 python3 scripts/prepare-pwa-cache.py
