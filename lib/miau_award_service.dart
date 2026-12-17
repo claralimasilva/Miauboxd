@@ -106,6 +106,17 @@ class MiauAwardService {
         : AwardReceipt.fromJson(rows.single as Map<String, dynamic>);
   }
 
+  Future<bool> suggest(int year, AwardCategory category, String catalogId, String title, String user) async {
+    final headers = await cloud.headers(expectedUser: user);
+    final response = await transport.post(
+      uri('rpc/miauboxd_award_suggest'),
+      headers: headers,
+      body: jsonEncode({'p_year': year, 'p_category': category.key, 'p_catalog_id': catalogId, 'p_title': title}),
+    );
+    await cloud.requireAccount(expectedUser: user);
+    return decode(response) == true;
+  }
+
   Future<AwardReceipt> vote(
     int year,
     AwardCategory category,

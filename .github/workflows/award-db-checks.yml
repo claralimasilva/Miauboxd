@@ -42,4 +42,6 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-publication-candidate.sql
           psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-oauth-route-candidate.sql
           psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-any-year-candidate.sql
+          psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-suggestions-candidate.sql
+          psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-suggestions-test.sql
           psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-voting-test.sql

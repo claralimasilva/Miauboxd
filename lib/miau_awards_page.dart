@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'cloud_backup.dart';
 import 'miau_award_service.dart';
 import 'miau_award_results.dart';
+import 'miau_award_suggestion_page.dart';
 
 import 'miau_awards.dart';
 
@@ -121,6 +122,14 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                           ),
                         ),
                       ),
+                    ),
+                  if (widget.enabled && edition == null && !failed)
+                    FilledButton.icon(
+                      onPressed: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(builder: (_) => AwardSuggestionPage(service: service)),
+                      ),
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text('Indicar uma obra'),
                     ),
                   const SizedBox(height: 16),
                   for (final prize in AwardPrize.values)

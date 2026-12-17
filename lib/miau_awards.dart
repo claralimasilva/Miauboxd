@@ -42,6 +42,7 @@ class AwardNominee {
     required this.releaseYear,
     required this.moderation,
     this.poster = '',
+    this.origin = 'community',
   });
   final String workId;
   final AwardCategory category;
@@ -49,6 +50,12 @@ class AwardNominee {
   final int releaseYear;
   final AwardModeration moderation;
   final String poster;
+  final String origin;
+  String get originLabel => switch (origin) {
+    'award' => 'Premiação',
+    'rating' => 'Avaliações externas',
+    _ => 'Comunidade',
+  };
 }
 
 class AwardEdition {
@@ -89,6 +96,7 @@ class AwardEdition {
             releaseYear: row['release_year'] as int,
             moderation: AwardModeration.approved,
             poster: row['poster'] as String? ?? '',
+            origin: row['origin'] as String? ?? 'community',
           ),
       ],
     );
