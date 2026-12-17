@@ -1404,6 +1404,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                           entry: entry,
                           episode: number,
                           onMissingWork: widget.onMissingCommunityWork,
+                          readEntry: () => entry,
                           focusReview: watched && widget.onReaction != null,
                           onSaveReview: !watched || widget.onReaction == null ? null : (_, text, isPrivate) async {
                             if (!mounted || busy || !watched) return false;
