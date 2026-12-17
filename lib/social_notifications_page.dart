@@ -23,6 +23,20 @@ import 'library.dart';
 class SocialInboxBadgeCache {
   (String, int, DateTime, bool)? _value;
   (String, int, Future<bool>)? _pending;
+  (String, int, double)? _position;
+
+  double position(String user) {
+    final value = _position;
+    return value != null &&
+            value.$1 == user &&
+            value.$2 == SocialConnections.revision
+        ? value.$3
+        : 0;
+  }
+
+  void savePosition(String user, double offset) {
+    _position = (user, SocialConnections.revision, offset);
+  }
 
   Future<bool> resolve(
     String user,
@@ -70,6 +84,7 @@ class SocialInboxBadgeCache {
   void clear() {
     _value = null;
     _pending = null;
+    _position = null;
   }
 }
 
@@ -100,6 +115,7 @@ class SocialInboxButton extends StatefulWidget {
 class _SocialInboxButtonState extends State<SocialInboxButton>
     with WidgetsBindingObserver {
   bool _unread = false;
+  bool _opening = false;
   int _generation = 0;
   DateTime? _lastCheck;
   @override
@@ -187,23 +203,32 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
       isLabelVisible: _unread || (widget.releaseInbox?.unread ?? false),
       child: const Icon(Icons.notifications_none_rounded),
     ),
-    onPressed: () async {
-      await widget.refreshLocal?.call();
-      if (!context.mounted) return;
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => SocialNotificationsPage(
-            user: widget.user,
-            onOpen: widget.onOpen,
-            releaseInbox: widget.releaseInbox,
-            refreshLocal: widget.refreshLocal,
-            onOpenRelease: widget.onOpenRelease,
-            library: widget.library,
-          ),
-        ),
-      );
-      if (mounted) await _check(force: true);
-    },
+    onPressed: _opening
+        ? null
+        : () async {
+            if (_opening) return;
+            setState(() => _opening = true);
+            try {
+              await widget.refreshLocal?.call();
+              if (!context.mounted) return;
+              await Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => SocialNotificationsPage(
+                    user: widget.user,
+                    onOpen: widget.onOpen,
+                    badgeCache: widget.badgeCache,
+                    releaseInbox: widget.releaseInbox,
+                    refreshLocal: widget.refreshLocal,
+                    onOpenRelease: widget.onOpenRelease,
+                    library: widget.library,
+                  ),
+                ),
+              );
+              if (mounted) await _check(force: true);
+            } finally {
+              if (mounted) setState(() => _opening = false);
+            }
+          },
   );
 }
 
@@ -281,6 +306,7 @@ class SocialNotificationsPage extends StatefulWidget {
     super.key,
     required this.user,
     this.onOpen,
+    this.badgeCache,
     this.releaseInbox,
     this.refreshLocal,
     this.onOpenRelease,
@@ -288,6 +314,7 @@ class SocialNotificationsPage extends StatefulWidget {
   });
   final String? user;
   final SocialOpenWork? onOpen;
+  final SocialInboxBadgeCache? badgeCache;
   final ReleaseInbox? releaseInbox;
   final Future<void> Function()? refreshLocal;
   final Future<void> Function(String id)? onOpenRelease;
@@ -307,6 +334,8 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
   late final _service = SocialNotifications(MiauCloud(_client));
   late final _connections = SocialConnections(MiauCloud(_client));
   final _rows = <SocialNotice>[];
+  final _scroll = ScrollController();
+  bool _restorePosition = true;
   final _following = <String, bool>{};
   bool? _enabled, _weeklyEnabled;
   WeeklyDigestNotice? _digest;
@@ -334,6 +363,10 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
   @override
   void dispose() {
     widget.releaseInbox?.removeListener(_localChanged);
+    if (widget.user != null && _enabled != null && _scroll.hasClients) {
+      widget.badgeCache?.savePosition(_user, _scroll.offset);
+    }
+    _scroll.dispose();
     _client.close();
     super.dispose();
   }
@@ -374,6 +407,18 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
           if (!_rows.any((r) => r.id == row.id)) _rows.add(row);
         }
       });
+      if (_restorePosition) {
+        _restorePosition = false;
+        final position = widget.badgeCache?.position(_user) ?? 0.0;
+        if (position > 0) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || !_scroll.hasClients) return;
+            _scroll.jumpTo(
+              position.clamp(0.0, _scroll.position.maxScrollExtent).toDouble(),
+            );
+          });
+        }
+      }
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -761,6 +806,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
       ],
     ),
     body: ListView(
+      controller: _scroll,
       padding: const EdgeInsets.all(12),
       children: [
         if (const bool.fromEnvironment('MIAU_AWARDS_ENABLED'))
