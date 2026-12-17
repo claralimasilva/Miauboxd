@@ -94,7 +94,13 @@ class _LibraryScreenState extends State<LibraryScreen>
             content: Text('Entre na Conta Miau para abrir o perfil.'),
           ),
         );
-        toggleSettings(true);
+        // OAuth callback already opens the profile tab. Do not open a
+        // competing backup panel before it consumes the pending code.
+        if (isWebRuntime) {
+          selectTab(4);
+        } else {
+          toggleSettings(true);
+        }
         return;
       }
       final own = await SocialProfiles(cloud).read(expectedUser: user);
