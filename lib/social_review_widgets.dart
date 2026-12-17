@@ -478,6 +478,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                                   user: _user!,
                                   verified: !_busy,
                                   service: _posts,
+                                  actions: _reviewActions,
+                                  interaction: _interactions[review.id],
                                 ),
                             if (_more)
                               TextButton(
@@ -718,7 +720,9 @@ class _ReviewTile extends StatelessWidget {
     setLike:(wanted)=>actions.like(review.id,review.id,user:user,wanted:wanted),
     sendReply:(id,body)=>actions.sendConfirmed(review.id,id,review.author,body,user:user),
     openReplies:() async {
-      await showDialog<void>(context:context,builder:(_)=>SocialReviewThreadDialog(review:review,user:user));
+      var changed=false;
+      await showDialog<void>(context:context,builder:(_)=>SocialReviewThreadDialog(review:review,user:user,onChanged:()=>changed=true));
+      return changed;
     },
   );
 }
