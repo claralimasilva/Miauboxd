@@ -300,8 +300,9 @@ class CommunityPosts {
     required String user,
     required bool wanted,
   }) async {
-    if (!_uuid.hasMatch(id))
+    if (!_uuid.hasMatch(id)) {
       throw const FormatException('Publicação inválida.');
+    }
     if (wanted) {
       await _request(
         'miauboxd_community_likes',

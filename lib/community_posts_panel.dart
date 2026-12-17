@@ -366,10 +366,11 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
         ),
       ),
     );
-    if (mounted)
+    if (mounted) {
       await _mutate(() async {
         await _refreshInteractions();
       });
+    }
   }
 
   @override
