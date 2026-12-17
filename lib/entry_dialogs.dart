@@ -144,6 +144,7 @@ class EntryDialog extends StatefulWidget {
     this.onDelete,
     this.onHiddenChanged,
     this.onQuickAdd,
+    this.onSavePosterAction,
   });
 
   final MediaKind kind;
@@ -154,6 +155,8 @@ class EntryDialog extends StatefulWidget {
   final VoidCallback? onDelete;
   final VoidCallback? onHiddenChanged;
   final Future<bool> Function(MediaEntry)? onQuickAdd;
+  final Future<bool> Function(MediaEntry previous, MediaEntry next)?
+      onSavePosterAction;
 
   @override
   State<EntryDialog> createState() => _EntryDialogState();
@@ -197,21 +200,61 @@ class _EntryDialogState extends State<EntryDialog> {
     });
   }
 
-  void _toggleFavorite() {
-    setState(() => favorite = !favorite);
+  Future<bool> _savePosterChange(MediaEntry next) async {
+    final previous = currentEntry;
+    final save = widget.onSavePosterAction;
+    if (previous == null || save == null || _adding) return false;
+    setState(() => _adding = true);
+    try {
+      final saved = await save(previous, next);
+      if (!mounted) return false;
+      if (!saved) {
+        _showFeedback('Não foi possível salvar a alteração.', error: true);
+        return false;
+      }
+      setState(() => currentEntry = MediaEntry.fromJson(next.toJson()));
+      return true;
+    } catch (_) {
+      _showFeedback('Não foi possível salvar a alteração.', error: true);
+      return false;
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
+  }
+
+  Future<void> _toggleFavorite() async {
+    if (_adding) return;
+    final wanted = !favorite;
+    final immediate = isSaved && widget.onSavePosterAction != null;
+    if (immediate) {
+      final next = MediaEntry.fromJson(currentEntry!.toJson())
+        ..favorite = wanted;
+      if (!await _savePosterChange(next) || !mounted) return;
+    }
+    setState(() => favorite = wanted);
     _showFeedback(
-      favorite
-          ? 'Favorito selecionado. Salve para confirmar.'
-          : 'Favorito removido da seleção. Salve para confirmar.',
+      immediate
+          ? (wanted ? 'Adicionado aos favoritos' : 'Removido dos favoritos')
+          : (wanted
+                ? 'Favorito selecionado. Salve para confirmar.'
+                : 'Favorito removido da seleção. Salve para confirmar.'),
     );
   }
 
-  void _changeReminder(WorkReminder? value) {
+  Future<void> _changeReminder(WorkReminder? value) async {
+    if (_adding) return;
+    final immediate = isSaved && widget.onSavePosterAction != null;
+    if (immediate) {
+      final next = MediaEntry.fromJson(currentEntry!.toJson())..reminder = value;
+      if (!await _savePosterChange(next) || !mounted) return;
+    }
     setState(() => reminder = value);
     _showFeedback(
-      value == null
-          ? 'Lembrete removido. Salve para confirmar.'
-          : 'Lembrete configurado. Salve para confirmar.',
+      immediate
+          ? (value == null ? 'Lembrete removido' : 'Lembrete salvo')
+          : (value == null
+                ? 'Lembrete removido. Salve para confirmar.'
+                : 'Lembrete configurado. Salve para confirmar.'),
     );
   }
 
