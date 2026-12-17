@@ -929,7 +929,7 @@ class _EntryDialogState extends State<EntryDialog> {
                     markCompletion = choice == ReviewStatusChoice.completed;
                     status = reviewStatusAfter(status, choice);
                   }
-                  if (!mounted || status == null) return;
+                  if (!mounted || !context.mounted || status == null) return;
                   final count = int.tryParse(total.text) ?? 0;
                   var watched = int.tryParse(progress.text) ?? 0;
                   if (status == MediaStatus.completed && count > 0) {
