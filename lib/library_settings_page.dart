@@ -72,11 +72,25 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             entries: items,
             resetLocal: resetAccountLibrary,
             onSignedOut: view.onAccountReset,
+            onConnected: () => unawaited(initializeSocialSync()),
             restore: restoreAccountLibrary,
           ),
         ],
       ),
     ),
+    Card(child: ListTile(
+      leading: const Icon(Icons.privacy_tip_outlined),
+      title: const Text('Privacidade social'),
+      subtitle: const Text('Perfil, compartilhamento e sincronização'),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => SocialProfilePage(
+        privacyOnly: true,
+        onSocialChanged: () {
+          socialConsentCheckedUser = null;
+          unawaited(initializeSocialSync());
+        },
+      ))),
+    )),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-appearance'),
