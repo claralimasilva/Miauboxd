@@ -12,6 +12,45 @@ Finder posterButton(String tooltip) => find.byWidgetPredicate(
 );
 
 void main() {
+  testWidgets('holding a poster action shows its label without activating it', (
+    tester,
+  ) async {
+    var writes = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EntryDialog(
+            kind: MediaKind.film,
+            entry: MediaEntry(
+              id: 'tooltip-film',
+              title: 'Filme',
+              kind: MediaKind.film,
+            ),
+            isSaved: true,
+            onSavePosterAction: (previous, next) async {
+              writes++;
+              return true;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final favorite = posterButton('Adicionar aos favoritos');
+    await tester.longPress(favorite);
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('Adicionar aos favoritos'), findsOneWidget);
+    expect(writes, 0);
+    expect(tester.widget<IconButton>(favorite).isSelected, isFalse);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    await tester.tap(favorite);
+    await tester.pumpAndSettle();
+    expect(writes, 1);
+    expect(posterButton('Remover dos favoritos'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
   testWidgets('source is a compact link without a visible raw URL', (
     tester,
   ) async {
