@@ -252,18 +252,15 @@ class _CatalogSettingsState extends State<CatalogSettings> {
       final response = await requestSharedCatalog({
         'provider': 'tmdb',
         'path': '/3/movie/popular',
-        'params': {
-          'language': 'pt-BR',
-          'page': '1',
-          'include_adult': 'false',
-        },
+        'params': {'language': 'pt-BR', 'page': '1', 'include_adult': 'false'},
       });
       final error = sharedCatalogError(response);
       if (error != null) {
         message = error;
       } else if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        message = data is Map &&
+        message =
+            data is Map &&
                 data['results'] is List &&
                 (data['results'] as List).isNotEmpty
             ? 'Catálogo Miau conectado (TMDB).'
