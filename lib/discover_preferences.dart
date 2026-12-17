@@ -1,4 +1,5 @@
 import 'library.dart';
+import 'local_discover_model.dart';
 import 'work_availability.dart';
 
 const discoverSubscriptionsKey = 'discover_subscriptions_v1';
@@ -60,8 +61,9 @@ bool matchesDiscoverSubscriptions(
 ) => offers.any((offer) => isPreferredStreamingOffer(offer, subscriptions));
 List<MediaEntry> recommendDiscover(
   Iterable<MediaEntry> candidates,
-  Iterable<MediaEntry> library,
-) {
+  Iterable<MediaEntry> library, {
+  bool adaptive = true,
+}) {
   final known = library.toList();
   final ids = known.expand((entry) => [entry.id, ...entry.externalIds]).toSet();
   final weights = <String, double>{};
@@ -92,9 +94,14 @@ List<MediaEntry> recommendDiscover(
   final result = candidates
       .where((entry) => ![entry.id, ...entry.externalIds].any(ids.contains))
       .toList();
+  final model = adaptive ? LocalDiscoverModel.train(known, discoverGenre) : null;
+  final scores = {
+    for (final entry in result)
+      entry: model?.score(entry, discoverGenre) ?? score(entry),
+  };
   final order = {for (final (index, entry) in result.indexed) entry.id: index};
   result.sort((a, b) {
-    final diff = score(b).compareTo(score(a));
+    final diff = scores[b]!.compareTo(scores[a]!);
     return diff == 0 ? order[a.id]!.compareTo(order[b.id]!) : diff;
   });
   return result;
