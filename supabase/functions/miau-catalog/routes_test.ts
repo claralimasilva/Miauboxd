@@ -1,4 +1,4 @@
-import { catalogRoute, igdbQuery } from "./routes.ts";
+import { catalogRoute, igdbQuery, openCriticPublicData } from "./routes.ts";
 function check(value: boolean) { if (!value) throw new Error("assertion failed"); }
 Deno.test("allows and canonicalizes public catalog operations", () => {
   const url = catalogRoute("tmdb", "/3/search/movie", {query:"Duna: Parte Três", language:"pt-BR", page:"1"});
@@ -93,4 +93,29 @@ Deno.test("external reviews only permit public work routes and fixed critic scor
     try { catalogRoute("tmdb",path,{}); } catch { rejected = true; }
     check(rejected);
   }
+});
+
+
+Deno.test("OpenCritic permits only public fixed endpoints and strips review text", () => {
+  const search = catalogRoute("opencritic","/game/search",{criteria:"  Hades  "});
+  check(search.hostname === "opencritic-api.p.rapidapi.com");
+  check(search.searchParams.get("criteria") === "hades");
+  check(catalogRoute("opencritic","/game/42",{}).pathname === "/game/42");
+  check(catalogRoute("opencritic","/review/game/42",{}).pathname === "/review/game/42");
+  for (const [path,params] of [
+    ["/game/0",{}], ["/game/42",{key:"secret"}], ["/review/game/42",{page:"99"}],
+    ["/game/search",{criteria:"x",url:"https://example.org"}], ["/profile",{}],
+  ] as [string,Record<string,unknown>][]) {
+    let rejected=false;
+    try { catalogRoute("opencritic",path,params); } catch { rejected=true; }
+    check(rejected);
+  }
+  const rows = openCriticPublicData("/review/game/42", [
+    {Outlet:{name:"Example"},Authors:[{name:"Author"}],externalUrl:"https://example.com/review",snippet:"copyrighted text",score:90},
+    {Outlet:{name:"Bad"},externalUrl:"http://example.com/review"},
+    {Outlet:{name:"Bad"},externalUrl:"https://user:secret@example.com"},
+  ]) as Record<string,unknown>[];
+  check(rows.length === 1 && rows[0].outlet === "Example");
+  check(!("snippet" in rows[0]));
+  check(!JSON.stringify(rows).includes("secret"));
 });
