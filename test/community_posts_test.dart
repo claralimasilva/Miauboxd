@@ -249,8 +249,10 @@ void main() {
         );
       }
       if (request.url.path.endsWith('/miauboxd_community_posts')) {
-        expect(request.url.queryParameters['select'],
-            contains('!miauboxd_community_posts_author_id_fkey!inner'));
+        expect(
+          request.url.queryParameters['select'],
+          contains('!miauboxd_community_posts_author_id_fkey!inner'),
+        );
       }
       if (request.method == 'POST' &&
           request.url.path.endsWith('/miauboxd_community_posts')) {
