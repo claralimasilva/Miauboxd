@@ -18,11 +18,38 @@ import 'android_social_push.dart';
 import 'platform_support.dart';
 import 'library.dart';
 
+/// Retains only the unread indicator, never notification text or authors.
+/// A different account or connection revision invalidates the snapshot.
+class SocialInboxBadgeCache {
+  (String, int, DateTime, bool)? _value;
+
+  bool? read(String user) {
+    final value = _value;
+    if (value == null ||
+        value.$1 != user ||
+        value.$2 != SocialConnections.revision ||
+        DateTime.now().difference(value.$3) >= const Duration(minutes: 1)) {
+      _value = null;
+      return null;
+    }
+    return value.$4;
+  }
+
+  void store(String user, int revision, bool unread) {
+    if (revision == SocialConnections.revision) {
+      _value = (user, revision, DateTime.now(), unread);
+    }
+  }
+
+  void clear() => _value = null;
+}
+
 class SocialInboxButton extends StatefulWidget {
   const SocialInboxButton({
     super.key,
     required this.user,
     this.onOpen,
+    this.badgeCache,
     this.color,
     this.releaseInbox,
     this.refreshLocal,
@@ -30,6 +57,7 @@ class SocialInboxButton extends StatefulWidget {
     this.library = const [],
   });
   final Color? color;
+  final SocialInboxBadgeCache? badgeCache;
   final String? user;
   final SocialOpenWork? onOpen;
   final ReleaseInbox? releaseInbox;
@@ -83,27 +111,38 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
       widget.releaseInbox?.addListener(_localChanged);
     }
     if (oldWidget.user != widget.user) {
+      widget.badgeCache?.clear();
       _unread = false;
       _check();
     }
   }
 
-  Future<void> _check() async {
+  Future<void> _check({bool force = false}) async {
     final generation = ++_generation;
     final user = widget.user;
-    if (user == null) return;
+    if (user == null) {
+      widget.badgeCache?.clear();
+      return;
+    }
     _lastCheck = DateTime.now();
     final client = http.Client();
     try {
-      final status = await SocialNotifications(
-        MiauCloud(client),
-      ).inboxStatus(user);
-      final unread = status.unread;
+      final cloud = MiauCloud(client);
+      await cloud.requireAccount(expectedUser: user);
+      if (!mounted || generation != _generation) return;
+      final revision = SocialConnections.revision;
+      final cached = force ? null : widget.badgeCache?.read(user);
+      final unread =
+          cached ?? (await SocialNotifications(cloud).inboxStatus(user)).unread;
       if (mounted && generation == _generation) {
+        if (cached == null) widget.badgeCache?.store(user, revision, unread);
         setState(() => _unread = unread);
       }
     } catch (_) {
-      if (mounted && generation == _generation) setState(() => _unread = false);
+      if (mounted && generation == _generation) {
+        widget.badgeCache?.clear();
+        setState(() => _unread = false);
+      }
     } finally {
       client.close();
     }
@@ -132,7 +171,7 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
           ),
         ),
       );
-      if (mounted) await _check();
+      if (mounted) await _check(force: true);
     },
   );
 }
@@ -143,6 +182,7 @@ class HomeSocialInboxButton extends StatefulWidget {
     super.key,
     this.onOpen,
     required this.onAccount,
+    this.badgeCache,
     this.releaseInbox,
     this.refreshLocal,
     this.onOpenRelease,
@@ -150,6 +190,7 @@ class HomeSocialInboxButton extends StatefulWidget {
   });
   final SocialOpenWork? onOpen;
   final VoidCallback onAccount;
+  final SocialInboxBadgeCache? badgeCache;
   final ReleaseInbox? releaseInbox;
   final Future<void> Function()? refreshLocal;
   final Future<void> Function(String id)? onOpenRelease;
@@ -184,6 +225,7 @@ class _HomeSocialInboxButtonState extends State<HomeSocialInboxButton> {
         return SocialInboxButton(
           user: user,
           onOpen: widget.onOpen,
+          badgeCache: widget.badgeCache,
           color: Colors.white,
           releaseInbox: widget.releaseInbox,
           refreshLocal: widget.refreshLocal,
