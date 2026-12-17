@@ -427,16 +427,24 @@ class MiauCloud {
   // Multiple catalog, profile and backup clients can need a refresh at once.
   // Serialize refreshes within this runtime and re-read the persisted session
   // before using a rotating refresh token.
-  static Future<void> _headerQueue = Future<void>.value();
+  static Future<void>? _headerQueue;
 
   Future<Map<String, String>> headers({String? expectedUser}) async {
     final user = await requireAccount(expectedUser: expectedUser);
-    final result = _headerQueue.then((_) => _sessionHeaders(user));
-    _headerQueue = result.then<void>(
+    final previous = _headerQueue;
+    final result = previous == null
+        ? _sessionHeaders(user)
+        : previous.then((_) => _sessionHeaders(user));
+    final barrier = result.then<void>(
       (_) {},
       onError: (Object _, StackTrace _) {},
     );
-    return result;
+    _headerQueue = barrier;
+    try {
+      return await result;
+    } finally {
+      if (identical(_headerQueue, barrier)) _headerQueue = null;
+    }
   }
 
   Future<Map<String, String>> _sessionHeaders(String expectedUser) async {
