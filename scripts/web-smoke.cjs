@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
   const browser = await chromium.launch({headless:true});
   try {
     const page = await browser.newPage({viewport:{width:1440,height:900}});
-    const url = 'http://127.0.0.1:8765/Miauboxd/';
+    const url = 'http://127.0.0.1:8765/';
     for (const width of [1440,360,1024]) {
       await page.setViewportSize({width,height:900});
       await page.goto(url,{waitUntil:'domcontentloaded'});
