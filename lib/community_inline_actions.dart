@@ -27,7 +27,9 @@ class CommunityInlineActions extends StatefulWidget {
     this.deleteInlineReply,
     this.editInlineReply,
     this.currentUser,
+    this.hintText = 'Escreva um comentário…',
   });
+  final String hintText;
   final CommunityInteraction? interaction;
   final bool enabled;
   final Future<CommunityInteraction> Function() refresh;
@@ -396,7 +398,7 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
           maxLength: 1000,
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
-            hintText: 'Escreva um comentário…',
+            hintText: widget.hintText,
             counterText: '',
             isDense: true,
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(20)),
