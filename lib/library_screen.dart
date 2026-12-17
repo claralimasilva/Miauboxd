@@ -228,7 +228,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       unawaited(publishHomeWidgets(items, calendar.releases, widget.prefs));
       refreshCalendar();
       scheduleCloudBackup();
-      scheduleSocialSync();
+      unawaited(initializeSocialSync());
       syncSteamOnOpen();
       syncPlayStationOnOpen();
       openReleaseNotification();
@@ -455,7 +455,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         unawaited(syncWorkReminders(items, widget.prefs, force: true));
       }
       calendar.schedule(items);
-      scheduleSocialSync();
+      unawaited(initializeSocialSync());
       refreshCalendar(force: true);
       syncSteamOnOpen();
       syncPlayStationOnOpen();
@@ -477,6 +477,8 @@ class _LibraryScreenState extends State<LibraryScreen>
   Timer? cloudTimer;
   Timer? socialTimer;
   bool socialSyncBusy = false;
+  bool socialConsentChecking = false;
+  String? socialConsentCheckedUser;
   int socialFailures = 0;
   bool rewardsBusy = false;
 
