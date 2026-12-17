@@ -421,10 +421,12 @@ class _LibraryScreenState extends State<LibraryScreen>
         );
         return;
       }
+      _socialBadgeCache.invalidateInbox();
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => SocialNotificationsPage(
             user: cloud.userId,
+            badgeCache: _socialBadgeCache,
             onOpen: (entry) => edit(entry),
             releaseInbox: calendar.inbox,
             library: items,
@@ -492,6 +494,67 @@ class _LibraryScreenState extends State<LibraryScreen>
       syncPlayStationOnOpen();
       unawaited(AndroidSocialPush.sync());
       unawaited(_openDestinationsAndCampaign());
+    }
+  }
+
+  // Ask only on a normal startup, never on every resume or tab change.
+  // A refusal is respected; a deliberate opt-out in the center is permanent
+  // until the user explicitly enables it again.
+  bool _startupNoticePromptBusy = false;
+
+  Future<void> _requestStartupNotifications() async {
+    if (!mounted || !isAndroidNative || _startupNoticePromptBusy) return;
+    _startupNoticePromptBusy = true;
+    final client = http.Client();
+    try {
+      final local = await AndroidSocialPush.state();
+      if (!mounted || local.isEmpty) return;
+      final prefs = widget.prefs;
+      const permissionKey = 'notification_permission_prompt_at_v1';
+      final last = prefs.getInt(permissionKey);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if ((prefs.getBool('notifications_enabled') ?? true) &&
+          local['allowed'] != true &&
+          (last == null || now - last >= const Duration(days: 7).inMilliseconds)) {
+        await prefs.setInt(permissionKey, now);
+        await androidServices.invokeMethod<bool>('requestNotifications');
+      }
+      if (!mounted) return;
+      final cloud = MiauCloud(client);
+      await cloud.readSession();
+      final user = cloud.userId;
+      if (!mounted || user == null || local['configured'] != true ||
+          prefs.getString(AndroidSocialPush.preference) == user ||
+          prefs.getBool(AndroidSocialPush.promptDecisionKey(user)) == true) return;
+      final state = await AndroidSocialPush.state();
+      if (!mounted || state['allowed'] != true || state['channelAllowed'] == false) return;
+      final status = await SocialNotifications(cloud).inboxStatus(user);
+      if (!mounted || !status.socialEnabled) return;
+      final accept = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Avisos da comunidade'),
+          content: const Text('Quer receber avisos de seguidores, curtidas, respostas e menções na gaveta, mesmo com o Miauboxd fechado? Você pode alterar isso em Notificações.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Agora não')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Ativar avisos')),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      if (accept == true) {
+        final result = await AndroidSocialPush.syncDetailed(enable: true, expectedUser: user);
+        if (result.success) await prefs.setBool(AndroidSocialPush.promptDecisionKey(user), true);
+        if (mounted && !result.success) ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(result.message)));
+      } else {
+        await prefs.setBool(AndroidSocialPush.promptDecisionKey(user), true);
+      }
+    } catch (_) {
+      // Optional feature: never block entry into the library.
+    } finally {
+      client.close();
+      _startupNoticePromptBusy = false;
     }
   }
 
@@ -805,7 +868,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       syncSteamOnOpen();
       syncPlayStationOnOpen();
       unawaited(AndroidSocialPush.sync());
-      unawaited(_openDestinationsAndCampaign());
+      unawaited(_openDestinationsAndCampaign().then((_) => _requestStartupNotifications()));
     });
     diaryOpen =
         (widget.prefs.getStringList('diary_open_sections') ?? ['history'])
