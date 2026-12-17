@@ -1114,7 +1114,12 @@ class _DiscoverPageState extends State<DiscoverPage>
     ];
   }
 
-  String _chartKey(MediaKind kind, String chart, MediaKind? selected, String search) {
+  String _chartKey(
+    MediaKind kind,
+    String chart,
+    MediaKind? selected,
+    String search,
+  ) {
     if (selected == MediaKind.series && search.isEmpty && chart == 'recent') {
       return '${kind.name}:true:premieres:$search';
     }
@@ -1149,7 +1154,11 @@ class _DiscoverPageState extends State<DiscoverPage>
       loading.clear();
 
       for (final kind in types) {
-        for (final chart in _charts(kind, selected, search).where((chart) => chart != 'recommended')) {
+        for (final chart in _charts(
+          kind,
+          selected,
+          search,
+        ).where((chart) => chart != 'recommended')) {
           final key = _chartKey(kind, chart, selected, search);
           if (refresh || append || !cache.containsKey(key)) {
             loading.add(key);
@@ -1188,7 +1197,11 @@ class _DiscoverPageState extends State<DiscoverPage>
     }
     await Future.wait([
       for (final kind in types)
-        for (final chart in _charts(kind, selected, search).where((chart) => chart != 'recommended'))
+        for (final chart in _charts(
+          kind,
+          selected,
+          search,
+        ).where((chart) => chart != 'recommended'))
           () async {
             if (!mounted || request != generation) return;
             final key = _chartKey(kind, chart, selected, search);
@@ -1214,7 +1227,8 @@ class _DiscoverPageState extends State<DiscoverPage>
                       rawg: rawg,
                       page: sectionPage,
                     )
-                  : selected == MediaKind.series && search.isEmpty &&
+                  : selected == MediaKind.series &&
+                        search.isEmpty &&
                         (chart == 'recent' || chart == 'seasons')
                   ? await requestCatalog.seriesPremieres(
                       tmdb: tmdb,
@@ -1347,7 +1361,8 @@ class _DiscoverPageState extends State<DiscoverPage>
                   confirmedOffers[entry.id] == true),
         )
         .toList();
-    final entries = submitted.isEmpty &&
+    final entries =
+        submitted.isEmpty &&
             (chart == 'recommended' ||
                 (category == null && mode == 'recommended'))
         ? recommendDiscover(filtered, widget.library)
@@ -1357,15 +1372,17 @@ class _DiscoverPageState extends State<DiscoverPage>
         : chart == 'seasons'
         ? 'novas temporadas'
         : chart == 'recent'
-        ? (category == MediaKind.series ? 'estreias dos últimos 90 dias' : 'lançamentos recentes')
+        ? (category == MediaKind.series
+              ? 'estreias dos últimos 90 dias'
+              : 'lançamentos recentes')
         : chart == 'recommended' || (category == null && mode == 'recommended')
         ? 'para você'
         : chart == 'trending'
         ? (kind == MediaKind.game
-            ? 'populares entre lançamentos'
-            : kind == MediaKind.anime
-            ? 'em alta / em exibição'
-            : 'em alta na semana')
+              ? 'populares entre lançamentos'
+              : kind == MediaKind.anime
+              ? 'em alta / em exibição'
+              : 'em alta na semana')
         : 'populares';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

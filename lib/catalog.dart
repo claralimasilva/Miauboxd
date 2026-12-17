@@ -179,23 +179,27 @@ class Catalog {
     final end = DateTime(now.year, now.month, now.day);
     final start = end.subtract(const Duration(days: 90));
     String date(DateTime value) => value.toIso8601String().split('T').first;
-    final data = await get(
-      Uri.https('api.themoviedb.org', '/3/discover/tv', {
-        'api_key': tmdb,
-        'language': 'pt-BR',
-        'page': '$page',
-        'include_adult': 'false',
-        'sort_by': 'popularity.desc',
-        if (returning) ...{
-          'air_date.gte': date(start),
-          'air_date.lte': date(end),
-          'first_air_date.lte': date(start.subtract(const Duration(days: 1))),
-        } else ...{
-          'first_air_date.gte': date(start),
-          'first_air_date.lte': date(end),
-        },
-      }),
-    ) as JsonMap;
+    final data =
+        await get(
+              Uri.https('api.themoviedb.org', '/3/discover/tv', {
+                'api_key': tmdb,
+                'language': 'pt-BR',
+                'page': '$page',
+                'include_adult': 'false',
+                'sort_by': 'popularity.desc',
+                if (returning) ...{
+                  'air_date.gte': date(start),
+                  'air_date.lte': date(end),
+                  'first_air_date.lte': date(
+                    start.subtract(const Duration(days: 1)),
+                  ),
+                } else ...{
+                  'first_air_date.gte': date(start),
+                  'first_air_date.lte': date(end),
+                },
+              }),
+            )
+            as JsonMap;
     final rows = (data['results'] as List? ?? [])
         .whereType<JsonMap>()
         .where((row) => row['adult'] != true && row['id'] is int)
@@ -212,17 +216,21 @@ class Catalog {
       for (var i = 0; i < rows.length; i += 4) {
         final batch = await Future.wait(
           rows.skip(i).take(4).map((row) async {
-            final details = await get(
-              Uri.https('api.themoviedb.org', "/3/tv/${row['id']}", {
-                'api_key': tmdb,
-                'language': 'pt-BR',
-              }),
-            ) as JsonMap;
+            final details =
+                await get(
+                      Uri.https('api.themoviedb.org', "/3/tv/${row['id']}", {
+                        'api_key': tmdb,
+                        'language': 'pt-BR',
+                      }),
+                    )
+                    as JsonMap;
             final recentSeason = (details['seasons'] as List? ?? [])
                 .whereType<JsonMap>()
-                .any((season) =>
-                    (season['season_number'] as num? ?? 0) > 1 &&
-                    recentDate(season['air_date']));
+                .any(
+                  (season) =>
+                      (season['season_number'] as num? ?? 0) > 1 &&
+                      recentDate(season['air_date']),
+                );
             return recentSeason ? row : null;
           }),
         );
