@@ -75,11 +75,12 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
 
   Future<void> _refresh() async {
     final value = await widget.refresh();
-    if (mounted)
+    if (mounted) {
       setState(() {
         _confirmed = value;
         _invalid = false;
       });
+    }
   }
 
   Future<void> _like() => _run(() async {

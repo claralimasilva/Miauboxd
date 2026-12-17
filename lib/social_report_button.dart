@@ -46,10 +46,10 @@ class _SocialReportButtonState extends State<SocialReportButton> {
             (4, 'Outro motivo'),
           ])
             if (code != 3 || widget.onSpoiler == null)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, code),
-              child: Text(label),
-            ),
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, code),
+                child: Text(label),
+              ),
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context),
             child: const Text('Cancelar'),
@@ -107,11 +107,18 @@ class _SocialReportButtonState extends State<SocialReportButton> {
 
   Future<void> _choose(String value) async {
     if (_busy) return;
-    if (value == 'report') { await _report(); return; }
+    if (value == 'report') {
+      await _report();
+      return;
+    }
     final spoiler = widget.onSpoiler;
     if (spoiler == null || widget.spoilerMarked) return;
     setState(() => _busy = true);
-    try { await spoiler(); } finally { if (mounted) setState(() => _busy = false); }
+    try {
+      await spoiler();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -121,24 +128,40 @@ class _SocialReportButtonState extends State<SocialReportButton> {
       return PopupMenuButton<String>(
         tooltip: 'Opções de moderação',
         enabled: !_busy,
-        icon: Icon(widget.spoilerMarked || _sent ? Icons.flag_rounded : Icons.flag_outlined,
-          color: colors.onSurface, size: 20),
+        icon: Icon(
+          widget.spoilerMarked || _sent
+              ? Icons.flag_rounded
+              : Icons.flag_outlined,
+          color: colors.onSurface,
+          size: 20,
+        ),
         onSelected: _choose,
         itemBuilder: (_) => [
-          PopupMenuItem(value: 'spoiler', enabled: !widget.spoilerMarked,
-            child: Text(widget.spoilerMarked ? 'Marcado como spoiler' : 'Marcar como spoiler')),
-          if (widget.allowDenounce) PopupMenuItem(value: 'report', enabled: !_sent,
-            child: Text(_sent ? 'Denúncia registrada' : 'Denunciar')),
+          PopupMenuItem(
+            value: 'spoiler',
+            enabled: !widget.spoilerMarked,
+            child: Text(
+              widget.spoilerMarked
+                  ? 'Marcado como spoiler'
+                  : 'Marcar como spoiler',
+            ),
+          ),
+          if (widget.allowDenounce)
+            PopupMenuItem(
+              value: 'report',
+              enabled: !_sent,
+              child: Text(_sent ? 'Denúncia registrada' : 'Denunciar'),
+            ),
         ],
       );
     }
     return IconButton(
-    tooltip: _sent ? 'Denúncia registrada' : 'Denunciar',
-    visualDensity: VisualDensity.compact,
-    color: colors.onSurface,
-    disabledColor: colors.onSurfaceVariant,
-    icon: Icon(_sent ? Icons.flag_rounded : Icons.flag_outlined, size: 18),
-    onPressed: _busy || _sent ? null : _report,
-  );
+      tooltip: _sent ? 'Denúncia registrada' : 'Denunciar',
+      visualDensity: VisualDensity.compact,
+      color: colors.onSurface,
+      disabledColor: colors.onSurfaceVariant,
+      icon: Icon(_sent ? Icons.flag_rounded : Icons.flag_outlined, size: 18),
+      onPressed: _busy || _sent ? null : _report,
+    );
   }
 }

@@ -609,11 +609,18 @@ class _CommunitySpoilerContentState extends State<CommunitySpoilerContent> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.onReport != null)
-          Align(alignment: Alignment.centerRight, child: SocialReportButton(
-            user: widget.reportUser ?? '', target: widget.reportTarget ?? '', scope: 0,
-            allowDenounce: widget.reportUser != null && widget.reportTarget != null,
-            onSpoiler: _report, spoilerMarked: _flagged,
-          )),
+          Align(
+            alignment: Alignment.centerRight,
+            child: SocialReportButton(
+              user: widget.reportUser ?? '',
+              target: widget.reportTarget ?? '',
+              scope: 0,
+              allowDenounce:
+                  widget.reportUser != null && widget.reportTarget != null,
+              onSpoiler: _report,
+              spoilerMarked: _flagged,
+            ),
+          ),
         if (_flagged && !_revealed)
           Container(
             padding: const EdgeInsets.all(16),
@@ -646,8 +653,7 @@ class _CommunitySpoilerContentState extends State<CommunitySpoilerContent> {
                 icon: const Icon(Icons.visibility_off_outlined, size: 18),
                 label: const Text('Ocultar'),
               ),
-            )
-
+            ),
         ],
         if (_error != null)
           Text(_error!, style: TextStyle(color: theme.colorScheme.error)),

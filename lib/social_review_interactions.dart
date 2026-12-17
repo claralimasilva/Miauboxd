@@ -97,16 +97,18 @@ class SocialReviewInteractions {
     required String user,
   }) async {
     if (ids.isEmpty) return {};
-    if (activity || ids.length > 21)
+    if (activity || ids.length > 21) {
       throw const FormatException('Comentários inválidos.');
+    }
     final rows = await _request(
       'rpc/miauboxd_social_review_interaction_summary',
       user,
       method: 'POST',
       body: {'targets': ids},
     );
-    if (rows is! List || rows.length > ids.length)
+    if (rows is! List || rows.length > ids.length) {
       throw const FormatException('Interações inválidas.');
+    }
     return {
       for (final row in rows)
         if (ids.contains(row['review_id']))

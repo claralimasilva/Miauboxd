@@ -357,8 +357,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         await _cloud.requireAccount(expectedUser: user);
       }
       if (!mounted) return;
-      if (revision != SocialConnections.revision)
+      if (revision != SocialConnections.revision) {
         throw const CloudFailure('As permissões mudaram. Atualize novamente.');
+      }
       if (!append) {
         widget.cache.store(
           user,
