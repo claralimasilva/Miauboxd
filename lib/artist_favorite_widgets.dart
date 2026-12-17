@@ -121,7 +121,12 @@ class _ArtistFavoriteButtonState extends State<ArtistFavoriteButton> {
 }
 
 class FavoriteArtistsPage extends StatefulWidget {
-  const FavoriteArtistsPage({super.key, this.onChanged, this.onOpenWork, this.onAddToCollection});
+  const FavoriteArtistsPage({
+    super.key,
+    this.onChanged,
+    this.onOpenWork,
+    this.onAddToCollection,
+  });
   final Future<void> Function(MediaEntry)? onOpenWork;
   final ArtistCollectionSave? onAddToCollection;
   final VoidCallback? onChanged;

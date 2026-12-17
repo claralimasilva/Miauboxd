@@ -160,8 +160,11 @@ extension _LibraryPages on _LibraryScreenState {
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).push<void>(
             MaterialPageRoute(
-              builder: (_) =>
-                  FavoriteArtistsPage(onChanged: scheduleCloudBackup, onOpenWork: openArtistWork, onAddToCollection: saveArtistCollection),
+              builder: (_) => FavoriteArtistsPage(
+                onChanged: scheduleCloudBackup,
+                onOpenWork: openArtistWork,
+                onAddToCollection: saveArtistCollection,
+              ),
             ),
           ),
           icon: const Icon(Icons.favorite_border_rounded),

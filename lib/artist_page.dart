@@ -136,10 +136,18 @@ class _ArtistPageState extends State<ArtistPage> {
     if (save == null || selected.isEmpty || savingSelection) return;
     setState(() => savingSelection = true);
     try {
-      final ok = await chooseArtistCollection(context, [for (final work in works) if (selected.contains(work.entry.id)) work.entry], save);
+      final ok = await chooseArtistCollection(context, [
+        for (final work in works)
+          if (selected.contains(work.entry.id)) work.entry,
+      ], save);
       if (mounted && ok) {
-        setState(() { selected.clear(); selecting = false; });
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Obras adicionadas à coleção.')));
+        setState(() {
+          selected.clear();
+          selecting = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Obras adicionadas à coleção.')),
+        );
       }
     } finally {
       if (mounted) setState(() => savingSelection = false);
@@ -228,14 +236,48 @@ class _ArtistPageState extends State<ArtistPage> {
             const SizedBox(height: 20),
             Text('Filmografia', style: theme.textTheme.titleLarge),
             if (widget.onAddToCollection != null)
-              Wrap(spacing: 8, children: [
-                TextButton.icon(onPressed: savingSelection ? null : () => setState(() { selecting = !selecting; selected.clear(); }),
-                  icon: Icon(selecting ? Icons.close : Icons.checklist_rounded), label: Text(selecting ? 'Cancelar seleção' : 'Selecionar obras')),
-                if (selecting) ...[
-                  TextButton(onPressed: savingSelection ? null : () => setState(() { selected.addAll(visible.map((w) => w.entry.id).where((id) => !selected.contains(id)).take(200 - selected.length).toList()); }), child: const Text('Selecionar visíveis')),
-                  FilledButton.icon(onPressed: selected.isEmpty || savingSelection ? null : addSelection, icon: const Icon(Icons.collections_bookmark_outlined), label: Text('Adicionar (${selected.length})')),
+              Wrap(
+                spacing: 8,
+                children: [
+                  TextButton.icon(
+                    onPressed: savingSelection
+                        ? null
+                        : () => setState(() {
+                            selecting = !selecting;
+                            selected.clear();
+                          }),
+                    icon: Icon(
+                      selecting ? Icons.close : Icons.checklist_rounded,
+                    ),
+                    label: Text(
+                      selecting ? 'Cancelar seleção' : 'Selecionar obras',
+                    ),
+                  ),
+                  if (selecting) ...[
+                    TextButton(
+                      onPressed: savingSelection
+                          ? null
+                          : () => setState(() {
+                              selected.addAll(
+                                visible
+                                    .map((w) => w.entry.id)
+                                    .where((id) => !selected.contains(id))
+                                    .take(200 - selected.length)
+                                    .toList(),
+                              );
+                            }),
+                      child: const Text('Selecionar visíveis'),
+                    ),
+                    FilledButton.icon(
+                      onPressed: selected.isEmpty || savingSelection
+                          ? null
+                          : addSelection,
+                      icon: const Icon(Icons.collections_bookmark_outlined),
+                      label: Text('Adicionar (${selected.length})'),
+                    ),
+                  ],
                 ],
-              ]),
+              ),
             const SizedBox(height: 8),
             if (partial)
               const Text('Dados em cache; podem estar desatualizados.'),
@@ -331,9 +373,26 @@ class _ArtistPageState extends State<ArtistPage> {
                         overflow: TextOverflow.ellipsis,
                       ),
                       selected: selected.contains(work.entry.id),
-                      trailing: selecting ? Checkbox(value:selected.contains(work.entry.id), onChanged:savingSelection ? null : (_) => toggleWork(work.entry.id)) : const Icon(Icons.chevron_right_rounded),
-                      onTap: savingSelection ? null : () => selecting ? toggleWork(work.entry.id) : openWork(work.entry),
-                      onLongPress: widget.onAddToCollection == null || savingSelection ? null : () { setState(() => selecting = true); toggleWork(work.entry.id); },
+                      trailing: selecting
+                          ? Checkbox(
+                              value: selected.contains(work.entry.id),
+                              onChanged: savingSelection
+                                  ? null
+                                  : (_) => toggleWork(work.entry.id),
+                            )
+                          : const Icon(Icons.chevron_right_rounded),
+                      onTap: savingSelection
+                          ? null
+                          : () => selecting
+                                ? toggleWork(work.entry.id)
+                                : openWork(work.entry),
+                      onLongPress:
+                          widget.onAddToCollection == null || savingSelection
+                          ? null
+                          : () {
+                              setState(() => selecting = true);
+                              toggleWork(work.entry.id);
+                            },
                     ),
                   ),
               ],

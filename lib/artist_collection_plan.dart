@@ -1,9 +1,12 @@
 import 'collections.dart';
 import 'library.dart';
 
-typedef ArtistCollectionSave = Future<bool> Function(
-  List<MediaEntry> works, String? collectionId, String? newTitle,
-);
+typedef ArtistCollectionSave =
+    Future<bool> Function(
+      List<MediaEntry> works,
+      String? collectionId,
+      String? newTitle,
+    );
 
 class ArtistCollectionPlan {
   const ArtistCollectionPlan(this.entries, this.collections, this.addedWorks);
@@ -42,29 +45,47 @@ ArtistCollectionPlan planArtistCollection({
       throw const FormatException('Identificador conflitante.');
     }
     final entry = MediaEntry(
-      id: work.id, title: work.title, kind: work.kind,
-      synopsis: work.synopsis, poster: work.poster, source: work.source,
-      sourceUrl: work.sourceUrl, externalIds: List.of(work.externalIds),
-      releaseYear: work.releaseYear, runtimeMinutes: work.runtimeMinutes,
-      externalRating: work.externalRating, total: work.total,
-      genres: List.of(work.genres), platforms: List.of(work.platforms),
+      id: work.id,
+      title: work.title,
+      kind: work.kind,
+      synopsis: work.synopsis,
+      poster: work.poster,
+      source: work.source,
+      sourceUrl: work.sourceUrl,
+      externalIds: List.of(work.externalIds),
+      releaseYear: work.releaseYear,
+      runtimeMinutes: work.runtimeMinutes,
+      externalRating: work.externalRating,
+      total: work.total,
+      genres: List.of(work.genres),
+      platforms: List.of(work.platforms),
     );
     entries.add(entry);
     ids.add(entry.id);
   }
   final existing = collections.where((c) => c.id == collectionId).toList();
   final title = newTitle?.trim();
-  if (existing.length > 1 || (existing.isEmpty && (title == null || title.isEmpty || title.length > 120)) ||
+  if (existing.length > 1 ||
+      (existing.isEmpty &&
+          (title == null || title.isEmpty || title.length > 120)) ||
       (existing.isNotEmpty && newTitle != null)) {
     throw const FormatException('Coleção inválida ou alterada.');
   }
   final next = [
     for (final c in collections)
       if (c.id == collectionId)
-        MediaCollection(id:c.id,title:c.title,cover:c.cover,franchise:c.franchise,
-          recommended:c.recommended,ids:[...c.ids,...ids])
-      else c,
-    if (existing.isEmpty) MediaCollection(id:collectionId,title:title!,ids:ids),
+        MediaCollection(
+          id: c.id,
+          title: c.title,
+          cover: c.cover,
+          franchise: c.franchise,
+          recommended: c.recommended,
+          ids: [...c.ids, ...ids],
+        )
+      else
+        c,
+    if (existing.isEmpty)
+      MediaCollection(id: collectionId, title: title!, ids: ids),
   ];
-  return ArtistCollectionPlan(entries, next, entries.length-library.length);
+  return ArtistCollectionPlan(entries, next, entries.length - library.length);
 }

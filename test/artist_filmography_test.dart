@@ -144,7 +144,9 @@ void main() {
             ArtistWork(film, {ArtistRole.actor}, {'Ana'}),
             ArtistWork(series, {ArtistRole.actor}, {'Bia'}),
           ]),
-          onOpenWork: (entry) async { opened = entry; },
+          onOpenWork: (entry) async {
+            opened = entry;
+          },
         ),
       ),
     );

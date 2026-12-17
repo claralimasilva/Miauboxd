@@ -485,13 +485,16 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   Future<void> openArtistWork(MediaEntry entry) async {
     if (!mounted || savingProgress) return;
-    final existing = items.where((item) => sameCatalogWork(item, entry)).firstOrNull;
+    final existing = items
+        .where((item) => sameCatalogWork(item, entry))
+        .firstOrNull;
     final target = existing ?? entry;
     if (!_openingEntry) {
       await edit(target, null, null, true);
       return;
     }
-    if (_nestedArtistWorks.length >= 3 || !_nestedArtistWorks.add(target.id)) return;
+    if (_nestedArtistWorks.length >= 3 || !_nestedArtistWorks.add(target.id))
+      return;
     try {
       await _editEntry(target, null, null, true);
     } finally {
@@ -551,7 +554,9 @@ class _LibraryScreenState extends State<LibraryScreen>
         onAddArtistCollection: saveArtistCollection,
         onReadCollectionWork: (work) {
           if (!mounted || !routeOpen) return null;
-          final matches = items.where((item) => sameCatalogWork(item, work)).toList();
+          final matches = items
+              .where((item) => sameCatalogWork(item, work))
+              .toList();
           if (matches.length != 1) return null;
           final saved = matches.single;
           savedEntry = saved;
@@ -734,8 +739,14 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
     if (result == null || savingProgress) return;
     final index = items.indexWhere((item) => item.id == result.id);
-    if (index >= 0 && (savedEntry == null || encodeLibrary([items[index]]) != deletionSnapshot)) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('A obra mudou. Abra os detalhes novamente.')));
+    if (index >= 0 &&
+        (savedEntry == null ||
+            encodeLibrary([items[index]]) != deletionSnapshot)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('A obra mudou. Abra os detalhes novamente.'),
+        ),
+      );
       return;
     }
     if (index < 0 && savedEntry != null) return;
