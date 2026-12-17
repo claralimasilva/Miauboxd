@@ -219,6 +219,8 @@ class ExpandableWorkPoster extends StatelessWidget {
                       ),
                       child: Image(
                         image: provider,
+                        width: 1000,
+                        height: MediaQuery.sizeOf(dialogContext).height * .85,
                         fit: BoxFit.contain,
                         semanticLabel: 'Capa ampliada de $title',
                         errorBuilder: (_, _, _) => const Padding(
