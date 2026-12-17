@@ -20,7 +20,6 @@ import 'discover_preferences.dart';
 import 'discover_hidden.dart';
 import 'discover_hidden_page.dart';
 import 'work_availability.dart';
-import 'discover_friends.dart';
 import 'social_search_results.dart';
 import 'artist_search_results.dart';
 import 'artist_collection_plan.dart';
@@ -2022,13 +2021,6 @@ class _DiscoverPageState extends State<DiscoverPage>
                     },
               child: const Text('Atualizar catálogo'),
             ),
-            if (submitted.isEmpty)
-              DiscoverFriends(
-                active: widget.active,
-                library: widget.library,
-                onOpen: widget.onSelect,
-                onAccount: widget.onAccount,
-              ),
             const Text(
               'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb e TVmaze. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
             ),

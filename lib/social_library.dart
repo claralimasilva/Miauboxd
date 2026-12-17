@@ -205,6 +205,9 @@ class SocialActivity {
     this.spoilerReported = false,
     this.body,
     this.dateKnown = true,
+    this.avatar = 0,
+    this.rating,
+    this.emotion,
   });
   factory SocialActivity.fromJson(Map row) => SocialActivity(
     row['user_id'] as String,
@@ -219,12 +222,19 @@ class SocialActivity {
     spoilerReported: row['spoiler_reported'] == true,
     body: row['body'] as String?,
     dateKnown: row['happened_at'] != null,
+    avatar: (row['author'] as Map)['avatar'] as int? ?? 0,
+    rating: ((row['work'] as Map)['feed_rating'] as num?)?.toDouble(),
+    emotion: (row['work'] as Map)['feed_emotion'] as int?,
   );
   final String owner, username, id;
   final String eventType;
   final bool spoilerReported, dateKnown;
   final String? body;
+  final int avatar;
+  final double? rating;
+  final int? emotion;
   bool get isReview => eventType == 'post' || eventType == 'review';
+  bool get isRating => eventType == 'rating';
   String get feedKey => '$eventType:$id';
   final SharedWork work;
   final DateTime at;
@@ -235,7 +245,7 @@ bool feedReviewNeedsSpoiler(
   SocialActivity event,
   Iterable<MediaEntry> library,
 ) =>
-    event.spoilerReported ||
+    event.isReview && (event.spoilerReported ||
     !library.any(
       (entry) =>
           entry.kind == event.work.kind &&
@@ -244,7 +254,7 @@ bool feedReviewNeedsSpoiler(
           (event.episode != null && event.episode! > 0
               ? entry.watchedEpisodes.contains(event.episode)
               : entry.status == MediaStatus.completed),
-    );
+    ));
 
 /// Local modification clock, recorded only after a successful library write.
 /// Unknown pre-upgrade data uses the epoch and cannot replace a newer version.

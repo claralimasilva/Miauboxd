@@ -861,6 +861,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         appBar: AppBar(
           backgroundColor: Color(widget.palette.header),
           centerTitle: true,
+          leadingWidth: !settingsOpen && tab == 0 ? 96 : null,
           leading: settingsOpen
               ? IconButton(
                   tooltip: 'Voltar',
@@ -868,11 +869,22 @@ class _LibraryScreenState extends State<LibraryScreen>
                   onPressed: () => toggleSettings(false),
                   icon: const Icon(Icons.arrow_back_rounded),
                 )
-              : IconButton(
-                  tooltip: 'Buscar na biblioteca',
-                  color: Colors.white,
-                  onPressed: openLibraryBrowser,
-                  icon: const Icon(Icons.search_rounded),
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Buscar na biblioteca',
+                      color: Colors.white,
+                      onPressed: openLibraryBrowser,
+                      icon: const Icon(Icons.search_rounded),
+                    ),
+                    if (tab == 0)
+                      HomeFriendsActivityButton(
+                        onOpen: (entry) => edit(entry),
+                        library: items,
+                        onAccount: () => toggleSettings(true),
+                      ),
+                  ],
                 ),
           actions: [
             if (!settingsOpen && tab == 0)
@@ -906,7 +918,7 @@ class _LibraryScreenState extends State<LibraryScreen>
               ? const Text('Ajustes', style: TextStyle(color: Colors.white))
               : Image.asset(
                   'assets/logo.png',
-                  width: 184,
+                  width: !settingsOpen && tab == 0 && viewportWidth < 420 ? 128 : 184,
                   fit: BoxFit.contain,
                   semanticLabel: 'Miauboxd',
                 ),
