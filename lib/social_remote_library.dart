@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_cache.dart';
 import 'app_failure.dart';
-import 'catalog.dart';
+import 'shared_catalog_resolver.dart';
 import 'catalog_screen.dart';
 import 'cloud_backup.dart';
 import 'library.dart';
@@ -70,16 +70,12 @@ Future<MediaEntry?> _fetchSharedCatalog(SharedWork work) async {
   final prefs = await SharedPreferences.getInstance();
   final client = ApiCacheClient(http.Client(), prefs);
   try {
-    final found = await Catalog(client).search(
-      work.kind,
-      work.title,
+    return await SharedCatalogResolver(client).resolve(
+      work,
       tmdb: await storage.read(key: 'tmdb') ?? '',
       omdb: await storage.read(key: 'omdb') ?? '',
       rawg: await storage.read(key: 'rawg') ?? '',
     );
-    return found
-        .where((entry) => catalogIdentifiers(entry).contains(work.catalogId))
-        .firstOrNull;
   } catch (_) {
     return null;
   } finally {
