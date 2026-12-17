@@ -93,4 +93,16 @@ void main() {
       isTrue,
     );
   });
+
+  test('OpenCritic match requires title, release year and recognized platform', () {
+    final game = MediaEntry(id:'rawg:42', title:'Hades', kind:MediaKind.game,
+      releaseYear:'2020', platforms:['Steam']);
+    final exact = {'name':'Hades', 'firstReleaseDate':'2020-09-17T00:00:00Z', 'platforms':['PC']};
+    expect(openCriticMatch(game, exact), isTrue);
+    expect(openCriticMatch(game, {...exact, 'name':'Hades II'}), isFalse);
+    expect(openCriticMatch(game, {...exact, 'firstReleaseDate':'2025-01-01'}), isFalse);
+    expect(openCriticMatch(game, {...exact, 'platforms':['PlayStation 5']}), isFalse);
+    expect(openCriticMatch(game, {...exact, 'platforms':[]}), isFalse);
+  });
+
 }
