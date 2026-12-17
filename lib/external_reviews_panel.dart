@@ -35,8 +35,9 @@ class ExternalReviewsPanelState extends State<ExternalReviewsPanel> {
     if (_busy || widget.episode != 0) return;
     final now = DateTime.now();
     final last = _lastAttempt;
-    if (last != null && now.difference(last) < const Duration(seconds: 15))
+    if (last != null && now.difference(last) < const Duration(seconds: 15)) {
       return;
+    }
     _lastAttempt = now;
     setState(() => _busy = true);
     try {
@@ -46,8 +47,9 @@ class ExternalReviewsPanelState extends State<ExternalReviewsPanel> {
       );
       if (mounted) setState(() => _data = data);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => _data = const ExternalReviewData([], [], true));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -55,13 +57,18 @@ class ExternalReviewsPanelState extends State<ExternalReviewsPanel> {
 
   Future<void> _open(String url) async {
     try {
-      if (await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication))
+      if (await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      )) {
         return;
+      }
     } catch (_) {}
-    if (mounted)
+    if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Não foi possível abrir a fonte.')),
       );
+    }
   }
 
   Widget _rating(ExternalRating row) => Card(

@@ -73,14 +73,15 @@ String? externalSourceUrl(Object? raw, Set<String> hosts) {
 List<ExternalRating> omdbReviewRatings(Map row) {
   final result = <ExternalRating>[];
   final meta = externalScore(row['Metascore'], 100);
-  if (meta != null)
+  if (meta != null) {
     result.add(ExternalRating('Metacritic via OMDb', meta, 100, critics: true));
+  }
   for (final item in (row['Ratings'] as List? ?? []).whereType<Map>()) {
     final value = item['Value'];
     if (value is! String) continue;
     if (item['Source'] == 'Rotten Tomatoes' && value.endsWith('%')) {
       final score = externalScore(value.substring(0, value.length - 1), 100);
-      if (score != null)
+      if (score != null) {
         result.add(
           ExternalRating(
             'Rotten Tomatoes via OMDb',
@@ -90,6 +91,7 @@ List<ExternalRating> omdbReviewRatings(Map row) {
             percentage: true,
           ),
         );
+      }
     }
   }
   final imdb = externalScore(row['imdbRating'], 10);
@@ -142,8 +144,9 @@ class ExternalReviews {
 
   Future<ExternalReviewData> read(MediaEntry work, {int episode = 0}) async {
     // A whole-work score is never a score for a particular episode.
-    if (episode != 0 || work.isSoftware)
+    if (episode != 0 || work.isSoftware) {
       return const ExternalReviewData([], [], false);
+    }
     final ids = catalogIdentifiers(work).toList()..sort();
     final key = '${work.kind.index}:${ids.join(',')}';
     final cached = _cache[key];
@@ -198,7 +201,7 @@ class ExternalReviews {
       String? platform,
     }) {
       final value = externalScore(raw, max);
-      if (value != null)
+      if (value != null) {
         ratings.add(
           ExternalRating(
             source,
@@ -210,6 +213,7 @@ class ExternalReviews {
             platform: platform,
           ),
         );
+      }
     }
 
     if (work.kind == MediaKind.film || work.kind == MediaKind.series) {
@@ -241,8 +245,9 @@ class ExternalReviews {
           final candidate = (row['external_ids'] as Map?)?['imdb_id'];
           if (imdb == null &&
               candidate is String &&
-              RegExp(r'^tt[0-9]+$').hasMatch(candidate))
+              RegExp(r'^tt[0-9]+$').hasMatch(candidate)) {
             imdb = candidate;
+          }
         });
         await attempt(() async {
           final access = await key('tmdb');
@@ -310,7 +315,7 @@ class ExternalReviews {
       final rawg = id('rawg:');
       final igdb = int.tryParse(id('igdb:') ?? '');
       final steam = id('steam:');
-      if (steam != null)
+      if (steam != null) {
         links.add(
           ExternalReviewLink(
             'Steam',
@@ -318,6 +323,7 @@ class ExternalReviews {
             'https://steamcommunity.com/app/$steam/reviews/',
           ),
         );
+      }
       if (rawg != null) {
         await attempt(() async {
           final access = await key('rawg');
@@ -347,7 +353,7 @@ class ExternalReviews {
               url: url,
             );
           }
-          if (!ratings.any((rating) => rating.critics))
+          if (!ratings.any((rating) => rating.critics)) {
             add(
               'Metacritic via RAWG',
               row['metacritic'],
@@ -355,6 +361,7 @@ class ExternalReviews {
               critics: true,
               url: url,
             );
+          }
           add(
             'RAWG · jogadores',
             row['rating'],
@@ -397,11 +404,13 @@ class ExternalReviews {
                 }),
               )
               .timeout(const Duration(seconds: 15));
-          if (response.statusCode != 200)
+          if (response.statusCode != 200) {
             throw const CatalogException('AniList indisponível.');
+          }
           final row = (jsonDecode(response.body)['data'] as Map?)?['Media'];
-          if (row is Map && row['id'] == int.parse(ani))
+          if (row is Map && row['id'] == int.parse(ani)) {
             add('AniList · usuários', row['averageScore'], 100, url: url);
+          }
         });
       }
     }
