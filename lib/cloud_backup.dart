@@ -11,6 +11,7 @@ import 'library.dart';
 import 'library_backup.dart';
 import 'discover_hidden.dart';
 import 'collections.dart';
+import 'artist_favorites.dart';
 import 'miau_rewards.dart';
 import 'miau_oauth_client.dart';
 
@@ -28,6 +29,7 @@ const cloudStringKeys = [
   'miau_goals_v1',
   'miau_rewards_unlocked_v1',
   discoverHiddenKey,
+  artistFavoritesKey,
 ];
 const cloudListKeys = ['miau_completed_goals_v1', 'library_pinned_ids'];
 
@@ -73,6 +75,8 @@ List<MediaEntry> validateCloudPayload(Map<String, dynamic> payload) {
     }
     if (key == 'media_collections_v1') {
       decodeCollections(value);
+    } else if (key == artistFavoritesKey) {
+      decodeArtistFavorites(value);
     } else if (key == discoverHiddenKey) {
       decodeHiddenDiscover(value);
     } else if (key == 'miau_goals_v1') {
@@ -124,6 +128,7 @@ Future<void> restoreCloudExtras(
     }
   }
   discoverHiddenRevision.value++;
+  artistFavoritesRevision.value++;
 }
 
 class MiauCloud {
@@ -847,6 +852,7 @@ Future<void> clearAccountPreferences(SharedPreferences prefs) async {
     }
   }
   discoverHiddenRevision.value++;
+  artistFavoritesRevision.value++;
 }
 
 bool cloudOperationBusy = false;
@@ -985,6 +991,10 @@ class CloudMergePlan {
       for (final id in {...l.keys, ...r.keys, ...b.keys}) {
         if (equal(l[id], r[id])) continue;
         if (base == null && (l[id] == null || r[id] == null)) continue;
+        if (group == artistFavoritesKey && base == null &&
+            ((l[id] as Map?)?['removed'] == true || (r[id] as Map?)?['removed'] == true)) {
+          continue;
+        }
         if (base != null && (equal(l[id], b[id]) || equal(r[id], b[id]))) {
           continue;
         }
@@ -1011,6 +1021,8 @@ class CloudMergePlan {
           ? 'Obra'
           : group == 'media_collections_v1'
           ? 'Coleção'
+          : group == artistFavoritesKey
+          ? 'Artista favorito'
           : group == 'miau_goals_v1'
           ? 'Meta ou desafio'
           : group == discoverHiddenKey
@@ -1045,6 +1057,9 @@ class CloudMergePlan {
           chosen = z;
         } else if (base != null && equal(z, old)) {
           chosen = a;
+        } else if (base == null && group == artistFavoritesKey &&
+            ((a as Map?)?['removed'] == true || (z as Map?)?['removed'] == true)) {
+          chosen = (a as Map?)?['removed'] == true ? a : z;
         } else if (base == null && (a == null || z == null)) {
           chosen = a ?? z;
         } else {
