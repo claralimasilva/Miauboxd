@@ -6,15 +6,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_cache.dart';
 import 'artist_catalog.dart';
+import 'artist_page.dart';
 import 'catalog_screen.dart' show storage;
 import 'library.dart';
 import 'loading_skeleton.dart';
-
-String artistRoleLabel(ArtistRole role) => switch (role) {
-  ArtistRole.actor => 'Ator / atriz',
-  ArtistRole.voiceActor => 'Dublagem',
-  ArtistRole.director => 'Direção',
-};
 
 /// The credits section never consumes catalog quota just by opening a work.
 /// Its data is retained while the dialog is mounted, and the HTTP cache is
@@ -178,7 +173,14 @@ class _ArtistCreditRow extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) => SizedBox(
           width: width.toDouble(),
-          child: ArtistCreditCard(credit: credits[index]),
+          child: ArtistCreditCard(
+            credit: credits[index],
+            onOpen: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => ArtistPage(artist: credits[index]),
+              ),
+            ),
+          ),
         ),
       ),
     );
