@@ -478,10 +478,9 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
                 onReport: post.author == user
                     ? null
                     : () => widget.service.reportSpoiler(post.id, user: user),
-                child: Text(post.body),
-              ),
-            if (verified)
-              CommunityInlineActions(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text(post.body),
+                  CommunityInlineActions(
                 key: ValueKey('actions:${post.id}'),
                 interaction: widget.interaction,
                 enabled: !_busy,
@@ -489,6 +488,8 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
                 setLike: (wanted)=>widget.service.setLike(post.id,user:user,wanted:wanted),
                 sendReply: (id,body)=>widget.service.saveReply(post.id,id,body,user:user),
                 openReplies: _reply,
+                  ),
+                ]),
               ),
             if (_error != null)
               Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
