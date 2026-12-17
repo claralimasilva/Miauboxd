@@ -85,10 +85,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       trailing: const Icon(Icons.chevron_right_rounded),
       onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => SocialProfilePage(
         privacyOnly: true,
-        onSocialChanged: () {
-          socialConsentCheckedUser = null;
-          unawaited(initializeSocialSync());
-        },
+        onSocialChanged: scheduleSocialSync,
       ))),
     )),
     Card(
