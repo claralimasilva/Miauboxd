@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,6 +18,14 @@ class IgdbSettings extends StatefulWidget {
 class _IgdbSettingsState extends State<IgdbSettings> {
   final storage = const FlutterSecureStorage();
   Future<void> configure() async {
+    if (kIsWeb) {
+      await showDialog<void>(context: context, builder: (context) => AlertDialog(
+        title: const Text('IGDB na versão web'),
+        content: const Text('A IGDB não aceita consultas diretas de navegadores. O Miauboxd usa o catálogo compartilhado na web quando disponível. Suas credenciais pessoais continuam disponíveis no Android.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Entendi'))],
+      ));
+      return;
+    }
     final id = TextEditingController(
       text: await storage.read(key: IgdbClient.clientIdKey),
     );
@@ -138,9 +147,7 @@ class _IgdbSettingsState extends State<IgdbSettings> {
   Widget build(BuildContext context) => ListTile(
     leading: const Icon(Icons.timer_outlined),
     title: const Text('IGDB — tempo estimado de jogo'),
-    subtitle: const Text(
-      'Credenciais pessoais · configuração e teste de conexão',
-    ),
+    subtitle: Text(kIsWeb ? 'Catálogo compartilhado na web' : 'Credenciais pessoais · configuração e teste de conexão'),
     onTap: configure,
   );
 }
