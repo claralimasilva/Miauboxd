@@ -576,10 +576,13 @@ class _CollectionShareState extends State<_CollectionShare> {
             ),
           ),
         ),
-        FilledButton.icon(
-          onPressed: busy ? null : share,
-          icon: const Icon(Icons.share),
-          label: const Text('Compartilhar imagem'),
+        const SizedBox(height: 12),
+        Center(
+          child: FilledButton.icon(
+            onPressed: busy ? null : share,
+            icon: const Icon(Icons.share),
+            label: const Text('Compartilhar imagem'),
+          ),
         ),
       ],
     ),
