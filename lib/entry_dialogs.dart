@@ -807,10 +807,13 @@ class _EntryDialogState extends State<EntryDialog> {
                       currentEntry != null &&
                       widget.prefs != null) ...[
                     const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: openEpisodes,
-                      icon: const Icon(Icons.video_library_outlined),
-                      label: const Text('Temporadas e episódios'),
+                    Align(
+                      alignment: Alignment.center,
+                      child: OutlinedButton.icon(
+                        onPressed: openEpisodes,
+                        icon: const Icon(Icons.video_library_outlined),
+                        label: const Text('Temporadas e episódios'),
+                      ),
                     ),
                   ],
                   if (episodic && !imported) ...[
