@@ -441,7 +441,11 @@ class Catalog {
         return data.cast<JsonMap>().map((row) {
           final show = row['show'] as JsonMap;
           final id = show['id'];
-          final imdb = (show['externals'] as JsonMap?)?['imdb'];
+          final image = show['image'] as JsonMap?;
+        fillPoster(image?['original']);
+        fillPoster(image?['medium']);
+        if (synopsis.isEmpty) synopsis = cleanText(show['summary']);
+        final imdb = (show['externals'] as JsonMap?)?['imdb'];
           return MediaEntry(
             id: 'tvmaze:$id',
             externalIds: [
@@ -489,6 +493,11 @@ class Catalog {
             sourceUrl: 'https://rawg.io/games/${row['slug']}',
             externalRating: score(row['metacritic'], 'Metacritic', 100),
             releaseYear: cleanText(row['released']).split('-').first,
+            platforms: (row['platforms'] as List? ?? [])
+                .whereType<JsonMap>()
+                .map((value) => cleanText((value['platform'] as JsonMap?)?['name']))
+                .where((name) => name.isNotEmpty)
+                .toList(),
           );
         }).toList();
     }
@@ -806,6 +815,20 @@ class Catalog {
     final id = entry.id.split(':').last;
     var title = entry.title;
     var synopsis = entry.synopsis;
+    var poster = entry.poster;
+    void fillPoster(Object? value) {
+      if (!validCatalogPoster(poster) && validCatalogPoster(cleanText(value))) {
+        poster = cleanText(value);
+      }
+    }
+
+    void tmdbPoster(Object? value) {
+      final path = cleanText(value);
+      if (path.startsWith('/') && !path.startsWith('//')) {
+        fillPoster('https://image.tmdb.org/t/p/w342$path');
+      }
+    }
+
     var rating = entry.externalRating;
     var total = entry.total;
     var year = entry.releaseYear;
@@ -831,6 +854,7 @@ class Catalog {
                 }),
               )
               as JsonMap;
+      tmdbPoster(row['poster_path']);
       title = preferredTitle(row['title'] ?? row['name'], title);
       total = row['number_of_episodes'] as int? ?? total;
       year = preferredTitle(
@@ -863,6 +887,7 @@ class Catalog {
             10,
           );
           if (external.isNotEmpty) rating = external;
+          fillPoster(other['Poster']);
           if (synopsis.isEmpty) synopsis = cleanText(other['Plot']);
           final fallbackRuntime = int.tryParse(
             cleanText(other['Runtime']).split(' ').first,
@@ -878,7 +903,7 @@ class Catalog {
       }
       final localized = cleanText(row['overview']);
       if (localized.isNotEmpty) synopsis = localized;
-      if (synopsis.isEmpty || genres.isEmpty) {
+      if (synopsis.isEmpty || genres.isEmpty || !validCatalogPoster(poster)) {
         try {
           final fallback =
               await get(
@@ -888,6 +913,7 @@ class Catalog {
                     }),
                   )
                   as JsonMap;
+          tmdbPoster(fallback['poster_path']);
           if (synopsis.isEmpty) synopsis = cleanText(fallback['overview']);
           if (genres.isEmpty) genres = names(fallback['genres']);
         } catch (_) {
@@ -911,6 +937,7 @@ class Catalog {
         if (row['Response'] == 'False') {
           throw const CatalogException('Detalhes não disponíveis na OMDb.');
         }
+        fillPoster(row['Poster']);
         synopsis = cleanText(row['Plot']);
         year = preferredTitle(row['Year'], year);
         runtime = parseRuntime(row['Runtime']) ?? runtime;
@@ -928,6 +955,7 @@ class Catalog {
       final row =
           await get(Uri.https('api.rawg.io', '/api/games/$id', {'key': rawg}))
               as JsonMap;
+      fillPoster(row['background_image']);
       synopsis = cleanText(row['description_raw']);
       year = preferredTitle(cleanText(row['released']).split('-').first, year);
       genres = names(row['genres']);
@@ -943,6 +971,9 @@ class Catalog {
         final payload =
             await get(Uri.https('api.jikan.moe', '/v4/anime/$id')) as JsonMap;
         final row = payload['data'] as JsonMap;
+        final images = row['images'] as JsonMap?;
+        fillPoster((images?['jpg'] as JsonMap?)?['large_image_url']);
+        fillPoster((images?['jpg'] as JsonMap?)?['image_url']);
         synopsis = preferredTitle(row['synopsis'], synopsis);
         total = row['episodes'] as int? ?? total;
         year = preferredTitle(row['year']?.toString(), year);
@@ -994,6 +1025,7 @@ class Catalog {
     }
     if (entry.kind == MediaKind.anime &&
         (synopsis.isEmpty ||
+            !validCatalogPoster(poster) ||
             genres.isEmpty ||
             platforms.isEmpty ||
             total == 0)) {
@@ -1007,7 +1039,7 @@ class Catalog {
                 headers: {'Content-Type': 'application/json'},
                 body: jsonEncode({
                   'query':
-                      'query(\$id:Int){Media(${mal ? 'idMal' : 'id'}:\$id,type:ANIME){id idMal description episodes genres format seasonYear}}',
+                      'query(\$id:Int){Media(${mal ? 'idMal' : 'id'}:\$id,type:ANIME){id idMal description episodes genres format seasonYear coverImage{large}}}',
                   'variables': {'id': number},
                 }),
               )
@@ -1016,6 +1048,7 @@ class Catalog {
             final data = jsonDecode(response.body) as JsonMap;
             final row = (data['data'] as JsonMap?)?['Media'] as JsonMap?;
             if (row != null) {
+              fillPoster((row['coverImage'] as JsonMap?)?['large']);
               if (synopsis.isEmpty) synopsis = cleanText(row['description']);
               if (total == 0) total = row['episodes'] as int? ?? 0;
               if (genres.isEmpty) {
@@ -1054,7 +1087,7 @@ class Catalog {
       kind: entry.kind,
       synopsis: synopsis,
       total: total,
-      poster: entry.poster,
+      poster: poster,
       externalRating: rating,
       source: entry.source,
       sourceUrl: entry.sourceUrl,
