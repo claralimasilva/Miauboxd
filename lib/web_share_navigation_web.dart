@@ -11,8 +11,12 @@ extension type _SessionStorage(JSObject _) implements JSObject {
   external void removeItem(JSString key);
 }
 
-@JS('history.replaceState')
-external void _replaceState(JSAny? data, JSString unused, JSString url);
+@JS('history')
+external _BrowserHistory get _history;
+
+extension type _BrowserHistory(JSObject _) implements JSObject {
+  external void replaceState(JSAny? data, JSString unused, JSString url);
+}
 
 const _key = 'miauboxd_pending_public_share_v1';
 
@@ -25,7 +29,7 @@ Uri? capture() {
     } catch (_) {
       // Storage may be blocked; the current navigation still works.
     }
-    _replaceState(null, ''.toJS, miauboxdWebOrigin.toJS);
+    _history.replaceState(null, ''.toJS, miauboxdWebOrigin.toJS);
     return current;
   }
   try {
