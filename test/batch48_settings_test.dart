@@ -42,10 +42,12 @@ void main() {
       'Aplicativo e armazenamento',
     );
     await tester.scrollUntilVisible(maintenance, 150);
-    await tester.tap(maintenance);
+    await tester.ensureVisible(find.text('Aplicativo e armazenamento'));
+    await tester.tap(find.text('Aplicativo e armazenamento'));
     await tester.pumpAndSettle();
     expect(find.text('Verificar atualizações'), findsOneWidget);
-    await tester.tap(maintenance);
+    await tester.ensureVisible(find.text('Aplicativo e armazenamento'));
+    await tester.tap(find.text('Aplicativo e armazenamento'));
     await tester.pumpAndSettle();
     await tester.drag(
       find.byKey(const ValueKey('settings-scroll')),
@@ -54,7 +56,7 @@ void main() {
     await tester.pumpAndSettle();
     final appearance = find.widgetWithText(ExpansionTile, 'Aparência');
     await tester.ensureVisible(appearance);
-    await tester.tap(appearance);
+    await tester.tap(find.text('Aparência'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(ChoiceChip, 'Claro'), findsOneWidget);
     for (final tab in ['Diário', 'Lista', 'Início', 'Diário']) {
