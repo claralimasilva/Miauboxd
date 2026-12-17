@@ -5,10 +5,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'cloud_backup.dart';
 import 'library.dart';
 import 'releases.dart';
+import 'social_profile_link.dart';
 import 'web_push_bridge.dart';
 import 'web_push_devices.dart';
 
 String _eventKey(String value) => sha256.convert(utf8.encode(value)).toString();
+
+String _workDestination(MediaEntry? entry) {
+  if (entry == null) return './';
+  final link = workShareUrl(entry);
+  if (link == null) return './';
+  return './?${Uri(queryParameters: {'w': link.queryParameters['w']!, 'k': entry.kind.name, 't': 'Obra'}).query}';
+}
 
 List<Map<String, String>> webReminderEvents(
   List<MediaEntry> entries,
@@ -40,6 +48,7 @@ List<Map<String, String>> webReminderEvents(
           'reminder:${entry.id}:${day.year}-${day.month}-${day.day}',
         ),
         'due_at': day.toUtc().toIso8601String(),
+        'destination': _workDestination(entry),
       });
     }
   }
@@ -54,6 +63,7 @@ List<Map<String, String>> webEpisodeEvents(
   required bool enabled,
   required Set<String> muted,
 }) {
+  final byId = {for (final entry in entries) entry.id: entry};
   final upcoming =
       eligibleReleases(
             releases,
@@ -71,6 +81,7 @@ List<Map<String, String>> webEpisodeEvents(
         (r) => {
           'event_key': _eventKey('episode:${r.key}'),
           'due_at': r.at.toUtc().toIso8601String(),
+          'destination': _workDestination(byId[r.entryId]),
         },
       )
       .toList();
