@@ -911,7 +911,10 @@ class _DiscoverPageState extends State<DiscoverPage>
   final discoverModelMemo = DiscoverModelMemo();
   Set<String> favoriteArtistIds = {};
   int _mlPreferencesGeneration = 0;
-  void _favoritesChanged() { if (mounted) unawaited(readPreferences()); }
+  void _favoritesChanged() {
+    if (mounted) unawaited(readPreferences());
+  }
+
   SearchIntentStore? intentStore;
   List<int> get intentOrder {
     if (submitted.isEmpty || intentStore?.enabled != true) {
@@ -996,7 +999,13 @@ class _DiscoverPageState extends State<DiscoverPage>
     if (!mounted || ticket != _mlPreferencesGeneration) return;
     var favorites = <String>{};
     if (store != null) {
-      try { favorites = ArtistFavoriteStore(prefs).favorites.map((artist) => artist.id).toSet(); } catch (_) { /* Keep malformed data untouched. */ }
+      try {
+        favorites = ArtistFavoriteStore(
+          prefs,
+        ).favorites.map((artist) => artist.id).toSet();
+      } catch (_) {
+        /* Keep malformed data untouched. */
+      }
     }
     final next = (prefs.getStringList(discoverSubscriptionsKey) ?? []).toSet();
     setState(() {
@@ -1012,8 +1021,13 @@ class _DiscoverPageState extends State<DiscoverPage>
       intentStore = store;
       favoriteArtistIds = favorites;
       hideSpecials = prefs.getBool('discover_hide_specials') ?? false;
-      adaptiveRecommendations =
-          store == null ? false : (prefs.getBool('discover_adaptive_recommendations:${store.scope}') ?? prefs.getBool('discover_adaptive_recommendations') ?? true);
+      adaptiveRecommendations = store == null
+          ? false
+          : (prefs.getBool(
+                  'discover_adaptive_recommendations:${store.scope}',
+                ) ??
+                prefs.getBool('discover_adaptive_recommendations') ??
+                true);
       _hidden = readHiddenDiscover(prefs);
     });
   }
@@ -1799,18 +1813,25 @@ class _DiscoverPageState extends State<DiscoverPage>
                           'Usa suas avaliações e preferências localmente. Desative para usar a ordenação anterior.',
                         ),
                         value: adaptiveRecommendations,
-                        onChanged: intentStore == null ? null : (value) async {
-                          final store = intentStore!;
-                          setState(() => adaptiveRecommendations = value);
-                          if (!value) discoverModelMemo.clear();
-                          await store.prefs.setBool('discover_adaptive_recommendations:${store.scope}', value);
-                        },
+                        onChanged: intentStore == null
+                            ? null
+                            : (value) async {
+                                final store = intentStore!;
+                                setState(() => adaptiveRecommendations = value);
+                                if (!value) discoverModelMemo.clear();
+                                await store.prefs.setBool(
+                                  'discover_adaptive_recommendations:${store.scope}',
+                                  value,
+                                );
+                              },
                       ),
                     if (mode == 'recommended' && adaptiveRecommendations)
                       ListTile(
                         dense: true,
                         title: const Text('Recalcular recomendações'),
-                        subtitle: const Text('Reconstrói o modelo a partir da biblioteca atual, sem consultar o catálogo.'),
+                        subtitle: const Text(
+                          'Reconstrói o modelo a partir da biblioteca atual, sem consultar o catálogo.',
+                        ),
                         onTap: () => setState(discoverModelMemo.clear),
                       ),
                     if (onlySubscriptions)

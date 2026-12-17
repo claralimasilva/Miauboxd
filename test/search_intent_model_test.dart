@@ -4,30 +4,40 @@ import 'package:miauboxd/search_intent_model.dart';
 
 void main() {
   test('cold start uses available text evidence without hiding categories', () {
-    final model=SearchIntentModel();
-    expect(model.rank('Obra',relevance:{2:2}).first,2);
-    expect(model.rank('Obra',relevance:{2:2}).toSet(),{1,2,3,4,5,6});
+    final model = SearchIntentModel();
+    expect(model.rank('Obra', relevance: {2: 2}).first, 2);
+    expect(model.rank('Obra', relevance: {2: 2}).toSet(), {1, 2, 3, 4, 5, 6});
   });
 
-  test('memoized ranks invalidate on training and do not leak mutable lists', () {
-    final model=SearchIntentModel();
-    model.rank('Jessy').clear();
-    expect(model.rank('Jessy'),[1,2,3,4,5,6]);
-    for(var i=0;i<12;i++) {model.observe('Jessy',6);}
-    expect(model.rank('Jessy').first,6);
-  });
+  test(
+    'memoized ranks invalidate on training and do not leak mutable lists',
+    () {
+      final model = SearchIntentModel();
+      model.rank('Jessy').clear();
+      expect(model.rank('Jessy'), [1, 2, 3, 4, 5, 6]);
+      for (var i = 0; i < 12; i++) {
+        model.observe('Jessy', 6);
+      }
+      expect(model.rank('Jessy').first, 6);
+    },
+  );
 
-  test('concurrent learning serializes updates across local store instances', () async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs=await SharedPreferences.getInstance();
-    final a=SearchIntentStore(prefs,'scope');
-    final b=SearchIntentStore(prefs,'scope');
-    await Future.wait([for(var i=0;i<20;i++) (i.isEven?a:b).observe('Jessy',6)]);
-    expect(a.read().rank('Jessy').first,6);
-    expect(identical(a.read(),a.read()),isTrue);
-    await b.reset();
-    expect(a.read().rank('Jessy'),[1,2,3,4,5,6]);
-  });
+  test(
+    'concurrent learning serializes updates across local store instances',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final a = SearchIntentStore(prefs, 'scope');
+      final b = SearchIntentStore(prefs, 'scope');
+      await Future.wait([
+        for (var i = 0; i < 20; i++) (i.isEven ? a : b).observe('Jessy', 6),
+      ]);
+      expect(a.read().rank('Jessy').first, 6);
+      expect(identical(a.read(), a.read()), isTrue);
+      await b.reset();
+      expect(a.read().rank('Jessy'), [1, 2, 3, 4, 5, 6]);
+    },
+  );
 
   test(
     'cold start preserves all categories and explicit handles prioritize users',

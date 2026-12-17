@@ -75,7 +75,10 @@ class SearchIntentModel {
 
   List<int> rank(String query, {Map<int, double> relevance = const {}}) {
     if (query.trim().startsWith('@')) return [5, 1, 2, 3, 4, 6];
-    final cacheKey = jsonEncode([normalize(query), for(final category in categories) relevance[category] ?? 0]);
+    final cacheKey = jsonEncode([
+      normalize(query),
+      for (final category in categories) relevance[category] ?? 0,
+    ]);
     final cached = _rankCache[cacheKey];
     if (cached != null) return List.of(cached);
     final vector = tokens(query);
@@ -106,7 +109,7 @@ class SearchIntentModel {
     // manufacture evidence for a query with no learned words.
     final known = vector.where(vocabulary.contains).toList();
     if (known.isEmpty) {
-      result.sort((a,b) {
+      result.sort((a, b) {
         final diff = (relevance[b] ?? 0).compareTo(relevance[a] ?? 0);
         return diff != 0 ? diff : a.compareTo(b);
       });
@@ -188,10 +191,12 @@ class SearchIntentStore {
     }
     return _model!;
   }
+
   Future<void> observe(String query, int category) {
     final work = _writes.then((_) async {
       if (!enabled || prefs.getBool(cloudResetPendingKey) == true) return;
-      final model = SearchIntentModel.decode(prefs.getString(key))..observe(query, category);
+      final model = SearchIntentModel.decode(prefs.getString(key))
+        ..observe(query, category);
       await prefs.setString(key, model.encode());
     });
     _writes = work.then<void>((_) {}, onError: (Object _, StackTrace _) {});
@@ -199,7 +204,9 @@ class SearchIntentStore {
   }
 
   Future<void> reset() async {
-    final work = _writes.then((_) async { await prefs.remove(key); });
+    final work = _writes.then((_) async {
+      await prefs.remove(key);
+    });
     _writes = work.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     await work;
   }
@@ -217,7 +224,9 @@ Future<SearchIntentStore?> currentSearchIntentStore() async {
     final prefs = await SharedPreferences.getInstance();
     final user = cloud.userId;
     final owner = prefs.getString(cloudLocalOwnerKey);
-    if (prefs.getBool(cloudResetPendingKey) == true || (owner != null && owner != user)) return null;
+    if (prefs.getBool(cloudResetPendingKey) == true ||
+        (owner != null && owner != user))
+      return null;
     final scope = user == null
         ? 'guest'
         : sha256.convert(utf8.encode(user)).toString();

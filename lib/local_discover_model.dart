@@ -18,7 +18,9 @@ class LocalDiscoverModel {
 
   static double favoriteAffinity(MediaEntry entry, Set<String> favorites) {
     if (favorites.isEmpty) return 0;
-    final matches = ArtistFeatureCache.read(entry).intersection(favorites).length;
+    final matches = ArtistFeatureCache.read(
+      entry,
+    ).intersection(favorites).length;
     return matches == 0 ? 0 : math.min(.12, .08 + .02 * (matches - 1));
   }
 
@@ -87,9 +89,18 @@ class LocalDiscoverModel {
     if (entry.favorite) return (1.0, .8);
     if (entry.status == MediaStatus.dropped) return (0.0, .35);
     if (entry.episodic) {
-      final ratings = entry.subRatings.entries.where((pair) => pair.key.startsWith('episode:') && pair.value.isFinite && pair.value > 0 && pair.value <= 5).map((pair) => pair.value).toList();
+      final ratings = entry.subRatings.entries
+          .where(
+            (pair) =>
+                pair.key.startsWith('episode:') &&
+                pair.value.isFinite &&
+                pair.value > 0 &&
+                pair.value <= 5,
+          )
+          .map((pair) => pair.value)
+          .toList();
       if (ratings.length >= 2) {
-        final mean = ratings.fold<double>(0, (a,b) => a+b) / ratings.length;
+        final mean = ratings.fold<double>(0, (a, b) => a + b) / ratings.length;
         if (mean >= 4) return (1.0, .6);
         if (mean <= 2.5) return (0.0, .6);
       }

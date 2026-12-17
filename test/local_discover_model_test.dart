@@ -13,44 +13,82 @@ MediaEntry sample(String id, String genre, double rating) => MediaEntry(
 );
 
 void main() {
-  test('favorite artist improves cold start, removal and opt-out restore baseline', () {
-    final a = MediaEntry(id:'tmdb:movie:8001',title:'A',kind:MediaKind.film);
-    final b = MediaEntry(id:'tmdb:movie:8002',title:'B',kind:MediaKind.film);
-    ArtistFeatureCache.remember(b,['tmdb:person:800']);
-    expect(recommendDiscover([a,b],[],favoriteArtists:{'tmdb:person:800'}),[b,a]);
-    expect(recommendDiscover([a,b],[],favoriteArtists:{}),[a,b]);
-    expect(recommendDiscover([a,b],[],adaptive:false,favoriteArtists:{'tmdb:person:800'}),[a,b]);
-    expect(LocalDiscoverModel.favoriteAffinity(b,{'tmdb:person:800'}),lessThanOrEqualTo(.12));
-  });
+  test(
+    'favorite artist improves cold start, removal and opt-out restore baseline',
+    () {
+      final a = MediaEntry(
+        id: 'tmdb:movie:8001',
+        title: 'A',
+        kind: MediaKind.film,
+      );
+      final b = MediaEntry(
+        id: 'tmdb:movie:8002',
+        title: 'B',
+        kind: MediaKind.film,
+      );
+      ArtistFeatureCache.remember(b, ['tmdb:person:800']);
+      expect(
+        recommendDiscover([a, b], [], favoriteArtists: {'tmdb:person:800'}),
+        [b, a],
+      );
+      expect(recommendDiscover([a, b], [], favoriteArtists: {}), [a, b]);
+      expect(
+        recommendDiscover(
+          [a, b],
+          [],
+          adaptive: false,
+          favoriteArtists: {'tmdb:person:800'},
+        ),
+        [a, b],
+      );
+      expect(
+        LocalDiscoverModel.favoriteAffinity(b, {'tmdb:person:800'}),
+        lessThanOrEqualTo(.12),
+      );
+    },
+  );
 
-  test('episode ratings supply bounded work-level evidence without marking completion', () {
-    final e = MediaEntry(id:'show',title:'Series',kind:MediaKind.series,
-      status:MediaStatus.active,subRatings:{'episode:1':4.5,'episode:2':5});
-    expect(LocalDiscoverModel.feedback(e),(1.0,.6));
-    e.rating=1;
-    expect(LocalDiscoverModel.feedback(e),(0.0,1.0));
-  });
+  test(
+    'episode ratings supply bounded work-level evidence without marking completion',
+    () {
+      final e = MediaEntry(
+        id: 'show',
+        title: 'Series',
+        kind: MediaKind.series,
+        status: MediaStatus.active,
+        subRatings: {'episode:1': 4.5, 'episode:2': 5},
+      );
+      expect(LocalDiscoverModel.feedback(e), (1.0, .6));
+      e.rating = 1;
+      expect(LocalDiscoverModel.feedback(e), (0.0, 1.0));
+    },
+  );
 
-  test('held-out synthetic ranking: rejection is ranked below unknown content', () {
-    final training = [
-      for(var i=0;i<5;i++) sample('p$i','Ação',5),
-      for(var i=0;i<5;i++) sample('n$i','Terror',1),
-    ];
-    final unknown=sample('u','Drama',0), rejected=sample('r','Terror',0), liked=sample('l','Ação',0);
-    final candidates=[rejected,unknown,liked];
-    final baseline=recommendDiscover(candidates,training,adaptive:false);
-    final hybrid=recommendDiscover(candidates,training);
-    expect(baseline,[liked,rejected,unknown]);
-    expect(hybrid,[liked,unknown,rejected]);
-    // Pairwise preference accuracy on held-out synthetic examples.
-    int correct(List<MediaEntry> order) => [
-      order.indexOf(liked)<order.indexOf(unknown),
-      order.indexOf(liked)<order.indexOf(rejected),
-      order.indexOf(unknown)<order.indexOf(rejected),
-    ].where((ok)=>ok).length;
-    expect(correct(hybrid),3);
-    expect(correct(baseline),2);
-  });
+  test(
+    'held-out synthetic ranking: rejection is ranked below unknown content',
+    () {
+      final training = [
+        for (var i = 0; i < 5; i++) sample('p$i', 'Ação', 5),
+        for (var i = 0; i < 5; i++) sample('n$i', 'Terror', 1),
+      ];
+      final unknown = sample('u', 'Drama', 0),
+          rejected = sample('r', 'Terror', 0),
+          liked = sample('l', 'Ação', 0);
+      final candidates = [rejected, unknown, liked];
+      final baseline = recommendDiscover(candidates, training, adaptive: false);
+      final hybrid = recommendDiscover(candidates, training);
+      expect(baseline, [liked, rejected, unknown]);
+      expect(hybrid, [liked, unknown, rejected]);
+      // Pairwise preference accuracy on held-out synthetic examples.
+      int correct(List<MediaEntry> order) => [
+        order.indexOf(liked) < order.indexOf(unknown),
+        order.indexOf(liked) < order.indexOf(rejected),
+        order.indexOf(unknown) < order.indexOf(rejected),
+      ].where((ok) => ok).length;
+      expect(correct(hybrid), 3);
+      expect(correct(baseline), 2);
+    },
+  );
 
   test('cached artist credits contribute without fetching additional data', () {
     MediaEntry film(int id, double rating) => MediaEntry(

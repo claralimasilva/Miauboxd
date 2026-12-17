@@ -22,16 +22,20 @@ class ArtistSearchMemo {
   static final _rows = <String, (DateTime, List<ArtistCredit>, int, bool)>{};
   static (List<ArtistCredit>, int, bool)? read(String key) {
     final value = _rows[key];
-    if (value == null || DateTime.now().difference(value.$1) >= const Duration(minutes: 5)) {
+    if (value == null ||
+        DateTime.now().difference(value.$1) >= const Duration(minutes: 5)) {
       _rows.remove(key);
       return null;
     }
     return (List.of(value.$2), value.$3, value.$4);
   }
+
   static void store(String key, List<ArtistCredit> rows, int page, bool more) {
     if (rows.length > 200) return;
     _rows.remove(key);
-    while (_rows.length >= 12) { _rows.remove(_rows.keys.first); }
+    while (_rows.length >= 12) {
+      _rows.remove(_rows.keys.first);
+    }
     _rows[key] = (DateTime.now(), List.unmodifiable(rows), page, more);
   }
 }
@@ -118,7 +122,11 @@ class _ArtistSearchResultsState extends State<ArtistSearchResults> {
       final memoKey = '${key.isNotEmpty}:$query';
       final cached = !append && !force ? ArtistSearchMemo.read(memoKey) : null;
       if (cached != null) {
-        setState(() { artists = cached.$1; page = cached.$2; more = cached.$3; });
+        setState(() {
+          artists = cached.$1;
+          page = cached.$2;
+          more = cached.$3;
+        });
         return;
       }
       final transport = ApiCacheClient(
@@ -233,7 +241,8 @@ class _ArtistSearchResultsState extends State<ArtistSearchResults> {
           final score = match(b).compareTo(match(a));
           return score != 0 ? score : a.name.compareTo(b.name);
         });
-      if (failures == 0) ArtistSearchMemo.store(memoKey, ordered, next, hasMore);
+      if (failures == 0)
+        ArtistSearchMemo.store(memoKey, ordered, next, hasMore);
       setState(() {
         artists = ordered;
         page = next;
