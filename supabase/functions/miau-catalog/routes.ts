@@ -6,7 +6,7 @@ export function catalogRoute(provider: string, path: string, params: Record<stri
   if (!Object.hasOwn(hosts, provider)) throw new Error("provider");
   const p = provider as Exclude<Provider, "igdb">;
   const allowedPath = p === "tmdb"
-    ? /^\/3\/(?:trending\/(?:tv|movie)\/week|search\/(?:tv|movie|person)|discover\/tv|(?:tv|movie)\/(?:popular|now_playing|on_the_air|[1-9][0-9]{0,11}(?:\/watch\/providers|\/credits|\/external_ids|\/season\/[0-9]{1,4}(?:\/episode\/[0-9]{1,4})?)?)|person\/[1-9][0-9]{0,11}(?:\/combined_credits)?|find\/tt[0-9]{1,12})$/.test(path)
+    ? /^\/3\/(?:trending\/(?:tv|movie)\/week|search\/(?:tv|movie|person)|discover\/tv|(?:tv|movie)\/(?:popular|now_playing|on_the_air|[1-9][0-9]{0,11}(?:\/watch\/providers|\/credits|\/external_ids|\/reviews|\/season\/[0-9]{1,4}(?:\/episode\/[0-9]{1,4})?)?)|person\/[1-9][0-9]{0,11}(?:\/combined_credits)?|find\/tt[0-9]{1,12})$/.test(path)
     : p === "rawg" ? /^\/api\/games(?:\/[1-9][0-9]{0,11}(?:\/stores)?)?$/.test(path) : path === "/";
   if (!allowedPath) throw new Error("path");
   const validators: Record<string, RegExp> = p === "tmdb" ? {
@@ -92,7 +92,7 @@ function igdbRoute(path: string, params: Record<string, unknown>): URL {
 }
 export function igdbQuery(url: URL): string {
   if (url.pathname === "/v4/games") {
-    const fields = "id,name,first_release_date,cover.image_id,summary,platforms.name,genres.name,url";
+    const fields = "id,name,first_release_date,cover.image_id,summary,platforms.name,genres.name,url,aggregated_rating,aggregated_rating_count,rating,rating_count";
     const id = url.searchParams.get("id");
     if (id) return "fields " + fields + "; where id = " + id + "; limit 1;";
     const title = url.searchParams.get("title")!;
