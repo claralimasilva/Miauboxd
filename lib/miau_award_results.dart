@@ -106,8 +106,9 @@ class _AwardResultsPageState extends State<AwardResultsPage> {
     body: FutureBuilder<AwardPublishedResults?>(
       future: result,
       builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done)
+        if (snapshot.connectionState != ConnectionState.done) {
           return const Center(child: CircularProgressIndicator());
+        }
         if (snapshot.hasError) {
           return Center(
             child: TextButton(
@@ -117,8 +118,9 @@ class _AwardResultsPageState extends State<AwardResultsPage> {
           );
         }
         final data = snapshot.data;
-        if (data == null)
+        if (data == null) {
           return const Center(child: Text('Resultado não publicado.'));
+        }
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -212,8 +214,9 @@ class _WinnerCardState extends State<_WinnerCard> {
       if (!mounted) return;
       final render =
           boundary.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (render == null || render.size.width <= 0)
+      if (render == null || render.size.width <= 0) {
         throw StateError('Card unavailable');
+      }
       final image = await render.toImage(
         pixelRatio: (1080 / render.size.width).clamp(0.1, 3.0).toDouble(),
       );

@@ -48,14 +48,16 @@ class AwardPublishedResults {
   final List<AwardCategoryResult> categories;
   factory AwardPublishedResults.fromJson(Map<String, dynamic> json) {
     final rows = json['categories'] as List;
-    if (rows.length != AwardCategory.values.length)
+    if (rows.length != AwardCategory.values.length) {
       throw const FormatException('Invalid category count');
+    }
     final categories = rows
         .map((r) => AwardCategoryResult.fromJson(r as Map<String, dynamic>))
         .toList();
     if (categories.map((c) => c.category).toSet().length !=
-        AwardCategory.values.length)
+        AwardCategory.values.length) {
       throw const FormatException('Duplicate category');
+    }
     return AwardPublishedResults(
       json['year'] as int,
       DateTime.parse(json['published_at'] as String),
