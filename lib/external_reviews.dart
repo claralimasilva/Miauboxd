@@ -37,9 +37,12 @@ class ExternalReviewLink {
     this.url, {
     this.language,
     this.rating,
+    this.individual = false,
+    this.critics = false,
   });
   final String source, title, url;
   final String? language, rating;
+  final bool individual, critics;
 }
 
 class ExternalReviewData {
@@ -47,6 +50,9 @@ class ExternalReviewData {
   final List<ExternalRating> ratings;
   final List<ExternalReviewLink> links;
   final bool failed;
+
+  // Generic links to review pages alone do not prove any review exists.
+  bool get hasContent => ratings.isNotEmpty || links.any((link) => link.individual);
 }
 
 double? externalScore(Object? raw, int max) {
@@ -144,7 +150,7 @@ class ExternalReviews {
 
   Future<ExternalReviewData> read(MediaEntry work, {int episode = 0}) async {
     // A whole-work score is never a score for a particular episode.
-    if (episode != 0 || work.isSoftware) {
+    if (episode != 0 || work.isSoftware || catalogIdentifiers(work).isEmpty) {
       return const ExternalReviewData([], [], false);
     }
     final ids = catalogIdentifiers(work).toList()..sort();
@@ -281,6 +287,7 @@ class ExternalReviews {
                     : 'Resenha de usuário',
                 url,
                 language: 'pt-BR (consulta)',
+                individual: true,
                 rating: score == null ? null : '$score/10',
               ),
             );
