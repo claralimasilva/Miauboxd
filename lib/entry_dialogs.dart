@@ -149,6 +149,7 @@ class EntryDialog extends StatefulWidget {
     this.onMissingCommunityWork,
     this.onQuickAdd,
     this.onSavePosterAction,
+    this.isCatalogDuplicate,
   });
 
   final MediaKind kind;
@@ -165,6 +166,7 @@ class EntryDialog extends StatefulWidget {
   final Future<bool> Function(MediaEntry)? onQuickAdd;
   final Future<bool> Function(MediaEntry previous, MediaEntry next)?
   onSavePosterAction;
+  final bool Function(MediaEntry)? isCatalogDuplicate;
 
   @override
   State<EntryDialog> createState() => _EntryDialogState();
@@ -209,6 +211,58 @@ class _EntryDialogState extends State<EntryDialog> {
     _feedbackTimer = Timer(const Duration(seconds: 3), () {
       if (mounted) setState(() => _feedback = null);
     });
+  }
+
+  Future<void> _matchMetadata() async {
+    if (_adding || title.text.trim().length < 3 ||
+        status == MediaStatus.notGame) return;
+    final original = currentEntry;
+    final candidate = await Navigator.of(context).push<MediaEntry>(
+      MaterialPageRoute(
+        builder: (_) => CatalogScreen(
+          kind: widget.kind,
+          query: title.text.trim(),
+          matchMode: true,
+          alreadySaved: (work) {
+            if (original != null && conflictingCatalogIdentity(original, work)) {
+              return true;
+            }
+            final proposed = original == null
+                ? work
+                : fillMissingWorkMetadata(original, work);
+            return widget.isCatalogDuplicate?.call(proposed) ?? false;
+          },
+        ),
+      ),
+    );
+    if (!mounted || candidate == null) return;
+    if (original != null && conflictingCatalogIdentity(original, candidate)) {
+      _showFeedback('A obra possui um identificador incompatível.', error: true);
+      return;
+    }
+    final base = MediaEntry.fromJson({
+      ...(original?.toJson() ?? MediaEntry(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        title: title.text.trim(),
+        kind: widget.kind,
+      ).toJson()),
+      'title': title.text.trim(),
+      'synopsis': synopsis.text,
+    });
+    final next = fillMissingWorkMetadata(base, candidate);
+    if (widget.isCatalogDuplicate?.call(next) == true) {
+      _showFeedback('Esta obra já está na biblioteca.', error: true);
+      return;
+    }
+    setState(() {
+      currentEntry = next;
+      synopsis.text = next.synopsis;
+      if (original == null && episodic &&
+          (int.tryParse(total.text) ?? 0) == 0 && candidate.total > 0) {
+        total.text = '${candidate.total}';
+      }
+    });
+    _showFeedback('Correspondência selecionada. Salve para confirmar.');
   }
 
   Future<bool> _savePosterChange(MediaEntry next) async {
@@ -696,6 +750,22 @@ class _EntryDialogState extends State<EntryDialog> {
           maxLines: 3,
           decoration: const InputDecoration(labelText: 'Sinopse'),
         ),
+      ],
+      if (status != MediaStatus.notGame &&
+        (currentEntry == null ||
+            missingWorkMetadata(currentEntry!) ||
+            currentEntry!.source.isEmpty)) ...[
+      const SizedBox(height: 8),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          onPressed: _adding ? null : _matchMetadata,
+          icon: const Icon(Icons.manage_search_rounded),
+          label: Text(currentEntry == null
+              ? 'Buscar correspondência no catálogo'
+              : 'Completar capa e sinopse'),
+        ),
+      ),
       ],
     ];
     final statusSelector = MiauStatusSelector(
