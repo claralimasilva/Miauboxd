@@ -25,14 +25,14 @@ async function send(job:Job,vapidDetails:{subject:string,publicKey:string,privat
     await finish(job,"failed");return "failed";
   }
   // Re-check registration and lease immediately before external delivery.
-  const q=new URLSearchParams({job_id:"eq."+job.job_id,claim_id:"eq."+job.claim_id,state:"eq.sending",select:"job_id"});
+  const q=new URLSearchParams({job_id:"eq."+job.job_id,claim_id:"eq."+job.claim_id,state:"eq.sending",select:"job_id,destination"});
   const current=await db("miau_web_push_jobs?"+q);
   if(!Array.isArray(current)||current.length!==1)return "cancelled";
   let status=0;
   try {
     const ttl=Math.min(900,Math.max(0,Math.floor((Date.parse(job.expires_at)-Date.now())/1000)));
     if(!ttl){await finish(job,"failed");return "failed";}
-    const details=webpush.generateRequestDetails({endpoint:endpoint.href,keys:{p256dh:job.p256dh,auth:job.auth_key}},JSON.stringify(notification(job.event_kind,job.event_key)),{vapidDetails,TTL:ttl,urgency:"normal"});
+    const details=webpush.generateRequestDetails({endpoint:endpoint.href,keys:{p256dh:job.p256dh,auth:job.auth_key}},JSON.stringify(notification(job.event_kind,job.event_key,current[0].destination)),{vapidDetails,TTL:ttl,urgency:"normal"});
     const response=await fetch(endpoint.href,{method:details.method,headers:details.headers as HeadersInit,
       body:details.body ? new Uint8Array(details.body):undefined,redirect:"error",signal:AbortSignal.timeout(8000)});
     status=response.status;
