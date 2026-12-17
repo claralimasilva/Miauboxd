@@ -23,6 +23,7 @@ import 'work_availability.dart';
 import 'discover_friends.dart';
 import 'social_search_results.dart';
 import 'artist_search_results.dart';
+import 'artist_collection_plan.dart';
 import 'search_intent_model.dart';
 
 const storage = FlutterSecureStorage();
@@ -862,6 +863,7 @@ class DiscoverPage extends StatefulWidget {
     this.active = true,
     this.onAccount,
     this.onHiddenChanged,
+    this.onAddArtistCollection,
     this.deferDetails = false,
     this.consumeReload,
   });
@@ -874,6 +876,7 @@ class DiscoverPage extends StatefulWidget {
   final bool active;
   final VoidCallback? onAccount;
   final VoidCallback? onHiddenChanged;
+  final ArtistCollectionSave? onAddArtistCollection;
   @override
   State<DiscoverPage> createState() => _DiscoverPageState();
 }
@@ -1606,6 +1609,8 @@ class _DiscoverPageState extends State<DiscoverPage>
     preview: preview,
     onShowAll: () => selectSearchCategory(artistsSearchCategory),
     onFavoriteChanged: widget.onHiddenChanged,
+    onOpenWork: widget.onSelect,
+    onAddToCollection: widget.onAddArtistCollection,
     onSelected: () => unawaited(learnIntent(artistsSearchCategory, submitted)),
   );
 
