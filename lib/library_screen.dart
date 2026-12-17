@@ -265,6 +265,33 @@ class _LibraryScreenState extends State<LibraryScreen>
   late int tab = widget.initialTab;
   bool settingsOpen = false;
   bool settingsVisited = false;
+  int reloadGeneration = 0;
+  bool _revalidateDiscover = false;
+
+  bool consumeDiscoverReload() {
+    final requested = _revalidateDiscover;
+    _revalidateDiscover = false;
+    return requested;
+  }
+
+  void reloadApp() {
+    if (!mounted || savingProgress || syncingSteam || syncingPlayStation) {
+      return;
+    }
+    // Rebuild page-local state, not the repository or account. Keep pending
+    // backup timers, successful offline cache, quotas and saved preferences.
+    setState(() {
+      reloadGeneration++;
+      _revalidateDiscover = true;
+      settingsOpen = false;
+      revealedId = null;
+    });
+    DevEvents.setTab(1);
+    if (pages.hasClients) pages.jumpToPage(1);
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Aplicativo recarregado.')));
+  }
 
   void toggleSettings(bool open) {
     DevEvents.setTab(open ? 5 : tab);
@@ -800,8 +827,10 @@ class _LibraryScreenState extends State<LibraryScreen>
                           }
                         },
                         itemCount: 5,
-                        itemBuilder: (context, index) =>
-                            buildPage(context, index),
+                        itemBuilder: (context, index) => KeyedSubtree(
+                          key: ValueKey((reloadGeneration, index)),
+                          child: buildPage(context, index),
+                        ),
                       ),
                     ),
                   ),

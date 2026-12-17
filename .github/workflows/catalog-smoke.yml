@@ -1,0 +1,29 @@
+name: Catalog production smoke
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'lib/shared_catalog.dart'
+      - 'lib/catalog.dart'
+      - 'supabase/functions/miau-catalog/**'
+      - 'scripts/smoke-shared-catalog.py'
+      - '.github/workflows/catalog-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  guest-catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check shared catalog flag
+        env:
+          CATALOG_ENABLED: ${{ vars.MIAU_SHARED_CATALOG_ENABLED || 'true' }}
+        run: |
+          if [ "$CATALOG_ENABLED" != true ]; then
+            echo "::error::Release catalog flag is disabled"
+            exit 1
+          fi
+      - name: Guest requests to production
+        run: python3 scripts/smoke-shared-catalog.py

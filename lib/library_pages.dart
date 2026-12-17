@@ -22,6 +22,7 @@ extension _LibraryPages on _LibraryScreenState {
       return DiscoverPage(
         deferDetails: true,
         active: this.tab == 1,
+        consumeReload: consumeDiscoverReload,
         onAccount: () => selectTab(4),
         savedIds: libraryIndex.byId.keys.toSet(),
         onHiddenChanged: scheduleCloudBackup,

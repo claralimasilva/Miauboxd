@@ -384,6 +384,14 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             ),
           ),
           ListTile(
+            leading: const Icon(Icons.refresh_rounded),
+            title: const Text('Recarregar aplicativo'),
+            subtitle: const Text('Atualiza as telas sem apagar seus dados'),
+            onTap: savingProgress || syncingSteam || syncingPlayStation
+                ? null
+                : reloadApp,
+          ),
+          ListTile(
             leading: const Icon(Icons.cleaning_services_outlined),
             title: const Text('Limpar cache de episódios'),
             subtitle: const Text('Preserva favoritos, avaliações e histórico'),

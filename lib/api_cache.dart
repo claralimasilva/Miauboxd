@@ -17,10 +17,12 @@ class ApiCacheClient extends http.BaseClient {
     this.closeInner = true,
     this.sharedTransport = requestSharedCatalog,
     this.allowSharedFallback = sharedCatalogEnabled,
+    this.revalidateFreshCache = false,
   }) : clock = clock ?? DateTime.now;
   final http.Client inner;
   final Future<http.Response> Function(Map<String, Object>) sharedTransport;
   final bool allowSharedFallback;
+  final bool revalidateFreshCache;
   final bool background;
   final bool Function()? isCancelled;
   final bool closeInner;
@@ -302,7 +304,8 @@ class ApiCacheClient extends http.BaseClient {
     // Another screen may have filled the cache while we waited in the queue.
     final recent = await _readCache(key);
     _checkCancelled();
-    if (recent != null &&
+    if (!revalidateFreshCache &&
+        recent != null &&
         clock().millisecondsSinceEpoch >= (recent['time'] as int) &&
         clock().millisecondsSinceEpoch - (recent['time'] as int) <
             _ttl(request).inMilliseconds) {
@@ -445,7 +448,8 @@ class ApiCacheClient extends http.BaseClient {
     final cached = await _readCache(key);
     _checkCancelled();
     http.Response response;
-    if (cached != null &&
+    if (!revalidateFreshCache &&
+        cached != null &&
         clock().millisecondsSinceEpoch >= (cached['time'] as int) &&
         clock().millisecondsSinceEpoch - (cached['time'] as int) <
             _ttl(request).inMilliseconds) {
