@@ -164,6 +164,91 @@ class Catalog {
         .toList();
   }
 
+  /// Recent first premieres, or verified subsequent season premieres.
+  Future<List<MediaEntry>> seriesPremieres({
+    String tmdb = '',
+    int page = 1,
+    bool returning = false,
+    DateTime? today,
+  }) async {
+    tmdb = catalogAccessKey(tmdb);
+    if (tmdb.isEmpty) {
+      throw const CatalogException('Configure a chave TMDB nos Ajustes.');
+    }
+    final now = today ?? DateTime.now();
+    final end = DateTime(now.year, now.month, now.day);
+    final start = end.subtract(const Duration(days: 90));
+    String date(DateTime value) => value.toIso8601String().split('T').first;
+    final data = await get(
+      Uri.https('api.themoviedb.org', '/3/discover/tv', {
+        'api_key': tmdb,
+        'language': 'pt-BR',
+        'page': '$page',
+        'include_adult': 'false',
+        'sort_by': 'popularity.desc',
+        if (returning) ...{
+          'air_date.gte': date(start),
+          'air_date.lte': date(end),
+          'first_air_date.lte': date(start.subtract(const Duration(days: 1))),
+        } else ...{
+          'first_air_date.gte': date(start),
+          'first_air_date.lte': date(end),
+        },
+      }),
+    ) as JsonMap;
+    final rows = (data['results'] as List? ?? [])
+        .whereType<JsonMap>()
+        .where((row) => row['adult'] != true && row['id'] is int)
+        .toList();
+    final verified = <JsonMap>[];
+    bool recentDate(Object? value) {
+      final parsed = DateTime.tryParse(cleanText(value));
+      return parsed != null && !parsed.isBefore(start) && !parsed.isAfter(end);
+    }
+
+    if (returning) {
+      // TMDB discover filters episode air dates, not season premiere dates.
+      // Inspect at most one result page, with bounded concurrency.
+      for (var i = 0; i < rows.length; i += 4) {
+        final batch = await Future.wait(
+          rows.skip(i).take(4).map((row) async {
+            final details = await get(
+              Uri.https('api.themoviedb.org', "/3/tv/${row['id']}", {
+                'api_key': tmdb,
+                'language': 'pt-BR',
+              }),
+            ) as JsonMap;
+            final recentSeason = (details['seasons'] as List? ?? [])
+                .whereType<JsonMap>()
+                .any((season) =>
+                    (season['season_number'] as num? ?? 0) > 1 &&
+                    recentDate(season['air_date']));
+            return recentSeason ? row : null;
+          }),
+        );
+        verified.addAll(batch.whereType<JsonMap>());
+      }
+    } else {
+      verified.addAll(rows.where((row) => recentDate(row['first_air_date'])));
+    }
+    return verified.map((row) {
+      final id = row['id'];
+      final poster = cleanText(row['poster_path']);
+      return MediaEntry(
+        id: 'tmdb:tv:$id',
+        title: preferredTitle(row['name'], row['original_name']),
+        kind: MediaKind.series,
+        synopsis: cleanText(row['overview']),
+        poster: poster.isEmpty ? '' : 'https://image.tmdb.org/t/p/w342$poster',
+        source: 'TMDB',
+        sourceUrl: 'https://www.themoviedb.org/tv/$id',
+        genres: tmdbDiscoveryGenres(MediaKind.series, row['genre_ids']),
+        externalRating: score(row['vote_average'], 'TMDB', 10),
+        releaseYear: cleanText(row['first_air_date']).split('-').first,
+      );
+    }).toList();
+  }
+
   Future<List<MediaEntry>> popular(
     MediaKind kind, {
     String tmdb = '',
