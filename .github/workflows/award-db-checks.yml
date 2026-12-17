@@ -45,3 +45,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-suggestions-candidate.sql
           psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-suggestions-test.sql
           psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-voting-test.sql
+          psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-pilot-opening.sql
+          psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-pilot-opening-test.sql

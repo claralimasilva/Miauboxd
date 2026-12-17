@@ -57,7 +57,7 @@ jobs:
         env:
           MIAU_DEV_PASSWORD_HASH: ${{ secrets.MIAU_DEV_PASSWORD_HASH }}
           MIAU_OAUTH_ENABLED: ${{ vars.MIAU_OAUTH_ENABLED || 'true' }}
-          MIAU_AWARDS_ENABLED: ${{ vars.MIAU_AWARDS_ENABLED || 'false' }}
+          MIAU_AWARDS_ENABLED: ${{ vars.MIAU_AWARDS_ENABLED || 'true' }}
           MIAU_SHARED_CATALOG_ENABLED: ${{ vars.MIAU_SHARED_CATALOG_ENABLED || 'true' }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}

@@ -20,7 +20,7 @@ awards=false
 if [[ "${VERCEL_ENV:-}" == production ]]; then
   oauth="${MIAU_OAUTH_WEB_ENABLED:-false}"
   push="${MIAU_WEB_PUSH_ENABLED:-false}"
-  awards="${MIAU_AWARDS_ENABLED:-false}"
+  awards="${MIAU_AWARDS_ENABLED:-true}"
 fi
 client="${MIAU_OAUTH_WEB_CLIENT_ID:-9ba73ad7-6021-4119-a689-2ab14e2b6b27}"
 public_key="${MIAU_WEB_PUSH_PUBLIC_KEY:-BGlJoQp1u1OBMt9NxcNkll7fJPxyk3C68kLyadJfKMJvDXq2OtSQ_6tFx1d7WzmgHJUkfkZInqKng5c1R4oeH7A}"
