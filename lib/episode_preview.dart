@@ -815,6 +815,7 @@ Future<void> openEpisodeDetails(
                 ? onFavorite(number, value)
                 : undo.record(() => onFavorite(number, value)),
       undo: undo,
+      onMissingCommunityWork: onMissingCommunityWork,
     ),
   );
   if (context.mounted && details == 'details') onOpenDetails?.call();
