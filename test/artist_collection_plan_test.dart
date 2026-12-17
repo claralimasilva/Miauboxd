@@ -4,6 +4,19 @@ import 'package:miauboxd/collections.dart';
 import 'package:miauboxd/library.dart';
 
 void main() {
+  test('saved manual works can join collections without catalog requests', () {
+    final work = MediaEntry(id:'manual-1',title:'Obra manual',kind:MediaKind.film,
+      status:MediaStatus.completed,rating:4);
+    final plan = planArtistCollection(library:[work],collections:[],works:[work],
+      collectionId:'c',newTitle:'Minha coleção');
+    expect(plan.addedWorks,0);
+    expect(plan.entries.single,same(work));
+    expect(plan.collections.single.ids,[work.id]);
+    final again = planArtistCollection(library:plan.entries,collections:plan.collections,
+      works:[work],collectionId:'c');
+    expect(encodeCollections(again.collections),encodeCollections(plan.collections));
+  });
+
   test('selection reuses saved aliases, preserves ratings and appends new planned works', () {
     final saved = MediaEntry(id:'imdb:tt42', title:'Saved', kind:MediaKind.film,
       status:MediaStatus.completed, rating:4.5, review:'Personal',
