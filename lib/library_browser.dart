@@ -142,6 +142,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
   }
 
   Widget peopleResults({bool preview = false}) => SocialSearchResults(
+    key: const ValueKey('library-people-search'),
     query: peopleQuery,
     cache: peopleCache,
     onOpen: widget.onOpen,
@@ -152,6 +153,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
   );
 
   Widget artistResults({bool preview = false}) => ArtistSearchResults(
+    key: const ValueKey('library-artist-search'),
     query: peopleQuery,
     preview: preview,
     onShowAll: () => changeCategory(artistsSearchCategory),
