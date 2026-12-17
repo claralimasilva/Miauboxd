@@ -110,7 +110,7 @@ class _MiauYearPageState extends State<MiauYearPage> {
       if (bytes == null) throw StateError('Imagem indisponível');
       final file = await createShareImage(
         bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
-        'meu-ano-miau-$year-${selected + 1}-${DateTime.now().microsecondsSinceEpoch}.png',
+        'patinhas-do-ano-$year-${selected + 1}-${DateTime.now().microsecondsSinceEpoch}.png',
       );
       if (!mounted) return;
       await SharePlus.instance.share(ShareParams(files: [file]));
@@ -179,7 +179,7 @@ class _MiauYearPageState extends State<MiauYearPage> {
           '${data.previous.episodes} → ${stats.episodes} episódios',
           if (data.partial) 'Comparação até a mesma data dos dois anos.',
         ],
-        'Meu Ano Miau · Miauboxd',
+        'Patinhas do Ano · Miauboxd',
       ],
       6 => [
         if (data.artists.rows.isEmpty)
@@ -211,7 +211,7 @@ class _MiauYearPageState extends State<MiauYearPage> {
     final data = edition;
     final colors = Theme.of(context).colorScheme;
     const titles = [
-      'Meu Ano Miau',
+      'Patinhas do Ano',
       'Meu universo',
       'Tempo de diversão',
       'Meu ritmo',
@@ -234,7 +234,7 @@ class _MiauYearPageState extends State<MiauYearPage> {
     ];
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Meu Ano Miau'),
+        title: const Text('Patinhas do Ano'),
         actions: [
           DropdownButton<int>(
             value: year,

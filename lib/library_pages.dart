@@ -167,7 +167,7 @@ extension _LibraryPages on _LibraryScreenState {
             ),
           ),
           icon: const Icon(Icons.auto_awesome_rounded),
-          label: const Text('Meu Ano Miau'),
+          label: const Text('Patinhas do Ano'),
         ),
       if (favorites)
         OutlinedButton.icon(

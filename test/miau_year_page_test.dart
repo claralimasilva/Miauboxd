@@ -17,7 +17,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Meu Ano Miau'), findsWidgets);
+    expect(find.text('Patinhas do Ano'), findsWidgets);
     for (var i = 0; i < 4; i++) {
       await tester.tap(find.byTooltip('Próximo'));
       await tester.pumpAndSettle();

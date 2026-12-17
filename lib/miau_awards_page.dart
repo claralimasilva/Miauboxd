@@ -173,7 +173,7 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                   ),
                   const SizedBox(height: 12),
                   const Text(
-                    'As premiações são coletivas e independentes da retrospectiva pessoal Meu Ano Miau.',
+                    'As premiações são coletivas e independentes da retrospectiva pessoal Patinhas do Ano.',
                     textAlign: TextAlign.center,
                   ),
                 ],

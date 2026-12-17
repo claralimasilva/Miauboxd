@@ -9,3 +9,5 @@ Aplicar primeiro award-candidate-schema.sql e depois award-voting-candidate.sql,
 - Revisar permissões de service_role, guardas existentes, concorrência, exclusão de conta, fronteiras de horário e taxa de requisições antes da implantação.
 
 O cliente Flutter usa `--dart-define=MIAU_AWARDS_ENABLED=true` somente após implantação e validação. Desabilitado por padrão. Consulta pública uma vez ao abrir, atualização manual e leitura do recibo por categoria; busca de candidatos local, sem polling. O teste SQL candidato requer fixture isolada de autenticação/guarda e ainda não foi executado.
+
+A retrospectiva pessoal se chama Patinhas do Ano. A integração OAuth exige liberar apenas os endpoints de recibo/voto na guarda de rotas existente, sem permitir apuração administrativa.
