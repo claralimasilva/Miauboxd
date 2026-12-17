@@ -454,23 +454,10 @@ class _EntryDialogState extends State<EntryDialog> {
                     selectedIcon: const Icon(Icons.favorite_rounded),
                     onPressed: _adding ? null : _toggleFavorite,
                   ),
-                  IconButton.filled(
-                    style: posterActionStyle,
-                    tooltip: 'Compartilhar link da obra',
-                    icon: const Icon(Icons.share_outlined),
-                    onPressed: workShareUrl(currentEntry!) == null
-                        ? null
-                        : () {
-                            final entry = currentEntry!;
-                            final url = workShareUrl(entry);
-                            if (url != null) {
-                              SharePlus.instance.share(
-                                ShareParams(
-                                  text: '${entry.title} no Miauboxd: $url',
-                                ),
-                              );
-                            }
-                          },
+                  CommunityReviewButton(
+                    entry: currentEntry!,
+                    iconOnly: true,
+                    iconStyle: posterActionStyle,
                   ),
                   if (widget.prefs != null)
                     WorkReminderTile(
@@ -513,10 +500,23 @@ class _EntryDialogState extends State<EntryDialog> {
                         );
                       },
                     ),
-                  CommunityReviewButton(
-                    entry: currentEntry!,
-                    iconOnly: true,
-                    iconStyle: posterActionStyle,
+                  IconButton.filled(
+                    style: posterActionStyle,
+                    tooltip: 'Compartilhar link da obra',
+                    icon: const Icon(Icons.share_outlined),
+                    onPressed: workShareUrl(currentEntry!) == null
+                        ? null
+                        : () {
+                            final entry = currentEntry!;
+                            final url = workShareUrl(entry);
+                            if (url != null) {
+                              SharePlus.instance.share(
+                                ShareParams(
+                                  text: '${entry.title} no Miauboxd: $url',
+                                ),
+                              );
+                            }
+                          },
                   ),
                 ],
               ),
