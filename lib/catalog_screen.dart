@@ -907,6 +907,7 @@ class _DiscoverPageState extends State<DiscoverPage>
   String mode = 'popular';
   bool hideSpecials = false;
   bool advancedFilters = false;
+  bool adaptiveRecommendations = true;
   Set<String> subscriptions = {};
   bool onlySubscriptions = false;
   bool checkingOffers = false;
@@ -961,6 +962,7 @@ class _DiscoverPageState extends State<DiscoverPage>
         checkingOffers = false;
       }
       hideSpecials = prefs.getBool('discover_hide_specials') ?? false;
+      adaptiveRecommendations = prefs.getBool('discover_adaptive_recommendations') ?? true;
       _hidden = readHiddenDiscover(prefs);
     });
   }
@@ -1424,7 +1426,7 @@ class _DiscoverPageState extends State<DiscoverPage>
         submitted.isEmpty &&
             (chart == 'recommended' ||
                 (category == null && mode == 'recommended'))
-        ? recommendDiscover(filtered, widget.library)
+        ? recommendDiscover(filtered, widget.library, adaptive: adaptiveRecommendations)
         : filtered;
     final label = submitted.isNotEmpty
         ? 'resultados'
@@ -1681,6 +1683,18 @@ class _DiscoverPageState extends State<DiscoverPage>
                           await prefs.setBool('discover_hide_specials', value);
                         },
                       ),
+                    if (mode == 'recommended')
+                      SwitchListTile(
+                        dense: true,
+                        title: const Text('Aprendizado personalizado'),
+                        subtitle: const Text('Usa suas avaliações e preferências localmente. Desative para usar a ordenação anterior.'),
+                        value: adaptiveRecommendations,
+                        onChanged: (value) async {
+                          setState(() => adaptiveRecommendations = value);
+                          final prefs = await SharedPreferences.getInstance();
+                          await prefs.setBool('discover_adaptive_recommendations', value);
+                        },
+                      ),
                     if (onlySubscriptions)
                       const Padding(
                         padding: EdgeInsets.all(8),
@@ -1695,7 +1709,7 @@ class _DiscoverPageState extends State<DiscoverPage>
             if (checkingOffers) const LinearProgressIndicator(),
             if (mode == 'recommended' && submitted.isEmpty && advancedFilters)
               const Text(
-                'Sugestões baseadas nos seus gêneros, avaliações e histórico.',
+                'Sugestões baseadas nas suas preferências. O modelo adaptativo usa avaliações positivas e negativas quando há histórico suficiente.',
                 style: TextStyle(fontSize: 12),
               ),
             FutureBuilder<Catalog>(
