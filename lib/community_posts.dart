@@ -17,6 +17,7 @@ class CommunityPost {
     this.editedAt,
     this.spoilerReported = false,
     this.isPrivate = false,
+    this.isEpisodeComment = false,
     this.rating,
     this.emotion,
     this.evaluationAvailable = true,
@@ -26,7 +27,7 @@ class CommunityPost {
   final int avatar;
   final DateTime createdAt;
   final DateTime? editedAt;
-  final bool spoilerReported, isPrivate;
+  final bool spoilerReported, isPrivate, isEpisodeComment;
   final double? rating;
   final int? emotion;
   final bool evaluationAvailable;
@@ -46,6 +47,7 @@ class CommunityPost {
     editedAt: editedAt,
     spoilerReported: spoilerReported,
     isPrivate: isPrivate,
+    isEpisodeComment: isEpisodeComment,
     rating: rating,
     emotion: emotion,
     evaluationAvailable: available,
@@ -62,6 +64,7 @@ class CommunityPost {
       body: row['body'] as String,
       spoilerReported: row['spoiler_reported'] == true,
       isPrivate: row['is_private'] == true,
+      isEpisodeComment: row['is_episode_comment'] == true,
       createdAt: DateTime.parse(row['created_at'] as String),
       editedAt: row['edited_at'] == null
           ? null
@@ -85,7 +88,7 @@ class CommunityPosts {
   static const pageSize = 20;
   static const _table = 'miauboxd_community_posts';
   static const _select =
-      'id,author_id,body,created_at,edited_at,spoiler_reported,is_private,author:miauboxd_social_profiles!miauboxd_community_posts_author_id_fkey!inner(username,display_name,avatar)';
+      'id,author_id,body,created_at,edited_at,spoiler_reported,is_private,is_episode_comment,author:miauboxd_social_profiles!miauboxd_community_posts_author_id_fkey!inner(username,display_name,avatar)';
   static final _uuid = RegExp(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
     caseSensitive: false,
@@ -235,6 +238,7 @@ class CommunityPosts {
     int episode, {
     required String user,
     CommunityPost? after,
+    bool episodeComments = false,
   }) async {
     if (after != null && !_uuid.hasMatch(after.id)) {
       throw const FormatException('Cursor inválido.');
@@ -246,6 +250,7 @@ class CommunityPosts {
       query: {
         'select': _select,
         ..._scope(kind, catalog, episode),
+        'is_episode_comment': 'eq.$episodeComments',
         'order': 'created_at.desc,id.desc',
         'limit': '${pageSize + 1}',
         if (after != null)
@@ -483,9 +488,13 @@ class CommunityPosts {
     required String user,
     required String preferredWorkKey,
     bool isPrivate = false,
+    bool episodeComment = false,
     Future<bool> Function(String user)? onMissingWork,
   }) async {
     final body = content.trim();
+    if (episodeComment && (episode <= 0 || (kind != MediaKind.series && kind != MediaKind.anime) || body.runes.length > 500)) {
+      throw const CloudFailure('Escreva um comentário de até 500 caracteres para este episódio.');
+    }
     if (body.isEmpty || body.runes.length > 2000 || !_uuid.hasMatch(id)) {
       throw const CloudFailure(
         'Escreva uma publicação de até 2.000 caracteres.',
@@ -531,6 +540,7 @@ class CommunityPosts {
         'episode': episode,
         'body': body,
         'is_private': isPrivate,
+        'is_episode_comment': episodeComment,
       },
     );
     // A lost response must not produce a duplicate on retry. Resolve the
@@ -557,7 +567,7 @@ class CommunityPosts {
     if (post.id != id ||
         post.author != user ||
         post.body != body ||
-        post.isPrivate != isPrivate) {
+        post.isPrivate != isPrivate || post.isEpisodeComment != episodeComment) {
       throw const CloudFailure('Não foi possível confirmar a publicação.');
     }
     return (await _withEvaluations(
