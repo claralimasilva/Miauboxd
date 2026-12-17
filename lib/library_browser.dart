@@ -16,6 +16,7 @@ extension _LibraryBrowser on _LibraryScreenState {
             return ok;
           },
           onOpen: (item) => edit(item),
+          onArtistFavoriteChanged: scheduleCloudBackup,
           onAccount: () {
             Navigator.of(context).pop();
             toggleSettings(true);
@@ -45,6 +46,7 @@ class _LibraryBrowserPage extends StatefulWidget {
     required this.onOpen,
     required this.onFavorite,
     required this.onAccount,
+    this.onArtistFavoriteChanged,
   });
 
   final List<MediaEntry> Function() entries;
@@ -53,6 +55,7 @@ class _LibraryBrowserPage extends StatefulWidget {
   final Future<void> Function(MediaEntry) onOpen;
   final Future<bool> Function(Set<String>, bool) onFavorite;
   final VoidCallback onAccount;
+  final VoidCallback? onArtistFavoriteChanged;
 
   @override
   State<_LibraryBrowserPage> createState() => _LibraryBrowserPageState();
@@ -146,6 +149,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
     query: peopleQuery,
     preview: preview,
     onShowAll: () => changeCategory(artistsSearchCategory),
+    onFavoriteChanged: widget.onArtistFavoriteChanged,
     onSelected: () =>
         unawaited(learnIntent(artistsSearchCategory, peopleQuery)),
   );
