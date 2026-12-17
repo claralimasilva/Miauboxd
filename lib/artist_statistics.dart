@@ -47,6 +47,11 @@ class ArtistCreditIndex {
     }
   }
 
+  static Future<Map<String,List<ArtistCredit>>> read(SharedPreferences prefs) async {
+    await _writes;
+    return decode(prefs.getString(key));
+  }
+
   static List<ArtistCredit> forWork(Map<String,List<ArtistCredit>> index, MediaEntry entry) =>
     {for (final key in keys(entry))
       for (final credit in index[key] ?? const <ArtistCredit>[])
@@ -68,8 +73,14 @@ class ArtistCreditIndex {
       final previous = prefs.getString(key);
       final index = decode(previous);
       for (final pair in incoming.entries) {
-        final old = index.remove(pair.key) ?? [];
-        index[pair.key] = {for(final c in [...old,...pair.value]) (c.id,c.role):c}.values.take(maxCredits).toList();
+        final old = index[pair.key] ?? [];
+        final next = {for(final c in [...old,...pair.value]) (c.id,c.role):c}.values.take(maxCredits).toList();
+        if (old.length == next.length && old.indexed.every((item) {
+          final c = item.$2, n = next[item.$1];
+          return c.id == n.id && c.role == n.role && c.name == n.name && c.photo == n.photo;
+        })) continue;
+        index.remove(pair.key);
+        index[pair.key] = next;
       }
       while (index.length > maxWorks) { index.remove(index.keys.first); }
       String serialize() => jsonEncode({for(final row in index.entries) row.key:[
