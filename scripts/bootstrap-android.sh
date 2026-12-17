@@ -192,6 +192,42 @@ if 'android:name=".ReleaseReceiver"' not in text:
 path.write_text(text)
 PY
 
+# FCM client configuration is public SDK configuration, not a service account.
+# Without it the APK still builds and the optional push feature is unavailable.
+python3 - <<'PY_FCM'
+import json, os
+from pathlib import Path
+from xml.sax.saxutils import escape
+gradle = Path('android/app/build.gradle.kts')
+text = gradle.read_text()
+dependency = 'implementation("com.google.firebase:firebase-messaging:26.0.3")'
+if dependency not in text:
+    text += '\n\ndependencies {\n    ' + dependency + '\n}\n'
+    gradle.write_text(text)
+manifest = Path('android/app/src/main/AndroidManifest.xml')
+text = manifest.read_text()
+if 'android:name=".SocialPushService"' not in text:
+    text = text.replace('</application>', '''<service android:name=".SocialPushService" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
+        </service>
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+    </application>''', 1)
+    manifest.write_text(text)
+values = Path('android/app/src/main/res/values/miau_firebase.xml')
+raw = os.environ.get('MIAU_FIREBASE_ANDROID_CONFIG', '')
+if raw:
+    data = json.loads(raw)
+    project = data['project_info']
+    client = next(c for c in data['client'] if c['client_info']['android_client_info']['package_name'] == 'com.clara.miauboxd')
+    fields = {'google_app_id': client['client_info']['mobilesdk_app_id'],
+              'gcm_defaultSenderId': project['project_number'],
+              'project_id': project['project_id'],
+              'google_api_key': client['api_key'][0]['current_key']}
+    values.write_text('<resources>' + ''.join('<string name="' + k + '" translatable="false">' + escape(str(v)) + '</string>' for k,v in fields.items()) + '</resources>')
+elif values.exists():
+    values.unlink()
+PY_FCM
+
 # Install widget layouts, provider metadata and resources.
 cp -a android-res/widgets/res/. android/app/src/main/res/
 python3 - <<'PY_WIDGETS'

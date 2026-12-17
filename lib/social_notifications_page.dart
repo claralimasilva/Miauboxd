@@ -11,6 +11,8 @@ import 'social_profile_view.dart';
 import 'social_remote_library.dart';
 import 'social_review_thread.dart';
 import 'release_inbox.dart';
+import 'android_social_push.dart';
+import 'platform_support.dart';
 
 class SocialInboxButton extends StatefulWidget {
   const SocialInboxButton({
@@ -108,7 +110,7 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
     ),
     onPressed: () async {
       await widget.refreshLocal?.call();
-      if (!mounted) return;
+      if (!context.mounted) return;
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => SocialNotificationsPage(
@@ -219,6 +221,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
   final _rows = <SocialNotice>[];
   final _following = <String, bool>{};
   bool? _enabled;
+  bool _pushConfigured = false, _pushActive = false, _pushBusy = false;
   bool _busy = false, _more = false;
   int _offset = 0;
   String? _error;
@@ -229,7 +232,10 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
     // Capture the library scope at route entry, not after an account change.
     _localScope = widget.releaseInbox?.scope;
     widget.releaseInbox?.addListener(_localChanged);
-    if (widget.user != null) _load();
+    if (widget.user != null) {
+      _load();
+      _readPush();
+    }
   }
 
   void _localChanged() {
@@ -463,6 +469,41 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
     }
   }
 
+  Future<void> _readPush() async {
+    if (!isAndroidNative) return;
+    final state = await AndroidSocialPush.state();
+    if (mounted) setState(() {
+      _pushConfigured = state['configured'] == true;
+      _pushActive = state['allowed'] == true && state['owner'] == widget.user;
+    });
+  }
+
+  Future<void> _togglePush(bool enabled) async {
+    if (_pushBusy || widget.user == null) return;
+    setState(() => _pushBusy = true);
+    var success = false;
+    try {
+      if (enabled) {
+        success = await AndroidSocialPush.sync(enable: true);
+      } else {
+        final cloud = MiauCloud(_client);
+        await cloud.readSession();
+        await AndroidSocialPush.revoke(cloud);
+        success = true;
+      }
+      await _readPush();
+    } catch (_) {
+      success = false;
+    } finally {
+      if (mounted) {
+        setState(() => _pushBusy = false);
+        if (!success) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível alterar os avisos na gaveta.')),
+        );
+      }
+    }
+  }
+
   Future<void> _markAll() async {
     final scope = _localScope;
     if (scope != null) {
@@ -568,12 +609,20 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
             dense: true,
             title: const Text('Notificações sociais'),
             subtitle: const Text(
-              'Curtidas, respostas, menções e seguidores. Apenas no aplicativo.',
+              'Curtidas, respostas, menções e seguidores.',
             ),
             value: _enabled!,
             onChanged: _busy
                 ? null
                 : (value) => _change(() => _service.setEnabled(_user, value)),
+          ),
+        if (isAndroidNative && _enabled == true && _pushConfigured)
+          SwitchListTile(
+            dense: true,
+            title: const Text('Avisos sociais na gaveta'),
+            subtitle: const Text('Receber avisos neste aparelho com o aplicativo fechado.'),
+            value: _pushActive,
+            onChanged: _pushBusy ? null : _togglePush,
           ),
         if (_busy) const LinearProgressIndicator(),
         if (_error != null) ...[

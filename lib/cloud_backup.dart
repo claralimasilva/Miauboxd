@@ -14,6 +14,7 @@ import 'collections.dart';
 import 'artist_favorites.dart';
 import 'miau_rewards.dart';
 import 'miau_oauth_client.dart';
+import 'android_social_push.dart';
 
 const cloudUrl = 'https://gpdlrimrskohvgcanuod.supabase.co';
 const cloudKey = 'sb_publishable_s_rss8MaInl5RhnhbaltRQ_ey0oqBMM';
@@ -442,6 +443,11 @@ class MiauCloud {
   }
 
   Future<void> signOut() async {
+    try {
+      await AndroidSocialPush.revoke(this);
+    } catch (_) {
+      // Account sign-out must not depend on the optional push service.
+    }
     await cancelOAuth();
     await secure.delete(key: sessionKey);
     session = null;

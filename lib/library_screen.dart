@@ -196,6 +196,36 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
+  bool _openingSocialInbox = false;
+
+  Future<void> openSocialPushInbox() async {
+    if (!isAndroidNative || !mounted || _openingSocialInbox) return;
+    _openingSocialInbox = true;
+    final client = http.Client();
+    try {
+      final open = await androidServices.invokeMethod<bool>('consumeSocialInbox');
+      if (!mounted || open != true) return;
+      final cloud = MiauCloud(client);
+      await cloud.readSession();
+      if (!mounted || cloud.userId == null) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => SocialNotificationsPage(
+            user: cloud.userId,
+            onOpen: (entry) => edit(entry),
+            releaseInbox: calendar.inbox,
+            refreshLocal: () => calendar.syncInbox(items),
+          ),
+        ),
+      );
+    } catch (_) {
+      // Optional Android notification entry point.
+    } finally {
+      client.close();
+      _openingSocialInbox = false;
+    }
+  }
+
   Future<void> openReleaseNotification() async {
     if (!isAndroidNative || !mounted) return;
     try {
@@ -236,6 +266,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       syncSteamOnOpen();
       syncPlayStationOnOpen();
       openReleaseNotification();
+      unawaited(openSocialPushInbox());
+      unawaited(AndroidSocialPush.sync());
       unawaited(openSharedProfile());
       unawaited(openSharedWorkLink());
     }
@@ -450,6 +482,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (isAndroidNative) {
         androidServices.setMethodCallHandler((call) async {
           if (call.method == 'releaseOpened') await openReleaseNotification();
+          if (call.method == 'socialInboxOpened') await openSocialPushInbox();
           if (call.method == 'profileOpened') await openSharedProfile();
           if (call.method == 'workOpened') await openSharedWorkLink();
         });
@@ -466,6 +499,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       syncSteamOnOpen();
       syncPlayStationOnOpen();
       openReleaseNotification();
+      unawaited(openSocialPushInbox());
+      unawaited(AndroidSocialPush.sync());
       unawaited(openSharedProfile());
       unawaited(openSharedWorkLink());
     });
