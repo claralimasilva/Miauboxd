@@ -317,7 +317,7 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
   );
 }
 
-/// Keep offer types visible without repeating them on every provider chip.
+/// Compact provider tiles with the offer type below each logo.
 class CompactAvailabilityOffers extends StatefulWidget {
   const CompactAvailabilityOffers({
     super.key,
@@ -352,10 +352,6 @@ class _CompactAvailabilityOffersState extends State<CompactAvailabilityOffers> {
     final other = widget.offers
         .where((offer) => !preferred.contains(offer))
         .toList();
-    final groups = <String, List<AvailabilityOffer>>{};
-    for (final offer in [...preferred, ...other]) {
-      groups.putIfAbsent(offer.group, () => []).add(offer);
-    }
     final theme = Theme.of(context);
     final visible = expanded ? [...preferred, ...other] : preferred;
     return Column(
@@ -365,58 +361,18 @@ class _CompactAvailabilityOffersState extends State<CompactAvailabilityOffers> {
           const Text('Nenhuma oferta encontrada nos seus streamings.'),
         if (personalized && preferred.isNotEmpty)
           Text('Meus streamings', style: theme.textTheme.labelSmall),
-        for (final group in groups.entries)
-          if (group.value.any(visible.contains)) ...[
-            const SizedBox(height: 4),
-            Text(group.key, style: theme.textTheme.labelMedium),
-            Wrap(
-              spacing: 4,
-              runSpacing: 0,
+        if (visible.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 8,
               children: [
-                for (final offer in group.value.where(visible.contains))
-                  Tooltip(
-                    message: '${offer.name} · ${offer.group}',
-                    child: ActionChip(
-                      visualDensity: VisualDensity.compact,
-                      labelPadding: const EdgeInsets.symmetric(horizontal: 2),
-                      avatar: offer.logo.isEmpty
-                          ? Icon(
-                              widget.game
-                                  ? Icons.storefront_rounded
-                                  : Icons.live_tv_rounded,
-                              size: 18,
-                            )
-                          : ClipRRect(
-                              borderRadius: BorderRadius.circular(4),
-                              child: CachedNetworkImage(
-                                imageUrl: offer.logo,
-                                width: 20,
-                                height: 20,
-                                memCacheWidth: 64,
-                                errorWidget: (_, _, _) =>
-                                    const Icon(Icons.live_tv_rounded, size: 18),
-                              ),
-                            ),
-                      label: Text(
-                        offer.name
-                            .replaceAll('Amazon Prime Video', 'Prime Video')
-                            .replaceAll('Standard with Ads', 'com anúncios')
-                            .replaceAll('with Ads', 'com anúncios'),
-                        style: theme.textTheme.bodySmall,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      onPressed: offer.url.isEmpty
-                          ? null
-                          : () => launchUrl(
-                              Uri.parse(offer.url),
-                              mode: LaunchMode.externalApplication,
-                            ),
-                    ),
-                  ),
+                for (final offer in visible)
+                  _AvailabilityTile(offer: offer, game: widget.game),
               ],
             ),
-          ],
+          ),
         if (other.isNotEmpty)
           TextButton.icon(
             onPressed: () => setState(() => expanded = !expanded),
@@ -434,6 +390,97 @@ class _CompactAvailabilityOffersState extends State<CompactAvailabilityOffers> {
   }
 }
 
+class _AvailabilityTile extends StatelessWidget {
+  const _AvailabilityTile({required this.offer, required this.game});
+
+  final AvailabilityOffer offer;
+  final bool game;
+
+  String get initials {
+    final words = offer.name.trim().split(RegExp(r'\s+'));
+    return words
+        .where((word) => word.isNotEmpty)
+        .take(2)
+        .map((word) => String.fromCharCode(word.runes.first).toUpperCase())
+        .join();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final linkAvailable = WorkAvailability.validLink(offer.url);
+    final fallback = Center(
+      child: Text(
+        initials,
+        style: theme.textTheme.titleMedium?.copyWith(
+          color: colors.onSecondaryContainer,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+    final radius = BorderRadius.circular(12);
+    return Tooltip(
+      message: '${offer.name} · ${offer.group}',
+      child: Semantics(
+        button: true,
+        enabled: linkAvailable,
+        label: '${offer.name}, ${offer.group}',
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: radius,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: !linkAvailable
+                ? null
+                : () => launchUrl(
+                    Uri.parse(offer.url),
+                    mode: LaunchMode.externalApplication,
+                  ),
+            child: Padding(
+              padding: const EdgeInsets.all(2),
+              child: SizedBox(
+                width: 68,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color: colors.secondaryContainer,
+                        borderRadius: radius,
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: offer.logo.isEmpty
+                          ? fallback
+                          : CachedNetworkImage(
+                              imageUrl: offer.logo,
+                              fit: BoxFit.cover,
+                              memCacheWidth: 92,
+                              placeholder: (_, _) => fallback,
+                              errorWidget: (_, _, _) => fallback,
+                            ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      game ? offer.name : offer.group,
+                      style: theme.textTheme.labelSmall,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class AvailabilitySkeleton extends StatelessWidget {
   const AvailabilitySkeleton({super.key});
 
@@ -444,9 +491,9 @@ class AvailabilitySkeleton extends StatelessWidget {
       spacing: 8,
       runSpacing: 8,
       children: [
-        SkeletonBlock(width: 112, height: 36, radius: 18),
-        SkeletonBlock(width: 94, height: 36, radius: 18),
-        SkeletonBlock(width: 120, height: 36, radius: 18),
+        SkeletonBlock(width: 46, height: 46, radius: 12),
+        SkeletonBlock(width: 46, height: 46, radius: 12),
+        SkeletonBlock(width: 46, height: 46, radius: 12),
       ],
     ),
   );
