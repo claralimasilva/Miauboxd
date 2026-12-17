@@ -164,6 +164,7 @@ List<MediaEntry> separateGameAccounts(List<MediaEntry> entries) {
       ..['subRatings'] = <String, dynamic>{}
       ..['subReviews'] = <String, dynamic>{}
       ..['subEmotions'] = <String, dynamic>{}
+      ..remove('gameStoryPercent')
       ..['gameHundredPercent'] = false
       ..['gamePlatinum'] = false
       ..['favorite'] = false
