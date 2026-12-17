@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'api_cache.dart';
 import 'artist_catalog.dart';
+import 'artist_favorite_widgets.dart';
 import 'artist_feature_cache.dart';
 import 'artist_filmography.dart';
 import 'catalog_screen.dart' show storage;
@@ -32,10 +33,12 @@ class ArtistPage extends StatefulWidget {
     required this.artist,
     this.loadPage,
     this.onOpenWork,
+    this.onFavoriteChanged,
   });
   final ArtistCredit artist;
   final Future<ArtistFilmographyPage> Function(int page)? loadPage;
   final ValueChanged<MediaEntry>? onOpenWork;
+  final VoidCallback? onFavoriteChanged;
 
   @override
   State<ArtistPage> createState() => _ArtistPageState();
@@ -163,7 +166,7 @@ class _ArtistPageState extends State<ArtistPage> {
         .toList();
     final visible = filtered.take(limit).toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('Artista')),
+      appBar: AppBar(title: const Text('Artista'), actions: [ArtistFavoriteButton(credit: artist, onChanged: widget.onFavoriteChanged)]),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
