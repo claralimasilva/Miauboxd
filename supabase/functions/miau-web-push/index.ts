@@ -46,8 +46,12 @@ async function send(job:Job,vapidDetails:{subject:string,publicKey:string,privat
   await finish(job,result);return result;
 }
 Deno.serve(async request=>{
-  const service=env("SUPABASE_SERVICE_ROLE_KEY");
-  if(request.method!=="POST"||!service||request.headers.get("Authorization")!=="Bearer "+service)return reply(403,{error:"forbidden"});
+  const token=env("MIAU_WEB_PUSH_DISPATCH_TOKEN");
+  const provided=request.headers.get("Authorization")??"";
+  const expected="Bearer "+token;
+  let mismatch=provided.length^expected.length;
+  for(let i=0;i<expected.length;i++)mismatch|=(provided.charCodeAt(i)||0)^expected.charCodeAt(i);
+  if(request.method!=="POST"||! /^[a-f0-9]{64}$/.test(token)||mismatch!==0)return reply(403,{error:"forbidden"});
   if(env("MIAU_WEB_PUSH_ENABLED")!=="true")return reply(503,{error:"disabled"});
   const vapidDetails={subject:env("MIAU_WEB_PUSH_SUBJECT"),publicKey:env("MIAU_WEB_PUSH_PUBLIC_KEY"),privateKey:env("MIAU_WEB_PUSH_PRIVATE_KEY")};
   if(!/^mailto:[^\s@]+@[^\s@]+$/.test(vapidDetails.subject)||! /^[A-Za-z0-9_-]{87}$/.test(vapidDetails.publicKey)||! /^[A-Za-z0-9_-]{43}$/.test(vapidDetails.privateKey))return reply(503,{error:"configuration"});
