@@ -66,6 +66,7 @@ class _CommunityReviewButtonState extends State<CommunityReviewButton> {
                   MaterialPageRoute(
                     builder: (_) => _CommunityReviewsDialog(
                       kind: widget.entry.kind,
+                      workTitle: widget.entry.title,
                       catalog: catalog,
                       episode: widget.episode,
                       cache: _cache,
@@ -130,6 +131,7 @@ class _CommunityReviewCache {
 class _CommunityReviewsDialog extends StatefulWidget {
   const _CommunityReviewsDialog({
     required this.kind,
+    required this.workTitle,
     required this.catalog,
     required this.episode,
     required this.cache,
@@ -138,6 +140,7 @@ class _CommunityReviewsDialog extends StatefulWidget {
   final _CommunityReviewCache cache;
   final http.Client Function()? clientFactory;
   final MediaKind kind;
+  final String workTitle;
   final String catalog;
   final int episode;
   @override
@@ -263,53 +266,58 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
             child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (widget.episode != 0 && !_revealed) ...[
-                    const Text(
-                      'Notas, emoções e comentários deste episódio podem conter spoilers.',
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  widget.workTitle,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 12),
+                if (widget.episode != 0 && !_revealed) ...[
+                  const Text(
+                    'Notas, emoções e comentários deste episódio podem conter spoilers.',
+                  ),
+                  FilledButton(
+                    onPressed: () {
+                      setState(() => _revealed = true);
+                      _load();
+                    },
+                    child: const Text('Revelar avaliações'),
+                  ),
+                ] else ...[
+                  if (_busy && !_hasData) const LinearProgressIndicator(),
+                  if (_error != null) ...[
+                    Text(_error!),
+                    TextButton(
+                      onPressed: _busy ? null : () => _load(),
+                      child: const Text('Tentar novamente'),
                     ),
-                    FilledButton(
-                      onPressed: () {
-                        setState(() => _revealed = true);
-                        _load();
-                      },
-                      child: const Text('Revelar avaliações'),
-                    ),
-                  ] else ...[
-                    if (_busy && !_hasData) const LinearProgressIndicator(),
-                    if (_error != null) ...[
-                      Text(_error!),
-                      TextButton(
-                        onPressed: _busy ? null : () => _load(),
-                        child: const Text('Tentar novamente'),
-                      ),
-                    ],
-                    if (_error == null && _hasData) ...[
-                      if (_average == null)
-                        const Text('Ainda sem avaliações')
-                      else ...[
-                        Text(
-                          '${_average!.toStringAsFixed(1).replaceAll('.', ',')} / 5 · $_count avaliações',
-                        ),
-                        RatingStars(rating: (_average! * 2).round() / 2, size: 22),
-                      ],
-                    ],
-                    for (final review in _rows)
-                      _ReviewTile(
-                        key: ValueKey(review.id),
-                        review: review,
-                        user: _user!,
-                        verified: !_busy,
-                      ),
-                    if (_more)
-                      TextButton(
-                        onPressed: _busy ? null : () => _load(append: true),
-                        child: const Text('Carregar mais'),
-                      ),
                   ],
+                  if (_error == null && _hasData) ...[
+                    if (_average == null)
+                      const Text('Ainda sem avaliações')
+                    else ...[
+                      Text(
+                        '${_average!.toStringAsFixed(1).replaceAll('.', ',')} / 5 · $_count avaliações',
+                      ),
+                      RatingStars(rating: (_average! * 2).round() / 2, size: 22),
+                    ],
+                  ],
+                  for (final review in _rows)
+                    _ReviewTile(
+                      key: ValueKey(review.id),
+                      review: review,
+                      user: _user!,
+                      verified: !_busy,
+                    ),
+                  if (_more)
+                    TextButton(
+                      onPressed: _busy ? null : () => _load(append: true),
+                      child: const Text('Carregar mais'),
+                    ),
                 ],
+              ],
             ),
           ),
         ),
