@@ -233,15 +233,20 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   bool _externalChecked = false;
 
   Future<void> _checkExternal() async {
-    if (_externalChecked || widget.episode != 0 || widget.work.isSoftware) return;
+    if (_externalChecked || widget.episode != 0 || widget.work.isSoftware)
+      return;
     _externalChecked = true;
     try {
-      final data = await _externalReviews.read(widget.work, episode: widget.episode);
+      final data = await _externalReviews.read(
+        widget.work,
+        episode: widget.episode,
+      );
       if (mounted) setState(() => _externalData = data);
     } catch (_) {
       // A failed probe is not evidence of an available external review.
     }
   }
+
   final _criticsKey = GlobalKey<ExternalReviewsPanelState>();
   late final _externalReviews = ExternalReviews(_client);
   int _permissionRevision = SocialConnections.revision;
@@ -515,7 +520,11 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                       const Text('Nota geral indisponível'),
                     if (_user != null) ...[
                       const SizedBox(height: 10),
-                      _CommunityTabs(selected: _tab, onSelect: _selectTab, showCritics: _externalData?.hasContent == true),
+                      _CommunityTabs(
+                        selected: _tab,
+                        onSelect: _selectTab,
+                        showCritics: _externalData?.hasContent == true,
+                      ),
                     ],
                   ],
                 ),
@@ -629,7 +638,11 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
 }
 
 class _CommunityTabs extends StatelessWidget {
-  const _CommunityTabs({required this.selected, required this.onSelect, required this.showCritics});
+  const _CommunityTabs({
+    required this.selected,
+    required this.onSelect,
+    required this.showCritics,
+  });
   final bool showCritics;
   final int selected;
   final Future<void> Function(int) onSelect;

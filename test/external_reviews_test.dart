@@ -65,13 +65,32 @@ void main() {
   });
 
   test('only actual external ratings or individual reviews enable the tab', () {
-    const generic = ExternalReviewLink('Steam', 'Avaliações', 'https://steamcommunity.com/app/42/reviews/');
-    const individual = ExternalReviewLink('OpenCritic', 'Critic', 'https://opencritic.com/game/42', individual: true, critics: true);
+    const generic = ExternalReviewLink(
+      'Steam',
+      'Avaliações',
+      'https://steamcommunity.com/app/42/reviews/',
+    );
+    const individual = ExternalReviewLink(
+      'OpenCritic',
+      'Critic',
+      'https://opencritic.com/game/42',
+      individual: true,
+      critics: true,
+    );
     expect(const ExternalReviewData([], [], false).hasContent, isFalse);
     expect(const ExternalReviewData([], [generic], false).hasContent, isFalse);
     expect(const ExternalReviewData([], [generic], true).hasContent, isFalse);
-    expect(const ExternalReviewData([], [individual], false).hasContent, isTrue);
-    expect(const ExternalReviewData([ExternalRating('IGDB', 85, 100, critics: true)], [], false).hasContent, isTrue);
+    expect(
+      const ExternalReviewData([], [individual], false).hasContent,
+      isTrue,
+    );
+    expect(
+      const ExternalReviewData(
+        [ExternalRating('IGDB', 85, 100, critics: true)],
+        [],
+        false,
+      ).hasContent,
+      isTrue,
+    );
   });
-
 }

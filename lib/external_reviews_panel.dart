@@ -113,8 +113,11 @@ class ExternalReviewsPanelState extends State<ExternalReviewsPanel> {
         data?.ratings.where((row) => row.critics) ?? const <ExternalRating>[];
     final audience =
         data?.ratings.where((row) => !row.critics) ?? const <ExternalRating>[];
-    final professional = data?.links.where((row) => row.critics) ?? const <ExternalReviewLink>[];
-    final links = data?.links.where((row) => !row.critics).toList() ?? const <ExternalReviewLink>[];
+    final professional =
+        data?.links.where((row) => row.critics) ?? const <ExternalReviewLink>[];
+    final links =
+        data?.links.where((row) => !row.critics).toList() ??
+        const <ExternalReviewLink>[];
     final theme = Theme.of(context);
     return RefreshIndicator(
       onRefresh: refresh,
@@ -124,18 +127,24 @@ class ExternalReviewsPanelState extends State<ExternalReviewsPanel> {
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
         children: [
           if (_busy && data == null) ...[
-            for (var i = 0; i < 3; i++) const Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: SkeletonBlock(height: 64, radius: 12),
-            ),
+            for (var i = 0; i < 3; i++)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: SkeletonBlock(height: 64, radius: 12),
+              ),
           ] else ...[
             if (critics.isNotEmpty || professional.isNotEmpty) ...[
               Text('Crítica especializada', style: theme.textTheme.titleMedium),
-              const Text('Notas externas, independentes das avaliações Miauboxd.'),
+              const Text(
+                'Notas externas, independentes das avaliações Miauboxd.',
+              ),
               for (final row in critics) _rating(row),
               if (professional.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                Text('Resenhas profissionais', style: theme.textTheme.titleMedium),
+                Text(
+                  'Resenhas profissionais',
+                  style: theme.textTheme.titleMedium,
+                ),
                 const Text('A leitura na fonte original pode conter spoilers.'),
                 for (final link in professional) _reviewLink(link),
               ],

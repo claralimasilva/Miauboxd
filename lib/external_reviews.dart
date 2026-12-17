@@ -52,7 +52,8 @@ class ExternalReviewData {
   final bool failed;
 
   // Generic links to review pages alone do not prove any review exists.
-  bool get hasContent => ratings.isNotEmpty || links.any((link) => link.individual);
+  bool get hasContent =>
+      ratings.isNotEmpty || links.any((link) => link.individual);
 }
 
 double? externalScore(Object? raw, int max) {
