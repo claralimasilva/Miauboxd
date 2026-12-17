@@ -229,6 +229,26 @@ class IgdbClient {
     }
   }
 
+  /// Scores are not mixed: external critics and IGDB members have
+  /// different fields. Only a known provider ID is accepted.
+  Future<Map<String, dynamic>?> reviewScores(int id) async {
+    if (id <= 0 || !await configured()) return null;
+    final work = _queue.then((_) async {
+      final rows = await _estimateQuery(
+        'games',
+        'fields id,aggregated_rating,aggregated_rating_count,rating,rating_count,url; where id = $id; limit 1;',
+        {'id': '$id'},
+      );
+      return rows.whereType<Map<String, dynamic>>()
+          .where((row) => row['id'] == id).firstOrNull;
+    });
+    _queue = work.then<void>(
+      (_) => Future<void>.delayed(const Duration(milliseconds: 550)),
+      onError: (Object _, StackTrace _) {},
+    );
+    return work;
+  }
+
   Future<String> _token({bool renew = false}) async {
     if (!renew) {
       final token = await storage.read(key: tokenKey);
