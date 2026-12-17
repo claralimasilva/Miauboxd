@@ -1365,53 +1365,30 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                               ),
                               children: [SelectableText(review.text)],
                             ),
-                          SwitchListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              privateReview
-                                  ? 'Avaliação privada'
-                                  : 'Avaliação pública',
-                            ),
-                            subtitle: Text(
-                              privateReview
-                                  ? 'Somente você'
-                                  : 'Conforme permissões do perfil',
-                            ),
-                            value: privateReview,
-                            onChanged: busy
-                                ? null
-                                : (value) async {
-                                    if (await confirmLegacyReviewVisibility(
-                                          context,
-                                          wasPrivate: privateReview,
-                                          nextPrivate: value,
-                                          legacyText: review.text,
-                                        ) &&
-                                        mounted) {
-                                      setState(() {
-                                        privateReview = value;
-                                        dirty = true;
-                                      });
-                                    }
-                                  },
-                            secondary: Icon(
-                              privateReview
-                                  ? Icons.lock_outline
-                                  : Icons.public_rounded,
-                            ),
-                          ),
                           const SizedBox(height: 8),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: FilledButton(
-                              onPressed: busy || !dirty
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              ReviewVisibilityButton(
+                                isPrivate: privateReview,
+                                onChanged: busy ? null : (value) async {
+                                  if (await confirmLegacyReviewVisibility(
+                                    context, wasPrivate: privateReview,
+                                    nextPrivate: value, legacyText: review.text,
+                                  ) && mounted) {
+                                    setState(() { privateReview = value; dirty = true; });
+                                  }
+                                },
+                              ),
+                              FilledButton(
+                                onPressed: busy || !dirty
                                   ? null
                                   : () async {
                                       await saveReaction();
                                     },
                               child: const Text('Salvar avaliação'),
-                            ),
+                              ),
+                            ],
                           ),
                         ],
                         const SizedBox(height: 8),
