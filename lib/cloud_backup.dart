@@ -991,8 +991,10 @@ class CloudMergePlan {
       for (final id in {...l.keys, ...r.keys, ...b.keys}) {
         if (equal(l[id], r[id])) continue;
         if (base == null && (l[id] == null || r[id] == null)) continue;
-        if (group == artistFavoritesKey && base == null &&
-            ((l[id] as Map?)?['removed'] == true || (r[id] as Map?)?['removed'] == true)) {
+        if (group == artistFavoritesKey &&
+            base == null &&
+            ((l[id] as Map?)?['removed'] == true ||
+                (r[id] as Map?)?['removed'] == true)) {
           continue;
         }
         if (base != null && (equal(l[id], b[id]) || equal(r[id], b[id]))) {
@@ -1057,8 +1059,10 @@ class CloudMergePlan {
           chosen = z;
         } else if (base != null && equal(z, old)) {
           chosen = a;
-        } else if (base == null && group == artistFavoritesKey &&
-            ((a as Map?)?['removed'] == true || (z as Map?)?['removed'] == true)) {
+        } else if (base == null &&
+            group == artistFavoritesKey &&
+            ((a as Map?)?['removed'] == true ||
+                (z as Map?)?['removed'] == true)) {
           chosen = (a as Map?)?['removed'] == true ? a : z;
         } else if (base == null && (a == null || z == null)) {
           chosen = a ?? z;

@@ -18,7 +18,12 @@ import 'loading_skeleton.dart';
 /// Its data is retained while the dialog is mounted, and the HTTP cache is
 /// shared with the rest of the public catalog.
 class WorkCreditsPanel extends StatefulWidget {
-  const WorkCreditsPanel({super.key, required this.entry, this.loadCredits, this.onFavoriteChanged});
+  const WorkCreditsPanel({
+    super.key,
+    required this.entry,
+    this.loadCredits,
+    this.onFavoriteChanged,
+  });
   final MediaEntry entry;
   final VoidCallback? onFavoriteChanged;
   final Future<List<ArtistCredit>> Function(MediaEntry)? loadCredits;
@@ -177,7 +182,11 @@ class _WorkCreditsPanelState extends State<WorkCreditsPanel> {
 }
 
 class _ArtistCreditRow extends StatelessWidget {
-  const _ArtistCreditRow({required this.credits, required this.height, this.onFavoriteChanged});
+  const _ArtistCreditRow({
+    required this.credits,
+    required this.height,
+    this.onFavoriteChanged,
+  });
   final List<ArtistCredit> credits;
   final double height;
   final VoidCallback? onFavoriteChanged;
@@ -196,10 +205,16 @@ class _ArtistCreditRow extends StatelessWidget {
           width: width.toDouble(),
           child: ArtistCreditCard(
             credit: credits[index],
-            favoriteControl: ArtistFavoriteButton(credit: credits[index], onChanged: onFavoriteChanged),
+            favoriteControl: ArtistFavoriteButton(
+              credit: credits[index],
+              onChanged: onFavoriteChanged,
+            ),
             onOpen: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => ArtistPage(artist: credits[index], onFavoriteChanged: onFavoriteChanged),
+                builder: (_) => ArtistPage(
+                  artist: credits[index],
+                  onFavoriteChanged: onFavoriteChanged,
+                ),
               ),
             ),
           ),
@@ -265,7 +280,15 @@ class ArtistCreditCard extends StatelessWidget {
                     ),
                   ),
                   if (favoriteControl != null)
-                    Positioned(top: 0, right: 0, child: Material(color: colors.surface, shape: const CircleBorder(), child: favoriteControl!))
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      child: Material(
+                        color: colors.surface,
+                        shape: const CircleBorder(),
+                        child: favoriteControl!,
+                      ),
+                    )
                   else if (onFavorite != null)
                     Positioned(
                       top: 0,

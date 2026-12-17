@@ -58,9 +58,16 @@ class _ArtistFavoriteButtonState extends State<ArtistFavoriteButton> {
       if (!mounted || ticket != generation) return;
       final next = allowed ? ArtistFavoriteStore(prefs) : null;
       final value = next?.contains(widget.credit.id) ?? false;
-      setState(() { store = next; selected = value; });
+      setState(() {
+        store = next;
+        selected = value;
+      });
     } catch (_) {
-      if (mounted && ticket == generation) setState(() { store = null; selected = false; });
+      if (mounted && ticket == generation)
+        setState(() {
+          store = null;
+          selected = false;
+        });
     }
   }
 
@@ -69,14 +76,22 @@ class _ArtistFavoriteButtonState extends State<ArtistFavoriteButton> {
     if (current == null || busy) return;
     setState(() => busy = true);
     try {
-      final ok = await current.set(widget.credit, !selected,
-        allowed: () => canAccessArtistFavorites(current.prefs));
+      final ok = await current.set(
+        widget.credit,
+        !selected,
+        allowed: () => canAccessArtistFavorites(current.prefs),
+      );
       if (!ok) throw StateError('Não foi possível salvar.');
       widget.onChanged?.call();
       await refresh();
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Não foi possível salvar o artista favorito.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Não foi possível salvar o artista favorito.'),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -92,9 +107,13 @@ class _ArtistFavoriteButtonState extends State<ArtistFavoriteButton> {
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: selected ? 'Remover artista dos favoritos' : 'Favoritar artista',
-    color: selected ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.onSurface,
+    color: selected
+        ? Theme.of(context).colorScheme.primary
+        : Theme.of(context).colorScheme.onSurface,
     onPressed: busy || store == null ? null : toggle,
-    icon: Icon(selected ? Icons.favorite_rounded : Icons.favorite_border_rounded),
+    icon: Icon(
+      selected ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+    ),
   );
 }
 
@@ -121,11 +140,22 @@ class _FavoriteArtistsPageState extends State<FavoriteArtistsPage> {
     final ticket = ++generation;
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (!await canAccessArtistFavorites(prefs)) throw StateError('Conta indisponível');
+      if (!await canAccessArtistFavorites(prefs))
+        throw StateError('Conta indisponível');
       final next = ArtistFavoriteStore(prefs).favorites;
-      if (mounted && ticket == generation) setState(() { rows = next; loading = false; failed = false; });
+      if (mounted && ticket == generation)
+        setState(() {
+          rows = next;
+          loading = false;
+          failed = false;
+        });
     } catch (_) {
-      if (mounted && ticket == generation) setState(() { rows = []; loading = false; failed = true; });
+      if (mounted && ticket == generation)
+        setState(() {
+          rows = [];
+          loading = false;
+          failed = true;
+        });
     }
   }
 
@@ -139,24 +169,48 @@ class _FavoriteArtistsPageState extends State<FavoriteArtistsPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Artistas favoritos')),
-    body: loading ? const Center(child: CircularProgressIndicator())
-      : failed ? Center(child: TextButton(onPressed: refresh, child: const Text('Não foi possível carregar. Tentar novamente')))
-      : rows.isEmpty ? const Center(child: Text('Nenhum artista favorito ainda.'))
-      : ListView.builder(
-        padding: const EdgeInsets.all(12),
-        itemCount: rows.length,
-        itemBuilder: (context, index) {
-          final artist = rows[index];
-          return Card(key: ValueKey(artist.id), child: ListTile(
-            leading: CircleAvatar(foregroundImage: artist.photo.isEmpty ? null : NetworkImage(artist.photo),
-              child: const Icon(Icons.person_outline)),
-            title: Text(artist.name),
-            subtitle: Text(artistRoleLabel(artist.role)),
-            trailing: ArtistFavoriteButton(credit: artist, onChanged: widget.onChanged),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => ArtistPage(artist: artist, onFavoriteChanged: widget.onChanged))),
-          ));
-        },
-      ),
+    body: loading
+        ? const Center(child: CircularProgressIndicator())
+        : failed
+        ? Center(
+            child: TextButton(
+              onPressed: refresh,
+              child: const Text('Não foi possível carregar. Tentar novamente'),
+            ),
+          )
+        : rows.isEmpty
+        ? const Center(child: Text('Nenhum artista favorito ainda.'))
+        : ListView.builder(
+            padding: const EdgeInsets.all(12),
+            itemCount: rows.length,
+            itemBuilder: (context, index) {
+              final artist = rows[index];
+              return Card(
+                key: ValueKey(artist.id),
+                child: ListTile(
+                  leading: CircleAvatar(
+                    foregroundImage: artist.photo.isEmpty
+                        ? null
+                        : NetworkImage(artist.photo),
+                    child: const Icon(Icons.person_outline),
+                  ),
+                  title: Text(artist.name),
+                  subtitle: Text(artistRoleLabel(artist.role)),
+                  trailing: ArtistFavoriteButton(
+                    credit: artist,
+                    onChanged: widget.onChanged,
+                  ),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ArtistPage(
+                        artist: artist,
+                        onFavoriteChanged: widget.onChanged,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
   );
 }

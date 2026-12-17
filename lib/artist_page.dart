@@ -166,7 +166,15 @@ class _ArtistPageState extends State<ArtistPage> {
         .toList();
     final visible = filtered.take(limit).toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('Artista'), actions: [ArtistFavoriteButton(credit: artist, onChanged: widget.onFavoriteChanged)]),
+      appBar: AppBar(
+        title: const Text('Artista'),
+        actions: [
+          ArtistFavoriteButton(
+            credit: artist,
+            onChanged: widget.onFavoriteChanged,
+          ),
+        ],
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),

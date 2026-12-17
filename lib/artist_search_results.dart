@@ -256,12 +256,18 @@ class _ArtistSearchResultsState extends State<ArtistSearchResults> {
                     ? 'AniList · Equipe de produção'
                     : 'TMDB',
               ),
-              trailing: ArtistFavoriteButton(credit: artist, onChanged: widget.onFavoriteChanged),
+              trailing: ArtistFavoriteButton(
+                credit: artist,
+                onChanged: widget.onFavoriteChanged,
+              ),
               onTap: () {
                 widget.onSelected?.call();
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) => ArtistPage(artist: artist, onFavoriteChanged: widget.onFavoriteChanged),
+                    builder: (_) => ArtistPage(
+                      artist: artist,
+                      onFavoriteChanged: widget.onFavoriteChanged,
+                    ),
                   ),
                 );
               },
