@@ -1077,6 +1077,30 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
     }
   }
 
+  Future<bool> _editCommunityReview(String previous, String text) async {
+    if (busy ||
+        !watched ||
+        privateReview ||
+        widget.onReaction == null ||
+        String.fromCharCodes(review.text.trim().runes.take(2000)) != previous) {
+      return false;
+    }
+    final oldText = review.text;
+    final oldDirty = dirty;
+    setState(() {
+      review.text = text;
+      dirty = true;
+    });
+    final saved = await saveReaction();
+    if (!saved && mounted) {
+      setState(() {
+        review.text = oldText;
+        dirty = oldDirty;
+      });
+    }
+    return saved;
+  }
+
   Future<bool> saveReaction() async {
     if (!dirty || !watched || widget.onReaction == null) return true;
     if (busy) return false;
@@ -1485,6 +1509,9 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                           entry: entry,
                           episode: number,
                           onMissingWork: widget.onMissingCommunityWork,
+                          onEditReview: watched && widget.onReaction != null
+                              ? _editCommunityReview
+                              : null,
                           readEntry: () => entry,
                           focusReview: false,
                           onSaveReview: !watched || widget.onReaction == null

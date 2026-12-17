@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'community_posts.dart';
+import 'community_reply_page.dart';
 import 'community_inline_actions.dart';
 import 'social_review_interactions.dart';
 import 'community_posts_panel.dart';
@@ -98,11 +99,13 @@ class CommunityReviewButton extends StatefulWidget {
     this.iconStyle,
     this.alreadyWatched,
     this.onSaveReview,
+    this.onEditReview,
     this.focusReview = false,
     this.readEntry,
   });
   final MediaEntry? Function()? readEntry;
   final SaveOwnReview? onSaveReview;
+  final Future<bool> Function(String previous, String text)? onEditReview;
   final bool focusReview;
   final MediaEntry entry;
   final int episode;
@@ -188,6 +191,7 @@ class _CommunityReviewButtonState extends State<CommunityReviewButton> {
               beforePublish: widget.beforePublish,
               onMissingWork: widget.onMissingWork,
               onSaveReview: widget.onSaveReview,
+              onEditReview: widget.onEditReview,
               focusReview: widget.focusReview,
             ),
           ),
@@ -272,6 +276,7 @@ class _CommunityReviewsDialog extends StatefulWidget {
     this.beforePublish,
     this.onMissingWork,
     this.onSaveReview,
+    this.onEditReview,
     this.focusReview = false,
     this.initialComment = '',
     this.initialCommentId,
@@ -281,6 +286,7 @@ class _CommunityReviewsDialog extends StatefulWidget {
   final String? initialCommentId;
   final VoidCallback? onCommentConfirmed;
   final SaveOwnReview? onSaveReview;
+  final Future<bool> Function(String previous, String text)? onEditReview;
   final bool focusReview;
   final MediaEntry work;
   final _CommunityReviewCache cache;
@@ -701,6 +707,75 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
     }
   }
 
+  Future<void> _editReview(SocialReview review) async {
+    final user = _user;
+    final save = widget.onEditReview;
+    if (_busy || _savingReview || user == null || review.author != user || save == null) return;
+    await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => CommunityEditDialog(
+        title: 'Editar resenha',
+        initial: review.review,
+        save: (text) async {
+          await _cloud.requireAccount(expectedUser: user);
+          if (!mounted ||
+              _user != user ||
+              _permissionRevision != SocialConnections.revision) {
+            throw const CloudFailure('Reabra as avaliações.');
+          }
+          if (!await save(review.review, text)) {
+            throw const CloudFailure(
+              'Não foi possível salvar. Confira a avaliação na sua biblioteca.',
+            );
+          }
+          widget.cache.clear();
+          await _cloud.requireAccount(expectedUser: user);
+          if (!mounted || _user != user) return;
+          // Keep the separate composer aligned unless it holds a newer draft.
+          if (_ownReview.text.trim() == review.review &&
+              !_privateReview) {
+            _ownReview.text = text;
+            _lastSavedBody = text;
+            _lastSavedPrivacy = false;
+          }
+          final index = _rows.indexWhere((row) => row.id == review.id);
+          if (index >= 0) {
+            setState(() {
+              _rows[index] = SocialReview(
+                id: review.id,
+                author: review.author,
+                username: review.username,
+                name: review.name,
+                avatar: review.avatar,
+                rating: review.rating,
+                emotion: review.emotion,
+                spoilerReported: review.spoilerReported,
+                review: text,
+              );
+            });
+          }
+          var synced = false;
+          try {
+            synced = await widget.onMissingWork?.call(user) ?? false;
+          } catch (_) {
+            // The local edit is saved; automatic sync can retry later.
+          }
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                synced
+                    ? 'Resenha salva.'
+                    : 'Resenha salva na biblioteca. A sincronização será feita automaticamente.',
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -816,6 +891,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                                     service: _posts,
                                     actions: _reviewActions,
                                     interaction: _interactions[review.id],
+                                    onEdit: widget.onEditReview == null || review.author != _user
+                                        ? null : () => _editReview(review),
                                   ),
                               if (_more)
                                 TextButton(
@@ -1010,6 +1087,7 @@ class _ReviewTile extends StatelessWidget {
     required this.service,
     required this.actions,
     required this.interaction,
+    this.onEdit,
   });
   final bool verified;
   final SocialReview review;
@@ -1017,6 +1095,7 @@ class _ReviewTile extends StatelessWidget {
   final CommunityPosts service;
   final SocialReviewInteractions actions;
   final CommunityInteraction? interaction;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -1054,6 +1133,12 @@ class _ReviewTile extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (verified && review.author == user && onEdit != null)
+                  IconButton(
+                    tooltip: 'Editar resenha',
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                    onPressed: onEdit,
+                  ),
               ],
             ),
             if (verified && review.author != user && review.review.isEmpty)

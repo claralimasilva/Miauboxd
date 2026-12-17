@@ -1,3 +1,7 @@
+# Correção — edição de resenhas
+
+- Edite ou escreva sua própria resenha pelo lápis no card de avaliações da comunidade, mantendo a nota, as reações e a sincronização da biblioteca.
+
 # Novidades — Batch 51
 
 - Backup privado das chaves TMDB, OMDb, RAWG, IGDB, Steam e autorizações PlayStation, restaurado no login. Credenciais expiradas ou revogadas podem exigir reconexão.
