@@ -1063,7 +1063,7 @@ class CloudMergePlan {
             group == artistFavoritesKey &&
             ((a as Map?)?['removed'] == true ||
                 (z as Map?)?['removed'] == true)) {
-          chosen = (a as Map?)?['removed'] == true ? a : z;
+          chosen = a?['removed'] == true ? a : z;
         } else if (base == null && (a == null || z == null)) {
           chosen = a ?? z;
         } else {
