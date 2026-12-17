@@ -57,11 +57,84 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     }
   }
 
+  Future<void> initializeSocialSync() async {
+    if (!mounted ||
+        socialConsentChecking ||
+        view.prefs.getBool(cloudResetPendingKey) == true) {
+      return;
+    }
+    socialConsentChecking = true;
+    final client = http.Client();
+    try {
+      final cloud = MiauCloud(client);
+      await cloud.readSession();
+      final user = cloud.userId;
+      if (!mounted || user == null) return;
+      final prefs = view.prefs;
+      final owner = prefs.getString(cloudLocalOwnerKey);
+      if (owner != user &&
+          prefs.getString(SocialLibrary.autoOwnerKey) != user) {
+        return;
+      }
+      if (socialConsentCheckedUser != user) {
+        final profile = await SocialProfiles(cloud).read(expectedUser: user);
+        if (!mounted) return;
+        await cloud.requireAccount(expectedUser: user);
+        await SocialLibrary.applyAutoConsent(
+          prefs,
+          user,
+          profile,
+          invalidate: false,
+        );
+        socialConsentCheckedUser = user;
+      }
+      if (mounted) scheduleSocialSync();
+    } catch (_) {
+      // Offline: keep previously authorized local state and retry on resume.
+      if (mounted) scheduleSocialSync();
+    } finally {
+      client.close();
+      socialConsentChecking = false;
+    }
+  }
+
+  // A post is an explicit action. Flush an already authorized pending
+  // projection only if the server has no matching work. Never auto-enable
+  // sharing or force a stale snapshot over another device.
+  Future<bool> syncCommunityWork(String user) async {
+    final prefs = view.prefs;
+    if (!mounted || !SocialLibrary.needsAutomaticSync(prefs, user)) {
+      return false;
+    }
+    if (savingProgress || socialSyncBusy || cloudOperationBusy) {
+      throw const CloudFailure(
+        'A biblioteca está sendo atualizada. Tente postar novamente.',
+      );
+    }
+    socialSyncBusy = true;
+    socialTimer?.cancel();
+    final client = http.Client();
+    try {
+      final cloud = MiauCloud(client);
+      await cloud.requireAccount(expectedUser: user);
+      if (!mounted || !SocialLibrary.needsAutomaticSync(prefs, user)) {
+        return false;
+      }
+      return await SocialLibrary(
+        cloud,
+      ).sync(List.of(items), expectedUser: user, prefs: prefs);
+    } finally {
+      client.close();
+      socialSyncBusy = false;
+      if (mounted) scheduleSocialSync();
+    }
+  }
+
   void scheduleSocialSync({bool retry = false}) {
     final owner = view.prefs.getString(SocialLibrary.autoOwnerKey);
     if (owner == null ||
         !mounted ||
-        view.prefs.getBool(cloudResetPendingKey) == true) {
+        !SocialLibrary.needsAutomaticSync(view.prefs, owner)) {
       return;
     }
     socialTimer?.cancel();
@@ -77,8 +150,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
           )
         : const Duration(seconds: 45);
     socialTimer = Timer(delay, () async {
-      if (!mounted ||
-          view.prefs.getString(SocialLibrary.autoOwnerKey) != owner) {
+      if (!mounted || !SocialLibrary.needsAutomaticSync(view.prefs, owner)) {
         return;
       }
       if (savingProgress || socialSyncBusy) {
@@ -192,6 +264,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       }
       unawaited(withdrawChangedPrivateReviews(next, items));
       await syncWorkReminders(next, view.prefs);
+      await calendar.syncInbox(next);
       await publishHomeWidgets(next, calendar.releases, view.prefs);
       if (mounted) {
         if (evaluateRewards) unawaited(checkMiauRewards(next));
@@ -216,6 +289,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       }
       unawaited(withdrawChangedPrivateReviews(updated, items));
       await syncWorkReminders(updated, view.prefs);
+      await calendar.syncInbox(updated);
       await publishHomeWidgets(updated, calendar.releases, view.prefs);
       if (mounted) {
         unawaited(checkMiauRewards(updated));
@@ -262,10 +336,88 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       );
   }
 
+  Future<bool> saveArtistCollection(
+    List<MediaEntry> works,
+    String? collectionId,
+    String? newTitle,
+  ) async {
+    if (!mounted || savingProgress || cloudOperationBusy) return false;
+    final prefs = view.prefs;
+    const key = 'media_collections_v1';
+    var librarySaved = false;
+    try {
+      if (!await canAccessArtistFavorites(prefs) ||
+          !mounted ||
+          savingProgress ||
+          cloudOperationBusy) {
+        return false;
+      }
+      final raw = prefs.getString(key);
+      final owner = prefs.getString(cloudLocalOwnerKey);
+      final collections = decodeCollections(raw ?? '[]');
+      final id =
+          collectionId ?? DateTime.now().microsecondsSinceEpoch.toString();
+      final plan = planArtistCollection(
+        library: List.of(items),
+        collections: collections,
+        works: works,
+        collectionId: id,
+        newTitle: newTitle,
+      );
+      // Keep the library and collection references consistent: store works first.
+      // On a preference failure retain the saved works and allow retry.
+      if (plan.addedWorks > 0) {
+        if (!await commitCollectionChange(
+          plan.entries,
+          evaluateRewards: false,
+          refreshReleases: false,
+        )) {
+          throw StateError('Library write failed');
+        }
+        librarySaved = true;
+      }
+      if (!mounted ||
+          savingProgress ||
+          cloudOperationBusy ||
+          owner != prefs.getString(cloudLocalOwnerKey) ||
+          raw != prefs.getString(key) ||
+          !await canAccessArtistFavorites(prefs) ||
+          !mounted ||
+          savingProgress ||
+          cloudOperationBusy ||
+          owner != prefs.getString(cloudLocalOwnerKey) ||
+          raw != prefs.getString(key) ||
+          !plan.entries.every((e) => items.any((item) => item.id == e.id))) {
+        throw StateError('Collection changed');
+      }
+      final nextRaw = encodeCollections(plan.collections);
+      if (nextRaw == raw) return true;
+      if (!await prefs.setString(key, nextRaw)) {
+        throw StateError('Collection write failed');
+      }
+      if (mounted) scheduleCloudBackup();
+      return true;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              librarySaved
+                  ? 'Obras salvas na biblioteca. Não foi possível salvar a coleção; tente novamente.'
+                  : 'Não foi possível salvar a coleção. Tente novamente.',
+            ),
+          ),
+        );
+      }
+      return false;
+    }
+  }
+
   Future<bool> commitCollectionChange(
     List<MediaEntry> next, {
     String? undoMessage,
     bool evaluateRewards = true,
+    bool refreshReleases = true,
   }) async {
     if (!mounted || savingProgress) return false;
     final previous = decodeLibrary(encodeLibrary(items));
@@ -315,11 +467,13 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
             ),
           );
       }
-      try {
-        await calendar.schedule(items);
-        refreshCalendar(force: true);
-      } catch (_) {
-        // Notification scheduling must not invalidate a successful write.
+      if (refreshReleases) {
+        try {
+          await calendar.schedule(items);
+          refreshCalendar(force: true);
+        } catch (_) {
+          // Notification scheduling must not invalidate a successful write.
+        }
       }
       return true;
     } finally {

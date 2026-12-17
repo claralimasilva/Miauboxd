@@ -73,7 +73,11 @@ List<Map<String, String>> webEpisodeEvents(
             enabled: enabled,
             muted: muted,
           )
-          .where((r) => r.at.isBefore(now.add(const Duration(days: 30))))
+          .where(
+            (r) =>
+                !r.wholeWork &&
+                r.at.isBefore(now.add(const Duration(days: 30))),
+          )
           .toList()
         ..sort((a, b) => a.at.compareTo(b.at));
   return upcoming

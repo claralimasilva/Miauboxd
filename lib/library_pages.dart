@@ -8,7 +8,9 @@ extension _LibraryPages on _LibraryScreenState {
         entries: items,
         prefs: view.prefs,
         restoreAccountLibrary: restoreAccountLibrary,
+        onSocialChanged: scheduleSocialSync,
         onAccountConnected: () {
+          unawaited(initializeSocialSync());
           if (_pendingProfileHandle != null) unawaited(openSharedProfile());
         },
         onOpen: (entry) async {
@@ -26,6 +28,7 @@ extension _LibraryPages on _LibraryScreenState {
         onAccount: () => selectTab(4),
         savedIds: libraryIndex.byId.keys.toSet(),
         onHiddenChanged: scheduleCloudBackup,
+        onAddArtistCollection: saveArtistCollection,
         library: List.of(items),
         onSelect: (entry) async {
           final existing = items.where((item) => sameCatalogWork(item, entry));
@@ -155,6 +158,20 @@ extension _LibraryPages on _LibraryScreenState {
         ],
       ),
       const SizedBox(height: 12),
+      if (favorites)
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => FavoriteArtistsPage(
+                onChanged: scheduleCloudBackup,
+                onOpenWork: openArtistWork,
+                onAddToCollection: saveArtistCollection,
+              ),
+            ),
+          ),
+          icon: const Icon(Icons.favorite_border_rounded),
+          label: const Text('Artistas favoritos'),
+        ),
       if (tab == 2)
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).push<void>(
@@ -202,6 +219,21 @@ extension _LibraryPages on _LibraryScreenState {
           ),
           icon: const Icon(Icons.bar_chart_rounded),
           label: const Text('Minhas estatísticas'),
+        ),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => ArtistStatisticsPage(
+                entries: items,
+                prefs: view.prefs,
+                onOpenWork: openArtistWork,
+                onAddToCollection: saveArtistCollection,
+                onFavoriteChanged: scheduleCloudBackup,
+              ),
+            ),
+          ),
+          icon: const Icon(Icons.people_outline_rounded),
+          label: const Text('Artistas mais assistidos'),
         ),
         const SizedBox(height: 16),
       ],
@@ -454,14 +486,55 @@ extension _LibraryPages on _LibraryScreenState {
       }
       builders.addAll(diarySections(visible, selectedKind, preview: preview));
     } else if (tab != 4) {
-      if (selectedKind == null) {
+      if (selectedKind == null || tab == 0) {
         for (final category in MediaKind.values) {
-          final group = visible.where((item) => item.kind == category).toList();
-          if (group.isEmpty) continue;
-          builders.add(
-            () => sectionHeading(kinds[category.index], group.length),
-          );
+          final source = visible
+              .where((item) => item.kind == category)
+              .toList();
+          if (source.isEmpty) continue;
+          final order = readHomeOrder(view.prefs, category);
+          final group = tab == 0 ? sortHomeEntries(source, order) : source;
           final key = '$tab:works:${category.name}';
+          builders.add(
+            () => tab != 0
+                ? sectionHeading(kinds[category.index], group.length)
+                : Padding(
+                    padding: const EdgeInsets.only(top: 12, bottom: 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${kinds[category.index]} (${group.length})',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
+                        HomeSectionOrderButton(
+                          key: ValueKey('home-order-${category.name}'),
+                          kind: category,
+                          value: order,
+                          onChanged: (value) async {
+                            final saved = await view.prefs.setString(
+                              homeOrderKey(category),
+                              value.name,
+                            );
+                            if (!mounted) return;
+                            if (saved) {
+                              rebuild(() => categoryPreviewLimits.remove(key));
+                            } else {
+                              ScaffoldMessenger.of(viewContext).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Não foi possível salvar a ordenação.',
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+          );
           final limit = categoryPreviewLimit(key, group.length, preview);
           addEntries(group.take(limit));
           if (preview && group.length > 5) {

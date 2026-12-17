@@ -1,0 +1,135 @@
+package com.clara.miauboxd
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.net.Uri
+import android.os.Build
+import com.google.firebase.FirebaseApp
+import com.google.firebase.messaging.FirebaseMessaging
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+import io.flutter.plugin.common.MethodChannel
+import java.util.UUID
+
+/** Data-only FCM: verify the local account before showing a generic notice. */
+object SocialPush {
+    const val OPEN = "com.clara.miauboxd.OPEN_SOCIAL_INBOX"
+    private const val CHANNEL = "miauboxd_social_v1"
+    private fun prefs(c: Context) = c.getSharedPreferences("miau_social_push", Context.MODE_PRIVATE)
+    private fun manager(c: Context) = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    private fun configured(c: Context): Boolean = try {
+        FirebaseApp.getApps(c).isNotEmpty() || FirebaseApp.initializeApp(c) != null
+    } catch (_: Exception) { false }
+
+    fun allowed(c: Context): Boolean =
+        (Build.VERSION.SDK_INT < 24 || manager(c).areNotificationsEnabled()) &&
+        (Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+
+    fun state(c: Context): Map<String, Any?> = mapOf(
+        "configured" to configured(c), "allowed" to allowed(c),
+        "owner" to prefs(c).getString("owner", null),
+        "device" to prefs(c).getString("device", null)
+    )
+
+    fun token(c: Context, result: MethodChannel.Result) {
+        if (!configured(c) || !allowed(c)) { result.success(null); return }
+        val messaging = FirebaseMessaging.getInstance()
+        val device = prefs(c).getString("device", null) ?: UUID.randomUUID().toString().also {
+            check(prefs(c).edit().putString("device", it).commit())
+        }
+        messaging.isAutoInitEnabled = true
+        messaging.token.addOnCompleteListener { task ->
+            if (task.isSuccessful) result.success(mapOf("device" to device, "token" to task.result))
+            else result.success(null)
+        }
+    }
+
+    @Synchronized
+    fun bind(c: Context, owner: String, device: String): Boolean {
+        if (prefs(c).getString("device", null) != device || !allowed(c)) return false
+        return prefs(c).edit().putString("owner", owner).commit()
+    }
+
+    @Synchronized
+    fun clear(c: Context) {
+        // Reject already queued messages immediately, even when offline.
+        val hadRegistration = prefs(c).contains("device") || prefs(c).contains("owner")
+        check(prefs(c).edit().remove("owner").remove("device").remove("seen").commit())
+        if (Build.VERSION.SDK_INT >= 23) {
+            for (notice in manager(c).activeNotifications) {
+                if (notice.tag?.startsWith("social:") == true) manager(c).cancel(notice.tag, notice.id)
+            }
+        } else manager(c).cancel("social", 7306)
+        if (hadRegistration && configured(c)) {
+            val messaging = FirebaseMessaging.getInstance()
+            messaging.isAutoInitEnabled = false
+            messaging.deleteToken()
+        }
+    }
+
+    @Synchronized
+    fun deliver(c: Context, data: Map<String, String>) {
+        if (data["type"] != "miauboxd_social" || !allowed(c)) return
+        val owner = prefs(c).getString("owner", null) ?: return
+        val device = prefs(c).getString("device", null) ?: return
+        if (data["recipient"] != owner || data["device"] != device) return
+        val event = data["event"] ?: return
+        if (!Regex("^[a-zA-Z0-9:_-]{1,100}$").matches(event)) return
+        val expiration = data["expires"]?.toLongOrNull() ?: return
+        val now = System.currentTimeMillis() / 1000
+        if (expiration <= now || expiration > now + 3600) return
+        val seen = prefs(c).getStringSet("seen", emptySet())!!.toMutableSet()
+        if (event in seen) return
+        val sound = Uri.parse("android.resource://" + c.packageName + "/" + R.raw.miau_alerta)
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(CHANNEL, "Comunidade Miauboxd", NotificationManager.IMPORTANCE_DEFAULT)
+            channel.setSound(sound, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
+            channel.enableVibration(true)
+            manager(c).createNotificationChannel(channel)
+            if (manager(c).getNotificationChannel(CHANNEL).importance == NotificationManager.IMPORTANCE_NONE) return
+            Notification.Builder(c, CHANNEL)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(c).setSound(sound).setDefaults(Notification.DEFAULT_VIBRATE)
+        }
+        val message = when (data["kind"]) {
+            "0" -> "Você recebeu uma solicitação para seguir."
+            "1" -> "Você recebeu um novo seguidor."
+            "2" -> "Uma solicitação foi aceita."
+            "3" -> "Você recebeu novas curtidas."
+            "4" -> "Você recebeu uma resposta."
+            "5" -> "Você recebeu uma menção."
+            "6" -> "Tem novidades de quem você segue. Veja as atividades."
+            else -> return
+        }
+        val weekly = data["kind"] == "6"
+        val open = PendingIntent.getActivity(c, if (weekly) 7307 else 7306, Intent(c, MainActivity::class.java)
+            .setAction(OPEN)
+            .putExtra("socialFeed", weekly)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        manager(c).notify(if (Build.VERSION.SDK_INT >= 23) "social:" + event else "social", 7306,
+            builder.setSmallIcon(R.drawable.ic_notification).setContentTitle("Miau! Comunidade")
+                .setContentText(message).setContentIntent(open).setAutoCancel(true)
+                .setVisibility(Notification.VISIBILITY_PRIVATE).build())
+        // Bound the delivery ledger. FCM retries use the same event identity.
+        seen.add(event)
+        if (seen.size > 256) { seen.clear(); seen.add(event) }
+        prefs(c).edit().putStringSet("seen", seen).apply()
+    }
+}
+
+class SocialPushService : FirebaseMessagingService() {
+    override fun onMessageReceived(message: RemoteMessage) {
+        SocialPush.deliver(this, message.data)
+    }
+    // A rotated token is retrieved again on the next foreground reconciliation.
+    override fun onNewToken(token: String) { super.onNewToken(token) }
+}

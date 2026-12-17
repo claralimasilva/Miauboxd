@@ -11,8 +11,10 @@ import 'library.dart';
 import 'library_backup.dart';
 import 'discover_hidden.dart';
 import 'collections.dart';
+import 'artist_favorites.dart';
 import 'miau_rewards.dart';
 import 'miau_oauth_client.dart';
+import 'android_social_push.dart';
 
 const cloudUrl = 'https://gpdlrimrskohvgcanuod.supabase.co';
 const cloudKey = 'sb_publishable_s_rss8MaInl5RhnhbaltRQ_ey0oqBMM';
@@ -28,6 +30,7 @@ const cloudStringKeys = [
   'miau_goals_v1',
   'miau_rewards_unlocked_v1',
   discoverHiddenKey,
+  artistFavoritesKey,
 ];
 const cloudListKeys = ['miau_completed_goals_v1', 'library_pinned_ids'];
 
@@ -73,6 +76,8 @@ List<MediaEntry> validateCloudPayload(Map<String, dynamic> payload) {
     }
     if (key == 'media_collections_v1') {
       decodeCollections(value);
+    } else if (key == artistFavoritesKey) {
+      decodeArtistFavorites(value);
     } else if (key == discoverHiddenKey) {
       decodeHiddenDiscover(value);
     } else if (key == 'miau_goals_v1') {
@@ -124,6 +129,7 @@ Future<void> restoreCloudExtras(
     }
   }
   discoverHiddenRevision.value++;
+  artistFavoritesRevision.value++;
 }
 
 class MiauCloud {
@@ -437,6 +443,11 @@ class MiauCloud {
   }
 
   Future<void> signOut() async {
+    try {
+      await AndroidSocialPush.revoke(this);
+    } catch (_) {
+      // Account sign-out must not depend on the optional push service.
+    }
     await cancelOAuth();
     await secure.delete(key: sessionKey);
     session = null;
@@ -818,6 +829,7 @@ Future<void> clearAccountPreferences(SharedPreferences prefs) async {
               'library_v1',
               'release_calendar',
               'release_muted',
+              'release_inbox_v1',
               'social_local_library_version',
               'social_sync_device_owner',
               'steam_last_sync',
@@ -834,6 +846,7 @@ Future<void> clearAccountPreferences(SharedPreferences prefs) async {
             key.startsWith('miauboxd_cloud_base_') ||
             key.startsWith('miauboxd_cloud_first_backup_') ||
             key.startsWith('social_sync_cursor:') ||
+            key.startsWith('social_synced_local:') ||
             key.startsWith('social_sync_conflict:') ||
             key.startsWith('social_private_withdrawal_pending:') ||
             key.startsWith('steam_full_sync:'),
@@ -847,6 +860,7 @@ Future<void> clearAccountPreferences(SharedPreferences prefs) async {
     }
   }
   discoverHiddenRevision.value++;
+  artistFavoritesRevision.value++;
 }
 
 bool cloudOperationBusy = false;
@@ -985,6 +999,12 @@ class CloudMergePlan {
       for (final id in {...l.keys, ...r.keys, ...b.keys}) {
         if (equal(l[id], r[id])) continue;
         if (base == null && (l[id] == null || r[id] == null)) continue;
+        if (group == artistFavoritesKey &&
+            base == null &&
+            ((l[id] as Map?)?['removed'] == true ||
+                (r[id] as Map?)?['removed'] == true)) {
+          continue;
+        }
         if (base != null && (equal(l[id], b[id]) || equal(r[id], b[id]))) {
           continue;
         }
@@ -1011,6 +1031,8 @@ class CloudMergePlan {
           ? 'Obra'
           : group == 'media_collections_v1'
           ? 'Coleção'
+          : group == artistFavoritesKey
+          ? 'Artista favorito'
           : group == 'miau_goals_v1'
           ? 'Meta ou desafio'
           : group == discoverHiddenKey
@@ -1045,6 +1067,11 @@ class CloudMergePlan {
           chosen = z;
         } else if (base != null && equal(z, old)) {
           chosen = a;
+        } else if (base == null &&
+            group == artistFavoritesKey &&
+            ((a as Map?)?['removed'] == true ||
+                (z as Map?)?['removed'] == true)) {
+          chosen = a?['removed'] == true ? a : z;
         } else if (base == null && (a == null || z == null)) {
           chosen = a ?? z;
         } else {

@@ -18,6 +18,7 @@ class SocialProfileDraft {
     bool shareReviews = true,
     bool shareProgress = true,
     bool shareLibrary = true,
+    bool? autoSync,
   }) {
     final normalized = username.trim().toLowerCase();
     final name = displayName.trim();
@@ -44,6 +45,7 @@ class SocialProfileDraft {
       shareReviews,
       shareProgress,
       shareLibrary,
+      autoSync,
     );
   }
 
@@ -58,6 +60,7 @@ class SocialProfileDraft {
     this.shareReviews,
     this.shareProgress,
     this.shareLibrary,
+    this.autoSync,
   );
 
   final String username;
@@ -71,6 +74,7 @@ class SocialProfileDraft {
   final bool shareReviews;
   final bool shareProgress;
   final bool shareLibrary;
+  final bool? autoSync;
 
   Map<String, Object> toJson({required bool create}) => {
     'username': username,
@@ -84,6 +88,7 @@ class SocialProfileDraft {
     'share_progress': shareProgress,
     'share_library': shareLibrary,
     if (create) 'notify_social': true,
+    if (create || autoSync != null) 'auto_sync_social': autoSync ?? true,
   };
 }
 
@@ -102,7 +107,7 @@ class SocialProfiles {
       'user_id': 'eq.$user',
       'select':
           'user_id,username,display_name,biography,avatar,is_private,discoverable,'
-          'share_library,share_progress,share_reviews,share_activity',
+          'share_library,share_progress,share_reviews,share_activity,auto_sync_social',
     },
   );
 
@@ -116,9 +121,31 @@ class SocialProfiles {
     SocialProfileDraft profile, {
     required String expectedUser,
     required bool create,
+    bool identityOnly = false,
+    bool privacyOnly = false,
   }) async {
     final headers = await cloud.headers(expectedUser: expectedUser);
-    final body = jsonEncode(profile.toJson(create: create));
+    final fields = profile.toJson(create: create);
+    if (!create && identityOnly) {
+      fields.removeWhere(
+        (key, _) => !const {
+          'username',
+          'display_name',
+          'biography',
+          'avatar',
+        }.contains(key),
+      );
+    } else if (!create && privacyOnly) {
+      fields.removeWhere(
+        (key, _) => const {
+          'username',
+          'display_name',
+          'biography',
+          'avatar',
+        }.contains(key),
+      );
+    }
+    final body = jsonEncode(fields);
     final response = create
         ? await transport.post(
             Uri.parse('$cloudUrl/rest/v1/miauboxd_social_profiles'),
@@ -199,6 +226,7 @@ class SocialProfiles {
       shareReviews: row['share_reviews'] as bool,
       shareProgress: row['share_progress'] as bool,
       shareLibrary: row['share_library'] as bool,
+      autoSync: row['auto_sync_social'] as bool?,
     );
   }
 }

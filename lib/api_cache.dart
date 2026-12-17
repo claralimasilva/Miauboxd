@@ -349,7 +349,8 @@ class ApiCacheClient extends http.BaseClient {
         _recordSuccess(budgetHost);
       }
       if (response.statusCode == 429 &&
-          response.headers['x-miau-local-quota'] != '1') {
+          response.headers['x-miau-local-quota'] != '1' &&
+          !isGuestCatalogQuota(response)) {
         final next = retryAt(clock(), response.headers);
         final previous = prefs.getInt(cooldownKey) ?? 0;
         if (next > previous) {

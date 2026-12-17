@@ -196,6 +196,64 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
+  bool _openingSocialInbox = false;
+
+  Future<void> openSocialPushInbox() async {
+    if (!isAndroidNative || !mounted || _openingSocialInbox) return;
+    _openingSocialInbox = true;
+    final client = http.Client();
+    try {
+      final open = await androidServices.invokeMethod<bool>(
+        'consumeSocialInbox',
+      );
+      if (!mounted || open != true) return;
+      final cloud = MiauCloud(client);
+      await cloud.readSession();
+      if (!mounted || cloud.userId == null) return;
+      final feed = await androidServices.invokeMethod<bool>(
+        'consumeSocialFeed',
+      );
+      if (!mounted) return;
+      if (feed == true) {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => SocialFeedPage(
+              user: cloud.userId!,
+              onOpen: (entry) => edit(entry),
+              library: items,
+            ),
+          ),
+        );
+        return;
+      }
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => SocialNotificationsPage(
+            user: cloud.userId,
+            onOpen: (entry) => edit(entry),
+            releaseInbox: calendar.inbox,
+            library: items,
+            refreshLocal: () => calendar.syncInbox(items),
+            onOpenRelease: (id) async {
+              if (!mounted) return;
+              for (final entry in items) {
+                if (entry.id == id) {
+                  await edit(entry);
+                  break;
+                }
+              }
+            },
+          ),
+        ),
+      );
+    } catch (_) {
+      // Optional Android notification entry point.
+    } finally {
+      client.close();
+      _openingSocialInbox = false;
+    }
+  }
+
   Future<void> openReleaseNotification() async {
     if (!isAndroidNative || !mounted) return;
     try {
@@ -225,13 +283,19 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (!savingProgress) {
         unawaited(syncWorkReminders(items, widget.prefs, force: true));
       }
-      unawaited(publishHomeWidgets(items, calendar.releases, widget.prefs));
-      refreshCalendar();
+      // Reconcile cached alarms before a network refresh can replace them.
+      unawaited(
+        calendar.schedule(items).then((_) {
+          if (mounted) refreshCalendar();
+        }),
+      );
       scheduleCloudBackup();
-      scheduleSocialSync();
+      unawaited(initializeSocialSync());
       syncSteamOnOpen();
       syncPlayStationOnOpen();
       openReleaseNotification();
+      unawaited(openSocialPushInbox());
+      unawaited(AndroidSocialPush.sync());
       unawaited(openSharedProfile());
       unawaited(openSharedWorkLink());
     }
@@ -342,6 +406,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           revealedId = null;
         });
       }
+      await calendar.inbox.clear();
+      calendar.releases = [];
       await clearAccountPreferences(widget.prefs);
       await widget.prefs.remove(profileNameKey);
       await widget.prefs.remove(onboardingKey);
@@ -354,8 +420,83 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
+  StreamSubscription<void>? _guestQuotaSubscription;
+  bool _guestQuotaShowing = false;
+
+  Future<void> _showGuestQuota() async {
+    if (!mounted ||
+        _guestQuotaShowing ||
+        (WidgetsBinding.instance.lifecycleState != null &&
+            WidgetsBinding.instance.lifecycleState !=
+                AppLifecycleState.resumed)) {
+      return;
+    }
+    _guestQuotaShowing = true;
+    final client = http.Client();
+    try {
+      final day = DateTime.now().toUtc().toIso8601String().split('T').first;
+      if (widget.prefs.getString('miau_guest_quota_notice_day') == day) return;
+      final cloud = MiauCloud(client);
+      await cloud.readSession();
+      if (!mounted || cloud.userId != null) return;
+      final create = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Limite de consultas atingido'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image.asset('assets/icon.png', height: 72),
+              const SizedBox(height: 12),
+              const Text(
+                'O Catálogo Miau atingiu o limite para visitantes. Crie sua Conta Miau gratuita para ter um limite maior de consultas. Sua biblioteca continua disponível, inclusive offline.',
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Agora não'),
+            ),
+            if (webAccountEnabled)
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Criar Conta Miau'),
+              ),
+          ],
+        ),
+      );
+      await widget.prefs.setString('miau_guest_quota_notice_day', day);
+      if (!mounted || create != true) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => Scaffold(
+            appBar: AppBar(title: const Text('Conta Miau')),
+            body: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                CloudBackupPanel(
+                  entries: items,
+                  restore: restoreAccountLibrary,
+                  accountOnly: true,
+                  onConnected: () => unawaited(initializeSocialSync()),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (_) {
+      // An optional invitation must never break catalog or account access.
+    } finally {
+      client.close();
+      _guestQuotaShowing = false;
+    }
+  }
+
   @override
   void dispose() {
+    unawaited(_guestQuotaSubscription?.cancel());
     WidgetsBinding.instance.removeObserver(this);
     if (isAndroidNative) androidServices.setMethodCallHandler(null);
     cloudTimer?.cancel();
@@ -429,6 +570,12 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void initState() {
     super.initState();
+    _guestQuotaSubscription = guestCatalogQuotaEvents.listen((_) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unawaited(_showGuestQuota()),
+      );
+      WidgetsBinding.instance.ensureVisualUpdate();
+    });
     final original = repository.initialEntries(widget.initialEntries);
     items = separateGameAccounts(original);
     unawaited(
@@ -444,6 +591,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (isAndroidNative) {
         androidServices.setMethodCallHandler((call) async {
           if (call.method == 'releaseOpened') await openReleaseNotification();
+          if (call.method == 'socialInboxOpened') await openSocialPushInbox();
           if (call.method == 'profileOpened') await openSharedProfile();
           if (call.method == 'workOpened') await openSharedWorkLink();
         });
@@ -455,11 +603,13 @@ class _LibraryScreenState extends State<LibraryScreen>
         unawaited(syncWorkReminders(items, widget.prefs, force: true));
       }
       calendar.schedule(items);
-      scheduleSocialSync();
+      unawaited(initializeSocialSync());
       refreshCalendar(force: true);
       syncSteamOnOpen();
       syncPlayStationOnOpen();
       openReleaseNotification();
+      unawaited(openSocialPushInbox());
+      unawaited(AndroidSocialPush.sync());
       unawaited(openSharedProfile());
       unawaited(openSharedWorkLink());
     });
@@ -477,10 +627,33 @@ class _LibraryScreenState extends State<LibraryScreen>
   Timer? cloudTimer;
   Timer? socialTimer;
   bool socialSyncBusy = false;
+  bool socialConsentChecking = false;
+  String? socialConsentCheckedUser;
   int socialFailures = 0;
   bool rewardsBusy = false;
 
   bool _openingEntry = false;
+  final _nestedArtistWorks = <String>{};
+
+  Future<void> openArtistWork(MediaEntry entry) async {
+    if (!mounted || savingProgress) return;
+    final existing = items
+        .where((item) => sameCatalogWork(item, entry))
+        .firstOrNull;
+    final target = existing ?? entry;
+    if (!_openingEntry) {
+      await edit(target, null, null, true);
+      return;
+    }
+    if (_nestedArtistWorks.length >= 3 || !_nestedArtistWorks.add(target.id)) {
+      return;
+    }
+    try {
+      await _editEntry(target, null, null, true);
+    } finally {
+      _nestedArtistWorks.remove(target.id);
+    }
+  }
 
   Future<void> edit([
     MediaEntry? entry,
@@ -530,6 +703,20 @@ class _LibraryScreenState extends State<LibraryScreen>
         isSaved: saved != null,
         onDelete: () => deleteRequested = true,
         onHiddenChanged: scheduleCloudBackup,
+        onOpenArtistWork: openArtistWork,
+        onAddArtistCollection: saveArtistCollection,
+        onMissingCommunityWork: (user) => syncCommunityWork(user),
+        onReadCollectionWork: (work) {
+          if (!mounted || !routeOpen) return null;
+          final matches = items
+              .where((item) => sameCatalogWork(item, work))
+              .toList();
+          if (matches.length != 1) return null;
+          final saved = matches.single;
+          savedEntry = saved;
+          deletionSnapshot = encodeLibrary([saved]);
+          return saved;
+        },
         onQuickAdd: (planned) async {
           if (!mounted || !routeOpen || savingProgress) return false;
           if (items.any((item) => sameCatalogWork(item, planned))) {
@@ -706,6 +893,17 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
     if (result == null || savingProgress) return;
     final index = items.indexWhere((item) => item.id == result.id);
+    if (index >= 0 &&
+        (savedEntry == null ||
+            encodeLibrary([items[index]]) != deletionSnapshot)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('A obra mudou. Abra os detalhes novamente.'),
+        ),
+      );
+      return;
+    }
+    if (index < 0 && savedEntry != null) return;
     bool saved;
     if (index < 0) {
       if (items.any((item) => sameCatalogWork(item, result))) return;
@@ -744,6 +942,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         appBar: AppBar(
           backgroundColor: Color(widget.palette.header),
           centerTitle: true,
+          leadingWidth: !settingsOpen && tab == 0 ? 96 : null,
           leading: settingsOpen
               ? IconButton(
                   tooltip: 'Voltar',
@@ -751,17 +950,41 @@ class _LibraryScreenState extends State<LibraryScreen>
                   onPressed: () => toggleSettings(false),
                   icon: const Icon(Icons.arrow_back_rounded),
                 )
-              : IconButton(
-                  tooltip: 'Buscar na biblioteca',
-                  color: Colors.white,
-                  onPressed: openLibraryBrowser,
-                  icon: const Icon(Icons.search_rounded),
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Buscar na biblioteca',
+                      color: Colors.white,
+                      onPressed: openLibraryBrowser,
+                      icon: const Icon(Icons.search_rounded),
+                    ),
+                    if (tab == 0)
+                      HomeFriendsActivityButton(
+                        onOpen: (entry) => edit(entry),
+                        library: items,
+                        onAccount: () => toggleSettings(true),
+                      ),
+                  ],
                 ),
           actions: [
             if (!settingsOpen && tab == 0)
               HomeSocialInboxButton(
+                key: ValueKey(widget.prefs.getString(cloudLocalOwnerKey)),
                 onOpen: (entry) => edit(entry),
                 onAccount: () => toggleSettings(true),
+                releaseInbox: calendar.inbox,
+                library: items,
+                refreshLocal: () => calendar.syncInbox(items),
+                onOpenRelease: (id) async {
+                  if (!mounted) return;
+                  for (final entry in items) {
+                    if (entry.id == id) {
+                      await edit(entry);
+                      break;
+                    }
+                  }
+                },
               ),
             if (!settingsOpen)
               IconButton(
@@ -776,7 +999,9 @@ class _LibraryScreenState extends State<LibraryScreen>
               ? const Text('Ajustes', style: TextStyle(color: Colors.white))
               : Image.asset(
                   'assets/logo.png',
-                  width: 184,
+                  width: !settingsOpen && tab == 0 && viewportWidth < 420
+                      ? 128
+                      : 184,
                   fit: BoxFit.contain,
                   semanticLabel: 'Miauboxd',
                 ),

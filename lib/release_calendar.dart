@@ -12,15 +12,19 @@ import 'library.dart';
 import 'web_push_schedule.dart';
 import 'home_widgets.dart';
 import 'releases.dart';
+import 'release_inbox.dart';
 import 'api_cache.dart';
 
 class ReleaseCalendarController extends ChangeNotifier {
-  ReleaseCalendarController(this.prefs);
+  ReleaseCalendarController(this.prefs) : inbox = ReleaseInbox(prefs);
   final SharedPreferences prefs;
+  final ReleaseInbox inbox;
   bool busy = false;
   bool disposed = false;
   http.Client? _refreshClient;
   List<MediaEntry>? _queuedEntries;
+  List<MediaEntry>? _latestSchedule;
+  int _scheduleGeneration = 0;
   List<EpisodeRelease> releases = [];
   bool get enabled => prefs.getBool('notifications_enabled') ?? true;
   int get hour => prefs.getInt('release_reminder_hour') ?? 18;
@@ -38,13 +42,33 @@ class ReleaseCalendarController extends ChangeNotifier {
     }
   }
 
+  Future<void> syncInbox(List<MediaEntry> entries) async {
+    if (disposed) return;
+    try {
+      await inbox.reconcile(
+        releases,
+        entries,
+        now: DateTime.now(),
+        enabled: enabled,
+        muted: muted,
+      );
+    } catch (_) {
+      // Local notification storage must not prevent library writes.
+    }
+  }
+
   Future<void> schedule(List<MediaEntry> entries) async {
     if (disposed) return;
+    final ticket = ++_scheduleGeneration;
+    final snapshot = List<MediaEntry>.of(entries);
+    _latestSchedule = snapshot;
+    await syncInbox(snapshot);
+    if (disposed || ticket != _scheduleGeneration) return;
     if (isWebRuntime) {
       await WebPushSchedule.sync(
         'episode',
         webEpisodeEvents(
-          entries,
+          snapshot,
           releases,
           DateTime.now(),
           enabled: enabled,
@@ -55,14 +79,15 @@ class ReleaseCalendarController extends ChangeNotifier {
       return;
     }
     if (!isAndroidNative) return;
-    await publishHomeWidgets(entries, releases, prefs);
+    if (disposed || ticket != _scheduleGeneration) return;
     final rows = [
       for (final release in eligibleReleases(
         releases,
-        entries,
+        snapshot,
         now: DateTime.now(),
         enabled: enabled,
         muted: muted,
+        recoverRecent: true,
       ))
         {...release.toJson(), 'key': release.key},
     ];
@@ -73,21 +98,22 @@ class ReleaseCalendarController extends ChangeNotifier {
     } catch (_) {
       // Android permissions and alarms remain subject to system settings.
     }
+    if (!disposed && ticket == _scheduleGeneration) {
+      await publishHomeWidgets(snapshot, releases, prefs);
+    }
   }
 
   Future<void> refresh(List<MediaEntry> entries, {bool manual = false}) async {
     if (disposed) return;
+    final now = DateTime.now();
     final ids =
         entries
-            .where(
-              (entry) => entry.episodic && entry.status == MediaStatus.active,
-            )
+            .where((entry) => releaseTracked(entry, now))
             .map((entry) => entry.id)
             .toSet()
             .toList()
           ..sort();
     final signature = jsonEncode(ids);
-    final now = DateTime.now();
     final last = prefs.getInt('release_catalog_checked_at_v1') ?? 0;
     final elapsed = now.millisecondsSinceEpoch - last;
     final same = prefs.getString('release_catalog_checked_ids_v1') == signature;
@@ -111,8 +137,10 @@ class ReleaseCalendarController extends ChangeNotifier {
     _refreshClient = client;
     try {
       String tmdb = '';
+      String rawg = '';
       try {
         tmdb = await storage.read(key: 'tmdb') ?? '';
+        rawg = await storage.read(key: 'rawg') ?? '';
       } catch (_) {
         // Other providers remain available.
       }
@@ -121,6 +149,7 @@ class ReleaseCalendarController extends ChangeNotifier {
         List.of(entries),
         now: DateTime.now(),
         tmdb: tmdb,
+        rawg: rawg,
         reminderHour: hour,
         previous: releases,
       );
@@ -138,7 +167,7 @@ class ReleaseCalendarController extends ChangeNotifier {
         'release_catalog_checked_at_v1',
         now.millisecondsSinceEpoch,
       );
-      if (!disposed) await schedule(entries);
+      if (!disposed) await schedule(_latestSchedule ?? entries);
     } finally {
       client.close();
       _refreshClient = null;
@@ -180,6 +209,7 @@ class ReleaseCalendarController extends ChangeNotifier {
               value,
             ),
             exactTime: false,
+            wholeWork: release.wholeWork,
           ),
     ];
     notifyListeners();
@@ -196,6 +226,7 @@ class ReleaseCalendarController extends ChangeNotifier {
     disposed = true;
     _queuedEntries = null;
     _refreshClient?.close();
+    inbox.dispose();
     super.dispose();
   }
 }
@@ -217,9 +248,7 @@ class ReleaseCalendarPage extends StatelessWidget {
     builder: (context, _) {
       final now = DateTime.now();
       final active = entries
-          .where(
-            (entry) => entry.episodic && entry.status == MediaStatus.active,
-          )
+          .where((entry) => releaseTracked(entry, now))
           .toList();
       final byId = {for (final entry in active) entry.id: entry};
       final releases =
@@ -354,7 +383,7 @@ class ReleaseCalendarPage extends StatelessWidget {
                 const Padding(
                   padding: EdgeInsets.all(24),
                   child: Text(
-                    'Adicione séries ou animes em acompanhamento para ver seus lançamentos.',
+                    'Acompanhe séries e animes ou adicione filmes e jogos com ano de estreia previsto à lista para ver seus lançamentos.',
                   ),
                 ),
               const Padding(

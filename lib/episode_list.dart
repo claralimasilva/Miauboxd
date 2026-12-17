@@ -310,7 +310,13 @@ class WorkDetailsHeader extends StatelessWidget {
 }
 
 class EpisodeListPage extends StatefulWidget {
-  const EpisodeListPage({super.key, required this.entry, required this.prefs});
+  const EpisodeListPage({
+    super.key,
+    required this.entry,
+    required this.prefs,
+    this.onMissingCommunityWork,
+  });
+  final Future<bool> Function(String)? onMissingCommunityWork;
 
   final MediaEntry entry;
   final SharedPreferences prefs;
@@ -495,6 +501,7 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
       entry,
       episode(row.absolute),
       initialEpisode: row.absolute,
+      onMissingCommunityWork: widget.onMissingCommunityWork,
       prefs: widget.prefs,
       loadEpisode: episode,
       readCurrent: () => entry,

@@ -15,12 +15,13 @@ class SocialNotice {
     this.review,
     this.activity,
     this.reply,
+    this.post,
   });
   final String id, actor, username;
   final int avatar, kind;
   final bool seen;
   final DateTime at;
-  final String? review, activity, reply;
+  final String? review, activity, reply, post;
   factory SocialNotice.fromJson(Map row) {
     final author = row['sender'] as Map;
     return SocialNotice(
@@ -33,7 +34,10 @@ class SocialNotice {
       at: DateTime.parse(row['created_at'] as String),
       review: row['review_id'] as String?,
       activity: row['activity_id'] as String?,
-      reply: (row['review_reply'] ?? row['activity_reply']) as String?,
+      reply:
+          (row['review_reply'] ?? row['activity_reply'] ?? row['post_reply'])
+              as String?,
+      post: row['post_id'] as String?,
     );
   }
   String get label => switch (kind) {
@@ -59,6 +63,31 @@ class SocialNoticeTarget {
   final String root, author, handle;
   final bool activity;
   final String? focus, contextLabel;
+}
+
+class WeeklyDigestNotice {
+  const WeeklyDigestNotice(this.id, this.at, this.seen);
+  final String id;
+  final DateTime at;
+  final bool seen;
+
+  factory WeeklyDigestNotice.fromJson(Map row) => WeeklyDigestNotice(
+    row['id'] as String,
+    DateTime.parse(row['at'] as String),
+    row['seen'] == true,
+  );
+}
+
+class SocialInboxStatus {
+  const SocialInboxStatus({
+    required this.socialEnabled,
+    required this.unread,
+    this.weeklyEnabled,
+    this.digest,
+  });
+  final bool socialEnabled, unread;
+  final bool? weeklyEnabled;
+  final WeeklyDigestNotice? digest;
 }
 
 class SocialNotifications {
@@ -91,9 +120,58 @@ class SocialNotifications {
         AppFailure.message(
           AppFailure.fromStatus(response.statusCode, account: true),
         ),
+        code: '${response.statusCode}',
       );
     }
     return response.body.isEmpty ? null : jsonDecode(response.body);
+  }
+
+  Future<SocialInboxStatus> inboxStatus(String user) async {
+    try {
+      final row = await _request(
+        'rpc/miauboxd_inbox_status',
+        user,
+        method: 'POST',
+        body: {'p_offset': DateTime.now().timeZoneOffset.inMinutes},
+      );
+      if (row is! Map) throw const CloudFailure('Perfil indisponível.');
+      return SocialInboxStatus(
+        socialEnabled: row['social_enabled'] == true,
+        unread: row['unread'] == true,
+        weeklyEnabled: row['weekly_enabled'] == true,
+        digest: row['digest'] is Map
+            ? WeeklyDigestNotice.fromJson(row['digest'] as Map)
+            : null,
+      );
+    } on CloudFailure catch (error) {
+      if (error.code != '404') rethrow;
+      // Existing installations remain usable during the staged DB deployment.
+      return SocialInboxStatus(
+        socialEnabled: await enabled(user),
+        unread: await unread(user),
+      );
+    }
+  }
+
+  Future<void> setWeekly(String user, bool value) async {
+    await _request(
+      'rpc/miauboxd_weekly_digest_preference',
+      user,
+      method: 'POST',
+      body: {
+        'p_enabled': value,
+        'p_offset': DateTime.now().timeZoneOffset.inMinutes,
+      },
+    );
+  }
+
+  Future<void> markDigest(String user, {String? id}) async {
+    await _request(
+      'rpc/miauboxd_weekly_digest_read',
+      user,
+      method: 'POST',
+      body: {'p_id': id},
+    );
   }
 
   Future<bool> enabled(String user) async {
@@ -141,7 +219,7 @@ class SocialNotifications {
       user,
       query: {
         'select':
-            'id,actor,kind,seen,created_at,review_id,activity_id,review_reply,activity_reply,sender:miauboxd_social_profiles!miauboxd_social_notifications_actor_fkey(username,avatar)',
+            'id,actor,kind,seen,created_at,review_id,activity_id,review_reply,activity_reply,post_id,post_reply,sender:miauboxd_social_profiles!miauboxd_social_notifications_actor_fkey(username,avatar)',
         'recipient': 'eq.$user',
         'order': 'created_at.desc,id.desc',
         'limit': '$pageSize',
@@ -171,6 +249,20 @@ class SocialNotifications {
       method: 'POST',
       body: {},
     );
+  }
+
+  Future<bool> visible(String user, SocialNotice notice) async {
+    final rows = await _request(
+      table,
+      user,
+      query: {
+        'select': 'id',
+        'recipient': 'eq.$user',
+        'id': 'eq.${notice.id}',
+        'limit': '1',
+      },
+    );
+    return rows is List && rows.length == 1;
   }
 
   Future<SocialNoticeTarget?> target(String user, SocialNotice notice) async {

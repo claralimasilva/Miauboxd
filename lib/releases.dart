@@ -13,6 +13,7 @@ class EpisodeRelease {
     required this.episode,
     required this.at,
     required this.exactTime,
+    this.wholeWork = false,
   });
 
   final String entryId;
@@ -20,6 +21,7 @@ class EpisodeRelease {
   final String episode;
   final DateTime at;
   final bool exactTime;
+  final bool wholeWork;
 
   String get key => '$entryId:$episode';
 
@@ -29,6 +31,7 @@ class EpisodeRelease {
     'episode': episode,
     'at': at.millisecondsSinceEpoch,
     'exactTime': exactTime,
+    'wholeWork': wholeWork,
   };
 
   factory EpisodeRelease.fromJson(Map<String, dynamic> json) => EpisodeRelease(
@@ -37,6 +40,7 @@ class EpisodeRelease {
     episode: json['episode'] as String,
     at: DateTime.fromMillisecondsSinceEpoch(json['at'] as int),
     exactTime: json['exactTime'] as bool,
+    wholeWork: json['wholeWork'] == true,
   );
 }
 
@@ -68,17 +72,40 @@ String releaseCountdown(DateTime at, DateTime now) {
   };
 }
 
+/// Planned films/games with a plausible release year are checked through
+/// their existing catalog routes; older wishlists do not trigger bulk lookups.
+bool releaseTracked(MediaEntry entry, DateTime now) {
+  if (entry.episodic) return entry.status == MediaStatus.active;
+  if (entry.status != MediaStatus.planned || entry.isSoftware) return false;
+  final year = int.tryParse(entry.releaseYear);
+  if (year == null || year < now.toLocal().year) return false;
+  return (entry.kind == MediaKind.film &&
+          [
+            entry.id,
+            ...entry.externalIds,
+          ].any((id) => id.startsWith('tmdb:movie:'))) ||
+      (entry.kind == MediaKind.game &&
+          [entry.id, ...entry.externalIds].any((id) => id.startsWith('rawg:')));
+}
+
 Future<EpisodeRelease?> upcomingRelease(
   Catalog catalog,
   MediaEntry entry, {
   required DateTime now,
   String tmdb = '',
+  String rawg = '',
   int reminderHour = 18,
 }) async {
   tmdb = catalogAccessKey(tmdb);
-  if (!entry.episodic || entry.status != MediaStatus.active) return null;
+  rawg = catalogAccessKey(rawg);
+  if (!releaseTracked(entry, now)) return null;
   final id = entry.id.split(':').last;
-  EpisodeRelease? make(String episode, DateTime? at, bool exact) {
+  EpisodeRelease? make(
+    String episode,
+    DateTime? at,
+    bool exact, {
+    bool wholeWork = false,
+  }) {
     if (at == null || !at.isAfter(now)) return null;
     return EpisodeRelease(
       entryId: entry.id,
@@ -86,7 +113,54 @@ Future<EpisodeRelease?> upcomingRelease(
       episode: episode,
       at: at,
       exactTime: exact,
+      wholeWork: wholeWork,
     );
+  }
+
+  if (!entry.episodic) {
+    final identifiers = [entry.id, ...entry.externalIds];
+    if (entry.kind == MediaKind.film && tmdb.isNotEmpty) {
+      final movie = identifiers.firstWhere(
+        (id) => id.startsWith('tmdb:movie:'),
+      );
+      final row =
+          await catalog.get(
+                Uri.https(
+                  'api.themoviedb.org',
+                  '/3/movie/${movie.split(':').last}',
+                  {
+                    'api_key': tmdb,
+                    'language': 'pt-BR',
+                    'append_to_response': 'external_ids',
+                  },
+                ),
+              )
+              as JsonMap;
+      return make(
+        'Estreia',
+        releaseDate(cleanText(row['release_date']), reminderHour),
+        false,
+        wholeWork: true,
+      );
+    }
+    if (entry.kind == MediaKind.game && rawg.isNotEmpty) {
+      final game = identifiers.firstWhere((id) => id.startsWith('rawg:'));
+      final row =
+          await catalog.get(
+                Uri.https('api.rawg.io', '/api/games/${game.split(':').last}', {
+                  'key': rawg,
+                }),
+              )
+              as JsonMap;
+      if (row['tba'] == true) return null;
+      return make(
+        'Lançamento',
+        releaseDate(cleanText(row['released']), reminderHour),
+        false,
+        wholeWork: true,
+      );
+    }
+    return null;
   }
 
   if (entry.id.startsWith('tvmaze:')) {
@@ -184,15 +258,14 @@ Future<List<EpisodeRelease>> fetchReleases(
   Iterable<MediaEntry> entries, {
   required DateTime now,
   required String tmdb,
+  String rawg = '',
   required int reminderHour,
   Iterable<EpisodeRelease> previous = const [],
 }) async {
   final catalog = Catalog(client);
   final old = {for (final release in previous) release.entryId: release};
   final result = <EpisodeRelease>[];
-  final active = entries
-      .where((entry) => entry.episodic && entry.status == MediaStatus.active)
-      .toList();
+  final active = entries.where((entry) => releaseTracked(entry, now)).toList();
   // Bound concurrency; the HTTP cache still enforces per-provider spacing.
   var cursor = 0;
   Future<void> worker() async {
@@ -204,6 +277,7 @@ Future<List<EpisodeRelease>> fetchReleases(
           entry,
           now: now,
           tmdb: tmdb,
+          rawg: rawg,
           reminderHour: reminderHour,
         );
         if (release != null) result.add(release);
@@ -215,28 +289,44 @@ Future<List<EpisodeRelease>> fetchReleases(
   }
 
   await Future.wait(List.generate(3, (_) => worker()));
+  final tracked = active.map((entry) => entry.id).toSet();
+  final keys = result.map((release) => release.key).toSet();
+  // Retain only already-known recent dates for native missed-alarm recovery.
+  // A newly fetched future date for the same key wins.
+  for (final cached in previous) {
+    if (tracked.contains(cached.entryId) &&
+        !cached.at.isAfter(now) &&
+        now.difference(cached.at) <= const Duration(hours: 24) &&
+        keys.add(cached.key)) {
+      result.add(cached);
+    }
+  }
   result.sort((a, b) => a.at.compareTo(b.at));
   return result;
 }
 
-/// Only future, eligible releases, deduplicated by provider episode identity.
+/// Eligible releases, deduplicated by provider identity. Native recovery may
+/// include recent cached dates; the native ledger rejects unscheduled history.
 List<EpisodeRelease> eligibleReleases(
   Iterable<EpisodeRelease> releases,
   Iterable<MediaEntry> entries, {
   required DateTime now,
   required bool enabled,
   required Set<String> muted,
+  bool recoverRecent = false,
 }) {
   if (!enabled) return [];
   final active = entries
-      .where((entry) => entry.episodic && entry.status == MediaStatus.active)
+      .where((entry) => releaseTracked(entry, now))
       .map((entry) => entry.id)
       .toSet();
   return {
     for (final release in releases)
       if (active.contains(release.entryId) &&
           !muted.contains(release.entryId) &&
-          release.at.isAfter(now))
+          (release.at.isAfter(now) ||
+              (recoverRecent &&
+                  now.difference(release.at) <= const Duration(hours: 24))))
         release.key: release,
   }.values.toList();
 }

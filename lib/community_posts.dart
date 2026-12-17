@@ -82,7 +82,7 @@ class CommunityPosts {
   static const pageSize = 20;
   static const _table = 'miauboxd_community_posts';
   static const _select =
-      'id,author_id,body,created_at,edited_at,spoiler_reported,author:miauboxd_social_profiles!inner(username,display_name,avatar)';
+      'id,author_id,body,created_at,edited_at,spoiler_reported,author:miauboxd_social_profiles!miauboxd_community_posts_author_id_fkey!inner(username,display_name,avatar)';
   static final _uuid = RegExp(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
     caseSensitive: false,
@@ -109,6 +109,36 @@ class CommunityPosts {
     });
     await cloud.requireAccount(expectedUser: user);
     if (response.statusCode == 409 && body != null) return null;
+    if (response.statusCode == 300) {
+      throw const CloudFailure(
+        'O serviço de publicações retornou uma relação ambígua. Atualize o Miauboxd e tente novamente.',
+      );
+    }
+    // Interpret only known PostgREST codes, never display raw server details.
+    if (response.statusCode >= 400) {
+      String? code;
+      try {
+        final error = jsonDecode(response.body);
+        if (error is Map && error['code'] is String) {
+          code = error['code'] as String;
+        }
+      } on FormatException {
+        // An intermediary may respond with HTML or plain text.
+      }
+      if (code == 'PGRST200' ||
+          code == 'PGRST202' ||
+          code == 'PGRST204' ||
+          code == 'PGRST205') {
+        throw const CloudFailure(
+          'O serviço de publicações ainda está sendo atualizado. Tente novamente mais tarde.',
+        );
+      }
+      if (code == '42501' && table == _table && body != null) {
+        throw const CloudFailure(
+          'Não foi possível publicar. Confira se a obra está compartilhada e se as avaliações públicas estão habilitadas.',
+        );
+      }
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw CloudFailure(
         AppFailure.message(
@@ -181,6 +211,19 @@ class CommunityPosts {
       await cloud.requireAccount(expectedUser: user);
       return [for (final post in posts) post.withEvaluation(available: false)];
     }
+  }
+
+  Future<CommunityPost?> readById(String id, {required String user}) async {
+    if (!_uuid.hasMatch(id)) return null;
+    final rows = await _request(
+      _table,
+      user,
+      query: {'id': 'eq.$id', 'select': _select, 'limit': '1'},
+    );
+    if (rows is! List || rows.length != 1) return null;
+    return CommunityPost.fromJson(
+      Map<String, dynamic>.from(rows.single as Map),
+    );
   }
 
   Future<CommunityPostPage> read(
@@ -322,7 +365,7 @@ class CommunityPosts {
 
   static const _replyTable = 'miauboxd_community_replies';
   static const _replySelect =
-      'id,author_id,body,created_at,edited_at,author:miauboxd_social_profiles!inner(username,display_name,avatar)';
+      'id,author_id,body,created_at,edited_at,author:miauboxd_social_profiles!miauboxd_community_replies_author_id_fkey!inner(username,display_name,avatar)';
 
   Future<List<CommunityPost>> replies(
     String root, {
@@ -435,6 +478,7 @@ class CommunityPosts {
     String content, {
     required String user,
     required String preferredWorkKey,
+    Future<bool> Function(String user)? onMissingWork,
   }) async {
     final body = content.trim();
     if (body.isEmpty || body.runes.length > 2000 || !_uuid.hasMatch(id)) {
@@ -442,7 +486,7 @@ class CommunityPosts {
         'Escreva uma publicação de até 2.000 caracteres.',
       );
     }
-    final works = await _request(
+    Future<dynamic> findWorks() => _request(
       'miauboxd_social_works',
       user,
       query: {
@@ -454,9 +498,16 @@ class CommunityPosts {
         'limit': '100',
       },
     );
+    var works = await findWorks();
+    if (works is List && works.isEmpty && onMissingWork != null) {
+      if (await onMissingWork(user)) {
+        await cloud.requireAccount(expectedUser: user);
+        works = await findWorks();
+      }
+    }
     if (works is! List || works.isEmpty) {
       throw const CloudFailure(
-        'Adicione a obra à sua biblioteca compartilhada e sincronize para postar.',
+        'A obra ainda não está na biblioteca compartilhada. Confira a privacidade social ou sincronize pelo perfil e tente novamente.',
       );
     }
     final keys = works.map((row) => row['work_key'] as String).toList();

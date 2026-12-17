@@ -15,9 +15,14 @@ class SocialReportButton extends StatefulWidget {
     required this.user,
     required this.target,
     required this.scope,
+    this.allowDenounce = true,
+    this.onSpoiler,
+    this.spoilerMarked = false,
   });
   final String user, target;
   final int scope;
+  final bool allowDenounce, spoilerMarked;
+  final Future<void> Function()? onSpoiler;
   @override
   State<SocialReportButton> createState() => _SocialReportButtonState();
 }
@@ -25,6 +30,7 @@ class SocialReportButton extends StatefulWidget {
 class _SocialReportButtonState extends State<SocialReportButton> {
   bool _busy = false, _sent = false;
   Future<void> _report() async {
+    if (_busy || _sent || !widget.allowDenounce) return;
     final reason = await showDialog<int>(
       context: context,
       builder: (context) => SimpleDialog(
@@ -39,10 +45,11 @@ class _SocialReportButtonState extends State<SocialReportButton> {
             (3, 'Spoiler não sinalizado'),
             (4, 'Outro motivo'),
           ])
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, code),
-              child: Text(label),
-            ),
+            if (code != 3 || widget.onSpoiler == null)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, code),
+                child: Text(label),
+              ),
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context),
             child: const Text('Cancelar'),
@@ -50,7 +57,7 @@ class _SocialReportButtonState extends State<SocialReportButton> {
         ],
       ),
     );
-    if (!mounted || reason == null) return;
+    if (!mounted || reason == null || _busy || _sent) return;
     setState(() => _busy = true);
     final client = http.Client();
     try {
@@ -98,11 +105,63 @@ class _SocialReportButtonState extends State<SocialReportButton> {
     }
   }
 
+  Future<void> _choose(String value) async {
+    if (_busy) return;
+    if (value == 'report') {
+      await _report();
+      return;
+    }
+    final spoiler = widget.onSpoiler;
+    if (spoiler == null || widget.spoilerMarked) return;
+    setState(() => _busy = true);
+    try {
+      await spoiler();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: _sent ? 'Denúncia registrada' : 'Denunciar',
-    visualDensity: VisualDensity.compact,
-    icon: Icon(_sent ? Icons.flag_rounded : Icons.flag_outlined, size: 18),
-    onPressed: _busy || _sent ? null : _report,
-  );
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    if (widget.onSpoiler != null) {
+      return PopupMenuButton<String>(
+        tooltip: 'Opções de moderação',
+        enabled: !_busy,
+        icon: Icon(
+          widget.spoilerMarked || _sent
+              ? Icons.flag_rounded
+              : Icons.flag_outlined,
+          color: colors.onSurface,
+          size: 20,
+        ),
+        onSelected: _choose,
+        itemBuilder: (_) => [
+          PopupMenuItem(
+            value: 'spoiler',
+            enabled: !widget.spoilerMarked,
+            child: Text(
+              widget.spoilerMarked
+                  ? 'Marcado como spoiler'
+                  : 'Marcar como spoiler',
+            ),
+          ),
+          if (widget.allowDenounce)
+            PopupMenuItem(
+              value: 'report',
+              enabled: !_sent,
+              child: Text(_sent ? 'Denúncia registrada' : 'Denunciar'),
+            ),
+        ],
+      );
+    }
+    return IconButton(
+      tooltip: _sent ? 'Denúncia registrada' : 'Denunciar',
+      visualDensity: VisualDensity.compact,
+      color: colors.onSurface,
+      disabledColor: colors.onSurfaceVariant,
+      icon: Icon(_sent ? Icons.flag_rounded : Icons.flag_outlined, size: 18),
+      onPressed: _busy || _sent ? null : _report,
+    );
+  }
 }

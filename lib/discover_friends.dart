@@ -16,8 +16,10 @@ class DiscoverFriends extends StatefulWidget {
     required this.onOpen,
     this.onAccount,
     this.clientFactory,
+    this.library = const [],
   });
   final bool active;
+  final List<MediaEntry> library;
   final Future<void> Function(MediaEntry) onOpen;
   final VoidCallback? onAccount;
   final http.Client Function()? clientFactory;
@@ -164,11 +166,16 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => people
-            ? SocialConnectionsPage(expectedUser: user, onOpen: widget.onOpen)
+            ? SocialConnectionsPage(
+                expectedUser: user,
+                onOpen: widget.onOpen,
+                library: widget.library,
+              )
             : SocialFeedPage(
                 user: user,
                 onOpen: widget.onOpen,
                 cache: _feedCache,
+                library: widget.library,
               ),
       ),
     );

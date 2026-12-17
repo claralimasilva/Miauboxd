@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import 'app_failure.dart';
 import 'cloud_backup.dart';
+import 'library.dart';
 import 'social_avatar.dart';
 import 'social_connections.dart';
 import 'social_profile_view.dart';
@@ -19,8 +20,10 @@ class SocialConnectionsPage extends StatefulWidget {
     this.openRequests = false,
     this.initialList,
     this.initialQuery = '',
+    this.library = const [],
   });
   final bool openRequests;
+  final List<MediaEntry> library;
   final SocialConnectionList? initialList;
   final String initialQuery;
 
@@ -216,6 +219,7 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                         user: _user,
                         onOpen: widget.onOpen,
                         cache: _feedCache,
+                        library: widget.library,
                       ),
                     ),
                   );

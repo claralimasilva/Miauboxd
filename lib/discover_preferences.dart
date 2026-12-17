@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'library.dart';
+import 'artist_feature_cache.dart';
+import 'local_discover_model.dart';
 import 'work_availability.dart';
 
 const discoverSubscriptionsKey = 'discover_subscriptions_v1';
@@ -58,15 +61,67 @@ bool matchesDiscoverSubscriptions(
   List<AvailabilityOffer> offers,
   Set<String> subscriptions,
 ) => offers.any((offer) => isPreferredStreamingOffer(offer, subscriptions));
+
+/// Owned by one Discover screen; invalidated by current library evidence or
+/// public credits cache revision, not by each section redraw.
+class DiscoverModelMemo {
+  String? _signature;
+  LocalDiscoverModel? _model;
+
+  LocalDiscoverModel? read(List<MediaEntry> library) {
+    final signature = jsonEncode([
+      ArtistFeatureCache.revision,
+      for (final entry in library)
+        [
+          entry.id,
+          entry.kind.index,
+          entry.rating.isFinite ? entry.rating : 0,
+          entry.favorite,
+          entry.status.index,
+          if (entry.episodic)
+            {
+              for (final pair in entry.subRatings.entries)
+                if (pair.key.startsWith('episode:') && pair.value.isFinite)
+                  pair.key: pair.value,
+            },
+          entry.releaseYear,
+          entry.runtimeMinutes,
+          entry.genres,
+          entry.platforms,
+          ...(catalogIdentifiers(entry).toList()..sort()),
+        ],
+    ]);
+    if (_signature != signature) {
+      _signature = signature;
+      _model = LocalDiscoverModel.train(library, discoverGenre);
+    }
+    return _model;
+  }
+
+  void clear() {
+    _signature = null;
+    _model = null;
+  }
+}
+
 List<MediaEntry> recommendDiscover(
   Iterable<MediaEntry> candidates,
-  Iterable<MediaEntry> library,
-) {
+  Iterable<MediaEntry> library, {
+  bool adaptive = true,
+  DiscoverModelMemo? memo,
+  Set<String> favoriteArtists = const {},
+}) {
   final known = library.toList();
   final ids = known.expand((entry) => [entry.id, ...entry.externalIds]).toSet();
+  final model = adaptive
+      ? (memo == null
+            ? LocalDiscoverModel.train(known, discoverGenre)
+            : memo.read(known))
+      : null;
   final weights = <String, double>{};
   final kinds = <MediaKind, double>{};
-  for (final entry in known) {
+  for (final entry in model == null ? known : const <MediaEntry>[]) {
+    if (entry.isSoftware) continue;
     if (entry.rating > 0 && entry.rating < 3) continue;
     final weight =
         (entry.rating >= 3 ? entry.rating : 0.0) +
@@ -92,10 +147,27 @@ List<MediaEntry> recommendDiscover(
   final result = candidates
       .where((entry) => ![entry.id, ...entry.externalIds].any(ids.contains))
       .toList();
-  final order = {for (final (index, entry) in result.indexed) entry.id: index};
+  final scores = <MediaEntry, double>{
+    for (final entry in result)
+      entry: model?.score(entry, discoverGenre) ?? score(entry),
+  };
+  if (adaptive && favoriteArtists.isNotEmpty) {
+    final maxScore = scores.values.fold<double>(0, (a, b) => a > b ? a : b);
+    for (final entry in result) {
+      final bonus = LocalDiscoverModel.favoriteAffinity(entry, favoriteArtists);
+      if (bonus > 0) {
+        scores[entry] = model == null
+            ? (scores[entry]! / (maxScore > 0 ? maxScore : 1)) + bonus
+            : (scores[entry]! + bonus).clamp(0.0, 1.12).toDouble();
+      } else if (model == null && maxScore > 0) {
+        scores[entry] = scores[entry]! / maxScore;
+      }
+    }
+  }
+  final order = {for (final (index, entry) in result.indexed) entry: index};
   result.sort((a, b) {
-    final diff = score(b).compareTo(score(a));
-    return diff == 0 ? order[a.id]!.compareTo(order[b.id]!) : diff;
+    final diff = scores[b]!.compareTo(scores[a]!);
+    return diff == 0 ? order[a]!.compareTo(order[b]!) : diff;
   });
   return result;
 }

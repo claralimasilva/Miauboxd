@@ -201,20 +201,61 @@ class SocialActivity {
     this.at, {
     this.episode,
     this.id = '',
+    this.eventType = 'activity',
+    this.spoilerReported = false,
+    this.body,
+    this.dateKnown = true,
+    this.avatar = 0,
+    this.rating,
+    this.emotion,
   });
   factory SocialActivity.fromJson(Map row) => SocialActivity(
     row['user_id'] as String,
     (row['author'] as Map)['username'] as String,
     SharedWork.fromJson(row['work'] as Map),
-    DateTime.parse(row['happened_at'] as String),
+    row['happened_at'] == null
+        ? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true)
+        : DateTime.parse(row['happened_at'] as String),
     episode: row['episode'] as int?,
     id: row['id'] as String,
+    eventType: row['event_type'] as String? ?? 'activity',
+    spoilerReported: row['spoiler_reported'] == true,
+    body: row['body'] as String?,
+    dateKnown: row['happened_at'] != null,
+    avatar: (row['author'] as Map)['avatar'] as int? ?? 0,
+    rating: ((row['work'] as Map)['feed_rating'] as num?)?.toDouble(),
+    emotion: (row['work'] as Map)['feed_emotion'] as int?,
   );
   final String owner, username, id;
+  final String eventType;
+  final bool spoilerReported, dateKnown;
+  final String? body;
+  final int avatar;
+  final double? rating;
+  final int? emotion;
+  bool get isReview => eventType == 'post' || eventType == 'review';
+  bool get isRating => eventType == 'rating';
+  String get feedKey => '$eventType:$id';
   final SharedWork work;
   final DateTime at;
   final int? episode;
 }
+
+bool feedReviewNeedsSpoiler(
+  SocialActivity event,
+  Iterable<MediaEntry> library,
+) =>
+    event.isReview &&
+    (event.spoilerReported ||
+        !library.any(
+          (entry) =>
+              entry.kind == event.work.kind &&
+              event.work.catalogId.isNotEmpty &&
+              catalogIdentifiers(entry).contains(event.work.catalogId) &&
+              (event.episode != null && event.episode! > 0
+                  ? entry.watchedEpisodes.contains(event.episode)
+                  : entry.status == MediaStatus.completed),
+        ));
 
 /// Local modification clock, recorded only after a successful library write.
 /// Unknown pre-upgrade data uses the epoch and cannot replace a newer version.
@@ -363,6 +404,49 @@ class SocialLibrary {
   final IntegrationHttp transport;
   static const pageSize = 20;
   static const autoOwnerKey = 'social_sync_device_owner';
+  static String syncedLocalKey(String user) => 'social_synced_local:$user';
+
+  static bool needsAutomaticSync(SharedPreferences prefs, String user) {
+    if (prefs.getBool(cloudResetPendingKey) == true ||
+        prefs.getString(autoOwnerKey) != user) {
+      return false;
+    }
+    final owner = prefs.getString(cloudLocalOwnerKey);
+    if (owner != null && owner != user) return false;
+    if (prefs.getBool(privateWithdrawalPendingKey(user)) == true) return true;
+    final version = SocialLocalVersion.read(prefs);
+    return version == null ||
+        version.digest != prefs.getString(syncedLocalKey(user));
+  }
+
+  /// Null is legacy consent: never infer an opt-in on another device.
+  static Future<void> applyAutoConsent(
+    SharedPreferences prefs,
+    String user,
+    SocialProfileDraft? profile, {
+    bool invalidate = true,
+    bool explicitDeviceConsent = false,
+  }) async {
+    final owner = prefs.getString(cloudLocalOwnerKey);
+    if (prefs.getBool(cloudResetPendingKey) == true ||
+        (owner != null && owner != user)) {
+      return;
+    }
+    if (profile?.shareLibrary != true || profile?.autoSync == false) {
+      if (prefs.getString(autoOwnerKey) == user) {
+        await prefs.remove(autoOwnerKey);
+      }
+    } else if (profile?.autoSync == true &&
+        (owner == user ||
+            prefs.getString(autoOwnerKey) == user ||
+            explicitDeviceConsent)) {
+      if (prefs.getString(autoOwnerKey) != user) {
+        await prefs.setString(autoOwnerKey, user);
+      }
+    }
+    if (invalidate) await prefs.remove(syncedLocalKey(user));
+  }
+
   static final _syncing = <String>{};
   static const fields =
       'work_key,kind,status,favorite,title,catalog_id,platform';
@@ -508,6 +592,49 @@ class SocialLibrary {
     return results;
   }
 
+  Future<List<SocialActivity>> combinedFeed({
+    required String expectedUser,
+    bool own = false,
+    int offset = 0,
+  }) async {
+    final rows = await _request(
+      'rpc/miauboxd_social_feed_v2',
+      expectedUser,
+      body: {'own': own, 'page_offset': offset, 'page_limit': pageSize},
+    );
+    if (rows is! List || rows.length > pageSize) {
+      throw const FormatException('Feed inválido.');
+    }
+    return rows.map((row) => SocialActivity.fromJson(row as Map)).toList();
+  }
+
+  Future<SocialActivity?> openFeedReview(
+    SocialActivity event, {
+    required String expectedUser,
+    required bool own,
+  }) async {
+    if (!event.isReview) return null;
+    final rows = await _request(
+      'rpc/miauboxd_social_feed_v2',
+      expectedUser,
+      body: {
+        'own': own,
+        'page_limit': 1,
+        'target_id': event.id,
+        'target_type': event.eventType,
+      },
+    );
+    if (rows is! List || rows.length != 1) return null;
+    final row = SocialActivity.fromJson(rows.single as Map);
+    if (row.feedKey != event.feedKey ||
+        row.owner != event.owner ||
+        row.body == null ||
+        row.body!.trim().isEmpty) {
+      return null;
+    }
+    return row;
+  }
+
   /// The newest local modification wins; a reconnect does not renew its date.
   /// The local SQLite library is never replaced by the social projection.
   Future<bool> sync(
@@ -550,6 +677,10 @@ class SocialLibrary {
           await prefs.remove(autoOwnerKey);
         }
         throw const CloudFailure('Ative o compartilhamento da biblioteca.');
+      }
+      if (!force && profile?.autoSync == false) {
+        await prefs.remove(autoOwnerKey);
+        return false;
       }
       final pending = privateWithdrawalPendingKey(expectedUser);
       if (prefs.getBool(pending) == true) {
@@ -614,6 +745,7 @@ class SocialLibrary {
           cursor.pendingId == null &&
           remote == cursor.revision) {
         await cursorSave(prefs, key, cursor);
+        await prefs.setString(syncedLocalKey(expectedUser), version.digest);
         return true;
       }
       cursor = cursor.prepare(cursor.revision, digest);
@@ -644,6 +776,8 @@ class SocialLibrary {
           key,
           SocialSyncCursor(revision: cursor.revision, digest: cursor.digest),
         );
+        // Another device won. Retry only after a new local modification.
+        await prefs.setString(syncedLocalKey(expectedUser), version.digest);
         return false;
       }
       final revision = result['revision'] as String;
@@ -655,6 +789,7 @@ class SocialLibrary {
         key,
         SocialSyncCursor(revision: revision, digest: digest),
       );
+      await prefs.setString(syncedLocalKey(expectedUser), version.digest);
       return true;
     } finally {
       _syncing.remove(expectedUser);

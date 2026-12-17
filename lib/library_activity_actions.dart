@@ -174,15 +174,26 @@ extension _LibraryActivityActions on _LibraryScreenState {
     int? minutes = item.episodic
         ? episodeRuntimes['${item.id}:${item.nextUnwatched}']
         : null;
-    if (item.kind == MediaKind.game || item.kind == MediaKind.film) {
-      final result = await showDurationDialog(
-        context,
-        item.kind == MediaKind.film ? item.runtimeMinutes : null,
-      );
+    double? filmRating, episodeRating;
+    final episode = item.episodic ? item.nextUnwatched : null;
+    final snapshot = encodeLibrary([item]);
+    if (item.kind == MediaKind.game) {
+      final result = await showDurationDialog(context, null);
       if (!mounted || result == null) return;
       minutes = result == 0 ? null : result;
+    } else if (item.kind == MediaKind.film) {
+      filmRating = await showFilmExperienceDialog(context, item.rating);
+      if (!mounted || filmRating == null) return;
+      // Record the known runtime automatically; no activity-time prompt.
+      minutes = item.runtimeMinutes;
+    } else if (episode != null && item.status != MediaStatus.completed) {
+      episodeRating = await showFilmExperienceDialog(
+        context,
+        item.subRatings['episode:$episode'] ?? 0,
+      );
+      if (!mounted || episodeRating == null) return;
     }
-    if (!mounted || savingProgress) return;
+    if (!mounted || savingProgress || encodeLibrary([item]) != snapshot) return;
     final previous = MediaEntry.fromJson(item.toJson());
     final index = items.indexOf(item);
     if (index < 0) return;
@@ -191,6 +202,7 @@ extension _LibraryActivityActions on _LibraryScreenState {
       DateTime.now(),
       gameSession: gameSession,
       minutes: minutes,
+      quickRating: filmRating ?? episodeRating,
     );
     if (!mounted || savingProgress || !items.contains(item)) return;
     rebuild(() => savingProgress = true);
@@ -231,6 +243,8 @@ extension _LibraryActivityActions on _LibraryScreenState {
                         ? 'Sessão de jogo registrada!'
                         : item.episodic
                         ? 'Episódio assistido!'
+                        : item.kind == MediaKind.film
+                        ? 'Filme assistido!'
                         : 'Progresso salvo!',
                   ),
                 ),

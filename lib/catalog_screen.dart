@@ -20,8 +20,11 @@ import 'discover_preferences.dart';
 import 'discover_hidden.dart';
 import 'discover_hidden_page.dart';
 import 'work_availability.dart';
-import 'discover_friends.dart';
 import 'social_search_results.dart';
+import 'artist_search_results.dart';
+import 'artist_collection_plan.dart';
+import 'artist_favorites.dart';
+import 'search_intent_model.dart';
 
 const storage = FlutterSecureStorage();
 
@@ -156,6 +159,123 @@ class MediaPoster extends StatelessWidget {
             ? Duration.zero
             : const Duration(milliseconds: 180),
         errorWidget: (_, _, _) => fallback,
+      ),
+    );
+  }
+}
+
+/// Only used in work details. The preview and viewer share an identical
+/// image provider/key, so opening the viewer can reuse the decoded image
+/// and the existing disk-backed cache, without looking up catalog metadata.
+class ExpandableWorkPoster extends StatelessWidget {
+  const ExpandableWorkPoster({
+    super.key,
+    required this.url,
+    required this.kind,
+    required this.title,
+    this.height = 200,
+    this.imageProvider,
+  });
+  final String url, title;
+  final MediaKind kind;
+  final double height;
+  final ImageProvider<Object>? imageProvider;
+
+  @override
+  Widget build(BuildContext context) {
+    final uri = Uri.tryParse(url);
+    final fallback = MediaPoster(url: '', kind: kind, height: height);
+    if (imageProvider == null &&
+        (uri == null || uri.scheme != 'https' || uri.host.isEmpty)) {
+      return fallback;
+    }
+    final width =
+        (MediaQuery.sizeOf(context).width.clamp(1.0, 640.0) *
+                MediaQuery.devicePixelRatioOf(context))
+            .round()
+            .clamp(1, 1080)
+            .toInt();
+    final provider =
+        imageProvider ??
+        ResizeImage.resizeIfNeeded(
+          width,
+          null,
+          CachedNetworkImageProvider(url),
+        );
+    return Semantics(
+      button: true,
+      label: 'Ampliar capa de $title',
+      child: GestureDetector(
+        key: const ValueKey('expand-work-poster'),
+        onTap: () => showDialog<void>(
+          context: context,
+          barrierDismissible: true,
+          barrierColor: Colors.black87,
+          builder: (dialogContext) => Dialog(
+            backgroundColor: Colors.transparent,
+            shadowColor: Colors.transparent,
+            insetPadding: const EdgeInsets.all(12),
+            child: SafeArea(
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  GestureDetector(
+                    key: const ValueKey('expanded-work-poster'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => Navigator.pop(dialogContext),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: 1000,
+                        maxHeight:
+                            MediaQuery.sizeOf(dialogContext).height * .85,
+                      ),
+                      child: Image(
+                        image: provider,
+                        width: 1000,
+                        height: MediaQuery.sizeOf(dialogContext).height * .85,
+                        fit: BoxFit.contain,
+                        semanticLabel: 'Capa ampliada de $title',
+                        errorBuilder: (_, _, _) => const Padding(
+                          padding: EdgeInsets.all(32),
+                          child: Text(
+                            'Capa indisponível',
+                            style: TextStyle(color: Colors.white),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: IconButton.filled(
+                      tooltip: 'Fechar capa ampliada',
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.black54,
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () => Navigator.pop(dialogContext),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Image(
+            image: provider,
+            height: height,
+            width: height * .7,
+            fit: BoxFit.cover,
+            semanticLabel: 'Capa de $title',
+            frameBuilder: (_, child, frame, synchronous) =>
+                synchronous || frame != null ? child : fallback,
+            errorBuilder: (_, _, _) => fallback,
+          ),
+        ),
       ),
     );
   }
@@ -860,6 +980,7 @@ class DiscoverPage extends StatefulWidget {
     this.active = true,
     this.onAccount,
     this.onHiddenChanged,
+    this.onAddArtistCollection,
     this.deferDetails = false,
     this.consumeReload,
   });
@@ -872,6 +993,7 @@ class DiscoverPage extends StatefulWidget {
   final bool active;
   final VoidCallback? onAccount;
   final VoidCallback? onHiddenChanged;
+  final ArtistCollectionSave? onAddArtistCollection;
   @override
   State<DiscoverPage> createState() => _DiscoverPageState();
 }
@@ -901,12 +1023,51 @@ class _DiscoverPageState extends State<DiscoverPage>
   int page = 1;
   int generation = 0;
   bool usersOnly = false;
-  int get selectedSearchCategory => usersOnly
+  bool artistsOnly = false;
+  final discoverModelMemo = DiscoverModelMemo();
+  Set<String> favoriteArtistIds = {};
+  int _mlPreferencesGeneration = 0;
+  void _favoritesChanged() {
+    if (mounted) unawaited(readPreferences());
+  }
+
+  SearchIntentStore? intentStore;
+  List<int> get intentOrder {
+    if (submitted.isEmpty || intentStore?.enabled != true) {
+      return [1, 2, 3, 4, 5, 6];
+    }
+    final term = SearchIntentModel.normalize(submitted);
+    final relevance = <int, double>{};
+    for (final kind in MediaKind.values) {
+      final entries = cache[_chartKey(kind, 'popular', null, submitted)] ?? [];
+      if (entries.any((e) => SearchIntentModel.normalize(e.title) == term)) {
+        relevance[kind.index + 1] = 2;
+      } else if (entries.any(
+        (e) => SearchIntentModel.normalize(e.title).startsWith(term),
+      )) {
+        relevance[kind.index + 1] = 1;
+      }
+    }
+    return intentStore!.read().rank(submitted, relevance: relevance);
+  }
+
+  Future<void> learnIntent(int kind, String term) async {
+    if (term.trim().isEmpty) return;
+    final store = await currentSearchIntentStore();
+    if (!mounted || store == null || store.scope != intentStore?.scope) return;
+    await store.observe(term, kind);
+    if (mounted) setState(() {});
+  }
+
+  int get selectedSearchCategory => artistsOnly
+      ? artistsSearchCategory
+      : usersOnly
       ? usersSearchCategory
       : (category == null ? 0 : category!.index + 1);
   String mode = 'popular';
   bool hideSpecials = false;
   bool advancedFilters = false;
+  bool adaptiveRecommendations = true;
   Set<String> subscriptions = {};
   bool onlySubscriptions = false;
   bool checkingOffers = false;
@@ -948,8 +1109,20 @@ class _DiscoverPageState extends State<DiscoverPage>
   }
 
   Future<void> readPreferences() async {
+    final ticket = ++_mlPreferencesGeneration;
     final prefs = await SharedPreferences.getInstance();
-    if (!mounted) return;
+    final store = await currentSearchIntentStore();
+    if (!mounted || ticket != _mlPreferencesGeneration) return;
+    var favorites = <String>{};
+    if (store != null) {
+      try {
+        favorites = ArtistFavoriteStore(
+          prefs,
+        ).favorites.map((artist) => artist.id).toSet();
+      } catch (_) {
+        /* Keep malformed data untouched. */
+      }
+    }
     final next = (prefs.getStringList(discoverSubscriptionsKey) ?? []).toSet();
     setState(() {
       if (next.length != subscriptions.length ||
@@ -960,7 +1133,17 @@ class _DiscoverPageState extends State<DiscoverPage>
         offerGeneration++;
         checkingOffers = false;
       }
+      if (intentStore?.scope != store?.scope) discoverModelMemo.clear();
+      intentStore = store;
+      favoriteArtistIds = favorites;
       hideSpecials = prefs.getBool('discover_hide_specials') ?? false;
+      adaptiveRecommendations = store == null
+          ? false
+          : (prefs.getBool(
+                  'discover_adaptive_recommendations:${store.scope}',
+                ) ??
+                prefs.getBool('discover_adaptive_recommendations') ??
+                true);
       _hidden = readHiddenDiscover(prefs);
     });
   }
@@ -1125,6 +1308,7 @@ class _DiscoverPageState extends State<DiscoverPage>
   void initState() {
     super.initState();
     discoverHiddenRevision.addListener(_hiddenChanged);
+    artistFavoritesRevision.addListener(_favoritesChanged);
     unawaited(readHidden());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -1141,6 +1325,8 @@ class _DiscoverPageState extends State<DiscoverPage>
   @override
   void dispose() {
     discoverHiddenRevision.removeListener(_hiddenChanged);
+    artistFavoritesRevision.removeListener(_favoritesChanged);
+    _mlPreferencesGeneration++;
     debounce?.cancel();
     generation++;
     searchClient?.close();
@@ -1196,7 +1382,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     checkingOffers = false;
     searchClient?.close();
     searchClient = null;
-    if (usersOnly) {
+    if (usersOnly || artistsOnly) {
       setState(() {
         busy = false;
         loading.clear();
@@ -1344,6 +1530,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     if (value.trim().startsWith('@') && !usersOnly) {
       setState(() {
         usersOnly = true;
+        artistsOnly = false;
         category = null;
         submitted = '';
       });
@@ -1358,6 +1545,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     if (value.startsWith('@') && !usersOnly) {
       setState(() {
         usersOnly = true;
+        artistsOnly = false;
         category = null;
       });
     }
@@ -1375,7 +1563,10 @@ class _DiscoverPageState extends State<DiscoverPage>
     final value = query.text.trim();
     setState(() {
       usersOnly = index == usersSearchCategory;
-      category = index == 0 || usersOnly ? null : MediaKind.values[index - 1];
+      artistsOnly = index == artistsSearchCategory;
+      category = index == 0 || usersOnly || artistsOnly
+          ? null
+          : MediaKind.values[index - 1];
       submitted = value.startsWith('@') && !usersOnly ? '' : value;
       if (value.startsWith('@') && !usersOnly) query.clear();
       page = 1;
@@ -1388,7 +1579,9 @@ class _DiscoverPageState extends State<DiscoverPage>
   Future<void> select(MediaEntry entry) async {
     if (_openingWork) return;
     _openingWork = true;
+    final term = submitted;
     try {
+      if (term.isNotEmpty) await learnIntent(entry.kind.index + 1, term);
       if (!widget.deferDetails && isOnlineCatalogEntry(entry)) {
         try {
           entry = await (await catalogFuture).details(
@@ -1424,7 +1617,13 @@ class _DiscoverPageState extends State<DiscoverPage>
         submitted.isEmpty &&
             (chart == 'recommended' ||
                 (category == null && mode == 'recommended'))
-        ? recommendDiscover(filtered, widget.library)
+        ? recommendDiscover(
+            filtered,
+            widget.library,
+            adaptive: adaptiveRecommendations,
+            memo: discoverModelMemo,
+            favoriteArtists: favoriteArtistIds,
+          )
         : filtered;
     final label = submitted.isNotEmpty
         ? 'resultados'
@@ -1535,9 +1734,34 @@ class _DiscoverPageState extends State<DiscoverPage>
     );
   }
 
+  Widget peopleResults({bool preview = false}) => SocialSearchResults(
+    key: const ValueKey('discover-people-search'),
+    query: submitted,
+    cache: peopleCache,
+    active: widget.active,
+    onOpen: widget.onSelect,
+    onAccount: widget.onAccount,
+    preview: preview,
+    onShowAll: () => selectSearchCategory(usersSearchCategory),
+    onSelected: () => unawaited(learnIntent(usersSearchCategory, submitted)),
+  );
+
+  Widget artistResults({bool preview = false}) => ArtistSearchResults(
+    key: const ValueKey('discover-artist-search'),
+    query: submitted,
+    active: widget.active,
+    preview: preview,
+    onShowAll: () => selectSearchCategory(artistsSearchCategory),
+    onFavoriteChanged: widget.onHiddenChanged,
+    onOpenWork: widget.onSelect,
+    onAddToCollection: widget.onAddArtistCollection,
+    onSelected: () => unawaited(learnIntent(artistsSearchCategory, submitted)),
+  );
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final rankedCategories = intentOrder;
     return RefreshIndicator(
       onRefresh: () {
         page = 1;
@@ -1555,7 +1779,7 @@ class _DiscoverPageState extends State<DiscoverPage>
             onChanged: scheduleSearch,
             onSubmitted: (_) => search(),
             decoration: InputDecoration(
-              labelText: 'Buscar obras ou @usuário',
+              labelText: 'Buscar obras, artistas ou @usuário',
               suffixIcon: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1585,18 +1809,11 @@ class _DiscoverPageState extends State<DiscoverPage>
           SearchCategoryBar(
             selected: selectedSearchCategory,
             onChanged: selectSearchCategory,
+            order: rankedCategories,
           ),
-          if (usersOnly || (category == null && submitted.isNotEmpty))
-            SocialSearchResults(
-              query: submitted,
-              cache: peopleCache,
-              active: widget.active,
-              onOpen: widget.onSelect,
-              onAccount: widget.onAccount,
-              preview: !usersOnly,
-              onShowAll: () => selectSearchCategory(usersSearchCategory),
-            ),
-          if (!usersOnly) ...[
+          if (usersOnly) peopleResults(),
+          if (artistsOnly) artistResults(),
+          if (!usersOnly && !artistsOnly) ...[
             Row(
               children: [
                 if (submitted.isEmpty)
@@ -1681,6 +1898,58 @@ class _DiscoverPageState extends State<DiscoverPage>
                           await prefs.setBool('discover_hide_specials', value);
                         },
                       ),
+                    if (intentStore != null) ...[
+                      SwitchListTile(
+                        dense: true,
+                        title: const Text('Busca adaptativa'),
+                        subtitle: const Text(
+                          'Aprende com os resultados que você abre.',
+                        ),
+                        value: intentStore!.enabled,
+                        onChanged: (value) async {
+                          final store = intentStore!;
+                          await store.setEnabled(value);
+                          if (mounted) setState(() {});
+                        },
+                      ),
+                      ListTile(
+                        dense: true,
+                        title: const Text('Redefinir aprendizado da busca'),
+                        onTap: () async {
+                          await intentStore?.reset();
+                          if (mounted) setState(() {});
+                        },
+                      ),
+                    ],
+                    if (mode == 'recommended')
+                      SwitchListTile(
+                        dense: true,
+                        title: const Text('Aprendizado personalizado'),
+                        subtitle: const Text(
+                          'Usa suas avaliações e preferências localmente. Desative para usar a ordenação anterior.',
+                        ),
+                        value: adaptiveRecommendations,
+                        onChanged: intentStore == null
+                            ? null
+                            : (value) async {
+                                final store = intentStore!;
+                                setState(() => adaptiveRecommendations = value);
+                                if (!value) discoverModelMemo.clear();
+                                await store.prefs.setBool(
+                                  'discover_adaptive_recommendations:${store.scope}',
+                                  value,
+                                );
+                              },
+                      ),
+                    if (mode == 'recommended' && adaptiveRecommendations)
+                      ListTile(
+                        dense: true,
+                        title: const Text('Recalcular recomendações'),
+                        subtitle: const Text(
+                          'Reconstrói o modelo a partir da biblioteca atual, sem consultar o catálogo.',
+                        ),
+                        onTap: () => setState(discoverModelMemo.clear),
+                      ),
                     if (onlySubscriptions)
                       const Padding(
                         padding: EdgeInsets.all(8),
@@ -1695,7 +1964,7 @@ class _DiscoverPageState extends State<DiscoverPage>
             if (checkingOffers) const LinearProgressIndicator(),
             if (mode == 'recommended' && submitted.isEmpty && advancedFilters)
               const Text(
-                'Sugestões baseadas nos seus gêneros, avaliações e histórico.',
+                'Sugestões baseadas nas suas preferências. O modelo adaptativo usa avaliações positivas e negativas quando há histórico suficiente.',
                 style: TextStyle(fontSize: 12),
               ),
             FutureBuilder<Catalog>(
@@ -1717,14 +1986,23 @@ class _DiscoverPageState extends State<DiscoverPage>
                 return const SizedBox.shrink();
               },
             ),
-            for (final kind
-                in category == null ? MediaKind.values : [category!])
-              for (final chart in _charts(kind, category, submitted))
-                if (category != null ||
-                    mode != 'recent' ||
-                    submitted.isNotEmpty ||
-                    chart == 'recent')
-                  section(kind, chart),
+            if (category == null && submitted.isNotEmpty)
+              for (final index in rankedCategories)
+                if (index == usersSearchCategory)
+                  peopleResults(preview: true)
+                else if (index == artistsSearchCategory)
+                  artistResults(preview: true)
+                else
+                  section(MediaKind.values[index - 1], 'popular')
+            else
+              for (final kind
+                  in category == null ? MediaKind.values : [category!])
+                for (final chart in _charts(kind, category, submitted))
+                  if (category != null ||
+                      mode != 'recent' ||
+                      submitted.isNotEmpty ||
+                      chart == 'recent')
+                    section(kind, chart),
             TextButton(
               onPressed: busy
                   ? null
@@ -1743,12 +2021,6 @@ class _DiscoverPageState extends State<DiscoverPage>
                     },
               child: const Text('Atualizar catálogo'),
             ),
-            if (submitted.isEmpty)
-              DiscoverFriends(
-                active: widget.active,
-                onOpen: widget.onSelect,
-                onAccount: widget.onAccount,
-              ),
             const Text(
               'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb e TVmaze. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
             ),

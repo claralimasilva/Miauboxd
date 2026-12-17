@@ -46,6 +46,95 @@ void main() {
     },
   );
 
+  test(
+    'planned films and games use full provider dates, not guessed dates',
+    () async {
+      final movie = MediaEntry(
+        id: 'tmdb:movie:1',
+        title: 'Film',
+        kind: MediaKind.film,
+        releaseYear: '2027',
+      );
+      final game = MediaEntry(
+        id: 'rawg:2',
+        title: 'Game',
+        kind: MediaKind.game,
+        releaseYear: '2027',
+      );
+      var calls = 0;
+      final client = MockClient((request) async {
+        calls++;
+        return http.Response(
+          request.url.path.contains('/movie/')
+              ? '{"release_date":"2027-02-03"}'
+              : '{"released":"2027-03-04","tba":true}',
+          200,
+        );
+      });
+      addTearDown(client.close);
+      final catalog = Catalog(client);
+      final film = await upcomingRelease(
+        catalog,
+        movie,
+        now: now,
+        tmdb: 'test',
+      );
+      expect(film?.wholeWork, isTrue);
+      expect(film?.at, DateTime(2027, 2, 3, 18));
+      expect(EpisodeRelease.fromJson(film!.toJson()).wholeWork, isTrue);
+      expect(
+        await upcomingRelease(catalog, game, now: now, rawg: 'test'),
+        isNull,
+      );
+      expect(calls, 2);
+      movie.status = MediaStatus.completed;
+      expect(
+        await upcomingRelease(catalog, movie, now: now, tmdb: 'test'),
+        isNull,
+      );
+      expect(calls, 2);
+    },
+  );
+
+  test('recent cached releases recover only while tracked and enabled', () {
+    final entry = MediaEntry(
+      id: 'mal:1',
+      title: 'Anime',
+      kind: MediaKind.anime,
+      status: MediaStatus.active,
+    );
+    final recent = EpisodeRelease(
+      entryId: entry.id,
+      title: entry.title,
+      episode: 'E2',
+      at: now.subtract(const Duration(hours: 2)),
+      exactTime: true,
+    );
+    final expired = EpisodeRelease(
+      entryId: entry.id,
+      title: entry.title,
+      episode: 'E1',
+      at: now.subtract(const Duration(hours: 25)),
+      exactTime: true,
+    );
+    List<EpisodeRelease> schedule({
+      bool enabled = true,
+      Set<String> muted = const {},
+    }) => eligibleReleases(
+      [recent, expired, recent],
+      [entry],
+      now: now,
+      enabled: enabled,
+      muted: muted,
+      recoverRecent: true,
+    );
+    expect(schedule().map((r) => r.key), [recent.key]);
+    expect(schedule(enabled: false), isEmpty);
+    expect(schedule(muted: {entry.id}), isEmpty);
+    entry.status = MediaStatus.completed;
+    expect(schedule(), isEmpty);
+  });
+
   test('AniList resolves MAL ID and preserves UTC airing timestamp', () async {
     final entry = MediaEntry(
       id: 'mal:123',

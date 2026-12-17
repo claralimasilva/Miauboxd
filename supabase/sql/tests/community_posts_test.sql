@@ -45,6 +45,10 @@ insert into public.miauboxd_social_profiles(username,display_name) values('beta'
 do $t$ begin
  if (select count(*) from public.miauboxd_community_posts)<>2 then
    raise exception 'Public posts invisible'; end if;
+ if (select count(*) from public.miauboxd_community_posts cp
+     join public.miauboxd_social_profiles p on p.user_id=cp.author_id
+     where p.username='alpha' and cp.kind=0 and cp.catalog_id='tmdb:tv:1' and cp.episode=1)<>2 then
+   raise exception 'Explicit author join hid visible posts'; end if;
  update public.miauboxd_community_posts set body='Tampered';
  if found then raise exception 'Foreign post editable'; end if;
  delete from public.miauboxd_community_posts;
@@ -57,6 +61,9 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002'
 do $t$ begin
  if exists(select 1 from public.miauboxd_community_posts) then
    raise exception 'Private posts leaked'; end if;
+ if exists(select 1 from public.miauboxd_community_posts cp
+     join public.miauboxd_social_profiles p on p.user_id=cp.author_id) then
+   raise exception 'Explicit author join leaked private posts'; end if;
 end $t$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 update public.miauboxd_social_profiles set is_private=false,share_reviews=false;

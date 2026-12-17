@@ -35,15 +35,15 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       final now = DateTime.utc(2040, 1, 1);
-      expect(sharedDailyLimit(signedIn: false), 35);
+      expect(sharedDailyLimit(signedIn: false), 50);
       expect(sharedDailyLimit(signedIn: true), 150);
       final results = await Future.wait(
         List.generate(
-          40,
+          55,
           (_) => reserveSharedLocal(prefs, signedIn: false, now: now),
         ),
       );
-      expect(results.where((value) => value).length, 35);
+      expect(results.where((value) => value).length, 50);
       expect(await reserveSharedLocal(prefs, signedIn: true, now: now), isTrue);
       expect(
         await reserveSharedLocal(
@@ -91,6 +91,35 @@ void main() {
     );
     expect(sharedCatalogError(http.Response('', 429)), contains('Limite'));
     expect(sharedCatalogError(http.Response('{}', 200)), isNull);
+  });
+
+  test('only visitor quota triggers the account invitation', () {
+    for (final code in [
+      'guest_burst_quota',
+      'guest_daily_quota',
+      'guest_provider_quota',
+      'guest_local_catalog_quota',
+    ]) {
+      expect(
+        isGuestCatalogQuota(http.Response('{"error":"$code"}', 429)),
+        isTrue,
+      );
+    }
+    for (final code in [
+      'catalog_quota',
+      'provider_unavailable',
+      'local_catalog_quota',
+      'invalid_session',
+    ]) {
+      expect(
+        isGuestCatalogQuota(http.Response('{"error":"$code"}', 429)),
+        isFalse,
+      );
+    }
+    expect(
+      isGuestCatalogQuota(http.Response('{"error":"guest_daily_quota"}', 401)),
+      isFalse,
+    );
   });
 
   test('only public metadata parameters reach the proxy', () {

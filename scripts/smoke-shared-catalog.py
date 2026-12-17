@@ -35,7 +35,8 @@ for provider, path, params, field in cases:
         try:
             candidate = json.load(error).get("error")
             if candidate in {"sign_in_required", "invalid_session", "project_required",
-                             "catalog_unavailable", "catalog_quota", "provider_unavailable",
+                             "catalog_unavailable", "catalog_quota", "guest_burst_quota",
+                              "guest_daily_quota", "guest_provider_quota", "provider_unavailable",
                              "provider_invalid", "invalid_catalog_request"}:
                 code = candidate
         except (ValueError, AttributeError):

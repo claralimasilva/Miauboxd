@@ -12,6 +12,114 @@ Finder posterButton(String tooltip) => find.byWidgetPredicate(
 );
 
 void main() {
+  testWidgets(
+    'work collection popup lists saved collections and supports creating a new one',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'media_collections_v1': '[{"id":"c","title":"Minha coleção","ids":[]}]',
+      });
+      final entry = MediaEntry(
+        id: 'manual-film',
+        title: 'Filme',
+        kind: MediaKind.film,
+      );
+      final calls = <(String?, String?)>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: EntryDialog(
+              kind: MediaKind.film,
+              entry: entry,
+              isSaved: true,
+              onAddArtistCollection: (works, id, name) async {
+                expect(works.single.id, entry.id);
+                calls.add((id, name));
+                return true;
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final button = posterButton('Adicionar à coleção');
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text('Minha coleção'), findsOneWidget);
+      expect(find.text('Criar nova coleção'), findsOneWidget);
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(AlertDialog),
+              matching: find.text('Cancelar'),
+            )
+            .last,
+      );
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Minha coleção'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Adicionar'));
+      await tester.pumpAndSettle();
+      expect(calls, [('c', null)]);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Criar nova coleção'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Nome da coleção'),
+        'Nova',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Adicionar'));
+      await tester.pumpAndSettle();
+      expect(calls, [('c', null), (null, 'Nova')]);
+      expect(find.byType(EntryDialog), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+    },
+  );
+
+  testWidgets('holding a poster action shows its label without activating it', (
+    tester,
+  ) async {
+    var writes = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EntryDialog(
+            kind: MediaKind.film,
+            entry: MediaEntry(
+              id: 'tooltip-film',
+              title: 'Filme',
+              kind: MediaKind.film,
+            ),
+            isSaved: true,
+            onSavePosterAction: (previous, next) async {
+              writes++;
+              return true;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final favorite = posterButton('Adicionar aos favoritos');
+    await tester.longPress(favorite);
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('Adicionar aos favoritos'), findsOneWidget);
+    expect(writes, 0);
+    expect(tester.widget<IconButton>(favorite).isSelected, isFalse);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    await tester.tap(favorite);
+    await tester.pumpAndSettle();
+    expect(writes, 1);
+    expect(posterButton('Remover dos favoritos'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
   testWidgets('source is a compact link without a visible raw URL', (
     tester,
   ) async {
@@ -135,13 +243,21 @@ void main() {
       'Adicionar a ${statusLabel(MediaKind.film, MediaStatus.planned)}',
     );
     final first = tester.getRect(add);
-    final last = tester.getRect(community);
+    final share = posterButton('Compartilhar link da obra');
+    final last = tester.getRect(share);
     final statusRect = tester.getRect(status);
-    expect(first.left, closeTo(statusRect.left, 1));
-    expect(last.right, closeTo(statusRect.right, 1));
+    expect(first.left, greaterThanOrEqualTo(statusRect.left - 1));
+    expect(last.right, lessThanOrEqualTo(statusRect.right + 1));
+    expect((first.left + last.right) / 2, closeTo(statusRect.center.dx, 1));
     expect(first.center.dy, closeTo(last.center.dy, 1));
     expect(first.width, closeTo(last.width, 1));
     expect(first.width, greaterThanOrEqualTo(48));
+    expect(first.width, lessThanOrEqualTo(50));
+    final style = tester.widget<IconButton>(add).style!;
+    expect(style.fixedSize!.resolve({}), const Size.square(40));
+    expect(style.iconSize!.resolve({}), 22);
+    final poster = find.byKey(const ValueKey('entry-details-poster'));
+    expect(tester.getSize(poster).height, greaterThanOrEqualTo(200));
     expect(
       (tester.widget<IconButton>(community).icon as Icon).icon,
       Icons.chat_bubble_outline_rounded,
@@ -181,7 +297,14 @@ void main() {
     final share = find.byTooltip('Compartilhar link da obra');
     expect(hide, findsOneWidget);
     expect(tester.getCenter(hide).dy, tester.getCenter(share).dy);
-    expect(tester.getCenter(hide).dx, greaterThan(tester.getCenter(share).dx));
+    expect(tester.getCenter(hide).dx, lessThan(tester.getCenter(share).dx));
+    final community = posterButton('Avaliações da comunidade');
+    final favorite = posterButton('Adicionar aos favoritos');
+    expect(
+      tester.getCenter(favorite).dx,
+      lessThan(tester.getCenter(community).dx),
+    );
+    expect(tester.getCenter(community).dx, lessThan(tester.getCenter(hide).dx));
     expect(
       (tester.widget<IconButton>(hide).icon as Icon).icon,
       Icons.visibility_off_outlined,

@@ -109,10 +109,14 @@ class CommunityRepliesPage extends StatefulWidget {
     required this.post,
     required this.service,
     required this.user,
+    this.onChanged,
+    this.showPost = false,
   });
+  final bool showPost;
   final CommunityPost post;
   final CommunityPosts service;
   final String user;
+  final VoidCallback? onChanged;
 
   @override
   State<CommunityRepliesPage> createState() => _CommunityRepliesPageState();
@@ -194,6 +198,7 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
         body,
         user: widget.user,
       );
+      widget.onChanged?.call();
       if (!mounted) return;
       _text.clear();
       _pendingId = null;
@@ -242,6 +247,7 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
         row.id,
         user: widget.user,
       );
+      widget.onChanged?.call();
       if (mounted) setState(() => _rows.removeWhere((r) => r.id == row.id));
     } catch (error) {
       if (mounted) setState(() => _error = communityError(error));
@@ -267,6 +273,7 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
           ],
           if (_visible) ...[
             Text('@${widget.post.username}'),
+            if (widget.showPost) Text(widget.post.body),
             const Divider(),
             if (_rows.isEmpty) const Text('Nenhuma resposta ainda.'),
             for (final row in _rows)

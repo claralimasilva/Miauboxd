@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kReleaseMode;
@@ -116,7 +117,31 @@ String? sharedCatalogError(http.Response response) {
 }
 
 /// Local installation budget; the server enforces independent durable caps.
-int sharedDailyLimit({required bool signedIn}) => signedIn ? 150 : 35;
+int sharedDailyLimit({required bool signedIn}) => signedIn ? 150 : 50;
+
+/// Only the guest-specific limit is a reason to invite account creation.
+/// Provider outages, authorization errors and the account's own quota are not.
+bool isGuestCatalogQuota(http.Response response) {
+  if (response.statusCode != 429) return false;
+  try {
+    final row = jsonDecode(response.body);
+    return row is Map &&
+        const {
+          'guest_burst_quota',
+          'guest_daily_quota',
+          'guest_provider_quota',
+          'guest_local_catalog_quota',
+        }.contains(row['error']);
+  } catch (_) {
+    return false;
+  }
+}
+
+final _guestQuotaEvents = StreamController<void>.broadcast();
+Stream<void> get guestCatalogQuotaEvents => _guestQuotaEvents.stream;
+final _guestBackoff = <String, (DateTime, http.Response)>{};
+
+void _notifyGuestQuota() => _guestQuotaEvents.add(null);
 
 Future<void> _budgetQueue = Future<void>.value();
 
@@ -159,11 +184,24 @@ Future<http.Response> requestSharedCatalog(Map<String, Object> request) async {
     }
     final signedIn = cloud.userId != null;
     final prefs = await SharedPreferences.getInstance();
+    if (!signedIn) {
+      final now = DateTime.now();
+      _guestBackoff.removeWhere((_, value) => !now.isBefore(value.$1));
+      final blocked =
+          _guestBackoff['all'] ?? _guestBackoff[request['provider']];
+      if (blocked != null) {
+        _notifyGuestQuota();
+        return blocked.$2;
+      }
+    }
     if (!await reserveSharedLocal(prefs, signedIn: signedIn)) {
       final now = DateTime.now().toUtc();
       final tomorrow = DateTime.utc(now.year, now.month, now.day + 1);
+      if (!signedIn) _notifyGuestQuota();
       return http.Response(
-        '{"error":"local_catalog_quota"}',
+        signedIn
+            ? '{"error":"local_catalog_quota"}'
+            : '{"error":"guest_local_catalog_quota"}',
         429,
         headers: {
           'retry-after': '${tomorrow.difference(now).inSeconds}',
@@ -176,7 +214,7 @@ Future<http.Response> requestSharedCatalog(Map<String, Object> request) async {
         : await cloud.headers();
     // Authenticated POST is intentionally excluded from the existing public
     // API cache. The server caches only metadata, never account headers.
-    return await client
+    final response = await client
         .post(
           Uri.parse('$cloudUrl/functions/v1/miau-catalog'),
           headers: {
@@ -188,6 +226,20 @@ Future<http.Response> requestSharedCatalog(Map<String, Object> request) async {
           body: jsonEncode(request),
         )
         .timeout(const Duration(seconds: 35));
+    if (!signedIn && isGuestCatalogQuota(response)) {
+      final code = (jsonDecode(response.body) as Map)['error'];
+      final key = code == 'guest_provider_quota'
+          ? request['provider']?.toString() ?? 'all'
+          : 'all';
+      // Brief guest-only backoff. Never persist a guest throttle that can
+      // block an account immediately after signup; allow cached server hits later.
+      _guestBackoff[key] = (
+        DateTime.now().add(const Duration(minutes: 1)),
+        response,
+      );
+      _notifyGuestQuota();
+    }
+    return response;
   } finally {
     client.close();
   }

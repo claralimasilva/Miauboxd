@@ -90,7 +90,14 @@ object WorkReminderAlarms {
     @Synchronized
     fun restore(context: Context) {
         val now = System.currentTimeMillis()
-        for (row in rows(context)) schedule(context, row, now)
+        for (row in rows(context)) {
+            val id = row.getString("id")
+            val at = prefs(context).getLong("at:$id", 0)
+            // Recover only a previously persisted due alarm. deliver rearms
+            // and checks the 24h window, so an old alarm cannot replay.
+            if (at > 0 && at <= now) deliver(context, id, at)
+            else schedule(context, row, now)
+        }
     }
 
     @Synchronized

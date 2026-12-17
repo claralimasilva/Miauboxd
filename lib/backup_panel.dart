@@ -21,10 +21,12 @@ class BackupPanel extends StatefulWidget {
     required this.restore,
     this.resetLocal,
     this.onSignedOut,
+    this.onConnected,
   });
   final List<MediaEntry> entries;
   final Future<bool> Function()? resetLocal;
   final VoidCallback? onSignedOut;
+  final VoidCallback? onConnected;
   final Future<bool> Function(List<MediaEntry>) restore;
 
   @override
@@ -384,6 +386,7 @@ class _BackupPanelState extends State<BackupPanel> {
           restore: widget.restore,
           resetLocal: widget.resetLocal,
           onSignedOut: widget.onSignedOut,
+          onConnected: widget.onConnected,
         ),
         ListTile(
           leading: const Icon(Icons.file_upload_rounded),

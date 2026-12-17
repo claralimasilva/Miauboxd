@@ -80,3 +80,17 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/community_spoiler_flags_test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_55_05_community_interactions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/community_interactions_test.sql
+
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_56_review_feed.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/review_feed_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_56_social_auto_sync.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/social_auto_sync_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_56_review_interaction_summary.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/review_interaction_summary_test.sql
+          psql -v ON_ERROR_STOP=1 -c "create role service_role nologin bypassrls"
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_56_android_social_push.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/android_social_push_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_56_weekly_digest.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/weekly_digest_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_56_community_notices.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/community_notices_test.sql

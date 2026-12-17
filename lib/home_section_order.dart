@@ -1,0 +1,164 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'game_completion.dart';
+import 'library.dart';
+import 'library_query.dart';
+
+enum HomeOrder {
+  original,
+  recent,
+  oldest,
+  title,
+  titleDescending,
+  rating,
+  release,
+  watched,
+  watchProgress,
+  playtime,
+  story,
+  achievements,
+}
+
+List<HomeOrder> homeOrders(MediaKind kind) => [
+  HomeOrder.original,
+  HomeOrder.recent,
+  HomeOrder.oldest,
+  HomeOrder.title,
+  HomeOrder.titleDescending,
+  HomeOrder.rating,
+  HomeOrder.release,
+  if (kind == MediaKind.series || kind == MediaKind.anime) ...[
+    HomeOrder.watched,
+    HomeOrder.watchProgress,
+  ],
+  if (kind == MediaKind.game) ...[
+    HomeOrder.playtime,
+    HomeOrder.story,
+    HomeOrder.achievements,
+  ],
+];
+
+String homeOrderLabel(HomeOrder order, MediaKind kind) => switch (order) {
+  HomeOrder.original => 'Ordem original',
+  HomeOrder.recent =>
+    kind == MediaKind.game
+        ? 'Jogado mais recentemente'
+        : 'Assistido mais recentemente',
+  HomeOrder.oldest =>
+    kind == MediaKind.game ? 'Jogado há mais tempo' : 'Assistido há mais tempo',
+  HomeOrder.title => 'Ordem alfabética (A–Z)',
+  HomeOrder.titleDescending => 'Ordem alfabética (Z–A)',
+  HomeOrder.rating => 'Maior nota pessoal',
+  HomeOrder.release => 'Lançamento mais recente',
+  HomeOrder.watched => 'Mais episódios assistidos',
+  HomeOrder.watchProgress => 'Maior progresso (%)',
+  HomeOrder.playtime => 'Mais horas jogadas',
+  HomeOrder.story => 'Mais avançado na história (%)',
+  HomeOrder.achievements => 'Mais conquistas / troféus (%)',
+};
+
+String homeOrderKey(MediaKind kind) => 'home_order_v1:${kind.name}';
+
+HomeOrder readHomeOrder(SharedPreferences prefs, MediaKind kind) {
+  final value = prefs.getString(homeOrderKey(kind));
+  return homeOrders(kind).where((order) => order.name == value).firstOrNull ??
+      HomeOrder.original;
+}
+
+/// Manual sessions may overlap imported hours. Prefer the greatest recorded
+/// total rather than adding duplicate time across sources or trophy sets.
+int? homeGameMinutes(MediaEntry entry) {
+  final values = [
+    if (entry.steamMinutes != null && entry.steamMinutes! >= 0)
+      entry.steamMinutes!,
+    for (final game in entry.playStation.values)
+      if (game.minutes != null && game.minutes! >= 0) game.minutes!,
+    if (entry.history.any((r) => r.minutes != null && r.minutes! >= 0))
+      entry.manualGameMinutes,
+  ];
+  return values.isEmpty ? null : values.reduce((a, b) => a > b ? a : b);
+}
+
+num? _value(MediaEntry item, HomeOrder order) => switch (order) {
+  HomeOrder.recent ||
+  HomeOrder.oldest => lastLibraryActivity(item)?.millisecondsSinceEpoch,
+  HomeOrder.rating => item.rating > 0 ? item.rating : null,
+  HomeOrder.release => int.tryParse(item.releaseYear),
+  HomeOrder.watched => item.watchedEpisodes.length,
+  HomeOrder.watchProgress => item.total > 0 ? libraryProgress(item) : null,
+  HomeOrder.playtime => homeGameMinutes(item),
+  HomeOrder.story =>
+    item.status == MediaStatus.completed ? 100 : item.gameStoryPercent,
+  HomeOrder.achievements => gameAchievementPercent(item),
+  _ => null,
+};
+
+List<MediaEntry> sortHomeEntries(
+  Iterable<MediaEntry> entries,
+  HomeOrder order,
+) {
+  final result = entries.toList();
+  if (order == HomeOrder.original) return result;
+  final titles = {for (final entry in result) entry: entry.title.toLowerCase()};
+  final values = {for (final entry in result) entry: _value(entry, order)};
+  result.sort((a, b) {
+    if (order != HomeOrder.title && order != HomeOrder.titleDescending) {
+      final x = values[a], y = values[b];
+      if (x == null && y != null) return 1;
+      if (y == null && x != null) return -1;
+      if (x != null && y != null) {
+        final compared = order == HomeOrder.oldest
+            ? x.compareTo(y)
+            : y.compareTo(x);
+        if (compared != 0) return compared;
+      }
+    }
+    final title = titles[a]!.compareTo(titles[b]!);
+    if (title != 0) return order == HomeOrder.titleDescending ? -title : title;
+    return a.id.compareTo(b.id);
+  });
+  return result;
+}
+
+class HomeSectionOrderButton extends StatelessWidget {
+  const HomeSectionOrderButton({
+    super.key,
+    required this.kind,
+    required this.value,
+    required this.onChanged,
+  });
+  final MediaKind kind;
+  final HomeOrder value;
+  final ValueChanged<HomeOrder> onChanged;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<HomeOrder>(
+    tooltip:
+        'Ordenar ${switch (kind) {
+          MediaKind.series => 'séries',
+          MediaKind.film => 'filmes',
+          MediaKind.anime => 'animes',
+          MediaKind.game => 'jogos',
+        }}',
+    icon: Icon(
+      value == HomeOrder.original
+          ? Icons.filter_list_rounded
+          : Icons.sort_rounded,
+      color: value == HomeOrder.original
+          ? null
+          : Theme.of(context).colorScheme.primary,
+    ),
+    initialValue: value,
+    onSelected: onChanged,
+    itemBuilder: (_) => [
+      for (final order in homeOrders(kind))
+        CheckedPopupMenuItem<HomeOrder>(
+          value: order,
+          checked: order == value,
+          child: Text(homeOrderLabel(order, kind)),
+        ),
+    ],
+  );
+}

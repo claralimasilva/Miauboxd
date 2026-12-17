@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_cache.dart';
 import 'app_failure.dart';
-import 'catalog.dart';
+import 'shared_catalog_resolver.dart';
 import 'catalog_screen.dart';
 import 'cloud_backup.dart';
 import 'library.dart';
@@ -13,6 +13,8 @@ import 'social_library.dart';
 import 'social_connections.dart';
 import 'social_review_thread.dart';
 import 'social_report_button.dart';
+import 'social_avatar.dart';
+import 'rating_stars.dart';
 
 typedef SocialOpenWork = Future<void> Function(MediaEntry entry);
 
@@ -70,16 +72,12 @@ Future<MediaEntry?> _fetchSharedCatalog(SharedWork work) async {
   final prefs = await SharedPreferences.getInstance();
   final client = ApiCacheClient(http.Client(), prefs);
   try {
-    final found = await Catalog(client).search(
-      work.kind,
-      work.title,
+    return await SharedCatalogResolver(client).resolve(
+      work,
       tmdb: await storage.read(key: 'tmdb') ?? '',
       omdb: await storage.read(key: 'omdb') ?? '',
       rawg: await storage.read(key: 'rawg') ?? '',
     );
-    return found
-        .where((entry) => catalogIdentifiers(entry).contains(work.catalogId))
-        .firstOrNull;
   } catch (_) {
     return null;
   } finally {
@@ -510,6 +508,13 @@ class SocialFeedCache {
   }
 }
 
+IconData mediaKindIconForFeed(MediaKind kind) => switch (kind) {
+  MediaKind.series => Icons.tv_rounded,
+  MediaKind.film => Icons.movie_outlined,
+  MediaKind.anime => Icons.animation_rounded,
+  MediaKind.game => Icons.sports_esports_outlined,
+};
+
 class SocialFeedPage extends StatefulWidget {
   const SocialFeedPage({
     super.key,
@@ -517,10 +522,14 @@ class SocialFeedPage extends StatefulWidget {
     this.onOpen,
     this.cache,
     this.clientFactory,
+    this.library = const [],
+    this.popup = false,
   });
   final SocialFeedCache? cache;
   final http.Client Function()? clientFactory;
   final String user;
+  final List<MediaEntry> library;
+  final bool popup;
   final SocialOpenWork? onOpen;
 
   @override
@@ -534,7 +543,6 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
   late final _cache = widget.cache ?? SocialFeedCache();
   bool _hasData = false;
   final _events = <SocialActivity>[];
-  final _revealed = <String>{};
   bool _own = false;
   int _offset = 0;
   bool _busy = false, _more = true;
@@ -543,7 +551,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
   @override
   void initState() {
     super.initState();
-    _load(useCache: true);
+    _load();
   }
 
   @override
@@ -552,7 +560,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
     super.dispose();
   }
 
-  Future<void> _load({bool append = false, bool useCache = false}) async {
+  Future<void> _load({bool append = false}) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -561,19 +569,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
     try {
       await _cloud.requireAccount(expectedUser: widget.user);
       if (!mounted) return;
-      if (!append && !_hasData) {
-        final cached = _cache.read(widget.user, _own);
-        if (cached != null) {
-          setState(() {
-            _events.addAll(cached.$1);
-            _offset = cached.$2;
-            _more = _offset == SocialLibrary.pageSize;
-            _hasData = true;
-          });
-          if (useCache && _own) return;
-        }
-      }
-      final rows = await _library.feed(
+      final rows = await _library.combinedFeed(
         expectedUser: widget.user,
         offset: append ? _offset : 0,
         own: _own,
@@ -583,20 +579,16 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
         _hasData = true;
         if (!append) {
           _events.clear();
-          _revealed.clear();
           _offset = 0;
         }
         _offset += rows.length;
         _more = rows.length == SocialLibrary.pageSize;
         for (final row in rows) {
-          if (!_events.any(
-            (e) => e.owner == row.owner && e.work.key == row.work.key,
-          )) {
+          if (!_events.any((e) => e.feedKey == row.feedKey)) {
             _events.add(row);
           }
         }
       });
-      if (!append) _cache.store(widget.user, _own, _events, rows.length);
     } catch (error) {
       _cache.clear();
       if (mounted) {
@@ -612,10 +604,120 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
     }
   }
 
+  Future<void> _openReview(SocialActivity event) async {
+    if (_busy) return;
+    final warned = !_own && feedReviewNeedsSpoiler(event, widget.library);
+    if (warned) {
+      final allowed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Atenção: spoilers'),
+          content: Text(
+            event.spoilerReported
+                ? 'Esta resenha foi relatada como spoiler.'
+                : 'Você ainda não marcou esta obra ou episódio como assistido ou concluído. A resenha pode conter spoilers.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Voltar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Revelar'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || allowed != true) return;
+    }
+    setState(() => _busy = true);
+    try {
+      final review = await _library.openFeedReview(
+        event,
+        expectedUser: widget.user,
+        own: _own,
+      );
+      if (!mounted) return;
+      if (review == null) {
+        _cache.clear();
+        setState(() => _events.remove(event));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Resenha não está mais disponível.')),
+        );
+        return;
+      }
+      if (!_own && !warned && review.spoilerReported) {
+        final reveal = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Atenção: spoilers'),
+            content: const Text('Esta resenha foi relatada como spoiler.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Voltar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Revelar'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || reveal != true) return;
+      }
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(review.work.title),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '@${review.username}${review.episode == null ? '' : ' · Episódio ${review.episode}'}',
+                ),
+                const SizedBox(height: 12),
+                SelectableText(review.body!),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Fechar'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(_own ? 'Minhas atividades' : 'Atividades dos amigos'),
+      automaticallyImplyLeading: !widget.popup,
+      leading: widget.popup
+          ? IconButton(
+              tooltip: 'Fechar atividades',
+              icon: const Icon(Icons.close_rounded),
+              onPressed: () => Navigator.of(context).pop(),
+            )
+          : null,
+      title: Text(
+        _own ? 'Minhas atividades' : 'Atividades dos amigos',
+        maxLines: 2,
+      ),
       actions: [
         IconButton(
           tooltip: _own ? 'Atividades dos amigos' : 'Minhas atividades',
@@ -626,10 +728,9 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                     _own = !_own;
                     _hasData = false;
                     _events.clear();
-                    _revealed.clear();
                     _offset = 0;
                   });
-                  _load(useCache: true);
+                  _load();
                 },
           icon: Icon(_own ? Icons.people_outline : Icons.person_outline),
         ),
@@ -669,24 +770,52 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
           return const SizedBox.shrink();
         }
         final event = _events[index];
-        final key =
-            '${event.owner}:${event.work.key}:${event.at.toIso8601String()}';
-        final show = _own || (!_busy && _revealed.contains(key));
+        if (event.isReview) {
+          return Card(
+            key: ValueKey(event.feedKey),
+            child: ListTile(
+              leading: SocialAvatar(index: event.avatar),
+              title: Text(
+                '@${event.username} publicou uma resenha em ${event.work.title}',
+              ),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    [
+                      if (event.episode != null) 'Episódio ${event.episode}',
+                      if (!_own &&
+                          feedReviewNeedsSpoiler(event, widget.library))
+                        'Resenha · possível spoiler',
+                      if (!event.dateKnown) 'Data não registrada',
+                    ].join(' · '),
+                  ),
+                  if (event.rating != null)
+                    RatingStars(rating: event.rating!, size: 18),
+                ],
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: _busy ? null : () => _openReview(event),
+            ),
+          );
+        }
+        final key = event.feedKey;
         return Card(
           key: ValueKey(key),
           child: Column(
             children: [
               ListTile(
-                leading: const Icon(Icons.person_outline_rounded),
+                leading: SocialAvatar(index: event.avatar),
                 title: Text('@${event.username}'),
                 subtitle: Text(
-                  show
-                      ? (event.episode == null
-                            ? sharedStatus(event.work.status)
-                            : 'Assistiu ao episódio ${event.episode}')
-                      : 'Registrou uma atividade · possível spoiler',
+                  event.isRating
+                      ? 'Avaliou ${event.work.title}'
+                      : event.episode == null
+                      ? '${sharedStatus(event.work.status)} · ${event.work.title}'
+                      : 'Assistiu ao episódio ${event.episode} · ${event.work.title}',
                 ),
-                trailing: _own
+                trailing: _own && !event.isRating
                     ? IconButton(
                         tooltip: 'Remover atividade',
                         icon: const Icon(Icons.visibility_off_outlined),
@@ -721,53 +850,59 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                                 }
                               },
                       )
-                    : TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () async {
-                                if (show) {
-                                  setState(() => _revealed.remove(key));
-                                  return;
-                                }
-                                try {
-                                  final allowed = await _library
-                                      .activityVisible(
-                                        event.owner,
-                                        event.work.key,
-                                        expectedUser: widget.user,
-                                        at: event.at,
-                                      );
-                                  if (!mounted) return;
-                                  setState(() {
-                                    if (allowed) {
-                                      _revealed.add(key);
-                                    } else {
-                                      _events.remove(event);
-                                    }
-                                  });
-                                } catch (_) {
-                                  if (mounted) {
-                                    setState(() => _events.remove(event));
-                                  }
-                                }
-                              },
-                        child: Text(show ? 'Ocultar' : 'Revelar'),
-                      ),
+                    : null,
               ),
-              if (show)
-                SharedWorkTile(
-                  work: event.work,
-                  onOpen: (work, catalog) => openSharedWork(
-                    context,
-                    _library,
-                    event.owner,
-                    widget.user,
-                    work,
-                    catalog,
-                    widget.onOpen,
+              if (event.rating != null)
+                Padding(
+                  padding: const EdgeInsets.only(
+                    left: 16,
+                    right: 16,
+                    bottom: 4,
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: RatingStars(rating: event.rating!, size: 20),
                   ),
                 ),
-              if (show && !_own && event.id.isNotEmpty)
+              if (event.emotion != null && event.rating == null)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: Text('Registrou uma emoção'),
+                ),
+              ListTile(
+                dense: true,
+                leading: Icon(mediaKindIconForFeed(event.work.kind)),
+                title: Text(event.work.title),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: _busy
+                    ? null
+                    : () async {
+                        setState(() => _busy = true);
+                        try {
+                          final catalog = await resolveSharedCatalog(
+                            event.work,
+                          );
+                          if (!context.mounted) return;
+                          await openSharedWork(
+                            context,
+                            _library,
+                            event.owner,
+                            widget.user,
+                            event.work,
+                            catalog,
+                            widget.onOpen,
+                            onAccessLost: () {
+                              if (mounted) {
+                                setState(() => _events.remove(event));
+                              }
+                            },
+                          );
+                        } finally {
+                          if (mounted) setState(() => _busy = false);
+                        }
+                      },
+              ),
+              if (!event.isRating && !_own && event.id.isNotEmpty)
                 Align(
                   alignment: Alignment.centerRight,
                   child: SocialReportButton(
@@ -776,7 +911,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                     scope: 3,
                   ),
                 ),
-              if (show && event.id.isNotEmpty)
+              if (!event.isRating && event.id.isNotEmpty)
                 TextButton.icon(
                   icon: const Icon(Icons.favorite_border_rounded, size: 18),
                   label: const Text('Curtidas e respostas'),

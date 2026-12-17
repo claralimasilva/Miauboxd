@@ -488,6 +488,7 @@ class Catalog {
             source: 'RAWG',
             sourceUrl: 'https://rawg.io/games/${row['slug']}',
             externalRating: score(row['metacritic'], 'Metacritic', 100),
+            releaseYear: cleanText(row['released']).split('-').first,
           );
         }).toList();
     }

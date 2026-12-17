@@ -325,6 +325,7 @@ class MySocialProfileTab extends StatefulWidget {
     this.clientFactory,
     this.restoreAccountLibrary,
     this.onAccountConnected,
+    this.onSocialChanged,
   });
 
   final bool active;
@@ -335,6 +336,7 @@ class MySocialProfileTab extends StatefulWidget {
   final http.Client Function()? clientFactory;
   final Future<bool> Function(List<MediaEntry>)? restoreAccountLibrary;
   final VoidCallback? onAccountConnected;
+  final VoidCallback? onSocialChanged;
 
   @override
   State<MySocialProfileTab> createState() => _MySocialProfileTabState();
@@ -347,7 +349,6 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
   SocialProfileDraft? _profile;
   (int, int)? _counts;
   bool _publishing = false;
-  bool _showSyncOptions = false;
   String? _user;
   String? _error;
   bool _busy = false;
@@ -395,7 +396,6 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
           _profile = null;
           _counts = null;
           _lastLoaded = null;
-          _showSyncOptions = false;
           _error = null;
         });
       }
@@ -469,6 +469,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
           expectedUser: user,
           initialList: kind,
           onOpen: widget.onOpen,
+          library: widget.entries,
         ),
       ),
     );
@@ -476,54 +477,24 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
   }
 
   Future<void> _editProfile() async {
-    final previousUser = _user;
-    final creating = _profile == null;
-    final enablingSharing = _profile?.shareLibrary == false;
+    var changed = false;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => SocialProfilePage(onOpen: widget.onOpen),
+        builder: (_) => SocialProfilePage(
+          onOpen: widget.onOpen,
+          onSocialChanged: () {
+            changed = true;
+            widget.onSocialChanged?.call();
+          },
+        ),
       ),
     );
-    if (!mounted || !widget.active) return;
-    await _load();
-    if (mounted &&
-        widget.active &&
-        (creating || enablingSharing) &&
-        previousUser != null &&
-        _user == previousUser &&
-        _profile?.shareLibrary == true) {
-      await _publish(automatic: creating, confirmedCreation: creating);
-    }
+    if (mounted && widget.active && changed) await _load();
   }
 
-  Future<void> _publish({
-    bool automatic = false,
-    bool confirmedCreation = false,
-  }) async {
+  Future<void> _publish() async {
     final user = _user;
     if (user == null || _publishing || _profile?.shareLibrary != true) return;
-    if (automatic && !confirmedCreation) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Sincronizar neste dispositivo?'),
-          content: const Text(
-            'Alterações locais serão enviadas quando houver conexão. A biblioteca modificada mais recentemente será mantida no perfil social, sem confirmação manual.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Ativar'),
-            ),
-          ],
-        ),
-      );
-      if (!mounted || confirmed != true || _user != user) return;
-    }
     setState(() => _publishing = true);
     final client = http.Client();
     try {
@@ -533,11 +504,6 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
         prefs: widget.prefs,
         force: true,
       );
-      await widget.prefs.remove('social_sync_conflict:$user');
-      if (automatic) {
-        await widget.prefs.setString(SocialLibrary.autoOwnerKey, user);
-      }
-      if (mounted && widget.active) await _load();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -653,6 +619,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
                               user: _user!,
                               cache: _feedCache,
                               onOpen: widget.onOpen,
+                              library: widget.entries,
                             ),
                           ),
                         );
@@ -691,7 +658,17 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
                                     expectedUser: user,
                                     entries: List.of(widget.entries),
                                     cache: _hiddenCache,
-                                    onChanged: _feedCache.clear,
+                                    onChanged: () {
+                                      _feedCache.clear();
+                                      widget.prefs
+                                          .remove(
+                                            SocialLibrary.syncedLocalKey(user),
+                                          )
+                                          .then(
+                                            (_) =>
+                                                widget.onSocialChanged?.call(),
+                                          );
+                                    },
                                   ),
                                 ),
                               );
@@ -738,23 +715,27 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
         ),
         const SizedBox(height: 12),
         if (_user != null && profile?.shareLibrary == true)
-          ProfileSyncOptions(
-            expanded: _showSyncOptions,
-            automatic:
-                widget.prefs.getString(SocialLibrary.autoOwnerKey) == _user,
-            busy: _busy || _publishing,
-            publishing: _publishing,
-            onToggle: () =>
-                setState(() => _showSyncOptions = !_showSyncOptions),
-            onAutomatic: (value) async {
-              if (value) {
-                await _publish(automatic: true);
-              } else {
-                await widget.prefs.remove(SocialLibrary.autoOwnerKey);
-                if (mounted) setState(() {});
-              }
-            },
-            onSync: () => _publish(),
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.sync_rounded),
+            title: Text(
+              widget.prefs.getString(SocialLibrary.autoOwnerKey) == _user
+                  ? 'Sincronização automática'
+                  : 'Biblioteca compartilhada',
+            ),
+            subtitle: const Text('Gerencie em Ajustes → Privacidade social'),
+            onTap: widget.onSettings,
+            trailing: IconButton(
+              tooltip: 'Sincronizar agora',
+              onPressed: _busy || _publishing ? null : _publish,
+              icon: _publishing
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh_rounded),
+            ),
           ),
       ],
     );

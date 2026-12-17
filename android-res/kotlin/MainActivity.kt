@@ -25,6 +25,8 @@ class MainActivity : FlutterActivity() {
     private var pendingOAuthCallback: String? = null
     private var pendingProfileHandle: String? = null
     private var pendingWorkLink: String? = null
+    private var pendingSocialInbox = false
+    private var pendingSocialFeed = false
 
     private fun captureProfileLink(incoming: Intent?) {
         val uri = incoming?.data ?: return
@@ -71,6 +73,11 @@ class MainActivity : FlutterActivity() {
         captureOAuthCallback(intent)
         captureProfileLink(intent)
         setIntent(intent)
+        if (intent.action == SocialPush.OPEN) {
+            pendingSocialInbox = true
+            pendingSocialFeed = intent.getBooleanExtra("socialFeed", false)
+            releaseChannel?.invokeMethod("socialInboxOpened", null)
+        }
         if (pendingProfileHandle != null) releaseChannel?.invokeMethod("profileOpened", null)
         if (pendingWorkLink != null) releaseChannel?.invokeMethod("workOpened", null)
         pendingReleaseEntry = intent.getStringExtra("releaseEntryId")
@@ -83,6 +90,8 @@ class MainActivity : FlutterActivity() {
         captureOAuthCallback(intent)
         captureProfileLink(intent)
         pendingReleaseEntry = intent?.getStringExtra("releaseEntryId")
+        pendingSocialInbox = intent?.action == SocialPush.OPEN
+        pendingSocialFeed = pendingSocialInbox && intent?.getBooleanExtra("socialFeed", false) == true
         releaseChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/app")
         releaseChannel?.setMethodCallHandler { call, result ->
                 try {
@@ -132,6 +141,20 @@ class MainActivity : FlutterActivity() {
                             result.success(true)
                         }
                         "testNotification" -> result.success(testNotification())
+                        "socialPushState" -> result.success(SocialPush.state(this))
+                        "socialPushToken" -> SocialPush.token(this, result)
+                        "socialPushBind" -> result.success(SocialPush.bind(this, call.argument<String>("owner") ?: "", call.argument<String>("device") ?: ""))
+                        "socialPushClear" -> { SocialPush.clear(this); result.success(null) }
+                        "consumeSocialFeed" -> {
+                            result.success(pendingSocialFeed)
+                            pendingSocialFeed = false
+                            intent?.removeExtra("socialFeed")
+                        }
+                        "consumeSocialInbox" -> {
+                            result.success(pendingSocialInbox)
+                            pendingSocialInbox = false
+                            if (intent?.action == SocialPush.OPEN) intent?.action = null
+                        }
                         "scheduleWorkReminders" -> {
                             WorkReminderAlarms.replace(this, call.argument<String>("json") ?: "[]", call.argument<Boolean>("force") ?: false)
                             result.success(true)

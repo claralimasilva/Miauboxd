@@ -40,6 +40,7 @@ class MediaEntry {
     Set<int>? watchedEpisodes,
     Set<int>? favoriteEpisodes,
     this.favorite = false,
+    this.gameStoryPercent,
     this.gameHundredPercent = false,
     this.gamePlatinum = false,
     this.steamAppId,
@@ -82,6 +83,7 @@ class MediaEntry {
   final Set<int> watchedEpisodes;
   final Set<int> favoriteEpisodes;
   bool favorite;
+  int? gameStoryPercent;
   bool gameHundredPercent;
   bool gamePlatinum;
   final Map<String, PlayStationGame> playStation;

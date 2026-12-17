@@ -41,6 +41,7 @@ jobs:
       - run: bash scripts/bootstrap-android.sh
         env:
           MIAU_OAUTH_ANDROID_REDIRECT: https://miau-conta.vercel.app/callback/miauboxd
+          MIAU_FIREBASE_ANDROID_CONFIG: ${{ secrets.MIAU_FIREBASE_ANDROID_CONFIG }}
       - name: Prepare signing
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
