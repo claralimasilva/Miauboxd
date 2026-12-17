@@ -177,7 +177,7 @@ class _MiauYearPageState extends State<MiauYearPage> {
           '${data.previous.year}: ${data.previous.activities} atividades',
           '${data.year}: ${stats.activities} atividades',
           '${data.previous.episodes} → ${stats.episodes} episódios',
-          if (data.partial) 'Comparação até a mesma data dos dois anos.',
+          if (data.matchedPeriod) 'Comparação até a mesma data dos dois anos.',
         ],
         'Patinhas do Ano · Miauboxd',
       ],
@@ -342,8 +342,13 @@ class _MiauYearPageState extends State<MiauYearPage> {
                                 ),
                               ),
                               Text(
-                                '$year · ${data.partial ? 'Parcial' : 'Ano encerrado'}',
+                                '$year · ${data.editionLabel}',
                               ),
+                              if (data.pilot)
+                                const Text(
+                                  'Edição especial de 2026 · registros até 28/12 · final em 30/12',
+                                  style: TextStyle(fontSize: 13),
+                                ),
                               const SizedBox(height: 24),
                               if (page == 7 && data.medals.isNotEmpty)
                                 Wrap(
