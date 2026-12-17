@@ -9,67 +9,105 @@ class WebPushTile extends StatefulWidget {
   @override
   State<WebPushTile> createState() => _WebPushTileState();
 }
+
 class _WebPushTileState extends State<WebPushTile> {
   final client = http.Client();
   late final cloud = MiauCloud(client);
-  bool ready=false, subscribed=false, busy=false;
-  String message='Notificações no navegador e no app instalado.';
+  bool ready = false, subscribed = false, busy = false;
+  String message = 'Notificações no navegador e no app instalado.';
   @override
-  void initState() { super.initState(); load(); }
+  void initState() {
+    super.initState();
+    load();
+  }
+
   Future<void> load() async {
     if (!webPushEnabled || webPushPublicKey.isEmpty) {
-      if(mounted)setState(()=>message='Notificações web aguardam ativação do serviço.');
+      if (mounted)
+        setState(
+          () => message = 'Notificações web aguardam ativação do serviço.',
+        );
       return;
     }
     try {
       await cloud.readSession();
-      if(cloud.userId==null) {
-        if(mounted)setState(()=>message='Entre na Conta Miau para receber notificações neste dispositivo.');
+      if (cloud.userId == null) {
+        if (mounted)
+          setState(
+            () => message =
+                'Entre na Conta Miau para receber notificações neste dispositivo.',
+          );
         return;
       }
-      final available=await prepareWebPush();
-      final raw=available?await currentWebPush():'';
-      if(mounted)setState((){
-        ready=available;
-        subscribed=raw.isNotEmpty;
-        message=available?'Ative ou desative neste dispositivo.':'No iPhone, instale o app pela Tela de Início (iOS 16.4 ou superior).';
-      });
+      final available = await prepareWebPush();
+      final raw = available ? await currentWebPush() : '';
+      if (mounted) {
+        setState(() {
+          ready = available;
+          subscribed = raw.isNotEmpty;
+          message = available
+              ? 'Ative ou desative neste dispositivo.'
+              : 'No iPhone, instale o app pela Tela de Início (iOS 16.4 ou superior).';
+        });
+      }
     } catch (_) {
-      if(mounted)setState(()=>message='Notificações indisponíveis neste navegador.');
+      if (mounted)
+        setState(() => message = 'Notificações indisponíveis neste navegador.');
     }
   }
+
   Future<void> toggle() async {
-    if(busy || !ready)return;
-    setState(()=>busy=true);
+    if (busy || !ready) return;
+    setState(() => busy = true);
     try {
-      if(subscribed) {
+      if (subscribed) {
         await WebPushDevices(cloud).disableCurrent();
-        if(mounted)setState(()=>subscribed=false);
+        if (mounted) setState(() => subscribed = false);
       } else {
-        final raw=await subscribeWebPush(webPushPublicKey);
+        final raw = await subscribeWebPush(webPushPublicKey);
         try {
           await WebPushDevices(cloud).register(raw);
         } catch (_) {
           await unsubscribeWebPush();
           rethrow;
         }
-        if(mounted)setState(()=>subscribed=true);
+        if (mounted) setState(() => subscribed = true);
       }
-      if(mounted)setState(()=>message=subscribed?'Notificações ativadas neste dispositivo.':'Notificações desativadas.');
+      if (mounted)
+        setState(
+          () => message = subscribed
+              ? 'Notificações ativadas neste dispositivo.'
+              : 'Notificações desativadas.',
+        );
     } catch (_) {
-      if(mounted)setState(()=>message='Não foi possível alterar as notificações. Confira as permissões e a conexão.');
+      if (mounted)
+        setState(
+          () => message =
+              'Não foi possível alterar as notificações. Confira as permissões e a conexão.',
+        );
     } finally {
-      if(mounted)setState(()=>busy=false);
+      if (mounted) setState(() => busy = false);
     }
   }
+
   @override
-  void dispose(){client.close();super.dispose();}
+  void dispose() {
+    client.close();
+    super.dispose();
+  }
+
   @override
-  Widget build(BuildContext context)=>ListTile(
-    leading:const Icon(Icons.notifications_outlined),
-    title:const Text('Notificações Web'),
-    subtitle:Text(message),
-    trailing:ready?Switch(value:subscribed,onChanged:busy?null:(_)=>toggle()):null,
-    onTap:ready&&!busy?toggle:!busy?load:null,
+  Widget build(BuildContext context) => ListTile(
+    leading: const Icon(Icons.notifications_outlined),
+    title: const Text('Notificações Web'),
+    subtitle: Text(message),
+    trailing: ready
+        ? Switch(value: subscribed, onChanged: busy ? null : (_) => toggle())
+        : null,
+    onTap: ready && !busy
+        ? toggle
+        : !busy
+        ? load
+        : null,
   );
 }
