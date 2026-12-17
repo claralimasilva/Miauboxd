@@ -302,13 +302,14 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
   bool _busy = false;
   String? _error;
 
-  Future<void> _refreshInteractions() async {
+  Future<CommunityInteraction> _refreshInteractions() async {
     final values = await widget.service.interactions(
       [widget.post.id], user: widget.user,
     );
     final value = values[widget.post.id];
     if (value == null) throw const CloudFailure('Publicação indisponível.');
     if (mounted) widget.onInteraction(value);
+    return value;
   }
 
   Future<void> _mutate(Future<void> Function() action) async {
@@ -359,7 +360,7 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
         ),
       ),
     );
-    if (mounted) await _mutate(_refreshInteractions);
+    if (mounted) await _mutate(() async { await _refreshInteractions(); });
   }
 
   @override
@@ -466,9 +467,9 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
                 children: [
                   TextButton.icon(
                     onPressed: _busy ? null : () => _mutate(() async {
-                      if (widget.interaction == null) await _refreshInteractions();
+                      final current = widget.interaction ?? await _refreshInteractions();
                       if (!mounted) return;
-                      final wanted = !(widget.interaction?.liked ?? false);
+                      final wanted = !current.liked;
                       await widget.service.setLike(post.id, user: user, wanted: wanted);
                       await _refreshInteractions();
                     }),
