@@ -123,11 +123,11 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                         ),
                       ),
                     ),
-                  if (widget.enabled && edition == null && !failed)
+                  if (widget.enabled && edition?.acceptsSuggestions(DateTime.now()) == true && !failed)
                     FilledButton.icon(
                       onPressed: () => Navigator.of(context).push<void>(
                         MaterialPageRoute(
-                          builder: (_) => AwardSuggestionPage(service: service),
+                          builder: (_) => AwardSuggestionPage(service: service, year: edition!.year),
                         ),
                       ),
                       icon: const Icon(Icons.add_rounded),
@@ -238,7 +238,7 @@ class _AwardCategoryPageState extends State<AwardCategoryPage> {
   @override
   void initState() {
     super.initState();
-    if (widget.edition != null && widget.service != null) loadReceipt();
+    if (widget.edition?.isOpen == true && widget.service != null) loadReceipt();
   }
 
   Future<void> loadReceipt() async {
