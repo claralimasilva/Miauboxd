@@ -78,6 +78,7 @@ class DiscoverModelMemo {
           entry.rating.isFinite ? entry.rating : 0,
           entry.favorite,
           entry.status.index,
+          if (entry.episodic) entry.subRatings,
           entry.releaseYear,
           entry.runtimeMinutes,
           entry.genres,
@@ -103,12 +104,15 @@ List<MediaEntry> recommendDiscover(
   Iterable<MediaEntry> library, {
   bool adaptive = true,
   DiscoverModelMemo? memo,
+  Set<String> favoriteArtists = const {},
 }) {
   final known = library.toList();
   final ids = known.expand((entry) => [entry.id, ...entry.externalIds]).toSet();
+  final model = adaptive ? (memo == null ? LocalDiscoverModel.train(known, discoverGenre) : memo.read(known)) : null;
   final weights = <String, double>{};
   final kinds = <MediaKind, double>{};
-  for (final entry in known) {
+  for (final entry in model == null ? known : const <MediaEntry>[]) {
+    if (entry.isSoftware) continue;
     if (entry.rating > 0 && entry.rating < 3) continue;
     final weight =
         (entry.rating >= 3 ? entry.rating : 0.0) +
@@ -134,15 +138,17 @@ List<MediaEntry> recommendDiscover(
   final result = candidates
       .where((entry) => ![entry.id, ...entry.externalIds].any(ids.contains))
       .toList();
-  final model = adaptive
-      ? (memo == null
-            ? LocalDiscoverModel.train(known, discoverGenre)
-            : memo.read(known))
-      : null;
-  final scores = {
-    for (final entry in result)
-      entry: model?.score(entry, discoverGenre) ?? score(entry),
-  };
+  final scores = <MediaEntry, double>{for (final entry in result) entry: model?.score(entry, discoverGenre) ?? score(entry)};
+  if (adaptive && favoriteArtists.isNotEmpty) {
+    final maxScore = scores.values.fold<double>(0, (a,b) => a > b ? a : b);
+    for (final entry in result) {
+      final bonus = LocalDiscoverModel.favoriteAffinity(entry, favoriteArtists);
+      if (bonus > 0) scores[entry] = model == null
+          ? (scores[entry]! / (maxScore > 0 ? maxScore : 1)) + bonus
+          : (scores[entry]! + bonus).clamp(0.0, 1.12).toDouble();
+      else if (model == null && maxScore > 0) scores[entry] = scores[entry]! / maxScore;
+    }
+  }
   final order = {for (final (index, entry) in result.indexed) entry.id: index};
   result.sort((a, b) {
     final diff = scores[b]!.compareTo(scores[a]!);
