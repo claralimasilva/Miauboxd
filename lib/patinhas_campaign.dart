@@ -92,8 +92,8 @@ const patinhasEventStaticAsset = 'assets/patinhas_evento_2026_estatico.png';
 
 String? patinhasEventArt(int year, {required bool reducedMotion}) =>
     year == 2026
-        ? (reducedMotion ? patinhasEventStaticAsset : patinhasEventAnimatedAsset)
-        : null;
+    ? (reducedMotion ? patinhasEventStaticAsset : patinhasEventAnimatedAsset)
+    : null;
 
 bool patinhasUseAnimatedArt(
   int year,
@@ -311,19 +311,26 @@ class PatinhasEventHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reducedMotion = MediaQuery.disableAnimationsOf(context) ||
-        !TickerMode.of(context);
+    final reducedMotion =
+        MediaQuery.disableAnimationsOf(context) || !TickerMode.of(context);
     final art = patinhasEventArt(year, reducedMotion: reducedMotion);
     Widget fallback() => Column(
       children: [
-        Icon(Icons.pets_rounded, size: 48,
-            color: Theme.of(context).colorScheme.primary),
-        Text('Patinhas do Ano $year',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.headlineMedium),
+        Icon(
+          Icons.pets_rounded,
+          size: 48,
+          color: Theme.of(context).colorScheme.primary,
+        ),
+        Text(
+          'Patinhas do Ano $year',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.headlineMedium,
+        ),
         const SizedBox(height: 8),
-        const Text('Um ano de histórias, emoções e patinhas.',
-            textAlign: TextAlign.center),
+        const Text(
+          'Um ano de histórias, emoções e patinhas.',
+          textAlign: TextAlign.center,
+        ),
       ],
     );
     if (art == null) return fallback();
@@ -335,7 +342,8 @@ class PatinhasEventHero extends StatelessWidget {
           child: Image.asset(
             art,
             fit: BoxFit.contain,
-            semanticLabel: 'Patinhas do Ano $year. Minha retrospectiva, Miau de Ouro e Bola de Pelo de Ouro.',
+            semanticLabel:
+                'Patinhas do Ano $year. Minha retrospectiva, Miau de Ouro e Bola de Pelo de Ouro.',
             errorBuilder: (_, _, _) => fallback(),
           ),
         ),

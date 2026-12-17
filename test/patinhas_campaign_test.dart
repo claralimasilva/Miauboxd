@@ -4,11 +4,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/patinhas_campaign.dart';
 
 void main() {
-  test('event art uses the approved GIF only for 2026 and respects reduced motion', () {
-    expect(patinhasEventArt(2026, reducedMotion: false), patinhasEventAnimatedAsset);
-    expect(patinhasEventArt(2026, reducedMotion: true), patinhasEventStaticAsset);
-    expect(patinhasEventArt(2027, reducedMotion: false), isNull);
-  });
+  test(
+    'event art uses the approved GIF only for 2026 and respects reduced motion',
+    () {
+      expect(
+        patinhasEventArt(2026, reducedMotion: false),
+        patinhasEventAnimatedAsset,
+      );
+      expect(
+        patinhasEventArt(2026, reducedMotion: true),
+        patinhasEventStaticAsset,
+      );
+      expect(patinhasEventArt(2027, reducedMotion: false), isNull);
+    },
+  );
 
   test(
     '2026 special campaign and regular annual season have bounded dates',
