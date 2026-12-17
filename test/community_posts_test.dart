@@ -108,6 +108,46 @@ void main() {
     client.close();
   });
 
+  testWidgets('only reported comment is hidden and can be revealed', (
+    tester,
+  ) async {
+    var reports = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              const CommunitySpoilerContent(
+                reported: true,
+                child: Text('Future event'),
+              ),
+              CommunitySpoilerContent(
+                reported: false,
+                onReport: () async { reports++; },
+                child: const Text('Normal comment'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Future event'), findsNothing);
+    expect(find.text('Normal comment'), findsOneWidget);
+    expect(find.text('Esse comentário foi relatado como spoiler!'), findsOneWidget);
+    await tester.tap(find.text('Mostrar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Future event'), findsOneWidget);
+    await tester.tap(find.text('Ocultar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Marcar como spoiler'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Marcar'));
+    await tester.pumpAndSettle();
+    expect(reports, 1);
+    expect(find.text('Normal comment'), findsNothing);
+    expect(find.text('Esse comentário foi relatado como spoiler!'), findsNWidgets(2));
+  });
+
   testWidgets('failed publication preserves draft and retry ID', (
     tester,
   ) async {
