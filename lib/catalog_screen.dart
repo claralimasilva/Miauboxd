@@ -935,8 +935,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
       } catch (_) {
         if (!widget.matchMode ||
             widget.kind != MediaKind.game ||
-            requestedPage != 1)
+            requestedPage != 1) {
           rethrow;
+        }
         found = await _igdb(term);
         _igdbResults = true;
       }

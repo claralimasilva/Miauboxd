@@ -243,8 +243,9 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
                                     context,
                                     'Excluir resposta?',
                                   ) ||
-                                  !mounted)
+                                  !mounted) {
                                 return;
+                              }
                               await _run(() async {
                                 await widget.deleteInlineReply!(row.id);
                                 if (!mounted) return;
