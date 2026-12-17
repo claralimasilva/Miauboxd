@@ -310,7 +310,12 @@ class WorkDetailsHeader extends StatelessWidget {
 }
 
 class EpisodeListPage extends StatefulWidget {
-  const EpisodeListPage({super.key, required this.entry, required this.prefs, this.onMissingCommunityWork});
+  const EpisodeListPage({
+    super.key,
+    required this.entry,
+    required this.prefs,
+    this.onMissingCommunityWork,
+  });
   final Future<bool> Function(String)? onMissingCommunityWork;
 
   final MediaEntry entry;

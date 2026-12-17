@@ -110,7 +110,9 @@ class CommunityPosts {
     await cloud.requireAccount(expectedUser: user);
     if (response.statusCode == 409 && body != null) return null;
     if (response.statusCode == 300) {
-      throw const CloudFailure('O serviço de publicações retornou uma relação ambígua. Atualize o Miauboxd e tente novamente.');
+      throw const CloudFailure(
+        'O serviço de publicações retornou uma relação ambígua. Atualize o Miauboxd e tente novamente.',
+      );
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw CloudFailure(

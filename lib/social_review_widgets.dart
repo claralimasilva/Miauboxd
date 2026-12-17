@@ -295,7 +295,10 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       widget.cache.clear();
       var verified = false;
       if (_user != null) {
-        try { await _cloud.requireAccount(expectedUser: _user); verified = true; } catch (_) {}
+        try {
+          await _cloud.requireAccount(expectedUser: _user);
+          verified = true;
+        } catch (_) {}
       }
       if (mounted) {
         setState(() {
