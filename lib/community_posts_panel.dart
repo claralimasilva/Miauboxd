@@ -26,6 +26,7 @@ class CommunityPostsPanel extends StatefulWidget {
     required this.workKey,
     this.quietLoading = false,
     this.showHeading = true,
+    this.externalRefresh = false,
     this.beforePublish,
     this.onMissingWork,
   });
@@ -34,15 +35,15 @@ class CommunityPostsPanel extends StatefulWidget {
   final String user, catalog, workKey;
   final MediaKind kind;
   final int episode;
-  final bool quietLoading, showHeading;
+  final bool quietLoading, showHeading, externalRefresh;
   final Future<bool> Function(BuildContext)? beforePublish;
   final Future<bool> Function(String user)? onMissingWork;
 
   @override
-  State<CommunityPostsPanel> createState() => _CommunityPostsPanelState();
+  State<CommunityPostsPanel> createState() => CommunityPostsPanelState();
 }
 
-class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
+class CommunityPostsPanelState extends State<CommunityPostsPanel> {
   final _draft = TextEditingController();
   final _posts = <CommunityPost>[];
   final _interactions = <String, CommunityInteraction>{};
@@ -62,6 +63,19 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
   void dispose() {
     _draft.dispose();
     super.dispose();
+  }
+
+  DateTime? _lastManualRefresh;
+
+  Future<void> refresh() async {
+    if (_loading || _sending) return;
+    final now = DateTime.now();
+    final last = _lastManualRefresh;
+    if (last != null && now.difference(last) < const Duration(seconds: 15)) {
+      return;
+    }
+    _lastManualRefresh = now;
+    await _load();
   }
 
   Future<void> _load({bool append = false}) async {
@@ -171,17 +185,19 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 12),
-        Row(
+        if (widget.showHeading || !widget.externalRefresh)
+          Row(
           children: [
             Expanded(
               child: widget.showHeading
                   ? Text('Publicações', style: theme.textTheme.titleMedium)
                   : const SizedBox.shrink(),
             ),
-            IconButton(
+            if (!widget.externalRefresh)
+              IconButton(
               tooltip: 'Atualizar publicações',
               color: theme.colorScheme.onSurface,
-              onPressed: _loading || _sending ? null : () => _load(),
+              onPressed: _loading || _sending ? null : refresh,
               icon: const Icon(Icons.refresh_rounded),
             ),
           ],
