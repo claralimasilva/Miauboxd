@@ -265,14 +265,14 @@ class _EntryDialogState extends State<EntryDialog> {
           child: widget.heroTag == null
               ? MediaPoster(
                   url: currentEntry!.poster,
-                  height: 180,
+                  height: wide ? 160 : 112,
                   kind: widget.kind,
                 )
               : Hero(
                   tag: widget.heroTag!,
                   child: MediaPoster(
                     url: currentEntry!.poster,
-                    height: 180,
+                    height: wide ? 160 : 112,
                     kind: widget.kind,
                   ),
                 ),
@@ -280,8 +280,8 @@ class _EntryDialogState extends State<EntryDialog> {
         const SizedBox(height: 8),
         Center(
           child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: 4,
+            runSpacing: 4,
             alignment: WrapAlignment.center,
             children: [
               IconButton.filled(
@@ -369,18 +369,34 @@ class _EntryDialogState extends State<EntryDialog> {
                     );
                   },
                 ),
+              CommunityReviewButton(
+                entry: currentEntry!,
+                iconOnly: true,
+                iconStyle: posterActionStyle,
+              ),
             ],
           ),
         ),
-        const SizedBox(height: 8),
-        Text(currentEntry!.externalRating),
+      ],
+    ];
+    final metadata = <Widget>[
+      if (currentEntry != null) ...[
+        if (currentEntry!.externalRating.isNotEmpty)
+          Text(currentEntry!.externalRating),
         if (currentEntry!.runtimeMinutes != null &&
             currentEntry!.runtimeMinutes! > 0)
           Text('Duração: ${formatRuntime(currentEntry!.runtimeMinutes!)}'),
         if (widget.kind == MediaKind.game && status != MediaStatus.notGame)
           GameEstimatePanel(entry: currentEntry!),
-        Text(currentEntry!.source),
-        SelectableText(currentEntry!.sourceUrl),
+        if (currentEntry!.source.isNotEmpty)
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: Text('Fonte: ${currentEntry!.source}'),
+            children: [
+              if (currentEntry!.sourceUrl.isNotEmpty)
+                SelectableText(currentEntry!.sourceUrl),
+            ],
+          ),
         if (isSaved && currentEntry!.status != MediaStatus.planned)
           OutlinedButton.icon(
             onPressed: () => openShareCard(context, currentEntry!),
@@ -391,11 +407,6 @@ class _EntryDialogState extends State<EntryDialog> {
     ];
     final description = <Widget>[
       if (imported) ...[
-        const SizedBox(height: 12),
-        Text(
-          currentEntry!.title,
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
         const SizedBox(height: 8),
         Text('Sinopse', style: Theme.of(context).textTheme.titleMedium),
         Text(
@@ -419,12 +430,29 @@ class _EntryDialogState extends State<EntryDialog> {
         ),
       ],
     ];
+    final statusSelector = MiauStatusSelector(
+        kind: widget.kind,
+        value: status,
+        onChanged: (value) => setState(() {
+          status = value;
+          final count = int.tryParse(total.text) ?? 0;
+          if (status == MediaStatus.completed && count > 0) {
+            progress.text = '$count';
+          }
+        }),
+      );
+    final year = currentEntry?.releaseYear.trim() ?? '';
+    final workTitle = currentEntry == null
+        ? 'Nova obra'
+        : imported
+        ? '${currentEntry!.title}${year.isEmpty ? '' : ' ($year)'}'
+        : 'Detalhes da obra';
     return AlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       constraints: BoxConstraints(maxWidth: wide ? 900 : 560),
-      title: Text(currentEntry == null ? 'Nova obra' : 'Detalhes da obra'),
+      title: Text(workTitle),
       clipBehavior: Clip.antiAlias,
-      contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+      contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       actionsPadding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
       content: SizedBox(
         width: wide ? 900 : 560,
@@ -453,19 +481,28 @@ class _EntryDialogState extends State<EntryDialog> {
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: description,
+                            children: [
+                              statusSelector,
+                              const SizedBox(height: 8),
+                              ...metadata,
+                              ...description,
+                            ],
                           ),
                         ),
                       ],
                     )
                   else ...[
                     ...cover,
+                    if (currentEntry != null) ...[
+                      const SizedBox(height: 8),
+                      statusSelector,
+                      const SizedBox(height: 8),
+                      ...metadata,
+                    ],
                     ...description,
                   ],
                   if (currentEntry != null && imported)
                     WorkAvailabilityPanel(entry: currentEntry!),
-                  if (currentEntry != null)
-                    CommunityReviewButton(entry: currentEntry!),
                   const SizedBox(height: 12),
                   if (currentEntry == null)
                     Align(
@@ -486,17 +523,7 @@ class _EntryDialogState extends State<EntryDialog> {
                         onPressed: () => setState(() => favorite = !favorite),
                       ),
                     ),
-                  MiauStatusSelector(
-                    kind: widget.kind,
-                    value: status,
-                    onChanged: (value) => setState(() {
-                      status = value;
-                      final count = int.tryParse(total.text) ?? 0;
-                      if (status == MediaStatus.completed && count > 0) {
-                        progress.text = '$count';
-                      }
-                    }),
-                  ),
+                  if (currentEntry == null) statusSelector,
                   if (currentEntry == null &&
                       widget.prefs != null &&
                       status != null &&
