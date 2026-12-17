@@ -8,6 +8,7 @@ import 'api_cache.dart';
 import 'artist_catalog.dart';
 import 'artist_feature_cache.dart';
 import 'artist_page.dart';
+import 'artist_favorite_widgets.dart';
 import 'catalog_screen.dart' show storage;
 import 'library.dart';
 import 'loading_skeleton.dart';
@@ -16,8 +17,9 @@ import 'loading_skeleton.dart';
 /// Its data is retained while the dialog is mounted, and the HTTP cache is
 /// shared with the rest of the public catalog.
 class WorkCreditsPanel extends StatefulWidget {
-  const WorkCreditsPanel({super.key, required this.entry, this.loadCredits});
+  const WorkCreditsPanel({super.key, required this.entry, this.loadCredits, this.onFavoriteChanged});
   final MediaEntry entry;
+  final VoidCallback? onFavoriteChanged;
   final Future<List<ArtistCredit>> Function(MediaEntry)? loadCredits;
 
   @override
@@ -149,6 +151,7 @@ class _WorkCreditsPanelState extends State<WorkCreditsPanel> {
                             .where((credit) => credit.role == role)
                             .toList(),
                         height: height.toDouble(),
+                        onFavoriteChanged: widget.onFavoriteChanged,
                       ),
                     ],
                   if (widget.entry.kind == MediaKind.anime)
@@ -166,9 +169,10 @@ class _WorkCreditsPanelState extends State<WorkCreditsPanel> {
 }
 
 class _ArtistCreditRow extends StatelessWidget {
-  const _ArtistCreditRow({required this.credits, required this.height});
+  const _ArtistCreditRow({required this.credits, required this.height, this.onFavoriteChanged});
   final List<ArtistCredit> credits;
   final double height;
+  final VoidCallback? onFavoriteChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -184,9 +188,10 @@ class _ArtistCreditRow extends StatelessWidget {
           width: width.toDouble(),
           child: ArtistCreditCard(
             credit: credits[index],
+            favoriteControl: ArtistFavoriteButton(credit: credits[index], onChanged: onFavoriteChanged),
             onOpen: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => ArtistPage(artist: credits[index]),
+                builder: (_) => ArtistPage(artist: credits[index], onFavoriteChanged: onFavoriteChanged),
               ),
             ),
           ),
@@ -203,10 +208,12 @@ class ArtistCreditCard extends StatelessWidget {
     this.onOpen,
     this.onFavorite,
     this.favorite = false,
+    this.favoriteControl,
   });
   final ArtistCredit credit;
   final VoidCallback? onOpen, onFavorite;
   final bool favorite;
+  final Widget? favoriteControl;
 
   @override
   Widget build(BuildContext context) {
@@ -249,7 +256,9 @@ class ArtistCreditCard extends StatelessWidget {
                             ),
                     ),
                   ),
-                  if (onFavorite != null)
+                  if (favoriteControl != null)
+                    Positioned(top: 0, right: 0, child: Material(color: colors.surface, shape: const CircleBorder(), child: favoriteControl!))
+                  else if (onFavorite != null)
                     Positioned(
                       top: 0,
                       right: 0,
