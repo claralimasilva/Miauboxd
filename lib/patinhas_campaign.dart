@@ -26,9 +26,11 @@ class DiaryShortcut {
   const DiaryShortcut(this.icon, this.label, this.onTap);
   final IconData icon;
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 }
 
+/// Shared responsive shortcuts for the library and diary. Each tile uses the
+/// same dimensions, including when one label wraps or text size is increased.
 class CompactDiaryShortcuts extends StatelessWidget {
   const CompactDiaryShortcuts({super.key, required this.shortcuts});
   final List<DiaryShortcut> shortcuts;
@@ -36,48 +38,69 @@ class CompactDiaryShortcuts extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final scale = MediaQuery.textScalerOf(context).scale(14);
-      final columns = constraints.maxWidth < 300 || scale > 20
+      final scaler = MediaQuery.textScalerOf(context);
+      final available = constraints.maxWidth.clamp(0.0, 880.0).toDouble();
+      final columns = available < 300 || scaler.scale(14) > 20
           ? 1
-          : constraints.maxWidth >= 720
-          ? 4
           : 2;
       const gap = 8.0;
-      final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
-      return Wrap(
-        spacing: gap,
-        runSpacing: gap,
-        children: [
-          for (final shortcut in shortcuts)
-            SizedBox(
-              width: width,
-              child: OutlinedButton(
-                onPressed: shortcut.onTap,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 44),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 8,
-                  ),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(shortcut.icon, size: 17),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        shortcut.label,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 13),
+      final width = ((available - gap * (columns - 1)) / columns)
+          .clamp(0.0, 240.0)
+          .toDouble();
+      final style = (Theme.of(context).textTheme.labelLarge ??
+              const TextStyle())
+          .copyWith(fontSize: 13);
+      var height = 48.0;
+      for (final shortcut in shortcuts) {
+        final painter = TextPainter(
+          text: TextSpan(text: shortcut.label, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+        )..layout(maxWidth: (width - 52).clamp(1.0, width > 1 ? width : 1.0).toDouble());
+        final needed = painter.height + 20;
+        if (needed > height) height = needed;
+        painter.dispose();
+      }
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: SizedBox(
+          width: width * columns + gap * (columns - 1),
+          child: Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            children: [
+              for (final shortcut in shortcuts)
+                SizedBox(
+                  width: width,
+                  height: height,
+                  child: OutlinedButton(
+                    onPressed: shortcut.onTap,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
                       ),
                     ),
-                  ],
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(shortcut.icon, size: 20),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            shortcut.label,
+                            textAlign: TextAlign.center,
+                            style: style,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            ),
-        ],
+            ],
+          ),
+        ),
       );
     },
   );
