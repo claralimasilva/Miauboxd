@@ -355,7 +355,7 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
   );
 }
 
-/// Compact provider tiles with the offer type below each logo.
+/// Compact provider logos grouped by offer type; game stores retain names.
 class CompactAvailabilityOffers extends StatefulWidget {
   const CompactAvailabilityOffers({
     super.key,
@@ -398,40 +398,69 @@ class _CompactAvailabilityOffersState extends State<CompactAvailabilityOffers> {
     final other = widget.offers
         .where((offer) => !immediate.contains(offer))
         .toList();
-    final visible = immediate;
+    Widget tiles(List<AvailabilityOffer> offers, {bool names = false}) => Wrap(
+      spacing: 6,
+      runSpacing: 8,
+      children: [
+        for (final offer in offers)
+          _AvailabilityTile(offer: offer, game: names),
+      ],
+    );
+
+    Widget group(String title, List<AvailabilityOffer> offers) => Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.labelSmall),
+          const SizedBox(height: 4),
+          tiles(offers),
+        ],
+      ),
+    );
+
+    final sections = <String, List<AvailabilityOffer>>{};
+    for (final offer in immediate) {
+      final title = switch (offer.group) {
+        'Assinatura' => 'Por assinatura',
+        _ => offer.group,
+      };
+      sections.putIfAbsent(title, () => []).add(offer);
+    }
+    final purchases = other.where((o) => o.group == 'Compra').toList();
+    final rentals = other.where((o) => o.group == 'Aluguel').toList();
+    final moreLabel = widget.game
+        ? 'Ver mais (${other.length})'
+        : purchases.isEmpty
+        ? 'Aluguel (${rentals.length})'
+        : rentals.isEmpty
+        ? 'Compra (${purchases.length})'
+        : 'Compra e aluguel (${other.length})';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (visible.isNotEmpty)
+        if (widget.game)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 8,
-              children: [
-                for (final offer in visible)
-                  _AvailabilityTile(offer: offer, game: widget.game),
-              ],
-            ),
-          ),
+            child: tiles(immediate, names: true),
+          )
+        else
+          for (final section in sections.entries)
+            group(section.key, section.value),
         if (other.isNotEmpty)
           TextButton.icon(
             onPressed: () => setState(() => expanded = !expanded),
             icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
-            label: Text(expanded ? 'Ver menos' : 'Ver mais (${other.length})'),
+            label: Text(expanded ? 'Ver menos' : moreLabel),
           ),
         if (expanded && other.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 8,
-              children: [
-                for (final offer in other)
-                  _AvailabilityTile(offer: offer, game: widget.game),
-              ],
-            ),
-          ),
+          if (widget.game)
+            tiles(other, names: true)
+          else ...[
+            if (rentals.isNotEmpty) group('Aluguel', rentals),
+            if (purchases.isNotEmpty) group('Compra', purchases),
+          ],
       ],
     );
   }
@@ -513,7 +542,7 @@ class _AvailabilityTile extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(2),
               child: SizedBox(
-                width: 68,
+                width: game ? 68 : 48,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -535,14 +564,16 @@ class _AvailabilityTile extends StatelessWidget {
                               errorWidget: (_, _, _) => fallback,
                             ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      game ? offer.name : offer.group,
+                    if (game) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        offer.name,
                       style: theme.textTheme.labelSmall,
                       textAlign: TextAlign.center,
                       maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
                   ],
                 ),
               ),
