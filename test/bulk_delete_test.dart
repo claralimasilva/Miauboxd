@@ -84,7 +84,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(NavigationDestination, 'Lista'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Selecionar obras'));
+    await tester.ensureVisible(find.text('Selecionar obras'));
+    await tester.tap(find.text('Selecionar obras'));
     await tester.pumpAndSettle();
     expect(find.text('Alpha'), findsOneWidget);
     expect(find.text('Beta'), findsOneWidget);
@@ -109,7 +110,8 @@ void main() {
     ]);
     expect(find.text('Conquista desbloqueada!'), findsNothing);
     // Delete again, then allow the undo notice to expire without a tap.
-    await tester.tap(find.byTooltip('Selecionar obras'));
+    await tester.ensureVisible(find.text('Selecionar obras'));
+    await tester.tap(find.text('Selecionar obras'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Selecionar todas as exibidas'));
     await tester.pumpAndSettle();
