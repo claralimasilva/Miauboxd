@@ -170,6 +170,7 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
             ),
             IconButton(
               tooltip: 'Atualizar publicações',
+              color: theme.colorScheme.onSurface,
               onPressed: _loading || _sending ? null : () => _load(),
               icon: const Icon(Icons.refresh_rounded),
             ),
