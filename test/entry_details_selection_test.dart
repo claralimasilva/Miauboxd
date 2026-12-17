@@ -1,6 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/main.dart';
@@ -10,6 +11,7 @@ void main() {
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
     for (final kind in [MediaKind.film, MediaKind.game]) {
       MediaEntry? result;
       final entry = MediaEntry(
@@ -36,7 +38,9 @@ void main() {
         ),
       );
       await tester.tap(find.text('Abrir'));
-      await tester.pumpAndSettle();
+      // Wait for the route transition, not unrelated asynchronous catalog panels.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       final add = find.byTooltip(
         'Adicionar a ${statusLabel(kind, MediaStatus.planned)}',
       );
