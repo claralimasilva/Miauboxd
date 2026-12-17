@@ -4,9 +4,14 @@ function destination(raw) {
   try {
     const url = new URL(typeof raw === 'string' ? raw : './',root);
     if (url.origin !== root.origin || url.pathname !== root.pathname || url.hash) return root.href;
-    const allowed = ['profile','kind','id','work'];
-    if ([...url.searchParams.keys()].some(k=>!allowed.includes(k))) return root.href;
-    return url.href;
+    const keys = [...url.searchParams.keys()].sort().join(',');
+    if (keys === 'u' && /^[a-z0-9_]{3,24}$/.test(url.searchParams.get('u'))) return url.href;
+    if (keys === 'k,t,w') {
+      const kind=url.searchParams.get('k'), title=url.searchParams.get('t'), id=url.searchParams.get('w');
+      const patterns={series:/^(tmdb:tv:[0-9]{1,12}|imdb:tt[0-9]{1,12}|tvmaze:[0-9]{1,12})$/,film:/^(tmdb:movie:[0-9]{1,12}|imdb:tt[0-9]{1,12})$/,anime:/^(mal|anilist):[0-9]{1,12}$/,game:/^rawg:[0-9]{1,12}$/};
+      if (Object.hasOwn(patterns,kind) && patterns[kind].test(id) && title.trim() && [...title].length<=160 && !/[\x00-\x1f\x7f]/.test(title)) return url.href;
+    }
+    return root.href;
   } catch (_) { return root.href; }
 }
 self.addEventListener('push', event => {
