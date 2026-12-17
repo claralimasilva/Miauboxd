@@ -13,6 +13,7 @@ import 'social_review_thread.dart';
 import 'community_posts.dart';
 import 'community_reply_page.dart';
 import 'release_inbox.dart';
+import 'miau_award_notices.dart';
 import 'android_social_push.dart';
 import 'platform_support.dart';
 import 'library.dart';
@@ -642,6 +643,11 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
     body: ListView(
       padding: const EdgeInsets.all(12),
       children: [
+        if (const bool.fromEnvironment('MIAU_AWARDS_ENABLED'))
+          AwardInboxTile(
+            key: ValueKey('award-inbox:${widget.user ?? 'local'}'),
+            user: widget.user,
+          ),
         if (widget.releaseInbox != null) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),

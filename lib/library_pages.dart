@@ -158,6 +158,14 @@ extension _LibraryPages on _LibraryScreenState {
         ],
       ),
       const SizedBox(height: 12),
+      if (tab == 2 && !favorites && _patinhasYear != null) ...[
+        OutlinedButton.icon(
+          onPressed: openPatinhasCampaign,
+          icon: const Icon(Icons.pets_outlined, size: 18),
+          label: const Text('Patinhas do Ano'),
+        ),
+        const SizedBox(height: 8),
+      ],
       if (favorites)
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).push<void>(
@@ -187,55 +195,64 @@ extension _LibraryPages on _LibraryScreenState {
           label: const Text('Minhas coleções'),
         ),
       if (tab == 3) ...[
-        OutlinedButton.icon(
-          onPressed: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) =>
-                  MiauRewardsPage(entries: items, prefs: view.prefs),
-            ),
-          ),
-          icon: const Icon(Icons.emoji_events_outlined),
-          label: const Text('Conquistas Miauboxd'),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => PersonalProfilePage(
-                entries: List.of(items),
-                prefs: view.prefs,
+        CompactDiaryShortcuts(
+          shortcuts: [
+            DiaryShortcut(
+              Icons.emoji_events_outlined,
+              'Conquistas Miauboxd',
+              () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      MiauRewardsPage(entries: items, prefs: view.prefs),
+                ),
               ),
             ),
-          ),
-          icon: const Icon(Icons.person_outline_rounded),
-          label: const Text('Cartão do perfil'),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => StatisticsPage(entries: items, store: view.store),
-            ),
-          ),
-          icon: const Icon(Icons.bar_chart_rounded),
-          label: const Text('Minhas estatísticas'),
-        ),
-        OutlinedButton.icon(
-          onPressed: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => ArtistStatisticsPage(
-                entries: items,
-                prefs: view.prefs,
-                onOpenWork: openArtistWork,
-                onAddToCollection: saveArtistCollection,
-                onFavoriteChanged: scheduleCloudBackup,
+            DiaryShortcut(
+              Icons.person_outline_rounded,
+              'Cartão do perfil',
+              () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => PersonalProfilePage(
+                    entries: List.of(items),
+                    prefs: view.prefs,
+                  ),
+                ),
               ),
             ),
-          ),
-          icon: const Icon(Icons.people_outline_rounded),
-          label: const Text('Artistas mais assistidos'),
+            DiaryShortcut(
+              Icons.bar_chart_rounded,
+              'Minhas estatísticas',
+              () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      StatisticsPage(entries: items, store: view.store),
+                ),
+              ),
+            ),
+            DiaryShortcut(
+              Icons.people_outline_rounded,
+              'Artistas mais assistidos',
+              () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => ArtistStatisticsPage(
+                    entries: items,
+                    prefs: view.prefs,
+                    onOpenWork: openArtistWork,
+                    onAddToCollection: saveArtistCollection,
+                    onFavoriteChanged: scheduleCloudBackup,
+                  ),
+                ),
+              ),
+            ),
+            if (_patinhasYear != null && !favorites)
+              DiaryShortcut(
+                Icons.pets_outlined,
+                'Patinhas do Ano',
+                openPatinhasCampaign,
+              ),
+          ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
       ],
       if (tab == 4)
         ...settingsSections(context)

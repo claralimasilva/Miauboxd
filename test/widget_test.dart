@@ -10,7 +10,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('theme preference is applied and persisted', (tester) async {
-    SharedPreferences.setMockInitialValues({'theme_mode': 'dark'});
+    SharedPreferences.setMockInitialValues({
+      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+      'theme_mode': 'dark',
+    });
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
     await tester.pumpAndSettle();
@@ -47,7 +51,10 @@ void main() {
   });
 
   test('typography uses bundled families in both themes', () async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+    });
     final app = MiauboxdApp(prefs: await SharedPreferences.getInstance());
     for (final brightness in Brightness.values) {
       final theme = app.theme(brightness);
@@ -147,7 +154,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+    });
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
       MaterialApp(
@@ -175,7 +185,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
   testWidgets('opens library and changes tabs', (tester) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+    });
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
     await tester.pumpAndSettle();
@@ -231,7 +244,10 @@ void main() {
       buildSignature: '',
       installerStore: '',
     );
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+    });
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
     await tester.tap(find.byTooltip('Ajustes'));

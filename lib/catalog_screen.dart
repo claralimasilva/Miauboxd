@@ -25,6 +25,7 @@ import 'artist_search_results.dart';
 import 'artist_collection_plan.dart';
 import 'artist_favorites.dart';
 import 'search_intent_model.dart';
+import 'miau_awards_page.dart';
 
 const storage = FlutterSecureStorage();
 
@@ -1774,6 +1775,20 @@ class _DiscoverPageState extends State<DiscoverPage>
         children: [
           Text('Descobrir', style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 12),
+          if (submitted.isEmpty &&
+              category == null &&
+              !usersOnly &&
+              !artistsOnly)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const MiauAwardsPage()),
+                ),
+                icon: const Icon(Icons.emoji_events_outlined),
+                label: const Text('Premiações da comunidade'),
+              ),
+            ),
           TextField(
             controller: query,
             onChanged: scheduleSearch,

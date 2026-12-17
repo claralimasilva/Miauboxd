@@ -1,0 +1,49 @@
+name: Award database checks
+on:
+  pull_request:
+    paths:
+      - 'docs/batch-57/**'
+      - 'docs/batch-52/oauth-pilot-staging.sql'
+      - '.github/workflows/award-db-checks.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  award-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: awards_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: fixture-only
+      PGDATABASE: awards_fixture
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate awards and publication with isolated PostgreSQL
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-auth-fixture.sql
+          psql -v ON_ERROR_STOP=1 -f docs/batch-52/oauth-pilot-staging.sql
+          psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-candidate-schema.sql
+          psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-voting-candidate.sql
+          psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-publication-candidate.sql
+          psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-oauth-route-candidate.sql
+          psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-any-year-candidate.sql
+          psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-suggestions-candidate.sql
+          psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-suggestions-test.sql
+          psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-voting-test.sql
+          psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-pilot-opening.sql
+          psql -v ON_ERROR_STOP=1 -f docs/batch-57/award-pilot-opening-test.sql
