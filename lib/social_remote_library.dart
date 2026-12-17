@@ -474,6 +474,25 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
 class SocialFeedCache {
   String? _user;
   final _pages = <bool, (DateTime, int, List<SocialActivity>, int)>{};
+  final _positions = <bool, (int, double)>{};
+
+  double position(String user, bool own) {
+    if (_user != user) {
+      clear();
+      _user = user;
+      return 0;
+    }
+    final value = _positions[own];
+    return value != null && value.$1 == SocialConnections.revision
+        ? value.$2
+        : 0;
+  }
+
+  void savePosition(String user, bool own, double offset) {
+    if (_user != user) clear();
+    _user = user;
+    _positions[own] = (SocialConnections.revision, offset);
+  }
 
   (List<SocialActivity>, int)? read(String user, bool own) {
     if (_user != user) {
@@ -505,6 +524,7 @@ class SocialFeedCache {
   void clear() {
     _user = null;
     _pages.clear();
+    _positions.clear();
   }
 }
 
@@ -541,6 +561,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
   late final _cloud = MiauCloud(_client);
   late final _library = SocialLibrary(_cloud);
   late final _cache = widget.cache ?? SocialFeedCache();
+  final _scroll = ScrollController();
   bool _hasData = false;
   final _events = <SocialActivity>[];
   bool _own = false;
@@ -551,16 +572,27 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _load(allowCache: true);
+  }
+
+  void _rememberPosition() {
+    if (_hasData && _scroll.hasClients) {
+      _cache.savePosition(widget.user, _own, _scroll.offset);
+    }
   }
 
   @override
   void dispose() {
+    _rememberPosition();
+    _scroll.dispose();
     _client.close();
     super.dispose();
   }
 
-  Future<void> _load({bool append = false}) async {
+  Future<void> _load({
+    bool append = false,
+    bool allowCache = false,
+  }) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -569,12 +601,29 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
     try {
       await _cloud.requireAccount(expectedUser: widget.user);
       if (!mounted) return;
-      final rows = await _library.combinedFeed(
-        expectedUser: widget.user,
-        offset: append ? _offset : 0,
-        own: _own,
-      );
+      final revision = SocialConnections.revision;
+      final own = _own;
+      final position = allowCache ? _cache.position(widget.user, own) : 0.0;
+      // Other people's activities must be authorized again on reopening;
+      // their visibility may have changed remotely. Never display cached rows
+      // from friends before the server confirms access.
+      final cached = allowCache && own && !append
+          ? _cache.read(widget.user, own)
+          : null;
+      final rows = cached?.$1 ??
+          await _library.combinedFeed(
+            expectedUser: widget.user,
+            offset: append ? _offset : 0,
+            own: own,
+          );
+      await _cloud.requireAccount(expectedUser: widget.user);
+      if (revision != SocialConnections.revision) {
+        throw const CloudFailure('As conexões mudaram. Atualize as atividades.');
+      }
       if (!mounted) return;
+      if (own && !append && cached == null) {
+        _cache.store(widget.user, own, rows, rows.length);
+      }
       setState(() {
         _hasData = true;
         if (!append) {
@@ -589,6 +638,14 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
           }
         }
       });
+      if (allowCache && position > 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _own != own || !_scroll.hasClients) return;
+          _scroll.jumpTo(
+            position.clamp(0.0, _scroll.position.maxScrollExtent).toDouble(),
+          );
+        });
+      }
     } catch (error) {
       _cache.clear();
       if (mounted) {
@@ -724,13 +781,15 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
           onPressed: _busy
               ? null
               : () {
+                  _rememberPosition();
+                  if (_scroll.hasClients) _scroll.jumpTo(0);
                   setState(() {
                     _own = !_own;
                     _hasData = false;
                     _events.clear();
                     _offset = 0;
                   });
-                  _load();
+                  _load(allowCache: true);
                 },
           icon: Icon(_own ? Icons.people_outline : Icons.person_outline),
         ),
@@ -742,6 +801,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
       ],
     ),
     body: ListView.builder(
+      controller: _scroll,
       padding: const EdgeInsets.all(12),
       itemCount: _events.length + 1,
       itemBuilder: (context, index) {
@@ -926,6 +986,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                             ),
                           );
                           // Revalidate visibility on return, without clearing the feed.
+                          _cache.clear();
                           if (mounted) await _load();
                         },
                 ),
