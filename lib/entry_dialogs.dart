@@ -431,22 +431,20 @@ class _EntryDialogState extends State<EntryDialog> {
       ],
     ];
     final statusSelector = MiauStatusSelector(
-        kind: widget.kind,
-        value: status,
-        onChanged: (value) => setState(() {
-          status = value;
-          final count = int.tryParse(total.text) ?? 0;
-          if (status == MediaStatus.completed && count > 0) {
-            progress.text = '$count';
-          }
-        }),
-      );
+      kind: widget.kind,
+      value: status,
+      onChanged: (value) => setState(() {
+        status = value;
+        final count = int.tryParse(total.text) ?? 0;
+        if (status == MediaStatus.completed && count > 0) {
+          progress.text = '$count';
+        }
+      }),
+    );
     final year = currentEntry?.releaseYear.trim() ?? '';
     final workTitle = currentEntry == null
         ? 'Nova obra'
-        : imported
-        ? '${currentEntry!.title}${year.isEmpty ? '' : ' ($year)'}'
-        : 'Detalhes da obra';
+        : '${currentEntry!.title}${year.isEmpty ? '' : ' ($year)'}';
     return AlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       constraints: BoxConstraints(maxWidth: wide ? 900 : 560),
