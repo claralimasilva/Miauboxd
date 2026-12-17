@@ -105,6 +105,23 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                       icon: const Icon(Icons.refresh),
                       label: const Text('Atualizar edição'),
                     ),
+                  if (edition?.hasResults == true)
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.emoji_events_rounded),
+                        title: Text('Vencedores de ${edition!.year}'),
+                        subtitle: const Text('Resultados oficiais publicados'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => AwardResultsPage(
+                              year: edition!.year,
+                              read: () => service.results(edition!.year),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 16),
                   for (final prize in AwardPrize.values)
                     Card(
