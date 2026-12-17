@@ -13,31 +13,41 @@ class MiauYear {
     required DateTime now,
     Map<String, List<ArtistCredit>> credits = const {},
     Map<String, String> unlockedRewards = const {},
-  }) : partial = year == now.toLocal().year {
+  }) {
     final local = now.toLocal();
     if (year < 1 || year > local.year) {
       throw ArgumentError.value(year, 'year');
     }
-    final cutoff = partial ? local : DateTime(year + 1);
-    final previousCutoff = partial
+    // The 2026 pilot alone closes after December 28 and reveals its final
+    // edition on December 30, in the device's local calendar. Subsequent
+    // years use January 1 as before.
+    final periodEnd = year == 2026 ? DateTime(2026, 12, 29) : DateTime(year + 1);
+    final revealAt = year == 2026 ? DateTime(2026, 12, 30) : periodEnd;
+    partial = local.isBefore(revealAt);
+    awaitingReveal = !local.isBefore(periodEnd) && partial;
+    final live = local.isBefore(periodEnd);
+    final cutoff = live ? local : periodEnd;
+    final comparable = live || year == 2026;
+    final previousCutoff = comparable
         ? DateTime(
             year - 1,
-            local.month,
-            local.day
-                .clamp(1, DateTime(year - 1, local.month + 1, 0).day)
+            cutoff.month,
+            cutoff.day
+                .clamp(1, DateTime(year - 1, cutoff.month + 1, 0).day)
                 .toInt(),
-            local.hour,
-            local.minute,
-            local.second,
-            local.millisecond,
-            local.microsecond,
+            cutoff.hour,
+            cutoff.minute,
+            cutoff.second,
+            cutoff.millisecond,
+            cutoff.microsecond,
           )
         : DateTime(year);
-    final currentEntries = _through(entries, cutoff, inclusive: partial);
+    matchedPeriod = comparable;
+    final currentEntries = _through(entries, cutoff, inclusive: live);
     final previousEntries = _through(
       entries,
       previousCutoff,
-      inclusive: partial,
+      inclusive: live,
     );
     stats = LibraryStatistics(currentEntries, year);
     previous = LibraryStatistics(previousEntries, year - 1);
@@ -60,7 +70,8 @@ class MiauYear {
       for (final reward in miauRewards)
         if (unlockedRewards[reward.id] case final raw?)
           if (DateTime.tryParse(raw) case final at?)
-            if (at.toLocal().year == year && !at.isAfter(local)) reward,
+            if (at.toLocal().year == year &&
+                (at.isBefore(cutoff) || (live && at.isAtSameMomentAs(cutoff)))) reward,
     ];
     final works = uniqueCatalogWorks(
       currentEntries.where((entry) {
@@ -94,7 +105,13 @@ class MiauYear {
   }
 
   final int year;
-  final bool partial;
+  late final bool partial, awaitingReveal, matchedPeriod;
+  bool get pilot => year == 2026;
+  String get editionLabel => awaitingReveal
+      ? 'Prévia encerrada · final em 30/12'
+      : partial
+          ? 'Parcial'
+          : pilot ? 'Edição final · até 28/12' : 'Ano encerrado';
   late final LibraryStatistics stats;
   late final LibraryStatistics previous;
   late final ArtistStatistics artists;
