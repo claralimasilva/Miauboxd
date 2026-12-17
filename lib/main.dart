@@ -28,6 +28,7 @@ import 'collections_page.dart';
 import 'library_index.dart';
 import 'library_query.dart';
 import 'work_availability.dart';
+import 'work_credits_panel.dart';
 import 'game_details_cache.dart';
 import 'library_store.dart';
 import 'library_repository.dart';
