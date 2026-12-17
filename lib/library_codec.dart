@@ -29,6 +29,7 @@ Map<String, Object?> _encodeMediaEntry(MediaEntry entry) => {
       .toList(),
   'watchedEpisodes': entry.watchedEpisodes.toList()..sort(),
   'favorite': entry.favorite,
+  if (entry.gameStoryPercent != null) 'gameStoryPercent': entry.gameStoryPercent,
   'gameHundredPercent': entry.gameHundredPercent,
   'gamePlatinum': entry.gamePlatinum,
   'favoriteEpisodes': entry.favoriteEpisodes.toList()..sort(),
@@ -76,6 +77,11 @@ MediaEntry _decodeMediaEntry(Map<String, dynamic> json) => MediaEntry(
   platforms: (json['platforms'] as List? ?? []).whereType<String>().toList(),
   watchedEpisodes: (json['watchedEpisodes'] as List?)?.cast<int>().toSet(),
   favorite: json['favorite'] as bool? ?? false,
+  gameStoryPercent: json['gameStoryPercent'] is int &&
+          (json['gameStoryPercent'] as int) >= 0 &&
+          (json['gameStoryPercent'] as int) <= 100
+      ? json['gameStoryPercent'] as int
+      : null,
   gameHundredPercent: json['gameHundredPercent'] == true,
   gamePlatinum: json['gamePlatinum'] == true,
   favoriteEpisodes: (json['favoriteEpisodes'] as List? ?? [])
