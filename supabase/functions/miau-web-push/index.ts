@@ -1,4 +1,5 @@
 import webpush from "npm:web-push@3.6.7";
+import {createECDH} from "node:crypto";
 import {allowedEndpoint, notification} from "./rules.ts";
 
 type Job = {job_id:number,user_id:string,endpoint:string,p256dh:string,auth_key:string,event_kind:string,event_key:string,claim_id:string,expires_at:string};
@@ -52,9 +53,23 @@ Deno.serve(async request=>{
   let mismatch=provided.length^expected.length;
   for(let i=0;i<expected.length;i++)mismatch|=(provided.charCodeAt(i)||0)^expected.charCodeAt(i);
   if(request.method!=="POST"||! /^[a-f0-9]{64}$/.test(token)||mismatch!==0)return reply(403,{error:"forbidden"});
-  if(env("MIAU_WEB_PUSH_ENABLED")!=="true")return reply(503,{error:"disabled"});
   const vapidDetails={subject:env("MIAU_WEB_PUSH_SUBJECT"),publicKey:env("MIAU_WEB_PUSH_PUBLIC_KEY"),privateKey:env("MIAU_WEB_PUSH_PRIVATE_KEY")};
   if(!/^mailto:[^\s@]+@[^\s@]+$/.test(vapidDetails.subject)||! /^[A-Za-z0-9_-]{87}$/.test(vapidDetails.publicKey)||! /^[A-Za-z0-9_-]{43}$/.test(vapidDetails.privateKey))return reply(503,{error:"configuration"});
+  let keyMatches=false;
+  try {
+    const ecdh=createECDH("prime256v1");
+    const decode=(value:string)=>Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(value.length/4)*4,"=")),c=>c.charCodeAt(0));
+    ecdh.setPrivateKey(decode(vapidDetails.privateKey));
+    const actual=ecdh.getPublicKey();
+    const configured=decode(vapidDetails.publicKey);
+    keyMatches=actual.length===configured.length&&actual.every((byte,i)=>byte===configured[i]);
+  }catch{return reply(503,{error:"configuration"});}
+  if(!keyMatches)return reply(503,{error:"key_mismatch"});
+  if(request.headers.get("X-Miau-Check")==="readiness"){
+    return reply(200,{ready:true,enabled:env("MIAU_WEB_PUSH_ENABLED")==="true",
+      publicKeyMatches:request.headers.get("X-Miau-Public-Key")===vapidDetails.publicKey});
+  }
+  if(env("MIAU_WEB_PUSH_ENABLED")!=="true")return reply(503,{error:"disabled"});
   try {
     await db("rpc/miau_web_push_collect_social","POST",{});
     const jobs=await db("rpc/miau_web_push_claim","POST",{p_limit:10}) as Job[];
