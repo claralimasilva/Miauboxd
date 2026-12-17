@@ -246,7 +246,10 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (own == null)
-                        const CircleAvatar(radius: 18, child: Icon(Icons.person_outline))
+                        const CircleAvatar(
+                          radius: 18,
+                          child: Icon(Icons.person_outline),
+                        )
                       else
                         SocialAvatar(index: own.avatar, radius: 18),
                       const SizedBox(width: 8),
@@ -263,7 +266,9 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
                                 ? 'Comente sobre este episódio…'
                                 : 'O que você achou?',
                             isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 8,
+                            ),
                             border: InputBorder.none,
                           ),
                         ),

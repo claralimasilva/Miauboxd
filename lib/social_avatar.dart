@@ -33,7 +33,6 @@ class SocialAvatar extends StatelessWidget {
   );
 }
 
-
 /// Large preview for the existing six built-in avatar choices.
 class SocialAvatarSelector extends StatelessWidget {
   const SocialAvatarSelector({super.key, required this.index, this.onChanged});
@@ -54,7 +53,9 @@ class SocialAvatarSelector extends StatelessWidget {
           children: [
             IconButton(
               tooltip: 'Avatar anterior',
-              onPressed: onChanged == null ? null : () => onChanged!((selected + count - 1) % count),
+              onPressed: onChanged == null
+                  ? null
+                  : () => onChanged!((selected + count - 1) % count),
               icon: const Icon(Icons.chevron_left_rounded),
             ),
             const SizedBox(width: 12),
@@ -62,13 +63,18 @@ class SocialAvatarSelector extends StatelessWidget {
             const SizedBox(width: 12),
             IconButton(
               tooltip: 'Próximo avatar',
-              onPressed: onChanged == null ? null : () => onChanged!((selected + 1) % count),
+              onPressed: onChanged == null
+                  ? null
+                  : () => onChanged!((selected + 1) % count),
               icon: const Icon(Icons.chevron_right_rounded),
             ),
           ],
         ),
         const SizedBox(height: 8),
-        Text('${selected + 1} de $count', style: Theme.of(context).textTheme.labelMedium),
+        Text(
+          '${selected + 1} de $count',
+          style: Theme.of(context).textTheme.labelMedium,
+        ),
       ],
     );
   }

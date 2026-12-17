@@ -3,14 +3,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/social_avatar.dart';
 
 void main() {
-  testWidgets('large circular selector wraps through all built-in avatars', (tester) async {
+  testWidgets('large circular selector wraps through all built-in avatars', (
+    tester,
+  ) async {
     var selected = 0;
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StatefulBuilder(
-      builder: (context, setState) => SocialAvatarSelector(
-        index: selected,
-        onChanged: (value) => setState(() => selected = value),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => SocialAvatarSelector(
+              index: selected,
+              onChanged: (value) => setState(() => selected = value),
+            ),
+          ),
+        ),
       ),
-    ))));
+    );
     expect(tester.getSize(find.byType(SocialAvatar)), const Size(104, 104));
     expect(find.text('1 de 6'), findsOneWidget);
     await tester.tap(find.byTooltip('Avatar anterior'));

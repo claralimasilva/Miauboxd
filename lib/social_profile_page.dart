@@ -224,216 +224,222 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
     body: SafeArea(
       top: false,
       child: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text(
-          widget.privacyOnly
-              ? 'Controle o que outras pessoas podem ver. O backup pessoal é independente.'
-              : 'Seu perfil é opcional. Novos perfis e bibliotecas são públicos por padrão, com sincronização automática. Resenhas privadas continuam privadas.',
-        ),
-        const SizedBox(height: 16),
-        if (_busy) const LinearProgressIndicator(),
-        if (_error != null)
+        padding: const EdgeInsets.all(16),
+        children: [
           Text(
-            _error!,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
+            widget.privacyOnly
+                ? 'Controle o que outras pessoas podem ver. O backup pessoal é independente.'
+                : 'Seu perfil é opcional. Novos perfis e bibliotecas são públicos por padrão, com sincronização automática. Resenhas privadas continuam privadas.',
           ),
-        if (_user == null && !_busy) ...[
-          if (_error == null)
-            const Text('Entre na Conta Miau em Ajustes → Conta e backup.'),
-          OutlinedButton(
-            onPressed: _load,
-            child: const Text('Tentar novamente'),
-          ),
-        ],
-        if (_user != null && widget.privacyOnly && !_exists && !_busy)
-          const Text(
-            'Crie seu perfil na aba Perfil antes de configurar a privacidade social.',
-          ),
-        if (_user != null && (!widget.privacyOnly || _exists)) ...[
-          if (!widget.privacyOnly) ...[
-            SocialAvatarSelector(
-              index: _avatar,
-              onChanged: _busy ? null : (index) => setState(() => _avatar = index),
+          const SizedBox(height: 16),
+          if (_busy) const LinearProgressIndicator(),
+          if (_error != null)
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _username,
-              enabled: !_busy,
-              autocorrect: false,
-              decoration: const InputDecoration(labelText: 'Nome de usuário'),
-              maxLength: 24,
-            ),
-            TextField(
-              controller: _name,
-              enabled: !_busy,
-              decoration: const InputDecoration(labelText: 'Nome de exibição'),
-              maxLength: 60,
-            ),
-            TextField(
-              controller: _bio,
-              enabled: !_busy,
-              decoration: const InputDecoration(labelText: 'Biografia'),
-              maxLength: 280,
-              maxLines: 3,
+          if (_user == null && !_busy) ...[
+            if (_error == null)
+              const Text('Entre na Conta Miau em Ajustes → Conta e backup.'),
+            OutlinedButton(
+              onPressed: _load,
+              child: const Text('Tentar novamente'),
             ),
           ],
-          if (!widget.privacyOnly && !_exists)
-            TextButton(
-              onPressed: () => setState(() => _showPrivacy = !_showPrivacy),
-              child: Text(
-                _showPrivacy
-                    ? 'Ocultar opções de privacidade'
-                    : 'Alterar privacidade antes de criar',
-              ),
-            ),
-          if (widget.privacyOnly || (!_exists && _showPrivacy)) ...[
-            SwitchListTile(
-              title: const Text('Perfil privado'),
-              subtitle: const Text('Aprovar solicitações de seguidores'),
-              value: _private,
-              onChanged: _busy
-                  ? null
-                  : (value) => setState(() => _private = value),
-            ),
-            SwitchListTile(
-              title: const Text('Permitir busca pelo username'),
-              subtitle: const Text('Exibe nome, avatar e biografia na busca'),
-              value: !_private || _discoverable,
-              onChanged: _busy || !_private
-                  ? null
-                  : (value) => setState(() => _discoverable = value),
-            ),
-            const Divider(),
-            const Text('Compartilhamento'),
+          if (_user != null && widget.privacyOnly && !_exists && !_busy)
             const Text(
-              'Estas preferências são salvas agora. A biblioteca e as atividades '
-              'dependem da sincronização e da sua autorização.',
+              'Crie seu perfil na aba Perfil antes de configurar a privacidade social.',
             ),
-            SwitchListTile(
-              title: const Text('Biblioteca'),
-              subtitle: const Text('Permite mostrar obras, status e favoritos'),
-              value: _shareLibrary,
-              onChanged: _busy
-                  ? null
-                  : (value) => setState(() => _shareLibrary = value),
-            ),
-            SwitchListTile(
-              title: const Text('Progresso'),
-              subtitle: const Text(
-                'Episódios assistidos e progresso das obras',
+          if (_user != null && (!widget.privacyOnly || _exists)) ...[
+            if (!widget.privacyOnly) ...[
+              SocialAvatarSelector(
+                index: _avatar,
+                onChanged: _busy
+                    ? null
+                    : (index) => setState(() => _avatar = index),
               ),
-              value: _shareProgress,
-              onChanged: _busy || !_shareLibrary
-                  ? null
-                  : (value) => setState(() => _shareProgress = value),
-            ),
-            SwitchListTile(
-              title: const Text('Avaliações e comentários'),
-              subtitle: const Text('Notas, resenhas e emoções registradas'),
-              value: _shareReviews,
-              onChanged: _busy || !_shareLibrary
-                  ? null
-                  : (value) => setState(() => _shareReviews = value),
-            ),
-            SwitchListTile(
-              title: const Text('Atividades'),
-              subtitle: const Text(
-                'Novas atividades no feed; sem publicar histórico',
+              const SizedBox(height: 12),
+              TextField(
+                controller: _username,
+                enabled: !_busy,
+                autocorrect: false,
+                decoration: const InputDecoration(labelText: 'Nome de usuário'),
+                maxLength: 24,
               ),
-              value: _shareActivity,
-              onChanged: _busy || !_shareLibrary
-                  ? null
-                  : (value) => setState(() => _shareActivity = value),
-            ),
-            SwitchListTile(
-              title: const Text('Sincronização social automática'),
-              subtitle: Text(
-                _autoSync == null
-                    ? 'Conta antiga: ative se quiser sincronizar automaticamente em todos os dispositivos.'
-                    : 'Envia alterações quando houver conexão. Não altera o backup pessoal.',
+              TextField(
+                controller: _name,
+                enabled: !_busy,
+                decoration: const InputDecoration(
+                  labelText: 'Nome de exibição',
+                ),
+                maxLength: 60,
               ),
-              value: _autoSync ?? false,
-              onChanged: _busy || !_shareLibrary
-                  ? null
-                  : (value) => setState(() => _autoSync = value),
+              TextField(
+                controller: _bio,
+                enabled: !_busy,
+                decoration: const InputDecoration(labelText: 'Biografia'),
+                maxLength: 280,
+                maxLines: 3,
+              ),
+            ],
+            if (!widget.privacyOnly && !_exists)
+              TextButton(
+                onPressed: () => setState(() => _showPrivacy = !_showPrivacy),
+                child: Text(
+                  _showPrivacy
+                      ? 'Ocultar opções de privacidade'
+                      : 'Alterar privacidade antes de criar',
+                ),
+              ),
+            if (widget.privacyOnly || (!_exists && _showPrivacy)) ...[
+              SwitchListTile(
+                title: const Text('Perfil privado'),
+                subtitle: const Text('Aprovar solicitações de seguidores'),
+                value: _private,
+                onChanged: _busy
+                    ? null
+                    : (value) => setState(() => _private = value),
+              ),
+              SwitchListTile(
+                title: const Text('Permitir busca pelo username'),
+                subtitle: const Text('Exibe nome, avatar e biografia na busca'),
+                value: !_private || _discoverable,
+                onChanged: _busy || !_private
+                    ? null
+                    : (value) => setState(() => _discoverable = value),
+              ),
+              const Divider(),
+              const Text('Compartilhamento'),
+              const Text(
+                'Estas preferências são salvas agora. A biblioteca e as atividades '
+                'dependem da sincronização e da sua autorização.',
+              ),
+              SwitchListTile(
+                title: const Text('Biblioteca'),
+                subtitle: const Text(
+                  'Permite mostrar obras, status e favoritos',
+                ),
+                value: _shareLibrary,
+                onChanged: _busy
+                    ? null
+                    : (value) => setState(() => _shareLibrary = value),
+              ),
+              SwitchListTile(
+                title: const Text('Progresso'),
+                subtitle: const Text(
+                  'Episódios assistidos e progresso das obras',
+                ),
+                value: _shareProgress,
+                onChanged: _busy || !_shareLibrary
+                    ? null
+                    : (value) => setState(() => _shareProgress = value),
+              ),
+              SwitchListTile(
+                title: const Text('Avaliações e comentários'),
+                subtitle: const Text('Notas, resenhas e emoções registradas'),
+                value: _shareReviews,
+                onChanged: _busy || !_shareLibrary
+                    ? null
+                    : (value) => setState(() => _shareReviews = value),
+              ),
+              SwitchListTile(
+                title: const Text('Atividades'),
+                subtitle: const Text(
+                  'Novas atividades no feed; sem publicar histórico',
+                ),
+                value: _shareActivity,
+                onChanged: _busy || !_shareLibrary
+                    ? null
+                    : (value) => setState(() => _shareActivity = value),
+              ),
+              SwitchListTile(
+                title: const Text('Sincronização social automática'),
+                subtitle: Text(
+                  _autoSync == null
+                      ? 'Conta antiga: ative se quiser sincronizar automaticamente em todos os dispositivos.'
+                      : 'Envia alterações quando houver conexão. Não altera o backup pessoal.',
+                ),
+                value: _autoSync ?? false,
+                onChanged: _busy || !_shareLibrary
+                    ? null
+                    : (value) => setState(() => _autoSync = value),
+              ),
+              if (_autoSync == null && _shareLibrary)
+                OutlinedButton(
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          setState(() => _autoSync = true);
+                          await _change();
+                        },
+                  child: const Text('Ativar novo padrão de sincronização'),
+                ),
+            ],
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: _busy ? null : () => _change(),
+              child: Text(
+                widget.privacyOnly
+                    ? 'Salvar privacidade'
+                    : _exists
+                    ? 'Salvar perfil'
+                    : 'Criar perfil',
+              ),
             ),
-            if (_autoSync == null && _shareLibrary)
-              OutlinedButton(
+            if (!widget.privacyOnly && _exists && _savedUsername != null) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
                 onPressed: _busy
                     ? null
                     : () async {
-                        setState(() => _autoSync = true);
-                        await _change();
+                        await Clipboard.setData(
+                          ClipboardData(text: '@$_savedUsername'),
+                        );
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Username copiado.')),
+                        );
                       },
-                child: const Text('Ativar novo padrão de sincronização'),
+                icon: const Icon(Icons.copy_rounded),
+                label: const Text('Copiar username'),
               ),
-          ],
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: _busy ? null : () => _change(),
-            child: Text(
-              widget.privacyOnly
-                  ? 'Salvar privacidade'
-                  : _exists
-                  ? 'Salvar perfil'
-                  : 'Criar perfil',
-            ),
-          ),
-          if (!widget.privacyOnly && _exists && _savedUsername != null) ...[
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: _busy
-                  ? null
-                  : () async {
-                      await Clipboard.setData(
-                        ClipboardData(text: '@$_savedUsername'),
-                      );
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Username copiado.')),
-                      );
-                    },
-              icon: const Icon(Icons.copy_rounded),
-              label: const Text('Copiar username'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: _busy
-                  ? null
-                  : () => SharePlus.instance.share(
-                      ShareParams(text: profileInvitation(_savedUsername!)),
-                    ),
-              icon: const Icon(Icons.share_rounded),
-              label: const Text('Compartilhar perfil'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: _busy
-                  ? null
-                  : () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => SocialConnectionsPage(
-                          expectedUser: _user!,
-                          onOpen: widget.onOpen,
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () => SharePlus.instance.share(
+                        ShareParams(text: profileInvitation(_savedUsername!)),
+                      ),
+                icon: const Icon(Icons.share_rounded),
+                label: const Text('Compartilhar perfil'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => SocialConnectionsPage(
+                            expectedUser: _user!,
+                            onOpen: widget.onOpen,
+                          ),
                         ),
                       ),
-                    ),
-              icon: const Icon(Icons.people_outline_rounded),
-              label: const Text('Amigos e solicitações'),
+                icon: const Icon(Icons.people_outline_rounded),
+                label: const Text('Amigos e solicitações'),
+              ),
+            ],
+            if (!widget.privacyOnly && _exists)
+              TextButton(
+                onPressed: _busy ? null : _confirmRemoval,
+                child: const Text('Excluir perfil online'),
+              ),
+            OutlinedButton(
+              onPressed: _busy ? null : _load,
+              child: const Text('Atualizar perfil'),
             ),
           ],
-          if (!widget.privacyOnly && _exists)
-            TextButton(
-              onPressed: _busy ? null : _confirmRemoval,
-              child: const Text('Excluir perfil online'),
-            ),
-          OutlinedButton(
-            onPressed: _busy ? null : _load,
-            child: const Text('Atualizar perfil'),
-          ),
         ],
-      ],
       ),
     ),
   );
