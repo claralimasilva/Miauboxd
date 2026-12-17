@@ -89,4 +89,27 @@ void main() {
       expect(entry.history, isEmpty);
     },
   );
+
+  testWidgets('quick rating can save and open review in a single action', (tester) async {
+    double? result;
+    var requested = 0;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(onPressed: () async {
+        result = await showFilmExperienceDialog(context, 0,
+          onReviewRequested: () => requested++);
+      }, child: const Text('Assistido')),
+    ))));
+    await tester.tap(find.text('Assistido'));
+    await tester.pumpAndSettle();
+    final button = find.widgetWithText(OutlinedButton, 'Resenhar');
+    expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
+    tester.widget<RatingStars>(find.byType(RatingStars)).onChanged!(4);
+    await tester.pump();
+    expect(tester.getTopLeft(button).dy, greaterThan(tester.getBottomLeft(find.byType(RatingStars)).dy));
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(result, 4);
+    expect(requested, 1);
+  });
+
 }
