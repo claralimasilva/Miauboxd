@@ -60,7 +60,6 @@ class ReleaseCalendarController extends ChangeNotifier {
       return;
     }
     if (!isAndroidNative) return;
-    await publishHomeWidgets(snapshot, releases, prefs);
     if (disposed || ticket != _scheduleGeneration) return;
     final rows = [
       for (final release in eligibleReleases(
@@ -79,6 +78,9 @@ class ReleaseCalendarController extends ChangeNotifier {
       });
     } catch (_) {
       // Android permissions and alarms remain subject to system settings.
+    }
+    if (!disposed && ticket == _scheduleGeneration) {
+      await publishHomeWidgets(snapshot, releases, prefs);
     }
   }
 

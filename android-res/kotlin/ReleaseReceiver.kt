@@ -18,6 +18,7 @@ import org.json.JSONObject
 object ReleaseAlarms {
     private const val CHANNEL = "miauboxd_reminders_v1"
     private const val ACTION = "com.clara.miauboxd.RELEASE"
+    private var restoredFuture = false
     private fun prefs(context: Context) = context.getSharedPreferences("release_alarms", Context.MODE_PRIVATE)
     private fun alarm(context: Context) = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
     private fun uri(key: String) = Uri.Builder().scheme("miauboxd").authority("release").appendPath(key).build()
@@ -45,7 +46,8 @@ object ReleaseAlarms {
             }
         }
         if (old.toString() == next.toString()) {
-            restore(context, dueOnly = true)
+            // A force-stop/process restart may have removed system alarms.
+            restore(context, dueOnly = restoredFuture)
             return
         }
         // Persist the authoritative list before cancelling alarms.
@@ -86,6 +88,7 @@ object ReleaseAlarms {
                 alarm(context).set(AlarmManager.RTC_WAKEUP, at, intent)
             }
         }
+        if (!dueOnly) restoredFuture = true
     }
 
     @Synchronized
