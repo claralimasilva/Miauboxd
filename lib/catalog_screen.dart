@@ -609,7 +609,6 @@ class CatalogScreen extends StatefulWidget {
     required this.query,
     this.onCustom,
     this.deferDetails = false,
-    this.consumeReload,
   });
 
   final bool deferDetails;
@@ -862,6 +861,7 @@ class DiscoverPage extends StatefulWidget {
     this.onAccount,
     this.onHiddenChanged,
     this.deferDetails = false,
+    this.consumeReload,
   });
   final bool deferDetails;
   final bool Function()? consumeReload;
