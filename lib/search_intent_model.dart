@@ -16,7 +16,32 @@ class SearchIntentModel {
 
   static String normalize(String value) {
     var result = value.toLowerCase();
-    const accents = {'á':'a','à':'a','â':'a','ã':'a','ä':'a','é':'e','ê':'e','è':'e','ë':'e','í':'i','ì':'i','ï':'i','î':'i','ó':'o','ò':'o','ô':'o','õ':'o','ö':'o','ú':'u','ù':'u','û':'u','ü':'u','ç':'c','ñ':'n'};
+    const accents = {
+      'á': 'a',
+      'à': 'a',
+      'â': 'a',
+      'ã': 'a',
+      'ä': 'a',
+      'é': 'e',
+      'ê': 'e',
+      'è': 'e',
+      'ë': 'e',
+      'í': 'i',
+      'ì': 'i',
+      'ï': 'i',
+      'î': 'i',
+      'ó': 'o',
+      'ò': 'o',
+      'ô': 'o',
+      'õ': 'o',
+      'ö': 'o',
+      'ú': 'u',
+      'ù': 'u',
+      'û': 'u',
+      'ü': 'u',
+      'ç': 'c',
+      'ñ': 'n',
+    };
     for (final pair in accents.entries) {
       result = result.replaceAll(pair.key, pair.value);
     }
@@ -24,13 +49,18 @@ class SearchIntentModel {
   }
 
   static List<String> tokens(String query) {
-    final words = normalize(query).split(' ').where((w) => w.length >= 2).take(6);
+    final words = normalize(
+      query,
+    ).split(' ').where((w) => w.length >= 2).take(6);
     return {
-      for (final word in words) ...[
-        'w:${word.substring(0, math.min(40, word.length))}',
-        if (word.length >= 3) 'p:${word.substring(0, 3)}',
-      ],
-    }.take(maxTokens).map((s) => sha256.convert(utf8.encode(s)).toString()).toList();
+          for (final word in words) ...[
+            'w:${word.substring(0, math.min(40, word.length))}',
+            if (word.length >= 3) 'p:${word.substring(0, 3)}',
+          ],
+        }
+        .take(maxTokens)
+        .map((s) => sha256.convert(utf8.encode(s)).toString())
+        .toList();
   }
 
   void observe(String query, int category) {
@@ -52,11 +82,18 @@ class SearchIntentModel {
       final (category, words) = event;
       final weight = math.pow(.985, _events.length - 1 - i).toDouble();
       docs.update(category, (n) => n + weight, ifAbsent: () => weight);
-      totals.update(category, (n) => n + weight * words.length,
-          ifAbsent: () => weight * words.length);
+      totals.update(
+        category,
+        (n) => n + weight * words.length,
+        ifAbsent: () => weight * words.length,
+      );
       for (final word in words) {
         vocabulary.add(word);
-        counts.update((category, word), (n) => n + weight, ifAbsent: () => weight);
+        counts.update(
+          (category, word),
+          (n) => n + weight,
+          ifAbsent: () => weight,
+        );
       }
     }
     final result = [...categories];
@@ -64,23 +101,30 @@ class SearchIntentModel {
     // manufacture evidence for a query with no learned words.
     final known = vector.where(vocabulary.contains).toList();
     if (known.isEmpty) return result;
-    final total = docs.values.fold<double>(0, (a,b) => a+b);
+    final total = docs.values.fold<double>(0, (a, b) => a + b);
     double score(int category) {
-      var score = math.log(((docs[category] ?? 0) + 1) / (total + categories.length));
+      var score = math.log(
+        ((docs[category] ?? 0) + 1) / (total + categories.length),
+      );
       for (final word in known) {
-        score += math.log(((counts[(category, word)] ?? 0) + 1) /
-            ((totals[category] ?? 0) + math.max(1, vocabulary.length)));
+        score += math.log(
+          ((counts[(category, word)] ?? 0) + 1) /
+              ((totals[category] ?? 0) + math.max(1, vocabulary.length)),
+        );
       }
       return score + (relevance[category] ?? 0).clamp(0, 2);
     }
-    result.sort((a,b) {
+
+    result.sort((a, b) {
       final compared = score(b).compareTo(score(a));
       return compared != 0 ? compared : a.compareTo(b);
     });
     return result;
   }
 
-  String encode() => jsonEncode([for (final (category, words) in _events) [category, words]]);
+  String encode() => jsonEncode([
+    for (final (category, words) in _events) [category, words],
+  ]);
 
   static SearchIntentModel decode(String? raw) {
     final model = SearchIntentModel();
@@ -89,12 +133,21 @@ class SearchIntentModel {
       final rows = jsonDecode(raw);
       if (rows is! List) return model;
       for (final row in rows.reversed.take(maxEvents).toList().reversed) {
-        if (row is! List || row.length != 2 || !categories.contains(row[0]) || row[1] is! List) continue;
-        final words = (row[1] as List).whereType<String>()
-            .where((v) => RegExp(r'^[a-f0-9]{64}$').hasMatch(v)).take(maxTokens).toList();
+        if (row is! List ||
+            row.length != 2 ||
+            !categories.contains(row[0]) ||
+            row[1] is! List)
+          continue;
+        final words = (row[1] as List)
+            .whereType<String>()
+            .where((v) => RegExp(r'^[a-f0-9]{64}$').hasMatch(v))
+            .take(maxTokens)
+            .toList();
         if (words.isNotEmpty) model._events.add((row[0] as int, words));
       }
-    } catch (_) { /* Invalid local state starts fresh. */ }
+    } catch (_) {
+      /* Invalid local state starts fresh. */
+    }
     return model;
   }
 }
@@ -112,8 +165,14 @@ class SearchIntentStore {
     final model = read()..observe(query, category);
     await prefs.setString(key, model.encode());
   }
-  Future<void> reset() async { await prefs.remove(key); }
-  Future<void> setEnabled(bool value) async { await prefs.setBool(enabledKey, value); }
+
+  Future<void> reset() async {
+    await prefs.remove(key);
+  }
+
+  Future<void> setEnabled(bool value) async {
+    await prefs.setBool(enabledKey, value);
+  }
 }
 
 Future<SearchIntentStore?> currentSearchIntentStore() async {
@@ -123,7 +182,9 @@ Future<SearchIntentStore?> currentSearchIntentStore() async {
     await cloud.readSession();
     final prefs = await SharedPreferences.getInstance();
     final user = cloud.userId;
-    final scope = user == null ? 'guest' : sha256.convert(utf8.encode(user)).toString();
+    final scope = user == null
+        ? 'guest'
+        : sha256.convert(utf8.encode(user)).toString();
     return SearchIntentStore(prefs, scope);
   } catch (_) {
     // A storage/session failure must not fall back to another person's model.

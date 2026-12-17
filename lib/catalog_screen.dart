@@ -907,13 +907,18 @@ class _DiscoverPageState extends State<DiscoverPage>
   final discoverModelMemo = DiscoverModelMemo();
   SearchIntentStore? intentStore;
   List<int> get intentOrder {
-    if (submitted.isEmpty || intentStore?.enabled != true) return [1,2,3,4,5,6];
+    if (submitted.isEmpty || intentStore?.enabled != true)
+      return [1, 2, 3, 4, 5, 6];
     final term = SearchIntentModel.normalize(submitted);
-    final relevance = <int,double>{};
+    final relevance = <int, double>{};
     for (final kind in MediaKind.values) {
       final entries = cache[_chartKey(kind, 'popular', null, submitted)] ?? [];
-      if (entries.any((e) => SearchIntentModel.normalize(e.title) == term)) relevance[kind.index + 1] = 2;
-      else if (entries.any((e) => SearchIntentModel.normalize(e.title).startsWith(term))) relevance[kind.index + 1] = 1;
+      if (entries.any((e) => SearchIntentModel.normalize(e.title) == term)) {
+        relevance[kind.index + 1] = 2;
+      } else if (entries.any(
+        (e) => SearchIntentModel.normalize(e.title).startsWith(term),
+      ))
+        relevance[kind.index + 1] = 1;
     }
     return intentStore!.read().rank(submitted, relevance: relevance);
   }
@@ -926,7 +931,9 @@ class _DiscoverPageState extends State<DiscoverPage>
     if (mounted) setState(() {});
   }
 
-  int get selectedSearchCategory => artistsOnly ? artistsSearchCategory : usersOnly
+  int get selectedSearchCategory => artistsOnly
+      ? artistsSearchCategory
+      : usersOnly
       ? usersSearchCategory
       : (category == null ? 0 : category!.index + 1);
   String mode = 'popular';
@@ -1409,7 +1416,9 @@ class _DiscoverPageState extends State<DiscoverPage>
     setState(() {
       usersOnly = index == usersSearchCategory;
       artistsOnly = index == artistsSearchCategory;
-      category = index == 0 || usersOnly || artistsOnly ? null : MediaKind.values[index - 1];
+      category = index == 0 || usersOnly || artistsOnly
+          ? null
+          : MediaKind.values[index - 1];
       submitted = value.startsWith('@') && !usersOnly ? '' : value;
       if (value.startsWith('@') && !usersOnly) query.clear();
       page = 1;
@@ -1578,15 +1587,21 @@ class _DiscoverPageState extends State<DiscoverPage>
 
   Widget peopleResults({bool preview = false}) => SocialSearchResults(
     key: const ValueKey('discover-people-search'),
-    query: submitted, cache: peopleCache, active: widget.active,
-    onOpen: widget.onSelect, onAccount: widget.onAccount, preview: preview,
+    query: submitted,
+    cache: peopleCache,
+    active: widget.active,
+    onOpen: widget.onSelect,
+    onAccount: widget.onAccount,
+    preview: preview,
     onShowAll: () => selectSearchCategory(usersSearchCategory),
     onSelected: () => unawaited(learnIntent(usersSearchCategory, submitted)),
   );
 
   Widget artistResults({bool preview = false}) => ArtistSearchResults(
     key: const ValueKey('discover-artist-search'),
-    query: submitted, active: widget.active, preview: preview,
+    query: submitted,
+    active: widget.active,
+    preview: preview,
     onShowAll: () => selectSearchCategory(artistsSearchCategory),
     onSelected: () => unawaited(learnIntent(artistsSearchCategory, submitted)),
   );
@@ -1734,7 +1749,9 @@ class _DiscoverPageState extends State<DiscoverPage>
                       SwitchListTile(
                         dense: true,
                         title: const Text('Busca adaptativa'),
-                        subtitle: const Text('Aprende com os resultados que você abre.'),
+                        subtitle: const Text(
+                          'Aprende com os resultados que você abre.',
+                        ),
                         value: intentStore!.enabled,
                         onChanged: (value) async {
                           final store = intentStore!;
@@ -1813,9 +1830,13 @@ class _DiscoverPageState extends State<DiscoverPage>
                 else
                   section(MediaKind.values[index - 1], 'popular')
             else
-              for (final kind in category == null ? MediaKind.values : [category!])
+              for (final kind
+                  in category == null ? MediaKind.values : [category!])
                 for (final chart in _charts(kind, category, submitted))
-                  if (category != null || mode != 'recent' || submitted.isNotEmpty || chart == 'recent')
+                  if (category != null ||
+                      mode != 'recent' ||
+                      submitted.isNotEmpty ||
+                      chart == 'recent')
                     section(kind, chart),
             TextButton(
               onPressed: busy

@@ -61,6 +61,7 @@ bool matchesDiscoverSubscriptions(
   List<AvailabilityOffer> offers,
   Set<String> subscriptions,
 ) => offers.any((offer) => isPreferredStreamingOffer(offer, subscriptions));
+
 /// Owned by one Discover screen; invalidated by current library evidence or
 /// public credits cache revision, not by each section redraw.
 class DiscoverModelMemo {
@@ -71,9 +72,18 @@ class DiscoverModelMemo {
     final signature = jsonEncode([
       ArtistFeatureCache.revision,
       for (final entry in library)
-        [entry.id, entry.kind.index, entry.rating.isFinite ? entry.rating : 0, entry.favorite, entry.status.index,
-          entry.releaseYear, entry.runtimeMinutes, entry.genres, entry.platforms,
-          ...(catalogIdentifiers(entry).toList()..sort())],
+        [
+          entry.id,
+          entry.kind.index,
+          entry.rating.isFinite ? entry.rating : 0,
+          entry.favorite,
+          entry.status.index,
+          entry.releaseYear,
+          entry.runtimeMinutes,
+          entry.genres,
+          entry.platforms,
+          ...(catalogIdentifiers(entry).toList()..sort()),
+        ],
     ]);
     if (_signature != signature) {
       _signature = signature;
@@ -82,7 +92,10 @@ class DiscoverModelMemo {
     return _model;
   }
 
-  void clear() { _signature = null; _model = null; }
+  void clear() {
+    _signature = null;
+    _model = null;
+  }
 }
 
 List<MediaEntry> recommendDiscover(
@@ -122,7 +135,9 @@ List<MediaEntry> recommendDiscover(
       .where((entry) => ![entry.id, ...entry.externalIds].any(ids.contains))
       .toList();
   final model = adaptive
-      ? (memo == null ? LocalDiscoverModel.train(known, discoverGenre) : memo.read(known))
+      ? (memo == null
+            ? LocalDiscoverModel.train(known, discoverGenre)
+            : memo.read(known))
       : null;
   final scores = {
     for (final entry in result)

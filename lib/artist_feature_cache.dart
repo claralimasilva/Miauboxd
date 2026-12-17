@@ -16,7 +16,14 @@ class ArtistFeatureCache {
   };
 
   static void remember(MediaEntry entry, Iterable<String> ids) {
-    final valid = ids.where((id) => RegExp(r'^(tmdb:person|tvmaze:person|mal:person|anilist:staff):[1-9][0-9]{0,11}$').hasMatch(id)).take(40).toSet();
+    final valid = ids
+        .where(
+          (id) => RegExp(
+            r'^(tmdb:person|tvmaze:person|mal:person|anilist:staff):[1-9][0-9]{0,11}$',
+          ).hasMatch(id),
+        )
+        .take(40)
+        .toSet();
     if (valid.isEmpty) return;
     var changed = false;
     for (final key in _keys(entry)) {

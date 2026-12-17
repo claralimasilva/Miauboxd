@@ -69,8 +69,10 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
   bool get artistsOnly => searchCategory == artistsSearchCategory;
   bool get externalOnly => usersOnly || artistsOnly;
   SearchIntentStore? intentStore;
-  List<int> get intentOrder => intentStore?.enabled == true && query.trim().isNotEmpty
-      ? intentStore!.read().rank(query) : [1,2,3,4,5,6];
+  List<int> get intentOrder =>
+      intentStore?.enabled == true && query.trim().isNotEmpty
+      ? intentStore!.read().rank(query)
+      : [1, 2, 3, 4, 5, 6];
 
   @override
   void initState() {
@@ -87,6 +89,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
     await store.observe(term, category);
     if (mounted) setState(() {});
   }
+
   bool get mixedSearch =>
       searchCategory == 0 && !selecting && peopleQuery.trim().length >= 3;
 
@@ -140,9 +143,11 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
   );
 
   Widget artistResults({bool preview = false}) => ArtistSearchResults(
-    query: peopleQuery, preview: preview,
+    query: peopleQuery,
+    preview: preview,
     onShowAll: () => changeCategory(artistsSearchCategory),
-    onSelected: () => unawaited(learnIntent(artistsSearchCategory, peopleQuery)),
+    onSelected: () =>
+        unawaited(learnIntent(artistsSearchCategory, peopleQuery)),
   );
   String? genre;
   String? year;
@@ -472,7 +477,10 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                           children: [peopleResults()],
                         )
                       : artistsOnly
-                      ? ListView(padding: const EdgeInsets.all(16), children: [artistResults()])
+                      ? ListView(
+                          padding: const EdgeInsets.all(16),
+                          children: [artistResults()],
+                        )
                       : visible.isEmpty && !mixedSearch
                       ? const Center(child: Text('Nenhuma obra encontrada.'))
                       : layout == 1 && !mixedSearch
@@ -551,7 +559,8 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                                     for (final category in intentOrder)
                                       if (category == usersSearchCategory)
                                         peopleResults(preview: true)
-                                      else if (category == artistsSearchCategory)
+                                      else if (category ==
+                                          artistsSearchCategory)
                                         artistResults(preview: true),
                                     const SizedBox(height: 12),
                                     Text(

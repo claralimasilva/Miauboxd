@@ -50,7 +50,10 @@ class SearchCategoryBar extends StatelessWidget {
     scrollDirection: Axis.horizontal,
     child: Row(
       children: [
-        for (final i in [0, ...(order ?? [1, 2, 3, 4, 5, 6])])
+        for (final i in [
+          0,
+          ...(order ?? [1, 2, 3, 4, 5, 6]),
+        ])
           Padding(
             padding: const EdgeInsets.only(right: 6),
             child: ChoiceChip(

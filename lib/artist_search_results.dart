@@ -14,8 +14,14 @@ import 'shared_catalog.dart';
 import 'search_intent_model.dart';
 
 class ArtistSearchResults extends StatefulWidget {
-  const ArtistSearchResults({super.key, required this.query, this.preview = false,
-    this.onShowAll, this.onSelected, this.active = true});
+  const ArtistSearchResults({
+    super.key,
+    required this.query,
+    this.preview = false,
+    this.onShowAll,
+    this.onSelected,
+    this.active = true,
+  });
   final String query;
   final bool preview, active;
   final VoidCallback? onShowAll, onSelected;
@@ -31,7 +37,10 @@ class _ArtistSearchResultsState extends State<ArtistSearchResults> {
   bool busy = false, failed = false, partial = false, more = false;
 
   @override
-  void initState() { super.initState(); load(); }
+  void initState() {
+    super.initState();
+    load();
+  }
 
   @override
   void didUpdateWidget(covariant ArtistSearchResults oldWidget) {
@@ -42,81 +51,153 @@ class _ArtistSearchResultsState extends State<ArtistSearchResults> {
   }
 
   @override
-  void dispose() { generation++; client?.close(); super.dispose(); }
+  void dispose() {
+    generation++;
+    client?.close();
+    super.dispose();
+  }
 
   Future<void> load({bool append = false}) async {
     final ticket = ++generation;
     final query = widget.query.trim();
     client?.close();
     client = null;
-    if (!append) { artists = []; page = 0; more = false; }
-    if (!widget.active || query.length < 3 || query.length > 120 || query.startsWith('@')) {
-      setState(() { busy = false; failed = false; partial = false; });
+    if (!append) {
+      artists = [];
+      page = 0;
+      more = false;
+    }
+    if (!widget.active ||
+        query.length < 3 ||
+        query.length > 120 ||
+        query.startsWith('@')) {
+      setState(() {
+        busy = false;
+        failed = false;
+        partial = false;
+      });
       return;
     }
-    setState(() { busy = true; failed = false; partial = false; });
+    setState(() {
+      busy = true;
+      failed = false;
+      partial = false;
+    });
     try {
       final prefs = await SharedPreferences.getInstance();
       final key = catalogAccessKey(await storage.read(key: 'tmdb') ?? '');
       if (!mounted || ticket != generation) return;
-      final transport = ApiCacheClient(http.Client(), prefs,
-        isCancelled: () => !mounted || ticket != generation);
+      final transport = ApiCacheClient(
+        http.Client(),
+        prefs,
+        isCancelled: () => !mounted || ticket != generation,
+      );
       client = transport;
       final next = page + 1;
       final result = <ArtistCredit>[];
       var hasMore = false, failures = 0;
       await Future.wait([
-        if (key.isNotEmpty) () async {
-          try {
-            final data = ArtistCatalog.map(await Catalog(transport).get(Uri.https(
-              'api.themoviedb.org', '/3/search/person',
-              {'api_key': key, 'query': query, 'page': '$next', 'language': 'pt-BR', 'include_adult': 'false'},
-            )));
-            hasMore = hasMore || ((ArtistCatalog.providerId(data['total_pages']) ?? 0) > next && next < 50);
-            for (final row in ArtistCatalog.rows(data['results'])) {
-              final id = ArtistCatalog.providerId(row['id']);
-              final name = cleanText(row['name']);
-              if (id == null || name.isEmpty || row['adult'] == true) continue;
-              result.add(ArtistCredit(id: 'tmdb:person:$id', name: name,
-                role: row['known_for_department'] == 'Directing' ? ArtistRole.director : ArtistRole.actor,
-                photo: ArtistCatalog.tmdbPhoto(row['profile_path'])));
+        if (key.isNotEmpty)
+          () async {
+            try {
+              final data = ArtistCatalog.map(
+                await Catalog(transport).get(
+                  Uri.https('api.themoviedb.org', '/3/search/person', {
+                    'api_key': key,
+                    'query': query,
+                    'page': '$next',
+                    'language': 'pt-BR',
+                    'include_adult': 'false',
+                  }),
+                ),
+              );
+              hasMore =
+                  hasMore ||
+                  ((ArtistCatalog.providerId(data['total_pages']) ?? 0) >
+                          next &&
+                      next < 50);
+              for (final row in ArtistCatalog.rows(data['results'])) {
+                final id = ArtistCatalog.providerId(row['id']);
+                final name = cleanText(row['name']);
+                if (id == null || name.isEmpty || row['adult'] == true)
+                  continue;
+                result.add(
+                  ArtistCredit(
+                    id: 'tmdb:person:$id',
+                    name: name,
+                    role: row['known_for_department'] == 'Directing'
+                        ? ArtistRole.director
+                        : ArtistRole.actor,
+                    photo: ArtistCatalog.tmdbPhoto(row['profile_path']),
+                  ),
+                );
+              }
+            } catch (_) {
+              failures++;
             }
-          } catch (_) { failures++; }
-        }(),
+          }(),
         () async {
           try {
-            final response = await transport.post(Uri.https('graphql.anilist.co', '/'),
-              headers: {'Content-Type': 'application/json'},
-              body: jsonEncode({
-                'query': 'query(\$q:String,\$p:Int){Page(page:\$p,perPage:20){pageInfo{hasNextPage} staff(search:\$q,sort:SEARCH_MATCH){id name{full} image{medium}}}}',
-                'variables': {'q': query, 'p': next},
-              })).timeout(const Duration(seconds:20));
+            final response = await transport
+                .post(
+                  Uri.https('graphql.anilist.co', '/'),
+                  headers: {'Content-Type': 'application/json'},
+                  body: jsonEncode({
+                    'query':
+                        'query(\$q:String,\$p:Int){Page(page:\$p,perPage:20){pageInfo{hasNextPage} staff(search:\$q,sort:SEARCH_MATCH){id name{full} image{medium}}}}',
+                    'variables': {'q': query, 'p': next},
+                  }),
+                )
+                .timeout(const Duration(seconds: 20));
             if (response.statusCode != 200) throw StateError('Unavailable');
             final data = ArtistCatalog.map(jsonDecode(response.body));
             if (data['errors'] != null) throw StateError('Unavailable');
-            final rows = ArtistCatalog.map(ArtistCatalog.map(data['data'])['Page']);
-            hasMore = hasMore || (ArtistCatalog.map(rows['pageInfo'])['hasNextPage'] == true && next < 50);
+            final rows = ArtistCatalog.map(
+              ArtistCatalog.map(data['data'])['Page'],
+            );
+            hasMore =
+                hasMore ||
+                (ArtistCatalog.map(rows['pageInfo'])['hasNextPage'] == true &&
+                    next < 50);
             for (final row in ArtistCatalog.rows(rows['staff'])) {
               final id = ArtistCatalog.providerId(row['id']);
               final name = cleanText(ArtistCatalog.map(row['name'])['full']);
               if (id == null || name.isEmpty) continue;
-              result.add(ArtistCredit(id:'anilist:staff:$id', name:name,
-                role:ArtistRole.voiceActor, photo:ArtistCatalog.photo(ArtistCatalog.map(row['image'])['medium'])));
+              result.add(
+                ArtistCredit(
+                  id: 'anilist:staff:$id',
+                  name: name,
+                  role: ArtistRole.voiceActor,
+                  photo: ArtistCatalog.photo(
+                    ArtistCatalog.map(row['image'])['medium'],
+                  ),
+                ),
+              );
             }
-          } catch (_) { failures++; }
+          } catch (_) {
+            failures++;
+          }
         }(),
       ]);
       if (!mounted || ticket != generation) return;
-      final byId = {for (final artist in [...artists,...result]) artist.id: artist};
+      final byId = {
+        for (final artist in [...artists, ...result]) artist.id: artist,
+      };
       final term = SearchIntentModel.normalize(query);
       int match(ArtistCredit a) {
         final name = SearchIntentModel.normalize(a.name);
-        return name == term ? 2 : name.startsWith(term) ? 1 : 0;
+        return name == term
+            ? 2
+            : name.startsWith(term)
+            ? 1
+            : 0;
       }
-      final ordered = byId.values.toList()..sort((a,b) {
-        final score = match(b).compareTo(match(a));
-        return score != 0 ? score : a.name.compareTo(b.name);
-      });
+
+      final ordered = byId.values.toList()
+        ..sort((a, b) {
+          final score = match(b).compareTo(match(a));
+          return score != 0 ? score : a.name.compareTo(b.name);
+        });
       setState(() {
         artists = ordered;
         page = next;
@@ -133,27 +214,67 @@ class _ArtistSearchResultsState extends State<ArtistSearchResults> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.active || widget.query.trim().length < 3 || widget.query.startsWith('@')) {
-      return widget.preview ? const SizedBox.shrink() : const Text('Digite pelo menos 3 caracteres do nome do artista.');
+    if (!widget.active ||
+        widget.query.trim().length < 3 ||
+        widget.query.startsWith('@')) {
+      return widget.preview
+          ? const SizedBox.shrink()
+          : const Text('Digite pelo menos 3 caracteres do nome do artista.');
     }
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children:[
-      if (widget.preview) Text('Artistas', style:Theme.of(context).textTheme.titleLarge),
-      if (busy) const LinearProgressIndicator(),
-      if (failed || partial) TextButton(onPressed:busy ? null : () => load(), child:Text(failed ? 'Não foi possível buscar artistas. Tentar novamente' : 'Resultados parciais. Tentar novamente')),
-      if (!busy && !failed && artists.isEmpty) const Text('Nenhum artista encontrado.'),
-      for (final artist in widget.preview ? artists.take(3) : artists)
-        Card(child: ListTile(
-          leading: CircleAvatar(foregroundImage: artist.photo.isEmpty ? null : NetworkImage(artist.photo), child:const Icon(Icons.person_outline)),
-          title:Text(artist.name),
-          subtitle:Text(artist.id.startsWith('anilist:') ? 'AniList · Equipe de produção' : 'TMDB'),
-          trailing:const Icon(Icons.chevron_right),
-          onTap:() {
-            widget.onSelected?.call();
-            Navigator.of(context).push(MaterialPageRoute<void>(builder:(_) => ArtistPage(artist:artist)));
-          },
-        )),
-      if (widget.preview && (artists.length > 3 || more)) TextButton(onPressed:widget.onShowAll, child:const Text('Ver todos os artistas')),
-      if (!widget.preview && more) TextButton(onPressed:busy ? null : () => load(append:true), child:const Text('Carregar mais artistas')),
-    ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.preview)
+          Text('Artistas', style: Theme.of(context).textTheme.titleLarge),
+        if (busy) const LinearProgressIndicator(),
+        if (failed || partial)
+          TextButton(
+            onPressed: busy ? null : () => load(),
+            child: Text(
+              failed
+                  ? 'Não foi possível buscar artistas. Tentar novamente'
+                  : 'Resultados parciais. Tentar novamente',
+            ),
+          ),
+        if (!busy && !failed && artists.isEmpty)
+          const Text('Nenhum artista encontrado.'),
+        for (final artist in widget.preview ? artists.take(3) : artists)
+          Card(
+            child: ListTile(
+              leading: CircleAvatar(
+                foregroundImage: artist.photo.isEmpty
+                    ? null
+                    : NetworkImage(artist.photo),
+                child: const Icon(Icons.person_outline),
+              ),
+              title: Text(artist.name),
+              subtitle: Text(
+                artist.id.startsWith('anilist:')
+                    ? 'AniList · Equipe de produção'
+                    : 'TMDB',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                widget.onSelected?.call();
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ArtistPage(artist: artist),
+                  ),
+                );
+              },
+            ),
+          ),
+        if (widget.preview && (artists.length > 3 || more))
+          TextButton(
+            onPressed: widget.onShowAll,
+            child: const Text('Ver todos os artistas'),
+          ),
+        if (!widget.preview && more)
+          TextButton(
+            onPressed: busy ? null : () => load(append: true),
+            child: const Text('Carregar mais artistas'),
+          ),
+      ],
+    );
   }
 }

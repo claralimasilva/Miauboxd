@@ -14,23 +14,28 @@ MediaEntry sample(String id, String genre, double rating) => MediaEntry(
 
 void main() {
   test('cached artist credits contribute without fetching additional data', () {
-    MediaEntry film(int id, double rating) => MediaEntry(id:'tmdb:movie:$id',
-      title:'Film $id',kind:MediaKind.film,rating:rating,genres:['Drama']);
+    MediaEntry film(int id, double rating) => MediaEntry(
+      id: 'tmdb:movie:$id',
+      title: 'Film $id',
+      kind: MediaKind.film,
+      rating: rating,
+      genres: ['Drama'],
+    );
     final history = [
-      for(var i=1;i<=4;i++) film(i,5),
-      for(var i=5;i<=8;i++) film(i,1),
+      for (var i = 1; i <= 4; i++) film(i, 5),
+      for (var i = 5; i <= 8; i++) film(i, 1),
     ];
     for (final entry in history.take(4)) {
-      ArtistFeatureCache.remember(entry,['tmdb:person:100']);
+      ArtistFeatureCache.remember(entry, ['tmdb:person:100']);
     }
     for (final entry in history.skip(4)) {
-      ArtistFeatureCache.remember(entry,['tmdb:person:200']);
+      ArtistFeatureCache.remember(entry, ['tmdb:person:200']);
     }
-    final a = film(9,0), b = film(10,0);
-    ArtistFeatureCache.remember(a,['tmdb:person:100']);
-    ArtistFeatureCache.remember(b,['tmdb:person:200']);
+    final a = film(9, 0), b = film(10, 0);
+    ArtistFeatureCache.remember(a, ['tmdb:person:100']);
+    ArtistFeatureCache.remember(b, ['tmdb:person:200']);
     final memo = DiscoverModelMemo();
-    expect(recommendDiscover([b,a], history, memo:memo), [a,b]);
+    expect(recommendDiscover([b, a], history, memo: memo), [a, b]);
     expect(identical(memo.read(history), memo.read(history)), isTrue);
     final edited = [...history]..removeLast();
     expect(identical(memo.read(history), memo.read(edited)), isFalse);
