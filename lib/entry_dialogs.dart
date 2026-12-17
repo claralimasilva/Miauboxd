@@ -364,19 +364,6 @@ class _EntryDialogState extends State<EntryDialog> {
         useSideNavigation(MediaQuery.sizeOf(context).width) &&
         MediaQuery.sizeOf(context).width >= 1000;
     final colors = Theme.of(context).colorScheme;
-    final posterActionStyle = IconButton.styleFrom(
-      backgroundColor: colors.primary,
-      foregroundColor: colors.onPrimary,
-      disabledBackgroundColor: colors.onSurface.withValues(alpha: .12),
-      disabledForegroundColor: colors.onSurface.withValues(alpha: .38),
-      minimumSize: const Size(48, 48),
-      shape: const CircleBorder(),
-    );
-    final savedActionStyle = posterActionStyle.copyWith(
-      backgroundColor: WidgetStatePropertyAll(colors.surfaceContainerHighest),
-      foregroundColor: WidgetStatePropertyAll(colors.onSurfaceVariant),
-      side: WidgetStatePropertyAll(BorderSide(color: colors.outline)),
-    );
     final cover = <Widget>[
       if (currentEntry != null) ...[
         Center(
@@ -397,98 +384,130 @@ class _EntryDialogState extends State<EntryDialog> {
                 ),
         ),
         const SizedBox(height: 8),
-        Center(
-          child: Wrap(
-            spacing: 4,
-            runSpacing: 4,
-            alignment: WrapAlignment.center,
-            children: [
-              IconButton.filled(
-                style: isSaved ? savedActionStyle : posterActionStyle,
-                tooltip: isSaved
-                    ? 'Obra já adicionada à biblioteca'
-                    : status != null
-                    ? 'Salve para adicionar à biblioteca'
-                    : 'Adicionar a ${statusLabel(widget.kind, MediaStatus.planned)}',
-                icon: Icon(isSaved ? Icons.check_rounded : Icons.add_rounded),
-                onPressed: isSaved || status != null || _adding
-                    ? null
-                    : _quickAdd,
-              ),
-              IconButton.filled(
-                style: posterActionStyle,
-                tooltip: favorite
-                    ? 'Remover dos favoritos'
-                    : 'Adicionar aos favoritos',
-                isSelected: favorite,
-                icon: const Icon(Icons.favorite_border_rounded),
-                selectedIcon: const Icon(Icons.favorite_rounded),
-                onPressed: _adding ? null : _toggleFavorite,
-              ),
-              IconButton.filled(
-                style: posterActionStyle,
-                tooltip: 'Compartilhar link da obra',
-                icon: const Icon(Icons.share_outlined),
-                onPressed: workShareUrl(currentEntry!) == null
-                    ? null
-                    : () {
-                        final entry = currentEntry!;
-                        final url = workShareUrl(entry);
-                        if (url != null) {
-                          SharePlus.instance.share(
-                            ShareParams(
-                              text: '${entry.title} no Miauboxd: $url',
-                            ),
-                          );
-                        }
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final count = 4 +
+                (widget.prefs != null ? 1 : 0) +
+                (widget.prefs != null && isOnlineCatalogEntry(currentEntry!) ? 1 : 0);
+            final width = constraints.maxWidth;
+            // Preserve a 48dp touch target. Prefer one row with even spacing;
+            // use balanced rows only when the available width is too small.
+            final columns = width >= count * 48 ? count : (count + 1) ~/ 2;
+            final gap = ((width - columns * 48) / (columns - 1))
+                .clamp(0.0, 4.0).toDouble();
+            final buttonSize = ((width - (columns - 1) * gap) / columns)
+                .floorToDouble().clamp(48.0, 72.0).toDouble();
+            final posterActionStyle = IconButton.styleFrom(
+              backgroundColor: colors.primary,
+              foregroundColor: colors.onPrimary,
+              disabledBackgroundColor: colors.onSurface.withValues(alpha: .12),
+              disabledForegroundColor: colors.onSurface.withValues(alpha: .38),
+              minimumSize: Size.square(buttonSize),
+              maximumSize: Size.square(buttonSize),
+              fixedSize: Size.square(buttonSize),
+              visualDensity: VisualDensity.standard,
+              shape: const CircleBorder(),
+            );
+            final savedActionStyle = posterActionStyle.copyWith(
+              backgroundColor: WidgetStatePropertyAll(colors.surfaceContainerHighest),
+              foregroundColor: WidgetStatePropertyAll(colors.onSurfaceVariant),
+              side: WidgetStatePropertyAll(BorderSide(color: colors.outline)),
+            );
+            return SizedBox(
+              width: width,
+              child: Wrap(
+                spacing: gap,
+                runSpacing: 8,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  IconButton.filled(
+                    style: isSaved ? savedActionStyle : posterActionStyle,
+                    tooltip: isSaved
+                        ? 'Obra já adicionada à biblioteca'
+                        : status != null
+                        ? 'Salve para adicionar à biblioteca'
+                        : 'Adicionar a ${statusLabel(widget.kind, MediaStatus.planned)}',
+                    icon: Icon(isSaved ? Icons.check_rounded : Icons.add_rounded),
+                    onPressed: isSaved || status != null || _adding
+                        ? null
+                        : _quickAdd,
+                  ),
+                  IconButton.filled(
+                    style: posterActionStyle,
+                    tooltip: favorite
+                        ? 'Remover dos favoritos'
+                        : 'Adicionar aos favoritos',
+                    isSelected: favorite,
+                    icon: const Icon(Icons.favorite_border_rounded),
+                    selectedIcon: const Icon(Icons.favorite_rounded),
+                    onPressed: _adding ? null : _toggleFavorite,
+                  ),
+                  IconButton.filled(
+                    style: posterActionStyle,
+                    tooltip: 'Compartilhar link da obra',
+                    icon: const Icon(Icons.share_outlined),
+                    onPressed: workShareUrl(currentEntry!) == null
+                        ? null
+                        : () {
+                            final entry = currentEntry!;
+                            final url = workShareUrl(entry);
+                            if (url != null) {
+                              SharePlus.instance.share(
+                                ShareParams(
+                                  text: '${entry.title} no Miauboxd: $url',
+                                ),
+                              );
+                            }
+                          },
+                  ),
+                  if (widget.prefs != null)
+                    WorkReminderTile(
+                      reminder: reminder,
+                      globallyEnabled:
+                          widget.prefs!.getBool('notifications_enabled') ?? true,
+                      onChanged: _changeReminder,
+                      iconOnly: true,
+                      iconStyle: posterActionStyle,
+                      enabled: !_adding && status != MediaStatus.notGame,
+                    ),
+                  if (widget.prefs != null && isOnlineCatalogEntry(currentEntry!))
+                    ValueListenableBuilder<int>(
+                      valueListenable: discoverHiddenRevision,
+                      builder: (context, _, _) {
+                        final hidden = isDiscoverHidden(
+                          currentEntry!,
+                          readHiddenDiscover(widget.prefs!),
+                        );
+                        return IconButton.filled(
+                          style: posterActionStyle,
+                          tooltip: hidden
+                              ? 'Mostrar no Descobrir'
+                              : 'Não mostrar no Descobrir',
+                          icon: Icon(
+                            hidden
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
+                          onPressed: () => confirmDiscoverVisibility(
+                            context,
+                            widget.prefs!,
+                            currentEntry!,
+                            onChanged: widget.onHiddenChanged,
+                            onFeedback: (message, error) =>
+                                _showFeedback(message, error: error),
+                          ),
+                        );
                       },
+                    ),
+                  CommunityReviewButton(
+                    entry: currentEntry!,
+                    iconOnly: true,
+                    iconStyle: posterActionStyle,
+                  ),
+                ],
               ),
-              if (widget.prefs != null)
-                WorkReminderTile(
-                  reminder: reminder,
-                  globallyEnabled:
-                      widget.prefs!.getBool('notifications_enabled') ?? true,
-                  onChanged: _changeReminder,
-                  iconOnly: true,
-                  iconStyle: posterActionStyle,
-                  enabled: !_adding && status != MediaStatus.notGame,
-                ),
-              if (widget.prefs != null && isOnlineCatalogEntry(currentEntry!))
-                ValueListenableBuilder<int>(
-                  valueListenable: discoverHiddenRevision,
-                  builder: (context, _, _) {
-                    final hidden = isDiscoverHidden(
-                      currentEntry!,
-                      readHiddenDiscover(widget.prefs!),
-                    );
-                    return IconButton.filled(
-                      style: posterActionStyle,
-                      tooltip: hidden
-                          ? 'Mostrar no Descobrir'
-                          : 'Não mostrar no Descobrir',
-                      icon: Icon(
-                        hidden
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                      ),
-                      onPressed: () => confirmDiscoverVisibility(
-                        context,
-                        widget.prefs!,
-                        currentEntry!,
-                        onChanged: widget.onHiddenChanged,
-                        onFeedback: (message, error) =>
-                            _showFeedback(message, error: error),
-                      ),
-                    );
-                  },
-                ),
-              CommunityReviewButton(
-                entry: currentEntry!,
-                iconOnly: true,
-                iconStyle: posterActionStyle,
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ],
     ];
