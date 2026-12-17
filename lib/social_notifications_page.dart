@@ -774,9 +774,24 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
     }
   }
 
+  DateTime? _lastGestureRefresh;
+  bool _refreshing = false;
+
   Future<void> _refreshAll() async {
-    await widget.refreshLocal?.call();
-    if (mounted && widget.user != null) await _load();
+    if (_busy || _refreshing) return;
+    final now = DateTime.now();
+    final last = _lastGestureRefresh;
+    if (last != null && now.difference(last) < const Duration(seconds: 15)) {
+      return;
+    }
+    _refreshing = true;
+    _lastGestureRefresh = now;
+    try {
+      await widget.refreshLocal?.call();
+      if (mounted && widget.user != null) await _load();
+    } finally {
+      _refreshing = false;
+    }
   }
 
   Future<void> _openLocal(ReleaseNotice notice) async {
@@ -809,15 +824,19 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
               : _markAll,
           icon: const Icon(Icons.done_all_rounded),
         ),
-        IconButton(
-          tooltip: 'Atualizar',
-          onPressed: _busy ? null : _refreshAll,
-          icon: const Icon(Icons.refresh_rounded),
-        ),
+        if (MediaQuery.sizeOf(context).width >= 720)
+          IconButton(
+            tooltip: 'Atualizar',
+            onPressed: _busy ? null : _refreshAll,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
       ],
     ),
-    body: ListView(
-      controller: _scroll,
+    body: RefreshIndicator(
+      onRefresh: _refreshAll,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        controller: _scroll,
       padding: const EdgeInsets.all(12),
       children: [
         if (const bool.fromEnvironment('MIAU_AWARDS_ENABLED'))
@@ -983,6 +1002,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
             child: const Text('Carregar mais'),
           ),
       ],
+      ),
     ),
   );
 }
