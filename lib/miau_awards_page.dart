@@ -407,7 +407,7 @@ class _AwardCategoryPageState extends State<AwardCategoryPage> {
                           : const Icon(Icons.image_outlined),
                     ),
                     title: Text(row.title),
-                    subtitle: Text('${row.releaseYear}'),
+                    subtitle: Text('${row.releaseYear} · ${row.originLabel}'),
                     selected: receipt?.workId == row.workId,
                     trailing: receipt?.workId == row.workId
                         ? const Icon(Icons.check_circle)
