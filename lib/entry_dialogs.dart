@@ -675,11 +675,16 @@ class _EntryDialogState extends State<EntryDialog> {
               ),
               child: SizedBox(
                 width: width,
-                child: Wrap(
-                  spacing: gap,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.center,
-                  children: [
+                child: SingleChildScrollView(
+                  key: const ValueKey('entry-actions-scroll'),
+                  scrollDirection: Axis.horizontal,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minWidth: width),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      spacing: gap,
+                      children: [
                     IconButton.filled(
                       style: isSaved ? savedActionStyle : posterActionStyle,
                       tooltip: isSaved
@@ -788,7 +793,9 @@ class _EntryDialogState extends State<EntryDialog> {
                               }
                             },
                     ),
-                  ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
             );
