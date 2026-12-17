@@ -6,6 +6,38 @@ import 'package:miauboxd/api_cache.dart';
 import 'package:miauboxd/shared_catalog.dart';
 
 void main() {
+  test('manual reload revalidates cache but preserves the budget', () async {
+    SharedPreferences.setMockInitialValues({
+      'api_budget_limit:api.themoviedb.org': 2,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    var calls = 0;
+    final uri = Uri.https('api.themoviedb.org', '/3/movie/987654321', {
+      'api_key': 'personal',
+    });
+    final transport = MockClient((_) async {
+      calls++;
+      return http.Response('{"count":$calls}', 200);
+    });
+    final initial = ApiCacheClient(transport, prefs, closeInner: false);
+    final reload = ApiCacheClient(
+      transport,
+      prefs,
+      closeInner: false,
+      revalidateFreshCache: true,
+      allowSharedFallback: false,
+    );
+    addTearDown(initial.close);
+    addTearDown(reload.close);
+    addTearDown(transport.close);
+    expect((await initial.get(uri)).body, '{"count":1}');
+    expect((await initial.get(uri)).body, '{"count":1}');
+    expect((await reload.get(uri)).body, '{"count":2}');
+    expect((await reload.get(uri)).body, '{"count":2}');
+    expect(calls, 2);
+    expect(prefs.getInt('api_budget_v1:api.themoviedb.org'), 2);
+  });
+
   test(
     'personal quota exhaustion falls back once and caches public metadata',
     () async {
