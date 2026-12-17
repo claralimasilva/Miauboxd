@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/community_inline_actions.dart';
@@ -103,7 +104,7 @@ void main() {
             enabled: true,
             refresh: () async => throw StateError('offline'),
             setLike: (_) async {},
-            sendReply: (_, __) async {
+            sendReply: (_, _) async {
               sends++;
             },
             openReplies: () async => false,

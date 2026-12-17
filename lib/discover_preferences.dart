@@ -159,8 +159,9 @@ List<MediaEntry> recommendDiscover(
         scores[entry] = model == null
             ? (scores[entry]! / (maxScore > 0 ? maxScore : 1)) + bonus
             : (scores[entry]! + bonus).clamp(0.0, 1.12).toDouble();
-      } else if (model == null && maxScore > 0)
+      } else if (model == null && maxScore > 0) {
         scores[entry] = scores[entry]! / maxScore;
+      }
     }
   }
   final order = {for (final (index, entry) in result.indexed) entry: index};

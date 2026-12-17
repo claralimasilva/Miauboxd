@@ -114,6 +114,31 @@ class CommunityPosts {
         'O serviço de publicações retornou uma relação ambígua. Atualize o Miauboxd e tente novamente.',
       );
     }
+    // Interpret only known PostgREST codes, never display raw server details.
+    if (response.statusCode >= 400) {
+      String? code;
+      try {
+        final error = jsonDecode(response.body);
+        if (error is Map && error['code'] is String) {
+          code = error['code'] as String;
+        }
+      } on FormatException {
+        // An intermediary may respond with HTML or plain text.
+      }
+      if (code == 'PGRST200' ||
+          code == 'PGRST202' ||
+          code == 'PGRST204' ||
+          code == 'PGRST205') {
+        throw const CloudFailure(
+          'O serviço de publicações ainda está sendo atualizado. Tente novamente mais tarde.',
+        );
+      }
+      if (code == '42501' && table == _table && body != null) {
+        throw const CloudFailure(
+          'Não foi possível publicar. Confira se a obra está compartilhada e se as avaliações públicas estão habilitadas.',
+        );
+      }
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw CloudFailure(
         AppFailure.message(

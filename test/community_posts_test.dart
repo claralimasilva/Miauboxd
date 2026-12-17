@@ -97,6 +97,77 @@ void main() {
     },
   );
 
+  test('empty feed uses explicit author FK without extra requests', () async {
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      expect(request.url.path, endsWith('/miauboxd_community_posts'));
+      expect(
+        request.url.queryParameters['select'],
+        contains('!miauboxd_community_posts_author_id_fkey!inner'),
+      );
+      return http.Response('[]', 200);
+    });
+    addTearDown(client.close);
+    final page = await CommunityPosts(MiauCloud(client)).read(
+      MediaKind.anime,
+      'mal:1',
+      0,
+      user: owner,
+    );
+    expect(page.posts, isEmpty);
+    expect(page.more, isFalse);
+    expect(calls, 1);
+  });
+
+  test('replies use the explicit author FK in one request', () async {
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      expect(request.url.path, endsWith('/miauboxd_community_replies'));
+      expect(
+        request.url.queryParameters['select'],
+        contains('!miauboxd_community_replies_author_id_fkey!inner'),
+      );
+      return http.Response('[]', 200);
+    });
+    addTearDown(client.close);
+    final replies = await CommunityPosts(MiauCloud(client)).replies(
+      id,
+      user: owner,
+    );
+    expect(replies, isEmpty);
+    expect(calls, 1);
+  });
+
+  test('missing schema is not mistaken for an empty feed', () async {
+    var calls = 0;
+    final client = MockClient((_) async {
+      calls++;
+      return http.Response(
+        '{"code":"PGRST200","message":"internal details"}',
+        400,
+      );
+    });
+    addTearDown(client.close);
+    await expectLater(
+      CommunityPosts(MiauCloud(client)).read(
+        MediaKind.anime,
+        'mal:1',
+        0,
+        user: owner,
+      ),
+      throwsA(
+        isA<CloudFailure>().having(
+          (e) => e.message,
+          'message',
+          contains('sendo atualizado'),
+        ),
+      ),
+    );
+    expect(calls, 1);
+  });
+
   test(
     'ambiguous relation is reported distinctly from an empty feed',
     () async {
