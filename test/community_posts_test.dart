@@ -123,7 +123,9 @@ void main() {
               ),
               CommunitySpoilerContent(
                 reported: false,
-                onReport: () async { reports++; },
+                onReport: () async {
+                  reports++;
+                },
                 child: const Text('Normal comment'),
               ),
             ],
@@ -133,7 +135,10 @@ void main() {
     );
     expect(find.text('Future event'), findsNothing);
     expect(find.text('Normal comment'), findsOneWidget);
-    expect(find.text('Esse comentário foi relatado como spoiler!'), findsOneWidget);
+    expect(
+      find.text('Esse comentário foi relatado como spoiler!'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Mostrar'));
     await tester.pumpAndSettle();
     expect(find.text('Future event'), findsOneWidget);
@@ -145,7 +150,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(reports, 1);
     expect(find.text('Normal comment'), findsNothing);
-    expect(find.text('Esse comentário foi relatado como spoiler!'), findsNWidgets(2));
+    expect(
+      find.text('Esse comentário foi relatado como spoiler!'),
+      findsNWidgets(2),
+    );
   });
 
   testWidgets('failed publication preserves draft and retry ID', (

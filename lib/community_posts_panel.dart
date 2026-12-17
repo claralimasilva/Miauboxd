@@ -339,7 +339,8 @@ class CommunitySpoilerContent extends StatefulWidget {
   final Future<void> Function()? onReport;
 
   @override
-  State<CommunitySpoilerContent> createState() => _CommunitySpoilerContentState();
+  State<CommunitySpoilerContent> createState() =>
+      _CommunitySpoilerContentState();
 }
 
 class _CommunitySpoilerContentState extends State<CommunitySpoilerContent> {
@@ -392,9 +393,11 @@ class _CommunitySpoilerContentState extends State<CommunitySpoilerContent> {
       }
     } catch (error) {
       if (mounted) {
-        setState(() => _error = error is CloudFailure
-            ? error.message
-            : AppFailure.describe(error));
+        setState(
+          () => _error = error is CloudFailure
+              ? error.message
+              : AppFailure.describe(error),
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);

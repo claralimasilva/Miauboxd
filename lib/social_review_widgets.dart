@@ -66,7 +66,8 @@ class _CommunityReviewButtonState extends State<CommunityReviewButton> {
         final beforeOpen = widget.beforeOpen;
         if (beforeOpen != null && !await beforeOpen()) return;
         if (!context.mounted) return;
-        final watched = widget.alreadyWatched ??
+        final watched =
+            widget.alreadyWatched ??
             (widget.episode > 0
                 ? widget.entry.watchedEpisodes.contains(widget.episode)
                 : widget.entry.status == MediaStatus.completed);
@@ -338,10 +339,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                     Text(
                       '${_average!.toStringAsFixed(1).replaceAll('.', ',')} / 5 · $_count avaliações',
                     ),
-                    RatingStars(
-                      rating: (_average! * 2).round() / 2,
-                      size: 22,
-                    ),
+                    RatingStars(rating: (_average! * 2).round() / 2, size: 22),
                   ],
                 ],
                 if (_error == null && _hasData && _user != null)
@@ -499,6 +497,7 @@ class _ReviewTile extends StatelessWidget {
       ),
     );
   }
+
   Widget _threadButton(BuildContext context) => OutlinedButton.icon(
     icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
     label: const Text('Curtidas e respostas'),
@@ -507,5 +506,4 @@ class _ReviewTile extends StatelessWidget {
       builder: (_) => SocialReviewThreadDialog(review: review, user: user),
     ),
   );
-
 }
