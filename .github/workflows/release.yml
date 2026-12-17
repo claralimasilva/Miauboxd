@@ -101,6 +101,8 @@ jobs:
           python-version: '3.12'
       - name: Build web app for GitHub Pages
         env:
+          MIAU_WEB_PUSH_ENABLED: ${{ vars.MIAU_WEB_PUSH_ENABLED || 'false' }}
+          MIAU_WEB_PUSH_PUBLIC_KEY: ${{ vars.MIAU_WEB_PUSH_PUBLIC_KEY }}
           MIAU_OAUTH_WEB_ENABLED: ${{ vars.MIAU_OAUTH_WEB_ENABLED || 'false' }}
           MIAU_OAUTH_WEB_CLIENT_ID: ${{ vars.MIAU_OAUTH_WEB_CLIENT_ID || '9ba73ad7-6021-4119-a689-2ab14e2b6b27' }}
           MIAU_SHARED_CATALOG_ENABLED: ${{ vars.MIAU_SHARED_CATALOG_ENABLED || 'true' }}
@@ -119,7 +121,7 @@ jobs:
           fi
           python -m pip install Pillow
           bash scripts/bootstrap-web.sh
-          flutter build web --release --base-href /Miauboxd/ --dart-define="MIAU_OAUTH_WEB_ENABLED=$MIAU_OAUTH_WEB_ENABLED" --dart-define="MIAU_OAUTH_WEB_CLIENT_ID=$MIAU_OAUTH_WEB_CLIENT_ID" --dart-define="MIAU_SHARED_CATALOG_ENABLED=$MIAU_SHARED_CATALOG_ENABLED" --build-name "1.0.$GITHUB_RUN_NUMBER" --build-number "$GITHUB_RUN_NUMBER"
+          flutter build web --release --base-href /Miauboxd/ --dart-define="MIAU_WEB_PUSH_ENABLED=$MIAU_WEB_PUSH_ENABLED" --dart-define="MIAU_WEB_PUSH_PUBLIC_KEY=$MIAU_WEB_PUSH_PUBLIC_KEY" --dart-define="MIAU_OAUTH_WEB_ENABLED=$MIAU_OAUTH_WEB_ENABLED" --dart-define="MIAU_OAUTH_WEB_CLIENT_ID=$MIAU_OAUTH_WEB_CLIENT_ID" --dart-define="MIAU_SHARED_CATALOG_ENABLED=$MIAU_SHARED_CATALOG_ENABLED" --build-name "1.0.$GITHUB_RUN_NUMBER" --build-number "$GITHUB_RUN_NUMBER"
           test -s build/web/index.html
           test -s build/web/sqlite3.wasm
           test -s build/web/sqflite_sw.js
