@@ -286,4 +286,95 @@ void main() {
     expect(find.textContaining('Entre na Conta Miau'), findsOneWidget);
     expect(reads, 2);
   });
+
+  testWidgets('only the author can write and edit a community review', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({
+      MiauCloud.sessionKey: jsonEncode({
+        'user': {'id': 'owner'},
+        'access_token': 'access',
+        'refresh_token': 'refresh',
+        'local_expiry': DateTime.now()
+            .add(const Duration(hours: 1))
+            .millisecondsSinceEpoch,
+      }),
+    });
+    String? saved;
+    var reads = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CommunityReviewButton(
+            entry: MediaEntry(
+              id: 'mal:1',
+              title: 'Anime',
+              kind: MediaKind.anime,
+            ),
+            alreadyWatched: true,
+            onEditReview: (previous, text) async {
+              expect(previous, '');
+              saved = text;
+              return true;
+            },
+            clientFactory: () => MockClient((request) async {
+              if (request.url.path.endsWith(
+                '/miauboxd_social_review_summary',
+              )) {
+                reads++;
+                return http.Response(
+                  '[{"average_rating":4,"rating_count":2}]',
+                  200,
+                );
+              }
+              if (request.url.path.endsWith('/miauboxd_social_reviews')) {
+                return http.Response(
+                  jsonEncode([
+                    for (final user in ['owner', 'other'])
+                      {
+                        'id': user,
+                        'user_id': user,
+                        'rating': 8,
+                        'review': '',
+                        'emotion': null,
+                        'work': {
+                          'author': {
+                            'username': user,
+                            'display_name': user,
+                            'avatar': 1,
+                          },
+                        },
+                      },
+                  ]),
+                  200,
+                );
+              }
+              return http.Response('[]', 200);
+            }),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Avaliações da comunidade'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Editar resenha'), findsOneWidget);
+    await tester.tap(find.byTooltip('Editar resenha'));
+    await tester.pumpAndSettle();
+    expect(find.text('Editar resenha'), findsOneWidget);
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      'Minha resenha',
+    );
+    await tester.pumpAndSettle();
+    final saveButton = find.widgetWithText(FilledButton, 'Salvar');
+    expect(tester.widget<FilledButton>(saveButton).onPressed, isNotNull);
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+    expect(saved, 'Minha resenha');
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(reads, 1);
+  });
 }

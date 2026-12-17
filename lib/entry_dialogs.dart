@@ -233,6 +233,21 @@ class _EntryDialogState extends State<EntryDialog> {
     }
   }
 
+  Future<bool> _editCommunityReview(String previous, String text) async {
+    final entry = currentEntry;
+    if (!isSaved ||
+        entry == null ||
+        entry.privateReview ||
+        String.fromCharCodes(entry.review.trim().runes.take(2000)) !=
+            previous) {
+      return false;
+    }
+    final next = MediaEntry.fromJson(entry.toJson())..review = text;
+    if (!await _savePosterChange(next) || !mounted) return false;
+    review.text = text;
+    return true;
+  }
+
   Future<bool> _confirmPublicationStatus(BuildContext dialogContext) async {
     if (!mounted || _adding || currentEntry == null) return false;
     // Only persisted status counts when the user publishes before saving.
@@ -555,6 +570,9 @@ class _EntryDialogState extends State<EntryDialog> {
                       iconOnly: true,
                       iconStyle: posterActionStyle,
                       beforePublish: _confirmPublicationStatus,
+                      onEditReview: isSaved && widget.onSavePosterAction != null
+                          ? _editCommunityReview
+                          : null,
                       onMissingWork: widget.onMissingCommunityWork,
                     ),
                     if (widget.prefs != null)
