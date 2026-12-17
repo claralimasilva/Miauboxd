@@ -733,7 +733,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
 /// Poster-first discovery tile. Adding and rating belong to work details.
 class DiscoverPosterCard extends StatelessWidget {
-  const DiscoverPosterCard({super.key, required this.entry, required this.onTap});
+  const DiscoverPosterCard({
+    super.key,
+    required this.entry,
+    required this.onTap,
+  });
   final MediaEntry entry;
   final VoidCallback onTap;
 
@@ -748,21 +752,31 @@ class DiscoverPosterCard extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            MediaPoster(url: entry.poster, height: constraints.maxHeight, kind: entry.kind),
+            MediaPoster(
+              url: entry.poster,
+              height: constraints.maxHeight,
+              kind: entry.kind,
+            ),
             const Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Colors.transparent, Color(0xE6000000)],
+                    colors: [
+                      Colors.transparent,
+                      Colors.transparent,
+                      Color(0xE6000000),
+                    ],
                     stops: [0, .40, 1],
                   ),
                 ),
               ),
             ),
             Positioned(
-              left: 8, right: 8, bottom: 8,
+              left: 8,
+              right: 8,
+              bottom: 8,
               child: Text(
                 entry.title,
                 maxLines: 2,
@@ -1358,7 +1372,8 @@ class _DiscoverPageState extends State<DiscoverPage>
                 );
               }
               final width = ((constraints.maxWidth - 16) / 3)
-                  .clamp(84.0, 160.0).toDouble();
+                  .clamp(84.0, 160.0)
+                  .toDouble();
               return SizedBox(
                 height: width * 1.5,
                 child: ListView.separated(

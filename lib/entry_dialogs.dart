@@ -267,11 +267,17 @@ class _EntryDialogState extends State<EntryDialog> {
                   children: [
                     if (!isSaved && status == null) ...[
                       Material(
-                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerHighest,
                         shape: const CircleBorder(),
                         child: IconButton(
-                          tooltip: 'Adicionar a ${statusLabel(widget.kind, MediaStatus.planned)}',
-                          icon: Icon(Icons.add_rounded, color: Theme.of(context).colorScheme.onSurface),
+                          tooltip:
+                              'Adicionar a ${statusLabel(widget.kind, MediaStatus.planned)}',
+                          icon: Icon(
+                            Icons.add_rounded,
+                            color: Theme.of(context).colorScheme.onSurface,
+                          ),
                           onPressed: () {
                             final entry = currentEntry;
                             if (entry == null) return;
