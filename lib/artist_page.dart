@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'api_cache.dart';
 import 'artist_catalog.dart';
+import 'artist_collection_plan.dart';
+import 'artist_collection_picker.dart';
 import 'artist_favorite_widgets.dart';
 import 'artist_feature_cache.dart';
 import 'artist_filmography.dart';
@@ -34,10 +36,12 @@ class ArtistPage extends StatefulWidget {
     this.loadPage,
     this.onOpenWork,
     this.onFavoriteChanged,
+    this.onAddToCollection,
   });
   final ArtistCredit artist;
   final Future<ArtistFilmographyPage> Function(int page)? loadPage;
-  final ValueChanged<MediaEntry>? onOpenWork;
+  final Future<void> Function(MediaEntry)? onOpenWork;
+  final ArtistCollectionSave? onAddToCollection;
   final VoidCallback? onFavoriteChanged;
 
   @override
@@ -50,6 +54,8 @@ class _ArtistPageState extends State<ArtistPage> {
   List<ArtistWork> works = [];
   int page = 0, limit = 24;
   bool busy = false, more = false, failed = false, partial = false;
+  final selected = <String>{};
+  bool selecting = false, savingSelection = false;
   MediaKind? category;
   ArtistRole? role;
 
@@ -110,7 +116,7 @@ class _ArtistPageState extends State<ArtistPage> {
 
   Future<void> openWork(MediaEntry entry) async {
     if (widget.onOpenWork != null) {
-      widget.onOpenWork!(entry);
+      await widget.onOpenWork!(entry);
       return;
     }
     final uri = Uri.tryParse(entry.sourceUrl);
@@ -123,6 +129,28 @@ class _ArtistPageState extends State<ArtistPage> {
         const SnackBar(content: Text('Não foi possível abrir a obra.')),
       );
     }
+  }
+
+  Future<void> addSelection() async {
+    final save = widget.onAddToCollection;
+    if (save == null || selected.isEmpty || savingSelection) return;
+    setState(() => savingSelection = true);
+    try {
+      final ok = await chooseArtistCollection(context, [for (final work in works) if (selected.contains(work.entry.id)) work.entry], save);
+      if (mounted && ok) {
+        setState(() { selected.clear(); selecting = false; });
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Obras adicionadas à coleção.')));
+      }
+    } finally {
+      if (mounted) setState(() => savingSelection = false);
+    }
+  }
+
+  void toggleWork(String id) {
+    if (savingSelection) return;
+    setState(() {
+      if (!selected.remove(id) && selected.length < 200) selected.add(id);
+    });
   }
 
   Widget portrait(String url, {double width = 84, double height = 110}) {
@@ -199,6 +227,15 @@ class _ArtistPageState extends State<ArtistPage> {
             ),
             const SizedBox(height: 20),
             Text('Filmografia', style: theme.textTheme.titleLarge),
+            if (widget.onAddToCollection != null)
+              Wrap(spacing: 8, children: [
+                TextButton.icon(onPressed: savingSelection ? null : () => setState(() { selecting = !selecting; selected.clear(); }),
+                  icon: Icon(selecting ? Icons.close : Icons.checklist_rounded), label: Text(selecting ? 'Cancelar seleção' : 'Selecionar obras')),
+                if (selecting) ...[
+                  TextButton(onPressed: savingSelection ? null : () => setState(() { selected.addAll(visible.map((w) => w.entry.id).where((id) => !selected.contains(id)).take(200 - selected.length)); }), child: const Text('Selecionar visíveis')),
+                  FilledButton.icon(onPressed: selected.isEmpty || savingSelection ? null : addSelection, icon: const Icon(Icons.collections_bookmark_outlined), label: Text('Adicionar (${selected.length})')),
+                ],
+              ]),
             const SizedBox(height: 8),
             if (partial)
               const Text('Dados em cache; podem estar desatualizados.'),
@@ -293,8 +330,10 @@ class _ArtistPageState extends State<ArtistPage> {
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => openWork(work.entry),
+                      selected: selected.contains(work.entry.id),
+                      trailing: selecting ? Checkbox(value:selected.contains(work.entry.id), onChanged:savingSelection ? null : (_) => toggleWork(work.entry.id)) : const Icon(Icons.chevron_right_rounded),
+                      onTap: savingSelection ? null : () => selecting ? toggleWork(work.entry.id) : openWork(work.entry),
+                      onLongPress: widget.onAddToCollection == null || savingSelection ? null : () { setState(() => selecting = true); toggleWork(work.entry.id); },
                     ),
                   ),
               ],
