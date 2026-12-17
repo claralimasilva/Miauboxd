@@ -469,7 +469,7 @@ void main() {
     expect(sent.first, sent.last);
     expect(find.text('Minha publicação'), findsOneWidget);
     expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      tester.widget<TextField>(find.byType(TextField).first).controller!.text,
       '',
     );
     await tester.pumpWidget(const SizedBox.shrink());

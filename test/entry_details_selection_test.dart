@@ -47,7 +47,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Minha coleção'), findsOneWidget);
       expect(find.text('Criar nova coleção'), findsOneWidget);
-      await tester.tap(find.text('Cancelar'));
+      await tester.tap(find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Cancelar'),
+      ).last);
       await tester.pumpAndSettle();
       expect(calls, isEmpty);
       await tester.tap(button);

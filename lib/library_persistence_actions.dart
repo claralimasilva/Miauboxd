@@ -264,6 +264,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       }
       unawaited(withdrawChangedPrivateReviews(next, items));
       await syncWorkReminders(next, view.prefs);
+      await calendar.syncInbox(next);
       await publishHomeWidgets(next, calendar.releases, view.prefs);
       if (mounted) {
         if (evaluateRewards) unawaited(checkMiauRewards(next));
@@ -288,6 +289,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       }
       unawaited(withdrawChangedPrivateReviews(updated, items));
       await syncWorkReminders(updated, view.prefs);
+      await calendar.syncInbox(updated);
       await publishHomeWidgets(updated, calendar.releases, view.prefs);
       if (mounted) {
         unawaited(checkMiauRewards(updated));

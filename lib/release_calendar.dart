@@ -12,11 +12,13 @@ import 'library.dart';
 import 'web_push_schedule.dart';
 import 'home_widgets.dart';
 import 'releases.dart';
+import 'release_inbox.dart';
 import 'api_cache.dart';
 
 class ReleaseCalendarController extends ChangeNotifier {
-  ReleaseCalendarController(this.prefs);
+  ReleaseCalendarController(this.prefs) : inbox = ReleaseInbox(prefs);
   final SharedPreferences prefs;
+  final ReleaseInbox inbox;
   bool busy = false;
   bool disposed = false;
   http.Client? _refreshClient;
@@ -40,16 +42,33 @@ class ReleaseCalendarController extends ChangeNotifier {
     }
   }
 
+  Future<void> syncInbox(List<MediaEntry> entries) async {
+    if (disposed) return;
+    try {
+      await inbox.reconcile(
+        releases,
+        entries,
+        now: DateTime.now(),
+        enabled: enabled,
+        muted: muted,
+      );
+    } catch (_) {
+      // Local notification storage must not prevent library writes.
+    }
+  }
+
   Future<void> schedule(List<MediaEntry> entries) async {
     if (disposed) return;
     final ticket = ++_scheduleGeneration;
     final snapshot = List<MediaEntry>.of(entries);
     _latestSchedule = snapshot;
+    await syncInbox(snapshot);
+    if (disposed || ticket != _scheduleGeneration) return;
     if (isWebRuntime) {
       await WebPushSchedule.sync(
         'episode',
         webEpisodeEvents(
-          entries,
+          snapshot,
           releases,
           DateTime.now(),
           enabled: enabled,
@@ -207,6 +226,7 @@ class ReleaseCalendarController extends ChangeNotifier {
     disposed = true;
     _queuedEntries = null;
     _refreshClient?.close();
+    inbox.dispose();
     super.dispose();
   }
 }

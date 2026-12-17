@@ -823,6 +823,7 @@ Future<void> clearAccountPreferences(SharedPreferences prefs) async {
               'library_v1',
               'release_calendar',
               'release_muted',
+              'release_inbox_v1',
               'social_local_library_version',
               'social_sync_device_owner',
               'steam_last_sync',

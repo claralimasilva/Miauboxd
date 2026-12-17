@@ -346,6 +346,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           revealedId = null;
         });
       }
+      await calendar.inbox.clear();
+      calendar.releases = [];
       await clearAccountPreferences(widget.prefs);
       await widget.prefs.remove(profileNameKey);
       await widget.prefs.remove(onboardingKey);
@@ -812,8 +814,20 @@ class _LibraryScreenState extends State<LibraryScreen>
           actions: [
             if (!settingsOpen && tab == 0)
               HomeSocialInboxButton(
+                key: ValueKey(widget.prefs.getString(cloudLocalOwnerKey)),
                 onOpen: (entry) => edit(entry),
                 onAccount: () => toggleSettings(true),
+                releaseInbox: calendar.inbox,
+                refreshLocal: () => calendar.syncInbox(items),
+                onOpenRelease: (id) async {
+                  if (!mounted) return;
+                  for (final entry in items) {
+                    if (entry.id == id) {
+                      await edit(entry);
+                      break;
+                    }
+                  }
+                },
               ),
             if (!settingsOpen)
               IconButton(
