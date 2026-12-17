@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/library.dart';
+import 'package:miauboxd/igdb.dart';
 import 'package:miauboxd/steam.dart';
 import 'package:miauboxd/playstation.dart';
 
@@ -122,4 +123,43 @@ void main() {
     );
     expect(updated.single.poster, 'https://example.com/ps.jpg');
   });
+
+  test('IGDB candidates expose safe cover, year and platform metadata', () {
+    final candidate = igdbMetadataEntry({
+      'id': 42,
+      'name': 'Game',
+      'first_release_date': 1704067200,
+      'cover': {'image_id': 'co1234'},
+      'summary': 'Summary',
+      'platforms': [{'name': 'PlayStation 5'}],
+      'url': 'https://www.igdb.com/games/game',
+    })!;
+    expect(candidate.id, 'igdb:42');
+    expect(candidate.poster, 'https://images.igdb.com/igdb/image/upload/t_cover_big/co1234.jpg');
+    expect(candidate.releaseYear, '2024');
+    expect(candidate.platforms, ['PlayStation 5']);
+    expect(catalogIdentifiers(candidate), contains('igdb:42'));
+    expect(igdbMetadataEntry({
+      'id': 42, 'name': 'Game', 'cover': {'image_id': '../bad'},
+    })!.poster, isEmpty);
+  });
+
+  test('broken cover replacement is explicit and never replaces synopsis', () {
+    final original = MediaEntry(
+      id: 'rawg:1', title: 'Game', kind: MediaKind.game,
+      poster: 'https://example.com/broken.jpg', synopsis: 'Mine',
+      review: 'My review',
+    );
+    final candidate = MediaEntry(
+      id: 'igdb:2', title: 'Game', kind: MediaKind.game,
+      poster: 'https://example.com/fixed.jpg', synopsis: 'Provider',
+    );
+    expect(fillMissingWorkMetadata(original, candidate).poster, original.poster);
+    final next = fillMissingWorkMetadata(original, candidate, replaceBrokenPoster: true);
+    expect(next.poster, candidate.poster);
+    expect(next.synopsis, original.synopsis);
+    expect(next.review, original.review);
+    expect(next.id, original.id);
+  });
+
 }
