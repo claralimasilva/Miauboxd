@@ -74,6 +74,9 @@ void main() {
       ),
     ];
     SharedPreferences.setMockInitialValues({
+      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+      
       'library_v1': encodeLibrary(entries),
     });
     final prefs = await SharedPreferences.getInstance();
@@ -146,6 +149,9 @@ void main() {
         MediaEntry(id: 'b', title: 'Beta', kind: MediaKind.game),
       ];
       SharedPreferences.setMockInitialValues({
+      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+      
         'library_v1': encodeLibrary(entries),
       });
       final prefs = await SharedPreferences.getInstance();

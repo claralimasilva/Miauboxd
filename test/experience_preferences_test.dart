@@ -15,7 +15,10 @@ void main() {
   test(
     'all palettes have distinct backgrounds and retain light/dark modes',
     () async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+      });
       final app = MiauboxdApp(prefs: await SharedPreferences.getInstance());
       expect(MiauPalette.values.length, 6);
       final light = <Color>{};
@@ -37,7 +40,10 @@ void main() {
   test(
     'spoiler protection is optional and only affects unwatched episodes',
     () async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+      });
       final prefs = await SharedPreferences.getInstance();
       expect(hideEpisodeSpoilers(prefs, false), isFalse);
       await prefs.setBool(spoilerProtectionKey, true);
@@ -113,7 +119,10 @@ void main() {
   test(
     'haptic preference suppresses the platform call when disabled',
     () async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+      });
       final prefs = await SharedPreferences.getInstance();
       var calls = 0;
       final messenger =
@@ -164,7 +173,10 @@ void main() {
   testWidgets('library cover opens a matching Hero on a page route', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+      });
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
       MiauboxdApp(

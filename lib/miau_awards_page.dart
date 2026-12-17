@@ -90,8 +90,8 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                     )
                   else if (edition == null)
                     const Text(
-                      'Primeira edição regular prevista para 2027. '
-                      'Calendário e regulamento em preparação; votação ainda indisponível.',
+                      'Edição especial de 2026: votação prevista de 23 a 29 de dezembro. '
+                      'A cédula será disponibilizada após validação das indicações.',
                       textAlign: TextAlign.center,
                     )
                   else
@@ -439,21 +439,20 @@ class AwardRulesPage extends StatelessWidget {
               Text(edition!.rules),
             ]
           : const [
-              Text('Proposta de regulamento — ainda não aprovada'),
+              Text('Edição especial de 2026 — calendário previsto'),
               SizedBox(height: 16),
               ListTile(
                 title: Text('Calendário sugerido'),
                 subtitle: Text(
-                  '1º de novembro a 15 de dezembro de 2027, horário de Brasília. '
-                  'Resultados a partir de 16 de dezembro, após apuração.',
+                  'Indicações até 22/12. Votação de 23 a 29/12/2026, horário de Brasília. '
+                  'Resultados em 30/12, após apuração.',
                 ),
               ),
               ListTile(
                 title: Text('Obras elegíveis'),
                 subtitle: Text(
-                  'Estreias originais no ano da edição, identificadas pelo catálogo. '
-                  'Novas temporadas de obras antigas não entram nesta proposta; '
-                  'a regra final será divulgada antes da votação.',
+                  'Filmes, séries, animes e jogos de qualquer ano, já lançados e identificados pelo catálogo. '
+                  'O Oscar 2026 serve de referência inicial para Melhor Filme.',
                 ),
               ),
               ListTile(

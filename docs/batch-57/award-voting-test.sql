@@ -7,7 +7,7 @@ insert into public.miauboxd_award_editions(year,rules,opens_at,closes_at)
 values (2027,'Test rules',clock_timestamp()+interval '1 hour',clock_timestamp()+interval '2 hours');
 insert into public.miauboxd_award_works(id,year,kind,title,release_date,evidence_url)
 values ('57000000-0000-0000-0000-000000000001',2027,'film','Fixture A','2027-01-01','https://example.invalid/a'),
- ('57000000-0000-0000-0000-000000000002',2027,'film','Fixture B','2027-01-01','https://example.invalid/b');
+ ('57000000-0000-0000-0000-000000000002',2027,'film','Fixture B','2025-01-01','https://example.invalid/b');
 insert into public.miauboxd_award_work_aliases(work_id,year,kind,catalog_id)
 values ('57000000-0000-0000-0000-000000000001',2027,'film','tmdb:movie:1'),
  ('57000000-0000-0000-0000-000000000002',2027,'film','tmdb:movie:2');
@@ -28,6 +28,11 @@ do $$ begin
 end $$;
 reset role;
 update public.miauboxd_award_editions set published=true where year=2027;
+set local role anon;
+do $old_release$ begin
+ if not exists (select 1 from jsonb_array_elements(public.miauboxd_award_current()->'nominees') n where n->>'title'='Fixture B' and n->>'release_year'='2025') then raise exception 'Older work missing or edition year substituted'; end if;
+end $old_release$;
+reset role;
 do $$ begin
  begin
   update public.miauboxd_award_works set title='Tampered' where year=2027;

@@ -14,7 +14,7 @@ void main() {
     }
   });
 
-  test('only approved in-year nominees appear once per category', () {
+  test('approved nominees from earlier years appear once per category', () {
     AwardNominee row(
       String id,
       AwardCategory category,
@@ -38,7 +38,7 @@ void main() {
         row('a', AwardCategory.worstFilm, 2027, AwardModeration.approved),
       ],
     );
-    expect(edition.approvedFor(AwardCategory.bestFilm).single.workId, 'a');
+    expect(edition.approvedFor(AwardCategory.bestFilm).map((row) => row.workId), ['a', 'b']);
     expect(edition.approvedFor(AwardCategory.worstFilm).single.workId, 'a');
   });
 

@@ -11,7 +11,10 @@ void main() {
   testWidgets('settings retain expansion state through repeated tab changes', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+      });
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
     await tester.pumpAndSettle();

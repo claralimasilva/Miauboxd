@@ -98,7 +98,7 @@ class AwardEdition {
     final seen = <String>{};
     return nominees.where((row) {
       return row.category == category &&
-          row.releaseYear == year &&
+          row.releaseYear > 0 && row.releaseYear <= year &&
           row.title.trim().isNotEmpty &&
           row.workId.trim().isNotEmpty &&
           row.moderation == AwardModeration.approved &&
