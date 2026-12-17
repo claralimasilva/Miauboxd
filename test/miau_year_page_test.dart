@@ -5,13 +5,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../lib/miau_year_page.dart';
 
 void main() {
-  testWidgets('offline stories, private share consent and summary navigation',
-      (tester) async {
+  testWidgets('offline stories, private share consent and summary navigation', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    await tester.pumpWidget(MaterialApp(
-      home: MiauYearPage(entries: const [], prefs: prefs),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MiauYearPage(entries: const [], prefs: prefs),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Meu Ano Miau'), findsWidgets);
     for (var i = 0; i < 4; i++) {
@@ -32,7 +35,10 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(find.text('Meu ano em um card'), findsOneWidget);
-    expect(tester.widget<IconButton>(find.byTooltip('Próximo')).onPressed, isNull);
+    expect(
+      tester.widget<IconButton>(find.byTooltip('Próximo')).onPressed,
+      isNull,
+    );
     expect(tester.takeException(), isNull);
   });
 }

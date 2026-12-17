@@ -42,6 +42,7 @@ class _MiauYearPageState extends State<MiauYearPage> {
       return {};
     }
   }
+
   late int year = years.first;
   int index = 0;
   bool busy = false;
@@ -93,7 +94,10 @@ class _MiauYearPageState extends State<MiauYearPage> {
         throw StateError('Card indisponível');
       }
       final image = await render.toImage(
-        pixelRatio: math.min(1080 / render.size.width, 2400 / render.size.height),
+        pixelRatio: math.min(
+          1080 / render.size.width,
+          2400 / render.size.height,
+        ),
       );
       final bytes = await (() async {
         try {
@@ -298,7 +302,11 @@ class _MiauYearPageState extends State<MiauYearPage> {
                             end: Alignment.bottomRight,
                             colors: [
                               colors.primaryContainer,
-                              Color.lerp(colors.primaryContainer, colors.surface, 0.22)!,
+                              Color.lerp(
+                                colors.primaryContainer,
+                                colors.surface,
+                                0.22,
+                              )!,
                             ],
                           ),
                           border: Border.all(color: colors.outlineVariant),
@@ -354,7 +362,10 @@ class _MiauYearPageState extends State<MiauYearPage> {
                                 ),
                               const SizedBox(height: 16),
                               Image.asset('assets/logo.png', height: 40),
-                              const Text('Miauboxd', style: TextStyle(fontSize: 14)),
+                              const Text(
+                                'Miauboxd',
+                                style: TextStyle(fontSize: 14),
+                              ),
                             ],
                           ),
                         ),
@@ -370,9 +381,11 @@ class _MiauYearPageState extends State<MiauYearPage> {
                 onChanged: busy
                     ? null
                     : (value) => setState(() => includeTitles = value ?? false),
-                title: Text(index == 4
-                    ? 'Incluir títulos e notas ao compartilhar'
-                    : 'Incluir nomes de artistas ao compartilhar'),
+                title: Text(
+                  index == 4
+                      ? 'Incluir títulos e notas ao compartilhar'
+                      : 'Incluir nomes de artistas ao compartilhar',
+                ),
                 controlAffinity: ListTileControlAffinity.leading,
               ),
             Row(

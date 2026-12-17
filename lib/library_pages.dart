@@ -162,7 +162,8 @@ extension _LibraryPages on _LibraryScreenState {
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).push<void>(
             MaterialPageRoute(
-              builder: (_) => MiauYearPage(entries: List.of(items), prefs: view.prefs),
+              builder: (_) =>
+                  MiauYearPage(entries: List.of(items), prefs: view.prefs),
             ),
           ),
           icon: const Icon(Icons.auto_awesome_rounded),

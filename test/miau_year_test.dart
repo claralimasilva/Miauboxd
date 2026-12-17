@@ -90,18 +90,14 @@ void main() {
       title: 'Filme',
       kind: MediaKind.film,
       status: MediaStatus.completed,
-      history: [
-        ActivityRecord(DateTime(2026, 5, 1), null, 'Assistiu'),
-      ],
+      history: [ActivityRecord(DateTime(2026, 5, 1), null, 'Assistiu')],
     );
     final future = MediaEntry(
       id: 'tmdb:movie:2',
       title: 'Futuro',
       kind: MediaKind.film,
       status: MediaStatus.completed,
-      history: [
-        ActivityRecord(DateTime(2026, 12, 31), null, 'Assistiu'),
-      ],
+      history: [ActivityRecord(DateTime(2026, 12, 31), null, 'Assistiu')],
     );
     const artist = ArtistCredit(
       id: 'tmdb:person:1',
@@ -112,7 +108,9 @@ void main() {
       [film, future],
       2026,
       now: DateTime(2026, 12, 17),
-      credits: {'film:tmdb:movie:1': [artist]},
+      credits: {
+        'film:tmdb:movie:1': [artist],
+      },
       unlockedRewards: {
         'film1': DateTime(2026, 5, 1).toIso8601String(),
         'anime1': DateTime(2025, 5, 1).toIso8601String(),

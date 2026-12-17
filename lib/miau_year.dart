@@ -13,8 +13,7 @@ class MiauYear {
     required DateTime now,
     Map<String, List<ArtistCredit>> credits = const {},
     Map<String, String> unlockedRewards = const {},
-  })
-    : partial = year == now.toLocal().year {
+  }) : partial = year == now.toLocal().year {
     final local = now.toLocal();
     if (year < 1 || year > local.year) {
       throw ArgumentError.value(year, 'year');
