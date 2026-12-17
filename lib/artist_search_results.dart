@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_cache.dart';
 import 'artist_catalog.dart';
+import 'artist_collection_plan.dart';
 import 'artist_favorite_widgets.dart';
 import 'artist_page.dart';
 import 'catalog.dart';
@@ -22,11 +23,15 @@ class ArtistSearchResults extends StatefulWidget {
     this.onShowAll,
     this.onSelected,
     this.onFavoriteChanged,
+    this.onOpenWork,
+    this.onAddToCollection,
     this.active = true,
   });
   final String query;
   final bool preview, active;
   final VoidCallback? onShowAll, onSelected, onFavoriteChanged;
+  final Future<void> Function(MediaEntry)? onOpenWork;
+  final ArtistCollectionSave? onAddToCollection;
 
   @override
   State<ArtistSearchResults> createState() => _ArtistSearchResultsState();
@@ -267,6 +272,8 @@ class _ArtistSearchResultsState extends State<ArtistSearchResults> {
                     builder: (_) => ArtistPage(
                       artist: artist,
                       onFavoriteChanged: widget.onFavoriteChanged,
+                      onOpenWork: widget.onOpenWork,
+                      onAddToCollection: widget.onAddToCollection,
                     ),
                   ),
                 );
