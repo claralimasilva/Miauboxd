@@ -80,3 +80,6 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/community_spoiler_flags_test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_55_05_community_interactions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/community_interactions_test.sql
+
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_56_review_feed.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/review_feed_test.sql
