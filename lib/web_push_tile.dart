@@ -16,6 +16,7 @@ class WebPushTile extends StatefulWidget {
 class _WebPushTileState extends State<WebPushTile> {
   final client = http.Client();
   late final cloud = MiauCloud(client);
+  SharedPreferences? _prefs;
   bool ready = false, subscribed = false, busy = false;
   String message = 'Notificações no navegador e no app instalado.';
   @override
@@ -45,6 +46,7 @@ class _WebPushTileState extends State<WebPushTile> {
         return;
       }
       final prefs = await SharedPreferences.getInstance();
+      _prefs = prefs;
       final available = await prepareWebPush();
       final raw = available ? await currentWebPush() : '';
       if (mounted) {
@@ -64,10 +66,10 @@ class _WebPushTileState extends State<WebPushTile> {
   }
 
   Future<void> toggle() async {
-    if (busy || !ready) return;
+    final prefs = _prefs;
+    if (busy || !ready || prefs == null) return;
     setState(() => busy = true);
     try {
-      final prefs = await SharedPreferences.getInstance();
       if (subscribed) {
         await WebPushDevices(cloud).disableCurrent();
         await prefs.remove('web_push_opt_in_v1');
