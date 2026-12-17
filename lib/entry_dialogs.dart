@@ -171,6 +171,7 @@ class _EntryDialogState extends State<EntryDialog> {
     text: '${currentEntry?.progress ?? 0}',
   );
   late final review = TextEditingController(text: currentEntry?.review);
+  late final storyPercent = TextEditingController(text: currentEntry?.gameStoryPercent?.toString() ?? '');
   bool _addedHere = false;
   bool _adding = false;
   Timer? _feedbackTimer;
@@ -355,6 +356,7 @@ class _EntryDialogState extends State<EntryDialog> {
     total.dispose();
     progress.dispose();
     review.dispose();
+    storyPercent.dispose();
     super.dispose();
   }
 
@@ -733,6 +735,26 @@ class _EntryDialogState extends State<EntryDialog> {
                       },
                     ),
                   ],
+                  if (widget.kind == MediaKind.game && status == MediaStatus.active) ...[
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: storyPercent,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Progresso da história (%)',
+                        helperText: 'Opcional · informe de 0 a 100',
+                        suffixText: '%',
+                      ),
+                      validator: (value) {
+                        final text = value?.trim() ?? '';
+                        if (text.isEmpty) return null;
+                        final number = int.tryParse(text);
+                        return number == null || number < 0 || number > 100
+                            ? 'Informe um número de 0 a 100'
+                            : null;
+                      },
+                    ),
+                  ],
                   if (status != null &&
                       status != MediaStatus.planned &&
                       status != MediaStatus.notGame) ...[
@@ -861,6 +883,9 @@ class _EntryDialogState extends State<EntryDialog> {
                       externalIds: currentEntry?.externalIds ?? const [],
                       history: currentEntry?.history,
                       favorite: favorite,
+                      gameStoryPercent: widget.kind == MediaKind.game && status == MediaStatus.active
+                          ? int.tryParse(storyPercent.text.trim())
+                          : currentEntry?.gameStoryPercent,
                       gameHundredPercent:
                           currentEntry?.gameHundredPercent ?? false,
                       gamePlatinum: currentEntry?.gamePlatinum ?? false,
