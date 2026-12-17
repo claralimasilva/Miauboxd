@@ -192,7 +192,10 @@ void main() {
     expect(tester.getCenter(hide).dx, lessThan(tester.getCenter(share).dx));
     final community = posterButton('Avaliações da comunidade');
     final favorite = posterButton('Adicionar aos favoritos');
-    expect(tester.getCenter(favorite).dx, lessThan(tester.getCenter(community).dx));
+    expect(
+      tester.getCenter(favorite).dx,
+      lessThan(tester.getCenter(community).dx),
+    );
     expect(tester.getCenter(community).dx, lessThan(tester.getCenter(hide).dx));
     expect(
       (tester.widget<IconButton>(hide).icon as Icon).icon,
