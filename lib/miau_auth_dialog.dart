@@ -397,7 +397,7 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
                     const SizedBox(height: 4),
                     Text(
                       recovery
-                          ? 'Redefina sua senha com segurança.'
+                          ? 'Crie ou redefina sua senha por código, inclusive se entrou antes com Google.'
                           : 'Uma conta para seus aplicativos Miau.',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
@@ -466,6 +466,14 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
                         ),
                       ),
                     if (!_confirmationSent) ...[
+                      if (create && !_confirmationSent) ...[
+                        Text(
+                          'Já tem Conta Miau? Entre com o e-mail cadastrado ou use o Google com esse mesmo e-mail confirmado. Se ainda não tem senha, use a recuperação por código.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                       TextFormField(
                         controller: _email,
                         enabled: !_busy && !_codeSent,
