@@ -40,11 +40,12 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
       final result = await service.current();
       if (mounted) setState(() => edition = result);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           edition = null;
           failed = true;
         });
+      }
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -226,11 +227,12 @@ class _AwardCategoryPageState extends State<AwardCategoryPage> {
               widget.category,
               current,
             );
-      if (mounted)
+      if (mounted) {
         setState(() {
           user = current;
           receipt = row;
         });
+      }
     } catch (_) {
       if (mounted) setState(() => accountError = true);
     } finally {
