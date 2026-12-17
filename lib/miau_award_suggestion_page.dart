@@ -35,8 +35,9 @@ class _AwardSuggestionPageState extends State<AwardSuggestionPage> {
       final value = await widget.service.account();
       if (mounted) setState(() => user = value);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => message = 'Não foi possível verificar sua conta.');
+      }
     } finally {
       if (mounted) setState(() => checking = false);
     }
@@ -68,11 +69,12 @@ class _AwardSuggestionPageState extends State<AwardSuggestionPage> {
         });
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => message =
               'Não foi possível consultar o catálogo. Tente novamente.',
         );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -126,11 +128,12 @@ class _AwardSuggestionPageState extends State<AwardSuggestionPage> {
         });
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => message =
               'Não foi possível enviar. Confira se o período de indicações está aberto e se ainda há vagas no seu limite.',
         );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -170,12 +173,13 @@ class _AwardSuggestionPageState extends State<AwardSuggestionPage> {
                 onChanged: busy
                     ? null
                     : (value) {
-                        if (value != null)
+                        if (value != null) {
                           setState(() {
                             category = value;
                             rows = [];
                             message = null;
                           });
+                        }
                       },
               ),
               const SizedBox(height: 12),
