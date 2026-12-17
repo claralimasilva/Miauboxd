@@ -1,12 +1,13 @@
 import {allowedEndpoint,workDestination} from "../miau-web-push/rules.ts";
 const env=(name:string)=>Deno.env.get(name)??"";
-const cors={"Access-Control-Allow-Origin":"https://claralimasilva.github.io","Access-Control-Allow-Headers":"authorization,apikey,content-type","Access-Control-Allow-Methods":"POST,OPTIONS","Cache-Control":"no-store","Vary":"Origin"};
+const cors={"Access-Control-Allow-Origin":"https://miauboxd.vercel.app","Access-Control-Allow-Headers":"authorization,apikey,content-type","Access-Control-Allow-Methods":"POST,OPTIONS","Cache-Control":"no-store","Vary":"Origin"};
 function reply(status:number,data:unknown){return Response.json(data,{status,headers:cors});}
 async function db(path:string,body:unknown){
   const key=env("SUPABASE_SERVICE_ROLE_KEY");
   return await fetch(env("SUPABASE_URL")+"/rest/v1/rpc/"+path,{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify(body),redirect:"error",signal:AbortSignal.timeout(8000)});
 }
 Deno.serve(async request=>{
+  if(request.headers.has("origin")&&request.headers.get("origin")!=="https://miauboxd.vercel.app")return reply(403,{error:"origin"});
   if(request.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
   if(request.method!=="POST")return reply(405,{error:"method"});
   if(env("MIAU_WEB_PUSH_ENABLED")!=="true")return reply(503,{error:"disabled"});
