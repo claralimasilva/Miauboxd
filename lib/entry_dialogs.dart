@@ -667,6 +667,7 @@ class _EntryDialogState extends State<EntryDialog> {
                       iconOnly: true,
                       iconStyle: posterActionStyle,
                       beforePublish: _confirmPublicationStatus,
+                      readEntry: () => currentEntry,
                       onSaveReview: widget.onSavePosterAction == null ? null : _saveOwnReview,
                       onMissingWork: widget.onMissingCommunityWork,
                     ),
@@ -1026,6 +1027,7 @@ class _EntryDialogState extends State<EntryDialog> {
                     if (currentEntry != null && widget.onSavePosterAction != null && socialCatalogId(currentEntry!).isNotEmpty)
                       Center(child: CommunityReviewButton(
                         entry: currentEntry!, focusReview: true,
+                        readEntry: () => currentEntry,
                         beforeOpen: _prepareReview,
                         beforePublish: _confirmPublicationStatus,
                         onSaveReview: _saveOwnReview,
