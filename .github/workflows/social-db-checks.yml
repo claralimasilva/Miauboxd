@@ -76,3 +76,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/credential_backup_test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_55_02_community_posts.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/community_posts_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_55_03_spoiler_flags.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/community_spoiler_flags_test.sql
