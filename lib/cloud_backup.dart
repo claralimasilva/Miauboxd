@@ -150,8 +150,9 @@ class MiauCloud {
             'MIAU_OAUTH_REDIRECT',
             defaultValue: 'https://miau-conta.vercel.app/callback/miauboxd',
           );
-    if (!enabled || !webAccountEnabled || id.isEmpty || redirect.isEmpty)
+    if (!enabled || !webAccountEnabled || id.isEmpty || redirect.isEmpty) {
       return null;
+    }
     if (kIsWeb &&
         (id == '47128ba6-85fd-4eae-b1b3-fba54ce7138a' ||
             !RegExp(
