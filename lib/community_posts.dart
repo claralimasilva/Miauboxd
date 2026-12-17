@@ -109,6 +109,9 @@ class CommunityPosts {
     });
     await cloud.requireAccount(expectedUser: user);
     if (response.statusCode == 409 && body != null) return null;
+    if (response.statusCode == 300) {
+      throw const CloudFailure('O serviço de publicações retornou uma relação ambígua. Atualize o Miauboxd e tente novamente.');
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw CloudFailure(
         AppFailure.message(
@@ -435,6 +438,7 @@ class CommunityPosts {
     String content, {
     required String user,
     required String preferredWorkKey,
+    Future<bool> Function(String user)? onMissingWork,
   }) async {
     final body = content.trim();
     if (body.isEmpty || body.runes.length > 2000 || !_uuid.hasMatch(id)) {
@@ -442,7 +446,7 @@ class CommunityPosts {
         'Escreva uma publicação de até 2.000 caracteres.',
       );
     }
-    final works = await _request(
+    Future<dynamic> findWorks() => _request(
       'miauboxd_social_works',
       user,
       query: {
@@ -454,9 +458,16 @@ class CommunityPosts {
         'limit': '100',
       },
     );
+    var works = await findWorks();
+    if (works is List && works.isEmpty && onMissingWork != null) {
+      if (await onMissingWork(user)) {
+        await cloud.requireAccount(expectedUser: user);
+        works = await findWorks();
+      }
+    }
     if (works is! List || works.isEmpty) {
       throw const CloudFailure(
-        'Adicione a obra à sua biblioteca compartilhada e sincronize para postar.',
+        'A obra ainda não está na biblioteca compartilhada. Confira a privacidade social ou sincronize pelo perfil e tente novamente.',
       );
     }
     final keys = works.map((row) => row['work_key'] as String).toList();
