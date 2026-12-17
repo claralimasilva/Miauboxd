@@ -174,7 +174,9 @@ extension _LibraryActivityActions on _LibraryScreenState {
     int? minutes = item.episodic
         ? episodeRuntimes['${item.id}:${item.nextUnwatched}']
         : null;
-    double? filmRating;
+    double? filmRating, episodeRating;
+    final episode = item.episodic ? item.nextUnwatched : null;
+    final snapshot = encodeLibrary([item]);
     if (item.kind == MediaKind.game) {
       final result = await showDurationDialog(context, null);
       if (!mounted || result == null) return;
@@ -184,8 +186,11 @@ extension _LibraryActivityActions on _LibraryScreenState {
       if (!mounted || filmRating == null) return;
       // Record the known runtime automatically; no activity-time prompt.
       minutes = item.runtimeMinutes;
+    } else if (episode != null && item.status != MediaStatus.completed) {
+      episodeRating = await showFilmExperienceDialog(context, item.subRatings['episode:$episode'] ?? 0);
+      if (!mounted || episodeRating == null) return;
     }
-    if (!mounted || savingProgress) return;
+    if (!mounted || savingProgress || encodeLibrary([item]) != snapshot) return;
     final previous = MediaEntry.fromJson(item.toJson());
     final index = items.indexOf(item);
     if (index < 0) return;
@@ -196,6 +201,15 @@ extension _LibraryActivityActions on _LibraryScreenState {
       minutes: minutes,
     );
     if (filmRating != null) next.rating = filmRating;
+    if (episodeRating != null && episode != null &&
+        next.watchedEpisodes.contains(episode) && !item.watchedEpisodes.contains(episode)) {
+      final key = 'episode:$episode';
+      if (episodeRating == 0) {
+        next.subRatings.remove(key);
+      } else {
+        next.subRatings[key] = episodeRating;
+      }
+    }
     if (!mounted || savingProgress || !items.contains(item)) return;
     rebuild(() => savingProgress = true);
     try {
