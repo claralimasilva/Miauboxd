@@ -93,20 +93,20 @@ do $$ declare a jsonb; b jsonb; film jsonb; game jsonb; begin
 end $$;
 -- The tally is still private until an explicit operator publication.
 set local role anon;
-do $ begin
+do $publication$ begin
  if exists(select 1 from public.miauboxd_award_publications) then
    raise exception 'Unpublished results leaked';
  end if;
-end $;
+end $publication$;
 reset role;
 set local role service_role;
 insert into public.miauboxd_award_publications(year) values(2027);
 reset role;
 set local role anon;
-do $ declare result jsonb; begin
+do $publication$ declare result jsonb; begin
  select categories into result from public.miauboxd_award_publications where year=2027;
  if jsonb_array_length(result) is distinct from 8 then raise exception 'Missing publication'; end if;
  if result::text like '%user_id%' then raise exception 'Private identity leaked'; end if;
-end $;
+end $publication$;
 reset role;
 rollback;
