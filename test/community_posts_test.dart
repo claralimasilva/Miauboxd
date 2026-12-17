@@ -280,8 +280,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Minha publicação');
-    await tester.ensureVisible(find.text('Postar'));
-    await tester.tap(find.text('Postar'));
+    // Let onChanged rebuild the initially disabled publication button.
+    await tester.pumpAndSettle();
+    final publishButton = find.widgetWithText(FilledButton, 'Postar');
+    await tester.ensureVisible(publishButton);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(publishButton).onPressed, isNotNull);
+    await tester.tap(publishButton);
     for (var i = 0; i < 30; i++) {
       await tester.pump(const Duration(milliseconds: 50));
       if (sent.length == 1 && find.text('Postar').evaluate().isNotEmpty) break;
@@ -292,14 +297,10 @@ void main() {
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
       'Minha publicação',
     );
-    await tester.ensureVisible(find.text('Postar'));
-    expect(
-      tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Postar'))
-          .onPressed,
-      isNotNull,
-    );
-    await tester.tap(find.text('Postar'));
+    await tester.ensureVisible(publishButton);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(publishButton).onPressed, isNotNull);
+    await tester.tap(publishButton);
     for (var i = 0; i < 30; i++) {
       await tester.pump(const Duration(milliseconds: 50));
       if (sent.length == 2 && find.text('Postar').evaluate().isNotEmpty) break;
