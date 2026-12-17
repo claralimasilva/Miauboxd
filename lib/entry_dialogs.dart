@@ -253,6 +253,11 @@ class _EntryDialogState extends State<EntryDialog> {
       minimumSize: const Size(48, 48),
       shape: const CircleBorder(),
     );
+    final savedActionStyle = posterActionStyle.copyWith(
+      backgroundColor: WidgetStatePropertyAll(colors.surfaceContainerHighest),
+      foregroundColor: WidgetStatePropertyAll(colors.onSurfaceVariant),
+      side: WidgetStatePropertyAll(BorderSide(color: colors.outline)),
+    );
     final cover = <Widget>[
       if (currentEntry != null) ...[
         Center(
@@ -280,11 +285,13 @@ class _EntryDialogState extends State<EntryDialog> {
             alignment: WrapAlignment.center,
             children: [
               IconButton.filled(
-                style: posterActionStyle,
+                style: isSaved ? savedActionStyle : posterActionStyle,
                 tooltip: isSaved
                     ? 'Obra já adicionada à biblioteca'
+                    : status != null
+                    ? 'Salve para adicionar à biblioteca'
                     : 'Adicionar a ${statusLabel(widget.kind, MediaStatus.planned)}',
-                icon: const Icon(Icons.add_rounded),
+                icon: Icon(isSaved ? Icons.check_rounded : Icons.add_rounded),
                 onPressed: isSaved || status != null
                     ? null
                     : () {
@@ -324,6 +331,33 @@ class _EntryDialogState extends State<EntryDialog> {
                         }
                       },
               ),
+              if (widget.prefs != null && isOnlineCatalogEntry(currentEntry!))
+                ValueListenableBuilder<int>(
+                  valueListenable: discoverHiddenRevision,
+                  builder: (context, _, _) {
+                    final hidden = isDiscoverHidden(
+                      currentEntry!,
+                      readHiddenDiscover(widget.prefs!),
+                    );
+                    return IconButton.filled(
+                      style: posterActionStyle,
+                      tooltip: hidden
+                          ? 'Mostrar no Descobrir'
+                          : 'Não mostrar no Descobrir',
+                      icon: Icon(
+                        hidden
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
+                      onPressed: () => confirmDiscoverVisibility(
+                        context,
+                        widget.prefs!,
+                        currentEntry!,
+                        onChanged: widget.onHiddenChanged,
+                      ),
+                    );
+                  },
+                ),
             ],
           ),
         ),
@@ -421,36 +455,6 @@ class _EntryDialogState extends State<EntryDialog> {
                     WorkAvailabilityPanel(entry: currentEntry!),
                   if (currentEntry != null)
                     CommunityReviewButton(entry: currentEntry!),
-                  if (currentEntry != null &&
-                      widget.prefs != null &&
-                      isOnlineCatalogEntry(currentEntry!))
-                    ValueListenableBuilder<int>(
-                      valueListenable: discoverHiddenRevision,
-                      builder: (context, _, _) {
-                        final hidden = isDiscoverHidden(
-                          currentEntry!,
-                          readHiddenDiscover(widget.prefs!),
-                        );
-                        return TextButton.icon(
-                          icon: Icon(
-                            hidden
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                          ),
-                          label: Text(
-                            hidden
-                                ? 'Mostrar no Descobrir'
-                                : 'Não mostrar no Descobrir',
-                          ),
-                          onPressed: () => confirmDiscoverVisibility(
-                            context,
-                            widget.prefs!,
-                            currentEntry!,
-                            onChanged: widget.onHiddenChanged,
-                          ),
-                        );
-                      },
-                    ),
                   const SizedBox(height: 12),
                   if (currentEntry == null)
                     Align(
