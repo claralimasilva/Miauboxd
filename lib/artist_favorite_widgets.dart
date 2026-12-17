@@ -63,11 +63,12 @@ class _ArtistFavoriteButtonState extends State<ArtistFavoriteButton> {
         selected = value;
       });
     } catch (_) {
-      if (mounted && ticket == generation)
+      if (mounted && ticket == generation) {
         setState(() {
           store = null;
           selected = false;
         });
+      }
     }
   }
 
@@ -140,22 +141,25 @@ class _FavoriteArtistsPageState extends State<FavoriteArtistsPage> {
     final ticket = ++generation;
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (!await canAccessArtistFavorites(prefs))
+      if (!await canAccessArtistFavorites(prefs)) {
         throw StateError('Conta indisponível');
+      }
       final next = ArtistFavoriteStore(prefs).favorites;
-      if (mounted && ticket == generation)
+      if (mounted && ticket == generation) {
         setState(() {
           rows = next;
           loading = false;
           failed = false;
         });
+      }
     } catch (_) {
-      if (mounted && ticket == generation)
+      if (mounted && ticket == generation) {
         setState(() {
           rows = [];
           loading = false;
           failed = true;
         });
+      }
     }
   }
 

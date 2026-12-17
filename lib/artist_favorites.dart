@@ -58,8 +58,9 @@ class ArtistFavorite {
 List<ArtistFavorite> decodeArtistFavorites(String raw) {
   if (raw.length > 2000000) throw const FormatException('Favoritos demais.');
   final data = jsonDecode(raw);
-  if (data is! List || data.length > 2000)
+  if (data is! List || data.length > 2000) {
     throw const FormatException('Favoritos inválidos.');
+  }
   final ids = <String>{};
   return [
     for (final row in data)
