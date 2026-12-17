@@ -441,10 +441,6 @@ class Catalog {
         return data.cast<JsonMap>().map((row) {
           final show = row['show'] as JsonMap;
           final id = show['id'];
-          final image = show['image'] as JsonMap?;
-          fillPoster(image?['original']);
-          fillPoster(image?['medium']);
-          if (synopsis.isEmpty) synopsis = cleanText(show['summary']);
           final imdb = (show['externals'] as JsonMap?)?['imdb'];
           return MediaEntry(
             id: 'tvmaze:$id',
@@ -994,6 +990,10 @@ class Catalog {
       try {
         final show =
             await get(Uri.https('api.tvmaze.com', '/shows/$id')) as JsonMap;
+        final image = show['image'] as JsonMap?;
+        fillPoster(image?['original']);
+        fillPoster(image?['medium']);
+        if (synopsis.isEmpty) synopsis = cleanText(show['summary']);
         final imdb = (show['externals'] as JsonMap?)?['imdb'];
         year = preferredTitle(
           cleanText(show['premiered']).split('-').first,
