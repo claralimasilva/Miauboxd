@@ -52,6 +52,27 @@ Future<void> openCommunityReviewComposer(
   );
 }
 
+/// Opens the comments tab carrying a single explicit send intent. The caller
+/// retains its draft and UUID until the server confirms the write.
+Future<void> openEpisodeComments(BuildContext context, MediaEntry entry, {
+  required int episode,
+  required String text,
+  required String id,
+  required VoidCallback onConfirmed,
+  Future<bool> Function(String user)? onMissingWork,
+}) async {
+  final catalog = socialCatalogId(entry);
+  if (catalog.isEmpty || episode <= 0 || !entry.episodic) return;
+  await Navigator.of(context).push<void>(MaterialPageRoute(
+    builder: (_) => _CommunityReviewsDialog(
+      work: entry, kind: entry.kind, workTitle: entry.title,
+      workKey: socialWorkKey(entry), catalog: catalog, episode: episode,
+      cache: _CommunityReviewCache(), onMissingWork: onMissingWork,
+      initialComment: text, initialCommentId: id, onCommentConfirmed: onConfirmed,
+    ),
+  ));
+}
+
 /// Load only on explicit tap. Avoid network work in offline/local details.
 class CommunityReviewButton extends StatefulWidget {
   const CommunityReviewButton({
@@ -241,7 +262,13 @@ class _CommunityReviewsDialog extends StatefulWidget {
     this.onMissingWork,
     this.onSaveReview,
     this.focusReview = false,
+    this.initialComment = '',
+    this.initialCommentId,
+    this.onCommentConfirmed,
   });
+  final String initialComment;
+  final String? initialCommentId;
+  final VoidCallback? onCommentConfirmed;
   final SaveOwnReview? onSaveReview;
   final bool focusReview;
   final MediaEntry work;
@@ -272,7 +299,12 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   double? _average;
   int _count = 0;
   bool _hasData = false;
-  int _tab = 0;
+  late int _tab = widget.initialComment.isNotEmpty ? 3 : 0;
+  bool get _hasEpisodeComments => widget.episode > 0 && widget.work.episodic;
+  late bool _commentsVisited = widget.initialComment.isNotEmpty;
+  bool _initialCommentConsumed = false;
+  final _episodeCommentScroll = ScrollController();
+  var _commentsKey = GlobalKey<CommunityPostsPanelState>();
   bool _postsVisited = false, _switching = false;
   bool _criticsVisited = false;
   ExternalReviewData? _externalData;
@@ -421,6 +453,11 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
     await _postsKey.currentState?.refresh();
   }
 
+  Future<void> _refreshComments() async {
+    if (_switching || _tab != 3) return;
+    await _commentsKey.currentState?.refresh();
+  }
+
   Future<void> _selectTab(int tab) async {
     if (_tab == tab || _switching || _user == null) return;
     _switching = true;
@@ -434,6 +471,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         if (changed) {
           _permissionRevision = SocialConnections.revision;
           _postsKey = GlobalKey<CommunityPostsPanelState>();
+          _commentsKey = GlobalKey<CommunityPostsPanelState>();
+          _commentsVisited = false;
           widget.cache.clear();
           _rows.clear();
           _interactions.clear();
@@ -446,6 +485,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         }
         if (tab == 1) _postsVisited = true;
         if (tab == 2) _criticsVisited = true;
+        if (tab == 3) _commentsVisited = true;
       });
       if (changed && !_busy) await _load();
     } catch (_) {
@@ -493,6 +533,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
     _ownReview.dispose();
     _commentScroll.dispose();
     _postScroll.dispose();
+    _episodeCommentScroll.dispose();
     _client.close();
     super.dispose();
   }
@@ -651,6 +692,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           tooltip: switch (_tab) {
             0 => 'Atualizar avaliações',
             1 => 'Atualizar publicações',
+            3 => 'Atualizar comentários',
             _ => 'Atualizar críticas',
           },
           onPressed: _busy || _switching
@@ -659,6 +701,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
               ? _refreshReviews
               : _tab == 1
               ? _refreshPosts
+              : _tab == 3 ? _refreshComments
               : () async {
                   await _criticsKey.currentState?.refresh();
                 },
@@ -706,6 +749,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                         selected: _tab,
                         onSelect: _selectTab,
                         showCritics: _externalData?.hasContent == true,
+                        showComments: _hasEpisodeComments,
                       ),
                     ],
                   ],
@@ -800,6 +844,33 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                             )
                           : const SizedBox.shrink(),
                     ),
+                    ExcludeFocus(
+                      excluding: _tab != 3,
+                      child: RefreshIndicator(
+                        onRefresh: _refreshComments,
+                        child: SingleChildScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          controller: _episodeCommentScroll,
+                          padding: const EdgeInsets.fromLTRB(16,4,16,16),
+                          child: _user != null && _commentsVisited && _hasEpisodeComments
+                            ? CommunityPostsPanel(
+                                key: _commentsKey,
+                                externalRefresh: true, showHeading: false,
+                                service: _posts, user: _user!, kind: widget.kind,
+                                catalog: widget.catalog, episode: widget.episode,
+                                workKey: widget.workKey,
+                                episodeComments: true,
+                                initialDraft: _initialCommentConsumed ? '' : widget.initialComment,
+                                initialId: _initialCommentConsumed ? null : widget.initialCommentId,
+                                onMissingWork: widget.onMissingWork,
+                                onConfirmed: () {
+                                  _initialCommentConsumed = true;
+                                  widget.onCommentConfirmed?.call();
+                                },
+                              ) : const SizedBox.shrink(),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -826,7 +897,9 @@ class _CommunityTabs extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     required this.showCritics,
+    required this.showComments,
   });
+  final bool showComments;
   final bool showCritics;
   final int selected;
   final Future<void> Function(int) onSelect;
@@ -841,11 +914,12 @@ class _CommunityTabs extends StatelessWidget {
         child: Row(
           children: [
             for (final (i, label) in [
-              'Resenhas',
-              'Publicações',
-              if (showCritics) 'Críticos',
-            ].indexed) ...[
-              if (i > 0)
+              (0, 'Resenhas'),
+              if (showComments) (3, 'Comentários'),
+              (1, 'Publicações'),
+              if (showCritics) (2, 'Críticos'),
+            ]) ...[
+              if (i != 0)
                 VerticalDivider(
                   width: 1,
                   thickness: 1,
