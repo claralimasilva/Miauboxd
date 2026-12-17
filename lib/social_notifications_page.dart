@@ -353,6 +353,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   WeeklyDigestNotice? _digest;
   bool _pushConfigured = false, _pushActive = false, _pushBusy = false;
   bool _pushChecked = false;
+  int _pushReadGeneration = 0;
   AndroidPushResult? _pushProblem;
   bool _busy = false, _more = false;
   int _offset = 0;
@@ -678,15 +679,18 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
 
   Future<void> _readPush({AndroidPushResult? failure}) async {
     if (!isAndroidNative) return;
+    final generation = ++_pushReadGeneration;
     final state = await AndroidSocialPush.state();
-    if (!mounted) return;
+    if (!mounted || generation != _pushReadGeneration) return;
     setState(() {
       _pushChecked = true;
-      _pushConfigured = state['configured'] == true;
+      _pushConfigured = state.isEmpty || state['configured'] == true;
       _pushActive = AndroidSocialPush.isRegistered(state, widget.user);
       _pushProblem =
           failure ??
-          (!_pushConfigured
+          (state.isEmpty
+              ? AndroidPushResult.binding
+              : !_pushConfigured
               ? AndroidPushResult.configuration
               : state['allowed'] != true
               ? AndroidPushResult.permission
@@ -716,11 +720,14 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     AndroidPushResult? failure;
     try {
       if (enabled) {
-        final result = await AndroidSocialPush.syncDetailed(enable: true);
+        final result = await AndroidSocialPush.syncDetailed(
+          enable: true,
+          expectedUser: widget.user,
+        );
         if (!result.success) failure = result;
       } else {
         final cloud = MiauCloud(_client);
-        await cloud.readSession();
+        await cloud.requireAccount(expectedUser: widget.user);
         await AndroidSocialPush.revoke(cloud);
       }
     } catch (_) {
@@ -964,7 +971,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                               : 'Receber avisos neste aparelho com o aplicativo fechado.'),
               ),
               value: _pushActive,
-              onChanged: _pushBusy || !_pushChecked || !_pushConfigured
+              onChanged: _pushBusy || _busy || !_pushChecked || !_pushConfigured
                   ? null
                   : _togglePush,
             ),
