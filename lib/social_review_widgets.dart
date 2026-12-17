@@ -301,7 +301,10 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                       Text(
                         '${_average!.toStringAsFixed(1).replaceAll('.', ',')} / 5 · $_count avaliações',
                       ),
-                      RatingStars(rating: (_average! * 2).round() / 2, size: 22),
+                      RatingStars(
+                        rating: (_average! * 2).round() / 2,
+                        size: 22,
+                      ),
                     ],
                   ],
                   for (final review in _rows)

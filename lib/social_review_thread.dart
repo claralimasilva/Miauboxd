@@ -332,9 +332,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
                                     final yes = await showDialog<bool>(
                                       context: context,
                                       builder: (context) => AlertDialog(
-                                        title: const Text(
-                                          'Excluir resposta?',
-                                        ),
+                                        title: const Text('Excluir resposta?'),
                                         actions: [
                                           TextButton(
                                             onPressed: () =>
