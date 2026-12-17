@@ -45,9 +45,14 @@ Map<String, Object>? sharedCatalogRequest(Uri uri) {
 /// Build a fresh public request for quota fallback. Never carry the user's
 /// key or headers across to the server.
 Uri? personalCatalogFallback(Uri uri, {bool enabled = sharedCatalogEnabled}) {
-  if (!enabled || uri.scheme != 'https' || uri.port != 443 ||
-      uri.userInfo.isNotEmpty || uri.hasFragment ||
-      uri.queryParametersAll.values.any((v) => v.length != 1)) return null;
+  if (!enabled ||
+      uri.scheme != 'https' ||
+      uri.port != 443 ||
+      uri.userInfo.isNotEmpty ||
+      uri.hasFragment ||
+      uri.queryParametersAll.values.any((v) => v.length != 1)) {
+    return null;
+  }
   final key = switch (uri.host) {
     'api.themoviedb.org' => 'api_key',
     'www.omdbapi.com' => 'apikey',
@@ -56,7 +61,8 @@ Uri? personalCatalogFallback(Uri uri, {bool enabled = sharedCatalogEnabled}) {
   };
   if (key == null) return null;
   final personal = uri.queryParameters[key];
-  if (personal == null || personal.trim().isEmpty || personal == _marker) return null;
+  if (personal == null || personal.trim().isEmpty || personal == _marker)
+    return null;
   return uri.replace(queryParameters: {...uri.queryParameters, key: _marker});
 }
 
@@ -68,8 +74,10 @@ bool catalogQuotaExceeded(http.Response response) {
     final data = jsonDecode(response.body);
     if (data is! Map || data['Response'] != 'False') return false;
     final error = data['Error']?.toString().toLowerCase() ?? '';
-    return error.contains('request limit') || error.contains('rate limit') ||
-        error.contains('daily limit') || error.contains('quota exceeded');
+    return error.contains('request limit') ||
+        error.contains('rate limit') ||
+        error.contains('daily limit') ||
+        error.contains('quota exceeded');
   } catch (_) {
     return false;
   }

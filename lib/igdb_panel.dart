@@ -38,7 +38,9 @@ class _IgdbSettingsState extends State<IgdbSettings> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (sharedCatalogEnabled)
-                const Text('O tempo estimado usa o catálogo Miau automaticamente. Credenciais próprias são opcionais e têm prioridade; ao atingir seu limite, o app tenta o catálogo compartilhado.'),
+                const Text(
+                  'O tempo estimado usa o catálogo Miau automaticamente. Credenciais próprias são opcionais e têm prioridade; ao atingir seu limite, o app tenta o catálogo compartilhado.',
+                ),
               const Text(
                 '1. Crie uma conta Twitch e habilite a autenticação em dois fatores.\n2. No console de desenvolvedor, registre uma aplicação do tipo confidencial, com categoria Application Integration e URL de redirecionamento http://localhost.\n3. Copie o Client ID e gere um Client Secret. Cole os dois abaixo. Use credenciais próprias e não as compartilhe.',
               ),
@@ -165,7 +167,10 @@ class _GameEstimatePanelState extends State<GameEstimatePanel> {
       final igdb = IgdbClient(client, await SharedPreferences.getInstance());
       configured = await igdb.configured();
       if (!configured) return (configured: false, estimate: null);
-      final estimate = await igdb.estimate(widget.entry, cacheOnly: widget.compact);
+      final estimate = await igdb.estimate(
+        widget.entry,
+        cacheOnly: widget.compact,
+      );
       return (configured: true, estimate: estimate);
     } catch (_) {
       return (configured: configured, estimate: null);

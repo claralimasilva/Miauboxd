@@ -94,19 +94,28 @@ class IgdbClient {
       (await storage.read(key: clientIdKey) ?? '').isNotEmpty &&
       (await storage.read(key: secretKey) ?? '').isNotEmpty;
 
-  Future<bool> configured() async => sharedCatalogEnabled || await personalConfigured();
+  Future<bool> configured() async =>
+      sharedCatalogEnabled || await personalConfigured();
 
-  Future<List<dynamic>> _sharedQuery(String endpoint, Map<String, String> params) async {
+  Future<List<dynamic>> _sharedQuery(
+    String endpoint,
+    Map<String, String> params,
+  ) async {
     final response = await requestSharedCatalog({
       'provider': 'igdb',
       'path': '/v4/$endpoint',
       'params': params,
     });
-    if (response.statusCode != 200) throw StateError('IGDB temporariamente indisponível.');
+    if (response.statusCode != 200)
+      throw StateError('IGDB temporariamente indisponível.');
     return jsonDecode(response.body) as List<dynamic>;
   }
 
-  Future<List<dynamic>> _estimateQuery(String endpoint, String body, Map<String, String> params) async {
+  Future<List<dynamic>> _estimateQuery(
+    String endpoint,
+    String body,
+    Map<String, String> params,
+  ) async {
     if (!await personalConfigured() && sharedCatalogEnabled) {
       return _sharedQuery(endpoint, params);
     }
@@ -174,7 +183,8 @@ class IgdbClient {
     bool retry = true,
   }) async {
     final cooldown = prefs.getInt('igdb_personal_cooldown_v1') ?? 0;
-    if (DateTime.now().millisecondsSinceEpoch < cooldown) throw const IgdbQuotaExceeded();
+    if (DateTime.now().millisecondsSinceEpoch < cooldown)
+      throw const IgdbQuotaExceeded();
     final id = await storage.read(key: clientIdKey) ?? '';
     final token = await _token();
     final response = await IntegrationHttp(client, const Duration(seconds: 15))
@@ -190,7 +200,12 @@ class IgdbClient {
         );
     if (response.statusCode == 429) {
       final seconds = int.tryParse(response.headers['retry-after'] ?? '') ?? 60;
-      await prefs.setInt('igdb_personal_cooldown_v1', DateTime.now().add(Duration(seconds: seconds < 60 ? 60 : seconds)).millisecondsSinceEpoch);
+      await prefs.setInt(
+        'igdb_personal_cooldown_v1',
+        DateTime.now()
+            .add(Duration(seconds: seconds < 60 ? 60 : seconds))
+            .millisecondsSinceEpoch,
+      );
       throw const IgdbQuotaExceeded();
     }
     if (response.statusCode == 401 && retry) {
@@ -210,7 +225,10 @@ class IgdbClient {
   static final _pending = <String, Future<GameEstimate?>>{};
   static Future<void> _queue = Future<void>.value();
 
-  Future<GameEstimate?> estimate(MediaEntry entry, {bool cacheOnly = false}) async {
+  Future<GameEstimate?> estimate(
+    MediaEntry entry, {
+    bool cacheOnly = false,
+  }) async {
     final key =
         'igdb_estimate_v1:${entry.id}:${entry.title}:${entry.releaseYear}';
     final raw = prefs.getString(key);

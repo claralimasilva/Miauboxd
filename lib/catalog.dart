@@ -40,13 +40,18 @@ class Catalog {
           : await client
                 .get(uri)
                 .timeout(
-                  shared != null || (client is ApiCacheClient && sharedCatalogEnabled)
+                  shared != null ||
+                          (client is ApiCacheClient && sharedCatalogEnabled)
                       ? const Duration(seconds: 60)
                       : const Duration(seconds: 15),
                 );
-      if (client is! ApiCacheClient && shared == null && catalogQuotaExceeded(response)) {
+      if (client is! ApiCacheClient &&
+          shared == null &&
+          catalogQuotaExceeded(response)) {
         final alternative = personalCatalogFallback(uri);
-        final request = alternative == null ? null : sharedCatalogRequest(alternative);
+        final request = alternative == null
+            ? null
+            : sharedCatalogRequest(alternative);
         if (request != null) {
           try {
             final result = await requestSharedCatalog(request);

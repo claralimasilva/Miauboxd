@@ -272,14 +272,21 @@ class ApiCacheClient extends http.BaseClient {
       if (uri != null) {
         _checkCancelled();
         try {
-          final result = await _fetch(http.Request('GET', uri), key, stale, generation);
-          if (result.statusCode == 200 && !catalogQuotaExceeded(result)) return result;
+          final result = await _fetch(
+            http.Request('GET', uri),
+            key,
+            stale,
+            generation,
+          );
+          if (result.statusCode == 200 && !catalogQuotaExceeded(result))
+            return result;
         } catch (_) {
           _checkCancelled();
         }
       }
       return stale != null ? _cached(stale, stale: true) : original;
     }
+
     _checkCancelled();
     if (_paused(budgetHost)) {
       return stale != null
