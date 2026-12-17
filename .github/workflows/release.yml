@@ -102,7 +102,7 @@ jobs:
       - name: Build web app for GitHub Pages
         env:
           MIAU_OAUTH_WEB_ENABLED: ${{ vars.MIAU_OAUTH_WEB_ENABLED || 'false' }}
-          MIAU_OAUTH_WEB_CLIENT_ID: ${{ vars.MIAU_OAUTH_WEB_CLIENT_ID }}
+          MIAU_OAUTH_WEB_CLIENT_ID: ${{ vars.MIAU_OAUTH_WEB_CLIENT_ID || '9ba73ad7-6021-4119-a689-2ab14e2b6b27' }}
           MIAU_SHARED_CATALOG_ENABLED: ${{ vars.MIAU_SHARED_CATALOG_ENABLED || 'true' }}
         run: |
           set -euo pipefail
