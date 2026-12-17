@@ -241,8 +241,9 @@ class _ArtistSearchResultsState extends State<ArtistSearchResults> {
           final score = match(b).compareTo(match(a));
           return score != 0 ? score : a.name.compareTo(b.name);
         });
-      if (failures == 0)
+      if (failures == 0) {
         ArtistSearchMemo.store(memoKey, ordered, next, hasMore);
+      }
       setState(() {
         artists = ordered;
         page = next;

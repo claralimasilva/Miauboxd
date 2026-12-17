@@ -225,8 +225,9 @@ Future<SearchIntentStore?> currentSearchIntentStore() async {
     final user = cloud.userId;
     final owner = prefs.getString(cloudLocalOwnerKey);
     if (prefs.getBool(cloudResetPendingKey) == true ||
-        (owner != null && owner != user))
+        (owner != null && owner != user)) {
       return null;
+    }
     final scope = user == null
         ? 'guest'
         : sha256.convert(utf8.encode(user)).toString();
