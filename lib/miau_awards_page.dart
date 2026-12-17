@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:http/http.dart' as http;
 import 'cloud_backup.dart';
 import 'miau_award_service.dart';
+import 'miau_award_results.dart';
 
 import 'miau_awards.dart';
 
@@ -162,11 +163,11 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                   OutlinedButton.icon(
                     onPressed: () => Navigator.of(context).push<void>(
                       MaterialPageRoute(
-                        builder: (_) => const AwardHistoryPage(),
+                        builder: (_) => AwardResultsHistoryPage(service: widget.enabled ? service : null),
                       ),
                     ),
                     icon: const Icon(Icons.history_rounded),
-                    label: const Text('Histórico de edições'),
+                    label: const Text('Resultados e histórico de edições'),
                   ),
                   const SizedBox(height: 12),
                   const Text(
@@ -466,24 +467,6 @@ class AwardRulesPage extends StatelessWidget {
               ),
               ListTile(title: Text('Sem apostas ou prêmio financeiro')),
             ],
-    ),
-  );
-}
-
-class AwardHistoryPage extends StatelessWidget {
-  const AwardHistoryPage({super.key});
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Histórico de edições')),
-    body: const Center(
-      child: Padding(
-        padding: EdgeInsets.all(24),
-        child: Text(
-          'Nenhuma edição publicada até o momento.',
-          textAlign: TextAlign.center,
-        ),
-      ),
     ),
   );
 }

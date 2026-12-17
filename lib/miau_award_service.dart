@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'cloud_backup.dart';
 import 'integration_http.dart';
 import 'miau_awards.dart';
+import 'miau_award_result_model.dart';
 
 class AwardReceipt {
   const AwardReceipt(this.workId, this.updatedAt);
@@ -42,6 +43,27 @@ class MiauAwardService {
     return value == null
         ? null
         : AwardEdition.fromJson(value as Map<String, dynamic>);
+  }
+
+  Future<List<int>> publishedYears() async {
+    final response = await transport.get(
+      uri('miauboxd_award_publications').replace(queryParameters: {
+        'select': 'year', 'order': 'year.desc', 'limit': '200',
+      }),
+      headers: {'apikey': cloudKey},
+    );
+    return (decode(response) as List).map((row) => row['year'] as int).toList();
+  }
+
+  Future<AwardPublishedResults?> results(int year) async {
+    final response = await transport.get(
+      uri('miauboxd_award_publications').replace(queryParameters: {
+        'select': 'year,published_at,categories', 'year': 'eq.$year', 'limit': '1',
+      }),
+      headers: {'apikey': cloudKey},
+    );
+    final rows = decode(response) as List;
+    return rows.isEmpty ? null : AwardPublishedResults.fromJson(rows.single as Map<String, dynamic>);
   }
 
   Future<String?> account() async {
