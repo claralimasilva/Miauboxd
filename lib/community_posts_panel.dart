@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'community_posts.dart';
+import 'community_reply_page.dart';
 import 'emotions.dart';
 import 'library.dart';
 import 'rating_stars.dart';
@@ -38,6 +39,7 @@ class CommunityPostsPanel extends StatefulWidget {
 class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
   final _draft = TextEditingController();
   final _posts = <CommunityPost>[];
+  final _interactions = <String, CommunityInteraction>{};
   bool _loading = false, _sending = false, _more = false, _loaded = false;
   String? _loadError, _sendError, _pendingId, _pendingBody;
 
@@ -71,12 +73,25 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
         user: widget.user,
         after: append && _posts.isNotEmpty ? _posts.last : null,
       );
+      Map<String, CommunityInteraction> interactions = {};
+      try {
+        interactions = await widget.service.interactions(
+          page.posts.map((post) => post.id).toList(),
+          user: widget.user,
+        );
+      } catch (_) {
+        // Optional counters can be retried without losing the feed.
+      }
       if (!mounted) return;
       if (revision != SocialConnections.revision) {
         throw const CloudFailure('As permissões mudaram. Atualize novamente.');
       }
       setState(() {
-        if (!append) _posts.clear();
+        if (!append) {
+          _posts.clear();
+          _interactions.clear();
+        }
+        _interactions.addAll(interactions);
         final existing = _posts.map((post) => post.id).toSet();
         _posts.addAll(page.posts.where((post) => existing.add(post.id)));
         _more = page.more;
@@ -86,6 +101,7 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
       if (mounted) {
         setState(() {
           _posts.clear();
+          _interactions.clear();
           _more = false;
           _loaded = false;
           _loadError = _describe(error);
@@ -125,6 +141,7 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
       setState(() {
         _posts.removeWhere((row) => row.id == post.id);
         _posts.insert(0, post);
+        _interactions[post.id] = const CommunityInteraction(0, false, 0);
         _draft.clear();
         _pendingBody = null;
         _pendingId = null;
@@ -228,6 +245,22 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
             user: widget.user,
             verified: !_loading,
             service: widget.service,
+            interaction: _interactions[post.id],
+            onInteraction: (value) {
+              if (mounted) setState(() => _interactions[post.id] = value);
+            },
+            onEdited: (value) {
+              if (!mounted) return;
+              final index = _posts.indexWhere((row) => row.id == value.id);
+              if (index >= 0) setState(() => _posts[index] = value);
+            },
+            onDeleted: () {
+              if (!mounted) return;
+              setState(() {
+                _posts.removeWhere((row) => row.id == post.id);
+                _interactions.remove(post.id);
+              });
+            },
           ),
         if (_more)
           TextButton(
@@ -246,18 +279,89 @@ class _CommunityPostTile extends StatefulWidget {
     required this.user,
     required this.verified,
     required this.service,
+    required this.interaction,
+    required this.onInteraction,
+    required this.onEdited,
+    required this.onDeleted,
   });
 
   final CommunityPost post;
   final String user;
   final bool verified;
   final CommunityPosts service;
+  final CommunityInteraction? interaction;
+  final ValueChanged<CommunityInteraction> onInteraction;
+  final ValueChanged<CommunityPost> onEdited;
+  final VoidCallback onDeleted;
 
   @override
   State<_CommunityPostTile> createState() => _CommunityPostTileState();
 }
 
 class _CommunityPostTileState extends State<_CommunityPostTile> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _refreshInteractions() async {
+    final values = await widget.service.interactions(
+      [widget.post.id], user: widget.user,
+    );
+    final value = values[widget.post.id];
+    if (value == null) throw const CloudFailure('Publicação indisponível.');
+    if (mounted) widget.onInteraction(value);
+  }
+
+  Future<void> _mutate(Future<void> Function() action) async {
+    if (_busy || !widget.verified) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+    } catch (error) {
+      if (mounted) setState(() => _error = communityError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _edit() async {
+    await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => CommunityEditDialog(
+        initial: widget.post.body,
+        save: (text) async {
+          final updated = await widget.service.editPost(
+            widget.post, text, user: widget.user,
+          );
+          if (mounted) widget.onEdited(updated);
+        },
+      ),
+    );
+  }
+
+  Future<void> _delete() async {
+    if (!await confirmCommunityDelete(context, 'Excluir publicação?') ||
+        !mounted) return;
+    await _mutate(() async {
+      await widget.service.removePost(widget.post.id, user: widget.user);
+      if (mounted) widget.onDeleted();
+    });
+  }
+
+  Future<void> _reply() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => CommunityRepliesPage(
+          post: widget.post, service: widget.service, user: widget.user,
+        ),
+      ),
+    );
+    if (mounted) await _mutate(_refreshInteractions);
+  }
+
   @override
   Widget build(BuildContext context) {
     final post = widget.post;
@@ -309,6 +413,18 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
                     ],
                   ),
                 ),
+                if (verified && post.author == user) ...[
+                  IconButton(
+                    tooltip: 'Editar publicação',
+                    onPressed: _busy ? null : _edit,
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                  ),
+                  IconButton(
+                    tooltip: 'Excluir publicação',
+                    onPressed: _busy ? null : _delete,
+                    icon: const Icon(Icons.delete_outline, size: 20),
+                  ),
+                ],
               ],
             ),
             if (verified) ...[
@@ -345,6 +461,36 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
                     : () => widget.service.reportSpoiler(post.id, user: user),
                 child: Text(post.body),
               ),
+            if (verified)
+              Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: _busy ? null : () => _mutate(() async {
+                      if (widget.interaction == null) await _refreshInteractions();
+                      if (!mounted) return;
+                      final wanted = !(widget.interaction?.liked ?? false);
+                      await widget.service.setLike(post.id, user: user, wanted: wanted);
+                      await _refreshInteractions();
+                    }),
+                    icon: Icon(
+                      widget.interaction?.liked == true
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      color: widget.interaction?.liked == true
+                          ? theme.colorScheme.primary : null,
+                      size: 20,
+                    ),
+                    label: Text(widget.interaction?.likes.toString() ?? '—'),
+                  ),
+                  TextButton.icon(
+                    onPressed: _busy ? null : _reply,
+                    icon: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
+                    label: Text(widget.interaction?.replies.toString() ?? '—'),
+                  ),
+                ],
+              ),
+            if (_error != null)
+              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
           ],
         ),
       ),
