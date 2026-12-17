@@ -277,6 +277,19 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           AvailabilityCountryTile(prefs: view.prefs),
           StreamingPreferencesTile(prefs: view.prefs),
           ListTile(
+            leading: const Icon(Icons.image_search_outlined),
+            title: const Text('Completar capas e sinopses'),
+            subtitle: const Text('Revisar obras incompletas sem consultas automáticas'),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => _MetadataReviewPage(
+                  entries: () => List.of(items),
+                  onOpen: (entry) => edit(entry),
+                ),
+              ),
+            ),
+          ),
+          ListTile(
             leading: const Icon(Icons.visibility_off_outlined),
             title: const Text('Obras ocultas no Descobrir'),
             subtitle: const Text('Gerenciar obras bloqueadas'),
@@ -515,4 +528,57 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       ),
     ),
   ];
+}
+
+
+/// Reviews local records only. Each provider lookup requires a deliberate
+/// choice in the details dialog, never a background sweep of the library.
+class _MetadataReviewPage extends StatefulWidget {
+  const _MetadataReviewPage({required this.entries, required this.onOpen});
+  final List<MediaEntry> Function() entries;
+  final Future<void> Function(MediaEntry) onOpen;
+
+  @override
+  State<_MetadataReviewPage> createState() => _MetadataReviewPageState();
+}
+
+class _MetadataReviewPageState extends State<_MetadataReviewPage> {
+  int limit = 10;
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = widget.entries().where(missingWorkMetadata).toList();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Completar metadados')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text('${entries.length} obras sem capa ou sinopse.'),
+          const Text('Abra uma obra e escolha a correspondência. Seus dados pessoais não serão substituídos.'),
+          if (entries.isEmpty)
+            const ListTile(title: Text('Nenhuma obra incompleta.')),
+          for (final entry in entries.take(limit))
+            ListTile(
+              key: ValueKey(entry.id),
+              leading: MediaPoster(url: entry.poster, kind: entry.kind),
+              title: Text(entry.title),
+              subtitle: Text([
+                if (!validCatalogPoster(entry.poster)) 'Sem capa',
+                if (entry.synopsis.trim().isEmpty) 'Sem sinopse',
+              ].join(' · ')),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () async {
+                await widget.onOpen(entry);
+                if (mounted) setState(() {});
+              },
+            ),
+          if (entries.length > limit)
+            TextButton(
+              onPressed: () => setState(() => limit += 10),
+              child: const Text('Ver mais 10 obras'),
+            ),
+        ],
+      ),
+    );
+  }
 }
