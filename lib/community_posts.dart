@@ -15,12 +15,14 @@ class CommunityPost {
     required this.body,
     required this.createdAt,
     this.editedAt,
+    this.spoilerReported = false,
   });
 
   final String id, author, username, name, body;
   final int avatar;
   final DateTime createdAt;
   final DateTime? editedAt;
+  final bool spoilerReported;
 
   factory CommunityPost.fromJson(Map<String, dynamic> row) {
     final profile = row['author'] as Map;
@@ -31,6 +33,7 @@ class CommunityPost {
       name: profile['display_name'] as String,
       avatar: profile['avatar'] as int,
       body: row['body'] as String,
+      spoilerReported: row['spoiler_reported'] == true,
       createdAt: DateTime.parse(row['created_at'] as String),
       editedAt: row['edited_at'] == null
           ? null
@@ -54,7 +57,7 @@ class CommunityPosts {
   static const pageSize = 20;
   static const _table = 'miauboxd_community_posts';
   static const _select =
-      'id,author_id,body,created_at,edited_at,author:miauboxd_social_profiles!inner(username,display_name,avatar)';
+      'id,author_id,body,created_at,edited_at,spoiler_reported,author:miauboxd_social_profiles!inner(username,display_name,avatar)';
   static final _uuid = RegExp(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
     caseSensitive: false,
@@ -127,6 +130,22 @@ class CommunityPosts {
           )
           .toList(),
       rows.length > pageSize,
+    );
+  }
+
+  Future<void> reportSpoiler(
+    String id, {
+    required String user,
+    bool legacyReview = false,
+  }) async {
+    if (!_uuid.hasMatch(id)) {
+      throw const FormatException('Comentário inválido.');
+    }
+    await _request(
+      'miauboxd_community_spoiler_flags',
+      user,
+      query: {'select': 'id'},
+      body: {legacyReview ? 'review_id' : 'post_id': id},
     );
   }
 
