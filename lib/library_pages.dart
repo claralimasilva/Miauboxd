@@ -220,6 +220,17 @@ extension _LibraryPages on _LibraryScreenState {
           icon: const Icon(Icons.bar_chart_rounded),
           label: const Text('Minhas estatísticas'),
         ),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
+            builder: (_) => ArtistStatisticsPage(
+              entries: items, prefs: view.prefs, onOpenWork: openArtistWork,
+              onAddToCollection: saveArtistCollection,
+              onFavoriteChanged: scheduleCloudBackup,
+            ),
+          )),
+          icon: const Icon(Icons.people_outline_rounded),
+          label: const Text('Artistas mais assistidos'),
+        ),
         const SizedBox(height: 16),
       ],
       if (tab == 4)
