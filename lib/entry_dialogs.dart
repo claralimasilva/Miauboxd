@@ -371,14 +371,14 @@ class _EntryDialogState extends State<EntryDialog> {
           child: widget.heroTag == null
               ? MediaPoster(
                   url: currentEntry!.poster,
-                  height: wide ? 160 : 112,
+                  height: wide ? 220 : 200,
                   kind: widget.kind,
                 )
               : Hero(
                   tag: widget.heroTag!,
                   child: MediaPoster(
                     url: currentEntry!.poster,
-                    height: wide ? 160 : 112,
+                    height: wide ? 220 : 200,
                     kind: widget.kind,
                   ),
                 ),
@@ -393,16 +393,12 @@ class _EntryDialogState extends State<EntryDialog> {
                     ? 1
                     : 0);
             final width = constraints.maxWidth;
-            // Preserve a 48dp touch target. Prefer one row with even spacing;
-            // use balanced rows only when the available width is too small.
-            final columns = width >= count * 48 ? count : (count + 1) ~/ 2;
-            final gap = ((width - columns * 48) / (columns - 1))
-                .clamp(0.0, 4.0)
+            // Keep compact visual circles within accessible touch targets.
+            // Center the row rather than inflating buttons to fill the card.
+            const buttonSize = 40.0;
+            final gap = ((width - count * 48) / (count - 1))
+                .clamp(0.0, 6.0)
                 .floorToDouble();
-            final buttonSize = ((width - (columns - 1) * gap) / columns)
-                .floorToDouble()
-                .clamp(48.0, 72.0)
-                .toDouble();
             final posterActionStyle = IconButton.styleFrom(
               backgroundColor: colors.primary,
               foregroundColor: colors.onPrimary,
@@ -412,7 +408,8 @@ class _EntryDialogState extends State<EntryDialog> {
               maximumSize: Size.square(buttonSize),
               fixedSize: Size.square(buttonSize),
               visualDensity: VisualDensity.standard,
-              iconSize: buttonSize * .5,
+              iconSize: 22,
+              tapTargetSize: MaterialTapTargetSize.padded,
               shape: const CircleBorder(),
             );
             final savedActionStyle = posterActionStyle.copyWith(
@@ -427,7 +424,7 @@ class _EntryDialogState extends State<EntryDialog> {
               child: Wrap(
                 spacing: gap,
                 runSpacing: 8,
-                alignment: WrapAlignment.spaceBetween,
+                alignment: WrapAlignment.center,
                 children: [
                   IconButton.filled(
                     style: isSaved ? savedActionStyle : posterActionStyle,
