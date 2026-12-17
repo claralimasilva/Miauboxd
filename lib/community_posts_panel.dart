@@ -14,6 +14,7 @@ import 'social_connections.dart';
 import 'social_profile_view.dart';
 import 'social_review_interactions.dart';
 import 'social_review_projection.dart';
+import 'social_report_button.dart';
 
 /// New posts are independent of existing evaluations and are not cached
 /// across account changes or route reopenings.
@@ -526,11 +527,14 @@ class CommunitySpoilerContent extends StatefulWidget {
     required this.reported,
     required this.child,
     this.onReport,
+    this.reportUser,
+    this.reportTarget,
   });
 
   final bool reported;
   final Widget child;
   final Future<void> Function()? onReport;
+  final String? reportUser, reportTarget;
 
   @override
   State<CommunitySpoilerContent> createState() =>
@@ -604,6 +608,12 @@ class _CommunitySpoilerContentState extends State<CommunitySpoilerContent> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.onReport != null)
+          Align(alignment: Alignment.centerRight, child: SocialReportButton(
+            user: widget.reportUser ?? '', target: widget.reportTarget ?? '', scope: 0,
+            allowDenounce: widget.reportUser != null && widget.reportTarget != null,
+            onSpoiler: _report, spoilerMarked: _flagged,
+          )),
         if (_flagged && !_revealed)
           Container(
             padding: const EdgeInsets.all(16),
@@ -637,15 +647,7 @@ class _CommunitySpoilerContentState extends State<CommunitySpoilerContent> {
                 label: const Text('Ocultar'),
               ),
             )
-          else if (widget.onReport != null)
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: _busy ? null : _report,
-                icon: const Icon(Icons.flag_outlined, size: 18),
-                label: const Text('Marcar como spoiler'),
-              ),
-            ),
+
         ],
         if (_error != null)
           Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
