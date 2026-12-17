@@ -6,13 +6,20 @@ export function catalogRoute(provider: string, path: string, params: Record<stri
   if (!Object.hasOwn(hosts, provider)) throw new Error("provider");
   const p = provider as Exclude<Provider, "igdb">;
   const allowedPath = p === "tmdb"
-    ? /^\/3\/(?:trending\/(?:tv|movie)\/week|search\/(?:tv|movie)|(?:tv|movie)\/(?:popular|now_playing|on_the_air|[1-9][0-9]{0,11}(?:\/watch\/providers|\/external_ids|\/season\/[0-9]{1,4}(?:\/episode\/[0-9]{1,4})?)?)|find\/tt[0-9]{1,12})$/.test(path)
+    ? /^\/3\/(?:trending\/(?:tv|movie)\/week|search\/(?:tv|movie)|discover\/tv|(?:tv|movie)\/(?:popular|now_playing|on_the_air|[1-9][0-9]{0,11}(?:\/watch\/providers|\/external_ids|\/season\/[0-9]{1,4}(?:\/episode\/[0-9]{1,4})?)?)|find\/tt[0-9]{1,12})$/.test(path)
     : p === "rawg" ? /^\/api\/games(?:\/[1-9][0-9]{0,11}(?:\/stores)?)?$/.test(path) : path === "/";
   if (!allowedPath) throw new Error("path");
   const validators: Record<string, RegExp> = p === "tmdb" ? {
     language: /^(pt-BR|en-US)$/, page: /^(?:[1-9]|[1-4][0-9]|50)$/,
     query: /^[^\x00-\x1f\x7f]{1,120}$/u, include_adult: /^false$/,
     external_source: /^imdb_id$/, append_to_response: /^external_ids$/,
+    ...(path === "/3/discover/tv" ? {
+      "first_air_date.gte": /^\d{4}-\d{2}-\d{2}$/,
+      "first_air_date.lte": /^\d{4}-\d{2}-\d{2}$/,
+      "air_date.gte": /^\d{4}-\d{2}-\d{2}$/,
+      "air_date.lte": /^\d{4}-\d{2}-\d{2}$/,
+      sort_by: /^popularity\.desc$/,
+    } : {}),
   } : p === "rawg" ? {
     page: /^(?:[1-9]|[1-4][0-9]|50)$/, page_size: /^(?:[1-9]|1[0-9]|20)$/,
     search: /^[^\x00-\x1f\x7f]{1,120}$/u, ordering: /^-(added|released)$/,
@@ -33,6 +40,24 @@ export function catalogRoute(provider: string, path: string, params: Record<stri
   if (p === "tmdb" && path.startsWith("/3/search/")) {
     if (!url.searchParams.has("query")) throw new Error("query");
     url.searchParams.set("include_adult", "false");
+  }
+  if (p === "tmdb" && path === "/3/discover/tv") {
+    const first = url.searchParams.get("first_air_date.gte");
+    const last = url.searchParams.get("first_air_date.lte");
+    const airStart = url.searchParams.get("air_date.gte");
+    const airEnd = url.searchParams.get("air_date.lte");
+    const validRange = (start: string | null, end: string | null) => {
+      if (!start || !end) return false;
+      const a = Date.parse(start), b = Date.parse(end);
+      return Number.isFinite(a) && Number.isFinite(b) && b >= a &&
+        b - a <= 91 * 86400000;
+    };
+    if (!last || !((!airStart && !airEnd && validRange(first, last)) ||
+        (!first && validRange(airStart, airEnd) && last < airStart!))) {
+      throw new Error("date range");
+    }
+    url.searchParams.set("include_adult", "false");
+    url.searchParams.set("sort_by", "popularity.desc");
   }
   url.searchParams.sort();
   return url;
