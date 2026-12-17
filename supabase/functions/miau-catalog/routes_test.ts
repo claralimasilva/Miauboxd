@@ -81,3 +81,16 @@ Deno.test("IGDB metadata uses fixed fields and bounded exact IDs", () => {
     check(rejected);
   }
 });
+
+
+Deno.test("external reviews only permit public work routes and fixed critic score fields", () => {
+  check(catalogRoute("tmdb", "/3/movie/42/reviews", {language:"pt-BR",page:"1"}).pathname.endsWith("/reviews"));
+  check(catalogRoute("tmdb", "/3/tv/42/reviews", {language:"pt-BR",page:"1"}).pathname.endsWith("/reviews"));
+  const q = igdbQuery(catalogRoute("igdb", "/v4/games", {id:"42"}));
+  check(q.includes("aggregated_rating,aggregated_rating_count,rating,rating_count"));
+  for (const path of ["/3/account/42/reviews","/3/tv/42/season/1/reviews","/3/movie/0/reviews"]) {
+    let rejected = false;
+    try { catalogRoute("tmdb",path,{}); } catch { rejected = true; }
+    check(rejected);
+  }
+});
