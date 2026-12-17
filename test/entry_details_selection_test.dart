@@ -196,7 +196,7 @@ void main() {
     expect(committed?.status, MediaStatus.planned);
     expect(find.byType(EntryDialog), findsOneWidget);
     expect(find.text('Obra adicionada à biblioteca'), findsOneWidget);
-    expect(find.byTooltip('Obra já adicionada à biblioteca'), findsOneWidget);
+    expect(find.byTooltip('Remover obra da biblioteca'), findsOneWidget);
     await tester.tap(find.byTooltip('Adicionar aos favoritos'));
     await tester.pumpAndSettle();
     expect(committed?.favorite, isTrue);
@@ -513,13 +513,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(EntryDialog), findsOneWidget);
       final added = tester.widget<IconButton>(
-        posterButton('Obra já adicionada à biblioteca'),
+        posterButton('Remover obra da biblioteca'),
       );
-      expect(added.onPressed, isNull);
+      expect(added.onPressed, isNotNull);
       expect((added.icon as Icon).icon, Icons.check_rounded);
       expect(find.text('Selecionar'), findsNothing);
       expect(find.text('Excluir obra'), findsOneWidget);
-      await tester.tap(find.text('Excluir obra'));
+      await tester.tap(posterButton('Remover obra da biblioteca'));
+      await tester.pumpAndSettle();
+      expect(find.text('Excluir obra?'), findsOneWidget);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(decodeLibrary(prefs.getString('library_v1')!).single.id, entry.id);
+      await tester.tap(posterButton('Remover obra da biblioteca'));
       await tester.pumpAndSettle();
       expect(find.text('Excluir obra?'), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
