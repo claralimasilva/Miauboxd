@@ -8,7 +8,7 @@ extension _LibraryPages on _LibraryScreenState {
         entries: items,
         prefs: view.prefs,
         restoreAccountLibrary: restoreAccountLibrary,
-        onSocialChanged: () { socialConsentCheckedUser = null; unawaited(initializeSocialSync()); },
+        onSocialChanged: scheduleSocialSync,
         onAccountConnected: () {
           unawaited(initializeSocialSync());
           if (_pendingProfileHandle != null) unawaited(openSharedProfile());
