@@ -98,6 +98,30 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     }
   }
 
+  // A post is an explicit action. Flush an already authorized pending
+  // projection only if the server has no matching work. Never auto-enable
+  // sharing or force a stale snapshot over another device.
+  Future<bool> syncCommunityWork(String user) async {
+    final prefs = view.prefs;
+    if (!mounted || !SocialLibrary.needsAutomaticSync(prefs, user)) return false;
+    if (savingProgress || socialSyncBusy || cloudOperationBusy) {
+      throw const CloudFailure('A biblioteca está sendo atualizada. Tente postar novamente.');
+    }
+    socialSyncBusy = true;
+    socialTimer?.cancel();
+    final client = http.Client();
+    try {
+      final cloud = MiauCloud(client);
+      await cloud.requireAccount(expectedUser: user);
+      if (!mounted || !SocialLibrary.needsAutomaticSync(prefs, user)) return false;
+      return await SocialLibrary(cloud).sync(List.of(items), expectedUser:user,prefs:prefs);
+    } finally {
+      client.close();
+      socialSyncBusy = false;
+      if (mounted) scheduleSocialSync();
+    }
+  }
+
   void scheduleSocialSync({bool retry = false}) {
     final owner = view.prefs.getString(SocialLibrary.autoOwnerKey);
     if (owner == null ||
