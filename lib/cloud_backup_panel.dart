@@ -264,6 +264,9 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
         cloudDigest(cloudPayload(widget.entries, prefs)) != original) {
       throw const CloudFailure('A biblioteca mudou. Tente sair novamente.');
     }
+    if (kIsWeb && webPushEnabled) {
+      await WebPushDevices(cloud).disableCurrent();
+    }
     if (!await prefs.setBool(cloudResetPendingKey, true)) {
       throw const CloudFailure('Não foi possível preparar a saída.');
     }
