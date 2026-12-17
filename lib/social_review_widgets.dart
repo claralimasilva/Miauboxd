@@ -14,7 +14,6 @@ import 'social_connections.dart';
 import 'social_hidden_works.dart';
 import 'social_reviews.dart';
 import 'social_review_projection.dart';
-import 'social_review_thread.dart';
 import 'social_profile_view.dart';
 import 'social_mention_text.dart';
 import 'social_report_button.dart';
@@ -369,6 +368,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         counts = await _reviewActions.summaries(
           data.reviews.map((r) => r.id).toList(),
           user: user,
+          includePreview: true,
         );
       } catch (_) {
         // A missing summary must not hide a readable review.
@@ -758,7 +758,7 @@ class _ReviewTile extends StatelessWidget {
     interaction: interaction,
     enabled: verified,
     refresh: () async {
-      final values = await actions.summaries([review.id], user: user);
+      final values = await actions.summaries([review.id], user: user, includePreview: true);
       return values[review.id] ??
           (throw const CloudFailure('Comentário indisponível.'));
     },
@@ -766,18 +766,14 @@ class _ReviewTile extends StatelessWidget {
         actions.like(review.id, review.id, user: user, wanted: wanted),
     sendReply: (id, body) =>
         actions.sendConfirmed(review.id, id, review.author, body, user: user),
-    openReplies: () async {
-      var changed = false;
-      await showDialog<void>(
-        context: context,
-        builder: (_) => SocialReviewThreadDialog(
-          review: review,
-          user: user,
-          onChanged: () => changed = true,
-        ),
-      );
-      return changed;
-    },
+    currentUser: user,
+    loadInlineReplies: (offset) => actions.inlineReplies(review.id, user: user, offset: offset),
+    sendMentionReply: (id, recipient, body) =>
+        actions.sendConfirmed(review.id, id, recipient, body, user: user),
+    editInlineReply: (id, body) => actions.edit(review.id, id, body, user: user),
+    deleteInlineReply: (id) => actions.remove(review.id, id, user: user),
+    // Other callers still use the standalone thread for notification deep links.
+    openReplies: () async => false,
   );
 }
 
