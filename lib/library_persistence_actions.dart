@@ -262,6 +262,50 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       );
   }
 
+  Future<bool> saveArtistCollection(List<MediaEntry> works, String? collectionId, String? newTitle) async {
+    if (!mounted || savingProgress || cloudOperationBusy) return false;
+    final prefs = view.prefs;
+    const key = 'media_collections_v1';
+    var librarySaved = false;
+    try {
+      if (!await canAccessArtistFavorites(prefs) || !mounted || savingProgress || cloudOperationBusy) return false;
+      final raw = prefs.getString(key);
+      final owner = prefs.getString(cloudLocalOwnerKey);
+      final collections = decodeCollections(raw ?? '[]');
+      final id = collectionId ?? DateTime.now().microsecondsSinceEpoch.toString();
+      final plan = planArtistCollection(library: List.of(items), collections: collections,
+        works: works, collectionId: id, newTitle: newTitle);
+      // Keep the library and collection references consistent: store works first.
+      // On a preference failure retain the saved works and allow retry.
+      if (plan.addedWorks > 0) {
+        if (!await commitCollectionChange(plan.entries, evaluateRewards: false)) {
+          throw StateError('Library write failed');
+        }
+        librarySaved = true;
+      }
+      if (!mounted || savingProgress || cloudOperationBusy ||
+          owner != prefs.getString(cloudLocalOwnerKey) ||
+          raw != prefs.getString(key) ||
+          !await canAccessArtistFavorites(prefs) ||
+          !mounted || savingProgress || cloudOperationBusy ||
+          owner != prefs.getString(cloudLocalOwnerKey) ||
+          raw != prefs.getString(key) ||
+          !plan.entries.every((e) => items.any((item) => item.id == e.id))) {
+        throw StateError('Collection changed');
+      }
+      if (!await prefs.setString(key, encodeCollections(plan.collections))) {
+        throw StateError('Collection write failed');
+      }
+      if (mounted) scheduleCloudBackup();
+      return true;
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+        librarySaved ? 'Obras salvas na biblioteca. Não foi possível salvar a coleção; tente novamente.'
+          : 'Não foi possível salvar a coleção. Tente novamente.')));
+      return false;
+    }
+  }
+
   Future<bool> commitCollectionChange(
     List<MediaEntry> next, {
     String? undoMessage,
