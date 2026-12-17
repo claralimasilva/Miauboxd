@@ -19,7 +19,10 @@ const cloudKey = 'sb_publishable_s_rss8MaInl5RhnhbaltRQ_ey0oqBMM';
 const cloudApp = 'miauboxd';
 // Shared Pages paths are not isolated browser origins. Enable web account
 // storage only after the operator approves the origin trust boundary.
-final webAccountEnabled = !kIsWeb || (const bool.fromEnvironment('MIAU_OAUTH_WEB_ENABLED') && Uri.base.origin == 'https://miauboxd.vercel.app');
+final webAccountEnabled =
+    !kIsWeb ||
+    (const bool.fromEnvironment('MIAU_OAUTH_WEB_ENABLED') &&
+        Uri.base.origin == 'https://miauboxd.vercel.app');
 const cloudStringKeys = [
   'media_collections_v1',
   'miau_goals_v1',
@@ -147,7 +150,8 @@ class MiauCloud {
             'MIAU_OAUTH_REDIRECT',
             defaultValue: 'https://miau-conta.vercel.app/callback/miauboxd',
           );
-    if (!enabled || !webAccountEnabled || id.isEmpty || redirect.isEmpty) return null;
+    if (!enabled || !webAccountEnabled || id.isEmpty || redirect.isEmpty)
+      return null;
     if (kIsWeb &&
         (id == '47128ba6-85fd-4eae-b1b3-fba54ce7138a' ||
             !RegExp(
