@@ -52,7 +52,8 @@ class _WebPushTileState extends State<WebPushTile> {
       if (mounted) {
         setState(() {
           ready = available;
-          subscribed = raw.isNotEmpty && (prefs.getBool('web_push_opt_in_v1') ?? false);
+          subscribed =
+              raw.isNotEmpty && (prefs.getBool('web_push_opt_in_v1') ?? false);
           message = available
               ? 'Ative ou desative neste dispositivo.'
               : 'No iPhone, instale o app pela Tela de Início (iOS 16.4 ou superior).';

@@ -44,7 +44,15 @@ Future<bool> syncWorkReminders(
   bool force = false,
 }) async {
   if (isWebRuntime) {
-    return WebPushSchedule.sync('reminder', webReminderEvents(entries, DateTime.now(), enabled: prefs.getBool('notifications_enabled') ?? true), prefs);
+    return WebPushSchedule.sync(
+      'reminder',
+      webReminderEvents(
+        entries,
+        DateTime.now(),
+        enabled: prefs.getBool('notifications_enabled') ?? true,
+      ),
+      prefs,
+    );
   }
   if (!isAndroidNative) return true;
   try {

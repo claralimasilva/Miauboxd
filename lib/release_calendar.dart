@@ -41,7 +41,17 @@ class ReleaseCalendarController extends ChangeNotifier {
   Future<void> schedule(List<MediaEntry> entries) async {
     if (disposed) return;
     if (isWebRuntime) {
-      await WebPushSchedule.sync('episode', webEpisodeEvents(entries, releases, DateTime.now(), enabled: enabled, muted: muted), prefs);
+      await WebPushSchedule.sync(
+        'episode',
+        webEpisodeEvents(
+          entries,
+          releases,
+          DateTime.now(),
+          enabled: enabled,
+          muted: muted,
+        ),
+        prefs,
+      );
       return;
     }
     if (!isAndroidNative) return;
