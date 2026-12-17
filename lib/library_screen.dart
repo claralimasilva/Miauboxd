@@ -60,8 +60,9 @@ class _LibraryScreenState extends State<LibraryScreen>
     final client = http.Client();
     try {
       final result = await MiauAwardService(MiauCloud(client)).current();
-      if (mounted)
+      if (mounted) {
         setState(() => _awardEdition = result?.year == year ? result : null);
+      }
     } catch (_) {
       if (mounted) setState(() => _awardEdition = null);
     } finally {
@@ -119,8 +120,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       );
       if (!detailsContext.mounted ||
           prize == null ||
-          !edition.acceptsSuggestions(DateTime.now()))
+          !edition.acceptsSuggestions(DateTime.now())) {
         return;
+      }
       final added = await service.suggest(
         edition.year,
         awardCategoryFor(prize, work.kind),
@@ -160,11 +162,12 @@ class _LibraryScreenState extends State<LibraryScreen>
   void _updatePatinhasSeason() {
     if (!mounted) return;
     final year = patinhasCampaignYear(DateTime.now());
-    if (_patinhasYear != year)
+    if (_patinhasYear != year) {
       setState(() {
         _patinhasYear = year;
         _awardEdition = null;
       });
+    }
   }
 
   Future<void> openPatinhasCampaign() async {
