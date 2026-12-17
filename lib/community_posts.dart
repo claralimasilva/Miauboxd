@@ -561,8 +561,39 @@ class CommunityPosts {
   }
 }
 
+/// A server-authorized reply preview, never persisted to disk.
+class CommunityReplyPreview {
+  const CommunityReplyPreview({
+    required this.id,
+    required this.author,
+    required this.username,
+    required this.name,
+    required this.avatar,
+    required this.body,
+    this.recipientHandle,
+  });
+  final String id, author, username, name, body;
+  final int avatar;
+  final String? recipientHandle;
+
+  factory CommunityReplyPreview.fromJson(Map row) {
+    final author = row['author'] as Map;
+    final recipient = row['recipient'];
+    return CommunityReplyPreview(
+      id: row['id'] as String,
+      author: row['author_id'] as String,
+      username: author['username'] as String,
+      name: author['display_name'] as String,
+      avatar: author['avatar'] as int,
+      body: row['body'] as String,
+      recipientHandle: recipient is Map ? recipient['username'] as String? : null,
+    );
+  }
+}
+
 class CommunityInteraction {
-  const CommunityInteraction(this.likes, this.liked, this.replies);
+  const CommunityInteraction(this.likes, this.liked, this.replies, {this.preview});
   final int likes, replies;
   final bool liked;
+  final CommunityReplyPreview? preview;
 }
