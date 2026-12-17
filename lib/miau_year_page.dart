@@ -59,8 +59,9 @@ class _MiauYearPageState extends State<MiauYearPage> {
     try {
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
-      final render = boundaries[selected].currentContext?.findRenderObject()
-          as RenderRepaintBoundary?;
+      final render =
+          boundaries[selected].currentContext?.findRenderObject()
+              as RenderRepaintBoundary?;
       if (render == null || render.size.width <= 0) {
         throw StateError('Card indisponível');
       }
@@ -98,7 +99,8 @@ class _MiauYearPageState extends State<MiauYearPage> {
       MediaKind.anime: 'Animes',
       MediaKind.game: 'Jogos',
     };
-    String time(int value) => value > 0 ? durationLabel(value) : 'Sem tempo conhecido';
+    String time(int value) =>
+        value > 0 ? durationLabel(value) : 'Sem tempo conhecido';
     return switch (page) {
       0 => [
         '${data.totalWorks} obras com registros no ano',
@@ -198,7 +200,8 @@ class _MiauYearPageState extends State<MiauYearPage> {
                         padding: const EdgeInsets.symmetric(horizontal: 2),
                         child: LinearProgressIndicator(
                           value: i <= index ? 1 : 0,
-                          semanticsLabel: 'Página ${i + 1} de ${boundaries.length}',
+                          semanticsLabel:
+                              'Página ${i + 1} de ${boundaries.length}',
                         ),
                       ),
                     ),
@@ -220,7 +223,9 @@ class _MiauYearPageState extends State<MiauYearPage> {
                     child: RepaintBoundary(
                       key: boundaries[page],
                       child: Container(
-                        constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                        constraints: BoxConstraints(
+                          minHeight: constraints.maxHeight,
+                        ),
                         padding: const EdgeInsets.all(24),
                         decoration: BoxDecoration(
                           color: colors.primaryContainer,
@@ -239,20 +244,30 @@ class _MiauYearPageState extends State<MiauYearPage> {
                             children: [
                               Image.asset('assets/logo.png', height: 56),
                               const SizedBox(height: 24),
-                              Text(titles[page], style: TextStyle(
-                                fontFamily: 'Fredoka',
-                                fontSize: 32,
-                                color: colors.onPrimaryContainer,
-                              )),
-                              Text('$year · ${data.partial ? 'Parcial' : 'Ano encerrado'}'),
+                              Text(
+                                titles[page],
+                                style: TextStyle(
+                                  fontFamily: 'Fredoka',
+                                  fontSize: 32,
+                                  color: colors.onPrimaryContainer,
+                                ),
+                              ),
+                              Text(
+                                '$year · ${data.partial ? 'Parcial' : 'Ano encerrado'}',
+                              ),
                               const SizedBox(height: 24),
                               for (final line in lines(data, page))
                                 Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 8),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 8,
+                                  ),
                                   child: Text(line),
                                 ),
                               const SizedBox(height: 16),
-                              const Text('Miauboxd', style: TextStyle(fontSize: 14)),
+                              const Text(
+                                'Miauboxd',
+                                style: TextStyle(fontSize: 14),
+                              ),
                             ],
                           ),
                         ),
@@ -265,7 +280,9 @@ class _MiauYearPageState extends State<MiauYearPage> {
             if (index == 4)
               CheckboxListTile(
                 value: includeTitles,
-                onChanged: busy ? null : (value) => setState(() => includeTitles = value ?? false),
+                onChanged: busy
+                    ? null
+                    : (value) => setState(() => includeTitles = value ?? false),
                 title: const Text('Incluir títulos e notas ao compartilhar'),
                 controlAffinity: ListTileControlAffinity.leading,
               ),
@@ -278,7 +295,9 @@ class _MiauYearPageState extends State<MiauYearPage> {
                   icon: const Icon(Icons.chevron_left),
                 ),
                 FilledButton.icon(
-                  onPressed: busy || (index == 4 && !includeTitles) ? null : share,
+                  onPressed: busy || (index == 4 && !includeTitles)
+                      ? null
+                      : share,
                   icon: const Icon(Icons.share_outlined),
                   label: const Text('Compartilhar card'),
                 ),

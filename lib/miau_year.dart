@@ -15,7 +15,9 @@ class MiauYear {
         ? DateTime(
             year - 1,
             local.month,
-            local.day.clamp(1, DateTime(year - 1, local.month + 1, 0).day).toInt(),
+            local.day
+                .clamp(1, DateTime(year - 1, local.month + 1, 0).day)
+                .toInt(),
             local.hour,
             local.minute,
             local.second,
@@ -24,12 +26,17 @@ class MiauYear {
           )
         : DateTime(year);
     final currentEntries = _through(entries, cutoff, inclusive: partial);
-    final previousEntries = _through(entries, previousCutoff, inclusive: partial);
+    final previousEntries = _through(
+      entries,
+      previousCutoff,
+      inclusive: partial,
+    );
     stats = LibraryStatistics(currentEntries, year);
     previous = LibraryStatistics(previousEntries, year - 1);
     final insights = DiaryInsights(currentEntries);
-    final dated = insights.days.entries.where((row) => row.key.year == year).toList()
-      ..sort((a, b) => a.key.compareTo(b.key));
+    final dated =
+        insights.days.entries.where((row) => row.key.year == year).toList()
+          ..sort((a, b) => a.key.compareTo(b.key));
     activeDays = dated.length;
     var run = 0;
     DateTime? last;
@@ -40,17 +47,22 @@ class MiauYear {
       last = row.key;
     }
     genres = insights.genres(year);
-    final works = uniqueCatalogWorks(currentEntries.where((entry) {
-      if (entry.isSoftware) return false;
-      return entry.history.any((record) => record.at.toLocal().year == year) ||
-          LibraryStatistics([entry], year).syncedPlayedMinutes > 0;
-    }));
+    final works = uniqueCatalogWorks(
+      currentEntries.where((entry) {
+        if (entry.isSoftware) return false;
+        return entry.history.any(
+              (record) => record.at.toLocal().year == year,
+            ) ||
+            LibraryStatistics([entry], year).syncedPlayedMinutes > 0;
+      }),
+    );
     worksByKind = {
       for (final kind in MediaKind.values)
         kind: works.where((entry) => entry.kind == kind).length,
     };
-    favorites = works.where((entry) => entry.favorite).map((e) => e.title).toList()
-      ..sort();
+    favorites =
+        works.where((entry) => entry.favorite).map((e) => e.title).toList()
+          ..sort();
     final ranked = works.where((entry) => entry.rating > 0).toList()
       ..sort((a, b) {
         final score = b.rating.compareTo(a.rating);
