@@ -93,8 +93,9 @@ class HiddenDiscoverPage extends StatelessWidget {
       valueListenable: discoverHiddenRevision,
       builder: (context, _, _) {
         final rows = readHiddenDiscover(prefs);
-        if (rows.isEmpty)
+        if (rows.isEmpty) {
           return const Center(child: Text('Nenhuma obra oculta.'));
+        }
         return ListView.builder(
           padding: const EdgeInsets.all(16),
           itemCount: rows.length,

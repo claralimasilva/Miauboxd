@@ -66,15 +66,18 @@ class HiddenDiscoverWork {
 }
 
 List<HiddenDiscoverWork> decodeHiddenDiscover(String raw) {
-  if (raw.length > 1024 * 1024)
+  if (raw.length > 1024 * 1024) {
     throw const FormatException('Lista muito grande.');
+  }
   final rows = jsonDecode(raw);
-  if (rows is! List || rows.length > 2000)
+  if (rows is! List || rows.length > 2000) {
     throw const FormatException('Lista inválida.');
+  }
   final ids = <String>{};
   return rows.map((row) {
-    if (row is! Map<String, dynamic>)
+    if (row is! Map<String, dynamic>) {
       throw const FormatException('Registro inválido.');
+    }
     final item = HiddenDiscoverWork.fromJson(row);
     if (!ids.add(item.id)) throw const FormatException('Obra duplicada.');
     return item;
@@ -98,8 +101,9 @@ Future<void> writeHiddenDiscover(
 ) async {
   final raw = jsonEncode(rows.map((row) => row.toJson()).toList());
   decodeHiddenDiscover(raw);
-  if (!await prefs.setString(discoverHiddenKey, raw))
+  if (!await prefs.setString(discoverHiddenKey, raw)) {
     throw StateError('Não foi possível salvar.');
+  }
   discoverHiddenRevision.value++;
 }
 
