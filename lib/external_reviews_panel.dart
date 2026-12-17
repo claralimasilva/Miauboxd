@@ -12,7 +12,9 @@ class ExternalReviewsPanel extends StatefulWidget {
     required this.work,
     required this.episode,
     required this.service,
+    this.initialData,
   });
+  final ExternalReviewData? initialData;
   final MediaEntry work;
   final int episode;
   final ExternalReviews service;
@@ -28,7 +30,8 @@ class ExternalReviewsPanelState extends State<ExternalReviewsPanel> {
   @override
   void initState() {
     super.initState();
-    if (widget.episode == 0) refresh();
+    _data = widget.initialData;
+    if (widget.episode == 0 && _data == null) refresh();
   }
 
   Future<void> refresh() async {
@@ -86,6 +89,13 @@ class ExternalReviewsPanelState extends State<ExternalReviewsPanel> {
     ),
   );
 
+  Widget _reviewLink(ExternalReviewLink link) => ListTile(
+    leading: const Icon(Icons.open_in_new_rounded),
+    title: Text(link.title),
+    subtitle: Text([link.source, ?link.language, ?link.rating].join(' · ')),
+    onTap: () => _open(link.url),
+  );
+
   @override
   Widget build(BuildContext context) {
     if (widget.episode != 0) {
@@ -103,7 +113,8 @@ class ExternalReviewsPanelState extends State<ExternalReviewsPanel> {
         data?.ratings.where((row) => row.critics) ?? const <ExternalRating>[];
     final audience =
         data?.ratings.where((row) => !row.critics) ?? const <ExternalRating>[];
-    final links = data?.links ?? const <ExternalReviewLink>[];
+    final professional = data?.links.where((row) => row.critics) ?? const <ExternalReviewLink>[];
+    final links = data?.links.where((row) => !row.critics).toList() ?? const <ExternalReviewLink>[];
     final theme = Theme.of(context);
     return RefreshIndicator(
       onRefresh: refresh,
@@ -112,52 +123,29 @@ class ExternalReviewsPanelState extends State<ExternalReviewsPanel> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
         children: [
-          Text('Crítica especializada', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 4),
-          const Text(
-            'Notas de fontes externas, independentes das avaliações Miauboxd.',
-          ),
           if (_busy && data == null) ...[
-            const SizedBox(height: 12),
-            for (var i = 0; i < 3; i++)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 8),
-                child: SkeletonBlock(height: 64, radius: 12),
-              ),
-          ] else ...[
-            if (critics.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text(
-                  'Nenhuma nota de críticos disponível nas fontes autorizadas para esta obra.',
-                ),
-              ),
-            for (final row in critics) _rating(row),
-            const SizedBox(height: 16),
-            Text('Resenhas profissionais', style: theme.textTheme.titleMedium),
-            const Text(
-              'Textos de críticos individuais ainda não estão disponíveis por uma integração autorizada.',
+            for (var i = 0; i < 3; i++) const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: SkeletonBlock(height: 64, radius: 12),
             ),
-            const SizedBox(height: 16),
-            Text('Comunidade externa', style: theme.textTheme.titleMedium),
-            const Text('Avaliações de usuários de outras plataformas.'),
-            for (final row in audience) _rating(row),
-            if (audience.isEmpty && links.isEmpty)
-              const Text('Sem avaliações externas disponíveis.'),
-            if (links.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              const Text(
-                'Os links podem conter spoilers. O conteúdo original abre fora do app.',
-              ),
-              for (final link in links)
-                ListTile(
-                  leading: const Icon(Icons.open_in_new_rounded),
-                  title: Text(link.title),
-                  subtitle: Text(
-                    [link.source, ?link.language, ?link.rating].join(' · '),
-                  ),
-                  onTap: () => _open(link.url),
-                ),
+          ] else ...[
+            if (critics.isNotEmpty || professional.isNotEmpty) ...[
+              Text('Crítica especializada', style: theme.textTheme.titleMedium),
+              const Text('Notas externas, independentes das avaliações Miauboxd.'),
+              for (final row in critics) _rating(row),
+              if (professional.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text('Resenhas profissionais', style: theme.textTheme.titleMedium),
+                const Text('A leitura na fonte original pode conter spoilers.'),
+                for (final link in professional) _reviewLink(link),
+              ],
+              const SizedBox(height: 16),
+            ],
+            if (audience.isNotEmpty || links.any((row) => row.individual)) ...[
+              Text('Comunidade externa', style: theme.textTheme.titleMedium),
+              for (final row in audience) _rating(row),
+              const Text('A leitura na fonte original pode conter spoilers.'),
+              for (final link in links) _reviewLink(link),
             ],
             if (data?.failed == true)
               const Text(
