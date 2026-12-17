@@ -192,7 +192,8 @@ class ExternalReviews {
       return const ExternalReviewData([], [], false);
     }
     final ids = catalogIdentifiers(work).toList()..sort();
-    final key = '${work.kind.index}:${ids.join(',')}';
+    final platforms = work.platforms.toList()..sort();
+    final key = '${work.kind.index}:${ids.join(',')}:${work.kind == MediaKind.game ? "${work.title}:${work.releaseYear}:${platforms.join(',')}" : ""}';
     final cached = _cache[key];
     if (cached != null &&
         DateTime.now().difference(cached.$1) <
