@@ -78,35 +78,55 @@ class WorkReminderTile extends StatelessWidget {
     required this.reminder,
     required this.globallyEnabled,
     required this.onChanged,
+    this.iconOnly = false,
+    this.iconStyle,
+    this.enabled = true,
   });
   final WorkReminder? reminder;
   final bool globallyEnabled;
   final ValueChanged<WorkReminder?> onChanged;
 
+  final bool iconOnly;
+  final ButtonStyle? iconStyle;
+  final bool enabled;
+
+  Future<void> _edit(BuildContext context) async {
+    final result = await showDialog<({WorkReminder? reminder})>(
+      context: context,
+      builder: (_) =>
+          _ReminderDialog(initial: reminder, globallyEnabled: globallyEnabled),
+    );
+    if (context.mounted && result != null) onChanged(result.reminder);
+  }
+
   @override
-  Widget build(BuildContext context) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    leading: Icon(
+  Widget build(BuildContext context) {
+    final icon = Icon(
       reminder == null
           ? Icons.notifications_none_rounded
           : Icons.notifications_active_outlined,
-    ),
-    title: const Text('Lembrete personalizado'),
-    subtitle: Text(
-      reminder == null ? 'Escolher dias e horário' : reminderLabel(reminder!),
-    ),
-    trailing: const Icon(Icons.chevron_right_rounded),
-    onTap: () async {
-      final result = await showDialog<({WorkReminder? reminder})>(
-        context: context,
-        builder: (_) => _ReminderDialog(
-          initial: reminder,
-          globallyEnabled: globallyEnabled,
-        ),
+    );
+    if (iconOnly) {
+      return IconButton.filled(
+        style: iconStyle,
+        tooltip: reminder == null
+            ? 'Configurar lembrete'
+            : 'Editar lembrete: ${reminderLabel(reminder!)}',
+        icon: icon,
+        onPressed: enabled ? () => _edit(context) : null,
       );
-      if (context.mounted && result != null) onChanged(result.reminder);
-    },
-  );
+    }
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: icon,
+      title: const Text('Lembrete personalizado'),
+      subtitle: Text(
+        reminder == null ? 'Escolher dias e horário' : reminderLabel(reminder!),
+      ),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: enabled ? () => _edit(context) : null,
+    );
+  }
 }
 
 class _ReminderDialog extends StatefulWidget {

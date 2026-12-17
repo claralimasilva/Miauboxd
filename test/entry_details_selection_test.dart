@@ -4,9 +4,246 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/library.dart';
+import 'package:miauboxd/discover_hidden.dart';
 import 'package:miauboxd/main.dart';
 
+Finder posterButton(String tooltip) => find.byWidgetPredicate(
+  (widget) => widget is IconButton && widget.tooltip == tooltip,
+);
+
 void main() {
+  testWidgets('source is a compact link without a visible raw URL', (
+    tester,
+  ) async {
+    const url = 'https://www.themoviedb.org/movie/42';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EntryDialog(
+            kind: MediaKind.film,
+            entry: MediaEntry(
+              id: 'tmdb:movie:42',
+              title: 'Filme',
+              kind: MediaKind.film,
+              source: 'TMDB',
+              sourceUrl: url,
+            ),
+            isSaved: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final source = find.widgetWithText(TextButton, 'TMDB');
+    expect(source, findsOneWidget);
+    expect(
+      find.descendant(
+        of: source,
+        matching: find.byIcon(Icons.open_in_new_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.widget<TextButton>(source).onPressed, isNotNull);
+    expect(find.text(url), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('quick actions confirm above the card after successful writes', (
+    tester,
+  ) async {
+    MediaEntry? committed;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EntryDialog(
+            kind: MediaKind.film,
+            entry: MediaEntry(
+              id: 'feedback-film',
+              title: 'Filme',
+              kind: MediaKind.film,
+            ),
+            isSaved: false,
+            onQuickAdd: (entry) async {
+              committed = entry;
+              return true;
+            },
+            onSavePosterAction: (previous, next) async {
+              committed = next;
+              return true;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byTooltip(
+        'Adicionar a ${statusLabel(MediaKind.film, MediaStatus.planned)}',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(committed?.status, MediaStatus.planned);
+    expect(find.byType(EntryDialog), findsOneWidget);
+    expect(find.text('Obra adicionada à biblioteca'), findsOneWidget);
+    expect(find.byTooltip('Obra já adicionada à biblioteca'), findsOneWidget);
+    await tester.tap(find.byTooltip('Adicionar aos favoritos'));
+    await tester.pumpAndSettle();
+    expect(committed?.favorite, isTrue);
+    expect(find.text('Adicionado aos favoritos'), findsOneWidget);
+    expect(find.text('Obra adicionada à biblioteca'), findsNothing);
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.byKey(const ValueKey('entry-action-feedback')), findsNothing);
+  });
+
+  testWidgets('compact details show release year and status before metadata', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EntryDialog(
+            kind: MediaKind.film,
+            entry: MediaEntry(
+              id: 'tmdb:movie:42',
+              title: 'Filme',
+              kind: MediaKind.film,
+              releaseYear: '2026',
+              externalRating: 'IMDb 7.4/10',
+              synopsis: List.filled(50, 'Sinopse extensa.').join(' '),
+            ),
+            prefs: prefs,
+            isSaved: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Filme (2026)'), findsOneWidget);
+    final status = find.byType(MiauStatusSelector);
+    expect(status.hitTestable(), findsOneWidget);
+    expect(
+      tester.getBottomLeft(status).dy,
+      lessThan(tester.getTopLeft(find.text('IMDb 7.4/10')).dy),
+    );
+    final community = posterButton('Avaliações da comunidade');
+    expect(community, findsOneWidget);
+    final add = posterButton(
+      'Adicionar a ${statusLabel(MediaKind.film, MediaStatus.planned)}',
+    );
+    final first = tester.getRect(add);
+    final last = tester.getRect(community);
+    final statusRect = tester.getRect(status);
+    expect(first.left, closeTo(statusRect.left, 1));
+    expect(last.right, closeTo(statusRect.right, 1));
+    expect(first.center.dy, closeTo(last.center.dy, 1));
+    expect(first.width, closeTo(last.width, 1));
+    expect(first.width, greaterThanOrEqualTo(48));
+    expect(
+      (tester.widget<IconButton>(community).icon as Icon).icon,
+      Icons.chat_bubble_outline_rounded,
+    );
+    expect(
+      tester.getBottomLeft(community).dy,
+      lessThan(tester.getTopLeft(status).dy),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Discover visibility is a poster icon and reflects changes', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final entry = MediaEntry(
+      id: 'tmdb:movie:42',
+      title: 'Filme',
+      kind: MediaKind.film,
+      source: 'TMDB',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EntryDialog(
+            kind: MediaKind.film,
+            entry: entry,
+            prefs: prefs,
+            isSaved: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final hide = posterButton('Não mostrar no Descobrir');
+    final share = find.byTooltip('Compartilhar link da obra');
+    expect(hide, findsOneWidget);
+    expect(tester.getCenter(hide).dy, tester.getCenter(share).dy);
+    expect(tester.getCenter(hide).dx, greaterThan(tester.getCenter(share).dx));
+    expect(
+      (tester.widget<IconButton>(hide).icon as Icon).icon,
+      Icons.visibility_off_outlined,
+    );
+    await hideDiscoverWork(prefs, entry);
+    await tester.pumpAndSettle();
+    final show = posterButton('Mostrar no Descobrir');
+    expect(show, findsOneWidget);
+    expect(
+      (tester.widget<IconButton>(show).icon as Icon).icon,
+      Icons.visibility_outlined,
+    );
+  });
+
+  testWidgets('poster actions use readable colors in both themes', (
+    tester,
+  ) async {
+    for (final brightness in Brightness.values) {
+      final colors = ColorScheme.fromSeed(
+        seedColor: const Color(0xFFECA5BF),
+        brightness: brightness,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(colorScheme: colors),
+          home: Scaffold(
+            body: EntryDialog(
+              key: ValueKey(brightness),
+              kind: MediaKind.film,
+              entry: MediaEntry(
+                id: 'poster-actions',
+                title: 'Filme',
+                kind: MediaKind.film,
+              ),
+              isSaved: false,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final tooltip in [
+        'Adicionar a ${statusLabel(MediaKind.film, MediaStatus.planned)}',
+        'Adicionar aos favoritos',
+        'Compartilhar link da obra',
+      ]) {
+        final button = tester.widget<IconButton>(posterButton(tooltip));
+        expect(button.style!.backgroundColor!.resolve({}), colors.primary);
+        expect(button.style!.foregroundColor!.resolve({}), colors.onPrimary);
+      }
+      await tester.tap(find.byTooltip('Adicionar aos favoritos'));
+      await tester.pumpAndSettle();
+      final favorite = tester.widget<IconButton>(
+        posterButton('Remover dos favoritos'),
+      );
+      expect(favorite.isSelected, isTrue);
+      expect(
+        favorite.style!.foregroundColor!.resolve({WidgetState.selected}),
+        colors.onPrimary,
+      );
+    }
+  });
+
   testWidgets('quick add returns planned work without a second confirmation', (
     tester,
   ) async {
@@ -137,6 +374,11 @@ void main() {
       await tester.tap(cover);
       await tester.pumpAndSettle();
       expect(find.byType(EntryDialog), findsOneWidget);
+      final added = tester.widget<IconButton>(
+        posterButton('Obra já adicionada à biblioteca'),
+      );
+      expect(added.onPressed, isNull);
+      expect((added.icon as Icon).icon, Icons.check_rounded);
       expect(find.text('Selecionar'), findsNothing);
       expect(find.text('Excluir obra'), findsOneWidget);
       await tester.tap(find.text('Excluir obra'));

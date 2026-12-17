@@ -1310,11 +1310,6 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                             style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(color: colors.onSurfaceVariant),
                           ),
-                        CommunityReviewButton(
-                          entry: entry,
-                          episode: number,
-                          key: ValueKey('community-$number'),
-                        ),
                         if (watched && widget.onReaction != null) ...[
                           const Divider(height: 24),
                           const Text('Como você se sentiu?'),
@@ -1352,15 +1347,17 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                   }),
                             child: const Text('Remover nota'),
                           ),
-                          TextField(
-                            controller: review,
-                            enabled: !busy,
-                            maxLines: 3,
-                            onChanged: (_) => setState(() => dirty = true),
-                            decoration: const InputDecoration(
-                              labelText: 'Comentário (opcional)',
+                          if (review.text.trim().isNotEmpty)
+                            ExpansionTile(
+                              tilePadding: EdgeInsets.zero,
+                              title: const Text('Comentário anterior'),
+                              subtitle: Text(
+                                privateReview
+                                    ? 'Privado'
+                                    : 'Registro preservado',
+                              ),
+                              children: [SelectableText(review.text)],
                             ),
-                          ),
                           SwitchListTile(
                             dense: true,
                             contentPadding: EdgeInsets.zero,
@@ -1377,10 +1374,20 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                             value: privateReview,
                             onChanged: busy
                                 ? null
-                                : (value) => setState(() {
-                                    privateReview = value;
-                                    dirty = true;
-                                  }),
+                                : (value) async {
+                                    if (await confirmLegacyReviewVisibility(
+                                          context,
+                                          wasPrivate: privateReview,
+                                          nextPrivate: value,
+                                          legacyText: review.text,
+                                        ) &&
+                                        mounted) {
+                                      setState(() {
+                                        privateReview = value;
+                                        dirty = true;
+                                      });
+                                    }
+                                  },
                             secondary: Icon(
                               privateReview
                                   ? Icons.lock_outline
@@ -1400,6 +1407,16 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                             ),
                           ),
                         ],
+                        const SizedBox(height: 8),
+                        CommunityReviewButton(
+                          entry: entry,
+                          episode: number,
+                          key: ValueKey('community-$number'),
+                          beforeOpen: () async {
+                            if (busy) return false;
+                            return saveReaction();
+                          },
+                        ),
                         if (busy) const LinearProgressIndicator(),
                         if (error.isNotEmpty)
                           Text(error, style: TextStyle(color: colors.error)),

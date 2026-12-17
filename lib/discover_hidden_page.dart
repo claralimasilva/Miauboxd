@@ -9,6 +9,7 @@ Future<bool> confirmDiscoverVisibility(
   SharedPreferences prefs,
   MediaEntry entry, {
   VoidCallback? onChanged,
+  void Function(String message, bool error)? onFeedback,
 }) async {
   final hidden = isDiscoverHidden(entry, readHiddenDiscover(prefs));
   final confirmed = await showDialog<bool>(
@@ -42,7 +43,12 @@ Future<bool> confirmDiscoverVisibility(
       await hideDiscoverWork(prefs, entry);
     }
     onChanged?.call();
-    if (context.mounted) {
+    if (context.mounted && onFeedback != null) {
+      onFeedback(
+        hidden ? 'Obra visível no Descobrir' : 'Obra oculta no Descobrir',
+        false,
+      );
+    } else if (context.mounted) {
       final messenger = ScaffoldMessenger.maybeOf(context);
       messenger?.hideCurrentSnackBar();
       messenger?.showSnackBar(
@@ -73,7 +79,9 @@ Future<bool> confirmDiscoverVisibility(
     }
     return true;
   } catch (_) {
-    if (context.mounted) {
+    if (context.mounted && onFeedback != null) {
+      onFeedback('Não foi possível salvar a preferência.', true);
+    } else if (context.mounted) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         const SnackBar(content: Text('Não foi possível salvar a preferência.')),
       );

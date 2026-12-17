@@ -17,11 +17,18 @@ import 'library.dart';
 import 'loading_skeleton.dart';
 
 class AvailabilityOffer {
-  const AvailabilityOffer(this.name, this.group, this.url, {this.logo = ''});
+  const AvailabilityOffer(
+    this.name,
+    this.group,
+    this.url, {
+    this.logo = '',
+    this.fallbackUrl = '',
+  });
   final String name;
   final String group;
   final String url;
   final String logo;
+  final String fallbackUrl;
 }
 
 class WorkAvailability {
@@ -124,44 +131,75 @@ class WorkAvailability {
           /* AniList can still provide non-regional offers. */
         }
       }
-      if (regional.isNotEmpty) return regional;
       final ani = ids.where((id) => id.startsWith('anilist:')).firstOrNull;
       final mal = ids.where((id) => id.startsWith('mal:')).firstOrNull;
       final id = int.tryParse((ani ?? mal ?? '').split(':').last);
       if (id == null) return regional;
       final field = ani != null ? 'id' : 'idMal';
-      final response = await client.post(
-        Uri.https('graphql.anilist.co', '/'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'query':
-              'query(\$id:Int){Media($field:\$id,type:ANIME){streamingEpisodes{site url}}}',
-          'variables': {'id': id},
-        }),
-      );
-      if (response.statusCode != 200) {
-        throw const CatalogException('Indisponível');
-      }
-      final data = jsonDecode(response.body) as JsonMap;
-      if (data['errors'] != null) throw const CatalogException('Indisponível');
-      final rows =
-          ((data['data'] as JsonMap?)?['Media']
-                  as JsonMap?)?['streamingEpisodes']
-              as List? ??
-          [];
-      final offers = <String, AvailabilityOffer>{};
-      for (final row in rows.whereType<JsonMap>()) {
-        final name = cleanText(row['site']);
-        final url = cleanText(row['url']);
-        if (name.isNotEmpty && validLink(url)) {
-          offers.putIfAbsent(
-            name,
-            () => AvailabilityOffer(name, 'Streaming', url),
-          );
+      try {
+        final response = await client.post(
+          Uri.https('graphql.anilist.co', '/'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'query':
+                'query(\$id:Int){Media($field:\$id,type:ANIME){externalLinks{site url type} streamingEpisodes{site url}}}',
+            'variables': {'id': id},
+          }),
+        );
+        if (response.statusCode != 200) {
+          throw const CatalogException('Indisponível');
         }
+        final data = jsonDecode(response.body) as JsonMap;
+        if (data['errors'] != null)
+          throw const CatalogException('Indisponível');
+        final media = (data['data'] as JsonMap?)?['Media'] as JsonMap?;
+        final offers = <String, AvailabilityOffer>{};
+        String providerKey(String name) =>
+            name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+        void addLink(JsonMap row) {
+          final name = cleanText(row['site']);
+          final url = cleanText(row['url']);
+          if (name.isNotEmpty && validLink(url)) {
+            offers.putIfAbsent(
+              providerKey(name),
+              () => AvailabilityOffer(name, 'Streaming', url),
+            );
+          }
+        }
+
+        // Prefer title-level legal streaming links, then individual episodes.
+        for (final row
+            in (media?['externalLinks'] as List? ?? []).whereType<JsonMap>()) {
+          if (row['type'] == 'STREAMING') addLink(row);
+        }
+        for (final row
+            in (media?['streamingEpisodes'] as List? ?? [])
+                .whereType<JsonMap>()) {
+          addLink(row);
+        }
+        if (regional.isNotEmpty) {
+          return [
+            for (final offer in regional)
+              if (offer.group == 'Assinatura' &&
+                  offers.containsKey(providerKey(offer.name)))
+                AvailabilityOffer(
+                  offer.name,
+                  offer.group,
+                  offers[providerKey(offer.name)]!.url,
+                  logo: offer.logo,
+                  fallbackUrl: offer.url,
+                )
+              else
+                offer,
+          ];
+        }
+        return offers.values.toList();
+      } catch (_) {
+        if (regional.isNotEmpty) return regional;
+        rethrow;
       }
-      return offers.values.toList();
     }
+
     if (tmdb.isEmpty) return [];
     final type = entry.kind == MediaKind.film ? 'movie' : 'tv';
     final exact = ids.where((id) => id.startsWith('tmdb:$type:')).firstOrNull;
@@ -317,7 +355,7 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
   );
 }
 
-/// Keep offer types visible without repeating them on every provider chip.
+/// Compact provider logos grouped by offer type; game stores retain names.
 class CompactAvailabilityOffers extends StatefulWidget {
   const CompactAvailabilityOffers({
     super.key,
@@ -340,96 +378,209 @@ class _CompactAvailabilityOffersState extends State<CompactAvailabilityOffers> {
 
   @override
   Widget build(BuildContext context) {
-    final personalized = !widget.game && widget.subscriptions.isNotEmpty;
-    final preferred = personalized
-        ? widget.offers
+    // All watchable offers stay visible. Subscribed providers appear first.
+    final immediate = widget.game
+        ? widget.offers.take(4).toList()
+        : widget.offers
               .where(
-                (offer) =>
-                    isPreferredStreamingOffer(offer, widget.subscriptions),
+                (offer) => offer.group != 'Compra' && offer.group != 'Aluguel',
               )
-              .toList()
-        : widget.offers.take(4).toList();
-    final other = widget.offers
-        .where((offer) => !preferred.contains(offer))
-        .toList();
-    final groups = <String, List<AvailabilityOffer>>{};
-    for (final offer in [...preferred, ...other]) {
-      groups.putIfAbsent(offer.group, () => []).add(offer);
+              .toList();
+    if (!widget.game && widget.subscriptions.isNotEmpty) {
+      final preferred = immediate
+          .where(
+            (offer) => isPreferredStreamingOffer(offer, widget.subscriptions),
+          )
+          .toList();
+      immediate.removeWhere(preferred.contains);
+      immediate.insertAll(0, preferred);
     }
-    final theme = Theme.of(context);
-    final visible = expanded ? [...preferred, ...other] : preferred;
+    final other = widget.offers
+        .where((offer) => !immediate.contains(offer))
+        .toList();
+    Widget tiles(List<AvailabilityOffer> offers, {bool names = false}) => Wrap(
+      spacing: 6,
+      runSpacing: 8,
+      children: [
+        for (final offer in offers)
+          _AvailabilityTile(offer: offer, game: names),
+      ],
+    );
+
+    Widget group(String title, List<AvailabilityOffer> offers) => Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.labelSmall),
+          const SizedBox(height: 4),
+          tiles(offers),
+        ],
+      ),
+    );
+
+    final sections = <String, List<AvailabilityOffer>>{};
+    for (final offer in immediate) {
+      final title = switch (offer.group) {
+        'Assinatura' => 'Por assinatura',
+        _ => offer.group,
+      };
+      sections.putIfAbsent(title, () => []).add(offer);
+    }
+    final purchases = other.where((o) => o.group == 'Compra').toList();
+    final rentals = other.where((o) => o.group == 'Aluguel').toList();
+    final moreLabel = widget.game
+        ? 'Ver mais (${other.length})'
+        : purchases.isEmpty
+        ? 'Aluguel (${rentals.length})'
+        : rentals.isEmpty
+        ? 'Compra (${purchases.length})'
+        : 'Compra e aluguel (${other.length})';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (personalized && preferred.isEmpty)
-          const Text('Nenhuma oferta encontrada nos seus streamings.'),
-        if (personalized && preferred.isNotEmpty)
-          Text('Meus streamings', style: theme.textTheme.labelSmall),
-        for (final group in groups.entries)
-          if (group.value.any(visible.contains)) ...[
-            const SizedBox(height: 4),
-            Text(group.key, style: theme.textTheme.labelMedium),
-            Wrap(
-              spacing: 4,
-              runSpacing: 0,
-              children: [
-                for (final offer in group.value.where(visible.contains))
-                  Tooltip(
-                    message: '${offer.name} · ${offer.group}',
-                    child: ActionChip(
-                      visualDensity: VisualDensity.compact,
-                      labelPadding: const EdgeInsets.symmetric(horizontal: 2),
-                      avatar: offer.logo.isEmpty
-                          ? Icon(
-                              widget.game
-                                  ? Icons.storefront_rounded
-                                  : Icons.live_tv_rounded,
-                              size: 18,
-                            )
-                          : ClipRRect(
-                              borderRadius: BorderRadius.circular(4),
-                              child: CachedNetworkImage(
-                                imageUrl: offer.logo,
-                                width: 20,
-                                height: 20,
-                                memCacheWidth: 64,
-                                errorWidget: (_, _, _) =>
-                                    const Icon(Icons.live_tv_rounded, size: 18),
-                              ),
-                            ),
-                      label: Text(
-                        offer.name
-                            .replaceAll('Amazon Prime Video', 'Prime Video')
-                            .replaceAll('Standard with Ads', 'com anúncios')
-                            .replaceAll('with Ads', 'com anúncios'),
-                        style: theme.textTheme.bodySmall,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      onPressed: offer.url.isEmpty
-                          ? null
-                          : () => launchUrl(
-                              Uri.parse(offer.url),
-                              mode: LaunchMode.externalApplication,
-                            ),
-                    ),
-                  ),
-              ],
-            ),
-          ],
+        if (widget.game)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: tiles(immediate, names: true),
+          )
+        else
+          for (final section in sections.entries)
+            group(section.key, section.value),
         if (other.isNotEmpty)
           TextButton.icon(
             onPressed: () => setState(() => expanded = !expanded),
             icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
-            label: Text(
-              expanded
-                  ? 'Ver menos'
-                  : personalized
-                  ? 'Ver mais (${other.length})'
-                  : 'Mais ${other.length} opções',
+            label: Text(expanded ? 'Ver menos' : moreLabel),
+          ),
+        if (expanded && other.isNotEmpty)
+          if (widget.game)
+            tiles(other, names: true)
+          else ...[
+            if (rentals.isNotEmpty) group('Aluguel', rentals),
+            if (purchases.isNotEmpty) group('Compra', purchases),
+          ],
+      ],
+    );
+  }
+}
+
+/// Let the OS open supported app links, or the browser. Never guess provider IDs.
+Future<bool> openAvailabilityOffer(
+  AvailabilityOffer offer, {
+  Future<bool> Function(Uri)? open,
+}) async {
+  final launcher =
+      open ?? (uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
+  for (final url in {offer.url, offer.fallbackUrl}) {
+    if (!WorkAvailability.validLink(url)) continue;
+    try {
+      if (await launcher(Uri.parse(url))) return true;
+    } catch (_) {
+      // Try the source's regional watch page if the direct link cannot open.
+    }
+  }
+  return false;
+}
+
+class _AvailabilityTile extends StatelessWidget {
+  const _AvailabilityTile({required this.offer, required this.game});
+
+  final AvailabilityOffer offer;
+  final bool game;
+
+  String get initials {
+    final words = offer.name.trim().split(RegExp(r'\s+'));
+    return words
+        .where((word) => word.isNotEmpty)
+        .take(2)
+        .map((word) => String.fromCharCode(word.runes.first).toUpperCase())
+        .join();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final linkAvailable =
+        WorkAvailability.validLink(offer.url) ||
+        WorkAvailability.validLink(offer.fallbackUrl);
+    final fallback = Center(
+      child: Text(
+        initials,
+        style: theme.textTheme.titleMedium?.copyWith(
+          color: colors.onSecondaryContainer,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+    final radius = BorderRadius.circular(12);
+    return Tooltip(
+      message: '${offer.name} · ${offer.group}',
+      child: Semantics(
+        button: true,
+        enabled: linkAvailable,
+        label: '${offer.name}, ${offer.group}',
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: radius,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: !linkAvailable
+                ? null
+                : () async {
+                    final opened = await openAvailabilityOffer(offer);
+                    if (!opened && context.mounted) {
+                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                        const SnackBar(
+                          content: Text('Não foi possível abrir o serviço.'),
+                        ),
+                      );
+                    }
+                  },
+            child: Padding(
+              padding: const EdgeInsets.all(2),
+              child: SizedBox(
+                width: game ? 68 : 48,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color: colors.secondaryContainer,
+                        borderRadius: radius,
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: offer.logo.isEmpty
+                          ? fallback
+                          : CachedNetworkImage(
+                              imageUrl: offer.logo,
+                              fit: BoxFit.cover,
+                              memCacheWidth: 92,
+                              placeholder: (_, _) => fallback,
+                              errorWidget: (_, _, _) => fallback,
+                            ),
+                    ),
+                    if (game) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        offer.name,
+                      style: theme.textTheme.labelSmall,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
-      ],
+        ),
+      ),
     );
   }
 }
@@ -444,9 +595,9 @@ class AvailabilitySkeleton extends StatelessWidget {
       spacing: 8,
       runSpacing: 8,
       children: [
-        SkeletonBlock(width: 112, height: 36, radius: 18),
-        SkeletonBlock(width: 94, height: 36, radius: 18),
-        SkeletonBlock(width: 120, height: 36, radius: 18),
+        SkeletonBlock(width: 46, height: 46, radius: 12),
+        SkeletonBlock(width: 46, height: 46, radius: 12),
+        SkeletonBlock(width: 46, height: 46, radius: 12),
       ],
     ),
   );

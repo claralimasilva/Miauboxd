@@ -16,6 +16,7 @@ import 'rating_stars.dart';
 import 'episode_preview.dart';
 import 'experience_preferences.dart';
 import 'work_availability.dart';
+import 'social_review_widgets.dart';
 
 class EpisodeRow {
   const EpisodeRow(
@@ -1118,53 +1119,67 @@ class _EpisodeRatingDialogState extends State<EpisodeRatingDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(widget.title),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          RatingStars(
-            rating: rating,
-            onChanged: (value) => setState(() => rating = value),
-          ),
-          TextButton(
-            onPressed: () => setState(() => rating = 0),
-            child: const Text('Remover nota'),
-          ),
-          if (widget.allowEmotion) ...[
-            const Text('Como você se sentiu?'),
-            EmotionPicker(
-              selected: emotion,
-              onChanged: (value) => setState(() => emotion = value),
+    content: SizedBox(
+      width: 360,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            RatingStars(
+              rating: rating,
+              onChanged: (value) => setState(() => rating = value),
             ),
-            const SizedBox(height: 12),
+            TextButton(
+              onPressed: () => setState(() => rating = 0),
+              child: const Text('Remover nota'),
+            ),
+            if (widget.allowEmotion) ...[
+              const Text('Como você se sentiu?'),
+              EmotionPicker(
+                selected: emotion,
+                onChanged: (value) => setState(() => emotion = value),
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (review.text.trim().isNotEmpty)
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('Resenha anterior'),
+                subtitle: Text(
+                  privateReview ? 'Privada' : 'Registro preservado',
+                ),
+                children: [SelectableText(review.text)],
+              ),
+            if (widget.allowEmotion)
+              SwitchListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  privateReview ? 'Avaliação privada' : 'Avaliação pública',
+                ),
+                subtitle: Text(
+                  privateReview
+                      ? 'Somente você'
+                      : 'Conforme permissões do perfil',
+                ),
+                value: privateReview,
+                onChanged: (value) async {
+                  if (await confirmLegacyReviewVisibility(
+                        context,
+                        wasPrivate: privateReview,
+                        nextPrivate: value,
+                        legacyText: review.text,
+                      ) &&
+                      mounted) {
+                    setState(() => privateReview = value);
+                  }
+                },
+                secondary: Icon(
+                  privateReview ? Icons.lock_outline : Icons.public_rounded,
+                ),
+              ),
           ],
-          TextField(
-            controller: review,
-            maxLines: 4,
-            decoration: const InputDecoration(
-              labelText: 'Resenha (opcional)',
-              helperText: 'Compartilhamento segue as permissões do perfil.',
-            ),
-          ),
-          if (widget.allowEmotion)
-            SwitchListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              title: Text(
-                privateReview ? 'Avaliação privada' : 'Avaliação pública',
-              ),
-              subtitle: Text(
-                privateReview
-                    ? 'Somente você'
-                    : 'Conforme permissões do perfil',
-              ),
-              value: privateReview,
-              onChanged: (value) => setState(() => privateReview = value),
-              secondary: Icon(
-                privateReview ? Icons.lock_outline : Icons.public_rounded,
-              ),
-            ),
-        ],
+        ),
       ),
     ),
     actions: [

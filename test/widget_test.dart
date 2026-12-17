@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:miauboxd/main.dart';
+import 'package:miauboxd/episode_list.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/rating_stars.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -79,6 +80,64 @@ void main() {
     expect(find.byType(MiauStatusSelector), findsOneWidget);
     expect(find.byType(RatingStars), findsNothing);
     expect(find.widgetWithText(TextField, 'Resenha (opcional)'), findsNothing);
+  });
+
+  testWidgets('legacy episode review remains private and is not a composer', (
+    tester,
+  ) async {
+    ({double rating, String review, String emotion, bool privateReview})?
+    result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                result =
+                    await showDialog<
+                      ({
+                        double rating,
+                        String review,
+                        String emotion,
+                        bool privateReview,
+                      })
+                    >(
+                      context: context,
+                      builder: (_) => const EpisodeRatingDialog(
+                        title: 'Avaliar episódio',
+                        rating: 4,
+                        review: 'Minha nota privada',
+                        allowEmotion: true,
+                        privateReview: true,
+                      ),
+                    );
+              },
+              child: const Text('Abrir'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    final previous = find.text('Resenha anterior');
+    await tester.ensureVisible(previous);
+    await tester.tap(previous);
+    await tester.pumpAndSettle();
+    expect(find.text('Minha nota privada'), findsOneWidget);
+    final privacy = find.byType(SwitchListTile);
+    await tester.ensureVisible(privacy);
+    await tester.tap(privacy);
+    await tester.pumpAndSettle();
+    expect(find.text('Compartilhar avaliação anterior?'), findsOneWidget);
+    await tester.tap(find.text('Manter privada'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(result?.review, 'Minha nota privada');
+    expect(result?.privateReview, isTrue);
+    expect(result?.rating, 4);
   });
 
   testWidgets('entry dialog uses available width and centers stars', (

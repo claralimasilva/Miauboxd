@@ -89,10 +89,11 @@ class MiauStatusSelector extends StatelessWidget {
           if (selected != null && context.mounted) onChanged(selected);
         },
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
             color: colors.primaryContainer,
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(18),
           ),
           child: Row(
             children: [
@@ -100,29 +101,30 @@ class MiauStatusSelector extends StatelessWidget {
                 value == null
                     ? Icons.add_circle_outline_rounded
                     : statusIcon(value!),
+                size: 20,
                 color: colors.onPrimaryContainer,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Status da obra',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colors.onPrimaryContainer,
-                      ),
-                    ),
-                    Text(
-                      value == null ? 'Selecionar' : statusLabel(kind, value!),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: colors.onPrimaryContainer,
-                      ),
-                    ),
-                  ],
+              const SizedBox(width: 8),
+              Text(
+                'Status:',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colors.onPrimaryContainer,
                 ),
               ),
-              Icon(Icons.expand_more_rounded, color: colors.onPrimaryContainer),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  value == null ? 'Selecionar' : statusLabel(kind, value!),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: colors.onPrimaryContainer,
+                  ),
+                ),
+              ),
+              Icon(
+                Icons.expand_more_rounded,
+                size: 20,
+                color: colors.onPrimaryContainer,
+              ),
             ],
           ),
         ),
@@ -141,6 +143,8 @@ class EntryDialog extends StatefulWidget {
     this.isSaved,
     this.onDelete,
     this.onHiddenChanged,
+    this.onQuickAdd,
+    this.onSavePosterAction,
   });
 
   final MediaKind kind;
@@ -150,6 +154,9 @@ class EntryDialog extends StatefulWidget {
   final bool? isSaved;
   final VoidCallback? onDelete;
   final VoidCallback? onHiddenChanged;
+  final Future<bool> Function(MediaEntry)? onQuickAdd;
+  final Future<bool> Function(MediaEntry previous, MediaEntry next)?
+  onSavePosterAction;
 
   @override
   State<EntryDialog> createState() => _EntryDialogState();
@@ -164,7 +171,12 @@ class _EntryDialogState extends State<EntryDialog> {
     text: '${currentEntry?.progress ?? 0}',
   );
   late final review = TextEditingController(text: currentEntry?.review);
-  bool get isSaved => widget.isSaved ?? widget.entry != null;
+  bool _addedHere = false;
+  bool _adding = false;
+  Timer? _feedbackTimer;
+  String? _feedback;
+  bool _feedbackError = false;
+  bool get isSaved => _addedHere || (widget.isSaved ?? widget.entry != null);
   late MediaStatus? status = isSaved ? currentEntry?.status : null;
   late double rating = currentEntry?.rating ?? 0;
   late bool privateReview = currentEntry?.privateReview ?? false;
@@ -175,6 +187,112 @@ class _EntryDialogState extends State<EntryDialog> {
 
   bool get episodic =>
       widget.kind == MediaKind.series || widget.kind == MediaKind.anime;
+
+  void _showFeedback(String message, {bool error = false}) {
+    if (!mounted) return;
+    _feedbackTimer?.cancel();
+    setState(() {
+      _feedback = message;
+      _feedbackError = error;
+    });
+    _feedbackTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _feedback = null);
+    });
+  }
+
+  Future<bool> _savePosterChange(MediaEntry next) async {
+    final previous = currentEntry;
+    final save = widget.onSavePosterAction;
+    if (previous == null || save == null || _adding) return false;
+    setState(() => _adding = true);
+    try {
+      final saved = await save(previous, next);
+      if (!mounted) return false;
+      if (!saved) {
+        _showFeedback('Não foi possível salvar a alteração.', error: true);
+        return false;
+      }
+      setState(() => currentEntry = MediaEntry.fromJson(next.toJson()));
+      return true;
+    } catch (_) {
+      _showFeedback('Não foi possível salvar a alteração.', error: true);
+      return false;
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
+  }
+
+  Future<void> _toggleFavorite() async {
+    if (_adding) return;
+    final wanted = !favorite;
+    final immediate = isSaved && widget.onSavePosterAction != null;
+    if (immediate) {
+      final next = MediaEntry.fromJson(currentEntry!.toJson())
+        ..favorite = wanted;
+      if (!await _savePosterChange(next) || !mounted) return;
+    }
+    setState(() => favorite = wanted);
+    _showFeedback(
+      immediate
+          ? (wanted ? 'Adicionado aos favoritos' : 'Removido dos favoritos')
+          : (wanted
+                ? 'Favorito selecionado. Salve para confirmar.'
+                : 'Favorito removido da seleção. Salve para confirmar.'),
+    );
+  }
+
+  Future<void> _changeReminder(WorkReminder? value) async {
+    if (_adding) return;
+    final immediate = isSaved && widget.onSavePosterAction != null;
+    if (immediate) {
+      final next = MediaEntry.fromJson({
+        ...currentEntry!.toJson(),
+        'reminder': value?.toJson(),
+      });
+      if (!await _savePosterChange(next) || !mounted) return;
+    }
+    setState(() => reminder = value);
+    _showFeedback(
+      immediate
+          ? (value == null ? 'Lembrete removido' : 'Lembrete salvo')
+          : (value == null
+                ? 'Lembrete removido. Salve para confirmar.'
+                : 'Lembrete configurado. Salve para confirmar.'),
+    );
+  }
+
+  Future<void> _quickAdd() async {
+    final entry = currentEntry;
+    if (entry == null || _adding || isSaved || status != null) return;
+    final planned =
+        MediaEntry.fromJson({...entry.toJson(), 'reminder': reminder?.toJson()})
+          ..status = MediaStatus.planned
+          ..favorite = favorite;
+    final save = widget.onQuickAdd;
+    if (save == null) {
+      Navigator.pop(context, planned);
+      return;
+    }
+    setState(() => _adding = true);
+    try {
+      final saved = await save(planned);
+      if (!mounted) return;
+      if (!saved) {
+        _showFeedback('Não foi possível adicionar a obra.', error: true);
+        return;
+      }
+      setState(() {
+        _addedHere = true;
+        currentEntry = MediaEntry.fromJson(planned.toJson());
+        status = MediaStatus.planned;
+      });
+      _showFeedback('Obra adicionada à biblioteca');
+    } catch (_) {
+      _showFeedback('Não foi possível adicionar a obra.', error: true);
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
+  }
 
   Future<void> openEpisodes() async {
     final entry = currentEntry;
@@ -231,6 +349,7 @@ class _EntryDialogState extends State<EntryDialog> {
 
   @override
   void dispose() {
+    _feedbackTimer?.cancel();
     title.dispose();
     synopsis.dispose();
     total.dispose();
@@ -244,6 +363,7 @@ class _EntryDialogState extends State<EntryDialog> {
     final wide =
         useSideNavigation(MediaQuery.sizeOf(context).width) &&
         MediaQuery.sizeOf(context).width >= 1000;
+    final colors = Theme.of(context).colorScheme;
     final cover = <Widget>[
       if (currentEntry != null) ...[
         Center(
@@ -251,84 +371,193 @@ class _EntryDialogState extends State<EntryDialog> {
           child: widget.heroTag == null
               ? MediaPoster(
                   url: currentEntry!.poster,
-                  height: 180,
+                  height: wide ? 160 : 112,
                   kind: widget.kind,
                 )
               : Hero(
                   tag: widget.heroTag!,
                   child: MediaPoster(
                     url: currentEntry!.poster,
-                    height: 180,
+                    height: wide ? 160 : 112,
                     kind: widget.kind,
                   ),
                 ),
         ),
         const SizedBox(height: 8),
-        Center(
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            alignment: WrapAlignment.center,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final count =
+                4 +
+                (widget.prefs != null ? 1 : 0) +
+                (widget.prefs != null && isOnlineCatalogEntry(currentEntry!)
+                    ? 1
+                    : 0);
+            final width = constraints.maxWidth;
+            // Preserve a 48dp touch target. Prefer one row with even spacing;
+            // use balanced rows only when the available width is too small.
+            final columns = width >= count * 48 ? count : (count + 1) ~/ 2;
+            final gap = ((width - columns * 48) / (columns - 1))
+                .clamp(0.0, 4.0)
+                .floorToDouble();
+            final buttonSize = ((width - (columns - 1) * gap) / columns)
+                .floorToDouble()
+                .clamp(48.0, 72.0)
+                .toDouble();
+            final posterActionStyle = IconButton.styleFrom(
+              backgroundColor: colors.primary,
+              foregroundColor: colors.onPrimary,
+              disabledBackgroundColor: colors.onSurface.withValues(alpha: .12),
+              disabledForegroundColor: colors.onSurface.withValues(alpha: .38),
+              minimumSize: Size.square(buttonSize),
+              maximumSize: Size.square(buttonSize),
+              fixedSize: Size.square(buttonSize),
+              visualDensity: VisualDensity.standard,
+              iconSize: buttonSize * .5,
+              shape: const CircleBorder(),
+            );
+            final savedActionStyle = posterActionStyle.copyWith(
+              backgroundColor: WidgetStatePropertyAll(
+                colors.surfaceContainerHighest,
+              ),
+              foregroundColor: WidgetStatePropertyAll(colors.onSurfaceVariant),
+              side: WidgetStatePropertyAll(BorderSide(color: colors.outline)),
+            );
+            return SizedBox(
+              width: width,
+              child: Wrap(
+                spacing: gap,
+                runSpacing: 8,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  IconButton.filled(
+                    style: isSaved ? savedActionStyle : posterActionStyle,
+                    tooltip: isSaved
+                        ? 'Obra já adicionada à biblioteca'
+                        : status != null
+                        ? 'Salve para adicionar à biblioteca'
+                        : 'Adicionar a ${statusLabel(widget.kind, MediaStatus.planned)}',
+                    icon: Icon(
+                      isSaved ? Icons.check_rounded : Icons.add_rounded,
+                    ),
+                    onPressed: isSaved || status != null || _adding
+                        ? null
+                        : _quickAdd,
+                  ),
+                  IconButton.filled(
+                    style: posterActionStyle,
+                    tooltip: favorite
+                        ? 'Remover dos favoritos'
+                        : 'Adicionar aos favoritos',
+                    isSelected: favorite,
+                    icon: const Icon(Icons.favorite_border_rounded),
+                    selectedIcon: const Icon(Icons.favorite_rounded),
+                    onPressed: _adding ? null : _toggleFavorite,
+                  ),
+                  IconButton.filled(
+                    style: posterActionStyle,
+                    tooltip: 'Compartilhar link da obra',
+                    icon: const Icon(Icons.share_outlined),
+                    onPressed: workShareUrl(currentEntry!) == null
+                        ? null
+                        : () {
+                            final entry = currentEntry!;
+                            final url = workShareUrl(entry);
+                            if (url != null) {
+                              SharePlus.instance.share(
+                                ShareParams(
+                                  text: '${entry.title} no Miauboxd: $url',
+                                ),
+                              );
+                            }
+                          },
+                  ),
+                  if (widget.prefs != null)
+                    WorkReminderTile(
+                      reminder: reminder,
+                      globallyEnabled:
+                          widget.prefs!.getBool('notifications_enabled') ??
+                          true,
+                      onChanged: _changeReminder,
+                      iconOnly: true,
+                      iconStyle: posterActionStyle,
+                      enabled: !_adding && status != MediaStatus.notGame,
+                    ),
+                  if (widget.prefs != null &&
+                      isOnlineCatalogEntry(currentEntry!))
+                    ValueListenableBuilder<int>(
+                      valueListenable: discoverHiddenRevision,
+                      builder: (context, _, _) {
+                        final hidden = isDiscoverHidden(
+                          currentEntry!,
+                          readHiddenDiscover(widget.prefs!),
+                        );
+                        return IconButton.filled(
+                          style: posterActionStyle,
+                          tooltip: hidden
+                              ? 'Mostrar no Descobrir'
+                              : 'Não mostrar no Descobrir',
+                          icon: Icon(
+                            hidden
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
+                          onPressed: () => confirmDiscoverVisibility(
+                            context,
+                            widget.prefs!,
+                            currentEntry!,
+                            onChanged: widget.onHiddenChanged,
+                            onFeedback: (message, error) =>
+                                _showFeedback(message, error: error),
+                          ),
+                        );
+                      },
+                    ),
+                  CommunityReviewButton(
+                    entry: currentEntry!,
+                    iconOnly: true,
+                    iconStyle: posterActionStyle,
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ],
+    ];
+    final metadata = <Widget>[
+      if (currentEntry != null) ...[
+        if (currentEntry!.externalRating.isNotEmpty ||
+            (currentEntry!.runtimeMinutes ?? 0) > 0)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              IconButton.filledTonal(
-                tooltip: isSaved
-                    ? 'Obra já adicionada à biblioteca'
-                    : 'Adicionar a ${statusLabel(widget.kind, MediaStatus.planned)}',
-                icon: const Icon(Icons.add_rounded),
-                onPressed: isSaved || status != null
-                    ? null
-                    : () {
-                        final entry = currentEntry;
-                        if (entry == null) return;
-                        final planned = MediaEntry.fromJson(entry.toJson())
-                          ..status = MediaStatus.planned
-                          ..favorite = favorite;
-                        Navigator.pop(context, planned);
-                      },
-              ),
-              IconButton.filledTonal(
-                tooltip: favorite
-                    ? 'Remover dos favoritos'
-                    : 'Adicionar aos favoritos',
-                isSelected: favorite,
-                icon: const Icon(Icons.favorite_border_rounded),
-                selectedIcon: Icon(
-                  Icons.favorite_rounded,
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? const Color(0xFFFFACC9)
-                      : Theme.of(context).colorScheme.primary,
+              Expanded(
+                child: Text(
+                  currentEntry!.externalRating,
+                  key: const ValueKey('entry-details-rating'),
                 ),
-                onPressed: () => setState(() => favorite = !favorite),
               ),
-              IconButton.filledTonal(
-                tooltip: 'Compartilhar link da obra',
-                icon: const Icon(Icons.share_outlined),
-                onPressed: workShareUrl(currentEntry!) == null
-                    ? null
-                    : () {
-                        final entry = currentEntry!;
-                        final url = workShareUrl(entry);
-                        if (url != null) {
-                          SharePlus.instance.share(
-                            ShareParams(
-                              text: '${entry.title} no Miauboxd: $url',
-                            ),
-                          );
-                        }
-                      },
+              const SizedBox(width: 16),
+              Expanded(
+                child: Text(
+                  (currentEntry!.runtimeMinutes ?? 0) > 0
+                      ? formatRuntime(currentEntry!.runtimeMinutes!)
+                      : '',
+                  key: const ValueKey('entry-details-runtime'),
+                  textAlign: TextAlign.end,
+                ),
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 8),
-        Text(currentEntry!.externalRating),
-        if (currentEntry!.runtimeMinutes != null &&
-            currentEntry!.runtimeMinutes! > 0)
-          Text('Duração: ${formatRuntime(currentEntry!.runtimeMinutes!)}'),
         if (widget.kind == MediaKind.game && status != MediaStatus.notGame)
           GameEstimatePanel(entry: currentEntry!),
-        Text(currentEntry!.source),
-        SelectableText(currentEntry!.sourceUrl),
+        if (currentEntry!.source.isNotEmpty)
+          _WorkSourceLink(
+            name: currentEntry!.source,
+            url: currentEntry!.sourceUrl,
+            onFailure: () =>
+                _showFeedback('Não foi possível abrir a fonte.', error: true),
+          ),
         if (isSaved && currentEntry!.status != MediaStatus.planned)
           OutlinedButton.icon(
             onPressed: () => openShareCard(context, currentEntry!),
@@ -339,11 +568,6 @@ class _EntryDialogState extends State<EntryDialog> {
     ];
     final description = <Widget>[
       if (imported) ...[
-        const SizedBox(height: 12),
-        Text(
-          currentEntry!.title,
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
         const SizedBox(height: 8),
         Text('Sinopse', style: Theme.of(context).textTheme.titleMedium),
         Text(
@@ -367,12 +591,27 @@ class _EntryDialogState extends State<EntryDialog> {
         ),
       ],
     ];
-    return AlertDialog(
+    final statusSelector = MiauStatusSelector(
+      kind: widget.kind,
+      value: status,
+      onChanged: (value) => setState(() {
+        status = value;
+        final count = int.tryParse(total.text) ?? 0;
+        if (status == MediaStatus.completed && count > 0) {
+          progress.text = '$count';
+        }
+      }),
+    );
+    final year = currentEntry?.releaseYear.trim() ?? '';
+    final workTitle = currentEntry == null
+        ? 'Nova obra'
+        : '${currentEntry!.title}${year.isEmpty ? '' : ' ($year)'}';
+    final dialog = AlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       constraints: BoxConstraints(maxWidth: wide ? 900 : 560),
-      title: Text(currentEntry == null ? 'Nova obra' : 'Detalhes da obra'),
+      title: Text(workTitle),
       clipBehavior: Clip.antiAlias,
-      contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+      contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       actionsPadding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
       content: SizedBox(
         width: wide ? 900 : 560,
@@ -401,49 +640,28 @@ class _EntryDialogState extends State<EntryDialog> {
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: description,
+                            children: [
+                              statusSelector,
+                              const SizedBox(height: 8),
+                              ...metadata,
+                              ...description,
+                            ],
                           ),
                         ),
                       ],
                     )
                   else ...[
                     ...cover,
+                    if (currentEntry != null) ...[
+                      const SizedBox(height: 8),
+                      statusSelector,
+                      const SizedBox(height: 8),
+                      ...metadata,
+                    ],
                     ...description,
                   ],
                   if (currentEntry != null && imported)
                     WorkAvailabilityPanel(entry: currentEntry!),
-                  if (currentEntry != null)
-                    CommunityReviewButton(entry: currentEntry!),
-                  if (currentEntry != null &&
-                      widget.prefs != null &&
-                      isOnlineCatalogEntry(currentEntry!))
-                    ValueListenableBuilder<int>(
-                      valueListenable: discoverHiddenRevision,
-                      builder: (context, _, _) {
-                        final hidden = isDiscoverHidden(
-                          currentEntry!,
-                          readHiddenDiscover(widget.prefs!),
-                        );
-                        return TextButton.icon(
-                          icon: Icon(
-                            hidden
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                          ),
-                          label: Text(
-                            hidden
-                                ? 'Mostrar no Descobrir'
-                                : 'Não mostrar no Descobrir',
-                          ),
-                          onPressed: () => confirmDiscoverVisibility(
-                            context,
-                            widget.prefs!,
-                            currentEntry!,
-                            onChanged: widget.onHiddenChanged,
-                          ),
-                        );
-                      },
-                    ),
                   const SizedBox(height: 12),
                   if (currentEntry == null)
                     Align(
@@ -461,21 +679,12 @@ class _EntryDialogState extends State<EntryDialog> {
                           Icons.favorite_rounded,
                           color: Theme.of(context).colorScheme.primary,
                         ),
-                        onPressed: () => setState(() => favorite = !favorite),
+                        onPressed: _adding ? null : _toggleFavorite,
                       ),
                     ),
-                  MiauStatusSelector(
-                    kind: widget.kind,
-                    value: status,
-                    onChanged: (value) => setState(() {
-                      status = value;
-                      final count = int.tryParse(total.text) ?? 0;
-                      if (status == MediaStatus.completed && count > 0) {
-                        progress.text = '$count';
-                      }
-                    }),
-                  ),
-                  if (widget.prefs != null &&
+                  if (currentEntry == null) statusSelector,
+                  if (currentEntry == null &&
+                      widget.prefs != null &&
                       status != null &&
                       status != MediaStatus.notGame) ...[
                     const SizedBox(height: 8),
@@ -484,7 +693,7 @@ class _EntryDialogState extends State<EntryDialog> {
                       globallyEnabled:
                           widget.prefs!.getBool('notifications_enabled') ??
                           true,
-                      onChanged: (value) => setState(() => reminder = value),
+                      onChanged: _changeReminder,
                     ),
                   ],
                   if (episodic &&
@@ -554,13 +763,15 @@ class _EntryDialogState extends State<EntryDialog> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    TextField(
-                      controller: review,
-                      maxLines: 3,
-                      decoration: const InputDecoration(
-                        labelText: 'Resenha (opcional)',
+                    if (review.text.trim().isNotEmpty)
+                      ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        title: const Text('Resenha anterior'),
+                        subtitle: Text(
+                          privateReview ? 'Privada' : 'Registro preservado',
+                        ),
+                        children: [SelectableText(review.text)],
                       ),
-                    ),
                     SwitchListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
@@ -575,8 +786,17 @@ class _EntryDialogState extends State<EntryDialog> {
                             : 'Conforme as permissões do seu perfil',
                       ),
                       value: privateReview,
-                      onChanged: (value) =>
-                          setState(() => privateReview = value),
+                      onChanged: (value) async {
+                        if (await confirmLegacyReviewVisibility(
+                              context,
+                              wasPrivate: privateReview,
+                              nextPrivate: value,
+                              legacyText: review.text,
+                            ) &&
+                            mounted) {
+                          setState(() => privateReview = value);
+                        }
+                      },
                       secondary: Icon(
                         privateReview
                             ? Icons.lock_outline
@@ -604,7 +824,7 @@ class _EntryDialogState extends State<EntryDialog> {
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: status == null
+          onPressed: status == null || _adding
               ? null
               : () {
                   if (!form.currentState!.validate()) return;
@@ -672,6 +892,129 @@ class _EntryDialogState extends State<EntryDialog> {
           child: const Text('Salvar'),
         ),
       ],
+    );
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        dialog,
+        if (_feedback != null)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 40),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Material(
+                      key: const ValueKey('entry-action-feedback'),
+                      color: _feedbackError
+                          ? colors.errorContainer
+                          : colors.inverseSurface,
+                      borderRadius: BorderRadius.circular(18),
+                      elevation: 8,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _feedbackError
+                                  ? Icons.error_outline_rounded
+                                  : Icons.check_circle_outline_rounded,
+                              color: _feedbackError
+                                  ? colors.onErrorContainer
+                                  : colors.onInverseSurface,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                _feedback!,
+                                style: TextStyle(
+                                  color: _feedbackError
+                                      ? colors.onErrorContainer
+                                      : colors.onInverseSurface,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _WorkSourceLink extends StatelessWidget {
+  const _WorkSourceLink({
+    required this.name,
+    required this.url,
+    required this.onFailure,
+  });
+
+  final String name;
+  final String url;
+  final VoidCallback onFailure;
+
+  @override
+  Widget build(BuildContext context) {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null ||
+        !const ['http', 'https'].contains(uri.scheme) ||
+        uri.host.isEmpty) {
+      return Text(name);
+    }
+    final theme = Theme.of(context);
+    final linkColor = theme.brightness == Brightness.dark
+        ? const Color(0xFF90CAF9)
+        : const Color(0xFF1565C0);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton(
+        style: TextButton.styleFrom(
+          foregroundColor: linkColor,
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          minimumSize: const Size(0, 40),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          alignment: Alignment.centerLeft,
+        ),
+        onPressed: () async {
+          try {
+            final opened = await launchUrl(
+              uri,
+              mode: LaunchMode.externalApplication,
+            );
+            if (!opened && context.mounted) onFailure();
+          } catch (_) {
+            if (context.mounted) onFailure();
+          }
+        },
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                name,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: linkColor,
+                  decoration: TextDecoration.underline,
+                  decorationColor: linkColor,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            const Icon(Icons.open_in_new_rounded, size: 16),
+          ],
+        ),
+      ),
     );
   }
 }
