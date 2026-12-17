@@ -150,4 +150,12 @@ void main() {
     expect(tester.getSize(buttons.at(2)), tester.getSize(buttons.first));
     expect(tester.takeException(), isNull);
   });
+
+  test('banner follows native artwork aspect ratio and retains text fallback', () {
+    expect(PatinhasCampaignBanner.heightFor(360,2026,14), closeTo(360*207/2496,0.001));
+    expect(PatinhasCampaignBanner.heightFor(1024,2026,14), closeTo(1024*207/2496,0.001));
+    expect(PatinhasCampaignBanner.heightFor(360,2026,28), PatinhasCampaignBanner.height);
+    expect(PatinhasCampaignBanner.heightFor(360,2027,14), PatinhasCampaignBanner.height);
+  });
+
 }
