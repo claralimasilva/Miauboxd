@@ -94,13 +94,32 @@ void main() {
   });
 
   test('only visitor quota triggers the account invitation', () {
-    for (final code in ['guest_burst_quota','guest_daily_quota','guest_provider_quota','guest_local_catalog_quota']) {
-      expect(isGuestCatalogQuota(http.Response('{"error":"$code"}',429)),isTrue);
+    for (final code in [
+      'guest_burst_quota',
+      'guest_daily_quota',
+      'guest_provider_quota',
+      'guest_local_catalog_quota',
+    ]) {
+      expect(
+        isGuestCatalogQuota(http.Response('{"error":"$code"}', 429)),
+        isTrue,
+      );
     }
-    for (final code in ['catalog_quota','provider_unavailable','local_catalog_quota','invalid_session']) {
-      expect(isGuestCatalogQuota(http.Response('{"error":"$code"}',429)),isFalse);
+    for (final code in [
+      'catalog_quota',
+      'provider_unavailable',
+      'local_catalog_quota',
+      'invalid_session',
+    ]) {
+      expect(
+        isGuestCatalogQuota(http.Response('{"error":"$code"}', 429)),
+        isFalse,
+      );
     }
-    expect(isGuestCatalogQuota(http.Response('{"error":"guest_daily_quota"}',401)),isFalse);
+    expect(
+      isGuestCatalogQuota(http.Response('{"error":"guest_daily_quota"}', 401)),
+      isFalse,
+    );
   });
 
   test('only public metadata parameters reach the proxy', () {

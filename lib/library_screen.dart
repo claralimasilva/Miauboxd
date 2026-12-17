@@ -424,9 +424,13 @@ class _LibraryScreenState extends State<LibraryScreen>
   bool _guestQuotaShowing = false;
 
   Future<void> _showGuestQuota() async {
-    if (!mounted || _guestQuotaShowing ||
+    if (!mounted ||
+        _guestQuotaShowing ||
         (WidgetsBinding.instance.lifecycleState != null &&
-         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)) return;
+            WidgetsBinding.instance.lifecycleState !=
+                AppLifecycleState.resumed)) {
+      return;
+    }
     _guestQuotaShowing = true;
     final client = http.Client();
     try {
@@ -444,31 +448,44 @@ class _LibraryScreenState extends State<LibraryScreen>
             children: [
               Image.asset('assets/icon.png', height: 72),
               const SizedBox(height: 12),
-              const Text('O Catálogo Miau atingiu o limite para visitantes. Crie sua Conta Miau gratuita para ter um limite maior de consultas. Sua biblioteca continua disponível, inclusive offline.'),
+              const Text(
+                'O Catálogo Miau atingiu o limite para visitantes. Crie sua Conta Miau gratuita para ter um limite maior de consultas. Sua biblioteca continua disponível, inclusive offline.',
+              ),
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Agora não')),
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Agora não'),
+            ),
             if (webAccountEnabled)
-              FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Criar Conta Miau')),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Criar Conta Miau'),
+              ),
           ],
         ),
       );
       await widget.prefs.setString('miau_guest_quota_notice_day', day);
       if (!mounted || create != true) return;
-      await Navigator.of(context).push<void>(MaterialPageRoute(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: const Text('Conta Miau')),
-          body: ListView(padding: const EdgeInsets.all(16), children: [
-            CloudBackupPanel(
-              entries: items,
-              restore: restoreAccountLibrary,
-              accountOnly: true,
-              onConnected: () => unawaited(initializeSocialSync()),
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => Scaffold(
+            appBar: AppBar(title: const Text('Conta Miau')),
+            body: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                CloudBackupPanel(
+                  entries: items,
+                  restore: restoreAccountLibrary,
+                  accountOnly: true,
+                  onConnected: () => unawaited(initializeSocialSync()),
+                ),
+              ],
             ),
-          ]),
+          ),
         ),
-      ));
+      );
     } catch (_) {
       // An optional invitation must never break catalog or account access.
     } finally {
@@ -554,7 +571,9 @@ class _LibraryScreenState extends State<LibraryScreen>
   void initState() {
     super.initState();
     _guestQuotaSubscription = guestCatalogQuotaEvents.listen((_) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_showGuestQuota()));
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unawaited(_showGuestQuota()),
+      );
       WidgetsBinding.instance.ensureVisualUpdate();
     });
     final original = repository.initialEntries(widget.initialEntries);

@@ -125,10 +125,13 @@ bool isGuestCatalogQuota(http.Response response) {
   if (response.statusCode != 429) return false;
   try {
     final row = jsonDecode(response.body);
-    return row is Map && const {
-      'guest_burst_quota', 'guest_daily_quota', 'guest_provider_quota',
-      'guest_local_catalog_quota',
-    }.contains(row['error']);
+    return row is Map &&
+        const {
+          'guest_burst_quota',
+          'guest_daily_quota',
+          'guest_provider_quota',
+          'guest_local_catalog_quota',
+        }.contains(row['error']);
   } catch (_) {
     return false;
   }
@@ -184,7 +187,8 @@ Future<http.Response> requestSharedCatalog(Map<String, Object> request) async {
     if (!signedIn) {
       final now = DateTime.now();
       _guestBackoff.removeWhere((_, value) => !now.isBefore(value.$1));
-      final blocked = _guestBackoff['all'] ?? _guestBackoff[request['provider']];
+      final blocked =
+          _guestBackoff['all'] ?? _guestBackoff[request['provider']];
       if (blocked != null) {
         _notifyGuestQuota();
         return blocked.$2;
@@ -195,7 +199,9 @@ Future<http.Response> requestSharedCatalog(Map<String, Object> request) async {
       final tomorrow = DateTime.utc(now.year, now.month, now.day + 1);
       if (!signedIn) _notifyGuestQuota();
       return http.Response(
-        signedIn ? '{"error":"local_catalog_quota"}' : '{"error":"guest_local_catalog_quota"}',
+        signedIn
+            ? '{"error":"local_catalog_quota"}'
+            : '{"error":"guest_local_catalog_quota"}',
         429,
         headers: {
           'retry-after': '${tomorrow.difference(now).inSeconds}',
@@ -222,10 +228,15 @@ Future<http.Response> requestSharedCatalog(Map<String, Object> request) async {
         .timeout(const Duration(seconds: 35));
     if (!signedIn && isGuestCatalogQuota(response)) {
       final code = (jsonDecode(response.body) as Map)['error'];
-      final key = code == 'guest_provider_quota' ? request['provider']?.toString() ?? 'all' : 'all';
+      final key = code == 'guest_provider_quota'
+          ? request['provider']?.toString() ?? 'all'
+          : 'all';
       // Brief guest-only backoff. Never persist a guest throttle that can
       // block an account immediately after signup; allow cached server hits later.
-      _guestBackoff[key] = (DateTime.now().add(const Duration(minutes: 1)), response);
+      _guestBackoff[key] = (
+        DateTime.now().add(const Duration(minutes: 1)),
+        response,
+      );
       _notifyGuestQuota();
     }
     return response;
