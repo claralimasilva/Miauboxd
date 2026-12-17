@@ -87,9 +87,7 @@ class ReleaseCalendarController extends ChangeNotifier {
     final now = DateTime.now();
     final ids =
         entries
-            .where(
-              (entry) => releaseTracked(entry, now),
-            )
+            .where((entry) => releaseTracked(entry, now))
             .map((entry) => entry.id)
             .toSet()
             .toList()
@@ -228,9 +226,7 @@ class ReleaseCalendarPage extends StatelessWidget {
     builder: (context, _) {
       final now = DateTime.now();
       final active = entries
-          .where(
-            (entry) => releaseTracked(entry, now),
-          )
+          .where((entry) => releaseTracked(entry, now))
           .toList();
       final byId = {for (final entry in active) entry.id: entry};
       final releases =

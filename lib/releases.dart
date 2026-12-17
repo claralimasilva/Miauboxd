@@ -80,7 +80,10 @@ bool releaseTracked(MediaEntry entry, DateTime now) {
   final year = int.tryParse(entry.releaseYear);
   if (year == null || year < now.toLocal().year) return false;
   return (entry.kind == MediaKind.film &&
-          [entry.id, ...entry.externalIds].any((id) => id.startsWith('tmdb:movie:'))) ||
+          [
+            entry.id,
+            ...entry.externalIds,
+          ].any((id) => id.startsWith('tmdb:movie:'))) ||
       (entry.kind == MediaKind.game &&
           [entry.id, ...entry.externalIds].any((id) => id.startsWith('rawg:')));
 }
@@ -117,21 +120,45 @@ Future<EpisodeRelease?> upcomingRelease(
   if (!entry.episodic) {
     final identifiers = [entry.id, ...entry.externalIds];
     if (entry.kind == MediaKind.film && tmdb.isNotEmpty) {
-      final movie = identifiers.firstWhere((id) => id.startsWith('tmdb:movie:'));
-      final row = await catalog.get(Uri.https(
-        'api.themoviedb.org',
-        '/3/movie/${movie.split(':').last}',
-        {'api_key': tmdb, 'language': 'pt-BR', 'append_to_response': 'external_ids'},
-      )) as JsonMap;
-      return make('Estreia', releaseDate(cleanText(row['release_date']), reminderHour), false, wholeWork: true);
+      final movie = identifiers.firstWhere(
+        (id) => id.startsWith('tmdb:movie:'),
+      );
+      final row =
+          await catalog.get(
+                Uri.https(
+                  'api.themoviedb.org',
+                  '/3/movie/${movie.split(':').last}',
+                  {
+                    'api_key': tmdb,
+                    'language': 'pt-BR',
+                    'append_to_response': 'external_ids',
+                  },
+                ),
+              )
+              as JsonMap;
+      return make(
+        'Estreia',
+        releaseDate(cleanText(row['release_date']), reminderHour),
+        false,
+        wholeWork: true,
+      );
     }
     if (entry.kind == MediaKind.game && rawg.isNotEmpty) {
       final game = identifiers.firstWhere((id) => id.startsWith('rawg:'));
-      final row = await catalog.get(Uri.https(
-        'api.rawg.io', '/api/games/${game.split(':').last}', {'key': rawg},
-      )) as JsonMap;
+      final row =
+          await catalog.get(
+                Uri.https('api.rawg.io', '/api/games/${game.split(':').last}', {
+                  'key': rawg,
+                }),
+              )
+              as JsonMap;
       if (row['tba'] == true) return null;
-      return make('Lançamento', releaseDate(cleanText(row['released']), reminderHour), false, wholeWork: true);
+      return make(
+        'Lançamento',
+        releaseDate(cleanText(row['released']), reminderHour),
+        false,
+        wholeWork: true,
+      );
     }
     return null;
   }
@@ -238,9 +265,7 @@ Future<List<EpisodeRelease>> fetchReleases(
   final catalog = Catalog(client);
   final old = {for (final release in previous) release.entryId: release};
   final result = <EpisodeRelease>[];
-  final active = entries
-      .where((entry) => releaseTracked(entry, now))
-      .toList();
+  final active = entries.where((entry) => releaseTracked(entry, now)).toList();
   // Bound concurrency; the HTTP cache still enforces per-provider spacing.
   var cursor = 0;
   Future<void> worker() async {
@@ -300,7 +325,8 @@ List<EpisodeRelease> eligibleReleases(
       if (active.contains(release.entryId) &&
           !muted.contains(release.entryId) &&
           (release.at.isAfter(now) ||
-              (recoverRecent && now.difference(release.at) <= const Duration(hours: 24))))
+              (recoverRecent &&
+                  now.difference(release.at) <= const Duration(hours: 24))))
         release.key: release,
   }.values.toList();
 }
