@@ -24,6 +24,7 @@ import 'discover_friends.dart';
 import 'social_search_results.dart';
 import 'artist_search_results.dart';
 import 'artist_collection_plan.dart';
+import 'artist_favorites.dart';
 import 'search_intent_model.dart';
 
 const storage = FlutterSecureStorage();
@@ -908,6 +909,9 @@ class _DiscoverPageState extends State<DiscoverPage>
   bool usersOnly = false;
   bool artistsOnly = false;
   final discoverModelMemo = DiscoverModelMemo();
+  Set<String> favoriteArtistIds = {};
+  int _mlPreferencesGeneration = 0;
+  void _favoritesChanged() { if (mounted) unawaited(readPreferences()); }
   SearchIntentStore? intentStore;
   List<int> get intentOrder {
     if (submitted.isEmpty || intentStore?.enabled != true) {
@@ -986,9 +990,14 @@ class _DiscoverPageState extends State<DiscoverPage>
   }
 
   Future<void> readPreferences() async {
+    final ticket = ++_mlPreferencesGeneration;
     final prefs = await SharedPreferences.getInstance();
     final store = await currentSearchIntentStore();
-    if (!mounted) return;
+    if (!mounted || ticket != _mlPreferencesGeneration) return;
+    var favorites = <String>{};
+    if (store != null) {
+      try { favorites = ArtistFavoriteStore(prefs).favorites.map((artist) => artist.id).toSet(); } catch (_) { /* Keep malformed data untouched. */ }
+    }
     final next = (prefs.getStringList(discoverSubscriptionsKey) ?? []).toSet();
     setState(() {
       if (next.length != subscriptions.length ||
@@ -1001,9 +1010,10 @@ class _DiscoverPageState extends State<DiscoverPage>
       }
       if (intentStore?.scope != store?.scope) discoverModelMemo.clear();
       intentStore = store;
+      favoriteArtistIds = favorites;
       hideSpecials = prefs.getBool('discover_hide_specials') ?? false;
       adaptiveRecommendations =
-          prefs.getBool('discover_adaptive_recommendations') ?? true;
+          store == null ? false : (prefs.getBool('discover_adaptive_recommendations:${store.scope}') ?? prefs.getBool('discover_adaptive_recommendations') ?? true);
       _hidden = readHiddenDiscover(prefs);
     });
   }
@@ -1168,6 +1178,7 @@ class _DiscoverPageState extends State<DiscoverPage>
   void initState() {
     super.initState();
     discoverHiddenRevision.addListener(_hiddenChanged);
+    artistFavoritesRevision.addListener(_favoritesChanged);
     unawaited(readHidden());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -1184,6 +1195,8 @@ class _DiscoverPageState extends State<DiscoverPage>
   @override
   void dispose() {
     discoverHiddenRevision.removeListener(_hiddenChanged);
+    artistFavoritesRevision.removeListener(_favoritesChanged);
+    _mlPreferencesGeneration++;
     debounce?.cancel();
     generation++;
     searchClient?.close();
@@ -1479,6 +1492,7 @@ class _DiscoverPageState extends State<DiscoverPage>
             widget.library,
             adaptive: adaptiveRecommendations,
             memo: discoverModelMemo,
+            favoriteArtists: favoriteArtistIds,
           )
         : filtered;
     final label = submitted.isNotEmpty
@@ -1784,13 +1798,11 @@ class _DiscoverPageState extends State<DiscoverPage>
                           'Usa suas avaliações e preferências localmente. Desative para usar a ordenação anterior.',
                         ),
                         value: adaptiveRecommendations,
-                        onChanged: (value) async {
+                        onChanged: intentStore == null ? null : (value) async {
+                          final store = intentStore!;
                           setState(() => adaptiveRecommendations = value);
-                          final prefs = await SharedPreferences.getInstance();
-                          await prefs.setBool(
-                            'discover_adaptive_recommendations',
-                            value,
-                          );
+                          if (!value) discoverModelMemo.clear();
+                          await store.prefs.setBool('discover_adaptive_recommendations:${store.scope}', value);
                         },
                       ),
                     if (onlySubscriptions)
