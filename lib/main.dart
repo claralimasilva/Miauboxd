@@ -386,6 +386,15 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
       highContrast: true,
     ),
     themeMode: mode,
+    // Reserve the real Android system navigation inset at the navigator level.
+    // SafeArea consumes the inset so nested pages do not add it a second time.
+    builder: (context, child) => ColoredBox(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: SafeArea(
+        top: false,
+        child: child ?? const SizedBox.shrink(),
+      ),
+    ),
     home: showOnboarding
         ? MiauOnboarding(
             prefs: widget.prefs,
