@@ -30,6 +30,7 @@ class LibraryMutations {
     DateTime at, {
     bool gameSession = false,
     int? minutes,
+    double? quickRating,
   }) {
     final next = MediaEntry.fromJson(current.toJson())
       ..recordActivity(at, gameSession: gameSession);
@@ -43,6 +44,23 @@ class LibraryMutations {
         record.label,
         minutes: minutes,
       );
+    }
+    if (quickRating != null && quickRating.isFinite &&
+        quickRating >= 0 && quickRating <= 5 &&
+        next.history.length > current.history.length) {
+      if (current.kind == MediaKind.film) {
+        next.rating = quickRating;
+      } else if (current.episodic) {
+        final episode = current.nextUnwatched;
+        if (next.watchedEpisodes.contains(episode) && !current.watchedEpisodes.contains(episode)) {
+          final key = 'episode:$episode';
+          if (quickRating == 0) {
+            next.subRatings.remove(key);
+          } else {
+            next.subRatings[key] = quickRating;
+          }
+        }
+      }
     }
     return next;
   }
