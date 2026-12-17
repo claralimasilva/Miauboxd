@@ -17,6 +17,9 @@ import 'miau_oauth_client.dart';
 const cloudUrl = 'https://gpdlrimrskohvgcanuod.supabase.co';
 const cloudKey = 'sb_publishable_s_rss8MaInl5RhnhbaltRQ_ey0oqBMM';
 const cloudApp = 'miauboxd';
+// Shared Pages paths are not isolated browser origins. Enable web account
+// storage only after the operator approves the origin trust boundary.
+const webAccountEnabled = !kIsWeb || bool.fromEnvironment('MIAU_OAUTH_WEB_ENABLED');
 const cloudStringKeys = [
   'media_collections_v1',
   'miau_goals_v1',
@@ -258,8 +261,9 @@ class MiauCloud {
   }
 
   Future<void> readSession() async {
-    final raw = await secure.read(key: sessionKey);
     session = null;
+    if (!webAccountEnabled) return;
+    final raw = await secure.read(key: sessionKey);
     if (raw == null) return;
     try {
       final value = jsonDecode(raw);
@@ -283,6 +287,7 @@ class MiauCloud {
   }
 
   Future<void> _save(Map<String, dynamic> data) async {
+    _requireWebAccount();
     if (!_validSession(data)) {
       throw const CloudFailure('Confirme seu e-mail antes de entrar.');
     }
@@ -297,11 +302,18 @@ class MiauCloud {
     session = data;
   }
 
+  static void _requireWebAccount() {
+    if (!webAccountEnabled) {
+      throw const CloudFailure('Conta Miau Web aguardando liberação segura.');
+    }
+  }
+
   Future<Map<String, dynamic>> _auth(
     String path,
     Map<String, dynamic> body, {
     Map<String, String>? query,
   }) async {
+    _requireWebAccount();
     final response = await IntegrationHttp(client, const Duration(seconds: 20))
         .post(
           Uri.parse('$cloudUrl/auth/v1/$path').replace(queryParameters: query),
@@ -367,6 +379,7 @@ class MiauCloud {
   }
 
   Future<void> requestRecovery(String email) async {
+    _requireWebAccount();
     final response = await IntegrationHttp(client, const Duration(seconds: 20))
         .post(
           Uri.parse('$cloudUrl/auth/v1/recover'),
