@@ -5,6 +5,41 @@ import 'package:miauboxd/library.dart';
 import 'package:miauboxd/work_reminders.dart';
 
 void main() {
+  testWidgets('compact bell opens editor and reflects configured reminder', (
+    tester,
+  ) async {
+    WorkReminder? reminder;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, update) => WorkReminderTile(
+              reminder: reminder,
+              globallyEnabled: true,
+              onChanged: (value) => update(() => reminder = value),
+              iconOnly: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byIcon(Icons.notifications_none_rounded), findsOneWidget);
+    await tester.tap(find.byTooltip('Configurar lembrete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilterChip, 'Seg'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aplicar'));
+    await tester.pumpAndSettle();
+    expect(reminder!.weekdays, {1});
+    expect(find.byIcon(Icons.notifications_active_outlined), findsOneWidget);
+    await tester.tap(find.byTooltip('Editar lembrete: Seg · 19:00'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remover'));
+    await tester.pumpAndSettle();
+    expect(reminder, isNull);
+    expect(find.byTooltip('Configurar lembrete'), findsOneWidget);
+  });
+
   test(
     'weekly reminder survives serialization and old entries stay compatible',
     () {
