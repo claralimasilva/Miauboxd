@@ -65,8 +65,10 @@ void main() {
         of: card,
         matching: find.byTooltip('Opções da obra'),
       );
-      await tester.ensureVisible(options);
-      await tester.tap(options);
+      await Scrollable.ensureVisible(tester.element(options), alignment: 0.5);
+      await tester.pumpAndSettle();
+      expect(options.hitTestable(), findsOneWidget);
+      await tester.tap(options.hitTestable());
       await tester.pumpAndSettle();
       expect(find.text('Excluir obra'), findsOneWidget);
       expect(decodeLibrary(prefs.getString('library_v1')!).length, 1);

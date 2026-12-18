@@ -1,6 +1,8 @@
 # Novidades — Batch 58
 
 - Perfil, atividades de amigos, notificações e ajustes com navegação mais fluida, cache de dados e atualização por gesto.
+- Foto de perfil com prévia circular, ajuste de enquadramento e zoom antes de salvar.
+- Cancelar a edição de uma resposta preserva o rascunho que estava no campo.
 - Atalhos da Lista e do Diário padronizados, carregamento visual do catálogo e melhorias nas telas pequenas e grandes.
 - Resenhas com editor próprio e lápis de edição no card; respostas inline, seletor discreto de privacidade e comentários rápidos separados de episódios.
 - Calendário mensal e semanal de lançamentos conhecidos e lembretes personalizados.

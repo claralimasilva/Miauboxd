@@ -46,20 +46,26 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(320, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const MaterialApp(home: ProfileFaqPage()));
+    final category = find.byKey(const ValueKey('faq-category:diary'));
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('faq-category:diary')),
+      category,
       140,
       scrollable: find.descendant(
         of: find.byKey(const ValueKey('faq-categories')),
         matching: find.byType(Scrollable),
       ),
     );
-    await tester.tap(find.byKey(const ValueKey('faq-category:diary')));
+    await Scrollable.ensureVisible(tester.element(category), alignment: 0.5);
+    await tester.pumpAndSettle();
+    expect(category.hitTestable(), findsOneWidget);
+    await tester.tap(category.hitTestable());
     await tester.pumpAndSettle();
     final question = find.text('Como corrijo a data em que assisti ou joguei?');
-    expect(question, findsOneWidget);
-    await tester.ensureVisible(question);
-    await tester.tap(question);
+    await tester.scrollUntilVisible(question, 120);
+    await Scrollable.ensureVisible(tester.element(question), alignment: 0.5);
+    await tester.pumpAndSettle();
+    expect(question.hitTestable(), findsOneWidget);
+    await tester.tap(question.hitTestable());
     await tester.pumpAndSettle();
     expect(find.textContaining('Corrigir data'), findsOneWidget);
     await tester.tap(question);

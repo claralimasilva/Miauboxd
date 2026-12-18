@@ -251,4 +251,51 @@ void main() {
     expect(writes, 2);
     expect(refreshes, 0);
   });
+
+  testWidgets('canceling an inline edit restores the reply draft', (
+    tester,
+  ) async {
+    const reply = CommunityReplyPreview(
+      id: 'reply',
+      author: 'me',
+      username: 'ana',
+      name: 'Ana',
+      avatar: 0,
+      body: 'Resposta publicada',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CommunityInlineActions(
+            interaction: const CommunityInteraction(
+              0,
+              false,
+              1,
+              preview: reply,
+            ),
+            enabled: true,
+            refresh: () async =>
+                const CommunityInteraction(0, false, 1, preview: reply),
+            setLike: (_) async {},
+            sendReply: (_, _) async => fail('Unexpected reply'),
+            openReplies: () async => false,
+            loadInlineReplies: (_) async => [reply],
+            currentUser: 'me',
+            editInlineReply: (_, _) async => fail('Unexpected edit'),
+          ),
+        ),
+      ),
+    );
+    final composer = find.byType(TextField);
+    String draft() => tester.widget<TextField>(composer).controller!.text;
+    await tester.enterText(composer, 'Meu rascunho');
+    await tester.tap(find.text('Editar'));
+    await tester.pump();
+    expect(draft(), 'Resposta publicada');
+    await tester.enterText(composer, 'Edição não salva');
+    await tester.tap(find.byTooltip('Cancelar resposta direcionada'));
+    await tester.pump();
+    expect(draft(), 'Meu rascunho');
+    expect(find.text('Editando resposta'), findsNothing);
+  });
 }

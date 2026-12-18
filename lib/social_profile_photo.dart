@@ -53,17 +53,34 @@ Uint8List? decodeProfilePhoto(String? value) {
   }
 }
 
-/// Center-crop a selected image, re-encode only its pixels and discard metadata.
-/// The original file is never uploaded.
-Future<String> makeProfilePhoto(Uint8List input) async {
+/// Normalized crop center within the available movement at the chosen zoom.
+class ProfilePhotoCrop {
+  const ProfilePhotoCrop({this.x = .5, this.y = .5, this.zoom = 1});
+
+  final double x;
+  final double y;
+  final double zoom;
+
+  ui.Rect sourceRect(ui.Image image) {
+    final width = image.width.toDouble();
+    final height = image.height.toDouble();
+    final side = (width < height ? width : height) / zoom.clamp(1, 4);
+    return ui.Rect.fromLTWH(
+      (width - side) * x.clamp(0, 1),
+      (height - side) * y.clamp(0, 1),
+      side,
+      side,
+    );
+  }
+}
+
+/// Prepare a bounded preview. The caller owns the returned image.
+Future<ui.Image> prepareProfilePhoto(Uint8List input) async {
   if (input.isEmpty || input.length > profilePhotoMaxInput) {
     throw const FormatException('Escolha uma imagem de até 8 MB.');
   }
   final buffer = await ui.ImmutableBuffer.fromUint8List(input);
   ui.Codec? codec;
-  ui.Image? source;
-  ui.Picture? picture;
-  ui.Image? thumbnail;
   try {
     codec = await ui.instantiateImageCodecWithSize(
       buffer,
@@ -78,24 +95,38 @@ Future<String> makeProfilePhoto(Uint8List input) async {
         );
       },
     );
-    source = (await codec.getNextFrame()).image;
-    final side = (source.width < source.height ? source.width : source.height)
-        .toDouble();
-    final recorder = ui.PictureRecorder();
-    final canvas = ui.Canvas(recorder);
-    canvas.drawColor(const ui.Color(0xffffffff), ui.BlendMode.src);
-    canvas.drawImageRect(
-      source,
-      ui.Rect.fromLTWH(
-        (source.width - side) / 2,
-        (source.height - side) / 2,
-        side,
-        side,
-      ),
-      const ui.Rect.fromLTWH(0, 0, 96, 96),
-      ui.Paint()..filterQuality = ui.FilterQuality.medium,
-    );
-    picture = recorder.endRecording();
+    return (await codec.getNextFrame()).image;
+  } finally {
+    codec?.dispose();
+  }
+}
+
+/// Re-encode only selected pixels; the original file is never uploaded.
+Future<String> makeProfilePhoto(Uint8List input) async {
+  final image = await prepareProfilePhoto(input);
+  try {
+    return await encodeCroppedProfilePhoto(image, const ProfilePhotoCrop());
+  } finally {
+    image.dispose();
+  }
+}
+
+Future<String> encodeCroppedProfilePhoto(
+  ui.Image source,
+  ProfilePhotoCrop crop,
+) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = ui.Canvas(recorder);
+  canvas.drawColor(const ui.Color(0xffffffff), ui.BlendMode.src);
+  canvas.drawImageRect(
+    source,
+    crop.sourceRect(source),
+    const ui.Rect.fromLTWH(0, 0, 96, 96),
+    ui.Paint()..filterQuality = ui.FilterQuality.medium,
+  );
+  final picture = recorder.endRecording();
+  ui.Image? thumbnail;
+  try {
     thumbnail = await picture.toImage(profilePhotoSize, profilePhotoSize);
     final data = await thumbnail.toByteData(format: ui.ImageByteFormat.png);
     if (data == null) throw const FormatException('Imagem inválida.');
@@ -108,8 +139,6 @@ Future<String> makeProfilePhoto(Uint8List input) async {
     return encoded;
   } finally {
     thumbnail?.dispose();
-    picture?.dispose();
-    source?.dispose();
-    codec?.dispose();
+    picture.dispose();
   }
 }

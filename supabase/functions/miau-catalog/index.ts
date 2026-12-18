@@ -101,6 +101,8 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
   if (provider === "ggdeals" && Deno.env.get("MIAU_GGDEALS_ENABLED") !== "true") throw new Failure(503,"catalog_unavailable");
   // Keep ITAD unavailable until the provider authorizes this use and its quota is confirmed.
   if (provider === "itad" && (guest || Deno.env.get("MIAU_ITAD_APPROVED") !== "true" || Deno.env.get("MIAU_ITAD_ENABLED") !== "true")) throw new Failure(503,"catalog_unavailable");
+  // Disable OpenCritic even when a previous response remains cached.
+  if (provider === 'opencritic' && (guest || Deno.env.get('MIAU_OPENCRITIC_ENABLED') !== 'true')) throw new Failure(503,'catalog_unavailable');
   const cached = await db("miau_catalog_cache?select=payload&cache_key=eq."+cacheKey+
     "&expires_at=gt."+encodeURIComponent(new Date().toISOString())+"&limit=1");
   if (Array.isArray(cached) && cached.length) {
@@ -111,7 +113,6 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
   const active = pending.get(cacheKey);
   if (active) return active;
   const task = (async () => {
-    if (provider === 'opencritic' && (guest || Deno.env.get('MIAU_OPENCRITIC_ENABLED') !== 'true')) throw new Failure(503,'catalog_unavailable');
     const secret = provider === 'igdb' ? null : config(names[provider]);
     await reserve('burst:'+provider+':'+minuteBucket(), burstLimits[provider]);
     if (guest) {

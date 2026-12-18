@@ -50,6 +50,45 @@ void main() {
     },
   );
 
+  test('off-center crop and zoom use the selected pixels in the PNG', () async {
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    canvas.drawColor(const ui.Color(0xffff0000), ui.BlendMode.src);
+    canvas.drawRect(
+      const ui.Rect.fromLTWH(96, 0, 96, 96),
+      ui.Paint()..color = const ui.Color(0xff0000ff),
+    );
+    final picture = recorder.endRecording();
+    final source = await picture.toImage(192, 96);
+    try {
+      const crop = ProfilePhotoCrop(x: 1, y: 1, zoom: 2);
+      expect(crop.sourceRect(source), const ui.Rect.fromLTWH(144, 48, 48, 48));
+      final encoded = await encodeCroppedProfilePhoto(source, crop);
+      final codec = await ui.instantiateImageCodec(
+        decodeProfilePhoto(encoded)!,
+      );
+      try {
+        final frame = await codec.getNextFrame();
+        try {
+          final pixels = await frame.image.toByteData();
+          expect(pixels!.buffer.asUint8List(pixels.offsetInBytes, 4), [
+            0,
+            0,
+            255,
+            255,
+          ]);
+        } finally {
+          frame.image.dispose();
+        }
+      } finally {
+        codec.dispose();
+      }
+    } finally {
+      source.dispose();
+      picture.dispose();
+    }
+  });
+
   test('rejects an input larger than the chosen file limit', () async {
     await expectLater(
       makeProfilePhoto(Uint8List(profilePhotoMaxInput + 1)),

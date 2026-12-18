@@ -62,6 +62,7 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
   final _replyReactions = <String, ReviewReaction>{};
   final _unknownReactions = <String>{};
   CommunityReplyPreview? _recipient, _editing;
+  TextEditingValue? _draftBeforeEdit;
   final _focus = FocusNode();
   CommunityInteraction? get _value =>
       _invalid ? null : (_confirmed ?? widget.interaction);
@@ -76,7 +77,7 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
       _more = false;
       _offset = 0;
       _recipient = null;
-      _editing = null;
+      _restoreDraftAfterEdit();
       _revision = SocialConnections.revision;
     }
     if (oldWidget.interaction != widget.interaction) {
@@ -90,7 +91,7 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
         _more = false;
         _offset = 0;
         _recipient = null;
-        _editing = null;
+        _restoreDraftAfterEdit();
         _pendingId = null;
         _pendingBody = null;
       }
@@ -122,7 +123,7 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
           _expanded = false;
           _replies.clear();
           _recipient = null;
-          _editing = null;
+          _restoreDraftAfterEdit();
         });
         throw const CloudFailure('As permissões mudaram. Atualize novamente.');
       }
@@ -175,11 +176,11 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
       await widget.sendReply(_pendingId!, body);
     }
     if (!mounted) return;
-    _text.clear();
+    if (_editing == null) _text.clear();
     _pendingId = null;
     _pendingBody = null;
     _recipient = null;
-    _editing = null;
+    _restoreDraftAfterEdit();
     setState(() {
       _confirmed = null;
       _invalid = true;
@@ -214,8 +215,20 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
     });
   }
 
+  void _restoreDraftAfterEdit() {
+    final draft = _draftBeforeEdit;
+    _draftBeforeEdit = null;
+    _editing = null;
+    if (draft != null) _text.value = draft;
+  }
+
   void _target(CommunityReplyPreview row, {bool edit = false}) {
     setState(() {
+      if (edit) {
+        _draftBeforeEdit ??= _text.value;
+      } else {
+        _restoreDraftAfterEdit();
+      }
       _recipient = edit ? null : row;
       _editing = edit ? row : null;
       _pendingId = null;
@@ -429,7 +442,7 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
                   onPressed: enabled
                       ? () => setState(() {
                           _recipient = null;
-                          _editing = null;
+                          _restoreDraftAfterEdit();
                           _pendingId = null;
                           _pendingBody = null;
                         })

@@ -13,6 +13,7 @@ import 'social_profiles.dart';
 import 'social_profile_link.dart';
 import 'social_avatar.dart';
 import 'social_profile_photo.dart';
+import 'profile_photo_crop_dialog.dart';
 import 'social_connections_page.dart';
 import 'social_remote_library.dart';
 import 'social_library.dart';
@@ -134,7 +135,19 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
       if (file.size <= 0 || file.size > profilePhotoMaxInput) {
         throw const FormatException('Escolha uma imagem de até 8 MB.');
       }
-      final encoded = await makeProfilePhoto(await file.xFile.readAsBytes());
+      final preview = await prepareProfilePhoto(await file.xFile.readAsBytes());
+      late final String encoded;
+      try {
+        if (!mounted || _user != user) return;
+        final crop = await showDialog<ProfilePhotoCrop>(
+          context: context,
+          builder: (_) => ProfilePhotoCropDialog(image: preview),
+        );
+        if (!mounted || _user != user || crop == null) return;
+        encoded = await encodeCroppedProfilePhoto(preview, crop);
+      } finally {
+        preview.dispose();
+      }
       await _cloud.requireAccount(expectedUser: user);
       if (!mounted || _user != user) return;
       setState(() {
