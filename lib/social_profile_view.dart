@@ -591,13 +591,6 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
                   onOpen: widget.onOpen,
                   color: Theme.of(context).colorScheme.onSurface,
                 ),
-              if (MediaQuery.sizeOf(context).width >= 720)
-                IconButton(
-                  tooltip: 'Atualizar perfil',
-                  color: Theme.of(context).colorScheme.onSurface,
-                  onPressed: _busy || _publishing ? null : _refreshOwnProfile,
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
             ],
           ),
           if (_busy && profile == null) const LinearProgressIndicator(),
@@ -1007,14 +1000,6 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('Perfil'),
-      actions: [
-        if (MediaQuery.sizeOf(context).width >= 720)
-          IconButton(
-            tooltip: 'Atualizar perfil',
-            onPressed: _changing ? null : _refreshFromGesture,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-      ],
     ),
     body: FutureBuilder<(SocialPerson?, (int, int)?, List<SharedWorkCount>, bool?)>(
       future: _person,
