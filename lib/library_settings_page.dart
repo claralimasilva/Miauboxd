@@ -339,6 +339,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             builder: (_) => SocialProfilePage(
               privacyOnly: true,
               onSocialChanged: scheduleSocialSync,
+              onSyncLibrary: syncSocialLibraryNow,
             ),
           ),
         ),

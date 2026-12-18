@@ -186,7 +186,7 @@ const profileFaqSections = <ProfileFaqSection>[
     ),
     ProfileFaqQuestion(
       "Como controlo quem vê minhas obras e avaliações?",
-      "Abra Ajustes > Privacidade social ou Editar perfil. Confira as opções de perfil, busca pelo username, biblioteca, progresso, avaliações e atividades. Alterar a privacidade não apaga dados locais.",
+      "Abra Perfil > Ajustes > Privacidade social. Confira as opções de perfil, busca pelo username, biblioteca, progresso, avaliações e atividades. Alterar a privacidade não apaga dados locais.",
     ),
     ProfileFaqQuestion(
       "Como escondo uma obra do perfil?",
@@ -198,7 +198,7 @@ const profileFaqSections = <ProfileFaqSection>[
     ),
     ProfileFaqQuestion(
       "Como sincronizo a biblioteca com meu perfil?",
-      "A sincronização social automática envia alterações permitidas quando houver conexão. Use Sincronizar agora se necessário. O backup da nuvem é um recurso separado.",
+      "Abra Perfil > Ajustes > Privacidade social. Ative ou desative Sincronização social automática e toque em Salvar privacidade. Para atualizar manualmente, use Sincronizar agora nessa mesma tela. O backup pessoal da nuvem é separado.",
     ),
     ProfileFaqQuestion(
       "Preciso de uma Conta Miau?",

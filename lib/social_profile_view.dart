@@ -350,7 +350,6 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
   final _hiddenCache = HiddenWorksCache();
   SocialProfileDraft? _profile;
   (int, int)? _counts;
-  bool _publishing = false;
   String? _user;
   String? _error;
   bool _busy = false;
@@ -361,7 +360,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
   DateTime? _lastManualRefresh;
 
   Future<void> _refreshOwnProfile() async {
-    if (_busy || _publishing || _activationLoad != null) return;
+    if (_busy || _activationLoad != null) return;
     final now = DateTime.now();
     final last = _lastManualRefresh;
     if (last != null && now.difference(last) < const Duration(seconds: 15)) {
@@ -523,47 +522,6 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
       ),
     );
     if (mounted && widget.active && changed) await _load();
-  }
-
-  Future<void> _publish() async {
-    final user = _user;
-    if (user == null || _publishing || _profile?.shareLibrary != true) return;
-    setState(() => _publishing = true);
-    final client = http.Client();
-    try {
-      final published = await SocialLibrary(MiauCloud(client)).sync(
-        List.of(widget.entries),
-        expectedUser: user,
-        prefs: widget.prefs,
-        force: true,
-      );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              published
-                  ? 'Biblioteca social sincronizada.'
-                  : 'A biblioteca mais recente já está publicada.',
-            ),
-          ),
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              error is CloudFailure
-                  ? error.message
-                  : AppFailure.describe(error),
-            ),
-          ),
-        );
-      }
-    } finally {
-      client.close();
-      if (mounted) setState(() => _publishing = false);
-    }
   }
 
   @override
@@ -753,29 +711,6 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
             onOpen: widget.onOpen,
           ),
           const SizedBox(height: 12),
-          if (_user != null && profile?.shareLibrary == true)
-            ListTile(
-              dense: true,
-              leading: const Icon(Icons.sync_rounded),
-              title: Text(
-                widget.prefs.getString(SocialLibrary.autoOwnerKey) == _user
-                    ? 'Sincronização automática'
-                    : 'Biblioteca compartilhada',
-              ),
-              subtitle: const Text('Gerencie em Ajustes → Privacidade social'),
-              onTap: widget.onSettings,
-              trailing: IconButton(
-                tooltip: 'Sincronizar agora',
-                onPressed: _busy || _publishing ? null : _publish,
-                icon: _publishing
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.refresh_rounded),
-              ),
-            ),
         ],
       ),
     );
