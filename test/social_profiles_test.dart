@@ -106,8 +106,10 @@ void main() {
       return http.Response(
         jsonEncode([
           {
-            ...SocialProfileDraft(username: 'miau', displayName: 'Nome')
-                .toJson(create: false),
+            ...SocialProfileDraft(
+              username: 'miau',
+              displayName: 'Nome',
+            ).toJson(create: false),
             'user_id': 'owner',
             'photo_png': null,
           },

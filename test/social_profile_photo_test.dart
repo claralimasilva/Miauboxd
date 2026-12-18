@@ -15,38 +15,40 @@ void main() {
     expect(decodeProfilePhoto(base64Encode(Uint8List(32))), isNull);
   });
 
-  test('selected pixels are cropped and re-encoded to a bounded square', () async {
-    final recorder = ui.PictureRecorder();
-    final canvas = ui.Canvas(recorder);
-    canvas.drawColor(const ui.Color(0xfff1c4d7), ui.BlendMode.src);
-    final picture = recorder.endRecording();
-    final source = await picture.toImage(192, 96);
-    try {
-      final png = await source.toByteData(format: ui.ImageByteFormat.png);
-      final output = await makeProfilePhoto(png!.buffer.asUint8List(
-        png.offsetInBytes,
-        png.lengthInBytes,
-      ));
-      expect(output.length, lessThanOrEqualTo(profilePhotoMaxEncoded));
-      final decoded = decodeProfilePhoto(output);
-      expect(decoded, isNotNull);
-      final codec = await ui.instantiateImageCodec(decoded!);
+  test(
+    'selected pixels are cropped and re-encoded to a bounded square',
+    () async {
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder);
+      canvas.drawColor(const ui.Color(0xfff1c4d7), ui.BlendMode.src);
+      final picture = recorder.endRecording();
+      final source = await picture.toImage(192, 96);
       try {
-        final frame = await codec.getNextFrame();
+        final png = await source.toByteData(format: ui.ImageByteFormat.png);
+        final output = await makeProfilePhoto(
+          png!.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
+        );
+        expect(output.length, lessThanOrEqualTo(profilePhotoMaxEncoded));
+        final decoded = decodeProfilePhoto(output);
+        expect(decoded, isNotNull);
+        final codec = await ui.instantiateImageCodec(decoded!);
         try {
-          expect(frame.image.width, profilePhotoSize);
-          expect(frame.image.height, profilePhotoSize);
+          final frame = await codec.getNextFrame();
+          try {
+            expect(frame.image.width, profilePhotoSize);
+            expect(frame.image.height, profilePhotoSize);
+          } finally {
+            frame.image.dispose();
+          }
         } finally {
-          frame.image.dispose();
+          codec.dispose();
         }
       } finally {
-        codec.dispose();
+        source.dispose();
+        picture.dispose();
       }
-    } finally {
-      source.dispose();
-      picture.dispose();
-    }
-  });
+    },
+  );
 
   test('rejects an input larger than the chosen file limit', () async {
     await expectLater(

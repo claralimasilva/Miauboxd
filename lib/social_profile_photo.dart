@@ -6,9 +6,30 @@ const profilePhotoSize = 96;
 const profilePhotoMaxEncoded = 52000;
 const profilePhotoMaxInput = 8 * 1024 * 1024;
 const _pngHeader = <int>[
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-  0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52,
-  0, 0, 0, 96, 0, 0, 0, 96,
+  0x89,
+  0x50,
+  0x4e,
+  0x47,
+  0x0d,
+  0x0a,
+  0x1a,
+  0x0a,
+  0,
+  0,
+  0,
+  13,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0,
+  0,
+  0,
+  96,
+  0,
+  0,
+  0,
+  96,
 ];
 
 /// Reject unbounded or unexpected payloads before handing them to an image decoder.
@@ -58,9 +79,7 @@ Future<String> makeProfilePhoto(Uint8List input) async {
       },
     );
     source = (await codec.getNextFrame()).image;
-    final side = (source.width < source.height
-            ? source.width
-            : source.height)
+    final side = (source.width < source.height ? source.width : source.height)
         .toDouble();
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
@@ -80,10 +99,9 @@ Future<String> makeProfilePhoto(Uint8List input) async {
     thumbnail = await picture.toImage(profilePhotoSize, profilePhotoSize);
     final data = await thumbnail.toByteData(format: ui.ImageByteFormat.png);
     if (data == null) throw const FormatException('Imagem inválida.');
-    final encoded = base64Encode(data.buffer.asUint8List(
-      data.offsetInBytes,
-      data.lengthInBytes,
-    ));
+    final encoded = base64Encode(
+      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+    );
     if (decodeProfilePhoto(encoded) == null) {
       throw const FormatException('Não foi possível preparar a foto.');
     }

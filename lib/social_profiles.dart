@@ -234,7 +234,8 @@ class SocialProfiles {
       displayName: row['display_name'] as String,
       biography: row['biography'] as String,
       avatar: row['avatar'] as int,
-      photoPng: row['photo_png'] is String &&
+      photoPng:
+          row['photo_png'] is String &&
               decodeProfilePhoto(row['photo_png'] as String) != null
           ? row['photo_png'] as String
           : null,

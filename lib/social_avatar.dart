@@ -13,7 +13,12 @@ const socialAvatarColors = [
 ];
 
 class SocialAvatar extends StatefulWidget {
-  const SocialAvatar({super.key, required this.index, this.radius = 22, this.photoPng});
+  const SocialAvatar({
+    super.key,
+    required this.index,
+    this.radius = 22,
+    this.photoPng,
+  });
 
   final int index;
   final double radius;
@@ -35,38 +40,45 @@ class _SocialAvatarState extends State<SocialAvatar> {
   }
 
   Widget _fallback() => Image.asset(
-        'assets/icon.png',
-        width: widget.radius * 2,
-        height: widget.radius * 2,
-        fit: BoxFit.cover,
-        semanticLabel: 'Avatar Miau',
-        errorBuilder: (_, _, _) => Icon(
-          Icons.pets_rounded,
-          size: widget.radius,
-          color: const Color(0xFF392B36),
-        ),
-      );
+    'assets/icon.png',
+    width: widget.radius * 2,
+    height: widget.radius * 2,
+    fit: BoxFit.cover,
+    semanticLabel: 'Avatar Miau',
+    errorBuilder: (_, _, _) => Icon(
+      Icons.pets_rounded,
+      size: widget.radius,
+      color: const Color(0xFF392B36),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => CircleAvatar(
     radius: widget.radius,
     backgroundColor: socialAvatarColors[widget.index.clamp(0, 5).toInt()],
     child: ClipOval(
-      child: _photo == null ? _fallback() : Image.memory(
-        _photo!,
-        width: widget.radius * 2,
-        height: widget.radius * 2,
-        fit: BoxFit.cover,
-        semanticLabel: 'Foto de perfil',
-        errorBuilder: (_, _, _) => _fallback(),
-      ),
+      child: _photo == null
+          ? _fallback()
+          : Image.memory(
+              _photo!,
+              width: widget.radius * 2,
+              height: widget.radius * 2,
+              fit: BoxFit.cover,
+              semanticLabel: 'Foto de perfil',
+              errorBuilder: (_, _, _) => _fallback(),
+            ),
     ),
   );
 }
 
 /// Large preview for the existing six built-in avatar choices.
 class SocialAvatarSelector extends StatelessWidget {
-  const SocialAvatarSelector({super.key, required this.index, this.onChanged, this.photoPng});
+  const SocialAvatarSelector({
+    super.key,
+    required this.index,
+    this.onChanged,
+    this.photoPng,
+  });
 
   final int index;
   final ValueChanged<int>? onChanged;

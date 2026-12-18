@@ -144,7 +144,10 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
       });
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Não foi possível preparar a foto. Escolha uma imagem válida de até 8 MB.');
+        setState(
+          () => _error =
+              'Não foi possível preparar a foto. Escolha uma imagem válida de até 8 MB.',
+        );
       }
     } finally {
       if (mounted) setState(() => _choosingPhoto = false);
@@ -310,14 +313,18 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
               OutlinedButton.icon(
                 onPressed: _busy || _choosingPhoto ? null : _choosePhoto,
                 icon: const Icon(Icons.add_a_photo_outlined),
-                label: Text(_choosingPhoto ? 'Preparando foto…' : 'Escolher foto'),
+                label: Text(
+                  _choosingPhoto ? 'Preparando foto…' : 'Escolher foto',
+                ),
               ),
               if (_photoPng != null)
                 TextButton(
-                  onPressed: _busy || _choosingPhoto ? null : () => setState(() {
-                    _photoPng = null;
-                    _photoChanged = true;
-                  }),
+                  onPressed: _busy || _choosingPhoto
+                      ? null
+                      : () => setState(() {
+                          _photoPng = null;
+                          _photoChanged = true;
+                        }),
                   child: const Text('Usar avatar Miau'),
                 ),
               const SizedBox(height: 12),
