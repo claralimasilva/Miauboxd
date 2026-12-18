@@ -396,15 +396,17 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
         borderRadius: BorderRadius.circular(6),
         onTap: () async {
           try {
-            if (await launchUrl(url, mode: LaunchMode.externalApplication))
+            if (await launchUrl(url, mode: LaunchMode.externalApplication)) {
               return;
+            }
           } catch (_) {
             /* Optional external link. */
           }
-          if (mounted)
+          if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('Não foi possível abrir o link.')),
             );
+          }
         },
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
