@@ -244,7 +244,10 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
     title: const Text('Comentários'),
     content: SizedBox(
       width: 420,
-      child: SingleChildScrollView(
+      child: RefreshIndicator(
+        onRefresh: () => _load(),
+        child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -252,10 +255,6 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
             if (_busy) const LinearProgressIndicator(),
             if (_error != null) ...[
               Text(_error!),
-              TextButton(
-                onPressed: _busy ? null : () => _load(),
-                child: const Text('Atualizar'),
-              ),
             ],
             if (_visible) ...[
               if (widget.contextLabel != null)
@@ -454,6 +453,7 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
             ],
           ],
         ),
+      ),
       ),
     ),
     actions: [
