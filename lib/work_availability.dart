@@ -85,16 +85,29 @@ class WorkAvailability {
                   Uri.https(
                     'api.rawg.io',
                     '/api/games/${raw.split(':').last}/stores',
-                    {'key': rawg},
+                    {'key': rawg, 'page_size': '20'},
                   ),
                 )
                 as JsonMap;
         for (final row
             in (data['results'] as List? ?? []).whereType<JsonMap>()) {
-          final url = cleanText(row['url']);
+          // Prefer product links over generic store links. Preserve distinct
+          // Steam product IDs so an ambiguous edition is never priced.
+          final rawUrl = cleanText(row['url']);
+          final appId = steamAppIdFromStoreUrl(rawUrl);
+          final url = appId == null
+              ? rawUrl
+              : 'https://store.steampowered.com/app/$appId/';
           if (!validLink(url)) continue;
           final host = Uri.parse(url).host;
-          if (offers.any((offer) => Uri.parse(offer.url).host == host)) {
+          if (host == 'store.steampowered.com' && appId != null) {
+            offers.removeWhere(
+              (offer) => Uri.parse(offer.url).host == host &&
+                  steamAppIdFromStoreUrl(offer.url) == null,
+            );
+            if (offers.any((offer) =>
+                steamAppIdFromStoreUrl(offer.url) == appId)) continue;
+          } else if (offers.any((offer) => Uri.parse(offer.url).host == host)) {
             continue;
           }
           offers.add(AvailabilityOffer(storeName(host), 'Loja', url));
@@ -326,8 +339,9 @@ Future<Map<String, DateTime>> cachedWishlistSubscriptions(
 }
 
 class WorkAvailabilityPanel extends StatefulWidget {
-  const WorkAvailabilityPanel({super.key, required this.entry});
+  const WorkAvailabilityPanel({super.key, required this.entry, this.showGamePrices = true});
   final MediaEntry entry;
+  final bool showGamePrices;
 
   @override
   State<WorkAvailabilityPanel> createState() => _WorkAvailabilityPanelState();
@@ -378,7 +392,8 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
       final game = widget.entry.kind == MediaKind.game;
       final anime = widget.entry.kind == MediaKind.anime;
       final offers = snapshot.data ?? const <AvailabilityOffer>[];
-      final steamId = game && sharedCatalogEnabled
+      final canShowPrices = sharedCatalogEnabled && widget.showGamePrices && supportsSteamPrices(widget.entry);
+      final steamId = canShowPrices
           ? steamPriceAppIdForOffers(widget.entry, offers.map((o) => o.url))
           : null;
       return Column(
@@ -416,8 +431,10 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
               game: game,
               subscriptions: subscriptions,
             ),
-          if (steamId != null && !widget.entry.isSoftware)
-            GamePricesPanel(key: ValueKey(steamId), appId: steamId),
+          if (steamId != null)
+            GamePricesPanel(key: ValueKey(steamId), appId: steamId)
+          else if (canShowPrices && snapshot.connectionState == ConnectionState.done && !snapshot.hasError)
+            Text('Preço não confirmado: a edição da Steam não foi identificada.', style: Theme.of(context).textTheme.bodySmall),
           Text(
             game
                 ? 'Lojas: RAWG e Steam. Não indica inclusão em assinaturas.'

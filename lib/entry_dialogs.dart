@@ -977,8 +977,17 @@ class _EntryDialogState extends State<EntryDialog> {
                       key: ValueKey(steamPriceAppId(currentEntry!)),
                       appId: steamPriceAppId(currentEntry!)!,
                     )
-                  else if (currentEntry != null && imported)
-                    WorkAvailabilityPanel(entry: currentEntry!),
+                  else if (currentEntry != null &&
+                      (imported || isOnlineCatalogEntry(currentEntry!)))
+                    WorkAvailabilityPanel(
+                      key: ValueKey((
+                        currentEntry!.id,
+                        currentEntry!.sourceUrl,
+                        (currentEntry!.externalIds.toList()..sort()).join('|'),
+                      )),
+                      entry: currentEntry!,
+                      showGamePrices: status != MediaStatus.notGame,
+                    ),
                   const SizedBox(height: 12),
                   if (currentEntry == null)
                     Align(

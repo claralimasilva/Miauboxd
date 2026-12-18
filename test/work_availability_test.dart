@@ -7,6 +7,7 @@ import 'package:miauboxd/library.dart';
 import 'package:miauboxd/api_cache.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/work_availability.dart';
+import 'package:miauboxd/game_prices.dart';
 
 void main() {
   test('wishlist filter uses only fresh regional subscription cache', () async {
@@ -125,6 +126,34 @@ void main() {
       client,
     ).load(MediaEntry(id: 'mal:42', title: 'Anime', kind: MediaKind.anime));
     expect(offers.single.name, 'Crunchyroll');
+  });
+
+  test('Discover RAWG store links prefer exact app IDs over generic links', () async {
+    final entry = MediaEntry(id: 'rawg:7', title: 'Game', kind: MediaKind.game, source: 'RAWG');
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      expect(request.url.path, '/api/games/7/stores');
+      expect(request.url.queryParameters['page_size'], '20');
+      return http.Response(
+        '{"results":[{"url":"https://store.steampowered.com/search/?term=Game"},{"url":"http://store.steampowered.com/app/42/Game/"},{"url":"https://store.steampowered.com/agecheck/app/42/"}]}',
+        200,
+      );
+    });
+    final offers = await WorkAvailability(client).load(entry, rawg: 'key');
+    expect(calls, 1);
+    expect(offers.single.url, 'https://store.steampowered.com/app/42/');
+    expect(steamPriceAppIdForOffers(entry, offers.map((o) => o.url)), 42);
+  });
+
+  test('different editions returned by RAWG are not silently conflated', () async {
+    final entry = MediaEntry(id: 'rawg:7', title: 'Game', kind: MediaKind.game, source: 'RAWG');
+    final client = MockClient((_) async => http.Response(
+      '{"results":[{"url":"https://store.steampowered.com/app/42/"},{"url":"https://store.steampowered.com/app/43/"}]}', 200,
+    ));
+    final offers = await WorkAvailability(client).load(entry, rawg: 'key');
+    expect(offers.length, 2);
+    expect(steamPriceAppIdForOffers(entry, offers.map((o) => o.url)), isNull);
   });
 
   test('Steam links use the exact app ID without network requests', () async {
