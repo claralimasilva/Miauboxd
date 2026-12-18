@@ -66,7 +66,8 @@ class AwardNoticeSource {
 }
 
 class AwardInboxTile extends StatefulWidget {
-  const AwardInboxTile({super.key, this.user});
+  const AwardInboxTile({super.key, this.user, this.showPreference = true});
+  final bool showPreference;
   final String? user;
   @override
   State<AwardInboxTile> createState() => _AwardInboxTileState();
@@ -151,7 +152,8 @@ class _AwardInboxTileState extends State<AwardInboxTile> {
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      SwitchListTile(
+      if (widget.showPreference)
+        SwitchListTile(
         dense: true,
         title: const Text('Avisos das premiações'),
         subtitle: const Text('Abertura, prazo e resultados nesta central.'),
