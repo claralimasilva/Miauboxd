@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,6 +14,12 @@ Finder posterButton(String tooltip) => find.byWidgetPredicate(
 );
 
 void main() {
+  setUpAll(() async {
+    await (FontLoader(
+      'Nunito',
+    )..addFont(rootBundle.load('assets/fonts/Nunito.ttf'))).load();
+  });
+
   testWidgets(
     'work collection popup lists saved collections and supports creating a new one',
     (tester) async {
@@ -133,7 +140,7 @@ void main() {
       var deletions = 0;
       await tester.pumpWidget(
         MaterialApp(
-          theme: ThemeData.dark(),
+          theme: ThemeData(brightness: Brightness.dark, fontFamily: 'Nunito'),
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(
@@ -221,7 +228,7 @@ void main() {
     var deletions = 0;
     await tester.pumpWidget(
       MaterialApp(
-        theme: ThemeData.dark(),
+        theme: ThemeData(brightness: Brightness.dark, fontFamily: 'Nunito'),
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
