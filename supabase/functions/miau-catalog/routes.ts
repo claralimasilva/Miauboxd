@@ -237,7 +237,7 @@ export function itadPublicData(appId: string, id: string, input: unknown, now = 
     if (typeof value !== "string" || value.length > 1500) throw new Error("provider_invalid");
     const url = new URL(value);
     if (url.protocol !== "https:" || url.username || url.password || url.port ||
-        !["isthereanydeal.com","www.isthereanydeal.com","next.isthereanydeal.com"].includes(url.hostname))
+        !["isthereanydeal.com","www.isthereanydeal.com","next.isthereanydeal.com","itad.link"].includes(url.hostname))
       throw new Error("provider_invalid");
     // Preserve provider tracking/affiliate parameters, not a rewritten URL.
     return value;
@@ -250,7 +250,7 @@ export function itadPublicData(appId: string, id: string, input: unknown, now = 
     return p.amountInt;
   };
   const current = row.current;
-  const lowest = row.lowest;
+  if (current != null && current.shop?.id !== 61) throw new Error("provider_invalid");
   const date = current?.expiry == null ? null : Date.parse(current.expiry);
   const valid = current != null && (date === null || (Number.isFinite(date) && date > now.getTime()));
   const shop = (name: unknown) => {
@@ -267,7 +267,5 @@ export function itadPublicData(appId: string, id: string, input: unknown, now = 
     shop:valid ? shop(current.shop?.name) : null,
     dealUrl:valid ? safeUrl(current.url) : null,
     expiry:valid ? current.expiry : null,
-    historicalRetail:lowest == null ? null : amount(lowest.price),
-    historicalShop:lowest == null ? null : shop(lowest.shop?.name),
   }};
 }
