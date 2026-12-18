@@ -127,6 +127,7 @@ class CommunityRepliesPage extends StatefulWidget {
 class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
   final _text = TextEditingController();
   final _rows = <CommunityPost>[];
+  final _reactions = <String, CommunityReplyReaction>{};
   bool _busy = false, _more = false, _visible = false;
   String? _error, _pendingId, _pendingBody;
 
@@ -160,9 +161,14 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
         user: widget.user,
         after: append && _rows.isNotEmpty ? _rows.last : null,
       );
+      final reactions = await widget.service.replyReactions(widget.post.id, rows.map((row) => row.id).toList(), user: widget.user);
       if (!mounted) return;
       setState(() {
-        if (!append) _rows.clear();
+        if (!append) {
+          _rows.clear();
+          _reactions.clear();
+        }
+        _reactions.addAll(reactions);
         final ids = _rows.map((row) => row.id).toSet();
         _rows.addAll(rows.where((row) => ids.add(row.id)));
         _more = rows.length == CommunityPosts.pageSize;
@@ -174,9 +180,27 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
           _error = communityError(error);
           _visible = false;
           _rows.clear();
+          _reactions.clear();
           _more = false;
         });
       }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _like(CommunityPost row) async {
+    final previous = _reactions[row.id];
+    if (_busy || !_visible || previous == null) return;
+    setState(() { _busy = true; _error = null; });
+    try {
+      final confirmed = await widget.service.setReplyLike(widget.post.id, row.id, user: widget.user, wanted: !previous.liked);
+      if (mounted) setState(() => _reactions[row.id] = confirmed);
+    } catch (error) {
+      if (mounted) setState(() {
+        _reactions.remove(row.id);
+        _error = communityError(error);
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -287,7 +311,7 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
                     children: [
                       Row(
                         children: [
-                          SocialAvatar(index: row.avatar),
+                          SocialAvatar(index: row.avatar, photoPng: row.photoPng),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Column(
@@ -315,6 +339,12 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
                         ],
                       ),
                       Text(row.body),
+                      TextButton.icon(
+                        key: ValueKey('community-reply-like:${row.id}'),
+                        onPressed: _busy || !_reactions.containsKey(row.id) ? null : () => _like(row),
+                        icon: Icon(_reactions[row.id]?.liked == true ? Icons.favorite_rounded : Icons.favorite_border_rounded, size: 18),
+                        label: Text(_reactions[row.id]?.total.toString() ?? '—'),
+                      ),
                     ],
                   ),
                 ),
