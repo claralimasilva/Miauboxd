@@ -596,10 +596,21 @@ class CommunityReplyPreview {
     required this.avatar,
     required this.body,
     this.recipientHandle,
+    this.photoPng,
+    this.likes = 0,
+    this.liked = false,
   });
   final String id, author, username, name, body;
   final int avatar;
-  final String? recipientHandle;
+  final String? recipientHandle, photoPng;
+  final int likes;
+  final bool liked;
+
+  CommunityReplyPreview withReaction(int total, bool wanted) => CommunityReplyPreview(
+    id: id, author: author, username: username, name: name, avatar: avatar,
+    body: body, recipientHandle: recipientHandle, photoPng: photoPng,
+    likes: total, liked: wanted,
+  );
 
   factory CommunityReplyPreview.fromJson(Map row) {
     final author = row['author'] as Map;
@@ -610,6 +621,9 @@ class CommunityReplyPreview {
       username: author['username'] as String,
       name: author['display_name'] as String,
       avatar: author['avatar'] as int,
+      photoPng: author['photo_png'] as String?,
+      likes: (row['likes'] as num?)?.toInt() ?? 0,
+      liked: row['liked'] == true,
       body: row['body'] as String,
       recipientHandle: recipient is Map
           ? recipient['username'] as String?
