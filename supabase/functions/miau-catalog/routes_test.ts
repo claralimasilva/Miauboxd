@@ -1,4 +1,4 @@
-import { catalogRoute, igdbQuery, openCriticPublicData, ggDealsPublicData } from "./routes.ts";
+import { catalogRoute, igdbQuery, openCriticPublicData, ggDealsPublicData, itadLookupId, itadPublicData } from "./routes.ts";
 function check(value: boolean) { if (!value) throw new Error("assertion failed"); }
 Deno.test("allows and canonicalizes public catalog operations", () => {
   const url = catalogRoute("tmdb", "/3/search/movie", {query:"Duna: Parte Três", language:"pt-BR", page:"1"});
@@ -137,6 +137,37 @@ Deno.test("GG.deals uses only exact Brazilian Steam IDs and official GG.deals li
   for (const bad of [{...offer,url:"https://evil.example/game/game/"},{...offer,prices:{...offer.prices,currency:"USD"}},{...offer,prices:{...offer.prices,currentRetail:"-1"}},{...offer,prices:{...offer.prices,currentRetail:"NaN"}}]) {
     let rejected=false;
     try { ggDealsPublicData("420",{success:true,data:{"420":bad}}); } catch { rejected=true; }
+    check(rejected);
+  }
+});
+
+Deno.test("ITAD exact Steam ID and original BRL prices stay separate from GG.deals", () => {
+  const appId = "420";
+  const id = "018d937f-07fc-72ed-8517-d8e24cb1eb22";
+  const target = catalogRoute("itad","/games/lookup/v1",{appid:appId,country:"BR"});
+  check(target.origin === "https://api.isthereanydeal.com");
+  check(target.searchParams.get("appid") === appId);
+  check(!target.searchParams.has("key"));
+  check(itadLookupId({found:true,game:{id,type:"game"}}) === id);
+  check(itadLookupId({found:true,game:{id,type:"dlc"}}) === null);
+  check(itadLookupId({found:false}) === null);
+  const link = "https://isthereanydeal.com/link/abc/?ref=example";
+  const row = {id,urls:{game:"https://isthereanydeal.com/game/example/info/"},
+    current:{price:{amountInt:1990,currency:"BRL"},regular:{amountInt:3990,currency:"BRL"},cut:50,shop:{name:"Steam"},expiry:null,url:link},
+    lowest:{price:{amountInt:990,currency:"BRL"},shop:{name:"Example"}}};
+  const result = itadPublicData(appId,id,{prices:[row]});
+  check(result.source === "itad" && result.offer.currentRetail === 1990);
+  check(result.offer.discount === 50 && result.offer.regularRetail === 3990);
+  check(result.offer.dealUrl === link && result.offer.historicalRetail === 990);
+  check(itadPublicData(appId,id,{prices:[{...row,current:{...row.current,expiry:"2000-01-01"}}]}).offer.currentRetail === null);
+  for (const bad of [{...row,current:{...row.current,price:{amountInt:1990,currency:"USD"}}},{...row,current:{...row.current,url:"https://evil.example/"}},{...row,id:"other"}]) {
+    let rejected=false;
+    try { itadPublicData(appId,id,{prices:[bad]}); } catch { rejected=true; }
+    check(rejected);
+  }
+  for (const params of [{appid:"0",country:"BR"},{appid:"1",country:"US"},{appid:"1",country:"BR",key:"secret"}]) {
+    let rejected=false;
+    try { catalogRoute("itad","/games/lookup/v1",params); } catch { rejected=true; }
     check(rejected);
   }
 });
