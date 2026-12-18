@@ -61,7 +61,10 @@ void main() {
         matching: find.byKey(const ValueKey('wishlist-work-batch16-film')),
       );
       expect(card, findsOneWidget);
-      final options = find.descendant(of: card, matching: find.byTooltip('Opções da obra'));
+      final options = find.descendant(
+        of: card,
+        matching: find.byTooltip('Opções da obra'),
+      );
       await tester.ensureVisible(options);
       await tester.tap(options);
       await tester.pumpAndSettle();

@@ -466,8 +466,9 @@ class ApiCacheClient extends http.BaseClient {
           cached['time'] as int,
         ).add(_ttl(request));
         if (earliestCacheExpiry == null ||
-            expiry.isBefore(earliestCacheExpiry!))
+            expiry.isBefore(earliestCacheExpiry!)) {
           earliestCacheExpiry = expiry;
+        }
       }
       ApiDiagnostics.cache(request.url.host);
     } else {

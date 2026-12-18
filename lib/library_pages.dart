@@ -158,8 +158,9 @@ extension _LibraryPages on _LibraryScreenState {
         if (wishlistSalesOnly && !_hasFreshWishlistSale(item)) return false;
         if (wishlistStreamingOnly &&
             (!streamingMatchesCurrent ||
-                wishlistStreamingMatches[item.id]?.isAfter(now) != true))
+                wishlistStreamingMatches[item.id]?.isAfter(now) != true)) {
           return false;
+        }
       }
       if (tab == 3) {
         if (!diaryMatches(item)) return false;

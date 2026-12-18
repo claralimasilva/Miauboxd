@@ -49,7 +49,10 @@ void main() {
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('faq-category:diary')),
       140,
-      scrollable: find.descendant(of: find.byKey(const ValueKey('faq-categories')), matching: find.byType(Scrollable)),
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('faq-categories')),
+        matching: find.byType(Scrollable),
+      ),
     );
     await tester.tap(find.byKey(const ValueKey('faq-category:diary')));
     await tester.pumpAndSettle();
