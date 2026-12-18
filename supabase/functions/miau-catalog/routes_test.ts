@@ -1,4 +1,4 @@
-import { catalogRoute, igdbQuery, openCriticPublicData, ggDealsPublicData, itadLookupId, itadPublicData } from "./routes.ts";
+import { catalogRoute, igdbQuery, openCriticPublicData, ggDealsPublicData, itadLookupId, itadPublicData, itadCacheExpires } from "./routes.ts";
 function check(value: boolean) { if (!value) throw new Error("assertion failed"); }
 Deno.test("allows and canonicalizes public catalog operations", () => {
   const url = catalogRoute("tmdb", "/3/search/movie", {query:"Duna: Parte Três", language:"pt-BR", page:"1"});
@@ -170,4 +170,12 @@ Deno.test("ITAD exact Steam ID and original BRL prices stay separate from GG.dea
     try { catalogRoute("itad","/games/lookup/v1",params); } catch { rejected=true; }
     check(rejected);
   }
+});
+
+Deno.test("ITAD cache never outlives known discount expiry", () => {
+  const checkedAt = "2026-12-17T00:00:00.000Z";
+  check(itadCacheExpires({checkedAt,offer:{discount:50,expiry:"2026-12-19T00:00:00Z"}}) === "2026-12-19T00:00:00.000Z");
+  check(itadCacheExpires({checkedAt,offer:{discount:50,expiry:"2027-01-01T00:00:00Z"}}) === "2026-12-24T00:00:00.000Z");
+  check(itadCacheExpires({checkedAt,offer:{discount:50,expiry:null}}) === "2026-12-18T00:00:00.000Z");
+  check(itadCacheExpires({checkedAt,offer:{discount:0,expiry:null}}) === "2026-12-18T00:00:00.000Z");
 });
