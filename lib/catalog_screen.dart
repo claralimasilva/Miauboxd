@@ -638,6 +638,37 @@ class _CatalogSettingsState extends State<CatalogSettings> {
     }
   }
 
+  Widget _sourceName(String name, String url) => Semantics(
+    link: true,
+    child: InkWell(
+      onTap: () async {
+        try { await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication); } catch (_) { /* Optional external documentation. */ }
+      },
+      child: Text(name, style: TextStyle(color: Theme.of(context).colorScheme.primary, decoration: TextDecoration.underline)),
+    ),
+  );
+
+  Widget _publicSource(String name, String purpose, String url, String configuration) => ListTile(
+    title: _sourceName(name, url),
+    subtitle: Text('$purpose\n$configuration'),
+  );
+
+  Widget _personalSource(String name, String key, String purpose, String url, String instructions) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      ListTile(
+        title: _sourceName(name, url),
+        subtitle: Text('$purpose\n$instructions'),
+      ),
+      ListTile(
+        title: Text('Chave $name'),
+        subtitle: keyStatus(key),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => configure(context, key, name),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) => Card(
     child: Column(
@@ -663,133 +694,46 @@ class _CatalogSettingsState extends State<CatalogSettings> {
               onTap: checkingShared ? null : checkShared,
             ),
           if (testing != null) const LinearProgressIndicator(),
-          ListTile(
-            title: const Text('Chave OMDb'),
-            subtitle: keyStatus('omdb'),
-            onTap: () => configure(context, 'omdb', 'OMDb'),
+          ExpansionTile(
+            key: const PageStorageKey('api-films-series'),
+            leading: const Icon(Icons.movie_outlined),
+            title: const Text('Filmes e séries'),
+            subtitle: const Text('TMDB, OMDb e TVmaze'),
+            children: [
+              _personalSource('TMDB', 'tmdb', 'Capas, sinopses, elenco, episódios, notas e disponibilidade de streaming. Também complementa animes.', 'https://www.themoviedb.org/settings/api', 'Crie uma conta, solicite a chave API v3 e salve sua chave pessoal.'),
+              _personalSource('OMDb', 'omdb', 'Notas IMDb, Metascore e Rotten Tomatoes quando disponibilizadas, além de informações complementares.', 'https://www.omdbapi.com/apikey.aspx', 'Solicite uma chave e confirme o e-mail recebido.'),
+              _publicSource('TVmaze', 'Catálogo de séries, episódios e datas de transmissão.', 'https://www.tvmaze.com/api', 'Sem chave; consulta automática.'),
+            ],
           ),
-          ListTile(
-            title: const Text('Chave RAWG'),
-            subtitle: keyStatus('rawg'),
-            onTap: () => configure(context, 'rawg', 'RAWG'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.help_outline_rounded),
-            title: const Text('Como conseguir as chaves'),
-            subtitle: const Text('Instruções para usar suas próprias chaves'),
-            onTap: () => showDialog<void>(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: const Text('Configurar catálogos'),
-                content: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'OMDb: solicite uma chave, confirme o e-mail e copie a chave recebida. Volte aos Ajustes, toque em Chave OMDb, cole e salve.',
-                      ),
-                      TextButton(
-                        onPressed: () => launchUrl(
-                          Uri.https('www.omdbapi.com', '/apikey.aspx'),
-                          mode: LaunchMode.externalApplication,
-                        ),
-                        child: const Text('Obter chave OMDb'),
-                      ),
-                      const Text(
-                        'RAWG: crie uma conta, acesse a área da API, copie sua chave e salve em Chave RAWG nos Ajustes.',
-                      ),
-                      TextButton(
-                        onPressed: () => launchUrl(
-                          Uri.https('rawg.io', '/apidocs'),
-                          mode: LaunchMode.externalApplication,
-                        ),
-                        child: const Text('Obter chave RAWG'),
-                      ),
-                      const Text(
-                        'TMDB: crie uma conta, solicite a chave API v3 e cole em Chave TMDB nos Ajustes.',
-                      ),
-                      TextButton(
-                        onPressed: () => launchUrl(
-                          Uri.https('www.themoviedb.org', '/settings/api'),
-                          mode: LaunchMode.externalApplication,
-                        ),
-                        child: const Text('Obter chave TMDB'),
-                      ),
-                      const Text(
-                        'TVmaze, Jikan e AniList não precisam de chave.',
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Preços e críticas • Catálogo Miau',
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                      const Text(
-                        'As fontes compartilhadas abaixo usam credenciais no servidor. Não é necessário cadastrar chaves pessoais no aplicativo. A disponibilidade depende da autorização e dos limites de cada fonte.',
-                      ),
-                      const Text(
-                        'GG.deals: preços de PC, lojas oficiais e revendedores, em reais. A mantenedora cadastra a chave no servidor; os preços ficam em cache por 24 horas.',
-                      ),
-                      TextButton(
-                        onPressed: () => launchUrl(
-                          Uri.https('gg.deals', '/api/'),
-                          mode: LaunchMode.externalApplication,
-                        ),
-                        child: const Text('Documentação GG.deals'),
-                      ),
-                      const Text(
-                        'IsThereAnyDeal: preço atual da Steam, preço original e desconto. A mantenedora registra o aplicativo e solicita autorização de uso. Não informe a chave em resenhas ou publicações.',
-                      ),
-                      TextButton(
-                        onPressed: () => launchUrl(
-                          Uri.https('isthereanydeal.com', '/apps/'),
-                          mode: LaunchMode.externalApplication,
-                        ),
-                        child: const Text(
-                          'Registrar aplicativo IsThereAnyDeal',
-                        ),
-                      ),
-                      const Text(
-                        'PlatPrices: integração PS4/PS5 planejada, sujeita à aprovação da API e à cobertura brasileira.',
-                      ),
-                      TextButton(
-                        onPressed: () => launchUrl(
-                          Uri.https('platprices.com', '/api-request'),
-                          mode: LaunchMode.externalApplication,
-                        ),
-                        child: const Text('Solicitar acesso PlatPrices'),
-                      ),
-                      const Text(
-                        'OpenCritic: notas e links de críticas de jogos. A mantenedora configura a assinatura e os limites de acesso no servidor.',
-                      ),
-                      TextButton(
-                        onPressed: () => launchUrl(
-                          Uri.https(
-                            'rapidapi.com',
-                            '/opencritic-opencritic-default/api/opencritic-api',
-                          ),
-                          mode: LaunchMode.externalApplication,
-                        ),
-                        child: const Text('OpenCritic no RapidAPI'),
-                      ),
-                    ],
-                  ),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Fechar'),
-                  ),
-                ],
+          ExpansionTile(
+            key: const PageStorageKey('api-anime'),
+            leading: const Icon(Icons.animation_outlined),
+            title: const Text('Animes'),
+            subtitle: const Text('AniList, Jikan / MyAnimeList e TMDB'),
+            children: [
+              _publicSource('AniList', 'Catálogo de animes, capas, sinopses e datas de episódios.', 'https://anilist.gitbook.io/anilist-apiv2-docs/', 'Sem chave para dados públicos.'),
+              _publicSource('Jikan / MyAnimeList', 'Metadados, sinopses e informações de episódios como complemento.', 'https://docs.api.jikan.moe/', 'Sem chave; respeita a cota pública.'),
+              const ListTile(
+                title: Text('TMDB'),
+                subtitle: Text('Complementa informações e disponibilidade quando a obra é identificada. Configure a chave em Filmes e séries.'),
               ),
-            ),
+            ],
           ),
-          ListTile(
-            title: const Text('Chave TMDB'),
-            subtitle: keyStatus('tmdb'),
-            onTap: () => configure(context, 'tmdb', 'TMDB — chave API v3'),
+          ExpansionTile(
+            key: const PageStorageKey('api-games'),
+            leading: const Icon(Icons.sports_esports_outlined),
+            title: const Text('Jogos'),
+            subtitle: const Text('Catálogo, duração, preços e críticas'),
+            children: [
+              _personalSource('RAWG', 'rawg', 'Catálogo, capas, gêneros, plataformas, lojas e notas externas.', 'https://rawg.io/apidocs', 'Crie uma conta e copie a chave da área da API.'),
+              const ListTile(title: Text('IGDB'), subtitle: Text('Metadados de jogos e estimativas de duração quando disponíveis. Configure suas credenciais Twitch abaixo, se desejar.')),
+              const IgdbSettings(),
+              _publicSource('GG.deals', 'Preços de PC em reais, menores preços históricos e revendedores de chaves.', 'https://gg.deals/api/', 'Catálogo Miau: chave no servidor; não exige chave pessoal.'),
+              _publicSource('IsThereAnyDeal', 'Preço atual da Steam, preço original, percentual e término da promoção quando informado.', 'https://isthereanydeal.com/apps/', 'Catálogo Miau: depende de autorização e disponibilidade no servidor.'),
+              _publicSource('OpenCritic', 'Notas e links de críticas profissionais de jogos.', 'https://rapidapi.com/opencritic-opencritic-default/api/opencritic-api', 'Catálogo Miau: sujeito à licença e à cota do provedor.'),
+              _publicSource('PlatPrices', 'Preços de PS4 e PS5.', 'https://platprices.com/api-request', 'Planejada; depende de aprovação e cobertura BRL.'),
+            ],
           ),
-          const IgdbSettings(),
         ],
         if (widget.developerOnly) ...[
           ListTile(
