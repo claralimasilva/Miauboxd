@@ -1,3 +1,18 @@
+# Novidades — Batch 59
+
+- Premiações com categorias em duas colunas, abertura dos detalhes das obras indicadas e botão de voto separado.
+- Lista e Diário mais compactos: ordenação por seção, seleção de obras no cabeçalho e ações em lote para favoritos, fixados, status e exclusão.
+- Ajustes específicos de cada aba com transição de página; Perfil mantém os ajustes gerais. FAQ atualizado com os novos caminhos.
+- Central de notificações sem configurações duplicadas, com próximos lançamentos, datas e avisos das premiações na Comunidade. A sincronização social fica em Privacidade social.
+- Atividades dos amigos e informações dos próximos episódios reaproveitam dados em cache, reduzindo recargas e oscilações ao trocar de aba.
+- Pesquisa de obras, artistas e pessoas somente após confirmar a consulta; espaçamento mais confortável entre pesquisa, filtros e resultados.
+- Welcome com sugestões opcionais de perfis para seguir, incluindo a criadora e membros da comunidade elegíveis.
+- Resenhas e publicações com mais espaço e transição horizontal entre Resenhas, Publicações e Críticos.
+- Estrelas originais do Miauboxd, com imagens inteiras acinzentadas quando não selecionadas.
+- Avisos com ícones de desfazer, compartilhar e fechar, áreas de toque separadas e contraste adaptado ao tema.
+- Rodapé dos detalhes mais compacto, lixeira vermelha com confirmação e controles de visibilidade junto à escrita de resenhas e publicações.
+- Melhor correspondência dos links exatos da Steam e dos jogos do Descobrir para consultar preços disponíveis; sem misturar edições. PlatPrices retirado do escopo. Avaliações externas e preços dependem da cobertura e disponibilidade dos provedores.
+
 # Novidades — Batch 58
 
 - Perfil, atividades de amigos, notificações e ajustes com navegação mais fluida, cache de dados e atualização por gesto.
