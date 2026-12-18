@@ -16,7 +16,10 @@ set local role anon;
 do $test$
 declare payload jsonb;
 begin
- payload:=public.miauboxd_award_current();
+ if public.miauboxd_award_current() <> 'null'::jsonb then
+ raise exception 'Legacy clients must continue seeing an unpublished edition as unavailable';
+ end if;
+ payload:=public.miauboxd_award_current_v2();
  if payload->>'is_open' is distinct from 'false'
  or payload->>'nominations_open' is distinct from 'true'
  or payload->>'has_results' is distinct from 'false'
@@ -39,8 +42,8 @@ reset role;
 update public.miauboxd_award_editions set opens_at=clock_timestamp()-interval '1 minute' where year=2026;
 set local role anon;
 do $test$ begin
- if public.miauboxd_award_current()->>'is_open' is distinct from 'false'
- or public.miauboxd_award_current()->>'nominations_open' is distinct from 'false' then
+ if public.miauboxd_award_current_v2()->>'is_open' is distinct from 'false'
+ or public.miauboxd_award_current_v2()->>'nominations_open' is distinct from 'false' then
  raise exception 'Preview incorrectly opened an unpublished ballot'; end if;
 end $test$;
 reset role;
