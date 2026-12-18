@@ -678,7 +678,9 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
                               ),
                             ),
                           );
-                          if (mounted && widget.active) await _load();
+                          if (mounted && widget.active) {
+                            await _load(force: false);
+                          }
                         },
                         icon: const Icon(Icons.people_outline_rounded),
                         label: const Text('Amigos'),
