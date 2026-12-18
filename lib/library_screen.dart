@@ -490,6 +490,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       );
       scheduleCloudBackup();
       unawaited(initializeSocialSync());
+      if (priceAlertsEnabled) unawaited(PriceWatchCancellation.flush(widget.prefs));
       syncSteamOnOpen();
       syncPlayStationOnOpen();
       unawaited(AndroidSocialPush.sync());
@@ -896,6 +897,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
       calendar.schedule(items);
       unawaited(initializeSocialSync());
+      if (priceAlertsEnabled) unawaited(PriceWatchCancellation.flush(widget.prefs));
       refreshCalendar(force: true);
       syncSteamOnOpen();
       syncPlayStationOnOpen();
