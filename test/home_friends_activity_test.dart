@@ -10,6 +10,7 @@ import 'package:miauboxd/cloud_backup.dart';
 import 'package:miauboxd/home_friends_activity.dart';
 import 'package:miauboxd/rating_stars.dart';
 import 'package:miauboxd/social_avatar.dart';
+import 'package:miauboxd/social_connections.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -90,6 +91,32 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsNothing);
       expect(requests, 1);
+
+      // Reopening the popup must reuse the account-scoped summary cache.
+      await tester.tap(find.byTooltip('Atividades dos amigos'));
+      await tester.pumpAndSettle();
+      expect(requests, 1);
+      expect(find.text('Atividade dos amigos'), findsOneWidget);
+      expect(find.textContaining('Avaliou Film'), findsOneWidget);
+
+      // Pull-to-refresh deliberately makes a new request.
+      final refresh = tester.widget<RefreshIndicator>(
+        find.byType(RefreshIndicator),
+      );
+      final pending = refresh.onRefresh();
+      await tester.pumpAndSettle();
+      await pending;
+      expect(requests, 2);
+
+      await tester.tap(find.byTooltip('Fechar atividades'));
+      await tester.pumpAndSettle();
+      final revision = SocialConnections.revision;
+      addTearDown(() => SocialConnections.revision = revision);
+      SocialConnections.revision++;
+      await tester.tap(find.byTooltip('Atividades dos amigos'));
+      await tester.pumpAndSettle();
+      expect(requests, 3);
+      expect(tester.takeException(), isNull);
     },
   );
 }

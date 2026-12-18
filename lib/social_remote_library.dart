@@ -624,10 +624,11 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
       final revision = SocialConnections.revision;
       final own = _own;
       final position = allowCache ? _cache.position(widget.user, own) : 0.0;
-      // Other people's activities must be authorized again on reopening;
-      // their visibility may have changed remotely. Never display cached rows
-      // from friends before the server confirms access.
-      final cached = allowCache && own && !append
+      // Only the home popup reuses friends' summary rows, for the existing
+      // two-minute TTL. The account and local connection revision are checked;
+      // opening individual works, reviews and threads still reauthorizes them.
+      final cacheAllowed = own || widget.popup;
+      final cached = allowCache && cacheAllowed && !append
           ? _cache.read(widget.user, own)
           : null;
       final rows =
@@ -644,8 +645,13 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
         );
       }
       if (!mounted) return;
-      if (own && !append && cached == null) {
-        _cache.store(widget.user, own, rows, rows.length);
+      if (cacheAllowed && !append && cached == null) {
+        if (own || rows.every((row) => row.body == null)) {
+          _cache.store(widget.user, own, rows, rows.length);
+        } else {
+          // Never retain another person's full review in the popup cache.
+          _cache.clear();
+        }
       }
       setState(() {
         _hasData = true;
@@ -794,10 +800,27 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
               onPressed: () => Navigator.of(context).pop(),
             )
           : null,
-      title: Text(
-        _own ? 'Minhas atividades' : 'Atividades dos amigos',
-        maxLines: 2,
-      ),
+      titleSpacing: widget.popup ? 4 : null,
+      toolbarHeight: widget.popup
+          ? (MediaQuery.textScalerOf(context).scale(18) * 2.6)
+                .clamp(56.0, 180.0)
+                .toDouble()
+          : null,
+      title: widget.popup &&
+              MediaQuery.textScalerOf(context).scale(18) <= 24
+          ? FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                _own ? 'Minhas atividades' : 'Atividade dos amigos',
+                style: Theme.of(context).textTheme.titleMedium,
+                maxLines: 1,
+              ),
+            )
+          : Text(
+              _own ? 'Minhas atividades' : 'Atividade dos amigos',
+              maxLines: 2,
+            ),
       actions: [
         IconButton(
           tooltip: _own ? 'Atividades dos amigos' : 'Minhas atividades',
@@ -981,6 +1004,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                               catalog,
                               widget.onOpen,
                               onAccessLost: () {
+                                _cache.clear();
                                 if (mounted) {
                                   setState(() => _events.remove(event));
                                 }
