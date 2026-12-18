@@ -115,8 +115,10 @@ void main() {
     );
     final buttons = find.byType(OutlinedButton);
     expect(buttons, findsNWidgets(2));
-    expect(tester.getTopLeft(buttons.first).dy,
-        tester.getTopLeft(buttons.last).dy);
+    expect(
+      tester.getTopLeft(buttons.first).dy,
+      tester.getTopLeft(buttons.last).dy,
+    );
     expect(tester.getSize(buttons.first).height, 48);
     expect(tester.getSize(buttons.last), tester.getSize(buttons.first));
     await tester.tap(find.text('Estatísticas'));
