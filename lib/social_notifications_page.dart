@@ -367,6 +367,7 @@ class SocialNotificationsPage extends StatefulWidget {
   const SocialNotificationsPage({
     super.key,
     required this.user,
+    this.initialPromotions = false,
     this.onOpen,
     this.badgeCache,
     this.releaseInbox,
@@ -375,6 +376,7 @@ class SocialNotificationsPage extends StatefulWidget {
     this.library = const [],
   });
   final String? user;
+  final bool initialPromotions;
   final SocialOpenWork? onOpen;
   final SocialInboxBadgeCache? badgeCache;
   final ReleaseInbox? releaseInbox;
@@ -401,7 +403,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   bool _restorePosition = true;
   bool _showPreferences = false;
   late bool _communityTab = widget.user != null;
-  bool _promotionsTab = false;
+  late bool _promotionsTab = priceAlertsEnabled && widget.initialPromotions;
   bool _pricesBusy = false, _pricesLoaded = false;
   String? _pricesError;
   List<PriceNotice> _priceNotices = const [];
@@ -420,6 +422,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   @override
   void initState() {
     super.initState();
+    if (_promotionsTab) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _loadPrices(); });
     WidgetsBinding.instance.addObserver(this);
     // Capture the library scope at route entry, not after an account change.
     _localScope = widget.releaseInbox?.scope;
