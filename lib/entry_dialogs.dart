@@ -836,6 +836,14 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
         if (widget.kind == MediaKind.game && status != MediaStatus.notGame)
           GameEstimatePanel(entry: currentEntry!),
+        if (widget.kind == MediaKind.game &&
+            status != MediaStatus.notGame &&
+            currentEntry!.steamAppId != null &&
+            currentEntry!.steamAppId! > 0)
+          GamePricesPanel(
+            key: ValueKey(currentEntry!.steamAppId),
+            appId: currentEntry!.steamAppId!,
+          ),
         if (currentEntry!.source.isNotEmpty)
           _WorkSourceLink(
             name: currentEntry!.source,
