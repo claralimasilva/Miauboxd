@@ -71,10 +71,12 @@ class AwardInboxTile extends StatefulWidget {
     super.key,
     this.user,
     this.showPreference = true,
+    this.preferenceOnly = false,
     this.onOpenWork,
   });
   final Future<void> Function(MediaEntry)? onOpenWork;
   final bool showPreference;
+  final bool preferenceOnly;
   final String? user;
   @override
   State<AwardInboxTile> createState() => _AwardInboxTileState();
@@ -100,7 +102,7 @@ class _AwardInboxTileState extends State<AwardInboxTile> {
       enabled = p.getBool(key) ?? false;
       seen = p.getString('$key:seen');
     });
-    if (enabled) await load();
+    if (enabled && !widget.preferenceOnly) await load();
   }
 
   Future<void> load() async {
@@ -133,7 +135,7 @@ class _AwardInboxTileState extends State<AwardInboxTile> {
           failed = false;
         }
       });
-      if (value) await load();
+      if (value && !widget.preferenceOnly) await load();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

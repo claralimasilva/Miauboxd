@@ -17,12 +17,13 @@ extension _LibraryPages on _LibraryScreenState {
           final existing = items.where((item) => sameCatalogWork(item, entry));
           await edit(existing.isEmpty ? entry : existing.first);
         },
-        onSettings: () => toggleSettings(true),
+        onSettings: () => openTabSettings(page: 4),
       );
     }
     if (tab == 1) {
       return DiscoverPage(
         deferDetails: true,
+        settingsRevision: _discoverSettingsRevision,
         active: this.tab == 1,
         consumeReload: consumeDiscoverReload,
         onAccount: () => selectTab(4),

@@ -369,6 +369,7 @@ class SocialNotificationsPage extends StatefulWidget {
     super.key,
     required this.user,
     this.initialPromotions = false,
+    this.settingsOnly = false,
     this.onOpen,
     this.badgeCache,
     this.releaseInbox,
@@ -378,6 +379,7 @@ class SocialNotificationsPage extends StatefulWidget {
   });
   final String? user;
   final bool initialPromotions;
+  final bool settingsOnly;
   final SocialOpenWork? onOpen;
   final SocialInboxBadgeCache? badgeCache;
   final ReleaseInbox? releaseInbox;
@@ -406,7 +408,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   final _rows = <SocialNotice>[];
   final _scroll = ScrollController();
   bool _restorePosition = true;
-  bool _showPreferences = false;
+  bool get _showPreferences => widget.settingsOnly;
   late bool _communityTab = widget.user != null;
   late bool _promotionsTab = priceAlertsEnabled && widget.initialPromotions;
   bool _pricesBusy = false, _pricesLoaded = false;
@@ -437,7 +439,11 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     _localScope = widget.releaseInbox?.scope;
     widget.releaseInbox?.addListener(_localChanged);
     if (widget.user != null) {
-      _restoreInbox();
+      if (widget.settingsOnly) {
+        _load();
+      } else {
+        _restoreInbox();
+      }
       _readPush();
     }
   }
@@ -527,6 +533,13 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
             )
           : await _service.inboxStatus(_user);
       final enabled = status.socialEnabled;
+      if (widget.settingsOnly) {
+        if (mounted) setState(() {
+          _enabled = enabled;
+          _weeklyEnabled = status.weeklyEnabled;
+        });
+        return;
+      }
       final data = enabled
           ? await _service.list(_user, offset: append ? _offset : 0)
           : <SocialNotice>[];
@@ -1063,8 +1076,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Notificações'),
+      title: Text(widget.settingsOnly ? 'Ajustes de notificações' : 'Notificações'),
       actions: [
+        if (!widget.settingsOnly)
         IconButton(
           tooltip: 'Marcar todas como lidas',
           onPressed: _promotionsTab
@@ -1093,18 +1107,14 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
               key: ValueKey('award-inbox:${widget.user ?? 'local'}'),
               user: widget.user,
               showPreference: _showPreferences,
+              preferenceOnly: widget.settingsOnly,
               onOpenWork: widget.onOpen,
             ),
-          ListTile(
-            dense: true,
-            leading: const Icon(Icons.tune_rounded),
-            title: const Text('Configurações de notificações'),
-            trailing: Icon(
-              _showPreferences ? Icons.expand_less : Icons.expand_more,
-            ),
-            onTap: () => setState(() => _showPreferences = !_showPreferences),
-          ),
           if (_showPreferences) ...[
+            if (widget.user == null)
+              const ListTile(title: Text('Entre na Conta Miau para configurar avisos sociais.')),
+            if (_busy) const LinearProgressIndicator(),
+            if (_error != null) ListTile(title: Text(_error!), trailing: IconButton(onPressed: _load, icon: const Icon(Icons.refresh))),
             if (_enabled != null)
               SwitchListTile(
                 dense: true,
@@ -1175,6 +1185,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                 onTap: _openPushSettings,
               ),
           ],
+          if (!widget.settingsOnly) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
             child: priceAlertsEnabled
@@ -1425,6 +1436,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                 onPressed: _busy ? null : () => _load(append: true),
                 child: const Text('Carregar mais'),
               ),
+          ],
           ],
         ],
       ),

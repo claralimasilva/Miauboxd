@@ -1315,7 +1315,9 @@ class DiscoverPage extends StatefulWidget {
     this.onAddArtistCollection,
     this.deferDetails = false,
     this.consumeReload,
+    this.settingsRevision = 0,
   });
+  final int settingsRevision;
   final bool deferDetails;
   final bool Function()? consumeReload;
   final Future<void> Function(MediaEntry) onSelect;
@@ -1433,6 +1435,10 @@ class _DiscoverPageState extends State<DiscoverPage>
   @override
   void didUpdateWidget(covariant DiscoverPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.settingsRevision != oldWidget.settingsRevision) {
+      discoverModelMemo.clear();
+      unawaited(readPreferences());
+    }
     if (widget.active && !oldWidget.active) {
       readPreferences();
       if (cache.isEmpty && !busy) {
@@ -2207,13 +2213,6 @@ class _DiscoverPageState extends State<DiscoverPage>
                           },
                         ),
                       ),
-                    ListTile(
-                      dense: true,
-                      title: const Text('Meus streamings'),
-                      subtitle: Text('${subscriptions.length} selecionados'),
-                      trailing: const Icon(Icons.settings_outlined),
-                      onTap: configureSubscriptions,
-                    ),
                     if (category != MediaKind.game)
                       SwitchListTile(
                         dense: true,
@@ -2230,60 +2229,6 @@ class _DiscoverPageState extends State<DiscoverPage>
                                     offerGeneration++;
                                   });
                                 }
-                              },
-                      ),
-                    if (category == null || category == MediaKind.anime)
-                      SwitchListTile(
-                        dense: true,
-                        title: const Text('Ocultar OVAs e especiais'),
-                        value: hideSpecials,
-                        onChanged: (value) async {
-                          setState(() => hideSpecials = value);
-                          final prefs = await SharedPreferences.getInstance();
-                          await prefs.setBool('discover_hide_specials', value);
-                        },
-                      ),
-                    if (intentStore != null) ...[
-                      SwitchListTile(
-                        dense: true,
-                        title: const Text('Busca adaptativa'),
-                        subtitle: const Text(
-                          'Aprende com os resultados que você abre.',
-                        ),
-                        value: intentStore!.enabled,
-                        onChanged: (value) async {
-                          final store = intentStore!;
-                          await store.setEnabled(value);
-                          if (mounted) setState(() {});
-                        },
-                      ),
-                      ListTile(
-                        dense: true,
-                        title: const Text('Redefinir aprendizado da busca'),
-                        onTap: () async {
-                          await intentStore?.reset();
-                          if (mounted) setState(() {});
-                        },
-                      ),
-                    ],
-                    if (mode == 'recommended')
-                      SwitchListTile(
-                        dense: true,
-                        title: const Text('Aprendizado personalizado'),
-                        subtitle: const Text(
-                          'Usa suas avaliações e preferências localmente. Desative para usar a ordenação anterior.',
-                        ),
-                        value: adaptiveRecommendations,
-                        onChanged: intentStore == null
-                            ? null
-                            : (value) async {
-                                final store = intentStore!;
-                                setState(() => adaptiveRecommendations = value);
-                                if (!value) discoverModelMemo.clear();
-                                await store.prefs.setBool(
-                                  'discover_adaptive_recommendations:${store.scope}',
-                                  value,
-                                );
                               },
                       ),
                     if (mode == 'recommended' && adaptiveRecommendations)
