@@ -11,6 +11,7 @@ class SocialReview {
     required this.username,
     required this.name,
     required this.avatar,
+    this.photoPng,
     this.rating,
     this.emotion,
     this.spoilerReported = false,
@@ -18,6 +19,7 @@ class SocialReview {
   });
   final String id, author, username, name, review;
   final int avatar;
+  final String? photoPng;
   final double? rating;
   final int? emotion;
   final bool spoilerReported;
@@ -93,7 +95,7 @@ class SocialReviews {
       expectedUser,
       query: {
         'select':
-            'id,user_id,rating,review,emotion,spoiler_reported,work:miauboxd_social_works!inner(author:miauboxd_social_profiles!inner(username,display_name,avatar))',
+            'id,user_id,rating,review,emotion,spoiler_reported,work:miauboxd_social_works!inner(author:miauboxd_social_profiles!inner(username,display_name,avatar,photo_png))',
         'kind': 'eq.${kind.index}',
         'catalog_id': 'eq.$catalog',
         'episode': 'eq.$episode',
@@ -123,6 +125,7 @@ class SocialReviews {
           username: author['username'] as String,
           name: author['display_name'] as String,
           avatar: author['avatar'] as int,
+          photoPng: author['photo_png'] as String?,
           rating: row['rating'] == null ? null : (row['rating'] as num) / 2,
           review: row['review'] as String,
           emotion: row['emotion'] as int?,
