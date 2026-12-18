@@ -390,7 +390,7 @@ const profileFaqSections = <ProfileFaqSection>[
       ),
       ProfileFaqQuestion(
         "Como ativo os avisos sociais ou resumo semanal?",
-        "Na engrenagem do Início, abra Notificações da comunidade e premiações e ajuste Notificações sociais, Avisos sociais na gaveta e Resumo semanal de atividades.",
+        "Na engrenagem do Início, abra Notificações da comunidade e premiações e ajuste Avisos das premiações, Notificações sociais, Avisos sociais na gaveta e Resumo semanal de atividades. Os avisos das premiações aparecem na aba Comunidade do sino.",
       ),
       ProfileFaqQuestion(
         "Como desativo apenas uma categoria no Android?",

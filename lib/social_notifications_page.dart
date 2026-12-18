@@ -1106,15 +1106,14 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         controller: _scroll,
         padding: const EdgeInsets.all(12),
         children: [
-          if (const bool.fromEnvironment('MIAU_AWARDS_ENABLED'))
-            AwardInboxTile(
-              key: ValueKey('award-inbox:${widget.user ?? 'local'}'),
-              user: widget.user,
-              showPreference: _showPreferences,
-              preferenceOnly: widget.settingsOnly,
-              onOpenWork: widget.onOpen,
-            ),
           if (_showPreferences) ...[
+            if (const bool.fromEnvironment('MIAU_AWARDS_ENABLED'))
+              AwardInboxTile(
+                key: ValueKey('award-preference:${widget.user ?? 'local'}'),
+                user: widget.user,
+                showPreference: true,
+                preferenceOnly: true,
+              ),
             if (widget.user == null)
               const ListTile(
                 title: Text(
@@ -1255,6 +1254,16 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                           setState(() => _communityTab = value.single),
                     ),
             ),
+            if (const bool.fromEnvironment('MIAU_AWARDS_ENABLED'))
+              Offstage(
+                offstage: !_communityTab || _promotionsTab,
+                child: AwardInboxTile(
+                  key: ValueKey('award-inbox:${widget.user ?? 'local'}'),
+                  user: widget.user,
+                  showPreference: false,
+                  onOpenWork: widget.onOpen,
+                ),
+              ),
             if (_promotionsTab) ...[
               if (widget.user == null)
                 const ListTile(
