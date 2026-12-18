@@ -38,21 +38,30 @@ void main() {
 
   testWidgets('users are a peer category alongside media', (tester) async {
     int? selected;
+    var filters = 0;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: SearchCategoryBar(
             selected: 0,
             onChanged: (value) => selected = value,
+            onFilter: () => filters++,
           ),
         ),
       ),
     );
-    for (final name in searchCategories) {
+    expect(find.text('Todos'), findsOneWidget);
+    expect(find.text('Usuários'), findsNothing);
+    await tester.tap(find.byTooltip('Filtros'));
+    expect(filters, 1);
+    await tester.tap(find.byTooltip('Escolher categoria'));
+    await tester.pumpAndSettle();
+    for (final name in searchCategories.skip(1)) {
       expect(find.text(name), findsOneWidget);
     }
     await tester.ensureVisible(find.text('Usuários'));
     await tester.tap(find.text('Usuários'));
+    await tester.pumpAndSettle();
     expect(selected, usersSearchCategory);
   });
 }
