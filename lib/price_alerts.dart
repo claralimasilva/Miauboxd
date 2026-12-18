@@ -60,19 +60,24 @@ class PriceAlerts {
   static const watches = 'miauboxd_price_watches';
   static const notices = 'miauboxd_price_notices';
 
-  Future<dynamic> _request(String table, String user, {
+  Future<dynamic> _request(
+    String table,
+    String user, {
     required String method,
     Map<String, String> query = const {},
     Map<String, Object?>? body,
     String? prefer,
   }) async {
     final headers = await cloud.headers(expectedUser: user);
-    final uri = Uri.parse('$cloudUrl/rest/v1/$table').replace(queryParameters: {
-      ...query,
-      if (method != 'POST') 'user_id': 'eq.$user',
-    });
+    final uri = Uri.parse('$cloudUrl/rest/v1/$table').replace(
+      queryParameters: {...query, if (method != 'POST') 'user_id': 'eq.$user'},
+    );
     final response = await (() {
-      final h = {...headers, 'Content-Type': 'application/json', if (prefer != null) 'Prefer': prefer};
+      final h = {
+        ...headers,
+        'Content-Type': 'application/json',
+        if (prefer != null) 'Prefer': prefer,
+      };
       switch (method) {
         case 'POST':
           return cloud.client.post(uri, headers: h, body: jsonEncode(body));
@@ -90,60 +95,105 @@ class PriceAlerts {
   }
 
   Future<PriceWatch> read(String user, int appId) async {
-    final rows = await _request(watches, user, method: 'GET', query: {
-      'select': 'enabled,target_cents',
-      'app_id': 'eq.$appId',
-      'limit': '1',
-    }) as List;
+    final rows =
+        await _request(
+              watches,
+              user,
+              method: 'GET',
+              query: {
+                'select': 'enabled,target_cents',
+                'app_id': 'eq.$appId',
+                'limit': '1',
+              },
+            )
+            as List;
     if (rows.isEmpty) return const PriceWatch(enabled: false);
     final row = rows.single as Map;
-    return PriceWatch(enabled: row['enabled'] == true, targetCents: row['target_cents'] as int?);
+    return PriceWatch(
+      enabled: row['enabled'] == true,
+      targetCents: row['target_cents'] as int?,
+    );
   }
 
   Future<void> save(String user, int appId, PriceWatch watch) async {
-    if (appId < 1 || appId > 4294967295 ||
-        (watch.targetCents != null && (watch.targetCents! < 0 || watch.targetCents! > 999999999))) {
+    if (appId < 1 ||
+        appId > 4294967295 ||
+        (watch.targetCents != null &&
+            (watch.targetCents! < 0 || watch.targetCents! > 999999999))) {
       throw const FormatException('Preferência inválida.');
     }
-    final updated = await _request(watches, user, method: 'PATCH',
-      query: {'app_id': 'eq.$appId', 'select': 'app_id'},
-      prefer: 'return=representation',
-      body: {'enabled': watch.enabled, 'target_cents': watch.targetCents},
-    ) as List;
+    final updated =
+        await _request(
+              watches,
+              user,
+              method: 'PATCH',
+              query: {'app_id': 'eq.$appId', 'select': 'app_id'},
+              prefer: 'return=representation',
+              body: {
+                'enabled': watch.enabled,
+                'target_cents': watch.targetCents,
+              },
+            )
+            as List;
     if (updated.isEmpty) {
-      await _request(watches, user, method: 'POST',
+      await _request(
+        watches,
+        user,
+        method: 'POST',
         prefer: 'return=minimal',
-        body: {'user_id': user, 'app_id': appId, 'enabled': watch.enabled, 'target_cents': watch.targetCents},
+        body: {
+          'user_id': user,
+          'app_id': appId,
+          'enabled': watch.enabled,
+          'target_cents': watch.targetCents,
+        },
       );
     }
   }
 
   Future<List<PriceNotice>> inbox(String user) async {
-    final rows = await _request(notices, user, method: 'GET', query: {
-      'select': 'id,app_id,price_cents,regular_cents,discount,created_at,expires_at,seen',
-      'order': 'created_at.desc,id.desc',
-      'limit': '100',
-    }) as List;
+    final rows =
+        await _request(
+              notices,
+              user,
+              method: 'GET',
+              query: {
+                'select':
+                    'id,app_id,price_cents,regular_cents,discount,created_at,expires_at,seen',
+                'order': 'created_at.desc,id.desc',
+                'limit': '100',
+              },
+            )
+            as List;
     return rows.map((row) => PriceNotice.fromJson(row as Map)).toList();
   }
 
   Future<void> mark(String user, {String? id}) async {
-    await _request(notices, user, method: 'PATCH',
+    await _request(
+      notices,
+      user,
+      method: 'PATCH',
       query: {if (id != null) 'id': 'eq.$id', 'seen': 'eq.false'},
-      body: {'seen': true}, prefer: 'return=minimal',
+      body: {'seen': true},
+      prefer: 'return=minimal',
     );
   }
 }
 
 Future<void> showPriceWatch(BuildContext context, MediaEntry entry) async {
   final appId = steamPriceAppId(entry);
-  if (!priceAlertsEnabled || appId == null || entry.status != MediaStatus.planned) return;
+  if (!priceAlertsEnabled ||
+      appId == null ||
+      entry.status != MediaStatus.planned)
+    return;
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
     builder: (_) => _PriceWatchSheet(appId: appId, title: entry.title),
   );
 }
@@ -181,11 +231,18 @@ class _PriceWatchSheetState extends State<_PriceWatchSheet> {
         _user = user;
         _enabled = watch.enabled;
         _custom = watch.targetCents != null;
-        if (watch.targetCents != null) _target.text = (watch.targetCents! / 100).toStringAsFixed(2).replaceAll('.', ',');
+        if (watch.targetCents != null)
+          _target.text = (watch.targetCents! / 100)
+              .toStringAsFixed(2)
+              .replaceAll('.', ',');
         _ready = true;
       });
     } catch (_) {
-      if (mounted) setState(() => _error = 'Entre na Conta Miau e confira sua conexão para configurar alertas.');
+      if (mounted)
+        setState(
+          () => _error =
+              'Entre na Conta Miau e confira sua conexão para configurar alertas.',
+        );
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -199,12 +256,23 @@ class _PriceWatchSheetState extends State<_PriceWatchSheet> {
       setState(() => _error = 'Informe um valor válido em reais.');
       return;
     }
-    setState(() { _saving = true; _error = null; });
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
-      await _service.save(user, widget.appId, PriceWatch(enabled: _enabled, targetCents: target));
+      await _service.save(
+        user,
+        widget.appId,
+        PriceWatch(enabled: _enabled, targetCents: target),
+      );
       if (mounted) Navigator.pop(context);
     } catch (_) {
-      if (mounted) setState(() => _error = 'Não foi possível salvar a preferência. Tente novamente.');
+      if (mounted)
+        setState(
+          () => _error =
+              'Não foi possível salvar a preferência. Tente novamente.',
+        );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -219,40 +287,61 @@ class _PriceWatchSheetState extends State<_PriceWatchSheet> {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + MediaQuery.viewInsetsOf(context).bottom),
-    child: SingleChildScrollView(child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('Alertas de preço', style: Theme.of(context).textTheme.titleLarge),
-        Text(widget.title),
-        const Text('Steam • Brasil (R\$)'),
-        if (_loading) const LinearProgressIndicator(),
-        if (_ready) ...[
-          SwitchListTile(
-            title: const Text('Receber alertas'),
-            value: _enabled,
-            onChanged: _saving ? null : (v) => setState(() => _enabled = v),
+    padding: EdgeInsets.fromLTRB(
+      16,
+      0,
+      16,
+      24 + MediaQuery.viewInsetsOf(context).bottom,
+    ),
+    child: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Alertas de preço',
+            style: Theme.of(context).textTheme.titleLarge,
           ),
-          if (_enabled) ...[
+          Text(widget.title),
+          const Text('Steam • Brasil (R\$)'),
+          if (_loading) const LinearProgressIndicator(),
+          if (_ready) ...[
             SwitchListTile(
-              title: const Text('Definir preço-alvo'),
-              subtitle: const Text('Desativado: avisa quando houver desconto.'),
-              value: _custom,
-              onChanged: _saving ? null : (v) => setState(() => _custom = v),
+              title: const Text('Receber alertas'),
+              value: _enabled,
+              onChanged: _saving ? null : (v) => setState(() => _enabled = v),
             ),
-            if (_custom) TextField(
-              controller: _target,
-              enabled: !_saving,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Preço-alvo em reais', prefixText: 'R\$ '),
+            if (_enabled) ...[
+              SwitchListTile(
+                title: const Text('Definir preço-alvo'),
+                subtitle: const Text(
+                  'Desativado: avisa quando houver desconto.',
+                ),
+                value: _custom,
+                onChanged: _saving ? null : (v) => setState(() => _custom = v),
+              ),
+              if (_custom)
+                TextField(
+                  controller: _target,
+                  enabled: !_saving,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Preço-alvo em reais',
+                    prefixText: 'R\$ ',
+                  ),
+                ),
+            ],
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: _saving ? null : _save,
+              child: Text(_saving ? 'Salvando…' : 'Salvar'),
             ),
           ],
-          const SizedBox(height: 12),
-          FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Salvando…' : 'Salvar')),
+          if (_error != null) Text(_error!),
         ],
-        if (_error != null) Text(_error!),
-      ],
-    )),
+      ),
+    ),
   );
 }

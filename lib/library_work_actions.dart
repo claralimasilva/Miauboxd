@@ -206,7 +206,9 @@ extension _LibraryWorkActions on _LibraryScreenState {
                 title: const Text('Editar obra'),
                 onTap: () => Navigator.pop(context, 'edit'),
               ),
-              if (priceAlertsEnabled && item.status == MediaStatus.planned && steamPriceAppId(item) != null)
+              if (priceAlertsEnabled &&
+                  item.status == MediaStatus.planned &&
+                  steamPriceAppId(item) != null)
                 ListTile(
                   leading: const Icon(Icons.notifications_active_outlined),
                   title: const Text('Alertas de preço'),

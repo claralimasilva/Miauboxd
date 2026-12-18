@@ -933,16 +933,25 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
 
   Future<void> _loadPrices() async {
     if (!priceAlertsEnabled || widget.user == null || _pricesBusy) return;
-    setState(() { _pricesBusy = true; _pricesError = null; });
+    setState(() {
+      _pricesBusy = true;
+      _pricesError = null;
+    });
     try {
       final rows = await _priceAlerts.inbox(_user);
-      if (mounted) setState(() { _priceNotices = rows; _pricesLoaded = true; });
+      if (mounted)
+        setState(() {
+          _priceNotices = rows;
+          _pricesLoaded = true;
+        });
     } catch (_) {
-      if (mounted) setState(() {
-        _priceNotices = const [];
-        _pricesLoaded = false;
-        _pricesError = 'Não foi possível carregar os alertas de preço.';
-      });
+      if (mounted) {
+        setState(() {
+          _priceNotices = const [];
+          _pricesLoaded = false;
+          _pricesError = 'Não foi possível carregar os alertas de preço.';
+        });
+      }
     } finally {
       if (mounted) setState(() => _pricesBusy = false);
     }
@@ -958,17 +967,37 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         _priceNotices = [
           for (final row in _priceNotices)
             if (notice == null || notice.id == row.id)
-              PriceNotice(id: row.id, appId: row.appId, current: row.current, regular: row.regular, discount: row.discount, at: row.at, seen: true, expiry: row.expiry)
-            else row,
+              PriceNotice(
+                id: row.id,
+                appId: row.appId,
+                current: row.current,
+                regular: row.regular,
+                discount: row.discount,
+                at: row.at,
+                seen: true,
+                expiry: row.expiry,
+              )
+            else
+              row,
         ];
       });
       if (notice != null) {
-        final entry = widget.library.where((item) => steamPriceAppId(item) == notice.appId && item.status == MediaStatus.planned).firstOrNull;
+        final entry = widget.library
+            .where(
+              (item) =>
+                  steamPriceAppId(item) == notice.appId &&
+                  item.status == MediaStatus.planned,
+            )
+            .firstOrNull;
         if (entry != null) await widget.onOpen?.call(entry);
       }
     } catch (_) {
       if (mounted) {
-        setState(() { _priceNotices = const []; _pricesLoaded = false; _pricesError = 'Não foi possível confirmar o alerta.'; });
+        setState(() {
+          _priceNotices = const [];
+          _pricesLoaded = false;
+          _pricesError = 'Não foi possível confirmar o alerta.';
+        });
       }
     } finally {
       if (mounted) setState(() => _pricesBusy = false);
@@ -1017,11 +1046,14 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       actions: [
         IconButton(
           tooltip: 'Marcar todas como lidas',
-          onPressed:
-              _promotionsTab ? (_pricesBusy || !_priceNotices.any((row) => !row.seen) ? null : () => _readPrices()) : _busy ||
-                  (_enabled != true &&
-                      _digest?.seen != false &&
-                      !_local.any((n) => !n.seen))
+          onPressed: _promotionsTab
+              ? (_pricesBusy || !_priceNotices.any((row) => !row.seen)
+                    ? null
+                    : () => _readPrices())
+              : _busy ||
+                    (_enabled != true &&
+                        _digest?.seen != false &&
+                        !_local.any((n) => !n.seen))
               ? null
               : _markAll,
           icon: const Icon(Icons.done_all_rounded),
@@ -1126,11 +1158,35 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
             child: priceAlertsEnabled
                 ? SegmentedButton<int>(
                     segments: const [
-                      ButtonSegment(value: 0, label: Text('Lançamentos', style: TextStyle(fontSize: 11))),
-                      ButtonSegment(value: 1, label: Text('Comunidade', style: TextStyle(fontSize: 11))),
-                      ButtonSegment(value: 2, label: Text('Promoções', style: TextStyle(fontSize: 11))),
+                      ButtonSegment(
+                        value: 0,
+                        label: Text(
+                          'Lançamentos',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: 1,
+                        label: Text(
+                          'Comunidade',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: 2,
+                        label: Text(
+                          'Promoções',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                      ),
                     ],
-                    selected: {_promotionsTab ? 2 : _communityTab ? 1 : 0},
+                    selected: {
+                      _promotionsTab
+                          ? 2
+                          : _communityTab
+                          ? 1
+                          : 0,
+                    },
                     showSelectedIcon: false,
                     onSelectionChanged: (value) {
                       setState(() {
@@ -1141,34 +1197,59 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                     },
                   )
                 : SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: false, label: Text('Lançamentos')),
-                ButtonSegment(value: true, label: Text('Comunidade')),
-              ],
-              selected: {_communityTab},
-              showSelectedIcon: false,
-              onSelectionChanged: (value) =>
-                  setState(() => _communityTab = value.single),
-            ),
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Lançamentos')),
+                      ButtonSegment(value: true, label: Text('Comunidade')),
+                    ],
+                    selected: {_communityTab},
+                    showSelectedIcon: false,
+                    onSelectionChanged: (value) =>
+                        setState(() => _communityTab = value.single),
+                  ),
           ),
           if (_promotionsTab) ...[
             if (widget.user == null)
-              const ListTile(title: Text('Entre na Conta Miau para receber alertas de preço.'))
+              const ListTile(
+                title: Text(
+                  'Entre na Conta Miau para receber alertas de preço.',
+                ),
+              )
             else ...[
-              if (_pricesBusy && !_pricesLoaded) const LinearProgressIndicator(),
+              if (_pricesBusy && !_pricesLoaded)
+                const LinearProgressIndicator(),
               if (_pricesError != null) Text(_pricesError!),
               if (_pricesLoaded && _priceNotices.isEmpty)
                 const ListTile(title: Text('Nenhum alerta de preço recente.')),
               if (_priceNotices.any((row) => !row.seen))
-                TextButton(onPressed: _pricesBusy ? null : () => _readPrices(), child: const Text('Marcar promoções como lidas')),
+                TextButton(
+                  onPressed: _pricesBusy ? null : () => _readPrices(),
+                  child: const Text('Marcar promoções como lidas'),
+                ),
               for (final notice in _priceNotices)
                 ListTile(
                   key: ValueKey('price:${notice.id}'),
                   leading: const Icon(Icons.local_offer_outlined),
-                  title: Text(widget.library.where((item) => steamPriceAppId(item) == notice.appId).firstOrNull?.title ?? 'Jogo Steam', style: TextStyle(fontWeight: notice.seen ? FontWeight.normal : FontWeight.bold)),
-                  subtitle: Text('${formatGamePrice(notice.current)}${notice.discount > 0 ? ' · -${notice.discount}%' : ''} · ${_date(notice.at)}${notice.expiry != null && !notice.expiry!.isAfter(DateTime.now()) ? '\nOferta encerrada' : ''}'),
+                  title: Text(
+                    widget.library
+                            .where(
+                              (item) => steamPriceAppId(item) == notice.appId,
+                            )
+                            .firstOrNull
+                            ?.title ??
+                        'Jogo Steam',
+                    style: TextStyle(
+                      fontWeight: notice.seen
+                          ? FontWeight.normal
+                          : FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: Text(
+                    '${formatGamePrice(notice.current)}${notice.discount > 0 ? ' · -${notice.discount}%' : ''} · ${_date(notice.at)}${notice.expiry != null && !notice.expiry!.isAfter(DateTime.now()) ? '\nOferta encerrada' : ''}',
+                  ),
                   onTap: _pricesBusy ? null : () => _readPrices(notice: notice),
-                  trailing: notice.seen ? null : const Icon(Icons.circle, size: 9),
+                  trailing: notice.seen
+                      ? null
+                      : const Icon(Icons.circle, size: 9),
                 ),
             ],
           ],

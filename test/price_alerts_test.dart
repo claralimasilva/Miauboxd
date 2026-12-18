@@ -7,7 +7,15 @@ void main() {
     expect(parsePriceTarget('19.9'), 1990);
     expect(parsePriceTarget(' 0 '), 0);
     expect(parsePriceTarget('9999999,99'), 999999999);
-    for (final invalid in ['', '-1', 'NaN', '1e3', '1,234', '10000000', '1.000,00']) {
+    for (final invalid in [
+      '',
+      '-1',
+      'NaN',
+      '1e3',
+      '1,234',
+      '10000000',
+      '1.000,00',
+    ]) {
       expect(parsePriceTarget(invalid), isNull);
     }
   });
