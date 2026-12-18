@@ -255,12 +255,22 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     List<MediaEntry> next, {
     bool evaluateRewards = true,
   }) async {
+    final watchBefore = priceAlertsEnabled ? plannedSteamIds(items) : <int>{};
     final ok = await repository.save(next);
     if (ok) {
       try {
         await SocialLocalVersion.record(view.prefs, next);
       } catch (_) {
         /* local save remains valid */
+      }
+      if (priceAlertsEnabled) {
+        try {
+          await PriceWatchCancellation.enqueue(view.prefs, watchBefore, plannedSteamIds(next));
+          unawaited(PriceWatchCancellation.flush(view.prefs));
+        } catch (_) {
+          // A failed alert preference write must never undo the saved library.
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Biblioteca salva. Não foi possível registrar o cancelamento do alerta de preço.')));
+        }
       }
       unawaited(withdrawChangedPrivateReviews(next, items));
       await syncWorkReminders(next, view.prefs);
@@ -280,12 +290,22 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       return false;
     }
     final updated = [...items]..[index] = next;
+    final watchBefore = priceAlertsEnabled ? plannedSteamIds(items) : <int>{};
     final ok = await repository.saveEntry(items, index, next);
     if (ok) {
       try {
         await SocialLocalVersion.record(view.prefs, updated);
       } catch (_) {
         /* local save remains valid */
+      }
+      if (priceAlertsEnabled) {
+        try {
+          await PriceWatchCancellation.enqueue(view.prefs, watchBefore, plannedSteamIds(updated));
+          unawaited(PriceWatchCancellation.flush(view.prefs));
+        } catch (_) {
+          // A failed alert preference write must never undo the saved library.
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Biblioteca salva. Não foi possível registrar o cancelamento do alerta de preço.')));
+        }
       }
       unawaited(withdrawChangedPrivateReviews(updated, items));
       await syncWorkReminders(updated, view.prefs);
