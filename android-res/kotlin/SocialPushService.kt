@@ -32,18 +32,43 @@ object SocialPush {
         (Build.VERSION.SDK_INT < 24 || manager(c).areNotificationsEnabled()) &&
         (Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
+    private val categories = linkedMapOf(
+        "followers" to "Seguidores e solicitações",
+        "likes" to "Curtidas",
+        "replies" to "Respostas",
+        "mentions" to "Menções",
+        "weekly" to "Resumo semanal de atividades"
+    )
+    private fun channelId(category: String) = "miauboxd_social_${category}_v1"
+    private fun category(kind: String?) = when (kind) {
+        "0", "1", "2" -> "followers"
+        "3" -> "likes"
+        "4" -> "replies"
+        "5" -> "mentions"
+        "6" -> "weekly"
+        else -> null
+    }
     private fun ensureChannel(c: Context) {
         if (Build.VERSION.SDK_INT < 26) return
+        val m = manager(c)
+        val old = m.getNotificationChannel(CHANNEL)
         val sound = Uri.parse("android.resource://" + c.packageName + "/" + R.raw.miau_alerta)
-        val channel = NotificationChannel(CHANNEL, "Comunidade Miauboxd", NotificationManager.IMPORTANCE_DEFAULT)
-        channel.setSound(sound, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
-        channel.enableVibration(true)
-        manager(c).createNotificationChannel(channel)
+        for ((key, name) in categories) {
+            val id = channelId(key)
+            if (m.getNotificationChannel(id) != null) continue
+            val channel = NotificationChannel(id, name, old?.importance ?: NotificationManager.IMPORTANCE_DEFAULT)
+            channel.setSound(if (old == null) sound else old.sound,
+                old?.audioAttributes ?: AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
+            channel.enableVibration(old?.shouldVibrate() ?: true)
+            m.createNotificationChannel(channel)
+        }
     }
 
-    fun channelAllowed(c: Context): Boolean =
-        Build.VERSION.SDK_INT < 26 ||
-            manager(c).getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+    fun channelAllowed(c: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 26) return true
+        ensureChannel(c)
+        return categories.keys.any { manager(c).getNotificationChannel(channelId(it))?.importance != NotificationManager.IMPORTANCE_NONE }
+    }
 
     fun state(c: Context): Map<String, Any?> = mapOf(
         "configured" to configured(c), "allowed" to allowed(c),
@@ -107,8 +132,10 @@ object SocialPush {
         val sound = Uri.parse("android.resource://" + c.packageName + "/" + R.raw.miau_alerta)
         val builder = if (Build.VERSION.SDK_INT >= 26) {
             ensureChannel(c)
-            if (!channelAllowed(c)) return
-            Notification.Builder(c, CHANNEL)
+            val selected = category(data["kind"]) ?: return
+            val channel = channelId(selected)
+            if (manager(c).getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE) return
+            Notification.Builder(c, channel)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(c).setSound(sound).setDefaults(Notification.DEFAULT_VIBRATE)
