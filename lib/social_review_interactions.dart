@@ -187,8 +187,9 @@ class SocialReviewInteractions {
     required String user,
   }) async {
     if (ids.isEmpty) return {};
-    if (ids.length > pageSize)
+    if (ids.length > pageSize) {
       throw const FormatException('Curtidas inválidas.');
+    }
     final rows = await _request(
       'rpc/miauboxd_social_${_scope}_reactions',
       user,
@@ -232,8 +233,9 @@ class SocialReviewInteractions {
     final result =
         (await replyReactions(root, [id], user: user))[id] ??
         const ReviewReaction(0, false);
-    if (result.liked != wanted)
+    if (result.liked != wanted) {
       throw const CloudFailure('Não foi possível confirmar a curtida.');
+    }
     return result;
   }
 

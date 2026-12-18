@@ -433,8 +433,9 @@ class CommunityPosts {
       query: {},
       body: {'root': root, 'targets': ids},
     );
-    if (rows is! List || rows.length > ids.length)
+    if (rows is! List || rows.length > ids.length) {
       throw const FormatException('Curtidas inválidas.');
+    }
     return {
       for (final row in rows)
         if (ids.contains(row['target_id']))
@@ -451,8 +452,9 @@ class CommunityPosts {
     required String user,
     required bool wanted,
   }) async {
-    if (!_uuid.hasMatch(root) || !_uuid.hasMatch(id))
+    if (!_uuid.hasMatch(root) || !_uuid.hasMatch(id)) {
       throw const FormatException('Resposta inválida.');
+    }
     final rows = await _request(
       'rpc/miauboxd_community_set_reply_like',
       user,
