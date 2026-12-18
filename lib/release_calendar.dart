@@ -302,14 +302,6 @@ class _ReleaseCalendarPageState extends State<ReleaseCalendarPage> {
               onPressed: _openAgenda,
               icon: const Icon(Icons.calendar_month_outlined),
             ),
-            if (MediaQuery.sizeOf(context).width >= 720)
-              IconButton(
-                tooltip: 'Atualizar calendário',
-                onPressed: controller.busy
-                    ? null
-                    : () => controller.refresh(entries, manual: true),
-                icon: const Icon(Icons.refresh_rounded),
-              ),
           ],
         ),
         body: RefreshIndicator(
