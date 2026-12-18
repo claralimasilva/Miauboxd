@@ -16,16 +16,19 @@ void main() {
       'url': 'https://gg.deals/game/example/',
       'currency': 'BRL',
       'currentRetail': 0,
-      'currentKeyshops': null,
+      'currentKeyshops': 2990,
       'historicalRetail': 1990,
-      'historicalKeyshops': null,
+      'historicalKeyshops': 990,
     },
   };
 
   test('exact ID, BRL, zero and missing price remain distinct', () {
     final quote = GamePriceQuote.fromJson(payload(42), 42);
     expect(quote.retail, 0);
-    expect(quote.keyshops, isNull);
+    expect(quote.keyshops, 2990);
+    final missing = payload(42);
+    (missing['offer'] as Map)['currentKeyshops'] = null;
+    expect(GamePriceQuote.fromJson(missing, 42).keyshops, isNull);
     expect(formatGamePrice(0), 'Gratuito');
     expect(formatGamePrice(1990), r'R$ 19,90');
     expect(
@@ -76,6 +79,15 @@ void main() {
     expect(count, 1);
     expect(find.text('Lojas oficiais: Gratuito'), findsOneWidget);
     expect(find.text('Comparar preços • GG.deals'), findsOneWidget);
+    expect(find.text('Revendedores de chaves: R\$ 29,90'), findsNothing);
+    await tester.tap(find.text('Ver mais'));
+    await tester.pumpAndSettle();
+    expect(find.text('Revendedores de chaves: R\$ 29,90'), findsOneWidget);
+    expect(find.text('Menor histórico (chaves): R\$ 9,90'), findsOneWidget);
+    await tester.tap(find.text('Ver menos'));
+    await tester.pumpAndSettle();
+    expect(find.text('Revendedores de chaves: R\$ 29,90'), findsNothing);
+    expect(count, 1);
   });
 
   test('24-hour disk cache survives service recreation', () async {
