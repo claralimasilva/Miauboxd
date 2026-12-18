@@ -273,7 +273,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
           unawaited(PriceWatchCancellation.flush(view.prefs));
         } catch (_) {
           // A failed alert preference write must never undo the saved library.
-          if (mounted)
+          if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
                 content: Text(
@@ -281,6 +281,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
                 ),
               ),
             );
+          }
         }
       }
       unawaited(withdrawChangedPrivateReviews(next, items));
@@ -319,7 +320,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
           unawaited(PriceWatchCancellation.flush(view.prefs));
         } catch (_) {
           // A failed alert preference write must never undo the saved library.
-          if (mounted)
+          if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
                 content: Text(
@@ -327,6 +328,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
                 ),
               ),
             );
+          }
         }
       }
       unawaited(withdrawChangedPrivateReviews(updated, items));

@@ -247,8 +247,9 @@ class PriceWatchCancellation {
         ...?prefs.getStringList(key),
         ...removed.map((id) => '$id'),
       };
-      if (!await prefs.setStringList(key, pending.toList()))
+      if (!await prefs.setStringList(key, pending.toList())) {
         throw StateError('Fila de cancelamento indisponível.');
+      }
     });
   }
 
@@ -273,8 +274,9 @@ class PriceWatchCancellation {
     if (!priceAlertsEnabled) return;
     final user = prefs.getString(ownerKey);
     if (user == null ||
-        (prefs.getStringList(pendingKey(user)) ?? const []).isEmpty)
+        (prefs.getStringList(pendingKey(user)) ?? const []).isEmpty) {
       return;
+    }
     final client = http.Client();
     try {
       await _serial(() async {
@@ -297,12 +299,14 @@ class PriceWatchCancellation {
     PriceWatch watch,
   ) => _serial(() async {
     final libraryOwner = prefs.getString(cloudLocalOwnerKey);
-    if (libraryOwner != null && libraryOwner != user)
+    if (libraryOwner != null && libraryOwner != user) {
       throw const CloudFailure('Biblioteca vinculada a outra conta.');
+    }
     await service.cloud.requireAccount(expectedUser: user);
     await _flush(prefs, service, user);
-    if (!await prefs.setString(ownerKey, user))
+    if (!await prefs.setString(ownerKey, user)) {
       throw StateError('Não foi possível vincular os alertas.');
+    }
     await service.save(user, appId, watch);
   });
 }

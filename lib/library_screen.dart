@@ -408,7 +408,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       final feed = await androidServices.invokeMethod<bool>(
         'consumeSocialFeed',
       );
-      final promotions = await androidServices.invokeMethod<bool>('consumePricePromotions');
+      final promotions = await androidServices.invokeMethod<bool>(
+        'consumePricePromotions',
+      );
       if (!mounted) return;
       if (feed == true) {
         await Navigator.of(context).push<void>(
@@ -492,8 +494,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       );
       scheduleCloudBackup();
       unawaited(initializeSocialSync());
-      if (priceAlertsEnabled)
+      if (priceAlertsEnabled) {
         unawaited(PriceWatchCancellation.flush(widget.prefs));
+      }
       syncSteamOnOpen();
       syncPlayStationOnOpen();
       unawaited(AndroidSocialPush.sync());
@@ -900,8 +903,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
       calendar.schedule(items);
       unawaited(initializeSocialSync());
-      if (priceAlertsEnabled)
+      if (priceAlertsEnabled) {
         unawaited(PriceWatchCancellation.flush(widget.prefs));
+      }
       refreshCalendar(force: true);
       syncSteamOnOpen();
       syncPlayStationOnOpen();
