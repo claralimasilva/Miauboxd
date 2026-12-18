@@ -96,6 +96,7 @@ class ReleaseInbox extends ChangeNotifier {
     required DateTime now,
     required bool enabled,
     required Set<String> muted,
+    int reminderHour = 18,
   }) async {
     if (_disposed) return;
     final changedOwner = _loadedScope != scope;
@@ -107,13 +108,14 @@ class ReleaseInbox extends ChangeNotifier {
           entry.id,
     };
     final current = <String, EpisodeRelease>{
-      for (final release in releases)
+      for (final release in releaseNoticeEvents(releases, reminderHour: reminderHour))
         if (tracked.contains(release.entryId)) release.key: release,
     };
     bool retained(EpisodeRelease release) =>
         tracked.contains(release.entryId) &&
         !release.at.isAfter(now) &&
         now.difference(release.at) <= retention &&
+        (!release.advance || current.containsKey(release.key) || !release.releaseAt!.isAfter(now)) &&
         (current[release.key] == null ||
             current[release.key]!.at.isAtSameMomentAs(release.at));
     _notices.removeWhere((_, notice) => !retained(notice.release));
