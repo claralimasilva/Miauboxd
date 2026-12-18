@@ -41,6 +41,33 @@ class BulkWorkSelection {
   final Set<String> ids;
 }
 
+Future<bool> confirmBulkWorkAction(
+  BuildContext context,
+  BulkWorkAction action,
+  int count,
+) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(action.label),
+        content: Text(
+          'Aplicar a ação a $count obra(s) selecionada(s)? '
+          'O histórico, as notas e as resenhas serão preservados.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Aplicar'),
+          ),
+        ],
+      ),
+    ) ==
+    true;
+
 /// Selection is local to this route. Nothing is deleted until the caller
 /// commits the confirmed IDs to the library repository.
 class BulkDeletePage extends StatefulWidget {
@@ -101,25 +128,10 @@ class _BulkDeletePageState extends State<BulkDeletePage> {
 
   Future<void> chooseAction(BulkWorkAction action) async {
     if (selected.isEmpty) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(action.label),
-        content: Text(
-          'Aplicar a ação a ${selected.length} obra(s) selecionada(s)? '
-          'O histórico, as notas e as resenhas serão preservados.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Aplicar'),
-          ),
-        ],
-      ),
+    final confirmed = await confirmBulkWorkAction(
+      context,
+      action,
+      selected.length,
     );
     if (confirmed == true && mounted) {
       Navigator.pop(
