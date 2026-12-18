@@ -205,8 +205,7 @@ class PriceAlerts {
 
 Set<int> plannedSteamIds(Iterable<MediaEntry> entries) => {
   for (final entry in entries)
-    if (entry.status == MediaStatus.planned)
-      ?steamPriceAppId(entry),
+    if (entry.status == MediaStatus.planned) ?steamPriceAppId(entry),
 };
 
 /// Only cancel IDs explicitly removed from the committed local wishlist.
