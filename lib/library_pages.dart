@@ -325,8 +325,9 @@ extension _LibraryPages on _LibraryScreenState {
                         if (value < 0) return;
                         rebuild(() {
                           selectedKinds.clear();
-                          if (value > 0)
+                          if (value > 0) {
                             selectedKinds.add(MediaKind.values[value - 1]);
+                          }
                           resetCategoryPreviews(tab);
                         });
                       },
