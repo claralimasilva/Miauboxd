@@ -144,18 +144,12 @@ class _SocialHiddenWorksPageState extends State<SocialHiddenWorksPage> {
         .where((entry) => entry.title.toLowerCase().contains(_query))
         .toList();
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Obras ocultas'),
-        actions: [
-          IconButton(
-            tooltip: 'Atualizar',
-            onPressed: _busy ? null : _load,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
+      appBar: AppBar(title: const Text('Obras ocultas')),
+      body: RefreshIndicator(
+        onRefresh: () => _load(),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
           const Padding(
             padding: EdgeInsets.all(16),
             child: Text(
@@ -182,36 +176,19 @@ class _SocialHiddenWorksPageState extends State<SocialHiddenWorksPage> {
               child: const Text('Tentar novamente'),
             ),
           ],
+          if (_hidden != null && entries.isEmpty)
+            const Center(child: Text('Nenhuma obra encontrada.')),
           if (_hidden != null)
-            Expanded(
-              child: entries.isEmpty
-                  ? const Center(child: Text('Nenhuma obra encontrada.'))
-                  : ListView.builder(
-                      itemCount: entries.length,
-                      itemBuilder: (context, index) {
-                        final entry = entries[index];
-                        final hidden = _hidden!.contains(socialWorkKey(entry));
-                        return SwitchListTile(
-                          title: Text(entry.title),
-                          subtitle: Text(
-                            entry.source.isEmpty
-                                ? entry.kind.name
-                                : entry.source,
-                          ),
-                          value: hidden,
-                          onChanged: _busy
-                              ? null
-                              : (value) => _change(entry, value),
-                          secondary: Icon(
-                            hidden
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined,
-                          ),
-                        );
-                      },
-                    ),
-            ),
-        ],
+            for (final entry in entries)
+              SwitchListTile(
+                title: Text(entry.title),
+                subtitle: Text(entry.source.isEmpty ? entry.kind.name : entry.source),
+                value: _hidden!.contains(socialWorkKey(entry)),
+                onChanged: _busy ? null : (value) => _change(entry, value),
+                secondary: Icon(_hidden!.contains(socialWorkKey(entry)) ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+              ),
+          ],
+        ),
       ),
     );
   }
