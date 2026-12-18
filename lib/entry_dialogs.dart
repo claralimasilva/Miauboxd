@@ -1123,7 +1123,9 @@ class _EntryDialogState extends State<EntryDialog> {
           IconButton(
             tooltip: 'Excluir obra',
             style: IconButton.styleFrom(
-              foregroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xFFFF6B6B)
+                  : const Color(0xFFC62828),
               minimumSize: const Size(48, 48),
               visualDensity: VisualDensity.standard,
               tapTargetSize: MaterialTapTargetSize.padded,

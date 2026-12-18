@@ -161,6 +161,10 @@ void main() {
     final cancel = find.widgetWithText(TextButton, 'Cancelar');
     final save = find.widgetWithText(FilledButton, 'Salvar');
     expect(delete, findsOneWidget);
+    expect(
+      tester.widget<IconButton>(delete).style!.foregroundColor!.resolve({}),
+      const Color(0xFFFF6B6B),
+    );
     expect(tester.getSize(delete).width, greaterThanOrEqualTo(48));
     expect(tester.getCenter(delete).dy, closeTo(tester.getCenter(cancel).dy, 1));
     expect(tester.getCenter(cancel).dy, closeTo(tester.getCenter(save).dy, 1));
