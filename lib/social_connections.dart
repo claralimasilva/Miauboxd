@@ -73,7 +73,7 @@ class SocialConnections {
   // A revision signal only; no personal data is stored globally.
   static int revision = 0;
   static const _fields =
-      'user_id,username,display_name,avatar,biography,is_private';
+      'user_id,username,display_name,avatar,biography,is_private,photo_png';
   final MiauCloud cloud;
   final IntegrationHttp transport;
 
@@ -202,7 +202,7 @@ class SocialConnections {
     final headers = await cloud.headers(expectedUser: expectedUser);
     final response = await transport.get(
       _uri('profiles', {
-        'select': '$_fields,share_library,photo_png',
+        'select': '$_fields,share_library',
         'user_id': 'eq.$id',
         'limit': '1',
       }),
