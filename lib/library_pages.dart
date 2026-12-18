@@ -142,12 +142,16 @@ extension _LibraryPages on _LibraryScreenState {
               .toList()
         : <String>[];
     wishlistGenres.sort();
+    final streamingCountry = view.prefs.getString('availability_country') ?? 'BR';
+    final subscriptions = (view.prefs.getStringList(discoverSubscriptionsKey) ?? []).toSet();
+    final streamingMatchesCurrent = streamingCountry == wishlistStreamingCountry && subscriptions.length == wishlistStreamingSubscriptions.length && subscriptions.containsAll(wishlistStreamingSubscriptions);
     final visible = candidates.where((item) {
       if (tab == 2 && !favorites) {
         if (wishlistGenre != null && !item.genres.contains(wishlistGenre)) {
           return false;
         }
         if (wishlistSalesOnly && !_hasFreshWishlistSale(item)) return false;
+        if (wishlistStreamingOnly && (!streamingMatchesCurrent || wishlistStreamingMatches[item.id]?.isAfter(now) != true)) return false;
       }
       if (tab == 3) {
         if (!diaryMatches(item)) return false;
@@ -430,7 +434,7 @@ extension _LibraryPages on _LibraryScreenState {
                   (tab == 2 &&
                       (wishlistSort != 'library' ||
                           wishlistGenre != null ||
-                          wishlistSalesOnly)) ||
+                          wishlistSalesOnly || wishlistStreamingOnly)) ||
                   (tab == 3 &&
                       (selectedKinds.isNotEmpty ||
                           diaryGenre != null ||
@@ -446,6 +450,7 @@ extension _LibraryPages on _LibraryScreenState {
                     ? wishlistGenre
                     : null;
                 var draftSalesOnly = wishlistSalesOnly;
+                var draftStreamingOnly = wishlistStreamingOnly;
                 var draftPeriod = diaryPeriod;
                 var draftDiaryGenre = diaryGenre;
                 var draftDiaryRating = diaryMinimumRating;
@@ -567,8 +572,19 @@ extension _LibraryPages on _LibraryScreenState {
                                 'Somente descontos Steam confirmados no cache válido. Não consulta preços automaticamente.',
                               ),
                               value: draftSalesOnly,
-                              onChanged: (value) =>
-                                  update(() => draftSalesOnly = value),
+                              onChanged: (value) => update(() {
+                                draftSalesOnly = value;
+                                if (value) draftStreamingOnly = false;
+                              }),
+                            ),
+                            SwitchListTile(
+                              title: const Text('Nas minhas assinaturas'),
+                              subtitle: Text(subscriptions.isEmpty ? 'Configure Meus streamings no Descobrir.' : 'Somente disponibilidade regional recente no cache. Consulte Onde assistir para atualizar uma obra.'),
+                              value: draftStreamingOnly,
+                              onChanged: subscriptions.isEmpty && !draftStreamingOnly ? null : (value) => update(() {
+                                draftStreamingOnly = value;
+                                if (value) draftSalesOnly = false;
+                              }),
                             ),
                           ],
                           if (tab == 3) ...[
@@ -628,6 +644,11 @@ extension _LibraryPages on _LibraryScreenState {
                   ),
                 );
                 if (applied != true || !mounted) return;
+                Map<String, DateTime> streamingMatches = {};
+                if (tab == 2 && !draftFavorites && draftStreamingOnly) {
+                  streamingMatches = await cachedWishlistSubscriptions(List.of(items), view.prefs, subscriptions, country: streamingCountry, isCancelled: () => !mounted);
+                  if (!mounted) return;
+                }
                 rebuild(() {
                   if (tab != 3) {
                     if (draftFavorites) {
@@ -644,6 +665,10 @@ extension _LibraryPages on _LibraryScreenState {
                     wishlistSort = draftSort;
                     wishlistGenre = draftGenre;
                     wishlistSalesOnly = draftSalesOnly;
+                    wishlistStreamingOnly = draftStreamingOnly;
+                    wishlistStreamingMatches = streamingMatches;
+                    wishlistStreamingCountry = streamingCountry;
+                    wishlistStreamingSubscriptions = subscriptions;
                   }
                   if (tab == 3) {
                     diaryPeriod = draftPeriod;
