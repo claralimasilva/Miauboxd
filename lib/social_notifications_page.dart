@@ -397,6 +397,8 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   final _rows = <SocialNotice>[];
   final _scroll = ScrollController();
   bool _restorePosition = true;
+  bool _showPreferences = false;
+  late bool _communityTab = widget.user != null;
   final _following = <String, bool>{};
   bool? _enabled, _weeklyEnabled;
   WeeklyDigestNotice? _digest;
@@ -969,8 +971,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
               : _markAll,
           icon: const Icon(Icons.done_all_rounded),
         ),
-        if (MediaQuery.sizeOf(context).width >= 720)
-          IconButton(
+        IconButton(
             tooltip: 'Atualizar',
             onPressed: _busy ? null : _refreshAll,
             icon: const Icon(Icons.refresh_rounded),
@@ -988,62 +989,16 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
             AwardInboxTile(
               key: ValueKey('award-inbox:${widget.user ?? 'local'}'),
               user: widget.user,
+              showPreference: _showPreferences,
             ),
-          if (widget.releaseInbox != null) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-              child: Text(
-                'Lançamentos',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-            if (_local.isEmpty)
-              const ListTile(
-                title: Text('Nenhum aviso de lançamento recente.'),
-              ),
-            for (final notice in _local)
-              ListTile(
-                key: ValueKey('release:${notice.id}'),
-                leading: Icon(
-                  notice.release.wholeWork
-                      ? Icons.event_available_outlined
-                      : Icons.play_circle_outline_rounded,
-                ),
-                title: Text(
-                  notice.release.title,
-                  style: TextStyle(
-                    fontWeight: notice.seen
-                        ? FontWeight.normal
-                        : FontWeight.bold,
-                  ),
-                ),
-                subtitle: Text(
-                  '${notice.release.episode} · Estreia prevista pelo catálogo\n${_date(notice.release.at)}',
-                ),
-                trailing: notice.seen
-                    ? null
-                    : Icon(
-                        Icons.circle,
-                        size: 9,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                onTap: () => _openLocal(notice),
-              ),
-            const Divider(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-              child: Text(
-                'Comunidade',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-          ],
-          if (widget.user == null)
-            const ListTile(
-              title: Text(
-                'Entre na Conta Miau para ver as interações sociais.',
-              ),
-            ),
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.tune_rounded),
+            title: const Text('Configurações de notificações'),
+            trailing: Icon(_showPreferences ? Icons.expand_less : Icons.expand_more),
+            onTap: () => setState(() => _showPreferences = !_showPreferences),
+          ),
+          if (_showPreferences) ...[
           if (_enabled != null)
             SwitchListTile(
               dense: true,
@@ -1104,6 +1059,76 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
               onChanged: _busy
                   ? null
                   : (value) => _change(() => _service.setWeekly(_user, value)),
+            ),
+            if (isAndroidNative)
+              ListTile(
+                leading: const Icon(Icons.settings_outlined),
+                title: const Text('Categorias no Android'),
+                onTap: _openPushSettings,
+              ),
+          ],
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            child: SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: Text('Lançamentos')),
+                ButtonSegment(value: true, label: Text('Comunidade')),
+              ],
+              selected: {_communityTab},
+              showSelectedIcon: false,
+              onSelectionChanged: (value) => setState(() => _communityTab = value.single),
+            ),
+          ),
+          if (!_communityTab) ...[
+          if (widget.releaseInbox != null) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              child: Text(
+                'Lançamentos',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            if (_local.isEmpty)
+              const ListTile(
+                title: Text('Nenhum aviso de lançamento recente.'),
+              ),
+            for (final notice in _local)
+              ListTile(
+                key: ValueKey('release:${notice.id}'),
+                leading: Icon(
+                  notice.release.wholeWork
+                      ? Icons.event_available_outlined
+                      : Icons.play_circle_outline_rounded,
+                ),
+                title: Text(
+                  notice.release.title,
+                  style: TextStyle(
+                    fontWeight: notice.seen
+                        ? FontWeight.normal
+                        : FontWeight.bold,
+                  ),
+                ),
+                subtitle: Text(
+                  '${notice.release.episode} · Estreia prevista pelo catálogo\n${_date(notice.release.at)}',
+                ),
+                trailing: notice.seen
+                    ? null
+                    : Icon(
+                        Icons.circle,
+                        size: 9,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                onTap: () => _openLocal(notice),
+              ),
+          ],
+
+          ],
+          if (_communityTab) ...[
+          if (widget.user == null)
+            const ListTile(
+              title: Text(
+                'Entre na Conta Miau para ver as interações sociais.',
+              ),
             ),
           if (_digest != null)
             ListTile(
@@ -1173,6 +1198,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
               onPressed: _busy ? null : () => _load(append: true),
               child: const Text('Carregar mais'),
             ),
+          ],
         ],
       ),
     ),
