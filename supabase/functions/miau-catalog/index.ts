@@ -148,7 +148,7 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
         return JSON.parse(raw);
       };
       const id = itadLookupId(await get(target));
-      const row = id === null ? {source:"itad",appId,region:"br",checkedAt:new Date().toISOString(),offer:null} : itadPublicData(appId,id,await get(new URL("https://api.isthereanydeal.com/games/overview/v2?country=BR&vouchers=false"),[id]));
+      const row = id === null ? {source:"itad",appId,region:"br",checkedAt:new Date().toISOString(),offer:null} : itadPublicData(appId,id,await get(new URL("https://api.isthereanydeal.com/games/overview/v2?country=BR&vouchers=false&shops=61"),[id]));
       await db("miau_catalog_cache","POST",{cache_key:cacheKey,payload:row,expires_at:new Date(Date.now()+24*60*60*1000).toISOString()});
       return row;
     }
