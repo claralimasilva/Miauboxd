@@ -25,15 +25,24 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
   late final service = MiauAwardService(MiauCloud(client));
   AwardEdition? edition;
   bool loading = false, failed = false;
+  DateTime? _lastManualRefresh;
 
   @override
   void initState() {
     super.initState();
-    if (widget.enabled) load(force: false);
+    if (widget.enabled) {
+      edition = MiauAwardService.cachedEdition;
+      if (!MiauAwardService.hasFreshEdition) load(force: false);
+    }
   }
 
   Future<void> load({bool force = true}) async {
-    if (loading) return;
+    if (!widget.enabled || loading) return;
+    if (force) {
+      final now = DateTime.now();
+      if (_lastManualRefresh != null && now.difference(_lastManualRefresh!) < const Duration(seconds: 15)) return;
+      _lastManualRefresh = now;
+    }
     setState(() {
       loading = true;
       failed = false;
@@ -44,7 +53,6 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          edition = null;
           failed = true;
         });
       }
@@ -65,7 +73,10 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
     final colors = theme.colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Premiações da comunidade')),
-      body: ListView(
+      body: RefreshIndicator(
+        onRefresh: load,
+        child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
           Center(
@@ -80,16 +91,10 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                     style: theme.textTheme.headlineSmall,
                   ),
                   const SizedBox(height: 8),
-                  if (loading) const LinearProgressIndicator(),
+                  if (loading && edition == null) const LinearProgressIndicator(),
                   if (failed)
-                    OutlinedButton.icon(
-                      onPressed: load,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text(
-                        'Não foi possível consultar. Tentar novamente',
-                      ),
-                    )
-                  else if (edition == null)
+                    const Text('Não foi possível consultar. Puxe para baixo para tentar novamente.', textAlign: TextAlign.center),
+                  if (edition == null)
                     const Text(
                       'Edição especial de 2026: votação prevista de 23 a 29 de dezembro. '
                       'A cédula será disponibilizada após validação das indicações.',
@@ -100,12 +105,7 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                       '${edition!.year} · ${edition!.isOpen ? 'Votação aberta' : 'Votação indisponível'}',
                       textAlign: TextAlign.center,
                     ),
-                  if (widget.enabled && !loading && !failed)
-                    TextButton.icon(
-                      onPressed: load,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Atualizar edição'),
-                    ),
+
                   if (edition?.hasResults == true)
                     Card(
                       child: ListTile(
@@ -173,7 +173,7 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                                   MaterialPageRoute(
                                     builder: (_) => AwardCategoryPage(
                                       category: category,
-                                      edition: edition,
+                                      edition: loading || failed ? _readOnlyEdition(edition) : edition,
                                       service: widget.enabled ? service : null,
                                     ),
                                   ),
@@ -215,8 +215,11 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
           ),
         ],
       ),
+      ),
     );
   }
+
+  AwardEdition? _readOnlyEdition(AwardEdition? value) => value == null ? null : AwardEdition(year: value.year, nominees: value.nominees, rules: value.rules, opensAt: value.opensAt, closesAt: value.closesAt, hasResults: value.hasResults);
 }
 
 class AwardCategoryPage extends StatefulWidget {
