@@ -318,7 +318,7 @@ extension _LibraryPages on _LibraryScreenState {
           shortcuts: [
             DiaryShortcut(
               Icons.emoji_events_outlined,
-              'Conquistas Miauboxd',
+              'Conquistas',
               () => Navigator.of(context).push<void>(
                 MaterialPageRoute(
                   builder: (_) =>
@@ -328,7 +328,7 @@ extension _LibraryPages on _LibraryScreenState {
             ),
             DiaryShortcut(
               Icons.bar_chart_rounded,
-              'Minhas estatísticas',
+              'Estatísticas',
               () => Navigator.of(context).push<void>(
                 MaterialPageRoute(
                   builder: (statisticsContext) => StatisticsPage(
@@ -350,12 +350,6 @@ extension _LibraryPages on _LibraryScreenState {
                 ),
               ),
             ),
-            if (_patinhasYear != null && !favorites)
-              DiaryShortcut(
-                Icons.pets_outlined,
-                'Patinhas do Ano',
-                openPatinhasCampaign,
-              ),
           ],
         ),
         const SizedBox(height: 12),
