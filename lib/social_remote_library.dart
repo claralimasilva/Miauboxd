@@ -869,7 +869,10 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
             return Card(
               key: ValueKey(event.feedKey),
               child: ListTile(
-                leading: SocialAvatar(index: event.avatar, photoPng: event.photoPng),
+                leading: SocialAvatar(
+                  index: event.avatar,
+                  photoPng: event.photoPng,
+                ),
                 title: Text(
                   '@${event.username} publicou uma resenha em ${event.work.title}',
                 ),
@@ -901,7 +904,10 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
             child: Column(
               children: [
                 ListTile(
-                  leading: SocialAvatar(index: event.avatar, photoPng: event.photoPng),
+                  leading: SocialAvatar(
+                    index: event.avatar,
+                    photoPng: event.photoPng,
+                  ),
                   title: Text('@${event.username}'),
                   subtitle: Text(
                     event.isRating

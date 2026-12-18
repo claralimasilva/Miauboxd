@@ -237,10 +237,12 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
         _unknownReactions.remove(row.id);
       });
     } catch (_) {
-      if (mounted) setState(() {
-        _replyReactions.remove(row.id);
-        _unknownReactions.add(row.id);
-      });
+      if (mounted) {
+        setState(() {
+          _replyReactions.remove(row.id);
+          _unknownReactions.add(row.id);
+        });
+      }
       rethrow;
     }
   });
@@ -269,9 +271,20 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
                   if (widget.setReplyLike != null)
                     TextButton.icon(
                       key: ValueKey('reply-like:${row.id}'),
-                      onPressed: _busy || _unknownReactions.contains(row.id) ? null : () => _toggleReplyLike(row),
-                      icon: Icon((_replyReactions[row.id]?.liked ?? row.liked) ? Icons.favorite_rounded : Icons.favorite_border_rounded, size: 16),
-                      label: Text(_unknownReactions.contains(row.id) ? '—' : '${_replyReactions[row.id]?.total ?? row.likes}'),
+                      onPressed: _busy || _unknownReactions.contains(row.id)
+                          ? null
+                          : () => _toggleReplyLike(row),
+                      icon: Icon(
+                        (_replyReactions[row.id]?.liked ?? row.liked)
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        size: 16,
+                      ),
+                      label: Text(
+                        _unknownReactions.contains(row.id)
+                            ? '—'
+                            : '${_replyReactions[row.id]?.total ?? row.likes}',
+                      ),
                     ),
                   if (widget.sendMentionReply != null)
                     TextButton(
@@ -449,14 +462,18 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
         if (_error != null) ...[
           Text(_error!, style: TextStyle(color: colors.error)),
           TextButton(
-            onPressed: enabled ? () => _run(() async {
-              await _refresh();
-              if (_expanded) await _loadPage(reset: true);
-              if (mounted) setState(() {
-                _replyReactions.clear();
-                _unknownReactions.clear();
-              });
-            }) : null,
+            onPressed: enabled
+                ? () => _run(() async {
+                    await _refresh();
+                    if (_expanded) await _loadPage(reset: true);
+                    if (mounted) {
+                      setState(() {
+                        _replyReactions.clear();
+                        _unknownReactions.clear();
+                      });
+                    }
+                  })
+                : null,
             child: const Text('Atualizar contadores'),
           ),
         ],

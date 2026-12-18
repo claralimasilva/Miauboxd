@@ -1176,7 +1176,10 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
             for (final row in _rows)
               ListTile(
                 key: ValueKey(row.id),
-                leading: SocialAvatar(index: row.avatar, photoPng: row.photoPng),
+                leading: SocialAvatar(
+                  index: row.avatar,
+                  photoPng: row.photoPng,
+                ),
                 title: Text(
                   '@${row.username} ${row.label}',
                   style: TextStyle(

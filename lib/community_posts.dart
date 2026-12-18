@@ -416,23 +416,59 @@ class CommunityPosts {
         .toList();
   }
 
-  Future<Map<String, CommunityReplyReaction>> replyReactions(String root, List<String> ids, {required String user}) async {
+  Future<Map<String, CommunityReplyReaction>> replyReactions(
+    String root,
+    List<String> ids, {
+    required String user,
+  }) async {
     if (ids.isEmpty) return {};
-    if (ids.length > pageSize || !_uuid.hasMatch(root) || ids.any((id) => !_uuid.hasMatch(id))) {
+    if (ids.length > pageSize ||
+        !_uuid.hasMatch(root) ||
+        ids.any((id) => !_uuid.hasMatch(id))) {
       throw const FormatException('Respostas inválidas.');
     }
-    final rows = await _request('rpc/miauboxd_community_reply_reactions', user, query: {}, body: {'root': root, 'targets': ids});
-    if (rows is! List || rows.length > ids.length) throw const FormatException('Curtidas inválidas.');
-    return {for (final row in rows) if (ids.contains(row['target_id'])) row['target_id'] as String: CommunityReplyReaction((row['total'] as num).toInt(), row['liked'] == true)};
+    final rows = await _request(
+      'rpc/miauboxd_community_reply_reactions',
+      user,
+      query: {},
+      body: {'root': root, 'targets': ids},
+    );
+    if (rows is! List || rows.length > ids.length)
+      throw const FormatException('Curtidas inválidas.');
+    return {
+      for (final row in rows)
+        if (ids.contains(row['target_id']))
+          row['target_id'] as String: CommunityReplyReaction(
+            (row['total'] as num).toInt(),
+            row['liked'] == true,
+          ),
+    };
   }
 
-  Future<CommunityReplyReaction> setReplyLike(String root, String id, {required String user, required bool wanted}) async {
-    if (!_uuid.hasMatch(root) || !_uuid.hasMatch(id)) throw const FormatException('Resposta inválida.');
-    final rows = await _request('rpc/miauboxd_community_set_reply_like', user, query: {}, body: {'root': root, 'target': id, 'wanted': wanted});
-    if (rows is! List || rows.length != 1 || rows.single['target_id'] != id || rows.single['liked'] != wanted) {
+  Future<CommunityReplyReaction> setReplyLike(
+    String root,
+    String id, {
+    required String user,
+    required bool wanted,
+  }) async {
+    if (!_uuid.hasMatch(root) || !_uuid.hasMatch(id))
+      throw const FormatException('Resposta inválida.');
+    final rows = await _request(
+      'rpc/miauboxd_community_set_reply_like',
+      user,
+      query: {},
+      body: {'root': root, 'target': id, 'wanted': wanted},
+    );
+    if (rows is! List ||
+        rows.length != 1 ||
+        rows.single['target_id'] != id ||
+        rows.single['liked'] != wanted) {
       throw const CloudFailure('Não foi possível confirmar a curtida.');
     }
-    return CommunityReplyReaction((rows.single['total'] as num).toInt(), wanted);
+    return CommunityReplyReaction(
+      (rows.single['total'] as num).toInt(),
+      wanted,
+    );
   }
 
   Future<void> saveReply(
@@ -635,11 +671,19 @@ class CommunityReplyPreview {
   final int likes;
   final bool liked;
 
-  CommunityReplyPreview withReaction(int total, bool wanted) => CommunityReplyPreview(
-    id: id, author: author, username: username, name: name, avatar: avatar,
-    body: body, recipientHandle: recipientHandle, photoPng: photoPng,
-    likes: total, liked: wanted,
-  );
+  CommunityReplyPreview withReaction(int total, bool wanted) =>
+      CommunityReplyPreview(
+        id: id,
+        author: author,
+        username: username,
+        name: name,
+        avatar: avatar,
+        body: body,
+        recipientHandle: recipientHandle,
+        photoPng: photoPng,
+        likes: total,
+        liked: wanted,
+      );
 
   factory CommunityReplyPreview.fromJson(Map row) {
     final author = row['author'] as Map;

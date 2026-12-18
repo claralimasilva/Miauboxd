@@ -330,7 +330,10 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
             Card(
               key: ValueKey(person.id),
               child: ListTile(
-                leading: SocialAvatar(index: person.avatar, photoPng: person.photoPng),
+                leading: SocialAvatar(
+                  index: person.avatar,
+                  photoPng: person.photoPng,
+                ),
                 title: Text(person.name),
                 onTap:
                     _busy || _mode == _Mode.blocked || person.username.isEmpty
