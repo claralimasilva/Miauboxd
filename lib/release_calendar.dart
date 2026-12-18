@@ -52,6 +52,7 @@ class ReleaseCalendarController extends ChangeNotifier {
         now: DateTime.now(),
         enabled: enabled,
         muted: muted,
+        reminderHour: hour,
       );
     } catch (_) {
       // Local notification storage must not prevent library writes.
@@ -82,14 +83,14 @@ class ReleaseCalendarController extends ChangeNotifier {
     if (!isAndroidNative) return;
     if (disposed || ticket != _scheduleGeneration) return;
     final rows = [
-      for (final release in eligibleReleases(
+      for (final release in releaseNoticeEvents(eligibleReleases(
         releases,
         snapshot,
         now: DateTime.now(),
         enabled: enabled,
         muted: muted,
         recoverRecent: true,
-      ))
+      ), reminderHour: hour))
         {...release.toJson(), 'key': release.key},
     ];
     try {
