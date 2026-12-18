@@ -69,6 +69,7 @@ void main() {
       'regularRetail': cut == 0 ? 1990 : 3980,
       'discount': cut,
       'expiry': null,
+      'dealUrl': 'https://itad.link/example/?ref=miauboxd',
     },
   };
 
@@ -114,7 +115,7 @@ void main() {
       await tester.tap(find.text('Ver mais'));
       await tester.pumpAndSettle();
       expect(find.text('Lojas oficiais: Gratuito'), findsOneWidget);
-      expect(find.text('Comparar preços • GG.deals'), findsOneWidget);
+      expect(find.text('Fonte: GG.deals'), findsOneWidget);
       expect(find.text(r'Revendedores de chaves: R$ 29,90'), findsOneWidget);
       expect(count, 1);
       await tester.tap(find.text('Ver menos'));
@@ -130,6 +131,14 @@ void main() {
       expect(count, 1);
     },
   );
+
+  test('provider deal links preserve attribution and reject arbitrary hosts', () {
+    final data = steamPayload(42);
+    final quote = GamePriceQuote.fromJson(data, 42, steam: true);
+    expect(quote.dealLink.toString(), 'https://itad.link/example/?ref=miauboxd');
+    (data['offer'] as Map)['dealUrl'] = 'https://example.com/';
+    expect(() => GamePriceQuote.fromJson(data, 42, steam: true), throwsFormatException);
+  });
 
   test('normal price has no discount and expired discounts are not active', () {
     final ordinary = GamePriceQuote.fromJson(
