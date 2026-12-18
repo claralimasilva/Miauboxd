@@ -22,6 +22,18 @@ as $fn$
  ) p on true
  where auth.uid() is not null and cardinality(targets)<=21;
 $fn$;
+-- Extend the currently installed feed definition without replacing its privacy or event rules.
+do $feed$
+declare
+ body text;
+ old_author constant text := 'jsonb_build_object(''username'',p.username,''avatar'',p.avatar)';
+ new_author constant text := 'jsonb_build_object(''username'',p.username,''avatar'',p.avatar,''photo_png'',p.photo_png)';
+begin
+ select pg_get_functiondef('public.miauboxd_social_feed_v2(boolean,integer,integer,uuid,text)'::regprocedure) into body;
+ if position(new_author in body)>0 then return; end if;
+ if position(old_author in body)=0 then raise exception 'Unexpected feed definition; review manually'; end if;
+ execute replace(body,old_author,new_author);
+end $feed$;
 create table if not exists public.miauboxd_community_reply_likes (
  actor_id uuid not null default auth.uid() references public.miauboxd_social_profiles(user_id) on delete cascade,
  reply_id uuid not null references public.miauboxd_community_replies(id) on delete cascade,
