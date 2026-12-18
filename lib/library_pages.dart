@@ -286,84 +286,136 @@ extension _LibraryPages on _LibraryScreenState {
       if (tab == 4)
         ...settingsSections(context)
       else ...[
-        SingleChildScrollView(
-          key: PageStorageKey('work-categories-$tab'),
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            spacing: 8,
-            children: [
-              if (!favorites && (tab == 0 || tab == 2 || tab == 3))
-                ChoiceChip(
-                  label: const Text('Todos'),
-                  selected: selectedKinds.isEmpty,
-                  onSelected: (_) => rebuild(() {
-                    selectedKinds.clear();
-                    resetCategoryPreviews(tab);
-                  }),
-                ),
-              FilterChip(
-                avatar: Icon(const UIconsRR().heart, size: 17),
-                label: const Text('Favoritos'),
-                selected: favoriteTabs.contains(tab),
-                onSelected: (value) => rebuild(() {
-                  if (value) {
+        Row(
+          children: [
+            Expanded(
+              child: favorites
+                  ? MiauCategorySelect<String>(
+                      selected: favoriteCategory,
+                      options: const {
+                        'Todos': 'Todos os favoritos',
+                        'Episódios': 'Episódios',
+                        'Filmes': 'Filmes',
+                        'Séries': 'Séries e animes',
+                        'Jogos': 'Jogos',
+                      },
+                      onChanged: (value) => rebuild(() => favoriteCategories[tab] = value),
+                    )
+                  : MiauCategorySelect<int>(
+                      selected: selectedKinds.isEmpty ? 0 : selectedKind == null ? -1 : selectedKind.index + 1,
+                      options: {
+                        0: 'Todas as obras',
+                        for (final value in MediaKind.values) value.index + 1: kinds[value.index],
+                        if (selectedKinds.length > 1) -1: '${selectedKinds.length} categorias',
+                      },
+                      icons: {
+                        0: Icons.apps_rounded,
+                        for (final value in MediaKind.values) value.index + 1: mediaKindIcon(value),
+                        -1: Icons.category_outlined,
+                      },
+                      onChanged: (value) {
+                        if (value < 0) return;
+                        rebuild(() {
+                          selectedKinds.clear();
+                          if (value > 0) selectedKinds.add(MediaKind.values[value - 1]);
+                          resetCategoryPreviews(tab);
+                        });
+                      },
+                    ),
+            ),
+            const SizedBox(width: 8),
+            MiauFilterButton(
+              active: favorites || selectedKinds.length > 1 || platform != GamePlatformFilter.all,
+              onPressed: () async {
+                final draftKinds = Set<MediaKind>.of(filtersFor(tab));
+                var draftFavorites = favorites;
+                var draftPlatform = gamePlatformFilters[tab] ?? GamePlatformFilter.all;
+                final applied = await showModalBottomSheet<bool>(
+                  context: context,
+                  isScrollControlled: true,
+                  useSafeArea: true,
+                  showDragHandle: true,
+                  shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+                  builder: (sheetContext) => StatefulBuilder(
+                    builder: (context, update) => SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text('Filtros', style: Theme.of(context).textTheme.titleLarge),
+                          SwitchListTile(
+                            title: const Text('Apenas favoritos'),
+                            secondary: const Icon(Icons.favorite_border_rounded),
+                            value: draftFavorites,
+                            onChanged: (value) => update(() => draftFavorites = value),
+                          ),
+                          if (!draftFavorites) ...[
+                            const Text('Tipos de obra'),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                ChoiceChip(
+                                  label: const Text('Todos'),
+                                  selected: draftKinds.isEmpty,
+                                  onSelected: (_) => update(draftKinds.clear),
+                                ),
+                                for (final value in MediaKind.values)
+                                  FilterChip(
+                                    label: Text(kinds[value.index]),
+                                    avatar: Icon(mediaKindIcon(value), size: 17),
+                                    selected: draftKinds.contains(value),
+                                    onSelected: (checked) => update(() {
+                                      if (checked) {
+                                        draftKinds.add(value);
+                                      } else {
+                                        draftKinds.remove(value);
+                                      }
+                                    }),
+                                  ),
+                              ],
+                            ),
+                          ],
+                          if ((!draftFavorites && draftKinds.length == 1 && draftKinds.contains(MediaKind.game)) || (draftFavorites && favoriteCategory == 'Jogos')) ...[
+                            const SizedBox(height: 12),
+                            const Text('Plataforma'),
+                            MiauCategorySelect<GamePlatformFilter>(
+                              selected: draftPlatform,
+                              options: const {
+                                GamePlatformFilter.all: 'Todas as plataformas',
+                                GamePlatformFilter.steam: 'Steam',
+                                GamePlatformFilter.playstation: 'PlayStation',
+                                GamePlatformFilter.unlinked: 'Sem vínculo',
+                              },
+                              onChanged: (value) => update(() => draftPlatform = value),
+                            ),
+                          ],
+                          const SizedBox(height: 16),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(sheetContext, true),
+                            child: const Text('Aplicar filtros'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+                if (applied != true || !mounted) return;
+                rebuild(() {
+                  if (draftFavorites) {
                     favoriteTabs.add(tab);
                   } else {
                     favoriteTabs.remove(tab);
                   }
-                }),
-              ),
-              if (!favorites)
-                for (final value in MediaKind.values)
-                  FilterChip(
-                    avatar: Icon(mediaKindIcon(value), size: 17),
-                    label: Text(kinds[value.index]),
-                    selected: selectedKinds.contains(value),
-                    onSelected: (checked) => rebuild(() {
-                      resetCategoryPreviews(tab);
-                      if (checked) {
-                        selectedKinds.add(value);
-                      } else {
-                        selectedKinds.remove(value);
-                      }
-                    }),
-                  ),
-            ],
-          ),
-        ),
-        if (favorites) ...[
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            key: PageStorageKey('favorite-categories-$tab'),
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              spacing: 6,
-              children: [
-                for (final category in [
-                  'Todos',
-                  'Episódios',
-                  'Filmes',
-                  'Séries',
-                  'Jogos',
-                ])
-                  ChoiceChip(
-                    label: Text(category),
-                    selected: favoriteCategory == category,
-                    onSelected: (_) =>
-                        rebuild(() => favoriteCategories[tab] = category),
-                  ),
-              ],
+                  filtersFor(tab)..clear()..addAll(draftKinds);
+                  gamePlatformFilters[tab] = draftPlatform;
+                  resetCategoryPreviews(tab);
+                });
+              },
             ),
-          ),
-        ],
-        if (game && (tab == 0 || tab == 2 || tab == 3)) ...[
-          const SizedBox(height: 8),
-          GamePlatformChips(
-            selected: platform,
-            onChanged: (value) =>
-                rebuild(() => gamePlatformFilters[tab] = value),
-          ),
-        ],
+          ],
+        ),
         const SizedBox(height: 12),
         if (tab == 1) ...[
           TextField(
