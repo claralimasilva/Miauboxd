@@ -41,24 +41,30 @@ void main() {
     },
   );
 
-  test('wishlist ordering is independent and preserves inclusion order', () async {
-    SharedPreferences.setMockInitialValues({
-      wishlistOrderKey(false): HomeOrder.title.name,
-      wishlistOrderKey(true): HomeOrder.newestAdded.name,
-    });
-    final prefs = await SharedPreferences.getInstance();
-    final first = MediaEntry(id: 'z', title: 'Z', kind: MediaKind.film);
-    final second = MediaEntry(id: 'a', title: 'A', kind: MediaKind.series);
-    final entries = [first, second];
-    expect(sortHomeEntries(entries, HomeOrder.original), entries);
-    expect(sortHomeEntries(entries, HomeOrder.newestAdded), [second, first]);
-    expect(readWishlistOrder(prefs, false), HomeOrder.title);
-    expect(readWishlistOrder(prefs, true), HomeOrder.newestAdded);
-    expect(readHomeOrder(prefs, MediaKind.game), HomeOrder.original);
-    expect(wishlistOrders(MediaKind.game), contains(HomeOrder.playtime));
-    expect(wishlistOrders(MediaKind.series), contains(HomeOrder.watched));
-    expect(wishlistOrders(MediaKind.game), isNot(contains(HomeOrder.watched)));
-  });
+  test(
+    'wishlist ordering is independent and preserves inclusion order',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        wishlistOrderKey(false): HomeOrder.title.name,
+        wishlistOrderKey(true): HomeOrder.newestAdded.name,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final first = MediaEntry(id: 'z', title: 'Z', kind: MediaKind.film);
+      final second = MediaEntry(id: 'a', title: 'A', kind: MediaKind.series);
+      final entries = [first, second];
+      expect(sortHomeEntries(entries, HomeOrder.original), entries);
+      expect(sortHomeEntries(entries, HomeOrder.newestAdded), [second, first]);
+      expect(readWishlistOrder(prefs, false), HomeOrder.title);
+      expect(readWishlistOrder(prefs, true), HomeOrder.newestAdded);
+      expect(readHomeOrder(prefs, MediaKind.game), HomeOrder.original);
+      expect(wishlistOrders(MediaKind.game), contains(HomeOrder.playtime));
+      expect(wishlistOrders(MediaKind.series), contains(HomeOrder.watched));
+      expect(
+        wishlistOrders(MediaKind.game),
+        isNot(contains(HomeOrder.watched)),
+      );
+    },
+  );
 
   testWidgets('wishlist menu includes inclusion and alphabetical orders', (
     tester,

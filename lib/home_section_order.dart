@@ -63,7 +63,8 @@ String homeOrderLabel(HomeOrder order, MediaKind kind) => switch (order) {
 
 String homeOrderKey(MediaKind kind) => 'home_order_v1:${kind.name}';
 
-String wishlistOrderKey(bool game) => 'wishlist_order_v1:${game ? 'play' : 'watch'}';
+String wishlistOrderKey(bool game) =>
+    'wishlist_order_v1:${game ? 'play' : 'watch'}';
 
 List<HomeOrder> wishlistOrders(MediaKind kind) => [
   HomeOrder.original,
@@ -73,9 +74,9 @@ List<HomeOrder> wishlistOrders(MediaKind kind) => [
 
 HomeOrder readWishlistOrder(SharedPreferences prefs, bool game) {
   final value = prefs.getString(wishlistOrderKey(game));
-  return wishlistOrders(game ? MediaKind.game : MediaKind.series)
-          .where((order) => order.name == value)
-          .firstOrNull ??
+  return wishlistOrders(
+        game ? MediaKind.game : MediaKind.series,
+      ).where((order) => order.name == value).firstOrNull ??
       HomeOrder.original;
 }
 
@@ -157,13 +158,15 @@ class HomeSectionOrderButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PopupMenuButton<HomeOrder>(
     tooltip: wishlist
-        ? (kind == MediaKind.game ? 'Ordenar Quero jogar' : 'Ordenar Quero assistir')
+        ? (kind == MediaKind.game
+              ? 'Ordenar Quero jogar'
+              : 'Ordenar Quero assistir')
         : 'Ordenar ${switch (kind) {
-          MediaKind.series => 'séries',
-          MediaKind.film => 'filmes',
-          MediaKind.anime => 'animes',
-          MediaKind.game => 'jogos',
-        }}',
+            MediaKind.series => 'séries',
+            MediaKind.film => 'filmes',
+            MediaKind.anime => 'animes',
+            MediaKind.game => 'jogos',
+          }}',
     icon: Icon(
       value == HomeOrder.original
           ? Icons.filter_list_rounded
@@ -179,9 +182,11 @@ class HomeSectionOrderButton extends StatelessWidget {
         CheckedPopupMenuItem<HomeOrder>(
           value: order,
           checked: order == value,
-          child: Text(wishlist && order == HomeOrder.original
-              ? 'Ordem de inclusão'
-              : homeOrderLabel(order, kind)),
+          child: Text(
+            wishlist && order == HomeOrder.original
+                ? 'Ordem de inclusão'
+                : homeOrderLabel(order, kind),
+          ),
         ),
     ],
   );
