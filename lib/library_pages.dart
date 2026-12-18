@@ -605,7 +605,7 @@ extension _LibraryPages on _LibraryScreenState {
                             const Text('Minha avaliação mínima'),
                             MiauCategorySelect<double>(
                               selected: draftDiaryRating,
-                              options: const {
+                              options: {
                                 0: 'Todas as avaliações',
                                 1: '1 estrela',
                                 2: '2 estrelas',
