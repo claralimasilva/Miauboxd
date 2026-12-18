@@ -77,4 +77,21 @@ void main() {
     );
     expect(wrap.alignment, WrapAlignment.center);
   });
+
+  testWidgets('platform filters stay on one horizontal row on narrow screens', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var selected = GamePlatformFilter.all;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: GamePlatformChips(
+      selected: selected, onChanged: (value) => selected = value,
+    ))));
+    final scroll = find.byType(SingleChildScrollView);
+    expect(tester.widget<SingleChildScrollView>(scroll).scrollDirection, Axis.horizontal);
+    expect(tester.getCenter(find.text('Steam')).dy, closeTo(tester.getCenter(find.text('PlayStation')).dy, 1));
+    await tester.ensureVisible(find.text('Sem vínculo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sem vínculo'));
+    expect(selected, GamePlatformFilter.unlinked);
+    expect(tester.takeException(), isNull);
+  });
 }
