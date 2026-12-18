@@ -36,6 +36,7 @@ void main() {
       expect(tester.takeException(), isNull);
     }
 
+    await go('Perfil');
     await openSettings();
     final maintenance = find.widgetWithText(
       ExpansionTile,
@@ -59,20 +60,25 @@ void main() {
     await tester.tap(find.text('Aparência'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(ChoiceChip, 'Claro'), findsOneWidget);
-    for (final tab in ['Diário', 'Lista', 'Início', 'Diário']) {
+    for (final tab in ['Diário', 'Lista', 'Início', 'Descobrir']) {
       await closeSettings();
       await go(tab);
       await openSettings();
-      expect(appearance, findsOneWidget);
-      expect(find.widgetWithText(ChoiceChip, 'Claro'), findsOneWidget);
+      expect(appearance, findsNothing);
+      expect(find.text(tab == 'Lista' ? 'Ajustes da Lista' : 'Ajustes do $tab'), findsOneWidget);
     }
+    await closeSettings();
+    await go('Perfil');
+    await openSettings();
+    await tester.ensureVisible(appearance);
     await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Escuro'));
     await tester.tap(find.widgetWithText(ChoiceChip, 'Escuro'));
     await tester.pumpAndSettle();
     expect(prefs.getString('theme_mode'), 'dark');
     await closeSettings();
-    await go('Lista');
+    await go('Perfil');
     await openSettings();
+    await tester.ensureVisible(appearance);
     expect(find.widgetWithText(ChoiceChip, 'Escuro'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

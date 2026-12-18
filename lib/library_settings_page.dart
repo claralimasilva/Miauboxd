@@ -2,8 +2,9 @@ part of 'main.dart';
 
 /// Settings retain their own storage namespace while the overlay is closed.
 class _SettingsTab extends StatefulWidget {
-  const _SettingsTab({required this.sections});
+  const _SettingsTab({required this.sections, this.storageBucket});
   final List<Widget> Function(BuildContext) sections;
+  final PageStorageBucket? storageBucket;
 
   @override
   State<_SettingsTab> createState() => _SettingsTabState();
@@ -27,7 +28,7 @@ class _SettingsTabState extends State<_SettingsTab>
   Widget build(BuildContext context) {
     super.build(context);
     return PageStorage(
-      bucket: bucket,
+      bucket: widget.storageBucket ?? bucket,
       child: Builder(
         builder: (context) => LayoutBuilder(
           builder: (context, constraints) => ListView(
@@ -150,13 +151,6 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       return [
         const _SettingsHeading('Notificações e lembretes'),
         ...section('settings-notifications'),
-        ListTile(
-          leading: const Icon(Icons.notifications_outlined),
-          title: const Text('Notificações da comunidade e premiações'),
-          subtitle: const Text('Seguidores, curtidas, resumo semanal e avisos'),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () => _openSocialNotificationPreferences(context),
-        ),
         const _SettingsHeading('Ordenação do Início'),
         for (final kind in MediaKind.values) ordering(kind),
         const _SettingsHeading('Experiência'),
@@ -459,6 +453,13 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         title: const Text('Widgets e notificações'),
         subtitle: const Text('Tela inicial e lembretes'),
         children: [
+          ListTile(
+            leading: const Icon(Icons.notifications_outlined),
+            title: const Text('Notificações da comunidade e premiações'),
+            subtitle: const Text('Seguidores, curtidas, resumo semanal e avisos'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => _openSocialNotificationPreferences(context),
+          ),
           if (isWebRuntime)
             WebPushTile(
               onEnabled: () async {

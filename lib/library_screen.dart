@@ -44,6 +44,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   final _settingsRevision = ValueNotifier<int>(0);
+  final _settingsBuckets = <int, PageStorageBucket>{};
   bool _settingsRouteOpen = false;
   BuildContext? _settingsRouteContext;
   int _discoverSettingsRevision = 0;
@@ -60,6 +61,7 @@ class _LibraryScreenState extends State<LibraryScreen>
             _settingsRouteContext = routeContext;
             return Scaffold(
               appBar: AppBar(
+                leading: IconButton(tooltip: 'Voltar', onPressed: () => Navigator.of(routeContext).pop(), icon: const Icon(Icons.arrow_back_rounded)),
                 title: Text(
                   const [
                     'Ajustes do Início',
@@ -76,6 +78,7 @@ class _LibraryScreenState extends State<LibraryScreen>
               body: ValueListenableBuilder<int>(
                 valueListenable: _settingsRevision,
                 builder: (context, _, child) => _SettingsTab(
+                  storageBucket: _settingsBuckets.putIfAbsent(target, PageStorageBucket.new),
                   sections: (context) => target == 4
                       ? settingsSections(context)
                       : contextualSettings(context, target),
@@ -90,10 +93,22 @@ class _LibraryScreenState extends State<LibraryScreen>
       _settingsRouteContext = null;
       if (mounted) {
         DevEvents.setTab(tab);
-        rebuild(() => _discoverSettingsRevision++);
+        rebuild(() {
+          if (target == 1 || target == 2 || target == 4) _discoverSettingsRevision++;
+        });
         if (_pendingWorkLink != null) unawaited(openSharedWorkLink());
         if (_pendingProfileHandle != null) unawaited(openSharedProfile());
       }
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant LibraryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_settingsRouteOpen && (oldWidget.palette != widget.palette || oldWidget.themeMode != widget.themeMode)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _settingsRouteOpen) _settingsRevision.value++;
+      });
     }
   }
 
