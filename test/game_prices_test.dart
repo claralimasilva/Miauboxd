@@ -27,12 +27,18 @@ void main() {
     const steam = 'https://store.steampowered.com/app/42/Game/';
     expect(steamAppIdFromStoreUrl(steam), 42);
     expect(steamPriceAppIdForOffers(game, [steam]), 42);
-    expect(steamPriceAppIdForOffers(game, [
-      steam,
-      'https://store.steampowered.com/app/43/Other/',
-    ]), isNull);
+    expect(
+      steamPriceAppIdForOffers(game, [
+        steam,
+        'https://store.steampowered.com/app/43/Other/',
+      ]),
+      isNull,
+    );
     expect(steamAppIdFromStoreUrl('https://fake.example/app/42/'), isNull);
-    expect(steamAppIdFromStoreUrl('https://store.steampowered.com/search/?term=42'), isNull);
+    expect(
+      steamAppIdFromStoreUrl('https://store.steampowered.com/search/?term=42'),
+      isNull,
+    );
   });
 
   test('exact ID, BRL, zero and missing price remain distinct', () {
