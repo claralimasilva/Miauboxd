@@ -69,7 +69,7 @@ class PriceAlerts {
     final headers = await cloud.headers(expectedUser: user);
     final uri = Uri.parse('$cloudUrl/rest/v1/$table').replace(queryParameters: {
       ...query,
-      'user_id': 'eq.$user',
+      if (method != 'POST') 'user_id': 'eq.$user',
     });
     final response = await (() {
       final h = {...headers, 'Content-Type': 'application/json', if (prefer != null) 'Prefer': prefer};
@@ -105,11 +105,17 @@ class PriceAlerts {
         (watch.targetCents != null && (watch.targetCents! < 0 || watch.targetCents! > 999999999))) {
       throw const FormatException('Preferência inválida.');
     }
-    await _request(watches, user, method: 'POST',
-      query: {'on_conflict': 'user_id,app_id'},
-      prefer: 'resolution=merge-duplicates,return=minimal',
-      body: {'user_id': user, 'app_id': appId, 'enabled': watch.enabled, 'target_cents': watch.targetCents},
-    );
+    final updated = await _request(watches, user, method: 'PATCH',
+      query: {'app_id': 'eq.$appId', 'select': 'app_id'},
+      prefer: 'return=representation',
+      body: {'enabled': watch.enabled, 'target_cents': watch.targetCents},
+    ) as List;
+    if (updated.isEmpty) {
+      await _request(watches, user, method: 'POST',
+        prefer: 'return=minimal',
+        body: {'user_id': user, 'app_id': appId, 'enabled': watch.enabled, 'target_cents': watch.targetCents},
+      );
+    }
   }
 
   Future<List<PriceNotice>> inbox(String user) async {
