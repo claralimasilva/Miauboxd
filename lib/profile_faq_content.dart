@@ -101,6 +101,10 @@ const profileFaqSections = <ProfileFaqSection>[
       "Ative Apenas favoritos nos filtros e escolha o grupo desejado. Para favoritar uma obra, use o menu de opções ou o coração nos detalhes.",
     ),
     ProfileFaqQuestion(
+      "Como vejo obras nas minhas assinaturas?",
+      "Configure Meus streamings no Descobrir. Na Lista, abra os filtros e ative Nas minhas assinaturas. O filtro usa somente disponibilidade regional recente já armazenada, sem consultar a biblioteca inteira. Abra Onde assistir nos detalhes de uma obra para atualizar suas informações e reaplique o filtro.",
+    ),
+    ProfileFaqQuestion(
       "Como vejo jogos em promoção?",
       "Ative Jogos em promoção nos filtros. O filtro usa descontos Steam já confirmados no cache válido, sem consultar preços automaticamente.",
     ),
