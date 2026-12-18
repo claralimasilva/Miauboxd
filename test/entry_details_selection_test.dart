@@ -539,7 +539,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
       await tester.pumpAndSettle();
       expect(decodeLibrary(prefs.getString('library_v1')!), isEmpty);
-      await tester.tap(find.text('Desfazer'));
+      await tester.tap(find.byTooltip('Desfazer'));
       await tester.pumpAndSettle();
       expect(decodeLibrary(prefs.getString('library_v1')!).single.id, entry.id);
       expect(tester.takeException(), isNull);

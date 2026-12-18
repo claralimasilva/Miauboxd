@@ -1,16 +1,15 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'shared_catalog.dart';
 import 'cloud_backup_panel.dart';
-import 'cloud_backup.dart' show webAccountEnabled;
+import 'cloud_backup.dart' show MiauCloud, webAccountEnabled;
 import 'discover_preferences.dart';
 import 'library.dart';
 import 'welcome_follow_suggestions.dart';
-import 'package:http/http.dart' as http;
-import 'cloud_backup.dart' show MiauCloud;
 
 const onboardingKey = 'miauboxd_onboarding_v1';
 
