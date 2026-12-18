@@ -447,6 +447,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
                     ? null
                     : (value) => setState(() => _privateReview = value),
               ),
+              const SizedBox(width: 8),
               FilledButton(
                 onPressed:
                     _savingReview ||
@@ -1324,7 +1325,13 @@ class ReviewVisibilityButton extends StatelessWidget {
     enabled: onChanged != null,
     initialValue: isPrivate,
     onSelected: onChanged,
-    iconSize: 20,
+    iconSize: 22,
+    style: IconButton.styleFrom(
+      minimumSize: const Size(48, 48),
+      visualDensity: VisualDensity.standard,
+      tapTargetSize: MaterialTapTargetSize.padded,
+      foregroundColor: Theme.of(context).colorScheme.onSurface,
+    ),
     icon: Icon(isPrivate ? Icons.lock_outline : Icons.public_rounded),
     itemBuilder: (_) => const [
       PopupMenuItem(

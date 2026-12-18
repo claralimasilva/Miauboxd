@@ -915,7 +915,13 @@ class _EntryDialogState extends State<EntryDialog> {
       title: Text(workTitle),
       clipBehavior: Clip.antiAlias,
       contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      actionsPadding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+      actionsPadding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+      actionsAlignment: isSaved && widget.onDelete != null
+          ? MainAxisAlignment.spaceBetween
+          : MainAxisAlignment.end,
+      actionsOverflowAlignment: OverflowBarAlignment.end,
+      actionsOverflowButtonSpacing: 4,
+      buttonPadding: EdgeInsets.zero,
       content: SizedBox(
         width: wide ? 900 : 560,
         child: ClipRect(
@@ -1114,33 +1120,30 @@ class _EntryDialogState extends State<EntryDialog> {
       ),
       actions: [
         if (isSaved && widget.onDelete != null)
-          TextButton(
-            style: TextButton.styleFrom(
+          IconButton(
+            tooltip: 'Excluir obra',
+            style: IconButton.styleFrom(
               foregroundColor: Theme.of(context).colorScheme.error,
+              minimumSize: const Size(48, 48),
+              visualDensity: VisualDensity.standard,
+              tapTargetSize: MaterialTapTargetSize.padded,
             ),
             onPressed: confirmDelete,
-            child: const Text('Excluir obra'),
+            icon: const Icon(Icons.delete_outline_rounded),
           ),
         TextButton(
+          style: TextButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+          ),
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancelar'),
         ),
-        if (status != MediaStatus.notGame)
-          ReviewVisibilityButton(
-            isPrivate: privateReview,
-            onChanged: (value) async {
-              if (await confirmLegacyReviewVisibility(
-                    context,
-                    wasPrivate: privateReview,
-                    nextPrivate: value,
-                    legacyText: review.text,
-                  ) &&
-                  mounted) {
-                setState(() => privateReview = value);
-              }
-            },
-          ),
         FilledButton(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+          ),
           onPressed: (status == null && rating <= 0) || _adding
               ? null
               : () async {

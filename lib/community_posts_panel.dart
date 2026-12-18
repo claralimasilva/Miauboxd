@@ -307,6 +307,7 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
                             ? null
                             : (value) => setState(() => _private = value),
                       ),
+                      const SizedBox(width: 8),
                       FilledButton(
                         onPressed:
                             _sending || _loading || _draft.text.trim().isEmpty
