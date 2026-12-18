@@ -408,6 +408,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       final feed = await androidServices.invokeMethod<bool>(
         'consumeSocialFeed',
       );
+      final promotions = await androidServices.invokeMethod<bool>('consumePricePromotions');
       if (!mounted) return;
       if (feed == true) {
         await Navigator.of(context).push<void>(
@@ -426,6 +427,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         MaterialPageRoute(
           builder: (_) => SocialNotificationsPage(
             user: cloud.userId,
+            initialPromotions: priceAlertsEnabled && promotions == true,
             badgeCache: _socialBadgeCache,
             onOpen: (entry) => edit(entry),
             releaseInbox: calendar.inbox,
