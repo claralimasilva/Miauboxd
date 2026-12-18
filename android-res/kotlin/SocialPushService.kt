@@ -157,9 +157,11 @@ object SocialPush {
             else -> return
         }
         val weekly = data["kind"] == "6"
-        val open = PendingIntent.getActivity(c, if (weekly) 7307 else 7306, Intent(c, MainActivity::class.java)
+        val promotion = data["kind"] == "7"
+        val open = PendingIntent.getActivity(c, if (promotion) 7308 else if (weekly) 7307 else 7306, Intent(c, MainActivity::class.java)
             .setAction(OPEN)
             .putExtra("socialFeed", weekly)
+            .putExtra("pricePromotions", promotion)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         manager(c).notify(if (Build.VERSION.SDK_INT >= 23) "social:" + event else "social", 7306,
