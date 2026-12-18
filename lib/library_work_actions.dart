@@ -206,6 +206,12 @@ extension _LibraryWorkActions on _LibraryScreenState {
                 title: const Text('Editar obra'),
                 onTap: () => Navigator.pop(context, 'edit'),
               ),
+              if (priceAlertsEnabled && item.status == MediaStatus.planned && steamPriceAppId(item) != null)
+                ListTile(
+                  leading: const Icon(Icons.notifications_active_outlined),
+                  title: const Text('Alertas de preço'),
+                  onTap: () => Navigator.pop(context, 'price-alert'),
+                ),
               if (item.kind == MediaKind.film &&
                   item.status == MediaStatus.completed)
                 ListTile(
@@ -248,6 +254,9 @@ extension _LibraryWorkActions on _LibraryScreenState {
     );
     if (!mounted || action == null) return;
     switch (action) {
+      case 'price-alert':
+        final current = items.where((work) => work.id == item.id).firstOrNull;
+        if (current != null) await showPriceWatch(context, current);
       case 'rewatch':
         await advanceEntry(item);
       case 'favorite':
