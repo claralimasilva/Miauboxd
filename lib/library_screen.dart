@@ -61,7 +61,11 @@ class _LibraryScreenState extends State<LibraryScreen>
             _settingsRouteContext = routeContext;
             return Scaffold(
               appBar: AppBar(
-                leading: IconButton(tooltip: 'Voltar', onPressed: () => Navigator.of(routeContext).pop(), icon: const Icon(Icons.arrow_back_rounded)),
+                leading: IconButton(
+                  tooltip: 'Voltar',
+                  onPressed: () => Navigator.of(routeContext).pop(),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                ),
                 title: Text(
                   const [
                     'Ajustes do Início',
@@ -78,7 +82,10 @@ class _LibraryScreenState extends State<LibraryScreen>
               body: ValueListenableBuilder<int>(
                 valueListenable: _settingsRevision,
                 builder: (context, _, child) => _SettingsTab(
-                  storageBucket: _settingsBuckets.putIfAbsent(target, PageStorageBucket.new),
+                  storageBucket: _settingsBuckets.putIfAbsent(
+                    target,
+                    PageStorageBucket.new,
+                  ),
                   sections: (context) => target == 4
                       ? settingsSections(context)
                       : contextualSettings(context, target),
@@ -94,7 +101,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (mounted) {
         DevEvents.setTab(tab);
         rebuild(() {
-          if (target == 1 || target == 2 || target == 4) _discoverSettingsRevision++;
+          if (target == 1 || target == 2 || target == 4)
+            _discoverSettingsRevision++;
         });
         if (_pendingWorkLink != null) unawaited(openSharedWorkLink());
         if (_pendingProfileHandle != null) unawaited(openSharedProfile());
@@ -105,7 +113,9 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void didUpdateWidget(covariant LibraryScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_settingsRouteOpen && (oldWidget.palette != widget.palette || oldWidget.themeMode != widget.themeMode)) {
+    if (_settingsRouteOpen &&
+        (oldWidget.palette != widget.palette ||
+            oldWidget.themeMode != widget.themeMode)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _settingsRouteOpen) _settingsRevision.value++;
       });

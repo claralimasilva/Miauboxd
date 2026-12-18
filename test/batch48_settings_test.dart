@@ -65,7 +65,10 @@ void main() {
       await go(tab);
       await openSettings();
       expect(appearance, findsNothing);
-      expect(find.text(tab == 'Lista' ? 'Ajustes da Lista' : 'Ajustes do $tab'), findsOneWidget);
+      expect(
+        find.text(tab == 'Lista' ? 'Ajustes da Lista' : 'Ajustes do $tab'),
+        findsOneWidget,
+      );
     }
     await closeSettings();
     await go('Perfil');

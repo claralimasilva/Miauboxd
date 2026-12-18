@@ -456,7 +456,9 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           ListTile(
             leading: const Icon(Icons.notifications_outlined),
             title: const Text('Notificações da comunidade e premiações'),
-            subtitle: const Text('Seguidores, curtidas, resumo semanal e avisos'),
+            subtitle: const Text(
+              'Seguidores, curtidas, resumo semanal e avisos',
+            ),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => _openSocialNotificationPreferences(context),
           ),
