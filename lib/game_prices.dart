@@ -22,12 +22,16 @@ class GamePriceQuote {
   final int? retail, keyshops, historicalRetail, historicalKeyshops;
 
   bool get hasPrices =>
-      retail != null || keyshops != null ||
-      historicalRetail != null || historicalKeyshops != null;
+      retail != null ||
+      keyshops != null ||
+      historicalRetail != null ||
+      historicalKeyshops != null;
 
   factory GamePriceQuote.fromJson(Object? value, int appId) {
-    if (value is! Map || value['appId'] != '$appId' ||
-        value['region'] != 'br' || value['checkedAt'] is! String) {
+    if (value is! Map ||
+        value['appId'] != '$appId' ||
+        value['region'] != 'br' ||
+        value['checkedAt'] is! String) {
       throw const FormatException('Preço inválido.');
     }
     final at = DateTime.parse(value['checkedAt'] as String).toLocal();
@@ -36,13 +40,19 @@ class GamePriceQuote {
     }
     final offer = value['offer'];
     if (offer == null) return GamePriceQuote(checkedAt: at);
-    if (offer is! Map || offer['currency'] != 'BRL' || offer['url'] is! String) {
+    if (offer is! Map ||
+        offer['currency'] != 'BRL' ||
+        offer['url'] is! String) {
       throw const FormatException('Oferta inválida.');
     }
     final uri = Uri.parse(offer['url'] as String);
-    if (uri.scheme != 'https' || uri.host != 'gg.deals' ||
-        uri.port != 443 || uri.userInfo.isNotEmpty || uri.hasQuery ||
-        uri.hasFragment || !RegExp(r'^/game/[a-zA-Z0-9-]+/$').hasMatch(uri.path)) {
+    if (uri.scheme != 'https' ||
+        uri.host != 'gg.deals' ||
+        uri.port != 443 ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        !RegExp(r'^/game/[a-zA-Z0-9-]+/$').hasMatch(uri.path)) {
       throw const FormatException('Link inválido.');
     }
     int? amount(String key) {
@@ -53,6 +63,7 @@ class GamePriceQuote {
       }
       return v;
     }
+
     return GamePriceQuote(
       checkedAt: at,
       link: uri,
@@ -67,7 +78,8 @@ class GamePriceQuote {
 String formatGamePrice(int cents) {
   if (cents == 0) return 'Gratuito';
   final whole = (cents ~/ 100).toString().replaceAllMapped(
-    RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.',
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => '.',
   );
   return 'R\$ $whole,${(cents % 100).toString().padLeft(2, '0')}';
 }
@@ -123,8 +135,11 @@ class GamePriceService {
       });
       if (response.statusCode != 200) {
         if (response.statusCode == 429) {
-          final seconds = int.tryParse(response.headers['retry-after'] ?? '') ?? 60;
-          _globalBackoff = DateTime.now().add(Duration(seconds: seconds.clamp(60, 86400).toInt()));
+          final seconds =
+              int.tryParse(response.headers['retry-after'] ?? '') ?? 60;
+          _globalBackoff = DateTime.now().add(
+            Duration(seconds: seconds.clamp(60, 86400).toInt()),
+          );
         }
         throw const FormatException('Preços temporariamente indisponíveis.');
       }
@@ -158,7 +173,10 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
 
   Future<void> _load() async {
     if (_busy) return;
-    setState(() { _busy = true; _error = false; });
+    setState(() {
+      _busy = true;
+      _error = false;
+    });
     try {
       await service.read(widget.appId);
     } catch (_) {
@@ -171,8 +189,9 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
   @override
   Widget build(BuildContext context) {
     final quote = service.cached(widget.appId);
-    final stale = quote != null && DateTime.now().difference(quote.checkedAt) >=
-        const Duration(hours: 1);
+    final stale =
+        quote != null &&
+        DateTime.now().difference(quote.checkedAt) >= const Duration(hours: 1);
     final theme = Theme.of(context);
     final link = quote?.link;
     final date = quote?.checkedAt;
@@ -187,28 +206,46 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
               TextButton.icon(
                 onPressed: _busy ? null : _load,
                 icon: const Icon(Icons.sell_outlined),
-                label: Text(quote == null ? 'Consultar preços' : 'Atualizar preços'),
+                label: Text(
+                  quote == null ? 'Consultar preços' : 'Atualizar preços',
+                ),
               ),
             if (_busy) const LinearProgressIndicator(),
             if (_error) const Text('Preços temporariamente indisponíveis.'),
             if (quote != null) ...[
-              if (!quote.hasPrices) const Text('Sem preços disponíveis nesta região.'),
-              if (quote.retail != null) Text('Lojas oficiais: ${formatGamePrice(quote.retail!)}'),
-              if (quote.historicalRetail != null) Text('Menor histórico (oficiais): ${formatGamePrice(quote.historicalRetail!)}'),
-              if (quote.keyshops != null) Text('Revendedores de chaves: ${formatGamePrice(quote.keyshops!)}'),
-              if (quote.historicalKeyshops != null) Text('Menor histórico (chaves): ${formatGamePrice(quote.historicalKeyshops!)}'),
-              if (date != null) Text(
-                '${stale ? 'Desatualizado • ' : ''}Consultado em ${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year} às ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}',
-                style: theme.textTheme.bodySmall,
-              ),
+              if (!quote.hasPrices)
+                const Text('Sem preços disponíveis nesta região.'),
+              if (quote.retail != null)
+                Text('Lojas oficiais: ${formatGamePrice(quote.retail!)}'),
+              if (quote.historicalRetail != null)
+                Text(
+                  'Menor histórico (oficiais): ${formatGamePrice(quote.historicalRetail!)}',
+                ),
+              if (quote.keyshops != null)
+                Text(
+                  'Revendedores de chaves: ${formatGamePrice(quote.keyshops!)}',
+                ),
+              if (quote.historicalKeyshops != null)
+                Text(
+                  'Menor histórico (chaves): ${formatGamePrice(quote.historicalKeyshops!)}',
+                ),
+              if (date != null)
+                Text(
+                  '${stale ? 'Desatualizado • ' : ''}Consultado em ${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year} às ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}',
+                  style: theme.textTheme.bodySmall,
+                ),
               if (link != null)
                 TextButton(
-                  onPressed: () => launchUrl(link, mode: LaunchMode.externalApplication),
+                  onPressed: () =>
+                      launchUrl(link, mode: LaunchMode.externalApplication),
                   child: const Text('Comparar preços • GG.deals'),
                 )
               else
                 TextButton(
-                  onPressed: () => launchUrl(Uri.https('gg.deals', '/'), mode: LaunchMode.externalApplication),
+                  onPressed: () => launchUrl(
+                    Uri.https('gg.deals', '/'),
+                    mode: LaunchMode.externalApplication,
+                  ),
                   child: const Text('Fonte: GG.deals'),
                 ),
             ],
