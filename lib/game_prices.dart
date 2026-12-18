@@ -238,6 +238,7 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
   GamePriceService get service => widget.service ?? gamePriceService;
   bool _busy = false;
   bool _error = false;
+  bool _showKeyshops = false;
 
   @override
   void initState() {
@@ -298,14 +299,21 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
                 Text(
                   'Menor histórico (oficiais): ${formatGamePrice(quote.historicalRetail!)}',
                 ),
-              if (quote.keyshops != null)
-                Text(
-                  'Revendedores de chaves: ${formatGamePrice(quote.keyshops!)}',
+              if (quote.keyshops != null || quote.historicalKeyshops != null) ...[
+                TextButton.icon(
+                  onPressed: () => setState(() => _showKeyshops = !_showKeyshops),
+                  icon: Icon(_showKeyshops
+                      ? Icons.expand_less
+                      : Icons.expand_more),
+                  label: Text(_showKeyshops ? 'Ver menos' : 'Ver mais'),
                 ),
-              if (quote.historicalKeyshops != null)
-                Text(
-                  'Menor histórico (chaves): ${formatGamePrice(quote.historicalKeyshops!)}',
-                ),
+                if (_showKeyshops) ...[
+                  if (quote.keyshops != null)
+                    Text('Revendedores de chaves: ${formatGamePrice(quote.keyshops!)}'),
+                  if (quote.historicalKeyshops != null)
+                    Text('Menor histórico (chaves): ${formatGamePrice(quote.historicalKeyshops!)}'),
+                ],
+              ],
               if (date != null)
                 Text(
                   '${stale ? 'Desatualizado • ' : ''}Consultado em ${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year} às ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}',
