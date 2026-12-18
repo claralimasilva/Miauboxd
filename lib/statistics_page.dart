@@ -21,7 +21,13 @@ const statisticLabels = {
 };
 
 class StatisticsPage extends StatefulWidget {
-  const StatisticsPage({super.key, required this.entries, this.store});
+  const StatisticsPage({
+    super.key,
+    required this.entries,
+    this.store,
+    this.onArtistStatistics,
+  });
+  final VoidCallback? onArtistStatistics;
   final LibraryStore? store;
   final List<MediaEntry> entries;
 
@@ -199,6 +205,16 @@ class _StatisticsPageState extends State<StatisticsPage> {
             icon: const Icon(Icons.share_outlined),
             label: const Text('Compartilhar retrospectiva'),
           ),
+          if (widget.onArtistStatistics != null)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.people_outline_rounded),
+                title: const Text('Artistas mais assistidos'),
+                subtitle: const Text('Conheça os artistas presentes nas suas obras.'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: widget.onArtistStatistics,
+              ),
+            ),
           DiaryInsightsPanel(
             insights: insights,
             year: year,
