@@ -59,7 +59,7 @@ class MiauAwardService {
 
   Future<AwardEdition?> _fetchCurrent() async {
     final response = await transport.post(
-      uri('rpc/miauboxd_award_current'),
+      uri('rpc/miauboxd_award_current_v2'),
       headers: {'apikey': cloudKey, 'Content-Type': 'application/json'},
       body: '{}',
     );
