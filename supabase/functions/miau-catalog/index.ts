@@ -1,10 +1,10 @@
-import { catalogRoute, igdbQuery, openCriticPublicData, type Provider } from "./routes.ts";
+import { catalogRoute, igdbQuery, openCriticPublicData, ggDealsPublicData, type Provider } from "./routes.ts";
 
 const origin = "https://miauboxd.vercel.app";
-const limits: Record<Provider, number> = {tmdb: 4000, omdb: 800, rawg: 550, igdb: 600, opencritic: 180};
-const names: Record<Exclude<Provider,"igdb">, string> = {tmdb:"MIAU_TMDB_KEY", omdb:"MIAU_OMDB_KEY", rawg:"MIAU_RAWG_KEY", opencritic:"MIAU_OPENCRITIC_KEY"};
+const limits: Record<Provider, number> = {tmdb: 4000, omdb: 800, rawg: 550, igdb: 600, opencritic: 180, ggdeals: 400};
+const names: Record<Exclude<Provider,"igdb">, string> = {tmdb:"MIAU_TMDB_KEY", omdb:"MIAU_OMDB_KEY", rawg:"MIAU_RAWG_KEY", opencritic:"MIAU_OPENCRITIC_KEY", ggdeals:"MIAU_GGDEALS_KEY"};
 const pending = new Map<string, Promise<unknown>>();
-const burstLimits: Record<Provider, number> = {tmdb: 45, omdb: 12, rawg: 10, igdb: 12, opencritic: 6};
+const burstLimits: Record<Provider, number> = {tmdb: 45, omdb: 12, rawg: 10, igdb: 12, opencritic: 6, ggdeals: 40};
 const minuteBucket = () => new Date().toISOString().slice(0,16);
 const untilUtcTomorrow = () => Math.max(1,Math.ceil((Date.parse(new Date().toISOString().slice(0,10)+"T00:00:00Z")+86400000-Date.now())/1000));
 const cors = {
@@ -98,6 +98,7 @@ async function fetchIgdb(target: URL): Promise<Response> {
   return response;
 }
 async function publicData(provider: Provider, target: URL, cacheKey: string, guest: boolean): Promise<unknown> {
+  if (provider === "ggdeals" && Deno.env.get("MIAU_GGDEALS_ENABLED") !== "true") throw new Failure(503,"catalog_unavailable");
   const cached = await db("miau_catalog_cache?select=payload&cache_key=eq."+cacheKey+
     "&expires_at=gt."+encodeURIComponent(new Date().toISOString())+"&limit=1");
   if (Array.isArray(cached) && cached.length) return cached[0].payload;
@@ -117,6 +118,8 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
       if (await db("rpc/miau_opencritic_reserve","POST",{p_search:target.pathname === "/game/search"}) !== true) {
         throw new Failure(429,"opencritic_quota",60);
       }
+    } else if (provider === "ggdeals") {
+      if (await db("rpc/miau_ggdeals_reserve","POST",{p_guest:guest}) !== true) throw new Failure(429,"ggdeals_quota",60);
     } else await reserve("provider:"+provider, limits[provider]);
     const upstream = new URL(target);
     if (secret !== null && provider !== "opencritic") upstream.searchParams.set(provider === "tmdb" ? "api_key" : provider === "omdb" ? "apikey" : "key",secret);
@@ -141,6 +144,12 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
     }
     raw += decoder.decode();
     const data = JSON.parse(raw);
+    if (provider === "ggdeals") {
+      if (secret && (raw.includes(secret) || raw.includes(encodeURIComponent(secret)))) throw new Failure(502,"provider_invalid");
+      const row = ggDealsPublicData(target.searchParams.get("ids")!,data);
+      await db("miau_catalog_cache","POST",{cache_key:cacheKey,payload:row,expires_at:new Date(Date.now()+60*60*1000).toISOString()});
+      return row;
+    }
     if (provider === "opencritic") {
       if (secret && (raw.includes(secret) || raw.includes(encodeURIComponent(secret)))) throw new Failure(502,"provider_invalid");
       const rows = openCriticPublicData(target.pathname, data);
@@ -205,6 +214,8 @@ Deno.serve(async req => {
       omdb:present("MIAU_OMDB_KEY"),
       rawg:present("MIAU_RAWG_KEY"),
       igdb:present("MIAU_IGDB_CLIENT_ID") && present("MIAU_IGDB_CLIENT_SECRET"),
+      ggdeals:present("MIAU_GGDEALS_KEY"),
+      ggdeals_enabled:Deno.env.get("MIAU_GGDEALS_ENABLED")==="true",
       opencritic:present("MIAU_OPENCRITIC_KEY"),
       opencritic_enabled:Deno.env.get("MIAU_OPENCRITIC_ENABLED")==="true",
       enabled:Deno.env.get("MIAU_CATALOG_ENABLED")==="true",
