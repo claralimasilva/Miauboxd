@@ -426,7 +426,8 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
                 focusNode: _focus,
                 enabled: !_busy,
                 maxLength: 1000,
-                maxLines: 3,
+                minLines: 1,
+                maxLines: null,
                 decoration: const InputDecoration(labelText: 'Resposta'),
               ),
               Row(
