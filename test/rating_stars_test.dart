@@ -30,9 +30,12 @@ void main() {
       'assets/star_half.png',
     );
     expect(
-      images.skip(1).every(
-        (image) => (image.image as AssetImage).assetName == 'assets/star.png',
-      ),
+      images
+          .skip(1)
+          .every(
+            (image) =>
+                (image.image as AssetImage).assetName == 'assets/star.png',
+          ),
       isTrue,
     );
     expect(find.byType(ColorFiltered), findsNWidgets(4));
