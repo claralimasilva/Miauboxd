@@ -815,6 +815,10 @@ class _LibraryScreenState extends State<LibraryScreen>
   MediaKind kind = MediaKind.series;
   final categoryFilters = <int, Set<MediaKind>>{};
   final gamePlatformFilters = <int, GamePlatformFilter>{};
+  String diaryMode = 'history';
+  String diaryPeriod = 'all';
+  String? diaryGenre;
+  double diaryMinimumRating = 0;
   String wishlistSort = 'library';
   String? wishlistGenre;
   bool wishlistSalesOnly = false;
