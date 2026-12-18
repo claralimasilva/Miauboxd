@@ -444,7 +444,7 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
           focusNode: _focus,
           enabled: enabled,
           minLines: 1,
-          maxLines: 3,
+          maxLines: null,
           maxLength: 1000,
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
