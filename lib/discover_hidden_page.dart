@@ -56,16 +56,20 @@ Future<bool> confirmDiscoverVisibility(
         miauActionSnackBar(
           context,
           message: hidden ? 'Obra desbloqueada' : 'Obra oculta no Descobrir',
-          onUndo: hidden ? null : () async {
-            try {
-              await unhideDiscoverWork(prefs, entry);
-              onChanged?.call();
-            } catch (_) {
-              messenger.showSnackBar(
-                const SnackBar(content: Text('Não foi possível desfazer.')),
-              );
-            }
-          },
+          onUndo: hidden
+              ? null
+              : () async {
+                  try {
+                    await unhideDiscoverWork(prefs, entry);
+                    onChanged?.call();
+                  } catch (_) {
+                    messenger.showSnackBar(
+                      const SnackBar(
+                        content: Text('Não foi possível desfazer.'),
+                      ),
+                    );
+                  }
+                },
         ),
       );
     }

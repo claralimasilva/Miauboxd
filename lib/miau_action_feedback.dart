@@ -75,7 +75,8 @@ SnackBar miauActionSnackBar(
               icon: Icons.close_rounded,
               tooltip: 'Fechar aviso',
               color: foreground,
-              onPressed: () => ScaffoldMessenger.of(context).hideCurrentSnackBar(),
+              onPressed: () =>
+                  ScaffoldMessenger.of(context).hideCurrentSnackBar(),
             ),
         ];
         final actions = Wrap(
@@ -87,7 +88,8 @@ SnackBar miauActionSnackBar(
         final label = Text(message, style: TextStyle(color: foreground));
         return LayoutBuilder(
           builder: (context, constraints) {
-            final width = buttons.length * 48.0 + (buttons.length - 1).clamp(0, 3) * 8.0;
+            final width =
+                buttons.length * 48.0 + (buttons.length - 1).clamp(0, 3) * 8.0;
             final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
             if (buttons.isEmpty) return label;
             if (constraints.maxWidth < width + 120 * textScale) {
@@ -101,11 +103,13 @@ SnackBar miauActionSnackBar(
                 ],
               );
             }
-            return Row(children: [
-              Expanded(child: label),
-              const SizedBox(width: 12),
-              actions,
-            ]);
+            return Row(
+              children: [
+                Expanded(child: label),
+                const SizedBox(width: 12),
+                actions,
+              ],
+            );
           },
         );
       },
