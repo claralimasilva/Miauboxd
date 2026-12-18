@@ -210,7 +210,9 @@ class _StatisticsPageState extends State<StatisticsPage> {
               child: ListTile(
                 leading: const Icon(Icons.people_outline_rounded),
                 title: const Text('Artistas mais assistidos'),
-                subtitle: const Text('Conheça os artistas presentes nas suas obras.'),
+                subtitle: const Text(
+                  'Conheça os artistas presentes nas suas obras.',
+                ),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: widget.onArtistStatistics,
               ),

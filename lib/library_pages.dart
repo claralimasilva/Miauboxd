@@ -41,7 +41,9 @@ extension _LibraryPages on _LibraryScreenState {
         },
       );
     }
-    final favorites = tab == 3 ? diaryMode == 'favorites' : favoriteTabs.contains(tab);
+    final favorites = tab == 3
+        ? diaryMode == 'favorites'
+        : favoriteTabs.contains(tab);
     final favoriteCategory = favoriteCategories[tab] ?? 'Todos';
     final selectedKinds = favorites && tab != 3
         ? <MediaKind>{
@@ -58,11 +60,20 @@ extension _LibraryPages on _LibraryScreenState {
         : null;
     final favoriteEpisodes = <({MediaEntry item, int number})>[
       if (favorites &&
-          (tab == 3 || favoriteCategory == 'Todos' || favoriteCategory == 'Episódios'))
+          (tab == 3 ||
+              favoriteCategory == 'Todos' ||
+              favoriteCategory == 'Episódios'))
         for (final item in libraryIndex.episodeFavorites)
-          if (item.episodic && (tab != 3 || ((selectedKinds.isEmpty || selectedKinds.contains(item.kind)) && (diaryGenre == null || item.genres.contains(diaryGenre)))))
+          if (item.episodic &&
+              (tab != 3 ||
+                  ((selectedKinds.isEmpty ||
+                          selectedKinds.contains(item.kind)) &&
+                      (diaryGenre == null ||
+                          item.genres.contains(diaryGenre)))))
             for (final number in item.favoriteEpisodes.toList()..sort())
-              if (tab != 3 || diaryMinimumRating <= (item.subRatings['episode:$number'] ?? 0))
+              if (tab != 3 ||
+                  diaryMinimumRating <=
+                      (item.subRatings['episode:$number'] ?? 0))
                 (item: item, number: number),
     ];
     final preview = !favorites && selectedKinds.isEmpty;
@@ -93,10 +104,20 @@ extension _LibraryPages on _LibraryScreenState {
         (diaryGenre == null || item.genres.contains(diaryGenre)) &&
         item.rating >= diaryMinimumRating;
     final historySource = tab == 3 && diaryMode == 'history'
-        ? index.candidates(kinds: selectedKinds, platform: platform).where(diaryMatches).toList()
+        ? index
+              .candidates(kinds: selectedKinds, platform: platform)
+              .where(diaryMatches)
+              .toList()
         : const <MediaEntry>[];
     final activity = tab == 3 && diaryMode == 'history'
-        ? index.history(historySource).where((event) => periodStart == null || !event.record.at.toLocal().isBefore(periodStart)).toList()
+        ? index
+              .history(historySource)
+              .where(
+                (event) =>
+                    periodStart == null ||
+                    !event.record.at.toLocal().isBefore(periodStart),
+              )
+              .toList()
         : const <LibraryActivity>[];
     final historyCount = activity.length;
     final candidates = tab == 4
@@ -113,11 +134,18 @@ extension _LibraryPages on _LibraryScreenState {
                     _ => null,
                   },
           );
-    final wishlistGenres = tab == 2 ? items.where((item) => item.status == MediaStatus.planned).expand((item) => item.genres).toSet().toList() : <String>[];
+    final wishlistGenres = tab == 2
+        ? items
+              .where((item) => item.status == MediaStatus.planned)
+              .expand((item) => item.genres)
+              .toSet()
+              .toList()
+        : <String>[];
     wishlistGenres.sort();
     final visible = candidates.where((item) {
       if (tab == 2 && !favorites) {
-        if (wishlistGenre != null && !item.genres.contains(wishlistGenre)) return false;
+        if (wishlistGenre != null && !item.genres.contains(wishlistGenre))
+          return false;
         if (wishlistSalesOnly && !_hasFreshWishlistSale(item)) return false;
       }
       if (tab == 3) {
@@ -148,12 +176,20 @@ extension _LibraryPages on _LibraryScreenState {
         });
       } else if (wishlistSort == 'release') {
         visible.sort((a, b) {
-          final byYear = (int.tryParse(b.releaseYear) ?? 0).compareTo(int.tryParse(a.releaseYear) ?? 0);
-          return byYear != 0 ? byYear : a.title.toLowerCase().compareTo(b.title.toLowerCase());
+          final byYear = (int.tryParse(b.releaseYear) ?? 0).compareTo(
+            int.tryParse(a.releaseYear) ?? 0,
+          );
+          return byYear != 0
+              ? byYear
+              : a.title.toLowerCase().compareTo(b.title.toLowerCase());
         });
       } else if (wishlistSort == 'recent') {
-        final positions = {for (var i = 0; i < items.length; i++) items[i].id: i};
-        visible.sort((a, b) => (positions[b.id] ?? -1).compareTo(positions[a.id] ?? -1));
+        final positions = {
+          for (var i = 0; i < items.length; i++) items[i].id: i,
+        };
+        visible.sort(
+          (a, b) => (positions[b.id] ?? -1).compareTo(positions[a.id] ?? -1),
+        );
       }
     }
     // History may contain active works too. Select distinct works, not
@@ -284,17 +320,18 @@ extension _LibraryPages on _LibraryScreenState {
                   builder: (statisticsContext) => StatisticsPage(
                     entries: items,
                     store: view.store,
-                    onArtistStatistics: () => Navigator.of(statisticsContext).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => ArtistStatisticsPage(
-                          entries: items,
-                          prefs: view.prefs,
-                          onOpenWork: openArtistWork,
-                          onAddToCollection: saveArtistCollection,
-                          onFavoriteChanged: scheduleCloudBackup,
+                    onArtistStatistics: () =>
+                        Navigator.of(statisticsContext).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => ArtistStatisticsPage(
+                              entries: items,
+                              prefs: view.prefs,
+                              onOpenWork: openArtistWork,
+                              onAddToCollection: saveArtistCollection,
+                              onFavoriteChanged: scheduleCloudBackup,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
                   ),
                 ),
               ),
@@ -389,20 +426,32 @@ extension _LibraryPages on _LibraryScreenState {
                   favorites ||
                   selectedKinds.length > 1 ||
                   platform != GamePlatformFilter.all ||
-                  (tab == 2 && (wishlistSort != 'library' || wishlistGenre != null || wishlistSalesOnly)) ||
-                  (tab == 3 && (selectedKinds.isNotEmpty || diaryGenre != null || diaryMinimumRating > 0 || (diaryMode == 'history' && diaryPeriod != 'all'))),
+                  (tab == 2 &&
+                      (wishlistSort != 'library' ||
+                          wishlistGenre != null ||
+                          wishlistSalesOnly)) ||
+                  (tab == 3 &&
+                      (selectedKinds.isNotEmpty ||
+                          diaryGenre != null ||
+                          diaryMinimumRating > 0 ||
+                          (diaryMode == 'history' && diaryPeriod != 'all'))),
               onPressed: () async {
                 final draftKinds = Set<MediaKind>.of(filtersFor(tab));
                 var draftFavorites = favorites;
                 var draftPlatform =
                     gamePlatformFilters[tab] ?? GamePlatformFilter.all;
                 var draftSort = wishlistSort;
-                var draftGenre = wishlistGenres.contains(wishlistGenre) ? wishlistGenre : null;
+                var draftGenre = wishlistGenres.contains(wishlistGenre)
+                    ? wishlistGenre
+                    : null;
                 var draftSalesOnly = wishlistSalesOnly;
                 var draftPeriod = diaryPeriod;
                 var draftDiaryGenre = diaryGenre;
                 var draftDiaryRating = diaryMinimumRating;
-                final diaryGenres = tab == 3 ? (items.expand((item) => item.genres).toSet().toList()..sort()) : <String>[];
+                final diaryGenres = tab == 3
+                    ? (items.expand((item) => item.genres).toSet().toList()
+                        ..sort())
+                    : <String>[];
                 final applied = await showModalBottomSheet<bool>(
                   context: context,
                   isScrollControlled: true,
@@ -424,15 +473,16 @@ extension _LibraryPages on _LibraryScreenState {
                             'Filtros',
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
-                          if (tab != 3) SwitchListTile(
-                            title: const Text('Apenas favoritos'),
-                            secondary: const Icon(
-                              Icons.favorite_border_rounded,
+                          if (tab != 3)
+                            SwitchListTile(
+                              title: const Text('Apenas favoritos'),
+                              secondary: const Icon(
+                                Icons.favorite_border_rounded,
+                              ),
+                              value: draftFavorites,
+                              onChanged: (value) =>
+                                  update(() => draftFavorites = value),
                             ),
-                            value: draftFavorites,
-                            onChanged: (value) =>
-                                update(() => draftFavorites = value),
-                          ),
                           if (!draftFavorites || tab == 3) ...[
                             const Text('Tipos de obra'),
                             Wrap(
@@ -494,20 +544,30 @@ extension _LibraryPages on _LibraryScreenState {
                                 'release': 'Lançamento mais recente',
                                 'rating': 'Minha avaliação',
                               },
-                              onChanged: (value) => update(() => draftSort = value),
+                              onChanged: (value) =>
+                                  update(() => draftSort = value),
                             ),
                             const SizedBox(height: 12),
                             const Text('Gênero'),
                             MiauCategorySelect<String>(
                               selected: draftGenre ?? '',
-                              options: {'': 'Todos os gêneros', for (final genre in wishlistGenres) genre: genre},
-                              onChanged: (value) => update(() => draftGenre = value.isEmpty ? null : value),
+                              options: {
+                                '': 'Todos os gêneros',
+                                for (final genre in wishlistGenres)
+                                  genre: genre,
+                              },
+                              onChanged: (value) => update(
+                                () => draftGenre = value.isEmpty ? null : value,
+                              ),
                             ),
                             SwitchListTile(
                               title: const Text('Jogos em promoção'),
-                              subtitle: const Text('Somente descontos Steam confirmados no cache válido. Não consulta preços automaticamente.'),
+                              subtitle: const Text(
+                                'Somente descontos Steam confirmados no cache válido. Não consulta preços automaticamente.',
+                              ),
                               value: draftSalesOnly,
-                              onChanged: (value) => update(() => draftSalesOnly = value),
+                              onChanged: (value) =>
+                                  update(() => draftSalesOnly = value),
                             ),
                           ],
                           if (tab == 3) ...[
@@ -516,23 +576,44 @@ extension _LibraryPages on _LibraryScreenState {
                               const Text('Período'),
                               MiauCategorySelect<String>(
                                 selected: draftPeriod,
-                                options: const {'all': 'Todo o histórico', 'week': 'Últimos 7 dias', 'month': 'Este mês', 'year': 'Este ano'},
-                                onChanged: (value) => update(() => draftPeriod = value),
+                                options: const {
+                                  'all': 'Todo o histórico',
+                                  'week': 'Últimos 7 dias',
+                                  'month': 'Este mês',
+                                  'year': 'Este ano',
+                                },
+                                onChanged: (value) =>
+                                    update(() => draftPeriod = value),
                               ),
                             ],
                             const SizedBox(height: 12),
                             const Text('Gênero'),
                             MiauCategorySelect<String>(
                               selected: draftDiaryGenre ?? '',
-                              options: {'': 'Todos os gêneros', for (final genre in diaryGenres) genre: genre},
-                              onChanged: (value) => update(() => draftDiaryGenre = value.isEmpty ? null : value),
+                              options: {
+                                '': 'Todos os gêneros',
+                                for (final genre in diaryGenres) genre: genre,
+                              },
+                              onChanged: (value) => update(
+                                () => draftDiaryGenre = value.isEmpty
+                                    ? null
+                                    : value,
+                              ),
                             ),
                             const SizedBox(height: 12),
                             const Text('Minha avaliação mínima'),
                             MiauCategorySelect<double>(
                               selected: draftDiaryRating,
-                              options: const {0: 'Todas as avaliações', 1: '1 estrela', 2: '2 estrelas', 3: '3 estrelas', 4: '4 estrelas', 5: '5 estrelas'},
-                              onChanged: (value) => update(() => draftDiaryRating = value),
+                              options: const {
+                                0: 'Todas as avaliações',
+                                1: '1 estrela',
+                                2: '2 estrelas',
+                                3: '3 estrelas',
+                                4: '4 estrelas',
+                                5: '5 estrelas',
+                              },
+                              onChanged: (value) =>
+                                  update(() => draftDiaryRating = value),
                             ),
                           ],
                           const SizedBox(height: 16),
@@ -723,26 +804,36 @@ extension _LibraryPages on _LibraryScreenState {
           final date = event.record.at.toLocal();
           final day = DateTime(date.year, date.month, date.day);
           if (day != previousDay) {
-            builders.add(() => Padding(
-              padding: const EdgeInsets.only(top: 12, bottom: 4),
-              child: Text(MaterialLocalizations.of(context).formatFullDate(day), style: Theme.of(context).textTheme.labelLarge),
-            ));
+            builders.add(
+              () => Padding(
+                padding: const EdgeInsets.only(top: 12, bottom: 4),
+                child: Text(
+                  MaterialLocalizations.of(context).formatFullDate(day),
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+              ),
+            );
             previousDay = day;
           }
           builders.add(() => activityCard(event.item, event.record));
         }
         if (activity.length > limit) {
-          builders.add(() => TextButton(
-            onPressed: () => rebuild(() => categoryPreviewLimits[key] = limit + 30),
-            child: const Text('Carregar mais atividades'),
-          ));
+          builders.add(
+            () => TextButton(
+              onPressed: () =>
+                  rebuild(() => categoryPreviewLimits[key] = limit + 30),
+              child: const Text('Carregar mais atividades'),
+            ),
+          );
         }
       } else {
         for (final item in visible) {
-          builders.add(() => KeyedSubtree(
-            key: ValueKey('diary-${item.id}'),
-            child: compactDiaryEntry(item),
-          ));
+          builders.add(
+            () => KeyedSubtree(
+              key: ValueKey('diary-${item.id}'),
+              child: compactDiaryEntry(item),
+            ),
+          );
         }
       }
     } else if (tab == 2 && !favorites) {
@@ -763,39 +854,55 @@ extension _LibraryPages on _LibraryScreenState {
         final width = MediaQuery.sizeOf(context).width;
         final usable = width - (useSideNavigation(width) ? 218 : 0) - 32;
         final columns = (usable / 82).floor().clamp(2, 8).toInt();
-        final shown = (categoryPreviewLimits[key] ?? columns).clamp(0, group.length).toInt();
+        final shown = (categoryPreviewLimits[key] ?? columns)
+            .clamp(0, group.length)
+            .toInt();
         final expanded = shown >= group.length;
-        builders.add(() => Padding(
-          padding: const EdgeInsets.only(top: 12, bottom: 6),
-          child: Row(
-            children: [
-              Expanded(child: Text('$title (${group.length})', style: Theme.of(context).textTheme.titleMedium)),
-              if (group.length > columns)
-                TextButton(
-                  onPressed: () => rebuild(() {
-                    categoryPreviewLimits[key] = expanded ? columns : group.length;
-                  }),
-                  child: Text(expanded ? 'Ver menos' : 'Ver todas'),
-                ),
-            ],
-          ),
-        ));
-        for (var start = 0; start < shown; start += columns) {
-          final row = group.skip(start).take((shown - start).clamp(0, columns).toInt()).toList();
-          builders.add(() => Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (var i = 0; i < columns; i++)
+        builders.add(
+          () => Padding(
+            padding: const EdgeInsets.only(top: 12, bottom: 6),
+            child: Row(
+              children: [
                 Expanded(
-                  child: i < row.length
-                      ? Padding(
-                          padding: const EdgeInsets.all(3),
-                          child: _wishlistPoster(context, row[i]),
-                        )
-                      : const SizedBox.shrink(),
+                  child: Text(
+                    '$title (${group.length})',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                 ),
-            ],
-          ));
+                if (group.length > columns)
+                  TextButton(
+                    onPressed: () => rebuild(() {
+                      categoryPreviewLimits[key] = expanded
+                          ? columns
+                          : group.length;
+                    }),
+                    child: Text(expanded ? 'Ver menos' : 'Ver todas'),
+                  ),
+              ],
+            ),
+          ),
+        );
+        for (var start = 0; start < shown; start += columns) {
+          final row = group
+              .skip(start)
+              .take((shown - start).clamp(0, columns).toInt())
+              .toList();
+          builders.add(
+            () => Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < columns; i++)
+                  Expanded(
+                    child: i < row.length
+                        ? Padding(
+                            padding: const EdgeInsets.all(3),
+                            child: _wishlistPoster(context, row[i]),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+              ],
+            ),
+          );
         }
       }
     } else if (tab != 4) {
@@ -882,9 +989,19 @@ extension _LibraryPages on _LibraryScreenState {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Center(child: MediaPoster(url: item.poster, height: constraints.maxHeight, kind: item.kind)),
+                  Center(
+                    child: MediaPoster(
+                      url: item.poster,
+                      height: constraints.maxHeight,
+                      kind: item.kind,
+                    ),
+                  ),
                   if (item.favorite)
-                    const Positioned(top: 4, right: 4, child: Icon(Icons.favorite_rounded, size: 16)),
+                    const Positioned(
+                      top: 4,
+                      right: 4,
+                      child: Icon(Icons.favorite_rounded, size: 16),
+                    ),
                 ],
               ),
             ),
@@ -892,7 +1009,13 @@ extension _LibraryPages on _LibraryScreenState {
         ),
       ),
       const SizedBox(height: 5),
-      Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+      Text(
+        item.title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
       IconButton(
         tooltip: 'Opções da obra',
         visualDensity: VisualDensity.compact,
@@ -901,7 +1024,6 @@ extension _LibraryPages on _LibraryScreenState {
       ),
     ],
   );
-
 
   bool _hasFreshWishlistSale(MediaEntry item) {
     final id = steamPriceAppId(item);
@@ -915,5 +1037,4 @@ extension _LibraryPages on _LibraryScreenState {
       return false;
     }
   }
-
 }
