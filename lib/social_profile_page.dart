@@ -125,8 +125,13 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
   Future<void> _syncLibrary() async {
     final user = _user;
     final sync = widget.onSyncLibrary;
-    if (user == null || sync == null || _busy ||
-        _original?.shareLibrary != true || !_shareLibrary) return;
+    if (user == null ||
+        sync == null ||
+        _busy ||
+        _original?.shareLibrary != true ||
+        !_shareLibrary) {
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -135,11 +140,15 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
       await _cloud.requireAccount(expectedUser: user);
       final published = await sync(user);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(published
-            ? 'Biblioteca social sincronizada.'
-            : 'A biblioteca mais recente já está publicada.'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            published
+                ? 'Biblioteca social sincronizada.'
+                : 'A biblioteca mais recente já está publicada.',
+          ),
+        ),
+      );
     } catch (error) {
       if (mounted) setState(() => _error = _message(error));
     } finally {
@@ -495,7 +504,8 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
                     : 'Criar perfil',
               ),
             ),
-            if (widget.privacyOnly && widget.onSyncLibrary != null &&
+            if (widget.privacyOnly &&
+                widget.onSyncLibrary != null &&
                 _original?.shareLibrary == true) ...[
               const SizedBox(height: 12),
               OutlinedButton.icon(
@@ -503,7 +513,9 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
                 icon: const Icon(Icons.sync_rounded),
                 label: const Text('Sincronizar agora'),
               ),
-              const Text('A sincronização manual usa as preferências de privacidade já salvas.'),
+              const Text(
+                'A sincronização manual usa as preferências de privacidade já salvas.',
+              ),
             ],
             if (!widget.privacyOnly && _exists && _savedUsername != null) ...[
               const SizedBox(height: 8),

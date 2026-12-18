@@ -133,7 +133,9 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
   /// Explicit manual sync, sharing the same concurrency guard as auto sync.
   Future<bool> syncSocialLibraryNow(String user) async {
     if (!mounted || savingProgress || socialSyncBusy || cloudOperationBusy) {
-      throw const CloudFailure('A biblioteca está sendo atualizada. Tente novamente.');
+      throw const CloudFailure(
+        'A biblioteca está sendo atualizada. Tente novamente.',
+      );
     }
     socialSyncBusy = true;
     socialTimer?.cancel();
@@ -143,7 +145,10 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       await cloud.requireAccount(expectedUser: user);
       if (!mounted) throw const CloudFailure('A biblioteca foi fechada.');
       return await SocialLibrary(cloud).sync(
-        List.of(items), expectedUser: user, prefs: view.prefs, force: true,
+        List.of(items),
+        expectedUser: user,
+        prefs: view.prefs,
+        force: true,
       );
     } finally {
       client.close();
