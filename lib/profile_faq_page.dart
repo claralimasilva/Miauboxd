@@ -13,10 +13,7 @@ class ProfileFaqPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
-          Text(
-            'Como usar o Miauboxd',
-            style: theme.textTheme.titleLarge,
-          ),
+          Text('Como usar o Miauboxd', style: theme.textTheme.titleLarge),
           const SizedBox(height: 4),
           const Text('Dicas para registrar e compartilhar suas obras.'),
           const SizedBox(height: 20),
@@ -25,7 +22,8 @@ class ProfileFaqPage extends StatelessWidget {
           const _FaqItem(
             icon: Icons.calendar_today_outlined,
             question: 'Como corrijo a data em que assisti ou joguei?',
-            answer: '1. Abra Diário e selecione Histórico.\n'
+            answer:
+                '1. Abra Diário e selecione Histórico.\n'
                 '2. Toque nos três pontinhos da atividade.\n'
                 '3. Escolha Editar atividade e depois Corrigir data.\n'
                 '4. Selecione a data em que realmente assistiu ou jogou.\n\n'
@@ -34,13 +32,15 @@ class ProfileFaqPage extends StatelessWidget {
           const _FaqItem(
             icon: Icons.schedule_rounded,
             question: 'Posso corrigir a duração de uma atividade?',
-            answer: 'No Diário, abra os três pontinhos do registro e escolha '
+            answer:
+                'No Diário, abra os três pontinhos do registro e escolha '
                 'Editar atividade > Registrar duração.',
           ),
           const _FaqItem(
             icon: Icons.delete_outline_rounded,
             question: 'Excluir um registro altera meu progresso?',
-            answer: 'Não. Ao escolher Editar atividade > Excluir registro, '
+            answer:
+                'Não. Ao escolher Editar atividade > Excluir registro, '
                 'o registro sai do Diário e das estatísticas, mas o progresso '
                 'da obra é mantido.',
           ),
@@ -50,7 +50,8 @@ class ProfileFaqPage extends StatelessWidget {
           const _FaqItem(
             icon: Icons.share_outlined,
             question: 'Como compartilho a data verdadeira de uma atividade?',
-            answer: 'Abra Diário > Histórico, toque nos três pontinhos do '
+            answer:
+                'Abra Diário > Histórico, toque nos três pontinhos do '
                 'registro e escolha Compartilhar atividade. O card usa a data '
                 'daquele registro, inclusive se você a corrigiu. Mantenha '
                 'Incluir data da atividade ativado para exibi-la.',
@@ -58,7 +59,8 @@ class ProfileFaqPage extends StatelessWidget {
           const _FaqItem(
             icon: Icons.edit_calendar_outlined,
             question: 'Posso mudar a data apenas no card?',
-            answer: 'Sim. Na tela de compartilhamento, escolha Alterar data '
+            answer:
+                'Sim. Na tela de compartilhamento, escolha Alterar data '
                 'do card (ou Escolher data, se não houver uma data registrada). '
                 'Isso não altera o Diário. Para voltar à data original do registro, '
                 'toque em Usar data do histórico, quando disponível.',
@@ -66,7 +68,8 @@ class ProfileFaqPage extends StatelessWidget {
           const _FaqItem(
             icon: Icons.visibility_off_outlined,
             question: 'Como compartilho sem mostrar a data?',
-            answer: 'Na tela do card, desative Incluir data da atividade. '
+            answer:
+                'Na tela do card, desative Incluir data da atividade. '
                 'A data permanece salva no Diário.',
           ),
         ],

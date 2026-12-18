@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/profile_faq_page.dart';
 
 void main() {
-  testWidgets('FAQ expands activity date instructions without network', (tester) async {
+  testWidgets('FAQ expands activity date instructions without network', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(320, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const MaterialApp(home: ProfileFaqPage()));
@@ -19,11 +21,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('FAQ distinguishes card-only date changes from saved history', (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      theme: ThemeData.dark(),
-      home: const ProfileFaqPage(),
-    ));
+  testWidgets('FAQ distinguishes card-only date changes from saved history', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(theme: ThemeData.dark(), home: const ProfileFaqPage()),
+    );
     final question = find.text('Posso mudar a data apenas no card?');
     await tester.scrollUntilVisible(question, 150);
     await tester.tap(question);
