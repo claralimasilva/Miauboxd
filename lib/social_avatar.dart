@@ -27,7 +27,9 @@ class SocialAvatar extends StatelessWidget {
         height: radius * 2,
         fit: BoxFit.cover,
         semanticLabel: 'Avatar Miau',
-        errorBuilder: (_, _, _) => Icon(Icons.pets_rounded, size: radius),
+        errorBuilder: (_, _, _) => Icon(
+          Icons.pets_rounded, size: radius, color: const Color(0xFF392B36),
+        ),
       ),
     ),
   );
