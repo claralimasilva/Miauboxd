@@ -1232,6 +1232,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       child: Scaffold(
         appBar: AppBar(
           backgroundColor: Color(widget.palette.header),
+          foregroundColor: Colors.white,
+          iconTheme: const IconThemeData(color: Colors.white, size: 24),
+          actionsIconTheme: const IconThemeData(color: Colors.white, size: 24),
           centerTitle: true,
           leadingWidth: !settingsOpen && tab == 0 ? 96 : null,
           leading: settingsOpen
