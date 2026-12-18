@@ -1262,7 +1262,7 @@ class _EntryDialogState extends State<EntryDialog> {
                       key: const ValueKey('entry-action-feedback'),
                       color: _feedbackError
                           ? colors.errorContainer
-                          : colors.inverseSurface,
+                          : colors.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(18),
                       elevation: 8,
                       child: Padding(
@@ -1279,7 +1279,7 @@ class _EntryDialogState extends State<EntryDialog> {
                                   : Icons.check_circle_outline_rounded,
                               color: _feedbackError
                                   ? colors.onErrorContainer
-                                  : colors.onInverseSurface,
+                                  : colors.onSurface,
                             ),
                             const SizedBox(width: 8),
                             Flexible(
@@ -1288,7 +1288,7 @@ class _EntryDialogState extends State<EntryDialog> {
                                 style: TextStyle(
                                   color: _feedbackError
                                       ? colors.onErrorContainer
-                                      : colors.onInverseSurface,
+                                      : colors.onSurface,
                                 ),
                               ),
                             ),

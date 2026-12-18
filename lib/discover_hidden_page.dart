@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'miau_action_feedback.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'discover_hidden.dart';
 import 'library.dart';
@@ -52,28 +53,19 @@ Future<bool> confirmDiscoverVisibility(
       final messenger = ScaffoldMessenger.maybeOf(context);
       messenger?.hideCurrentSnackBar();
       messenger?.showSnackBar(
-        SnackBar(
-          content: Text(
-            hidden ? 'Obra desbloqueada' : 'Obra oculta no Descobrir',
-          ),
-          duration: const Duration(seconds: 6),
-          action: hidden
-              ? null
-              : SnackBarAction(
-                  label: 'Desfazer',
-                  onPressed: () async {
-                    try {
-                      await unhideDiscoverWork(prefs, entry);
-                      onChanged?.call();
-                    } catch (_) {
-                      messenger.showSnackBar(
-                        const SnackBar(
-                          content: Text('Não foi possível desfazer.'),
-                        ),
-                      );
-                    }
-                  },
-                ),
+        miauActionSnackBar(
+          context,
+          message: hidden ? 'Obra desbloqueada' : 'Obra oculta no Descobrir',
+          onUndo: hidden ? null : () async {
+            try {
+              await unhideDiscoverWork(prefs, entry);
+              onChanged?.call();
+            } catch (_) {
+              messenger.showSnackBar(
+                const SnackBar(content: Text('Não foi possível desfazer.')),
+              );
+            }
+          },
         ),
       );
     }

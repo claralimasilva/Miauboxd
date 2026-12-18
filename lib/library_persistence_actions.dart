@@ -1,22 +1,5 @@
 part of 'main.dart';
 
-Widget _undoContent(String message, Future<void> Function() undo) => Builder(
-  builder: (context) => Row(
-    children: [
-      Expanded(child: Text(message)),
-      IconButton(
-        tooltip: 'Desfazer',
-        color: Theme.of(context).colorScheme.inversePrimary,
-        icon: const Icon(Icons.undo_rounded),
-        onPressed: () async {
-          ScaffoldMessenger.of(context).hideCurrentSnackBar();
-          await undo();
-        },
-      ),
-    ],
-  ),
-);
-
 extension _LibraryPersistenceActions on _LibraryScreenState {
   Future<void> withdrawChangedPrivateReviews(
     List<MediaEntry> next,
@@ -374,8 +357,10 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
-          content: _undoContent(message, () async {
+        miauActionSnackBar(
+          context,
+          message: message,
+          onUndo: () async {
             if (!mounted || savingProgress) return;
             final position = items.indexWhere(
               (item) => item.id == committed.id,
@@ -384,10 +369,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
               return;
             }
             await persistOpenedEntry(position, previous);
-          }),
-          persist: false,
-          showCloseIcon: true,
-          duration: const Duration(seconds: 6),
+          },
         ),
       );
   }
@@ -501,18 +483,17 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
-            SnackBar(
-              content: _undoContent(undoMessage, () async {
+            miauActionSnackBar(
+              context,
+              message: undoMessage,
+              onUndo: () async {
                 if (!mounted ||
                     savingProgress ||
                     encodeLibrary(items) != expected) {
                   return;
                 }
                 await commitCollectionChange(previous, evaluateRewards: false);
-              }),
-              persist: false,
-              showCloseIcon: true,
-              duration: const Duration(seconds: 6),
+              },
             ),
           );
       }

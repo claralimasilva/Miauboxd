@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'miau_action_feedback.dart';
 
 import 'app_failure.dart';
 import 'cloud_backup.dart';
@@ -203,6 +204,9 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
         _pendingPrivate = null;
         _private = false;
       });
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        miauActionSnackBar(context, message: widget.episodeComments ? 'Comentário publicado!' : 'Publicação feita!'),
+      );
       widget.onConfirmed?.call();
     } catch (error) {
       if (mounted) setState(() => _sendError = _describe(error));
@@ -549,11 +553,14 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
                   ),
                   IconButton(
                     tooltip: 'Editar publicação',
+                    style: IconButton.styleFrom(minimumSize: const Size(48, 48), visualDensity: VisualDensity.standard),
                     onPressed: _busy ? null : _edit,
                     icon: const Icon(Icons.edit_outlined, size: 20),
                   ),
+                  const SizedBox(width: 8),
                   IconButton(
                     tooltip: 'Excluir publicação',
+                    style: IconButton.styleFrom(minimumSize: const Size(48, 48), visualDensity: VisualDensity.standard),
                     onPressed: _busy ? null : _delete,
                     icon: const Icon(Icons.delete_outline, size: 20),
                   ),

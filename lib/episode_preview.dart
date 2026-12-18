@@ -2,6 +2,7 @@ import 'dart:convert';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'miau_action_feedback.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1546,9 +1547,13 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
         ),
         actions: [
           if (widget.undo?.available == true)
-            TextButton(
-              onPressed: busy || dirty ? null : undoChange,
-              child: const Text('Desfazer'),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: MiauFeedbackIcon(
+                icon: Icons.undo_rounded,
+                tooltip: 'Desfazer',
+                onPressed: busy || dirty ? null : undoChange,
+              ),
             ),
           if (widget.canOpenDetails)
             TextButton(

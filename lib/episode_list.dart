@@ -1,6 +1,7 @@
 import 'dart:convert';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'miau_action_feedback.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -703,18 +704,13 @@ class _EpisodeListPageState extends State<EpisodeListPage> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
-          persist: false,
-          showCloseIcon: true,
-          duration: const Duration(seconds: 6),
-          content: const Text('Progresso atualizado'),
-          action: SnackBarAction(
-            label: 'Desfazer',
-            onPressed: () {
-              if (!mounted || encodeLibrary([entry]) != after) return;
-              setState(() => entry = previous);
-            },
-          ),
+        miauActionSnackBar(
+          context,
+          message: 'Progresso atualizado',
+          onUndo: () {
+            if (!mounted || encodeLibrary([entry]) != after) return;
+            setState(() => entry = previous);
+          },
         ),
       );
   }
