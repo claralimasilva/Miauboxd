@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/price_alerts.dart';
+import 'package:miauboxd/library.dart';
 
 void main() {
   test('price target accepts BRL cents without floating point rounding', () {
@@ -37,5 +38,23 @@ void main() {
     expect(row.discount, 50);
     expect(row.expiry, DateTime.utc(2026, 12, 24, 22));
     expect(row.seen, isTrue);
+  });
+
+  test('wishlist reconciliation keeps a Steam ID while another planned copy remains', () {
+    MediaEntry game(String id, MediaStatus status, {int steamId = 1145360}) => MediaEntry(
+      id: id, title: 'Hades', kind: MediaKind.game, status: status, steamAppId: steamId,
+    );
+    final before = plannedSteamIds([
+      game('one', MediaStatus.planned),
+      game('two', MediaStatus.planned),
+      game('software', MediaStatus.notGame, steamId: 2),
+    ]);
+    expect(before, {1145360});
+    final after = plannedSteamIds([
+      game('one', MediaStatus.active),
+      game('two', MediaStatus.planned),
+    ]);
+    expect(before.difference(after), isEmpty);
+    expect(before.difference(plannedSteamIds([game('one', MediaStatus.completed)])), {1145360});
   });
 }
