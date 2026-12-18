@@ -22,6 +22,9 @@ void main() {
       tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
       ThemeMode.dark,
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Perfil'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Ajustes'));
     await tester.pumpAndSettle();
     final appearance = find.widgetWithText(ExpansionTile, 'Aparência');
@@ -252,6 +255,9 @@ void main() {
     });
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Perfil'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Ajustes'));
     await tester.pumpAndSettle();
     final about = find.widgetWithText(ExpansionTile, 'Sobre o Miauboxd');

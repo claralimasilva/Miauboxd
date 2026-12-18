@@ -4,10 +4,19 @@ extension _LibraryWorkActions on _LibraryScreenState {
   Future<void> deleteWorksInBulk(List<MediaEntry> candidates) async {
     if (!mounted || savingProgress || candidates.isEmpty) return;
     final snapshot = decodeLibrary(encodeLibrary(candidates));
-    final selected = await Navigator.of(context).push<Set<String>>(
-      MaterialPageRoute(builder: (_) => BulkDeletePage(entries: snapshot)),
+    final result = await Navigator.of(context).push<Object>(
+      MaterialPageRoute(
+        builder: (_) => BulkDeletePage(entries: snapshot, allowActions: true),
+      ),
     );
-    if (!mounted || selected == null || selected.isEmpty) return;
+    if (!mounted || result == null) return;
+    final action = result is BulkWorkSelection ? result.action : null;
+    final selected = result is BulkWorkSelection
+        ? result.ids
+        : result is Set<String>
+        ? result
+        : <String>{};
+    if (selected.isEmpty) return;
 
     final expected = {
       for (final entry in snapshot)
@@ -28,11 +37,50 @@ extension _LibraryWorkActions on _LibraryScreenState {
       );
       return;
     }
-    final next = items.where((entry) => !selected.contains(entry.id)).toList();
     final count = selected.length;
+    if (action == BulkWorkAction.pin || action == BulkWorkAction.unpin) {
+      final nextPins = {...pinnedIds};
+      if (action == BulkWorkAction.pin) {
+        nextPins.addAll(selected);
+      } else {
+        nextPins.removeAll(selected);
+      }
+      final saved = await view.prefs.setStringList(
+        'library_pinned_ids',
+        nextPins.toList(),
+      );
+      if (!mounted) return;
+      if (saved) rebuild(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            saved ? 'Fixados atualizados' : AppFailure.storageMessage,
+          ),
+        ),
+      );
+      return;
+    }
+    final next = <MediaEntry>[
+      for (final entry in items)
+        if (!selected.contains(entry.id))
+          entry
+        else if (action != null)
+          (MediaEntry.fromJson(entry.toJson())
+            ..favorite = action == BulkWorkAction.favorite
+                ? true
+                : action == BulkWorkAction.unfavorite
+                ? false
+                : entry.favorite
+            ..status = entry.isSoftware
+                ? entry.status
+                : action.status ?? entry.status),
+    ];
     final saved = await commitCollectionChange(
       next,
-      undoMessage: count == 1 ? 'Obra excluída' : '$count obras excluídas',
+      undoMessage: action == null
+          ? (count == 1 ? 'Obra excluída' : '$count obras excluídas')
+          : '$count obra(s) atualizada(s)',
+      refreshReleases: action == null || action.status != null,
     );
     if (!saved && mounted) {
       ScaffoldMessenger.of(

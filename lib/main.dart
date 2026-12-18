@@ -4,6 +4,7 @@ import 'dart:async';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'miau_action_feedback.dart';
 import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'cloud_backup.dart';
@@ -435,6 +436,7 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
             prefs: widget.prefs,
             entries: currentEntries ?? const [],
             restore: restoreWelcome,
+            suggestFollows: true,
             onFinished: () => setState(() {
               showOnboarding = false;
               returningAccount = false;

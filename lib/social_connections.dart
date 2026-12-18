@@ -104,6 +104,19 @@ class SocialConnections {
     return data;
   }
 
+  Future<List<SocialPerson>> welcomeSuggestions({
+    required String expectedUser,
+  }) async {
+    final headers = await cloud.headers(expectedUser: expectedUser);
+    final response = await transport.post(
+      Uri.parse('$cloudUrl/rest/v1/rpc/miauboxd_welcome_suggestions'),
+      headers: headers,
+      body: '{}',
+    );
+    final rows = await _rows(response, expectedUser);
+    return rows.map((row) => SocialPerson.fromJson(row as Map)).toList();
+  }
+
   Future<SocialPerson?> find(
     String username, {
     required String expectedUser,

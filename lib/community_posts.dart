@@ -593,7 +593,7 @@ class CommunityPosts {
     }
     if (works is! List || works.isEmpty) {
       throw const CloudFailure(
-        'A obra ainda não está na biblioteca compartilhada. Confira a privacidade social ou sincronize pelo perfil e tente novamente.',
+        'A obra ainda não está na biblioteca compartilhada. Confira Perfil > Ajustes > Privacidade social, use Sincronizar agora e tente novamente.',
       );
     }
     final keys = works.map((row) => row['work_key'] as String).toList();

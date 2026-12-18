@@ -84,6 +84,48 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+  testWidgets('two short diary shortcuts fit on one compact row', (
+    tester,
+  ) async {
+    var selected = '';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 330,
+              child: CompactDiaryShortcuts(
+                shortcuts: [
+                  DiaryShortcut(
+                    Icons.emoji_events_outlined,
+                    'Conquistas',
+                    () => selected = 'Conquistas',
+                  ),
+                  DiaryShortcut(
+                    Icons.bar_chart_rounded,
+                    'Estatísticas',
+                    () => selected = 'Estatísticas',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final buttons = find.byType(OutlinedButton);
+    expect(buttons, findsNWidgets(2));
+    expect(
+      tester.getTopLeft(buttons.first).dy,
+      tester.getTopLeft(buttons.last).dy,
+    );
+    expect(tester.getSize(buttons.first).height, 48);
+    expect(tester.getSize(buttons.last), tester.getSize(buttons.first));
+    await tester.tap(find.text('Estatísticas'));
+    expect(selected, 'Estatísticas');
+    expect(tester.takeException(), isNull);
+  });
+
   test('approved GIF is limited to the preview and motion preference', () {
     expect(
       patinhasUseAnimatedArt(

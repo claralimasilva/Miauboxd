@@ -72,7 +72,6 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
   String peopleQuery = '';
   final peopleCache = PeopleSearchCache();
   int searchCategory = 0;
-  Timer? peopleDebounce;
   final searchField = TextEditingController();
   bool get usersOnly => searchCategory == usersSearchCategory;
   bool get artistsOnly => searchCategory == artistsSearchCategory;
@@ -104,29 +103,23 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
 
   @override
   void dispose() {
-    peopleDebounce?.cancel();
     searchField.dispose();
     super.dispose();
   }
 
   void changeQuery(String value) {
-    peopleDebounce?.cancel();
     setState(() {
-      query = value;
-      searchCategory = searchCategoryForQuery(value, searchCategory);
+      query = value.trim();
+      peopleQuery = query;
+      searchCategory = searchCategoryForQuery(query, searchCategory);
       if (externalOnly) {
         selecting = false;
         selected.clear();
       }
-      if (value.trim().isEmpty) peopleQuery = '';
-    });
-    peopleDebounce = Timer(const Duration(milliseconds: 450), () {
-      if (mounted) setState(() => peopleQuery = value);
     });
   }
 
   void changeCategory(int value) {
-    peopleDebounce?.cancel();
     setState(() {
       searchCategory = value;
       if (query.trim().startsWith('@') && !usersOnly) {
@@ -342,21 +335,28 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
       ),
       body: Column(
         children: [
+          const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: TextField(
               controller: searchField,
-              onChanged: changeQuery,
-              onSubmitted: (value) {
-                peopleDebounce?.cancel();
-                setState(() => peopleQuery = value);
-              },
-              decoration: const InputDecoration(
+              textInputAction: TextInputAction.search,
+              onSubmitted: changeQuery,
+              decoration: InputDecoration(
                 labelText: 'Buscar obras, artistas ou @usuário',
-                prefixIcon: Icon(Icons.search),
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: IconButton(
+                  tooltip: 'Pesquisar',
+                  onPressed: () {
+                    FocusScope.of(context).unfocus();
+                    changeQuery(searchField.text);
+                  },
+                  icon: const Icon(Icons.arrow_forward_rounded),
+                ),
               ),
             ),
           ),
+          const SizedBox(height: 10),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: SearchCategoryBar(
@@ -369,6 +369,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
               filtersActive: expanded,
             ),
           ),
+          const SizedBox(height: 8),
           if (!externalOnly) ...[
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -475,6 +476,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
               ),
             if (busy) const LinearProgressIndicator(),
           ],
+          const SizedBox(height: 8),
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -558,6 +560,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                           },
                         )
                       : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
                           itemCount: visible.length + (mixedSearch ? 1 : 0),
                           itemBuilder: (_, i) {
                             if (mixedSearch && i == 0) {
@@ -588,7 +591,12 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                             }
                             final item = visible[i - (mixedSearch ? 1 : 0)];
                             return Card(
+                              margin: const EdgeInsets.only(bottom: 8),
                               child: ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 4,
+                                ),
                                 dense: layout == 2,
                                 leading: selecting
                                     ? Checkbox(

@@ -43,6 +43,7 @@ class AwardNominee {
     required this.moderation,
     this.poster = '',
     this.origin = 'community',
+    this.catalogIds = const [],
   });
   final String workId;
   final AwardCategory category;
@@ -51,6 +52,60 @@ class AwardNominee {
   final AwardModeration moderation;
   final String poster;
   final String origin;
+  final List<String> catalogIds;
+
+  /// The award UUID is never used as a library identity.
+  MediaEntry? get catalogEntry {
+    final ids = catalogIds
+        .where(
+          (id) =>
+              awardCatalogId(
+                MediaEntry(id: id, title: title, kind: category.kind),
+              ) ==
+              id,
+        )
+        .toSet()
+        .toList();
+    if (ids.isEmpty) return null;
+    const priorities = [
+      'tmdb',
+      'mal',
+      'anilist',
+      'rawg',
+      'igdb',
+      'imdb',
+      'tvmaze',
+      'steam',
+    ];
+    ids.sort((a, b) {
+      final order = priorities
+          .indexOf(a.split(':').first)
+          .compareTo(priorities.indexOf(b.split(':').first));
+      return order == 0 ? a.compareTo(b) : order;
+    });
+    final id = ids.first;
+    final source = switch (id.split(':').first) {
+      'tmdb' => 'TMDB',
+      'imdb' => 'OMDb',
+      'tvmaze' => 'TVMaze',
+      'mal' => 'MAL',
+      'anilist' => 'AniList',
+      'rawg' => 'RAWG',
+      'igdb' => 'IGDB',
+      'steam' => 'Steam',
+      _ => '',
+    };
+    return MediaEntry(
+      id: id,
+      title: title,
+      kind: category.kind,
+      poster: validCatalogPoster(poster) ? poster : '',
+      releaseYear: releaseYear.toString(),
+      source: source,
+      externalIds: ids.skip(1).toList(),
+    );
+  }
+
   String get originLabel => switch (origin) {
     'award' => 'Premiação',
     'rating' => 'Avaliações externas',
@@ -102,6 +157,9 @@ class AwardEdition {
             moderation: AwardModeration.approved,
             poster: row['poster'] as String? ?? '',
             origin: row['origin'] as String? ?? 'community',
+            catalogIds:
+                (row['catalog_ids'] as List?)?.whereType<String>().toList() ??
+                const [],
           ),
       ],
     );

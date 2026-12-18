@@ -6,6 +6,63 @@ import 'package:miauboxd/library.dart';
 import 'package:miauboxd/miau_awards_page.dart';
 
 void main() {
+  test('nominee opens with catalog identity rather than award UUID', () {
+    const nominee = AwardNominee(
+      workId: 'award-uuid',
+      category: AwardCategory.bestFilm,
+      title: 'Filme',
+      releaseYear: 2026,
+      moderation: AwardModeration.approved,
+      catalogIds: ['imdb:tt123', 'tmdb:movie:42', 'steam:9'],
+    );
+    final entry = nominee.catalogEntry!;
+    expect(entry.id, 'tmdb:movie:42');
+    expect(catalogIdentifiers(entry), {'tmdb:movie:42', 'imdb:tt123'});
+  });
+
+  testWidgets('nominee opens before voting begins', (tester) async {
+    MediaEntry? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AwardCategoryPage(
+          category: AwardCategory.bestGame,
+          edition: const AwardEdition(
+            year: 2026,
+            nominees: [
+              AwardNominee(
+                workId: 'award-uuid',
+                category: AwardCategory.bestGame,
+                title: 'Jogo indicado',
+                releaseYear: 2026,
+                moderation: AwardModeration.approved,
+                catalogIds: ['rawg:42'],
+              ),
+              AwardNominee(
+                workId: 'legacy-award-uuid',
+                category: AwardCategory.bestGame,
+                title: 'Sem catálogo',
+                releaseYear: 2026,
+                moderation: AwardModeration.approved,
+              ),
+            ],
+          ),
+          onOpenWork: (entry) async {
+            opened = entry;
+          },
+        ),
+      ),
+    );
+    final legacy = tester.widget<ListTile>(
+      find.widgetWithText(ListTile, 'Sem catálogo'),
+    );
+    expect(legacy.onTap, isNull);
+    expect(legacy.trailing, isNull);
+    await tester.tap(find.text('Jogo indicado'));
+    await tester.pumpAndSettle();
+    expect(opened?.id, 'rawg:42');
+    expect(find.text('Confirmar voto?'), findsNothing);
+  });
+
   test('eight distinct categories and independent awards', () {
     expect(AwardCategory.values.length, 8);
     expect(AwardCategory.values.map((c) => c.key).toSet().length, 8);
@@ -51,6 +108,18 @@ void main() {
     (tester) async {
       await tester.pumpWidget(const MaterialApp(home: MiauAwardsPage()));
       expect(find.text('Miau de Ouro'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Melhor Filme')).dy,
+        tester.getTopLeft(find.text('Melhor Série')).dy,
+      );
+      expect(
+        tester.getTopLeft(find.text('Melhor Anime')).dy,
+        tester.getTopLeft(find.text('Melhor Jogo')).dy,
+      );
+      expect(
+        tester.getTopLeft(find.text('Melhor Anime')).dy,
+        greaterThan(tester.getTopLeft(find.text('Melhor Filme')).dy),
+      );
       await tester.tap(find.text('Melhor Filme'));
       await tester.pumpAndSettle();
       expect(

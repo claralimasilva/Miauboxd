@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'docs/batch-52/oauth-pilot-*.sql'
+      - 'docs/batch-59/welcome-follow-suggestions-oauth.sql'
       - '.github/workflows/oauth-policy-tests.yml'
   workflow_dispatch:
 permissions:

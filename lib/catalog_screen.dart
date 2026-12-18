@@ -807,12 +807,6 @@ class _CatalogSettingsState extends State<CatalogSettings> {
                 'https://rapidapi.com/opencritic-opencritic-default/api/opencritic-api',
                 'Catálogo Miau: sujeito à licença e à cota do provedor.',
               ),
-              _publicSource(
-                'PlatPrices',
-                'Preços de PS4 e PS5.',
-                'https://platprices.com/api-request',
-                'Planejada; depende de aprovação e cobertura BRL.',
-              ),
             ],
           ),
         ],
@@ -1321,7 +1315,9 @@ class DiscoverPage extends StatefulWidget {
     this.onAddArtistCollection,
     this.deferDetails = false,
     this.consumeReload,
+    this.settingsRevision = 0,
   });
+  final int settingsRevision;
   final bool deferDetails;
   final bool Function()? consumeReload;
   final Future<void> Function(MediaEntry) onSelect;
@@ -1347,7 +1343,6 @@ class _DiscoverPageState extends State<DiscoverPage>
         )
       : Future.value(widget.catalogOverride!);
   final query = TextEditingController();
-  Timer? debounce;
   ApiCacheClient? searchClient;
   static const maxCachedSections = 24;
   final cachedPages = <String, int>{};
@@ -1440,6 +1435,10 @@ class _DiscoverPageState extends State<DiscoverPage>
   @override
   void didUpdateWidget(covariant DiscoverPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.settingsRevision != oldWidget.settingsRevision) {
+      discoverModelMemo.clear();
+      unawaited(readPreferences());
+    }
     if (widget.active && !oldWidget.active) {
       readPreferences();
       if (cache.isEmpty && !busy) {
@@ -1667,7 +1666,6 @@ class _DiscoverPageState extends State<DiscoverPage>
     discoverHiddenRevision.removeListener(_hiddenChanged);
     artistFavoritesRevision.removeListener(_favoritesChanged);
     _mlPreferencesGeneration++;
-    debounce?.cancel();
     generation++;
     searchClient?.close();
     client.close();
@@ -1881,22 +1879,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     }
   }
 
-  void scheduleSearch(String value) {
-    debounce?.cancel();
-    if (value.trim().startsWith('@') && !usersOnly) {
-      setState(() {
-        usersOnly = true;
-        artistsOnly = false;
-        category = null;
-        submitted = '';
-      });
-      load();
-    }
-    debounce = Timer(const Duration(milliseconds: 900), search);
-  }
-
   void search() {
-    debounce?.cancel();
     final value = query.text.trim();
     if (value.startsWith('@') && !usersOnly) {
       setState(() {
@@ -1915,8 +1898,7 @@ class _DiscoverPageState extends State<DiscoverPage>
   }
 
   void selectSearchCategory(int index) {
-    debounce?.cancel();
-    final value = query.text.trim();
+    final value = submitted;
     setState(() {
       usersOnly = index == usersSearchCategory;
       artistsOnly = index == artistsSearchCategory;
@@ -2140,7 +2122,10 @@ class _DiscoverPageState extends State<DiscoverPage>
                 alignment: Alignment.centerLeft,
                 child: OutlinedButton.icon(
                   onPressed: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(builder: (_) => const MiauAwardsPage()),
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          MiauAwardsPage(onOpenWork: widget.onSelect),
+                    ),
                   ),
                   icon: const Icon(Icons.emoji_events_outlined),
                   label: const Text('Premiações da comunidade'),
@@ -2149,7 +2134,7 @@ class _DiscoverPageState extends State<DiscoverPage>
             ),
           TextField(
             controller: query,
-            onChanged: scheduleSearch,
+            textInputAction: TextInputAction.search,
             onSubmitted: (_) => search(),
             decoration: InputDecoration(
               labelText: 'Buscar obras, artistas ou @usuário',
@@ -2159,7 +2144,6 @@ class _DiscoverPageState extends State<DiscoverPage>
                   IconButton(
                     tooltip: 'Limpar pesquisa',
                     onPressed: () {
-                      debounce?.cancel();
                       query.clear();
                       setState(() {
                         submitted = '';
@@ -2171,7 +2155,10 @@ class _DiscoverPageState extends State<DiscoverPage>
                   ),
                   IconButton(
                     tooltip: 'Pesquisar',
-                    onPressed: search,
+                    onPressed: () {
+                      FocusScope.of(context).unfocus();
+                      search();
+                    },
                     icon: const Icon(Icons.search),
                   ),
                 ],
@@ -2226,13 +2213,6 @@ class _DiscoverPageState extends State<DiscoverPage>
                           },
                         ),
                       ),
-                    ListTile(
-                      dense: true,
-                      title: const Text('Meus streamings'),
-                      subtitle: Text('${subscriptions.length} selecionados'),
-                      trailing: const Icon(Icons.settings_outlined),
-                      onTap: configureSubscriptions,
-                    ),
                     if (category != MediaKind.game)
                       SwitchListTile(
                         dense: true,
@@ -2249,60 +2229,6 @@ class _DiscoverPageState extends State<DiscoverPage>
                                     offerGeneration++;
                                   });
                                 }
-                              },
-                      ),
-                    if (category == null || category == MediaKind.anime)
-                      SwitchListTile(
-                        dense: true,
-                        title: const Text('Ocultar OVAs e especiais'),
-                        value: hideSpecials,
-                        onChanged: (value) async {
-                          setState(() => hideSpecials = value);
-                          final prefs = await SharedPreferences.getInstance();
-                          await prefs.setBool('discover_hide_specials', value);
-                        },
-                      ),
-                    if (intentStore != null) ...[
-                      SwitchListTile(
-                        dense: true,
-                        title: const Text('Busca adaptativa'),
-                        subtitle: const Text(
-                          'Aprende com os resultados que você abre.',
-                        ),
-                        value: intentStore!.enabled,
-                        onChanged: (value) async {
-                          final store = intentStore!;
-                          await store.setEnabled(value);
-                          if (mounted) setState(() {});
-                        },
-                      ),
-                      ListTile(
-                        dense: true,
-                        title: const Text('Redefinir aprendizado da busca'),
-                        onTap: () async {
-                          await intentStore?.reset();
-                          if (mounted) setState(() {});
-                        },
-                      ),
-                    ],
-                    if (mode == 'recommended')
-                      SwitchListTile(
-                        dense: true,
-                        title: const Text('Aprendizado personalizado'),
-                        subtitle: const Text(
-                          'Usa suas avaliações e preferências localmente. Desative para usar a ordenação anterior.',
-                        ),
-                        value: adaptiveRecommendations,
-                        onChanged: intentStore == null
-                            ? null
-                            : (value) async {
-                                final store = intentStore!;
-                                setState(() => adaptiveRecommendations = value);
-                                if (!value) discoverModelMemo.clear();
-                                await store.prefs.setBool(
-                                  'discover_adaptive_recommendations:${store.scope}',
-                                  value,
-                                );
                               },
                       ),
                     if (mode == 'recommended' && adaptiveRecommendations)

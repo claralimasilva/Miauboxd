@@ -60,6 +60,38 @@ void main() {
     },
   );
 
+  testWidgets('bulk favorite preserves the work and its history', (
+    tester,
+  ) async {
+    final entry = MediaEntry(id: 'a', title: 'Alpha', kind: MediaKind.film);
+    SharedPreferences.setMockInitialValues({
+      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+      'library_v1': encodeLibrary([entry]),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(MiauboxdApp(prefs: prefs));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Lista'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Selecionar obras'), findsOneWidget);
+    await tester.tap(find.byTooltip('Selecionar obras'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Alpha'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Outras ações em lote'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Favoritar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aplicar'));
+    await tester.pumpAndSettle();
+    final saved = decodeLibrary(prefs.getString('library_v1')!).single;
+    expect(saved.favorite, isTrue);
+    expect(saved.status, entry.status);
+    expect(saved.history.length, entry.history.length);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('List bulk delete persists once and undo restores the works', (
     tester,
   ) async {
@@ -84,8 +116,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(NavigationDestination, 'Lista'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Selecionar obras'));
-    await tester.tap(find.text('Selecionar obras'));
+    await tester.ensureVisible(find.byTooltip('Selecionar obras'));
+    await tester.tap(find.byTooltip('Selecionar obras'));
     await tester.pumpAndSettle();
     expect(find.text('Alpha'), findsOneWidget);
     expect(find.text('Beta'), findsOneWidget);
@@ -100,8 +132,8 @@ void main() {
       'c',
     ]);
     expect(find.text('Conquista desbloqueada!'), findsNothing);
-    expect(find.text('Desfazer').hitTestable(), findsOneWidget);
-    await tester.tap(find.text('Desfazer'));
+    expect(find.byTooltip('Desfazer').hitTestable(), findsOneWidget);
+    await tester.tap(find.byTooltip('Desfazer'));
     await tester.pumpAndSettle();
     expect(decodeLibrary(prefs.getString('library_v1')!).map((e) => e.id), [
       'a',
@@ -110,8 +142,8 @@ void main() {
     ]);
     expect(find.text('Conquista desbloqueada!'), findsNothing);
     // Delete again, then allow the undo notice to expire without a tap.
-    await tester.ensureVisible(find.text('Selecionar obras'));
-    await tester.tap(find.text('Selecionar obras'));
+    await tester.ensureVisible(find.byTooltip('Selecionar obras'));
+    await tester.tap(find.byTooltip('Selecionar obras'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Selecionar todas as exibidas'));
     await tester.pumpAndSettle();
@@ -122,11 +154,11 @@ void main() {
     expect(find.text('2 obras excluídas'), findsOneWidget);
     final notice = tester.widget<SnackBar>(find.byType(SnackBar));
     expect(notice.persist, isFalse);
-    expect(notice.showCloseIcon, isTrue);
+    expect(find.byTooltip('Fechar aviso').hitTestable(), findsOneWidget);
     await tester.pump(const Duration(seconds: 7));
     await tester.pumpAndSettle();
     expect(find.text('2 obras excluídas'), findsNothing);
-    expect(find.text('Desfazer'), findsNothing);
+    expect(find.byTooltip('Desfazer'), findsNothing);
     expect(decodeLibrary(prefs.getString('library_v1')!).map((e) => e.id), [
       'c',
     ]);

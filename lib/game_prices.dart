@@ -12,23 +12,48 @@ import 'shared_catalog.dart';
 
 const gamePriceTtl = Duration(hours: 24);
 
-/// Only exact Steam identities, never a title guess or a console instance.
-int? steamPriceAppId(MediaEntry entry) {
-  if (entry.kind != MediaKind.game ||
-      entry.isSoftware ||
-      entry.playStation.isNotEmpty ||
-      entry.id.startsWith('psn:') ||
-      entry.source.toLowerCase() == 'playstation') {
+/// Accept a verified product URL, never a search URL or a lookalike host.
+int? steamAppIdFromStoreUrl(String value) {
+  final uri = Uri.tryParse(value);
+  if (uri == null ||
+      !const {'https', 'http'}.contains(uri.scheme) ||
+      uri.host != 'store.steampowered.com' ||
+      uri.userInfo.isNotEmpty ||
+      uri.port != (uri.scheme == 'https' ? 443 : 80)) {
     return null;
   }
-  final ids = catalogIdentifiers(entry)
-      .where((id) => id.startsWith('steam:'))
-      .map((id) => int.tryParse(id.substring(6)))
-      .whereType<int>()
-      .where((id) => id > 0 && id <= 4294967295)
-      .toSet();
-  return ids.length == 1 ? ids.single : null;
+  final match = RegExp(
+    r'^/(?:agecheck/)?app/([1-9][0-9]*)(?:/|$)',
+  ).firstMatch(uri.path);
+  final id = int.tryParse(match?.group(1) ?? '');
+  return id != null && id <= 4294967295 ? id : null;
 }
+
+int? steamPriceAppIdForOffers(MediaEntry entry, Iterable<String> urls) {
+  if (!supportsSteamPrices(entry)) return null;
+  final ids = {
+    ...catalogIdentifiers(entry)
+        .where((id) => id.startsWith('steam:'))
+        .map((id) => int.tryParse(id.substring(6)))
+        .whereType<int>(),
+    ?steamAppIdFromStoreUrl(entry.sourceUrl),
+    for (final url in urls) ?steamAppIdFromStoreUrl(url),
+  };
+  return ids.length == 1 && ids.single > 0 && ids.single <= 4294967295
+      ? ids.single
+      : null;
+}
+
+bool supportsSteamPrices(MediaEntry entry) =>
+    entry.kind == MediaKind.game &&
+    !entry.isSoftware &&
+    entry.playStation.isEmpty &&
+    !entry.id.startsWith('psn:') &&
+    entry.source.toLowerCase() != 'playstation';
+
+/// Only exact Steam identities, never a title guess or a console instance.
+int? steamPriceAppId(MediaEntry entry) =>
+    steamPriceAppIdForOffers(entry, const []);
 
 class GamePriceQuote {
   const GamePriceQuote({

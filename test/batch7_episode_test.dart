@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -185,6 +187,56 @@ void main() {
     expect(info?.synopsis, 'Second plot');
     expect(info?.minutes, 24);
   });
+  testWidgets(
+    'home preview retains cached title on the first frame after reopening',
+    (tester) async {
+      final entry = MediaEntry(
+        id: 'tvmaze:12345',
+        title: 'Series',
+        kind: MediaKind.series,
+        status: MediaStatus.active,
+        progress: 1,
+        total: 10,
+      );
+      String row(String label, String title) => jsonEncode({
+        'at': DateTime.now().millisecondsSinceEpoch,
+        'label': label,
+        'title': title,
+        'synopsis': 'Plot',
+        'image': '',
+      });
+      SharedPreferences.setMockInitialValues({
+        'episode_cache_v1:${entry.id}:2': row('T1 · E2', 'Second'),
+        'episode_cache_v1:${entry.id}:3': row('T1 · E3', 'Third'),
+      });
+      final prefs = await SharedPreferences.getInstance();
+      Widget home() => MaterialApp(
+        home: Scaffold(
+          body: EpisodePreview(entry: entry, prefs: prefs),
+        ),
+      );
+      await tester.pumpWidget(home());
+      expect(find.text('Próximo: T1 · E2'), findsOneWidget);
+      expect(find.text('Second'), findsOneWidget);
+      expect(find.byType(AnimatedSwitcher), findsNothing);
+      await tester.pumpAndSettle();
+      // Dispose and recreate as a distant PageView tab may do.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(home());
+      expect(find.text('Próximo: T1 · E2'), findsOneWidget);
+      expect(find.text('Second'), findsOneWidget);
+      // A true progress change must not retain the old episode, even if the
+      // same entry instance is updated by the caller.
+      entry.advance();
+      await tester.pumpWidget(home());
+      expect(find.text('Próximo: T1 · E3'), findsOneWidget);
+      expect(find.text('Third'), findsOneWidget);
+      expect(find.text('Second'), findsNothing);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test('episode cache persists, expires and preserves offline data', () async {
     SharedPreferences.setMockInitialValues({'library_v1': 'preserve'});
     final prefs = await SharedPreferences.getInstance();

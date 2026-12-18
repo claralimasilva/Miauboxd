@@ -110,6 +110,43 @@ void main() {
       catalog.client.close();
     },
   );
+  testWidgets('discovery searches only after explicit submission', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    var calls = 0;
+    final catalog = Catalog(
+      MockClient((_) async {
+        calls++;
+        return http.Response(
+          '{"data":{"Page":{"media":[{"id":1,"idMal":1,"title":{"romaji":"Anime"},"episodes":12}]}}}',
+          200,
+        );
+      }),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DiscoverPage(
+            catalogOverride: catalog,
+            savedIds: const {},
+            onSelect: (_) async {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final initial = calls;
+    await tester.enterText(find.byType(TextField).first, 'Anime');
+    await tester.pump(const Duration(seconds: 2));
+    expect(calls, initial);
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(calls, greaterThan(initial));
+    await tester.pumpWidget(const SizedBox.shrink());
+    catalog.client.close();
+  });
+
   testWidgets('slow anime section does not show a global progress bar', (
     tester,
   ) async {

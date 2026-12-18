@@ -2,8 +2,9 @@ part of 'main.dart';
 
 /// Settings retain their own storage namespace while the overlay is closed.
 class _SettingsTab extends StatefulWidget {
-  const _SettingsTab({required this.sections});
+  const _SettingsTab({required this.sections, this.storageBucket});
   final List<Widget> Function(BuildContext) sections;
+  final PageStorageBucket? storageBucket;
 
   @override
   State<_SettingsTab> createState() => _SettingsTabState();
@@ -27,7 +28,7 @@ class _SettingsTabState extends State<_SettingsTab>
   Widget build(BuildContext context) {
     super.build(context);
     return PageStorage(
-      bucket: bucket,
+      bucket: widget.storageBucket ?? bucket,
       child: Builder(
         builder: (context) => LayoutBuilder(
           builder: (context, constraints) => ListView(
@@ -76,6 +77,235 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     return ok;
   }
 
+  Future<void> _openSocialNotificationPreferences(BuildContext context) async {
+    final client = http.Client();
+    String? user;
+    try {
+      final cloud = MiauCloud(client);
+      await cloud.readSession();
+      user = cloud.userId;
+    } catch (_) {
+      // Local notification preferences remain available without an account.
+    } finally {
+      client.close();
+    }
+    if (!context.mounted || !mounted) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => SocialNotificationsPage(
+          user: user,
+          settingsOnly: true,
+          badgeCache: _socialBadgeCache,
+          onOpen: (entry) => edit(entry),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> contextualSettings(BuildContext context, int page) {
+    final prefs = view.prefs;
+    // Reuse the original settings widgets and callbacks rather than mounting
+    // a second complete settings panel. Only selected children are displayed.
+    List<Widget> section(String key) {
+      for (final card in settingsSections(context).whereType<Card>()) {
+        final child = card.child;
+        if (child is ExpansionTile &&
+            child.key == PageStorageKey<String>(key)) {
+          return child.children;
+        }
+      }
+      return const [];
+    }
+
+    Widget ordering(MediaKind kind, {bool wishlist = false}) {
+      final game = kind == MediaKind.game;
+      final value = wishlist
+          ? readWishlistOrder(prefs, game)
+          : readHomeOrder(prefs, kind);
+      return ListTile(
+        title: Text(
+          wishlist
+              ? (game ? 'Quero jogar' : 'Quero assistir')
+              : kinds[kind.index],
+        ),
+        subtitle: Text(
+          wishlist && value == HomeOrder.original
+              ? 'Ordem de inclusão'
+              : homeOrderLabel(value, kind),
+        ),
+        trailing: HomeSectionOrderButton(
+          kind: kind,
+          wishlist: wishlist,
+          value: value,
+          onChanged: (order) async {
+            final key = wishlist ? wishlistOrderKey(game) : homeOrderKey(kind);
+            if (await prefs.setString(key, order.name) && mounted) {
+              rebuild(() => resetCategoryPreviews(page));
+            }
+          },
+        ),
+      );
+    }
+
+    if (page == 0) {
+      return [
+        const _SettingsHeading('Notificações e lembretes'),
+        ...section('settings-notifications'),
+        const _SettingsHeading('Ordenação do Início'),
+        for (final kind in MediaKind.values) ordering(kind),
+        const _SettingsHeading('Experiência'),
+        ...section('settings-experience'),
+      ];
+    }
+    if (page == 1) {
+      return [
+        const _SettingsHeading('Catálogo e disponibilidade'),
+        ...section('settings-catalog').where(
+          (tile) =>
+              tile is! ListTile ||
+              (tile.title is! Text ||
+                  (tile.title as Text).data != 'Completar capas e sinopses'),
+        ),
+        const _SettingsHeading('Busca e recomendações'),
+        SwitchListTile(
+          title: const Text('Ocultar OVAs e especiais'),
+          value: prefs.getBool('discover_hide_specials') ?? false,
+          onChanged: (value) async {
+            await prefs.setBool('discover_hide_specials', value);
+            if (mounted) rebuild(() {});
+          },
+        ),
+        FutureBuilder<SearchIntentStore?>(
+          future: currentSearchIntentStore(),
+          builder: (context, snapshot) {
+            final store = snapshot.data;
+            if (store == null) {
+              return const ListTile(
+                title: Text('Personalização da busca'),
+                subtitle: Text(
+                  'Disponível quando as preferências locais forem carregadas.',
+                ),
+              );
+            }
+            return Column(
+              children: [
+                SwitchListTile(
+                  title: const Text('Busca adaptativa'),
+                  subtitle: const Text(
+                    'Aprende com os resultados que você abre.',
+                  ),
+                  value: store.enabled,
+                  onChanged: (value) async {
+                    await store.setEnabled(value);
+                    if (mounted) rebuild(() {});
+                  },
+                ),
+                SwitchListTile(
+                  title: const Text('Aprendizado personalizado'),
+                  subtitle: const Text(
+                    'Usa suas avaliações e preferências localmente.',
+                  ),
+                  value:
+                      prefs.getBool(
+                        'discover_adaptive_recommendations:${store.scope}',
+                      ) ??
+                      prefs.getBool('discover_adaptive_recommendations') ??
+                      true,
+                  onChanged: (value) async {
+                    await prefs.setBool(
+                      'discover_adaptive_recommendations:${store.scope}',
+                      value,
+                    );
+                    if (mounted) rebuild(() {});
+                  },
+                ),
+                ListTile(
+                  title: const Text('Redefinir aprendizado da busca'),
+                  onTap: () async {
+                    await store.reset();
+                    if (mounted) rebuild(() {});
+                  },
+                ),
+              ],
+            );
+          },
+        ),
+      ];
+    }
+    if (page == 2) {
+      return [
+        const _SettingsHeading('Ordenação da Lista'),
+        ordering(MediaKind.series, wishlist: true),
+        ordering(MediaKind.game, wishlist: true),
+        const _SettingsHeading('Disponibilidade e biblioteca'),
+        AvailabilityCountryTile(prefs: prefs),
+        StreamingPreferencesTile(prefs: prefs),
+        ...section('settings-catalog').where(
+          (tile) =>
+              tile is ListTile &&
+              tile.title is Text &&
+              (tile.title as Text).data == 'Completar capas e sinopses',
+        ),
+      ];
+    }
+    return [
+      const _SettingsHeading('Visualização do Diário'),
+      ListTile(
+        title: const Text('Seção padrão'),
+        subtitle: const Text('Ao abrir o aplicativo'),
+        trailing: DropdownButton<String>(
+          value: prefs.getString('diary_default_mode_v1') ?? 'history',
+          items: const [
+            DropdownMenuItem(value: 'history', child: Text('Histórico')),
+            DropdownMenuItem(value: 'completed', child: Text('Concluídas')),
+            DropdownMenuItem(value: 'paused', child: Text('Pausadas')),
+            DropdownMenuItem(value: 'dropped', child: Text('Abandonadas')),
+            DropdownMenuItem(value: 'favorites', child: Text('Favoritos')),
+          ],
+          onChanged: (value) async {
+            if (value == null) return;
+            await prefs.setString('diary_default_mode_v1', value);
+            if (mounted) {
+              rebuild(() {
+                diaryMode = value;
+                resetCategoryPreviews(3);
+              });
+            }
+          },
+        ),
+      ),
+      ListTile(
+        title: const Text('Período padrão do histórico'),
+        trailing: DropdownButton<String>(
+          value: prefs.getString('diary_default_period_v1') ?? 'all',
+          items: const [
+            DropdownMenuItem(value: 'all', child: Text('Todo o histórico')),
+            DropdownMenuItem(value: 'week', child: Text('Últimos 7 dias')),
+            DropdownMenuItem(value: 'month', child: Text('Este mês')),
+            DropdownMenuItem(value: 'year', child: Text('Este ano')),
+          ],
+          onChanged: (value) async {
+            if (value == null) return;
+            await prefs.setString('diary_default_period_v1', value);
+            if (mounted) {
+              rebuild(() {
+                diaryPeriod = value;
+                resetCategoryPreviews(3);
+              });
+            }
+          },
+        ),
+      ),
+      const _SettingsHeading('Experiência'),
+      ...section('settings-experience').where(
+        (tile) =>
+            tile is SwitchListTile &&
+            tile.title is Text &&
+            (tile.title as Text).data == 'Feedback tátil',
+      ),
+    ];
+  }
+
   List<Widget> settingsSections(BuildContext context) => [
     const _SettingsHeading('Conta Miau e perfil'),
     Card(
@@ -99,6 +329,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     ),
     Card(
       child: ListTile(
+        dense: true,
         leading: const Icon(Icons.privacy_tip_outlined),
         title: const Text('Privacidade social'),
         subtitle: const Text('Perfil, compartilhamento e sincronização'),
@@ -108,6 +339,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             builder: (_) => SocialProfilePage(
               privacyOnly: true,
               onSocialChanged: scheduleSocialSync,
+              onSyncLibrary: syncSocialLibraryNow,
             ),
           ),
         ),
@@ -222,6 +454,15 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         title: const Text('Widgets e notificações'),
         subtitle: const Text('Tela inicial e lembretes'),
         children: [
+          ListTile(
+            leading: const Icon(Icons.notifications_outlined),
+            title: const Text('Notificações da comunidade e premiações'),
+            subtitle: const Text(
+              'Seguidores, curtidas, resumo semanal e avisos',
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => _openSocialNotificationPreferences(context),
+          ),
           if (isWebRuntime)
             WebPushTile(
               onEnabled: () async {

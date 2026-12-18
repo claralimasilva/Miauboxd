@@ -123,6 +123,87 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
   });
 
+  testWidgets(
+    'saved details use a compact one-row footer and preserve private review',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      MediaEntry? saved;
+      var deletions = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  saved = await showDialog<MediaEntry>(
+                    context: context,
+                    builder: (_) => EntryDialog(
+                      kind: MediaKind.game,
+                      entry: MediaEntry(
+                        id: 'private-game',
+                        title: 'Jogo',
+                        kind: MediaKind.game,
+                        status: MediaStatus.paused,
+                        rating: 4,
+                        review: 'Minha resenha privada',
+                        privateReview: true,
+                      ),
+                      isSaved: true,
+                      onDelete: () async {
+                        deletions++;
+                      },
+                    ),
+                  );
+                },
+                child: const Text('Abrir'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Abrir'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final delete = find.byWidgetPredicate(
+        (widget) => widget is IconButton && widget.tooltip == 'Excluir obra',
+      );
+      final cancel = find.widgetWithText(TextButton, 'Cancelar');
+      final save = find.widgetWithText(FilledButton, 'Salvar');
+      expect(delete, findsOneWidget);
+      expect(
+        tester.widget<IconButton>(delete).style!.foregroundColor!.resolve({}),
+        const Color(0xFFFF6B6B),
+      );
+      expect(tester.getSize(delete).width, greaterThanOrEqualTo(48));
+      expect(
+        tester.getCenter(delete).dy,
+        closeTo(tester.getCenter(cancel).dy, 1),
+      );
+      expect(
+        tester.getCenter(cancel).dy,
+        closeTo(tester.getCenter(save).dy, 1),
+      );
+      expect(find.byTooltip('Visibilidade: privada'), findsNothing);
+      expect(find.byTooltip('Visibilidade: pública'), findsNothing);
+      await tester.tap(delete);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Excluir obra?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Cancelar').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(deletions, 0);
+      await tester.tap(save);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(saved?.privateReview, isTrue);
+      expect(saved?.review, 'Minha resenha privada');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('source is a compact link without a visible raw URL', (
     tester,
   ) async {
@@ -461,7 +542,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Selecionar'), findsOneWidget);
-      expect(find.text('Excluir obra'), findsNothing);
+      expect(find.byTooltip('Excluir obra'), findsNothing);
       expect(
         tester
             .widget<FilledButton>(find.widgetWithText(FilledButton, 'Salvar'))
@@ -482,7 +563,7 @@ void main() {
             .onPressed,
         isNotNull,
       );
-      expect(find.text('Excluir obra'), findsNothing);
+      expect(find.byTooltip('Excluir obra'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -518,7 +599,7 @@ void main() {
       expect(added.onPressed, isNotNull);
       expect((added.icon as Icon).icon, Icons.check_rounded);
       expect(find.text('Selecionar'), findsNothing);
-      expect(find.text('Excluir obra'), findsOneWidget);
+      expect(find.byTooltip('Excluir obra'), findsOneWidget);
       await tester.tap(posterButton('Remover obra da biblioteca'));
       await tester.pumpAndSettle();
       expect(find.text('Excluir obra?'), findsOneWidget);
@@ -539,7 +620,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
       await tester.pumpAndSettle();
       expect(decodeLibrary(prefs.getString('library_v1')!), isEmpty);
-      await tester.tap(find.text('Desfazer'));
+      await tester.tap(find.byTooltip('Desfazer'));
       await tester.pumpAndSettle();
       expect(decodeLibrary(prefs.getString('library_v1')!).single.id, entry.id);
       expect(tester.takeException(), isNull);

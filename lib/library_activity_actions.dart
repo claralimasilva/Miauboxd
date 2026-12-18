@@ -241,52 +241,33 @@ extension _LibraryActivityActions on _LibraryScreenState {
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
-          SnackBar(
-            persist: false,
-            showCloseIcon: true,
+          miauActionSnackBar(
+            context,
             duration: const Duration(seconds: 5),
-            content: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    gameSession
-                        ? 'Sessão de jogo registrada!'
-                        : item.episodic
-                        ? 'Episódio assistido!'
-                        : item.kind == MediaKind.film
-                        ? 'Filme assistido!'
-                        : 'Progresso salvo!',
-                  ),
-                ),
-                if (next.history.length > previous.history.length)
-                  IconButton(
-                    tooltip: 'Compartilhar atividade',
-                    color: Theme.of(context).colorScheme.onInverseSurface,
-                    icon: const Icon(Icons.share_outlined),
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                      openShareCard(context, next, record: next.history.last);
-                    },
-                  ),
-              ],
-            ),
-            action: SnackBarAction(
-              label: 'Desfazer',
-              onPressed: () async {
-                if (!mounted || savingProgress || !items.contains(next)) return;
-                final position = items.indexOf(next);
-                rebuild(() => savingProgress = true);
-                try {
-                  if (await writeEntry(position, previous) && mounted) {
-                    rebuild(() => items[position] = previous);
-                    await calendar.schedule(items);
-                    refreshCalendar(force: true);
-                  }
-                } finally {
-                  if (mounted) rebuild(() => savingProgress = false);
+            message: gameSession
+                ? 'Sessão de jogo registrada!'
+                : item.episodic
+                ? 'Episódio assistido!'
+                : item.kind == MediaKind.film
+                ? 'Filme assistido!'
+                : 'Progresso salvo!',
+            onShare: next.history.length > previous.history.length
+                ? () => openShareCard(context, next, record: next.history.last)
+                : null,
+            onUndo: () async {
+              if (!mounted || savingProgress || !items.contains(next)) return;
+              final position = items.indexOf(next);
+              rebuild(() => savingProgress = true);
+              try {
+                if (await writeEntry(position, previous) && mounted) {
+                  rebuild(() => items[position] = previous);
+                  await calendar.schedule(items);
+                  refreshCalendar(force: true);
                 }
-              },
-            ),
+              } finally {
+                if (mounted) rebuild(() => savingProgress = false);
+              }
+            },
           ),
         );
     } catch (_) {

@@ -130,6 +130,33 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     }
   }
 
+  /// Explicit manual sync, sharing the same concurrency guard as auto sync.
+  Future<bool> syncSocialLibraryNow(String user) async {
+    if (!mounted || savingProgress || socialSyncBusy || cloudOperationBusy) {
+      throw const CloudFailure(
+        'A biblioteca está sendo atualizada. Tente novamente.',
+      );
+    }
+    socialSyncBusy = true;
+    socialTimer?.cancel();
+    final client = http.Client();
+    try {
+      final cloud = MiauCloud(client);
+      await cloud.requireAccount(expectedUser: user);
+      if (!mounted) throw const CloudFailure('A biblioteca foi fechada.');
+      return await SocialLibrary(cloud).sync(
+        List.of(items),
+        expectedUser: user,
+        prefs: view.prefs,
+        force: true,
+      );
+    } finally {
+      client.close();
+      socialSyncBusy = false;
+      if (mounted) scheduleSocialSync();
+    }
+  }
+
   void scheduleSocialSync({bool retry = false}) {
     final owner = view.prefs.getString(SocialLibrary.autoOwnerKey);
     if (owner == null ||
@@ -357,25 +384,19 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          persist: false,
-          showCloseIcon: true,
-          duration: const Duration(seconds: 6),
-          action: SnackBarAction(
-            label: 'Desfazer',
-            onPressed: () async {
-              if (!mounted || savingProgress) return;
-              final position = items.indexWhere(
-                (item) => item.id == committed.id,
-              );
-              if (position < 0 ||
-                  encodeLibrary([items[position]]) != expected) {
-                return;
-              }
-              await persistOpenedEntry(position, previous);
-            },
-          ),
+        miauActionSnackBar(
+          context,
+          message: message,
+          onUndo: () async {
+            if (!mounted || savingProgress) return;
+            final position = items.indexWhere(
+              (item) => item.id == committed.id,
+            );
+            if (position < 0 || encodeLibrary([items[position]]) != expected) {
+              return;
+            }
+            await persistOpenedEntry(position, previous);
+          },
         ),
       );
   }
@@ -489,25 +510,17 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
-            SnackBar(
-              content: Text(undoMessage),
-              persist: false,
-              showCloseIcon: true,
-              duration: const Duration(seconds: 6),
-              action: SnackBarAction(
-                label: 'Desfazer',
-                onPressed: () async {
-                  if (!mounted ||
-                      savingProgress ||
-                      encodeLibrary(items) != expected) {
-                    return;
-                  }
-                  await commitCollectionChange(
-                    previous,
-                    evaluateRewards: false,
-                  );
-                },
-              ),
+            miauActionSnackBar(
+              context,
+              message: undoMessage,
+              onUndo: () async {
+                if (!mounted ||
+                    savingProgress ||
+                    encodeLibrary(items) != expected) {
+                  return;
+                }
+                await commitCollectionChange(previous, evaluateRewards: false);
+              },
             ),
           );
       }

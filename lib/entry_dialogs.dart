@@ -915,7 +915,13 @@ class _EntryDialogState extends State<EntryDialog> {
       title: Text(workTitle),
       clipBehavior: Clip.antiAlias,
       contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      actionsPadding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+      actionsPadding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+      actionsAlignment: isSaved && widget.onDelete != null
+          ? MainAxisAlignment.spaceBetween
+          : MainAxisAlignment.end,
+      actionsOverflowAlignment: OverflowBarAlignment.end,
+      actionsOverflowButtonSpacing: 4,
+      buttonPadding: EdgeInsets.zero,
       content: SizedBox(
         width: wide ? 900 : 560,
         child: ClipRect(
@@ -971,8 +977,17 @@ class _EntryDialogState extends State<EntryDialog> {
                       key: ValueKey(steamPriceAppId(currentEntry!)),
                       appId: steamPriceAppId(currentEntry!)!,
                     )
-                  else if (currentEntry != null && imported)
-                    WorkAvailabilityPanel(entry: currentEntry!),
+                  else if (currentEntry != null &&
+                      (imported || isOnlineCatalogEntry(currentEntry!)))
+                    WorkAvailabilityPanel(
+                      key: ValueKey((
+                        currentEntry!.id,
+                        currentEntry!.sourceUrl,
+                        (currentEntry!.externalIds.toList()..sort()).join('|'),
+                      )),
+                      entry: currentEntry!,
+                      showGamePrices: status != MediaStatus.notGame,
+                    ),
                   const SizedBox(height: 12),
                   if (currentEntry == null)
                     Align(
@@ -1114,33 +1129,32 @@ class _EntryDialogState extends State<EntryDialog> {
       ),
       actions: [
         if (isSaved && widget.onDelete != null)
-          TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(context).colorScheme.error,
+          IconButton(
+            tooltip: 'Excluir obra',
+            style: IconButton.styleFrom(
+              foregroundColor: Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xFFFF6B6B)
+                  : const Color(0xFFC62828),
+              minimumSize: const Size(48, 48),
+              visualDensity: VisualDensity.standard,
+              tapTargetSize: MaterialTapTargetSize.padded,
             ),
             onPressed: confirmDelete,
-            child: const Text('Excluir obra'),
+            icon: const Icon(Icons.delete_outline_rounded),
           ),
         TextButton(
+          style: TextButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+          ),
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancelar'),
         ),
-        if (status != MediaStatus.notGame)
-          ReviewVisibilityButton(
-            isPrivate: privateReview,
-            onChanged: (value) async {
-              if (await confirmLegacyReviewVisibility(
-                    context,
-                    wasPrivate: privateReview,
-                    nextPrivate: value,
-                    legacyText: review.text,
-                  ) &&
-                  mounted) {
-                setState(() => privateReview = value);
-              }
-            },
-          ),
         FilledButton(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+          ),
           onPressed: (status == null && rating <= 0) || _adding
               ? null
               : () async {
@@ -1262,7 +1276,7 @@ class _EntryDialogState extends State<EntryDialog> {
                       key: const ValueKey('entry-action-feedback'),
                       color: _feedbackError
                           ? colors.errorContainer
-                          : colors.inverseSurface,
+                          : colors.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(18),
                       elevation: 8,
                       child: Padding(
@@ -1279,7 +1293,7 @@ class _EntryDialogState extends State<EntryDialog> {
                                   : Icons.check_circle_outline_rounded,
                               color: _feedbackError
                                   ? colors.onErrorContainer
-                                  : colors.onInverseSurface,
+                                  : colors.onSurface,
                             ),
                             const SizedBox(width: 8),
                             Flexible(
@@ -1288,7 +1302,7 @@ class _EntryDialogState extends State<EntryDialog> {
                                 style: TextStyle(
                                   color: _feedbackError
                                       ? colors.onErrorContainer
-                                      : colors.onInverseSurface,
+                                      : colors.onSurface,
                                 ),
                               ),
                             ),

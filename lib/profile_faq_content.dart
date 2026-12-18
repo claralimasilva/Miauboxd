@@ -46,7 +46,7 @@ const profileFaqSections = <ProfileFaqSection>[
     ),
     ProfileFaqQuestion(
       "Como desfaço um registro acidental?",
-      "Use Desfazer no aviso que aparece após registrar progresso. Se o aviso desaparecer, consulte o Diário e corrija o progresso nos detalhes da obra quando necessário.",
+      "Use o ícone de seta curva (Desfazer) no aviso que aparece após registrar progresso. Se o aviso desaparecer, consulte o Diário e corrija o progresso nos detalhes da obra quando necessário.",
     ),
   ]),
   ProfileFaqSection("discover", "Descobrir", "Catálogo, pesquisa, recomendações e streaming", [
@@ -60,11 +60,11 @@ const profileFaqSections = <ProfileFaqSection>[
     ),
     ProfileFaqQuestion(
       "Como encontro obras dos streamings que assino?",
-      "Nos filtros, abra Meus streamings, selecione suas assinaturas e ative Nas minhas assinaturas. A disponibilidade depende da região e das fontes. Jogos não usam esse filtro.",
+      "Nos Ajustes do Descobrir, abra Meus streamings, selecione suas assinaturas e ative Nas minhas assinaturas. A disponibilidade depende da região e das fontes. Jogos não usam esse filtro.",
     ),
     ProfileFaqQuestion(
       "Como oculto OVAs e especiais?",
-      "Ative Ocultar OVAs e especiais nos filtros de Animes ou Todos.",
+      "Ative Ocultar OVAs e especiais nos Ajustes do Descobrir.",
     ),
     ProfileFaqQuestion(
       "Como funcionam as recomendações personalizadas?",
@@ -72,7 +72,7 @@ const profileFaqSections = <ProfileFaqSection>[
     ),
     ProfileFaqQuestion(
       "O que é a busca adaptativa?",
-      "Ela aprende com os tipos de resultado que você abre. Você pode desligá-la ou usar Redefinir aprendizado da busca nos filtros.",
+      "Ela aprende com os tipos de resultado que você abre. Você pode desligá-la ou usar Redefinir aprendizado da busca nos Ajustes do Descobrir.",
     ),
     ProfileFaqQuestion(
       "Como encontro usuários e artistas?",
@@ -186,7 +186,7 @@ const profileFaqSections = <ProfileFaqSection>[
     ),
     ProfileFaqQuestion(
       "Como controlo quem vê minhas obras e avaliações?",
-      "Abra Ajustes > Privacidade social ou Editar perfil. Confira as opções de perfil, busca pelo username, biblioteca, progresso, avaliações e atividades. Alterar a privacidade não apaga dados locais.",
+      "Abra Perfil > Ajustes > Privacidade social. Confira as opções de perfil, busca pelo username, biblioteca, progresso, avaliações e atividades. Alterar a privacidade não apaga dados locais.",
     ),
     ProfileFaqQuestion(
       "Como escondo uma obra do perfil?",
@@ -198,7 +198,7 @@ const profileFaqSections = <ProfileFaqSection>[
     ),
     ProfileFaqQuestion(
       "Como sincronizo a biblioteca com meu perfil?",
-      "A sincronização social automática envia alterações permitidas quando houver conexão. Use Sincronizar agora se necessário. O backup da nuvem é um recurso separado.",
+      "Abra Perfil > Ajustes > Privacidade social. Ative ou desative Sincronização social automática e toque em Salvar privacidade. Para atualizar manualmente, use Sincronizar agora nessa mesma tela. O backup pessoal da nuvem é separado.",
     ),
     ProfileFaqQuestion(
       "Preciso de uma Conta Miau?",
@@ -390,11 +390,11 @@ const profileFaqSections = <ProfileFaqSection>[
       ),
       ProfileFaqQuestion(
         "Como ativo os avisos sociais ou resumo semanal?",
-        "No sino, abra Configurações de notificações e ajuste Notificações sociais, Avisos sociais na gaveta e Resumo semanal de atividades.",
+        "Na engrenagem do Início, abra Notificações da comunidade e premiações e ajuste Avisos das premiações, Notificações sociais, Avisos sociais na gaveta e Resumo semanal de atividades. Os avisos das premiações aparecem na aba Comunidade do sino.",
       ),
       ProfileFaqQuestion(
         "Como desativo apenas uma categoria no Android?",
-        "Abra Configurações de notificações > Categorias no Android. Escolha os canais que deseja receber, como curtidas, respostas, seguidores, menções ou lembretes.",
+        "Em Ajustes do Início > Notificações da comunidade e premiações, abra Categorias no Android. Escolha os canais que deseja receber, como curtidas, respostas, seguidores, menções ou lembretes.",
       ),
       ProfileFaqQuestion(
         "Onde aparecem promoções?",
@@ -445,7 +445,7 @@ const profileFaqSections = <ProfileFaqSection>[
     [
       ProfileFaqQuestion(
         "Como mudo as cores e o modo claro ou escuro?",
-        "Abra Ajustes > Aparência e escolha a paleta e o modo Automático, Claro ou Escuro. Automático acompanha o sistema.",
+        "No Perfil, abra Ajustes > Aparência e escolha a paleta e o modo Automático, Claro ou Escuro. Automático acompanha o sistema.",
       ),
       ProfileFaqQuestion(
         "Como altero antisspoiler e vibração?",

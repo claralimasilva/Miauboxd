@@ -17,12 +17,13 @@ extension _LibraryPages on _LibraryScreenState {
           final existing = items.where((item) => sameCatalogWork(item, entry));
           await edit(existing.isEmpty ? entry : existing.first);
         },
-        onSettings: () => toggleSettings(true),
+        onSettings: () => openTabSettings(page: 4),
       );
     }
     if (tab == 1) {
       return DiscoverPage(
         deferDetails: true,
+        settingsRevision: _discoverSettingsRevision,
         active: this.tab == 1,
         consumeReload: consumeDiscoverReload,
         onAccount: () => selectTab(4),
@@ -179,33 +180,6 @@ extension _LibraryPages on _LibraryScreenState {
         _ => false,
       };
     }).toList();
-    if (tab == 2 && !favorites) {
-      if (wishlistSort == 'title' || wishlistSort == 'rating') {
-        visible.sort((a, b) {
-          if (wishlistSort == 'rating') {
-            final byRating = b.rating.compareTo(a.rating);
-            if (byRating != 0) return byRating;
-          }
-          return a.title.toLowerCase().compareTo(b.title.toLowerCase());
-        });
-      } else if (wishlistSort == 'release') {
-        visible.sort((a, b) {
-          final byYear = (int.tryParse(b.releaseYear) ?? 0).compareTo(
-            int.tryParse(a.releaseYear) ?? 0,
-          );
-          return byYear != 0
-              ? byYear
-              : a.title.toLowerCase().compareTo(b.title.toLowerCase());
-        });
-      } else if (wishlistSort == 'recent') {
-        final positions = {
-          for (var i = 0; i < items.length; i++) items[i].id: i,
-        };
-        visible.sort(
-          (a, b) => (positions[b.id] ?? -1).compareTo(positions[a.id] ?? -1),
-        );
-      }
-    }
     // History may contain active works too. Select distinct works, not
     // individual activity rows, and respect the current category filters.
     final bulkCandidates = <String, MediaEntry>{
@@ -225,7 +199,7 @@ extension _LibraryPages on _LibraryScreenState {
               style: Theme.of(context).textTheme.headlineSmall,
             ),
           ),
-          if (tab == 3 && bulkCandidates.isNotEmpty)
+          if ((tab == 2 || tab == 3) && bulkCandidates.isNotEmpty)
             IconButton(
               tooltip: 'Selecionar obras',
               color: Theme.of(context).colorScheme.onSurface,
@@ -283,13 +257,6 @@ extension _LibraryPages on _LibraryScreenState {
                 ),
               ),
             ),
-            DiaryShortcut(
-              Icons.checklist_rounded,
-              'Selecionar obras',
-              savingProgress || bulkCandidates.isEmpty
-                  ? null
-                  : () => deleteWorksInBulk(bulkCandidates),
-            ),
           ],
         ),
         const SizedBox(height: 16),
@@ -318,7 +285,7 @@ extension _LibraryPages on _LibraryScreenState {
           shortcuts: [
             DiaryShortcut(
               Icons.emoji_events_outlined,
-              'Conquistas Miauboxd',
+              'Conquistas',
               () => Navigator.of(context).push<void>(
                 MaterialPageRoute(
                   builder: (_) =>
@@ -328,7 +295,7 @@ extension _LibraryPages on _LibraryScreenState {
             ),
             DiaryShortcut(
               Icons.bar_chart_rounded,
-              'Minhas estatísticas',
+              'Estatísticas',
               () => Navigator.of(context).push<void>(
                 MaterialPageRoute(
                   builder: (statisticsContext) => StatisticsPage(
@@ -350,12 +317,6 @@ extension _LibraryPages on _LibraryScreenState {
                 ),
               ),
             ),
-            if (_patinhasYear != null && !favorites)
-              DiaryShortcut(
-                Icons.pets_outlined,
-                'Patinhas do Ano',
-                openPatinhasCampaign,
-              ),
           ],
         ),
         const SizedBox(height: 12),
@@ -441,8 +402,7 @@ extension _LibraryPages on _LibraryScreenState {
                   selectedKinds.length > 1 ||
                   platform != GamePlatformFilter.all ||
                   (tab == 2 &&
-                      (wishlistSort != 'library' ||
-                          wishlistGenre != null ||
+                      (wishlistGenre != null ||
                           wishlistSalesOnly ||
                           wishlistStreamingOnly)) ||
                   (tab == 3 &&
@@ -455,7 +415,6 @@ extension _LibraryPages on _LibraryScreenState {
                 var draftFavorites = favorites;
                 var draftPlatform =
                     gamePlatformFilters[tab] ?? GamePlatformFilter.all;
-                var draftSort = wishlistSort;
                 var draftGenre = wishlistGenres.contains(wishlistGenre)
                     ? wishlistGenre
                     : null;
@@ -549,20 +508,6 @@ extension _LibraryPages on _LibraryScreenState {
                             ),
                           ],
                           if (tab == 2 && !draftFavorites) ...[
-                            const SizedBox(height: 12),
-                            const Text('Ordenação'),
-                            MiauCategorySelect<String>(
-                              selected: draftSort,
-                              options: const {
-                                'library': 'Ordem da biblioteca',
-                                'recent': 'Adições recentes',
-                                'title': 'Título',
-                                'release': 'Lançamento mais recente',
-                                'rating': 'Minha avaliação',
-                              },
-                              onChanged: (value) =>
-                                  update(() => draftSort = value),
-                            ),
                             const SizedBox(height: 12),
                             const Text('Gênero'),
                             MiauCategorySelect<String>(
@@ -685,7 +630,6 @@ extension _LibraryPages on _LibraryScreenState {
                     ..addAll(draftKinds);
                   gamePlatformFilters[tab] = draftPlatform;
                   if (tab == 2) {
-                    wishlistSort = draftSort;
                     wishlistGenre = draftGenre;
                     wishlistSalesOnly = draftSalesOnly;
                     wishlistStreamingOnly = draftStreamingOnly;
@@ -898,8 +842,12 @@ extension _LibraryPages on _LibraryScreenState {
           visible.where((item) => item.kind == MediaKind.game).toList(),
         ),
       ];
-      for (final (key, title, group) in groups) {
-        if (group.isEmpty) continue;
+      for (final (key, title, source) in groups) {
+        if (source.isEmpty) continue;
+        final isGame = key == '2:play';
+        final kind = isGame ? MediaKind.game : MediaKind.series;
+        final order = readWishlistOrder(view.prefs, isGame);
+        final group = sortHomeEntries(source, order);
         final width = MediaQuery.sizeOf(context).width;
         final usable = width - (useSideNavigation(width) ? 218 : 0) - 32;
         final columns = (usable / 82).floor().clamp(2, 8).toInt();
@@ -917,6 +865,28 @@ extension _LibraryPages on _LibraryScreenState {
                     '$title (${group.length})',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
+                ),
+                HomeSectionOrderButton(
+                  key: ValueKey('wishlist-order-$key'),
+                  kind: kind,
+                  wishlist: true,
+                  value: order,
+                  onChanged: (value) async {
+                    final saved = await view.prefs.setString(
+                      wishlistOrderKey(isGame),
+                      value.name,
+                    );
+                    if (!mounted) return;
+                    if (saved) {
+                      rebuild(() => categoryPreviewLimits.remove(key));
+                    } else {
+                      ScaffoldMessenger.of(viewContext).showSnackBar(
+                        const SnackBar(
+                          content: Text('Não foi possível salvar a ordenação.'),
+                        ),
+                      );
+                    }
+                  },
                 ),
                 if (group.length > columns)
                   TextButton(

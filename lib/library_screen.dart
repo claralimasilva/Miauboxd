@@ -38,7 +38,89 @@ class _LibraryScreenState extends State<LibraryScreen>
   BuildContext get viewContext => context;
 
   void rebuild(VoidCallback change) {
-    if (mounted) setState(change);
+    if (!mounted) return;
+    setState(change);
+    if (_settingsRouteOpen) _settingsRevision.value++;
+  }
+
+  final _settingsRevision = ValueNotifier<int>(0);
+  final _settingsBuckets = <int, PageStorageBucket>{};
+  bool _settingsRouteOpen = false;
+  BuildContext? _settingsRouteContext;
+  int _discoverSettingsRevision = 0;
+
+  Future<void> openTabSettings({int? page}) async {
+    if (!mounted || _settingsRouteOpen || settingsOpen) return;
+    final target = page ?? tab;
+    _settingsRouteOpen = true;
+    DevEvents.setTab(5);
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (routeContext) {
+            _settingsRouteContext = routeContext;
+            return Scaffold(
+              appBar: AppBar(
+                leading: IconButton(
+                  tooltip: 'Voltar',
+                  onPressed: () => Navigator.of(routeContext).pop(),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                ),
+                title: Text(
+                  const [
+                    'Ajustes do Início',
+                    'Ajustes do Descobrir',
+                    'Ajustes da Lista',
+                    'Ajustes do Diário',
+                    'Ajustes',
+                  ][target],
+                ),
+                backgroundColor: Color(view.palette.header),
+                foregroundColor: Colors.white,
+                centerTitle: true,
+              ),
+              body: ValueListenableBuilder<int>(
+                valueListenable: _settingsRevision,
+                builder: (context, _, child) => _SettingsTab(
+                  storageBucket: _settingsBuckets.putIfAbsent(
+                    target,
+                    PageStorageBucket.new,
+                  ),
+                  sections: (context) => target == 4
+                      ? settingsSections(context)
+                      : contextualSettings(context, target),
+                ),
+              ),
+            );
+          },
+        ),
+      );
+    } finally {
+      _settingsRouteOpen = false;
+      _settingsRouteContext = null;
+      if (mounted) {
+        DevEvents.setTab(tab);
+        rebuild(() {
+          if (target == 1 || target == 2 || target == 4) {
+            _discoverSettingsRevision++;
+          }
+        });
+        if (_pendingWorkLink != null) unawaited(openSharedWorkLink());
+        if (_pendingProfileHandle != null) unawaited(openSharedProfile());
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant LibraryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_settingsRouteOpen &&
+        (oldWidget.palette != widget.palette ||
+            oldWidget.themeMode != widget.themeMode)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _settingsRouteOpen) _settingsRevision.value++;
+      });
+    }
   }
 
   late final ReleaseCalendarController calendar;
@@ -179,6 +261,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           year: year,
           entries: List.of(items),
           prefs: widget.prefs,
+          onOpenWork: openArtistWork,
         ),
       ),
     );
@@ -188,7 +271,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   Future<void> _showPatinhasCampaignOnce() async {
     if (!mounted ||
         _patinhasPopupBusy ||
-        settingsOpen ||
+        (settingsOpen || _settingsRouteOpen) ||
         tab != 0 ||
         ModalRoute.of(context)?.isCurrent != true ||
         widget.sharedDestination != null ||
@@ -276,7 +359,9 @@ class _LibraryScreenState extends State<LibraryScreen>
         }
       }
       final handle = _pendingProfileHandle;
-      if (!mounted || handle == null || settingsOpen) return;
+      if (!mounted || handle == null || settingsOpen || _settingsRouteOpen) {
+        return;
+      }
       final cloud = MiauCloud(client);
       await cloud.readSession();
       final user = cloud.userId;
@@ -363,7 +448,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           work == null ||
           _openingEntry ||
           savingProgress ||
-          settingsOpen) {
+          settingsOpen ||
+          _settingsRouteOpen) {
         return;
       }
       _pendingWorkLink = null;
@@ -631,6 +717,12 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (!mounted || savingProgress || syncingSteam || syncingPlayStation) {
       return;
     }
+    final routeContext = _settingsRouteContext;
+    if (routeContext != null &&
+        routeContext.mounted &&
+        ModalRoute.of(routeContext)?.isCurrent == true) {
+      Navigator.of(routeContext).pop();
+    }
     // Rebuild page-local state, not the repository or account. Keep pending
     // backup timers, successful offline cache, quotas and saved preferences.
     setState(() {
@@ -794,6 +886,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     socialTimer?.cancel();
     calendar.dispose();
     revealedCard.dispose();
+    _settingsRevision.dispose();
     pages.dispose();
     searchController.dispose();
     super.dispose();
@@ -822,11 +915,12 @@ class _LibraryScreenState extends State<LibraryScreen>
   MediaKind kind = MediaKind.series;
   final categoryFilters = <int, Set<MediaKind>>{};
   final gamePlatformFilters = <int, GamePlatformFilter>{};
-  String diaryMode = 'history';
-  String diaryPeriod = 'all';
+  late String diaryMode =
+      widget.prefs.getString('diary_default_mode_v1') ?? 'history';
+  late String diaryPeriod =
+      widget.prefs.getString('diary_default_period_v1') ?? 'all';
   String? diaryGenre;
   double diaryMinimumRating = 0;
-  String wishlistSort = 'library';
   String? wishlistGenre;
   bool wishlistSalesOnly = false;
   bool wishlistStreamingOnly = false;
@@ -1316,7 +1410,7 @@ class _LibraryScreenState extends State<LibraryScreen>
               IconButton(
                 tooltip: 'Ajustes',
                 color: Colors.white,
-                onPressed: () => toggleSettings(true),
+                onPressed: () => openTabSettings(),
                 icon: Icon(const UIconsRR().settings),
               ),
           ],
@@ -1360,7 +1454,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                   if (settingsOpen) toggleSettings(false);
                   selectTab(index);
                 },
-                onSettings: () => toggleSettings(true),
+                onSettings: () => openTabSettings(),
                 settingsSelected: settingsOpen,
               ),
             Expanded(

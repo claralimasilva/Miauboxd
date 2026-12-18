@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'cloud_backup.dart';
 import 'integration_http.dart';
 import 'miau_awards_page.dart';
+import 'library.dart';
 
 class AwardNotice {
   const AwardNotice(this.year, this.phase);
@@ -66,8 +67,16 @@ class AwardNoticeSource {
 }
 
 class AwardInboxTile extends StatefulWidget {
-  const AwardInboxTile({super.key, this.user, this.showPreference = true});
+  const AwardInboxTile({
+    super.key,
+    this.user,
+    this.showPreference = true,
+    this.preferenceOnly = false,
+    this.onOpenWork,
+  });
+  final Future<void> Function(MediaEntry)? onOpenWork;
   final bool showPreference;
+  final bool preferenceOnly;
   final String? user;
   @override
   State<AwardInboxTile> createState() => _AwardInboxTileState();
@@ -93,7 +102,7 @@ class _AwardInboxTileState extends State<AwardInboxTile> {
       enabled = p.getBool(key) ?? false;
       seen = p.getString('$key:seen');
     });
-    if (enabled) await load();
+    if (enabled && !widget.preferenceOnly) await load();
   }
 
   Future<void> load() async {
@@ -126,7 +135,7 @@ class _AwardInboxTileState extends State<AwardInboxTile> {
           failed = false;
         }
       });
-      if (value) await load();
+      if (value && !widget.preferenceOnly) await load();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -144,9 +153,11 @@ class _AwardInboxTileState extends State<AwardInboxTile> {
     await prefs?.setString('$key:seen', row.id);
     if (!mounted) return;
     setState(() => seen = row.id);
-    await Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute(builder: (_) => const MiauAwardsPage()));
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => MiauAwardsPage(onOpenWork: widget.onOpenWork),
+      ),
+    );
   }
 
   @override
