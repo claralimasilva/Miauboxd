@@ -753,6 +753,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                 username: review.username,
                 name: review.name,
                 avatar: review.avatar,
+                photoPng: review.photoPng,
                 rating: review.rating,
                 emotion: review.emotion,
                 spoilerReported: review.spoilerReported,
@@ -1115,7 +1116,7 @@ class _ReviewTile extends StatelessWidget {
           children: [
             Row(
               children: [
-                SocialAvatar(index: review.avatar),
+                SocialAvatar(index: review.avatar, photoPng: review.photoPng),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
