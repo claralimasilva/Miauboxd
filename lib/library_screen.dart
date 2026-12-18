@@ -815,6 +815,9 @@ class _LibraryScreenState extends State<LibraryScreen>
   MediaKind kind = MediaKind.series;
   final categoryFilters = <int, Set<MediaKind>>{};
   final gamePlatformFilters = <int, GamePlatformFilter>{};
+  String wishlistSort = 'library';
+  String? wishlistGenre;
+  bool wishlistSalesOnly = false;
   Set<MediaKind> filtersFor(int page) =>
       categoryFilters.putIfAbsent(page, () => <MediaKind>{});
   MediaKind? singleCategory(int page) =>
