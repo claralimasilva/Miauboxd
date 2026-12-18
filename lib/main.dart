@@ -57,6 +57,7 @@ import 'miau_awards.dart';
 import 'miau_award_service.dart';
 import 'profile_summary.dart';
 import 'social_profile_view.dart';
+import 'profile_faq_page.dart';
 import 'social_profile_page.dart';
 import 'social_profile_link.dart';
 import 'social_search_results.dart';
