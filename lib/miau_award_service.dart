@@ -47,7 +47,10 @@ class MiauAwardService {
     // Never reuse a voting state across the opening/closing boundary.
     final edition = cached.$2;
     for (final boundary in [edition?.opensAt, edition?.closesAt]) {
-      if (boundary != null && cached.$1.isBefore(boundary) && !now.isBefore(boundary)) return false;
+      if (boundary != null &&
+          cached.$1.isBefore(boundary) &&
+          !now.isBefore(boundary))
+        return false;
     }
     return true;
   }

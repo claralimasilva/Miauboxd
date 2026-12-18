@@ -40,7 +40,9 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
     if (!widget.enabled || loading) return;
     if (force) {
       final now = DateTime.now();
-      if (_lastManualRefresh != null && now.difference(_lastManualRefresh!) < const Duration(seconds: 15)) return;
+      if (_lastManualRefresh != null &&
+          now.difference(_lastManualRefresh!) < const Duration(seconds: 15))
+        return;
       _lastManualRefresh = now;
     }
     setState(() {
@@ -75,153 +77,177 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
       body: RefreshIndicator(
         onRefresh: load,
         child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(16),
-        children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 620),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'O ano na visão dos miaus',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineSmall,
-                  ),
-                  const SizedBox(height: 8),
-                  if (loading && edition == null) const LinearProgressIndicator(),
-                  if (failed)
-                    const Text('Não foi possível consultar. Puxe para baixo para tentar novamente.', textAlign: TextAlign.center),
-                  if (edition == null)
-                    const Text(
-                      'Edição especial de 2026: votação prevista de 23 a 29 de dezembro. '
-                      'A cédula será disponibilizada após validação das indicações.',
-                      textAlign: TextAlign.center,
-                    )
-                  else
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          children: [
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                     Text(
-                      '${edition!.year} · ${edition!.isOpen ? 'Votação aberta' : 'Votação indisponível'}',
+                      'O ano na visão dos miaus',
                       textAlign: TextAlign.center,
+                      style: theme.textTheme.headlineSmall,
                     ),
+                    const SizedBox(height: 8),
+                    if (loading && edition == null)
+                      const LinearProgressIndicator(),
+                    if (failed)
+                      const Text(
+                        'Não foi possível consultar. Puxe para baixo para tentar novamente.',
+                        textAlign: TextAlign.center,
+                      ),
+                    if (edition == null)
+                      const Text(
+                        'Edição especial de 2026: votação prevista de 23 a 29 de dezembro. '
+                        'A cédula será disponibilizada após validação das indicações.',
+                        textAlign: TextAlign.center,
+                      )
+                    else
+                      Text(
+                        '${edition!.year} · ${edition!.isOpen ? 'Votação aberta' : 'Votação indisponível'}',
+                        textAlign: TextAlign.center,
+                      ),
 
-                  if (edition?.hasResults == true)
-                    Card(
-                      child: ListTile(
-                        leading: const Icon(Icons.emoji_events_rounded),
-                        title: Text('Vencedores de ${edition!.year}'),
-                        subtitle: const Text('Resultados oficiais publicados'),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => Navigator.of(context).push<void>(
+                    if (edition?.hasResults == true)
+                      Card(
+                        child: ListTile(
+                          leading: const Icon(Icons.emoji_events_rounded),
+                          title: Text('Vencedores de ${edition!.year}'),
+                          subtitle: const Text(
+                            'Resultados oficiais publicados',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => AwardResultsPage(
+                                year: edition!.year,
+                                read: () => service.results(edition!.year),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (widget.enabled &&
+                        edition?.acceptsSuggestions(DateTime.now()) == true &&
+                        !failed)
+                      FilledButton.icon(
+                        onPressed: () => Navigator.of(context).push<void>(
                           MaterialPageRoute(
-                            builder: (_) => AwardResultsPage(
+                            builder: (_) => AwardSuggestionPage(
+                              service: service,
                               year: edition!.year,
-                              read: () => service.results(edition!.year),
                             ),
                           ),
                         ),
+                        icon: const Icon(Icons.add_rounded),
+                        label: const Text('Indicar uma obra'),
                       ),
-                    ),
-                  if (widget.enabled &&
-                      edition?.acceptsSuggestions(DateTime.now()) == true &&
-                      !failed)
-                    FilledButton.icon(
-                      onPressed: () => Navigator.of(context).push<void>(
-                        MaterialPageRoute(
-                          builder: (_) => AwardSuggestionPage(
-                            service: service,
-                            year: edition!.year,
-                          ),
-                        ),
-                      ),
-                      icon: const Icon(Icons.add_rounded),
-                      label: const Text('Indicar uma obra'),
-                    ),
-                  const SizedBox(height: 16),
-                  for (final prize in AwardPrize.values)
-                    Card(
-                      clipBehavior: Clip.antiAlias,
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          children: [
-                            MiauAwardTrophy(prize: prize),
-                            Text(
-                              prize.label,
-                              style: theme.textTheme.titleLarge,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              prize == AwardPrize.gold
-                                  ? 'As obras favoritas da comunidade.'
-                                  : 'As obras que mais decepcionaram.',
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 8),
-                            SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                spacing: 8,
-                                children: [
-                                for (final category in AwardCategory.values.where(
-                              (category) => category.prize == prize,
-                            ))
-                              OutlinedButton(
-                                child: Text(category.label),
-                                onPressed: () => Navigator.of(context).push<void>(
-                                  MaterialPageRoute(
-                                    builder: (_) => AwardCategoryPage(
-                                      category: category,
-                                      edition: loading || failed ? _readOnlyEdition(edition) : edition,
-                                      service: widget.enabled ? service : null,
-                                    ),
-                                  ),
+                    const SizedBox(height: 16),
+                    for (final prize in AwardPrize.values)
+                      Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            children: [
+                              MiauAwardTrophy(prize: prize),
+                              Text(
+                                prize.label,
+                                style: theme.textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                prize == AwardPrize.gold
+                                    ? 'As obras favoritas da comunidade.'
+                                    : 'As obras que mais decepcionaram.',
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 8),
+                              SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  spacing: 8,
+                                  children: [
+                                    for (final category
+                                        in AwardCategory.values.where(
+                                          (category) => category.prize == prize,
+                                        ))
+                                      OutlinedButton(
+                                        child: Text(category.label),
+                                        onPressed: () =>
+                                            Navigator.of(context).push<void>(
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    AwardCategoryPage(
+                                                      category: category,
+                                                      edition: loading || failed
+                                                          ? _readOnlyEdition(
+                                                              edition,
+                                                            )
+                                                          : edition,
+                                                      service: widget.enabled
+                                                          ? service
+                                                          : null,
+                                                    ),
+                                              ),
+                                            ),
+                                      ),
+                                  ],
                                 ),
                               ),
-                                ],
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => AwardRulesPage(edition: edition),
-                      ),
-                    ),
-                    icon: const Icon(Icons.description_outlined),
-                    label: const Text('Regulamento e calendário'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => AwardResultsHistoryPage(
-                          service: widget.enabled ? service : null,
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => AwardRulesPage(edition: edition),
                         ),
                       ),
+                      icon: const Icon(Icons.description_outlined),
+                      label: const Text('Regulamento e calendário'),
                     ),
-                    icon: const Icon(Icons.history_rounded),
-                    label: const Text('Resultados e histórico de edições'),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'As premiações são coletivas e independentes da retrospectiva pessoal Patinhas do Ano.',
-                    textAlign: TextAlign.center,
-                  ),
-                ],
+                    OutlinedButton.icon(
+                      onPressed: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(
+                          builder: (_) => AwardResultsHistoryPage(
+                            service: widget.enabled ? service : null,
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.history_rounded),
+                      label: const Text('Resultados e histórico de edições'),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'As premiações são coletivas e independentes da retrospectiva pessoal Patinhas do Ano.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }
 
-  AwardEdition? _readOnlyEdition(AwardEdition? value) => value == null ? null : AwardEdition(year: value.year, nominees: value.nominees, rules: value.rules, opensAt: value.opensAt, closesAt: value.closesAt, hasResults: value.hasResults);
+  AwardEdition? _readOnlyEdition(AwardEdition? value) => value == null
+      ? null
+      : AwardEdition(
+          year: value.year,
+          nominees: value.nominees,
+          rules: value.rules,
+          opensAt: value.opensAt,
+          closesAt: value.closesAt,
+          hasResults: value.hasResults,
+        );
 }
 
 class AwardCategoryPage extends StatefulWidget {

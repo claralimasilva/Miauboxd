@@ -305,98 +305,96 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
       child: RefreshIndicator(
         onRefresh: () => _load(),
         child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (_busy) const LinearProgressIndicator(),
-          if (_error != null) ...[
-            Text(_error!),
-          ],
-          if (_visible) ...[
-            Text('@${widget.post.username}'),
-            if (widget.showPost) Text(widget.post.body),
-            const Divider(),
-            if (_rows.isEmpty) const Text('Nenhuma resposta ainda.'),
-            for (final row in _rows)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          SocialAvatar(
-                            index: row.avatar,
-                            photoPng: row.photoPng,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(row.name),
-                                Text(
-                                  '@${row.username}${row.editedAt == null ? '' : ' · Editado'}',
-                                ),
-                              ],
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (_busy) const LinearProgressIndicator(),
+            if (_error != null) ...[Text(_error!)],
+            if (_visible) ...[
+              Text('@${widget.post.username}'),
+              if (widget.showPost) Text(widget.post.body),
+              const Divider(),
+              if (_rows.isEmpty) const Text('Nenhuma resposta ainda.'),
+              for (final row in _rows)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            SocialAvatar(
+                              index: row.avatar,
+                              photoPng: row.photoPng,
                             ),
-                          ),
-                          if (row.author == widget.user) ...[
-                            IconButton(
-                              tooltip: 'Editar comentário',
-                              onPressed: _busy ? null : () => _edit(row),
-                              icon: const Icon(Icons.edit_outlined),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(row.name),
+                                  Text(
+                                    '@${row.username}${row.editedAt == null ? '' : ' · Editado'}',
+                                  ),
+                                ],
+                              ),
                             ),
-                            IconButton(
-                              tooltip: 'Excluir resposta',
-                              onPressed: _busy ? null : () => _delete(row),
-                              icon: const Icon(Icons.delete_outline),
-                            ),
+                            if (row.author == widget.user) ...[
+                              IconButton(
+                                tooltip: 'Editar comentário',
+                                onPressed: _busy ? null : () => _edit(row),
+                                icon: const Icon(Icons.edit_outlined),
+                              ),
+                              IconButton(
+                                tooltip: 'Excluir resposta',
+                                onPressed: _busy ? null : () => _delete(row),
+                                icon: const Icon(Icons.delete_outline),
+                              ),
+                            ],
                           ],
-                        ],
-                      ),
-                      Text(row.body),
-                      TextButton.icon(
-                        key: ValueKey('community-reply-like:${row.id}'),
-                        onPressed: _busy || !_reactions.containsKey(row.id)
-                            ? null
-                            : () => _like(row),
-                        icon: Icon(
-                          _reactions[row.id]?.liked == true
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          size: 18,
                         ),
-                        label: Text(
-                          _reactions[row.id]?.total.toString() ?? '—',
+                        Text(row.body),
+                        TextButton.icon(
+                          key: ValueKey('community-reply-like:${row.id}'),
+                          onPressed: _busy || !_reactions.containsKey(row.id)
+                              ? null
+                              : () => _like(row),
+                          icon: Icon(
+                            _reactions[row.id]?.liked == true
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            size: 18,
+                          ),
+                          label: Text(
+                            _reactions[row.id]?.total.toString() ?? '—',
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
+              if (_more)
+                TextButton(
+                  onPressed: _busy ? null : () => _load(append: true),
+                  child: const Text('Carregar mais'),
+                ),
+              TextField(
+                controller: _text,
+                enabled: !_busy,
+                onChanged: (_) => setState(() {}),
+                maxLength: 1000,
+                minLines: 1,
+                maxLines: null,
+                decoration: const InputDecoration(labelText: 'Resposta'),
               ),
-            if (_more)
-              TextButton(
-                onPressed: _busy ? null : () => _load(append: true),
-                child: const Text('Carregar mais'),
+              FilledButton(
+                onPressed: _busy || _text.text.trim().isEmpty ? null : _send,
+                child: const Text('Responder'),
               ),
-            TextField(
-              controller: _text,
-              enabled: !_busy,
-              onChanged: (_) => setState(() {}),
-              maxLength: 1000,
-              minLines: 1,
-              maxLines: null,
-              decoration: const InputDecoration(labelText: 'Resposta'),
-            ),
-            FilledButton(
-              onPressed: _busy || _text.text.trim().isEmpty ? null : _send,
-              child: const Text('Responder'),
-            ),
+            ],
           ],
-        ],
-      ),
+        ),
       ),
     ),
   );

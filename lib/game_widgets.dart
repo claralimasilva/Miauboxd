@@ -202,18 +202,18 @@ class GamePlatformChips extends StatelessWidget {
     child: Row(
       spacing: 6,
       children: [
-      for (final value in GamePlatformFilter.values)
-        ChoiceChip(
-          visualDensity: VisualDensity.compact,
-          label: Text(switch (value) {
-            GamePlatformFilter.all => 'Todas as plataformas',
-            GamePlatformFilter.steam => 'Steam',
-            GamePlatformFilter.playstation => 'PlayStation',
-            GamePlatformFilter.unlinked => 'Sem vínculo',
-          }),
-          selected: selected == value,
-          onSelected: (_) => onChanged(value),
-        ),
+        for (final value in GamePlatformFilter.values)
+          ChoiceChip(
+            visualDensity: VisualDensity.compact,
+            label: Text(switch (value) {
+              GamePlatformFilter.all => 'Todas as plataformas',
+              GamePlatformFilter.steam => 'Steam',
+              GamePlatformFilter.playstation => 'PlayStation',
+              GamePlatformFilter.unlinked => 'Sem vínculo',
+            }),
+            selected: selected == value,
+            onSelected: (_) => onChanged(value),
+          ),
       ],
     ),
   );

@@ -292,42 +292,42 @@ extension _LibraryPages on _LibraryScreenState {
           child: Row(
             spacing: 8,
             children: [
-            if (!favorites && (tab == 0 || tab == 2 || tab == 3))
-              ChoiceChip(
-                label: const Text('Todos'),
-                selected: selectedKinds.isEmpty,
-                onSelected: (_) => rebuild(() {
-                  selectedKinds.clear();
-                  resetCategoryPreviews(tab);
-                }),
-              ),
-            FilterChip(
-              avatar: Icon(const UIconsRR().heart, size: 17),
-              label: const Text('Favoritos'),
-              selected: favoriteTabs.contains(tab),
-              onSelected: (value) => rebuild(() {
-                if (value) {
-                  favoriteTabs.add(tab);
-                } else {
-                  favoriteTabs.remove(tab);
-                }
-              }),
-            ),
-            if (!favorites)
-              for (final value in MediaKind.values)
-                FilterChip(
-                  avatar: Icon(mediaKindIcon(value), size: 17),
-                  label: Text(kinds[value.index]),
-                  selected: selectedKinds.contains(value),
-                  onSelected: (checked) => rebuild(() {
+              if (!favorites && (tab == 0 || tab == 2 || tab == 3))
+                ChoiceChip(
+                  label: const Text('Todos'),
+                  selected: selectedKinds.isEmpty,
+                  onSelected: (_) => rebuild(() {
+                    selectedKinds.clear();
                     resetCategoryPreviews(tab);
-                    if (checked) {
-                      selectedKinds.add(value);
-                    } else {
-                      selectedKinds.remove(value);
-                    }
                   }),
                 ),
+              FilterChip(
+                avatar: Icon(const UIconsRR().heart, size: 17),
+                label: const Text('Favoritos'),
+                selected: favoriteTabs.contains(tab),
+                onSelected: (value) => rebuild(() {
+                  if (value) {
+                    favoriteTabs.add(tab);
+                  } else {
+                    favoriteTabs.remove(tab);
+                  }
+                }),
+              ),
+              if (!favorites)
+                for (final value in MediaKind.values)
+                  FilterChip(
+                    avatar: Icon(mediaKindIcon(value), size: 17),
+                    label: Text(kinds[value.index]),
+                    selected: selectedKinds.contains(value),
+                    onSelected: (checked) => rebuild(() {
+                      resetCategoryPreviews(tab);
+                      if (checked) {
+                        selectedKinds.add(value);
+                      } else {
+                        selectedKinds.remove(value);
+                      }
+                    }),
+                  ),
             ],
           ),
         ),
@@ -339,19 +339,19 @@ extension _LibraryPages on _LibraryScreenState {
             child: Row(
               spacing: 6,
               children: [
-              for (final category in [
-                'Todos',
-                'Episódios',
-                'Filmes',
-                'Séries',
-                'Jogos',
-              ])
-                ChoiceChip(
-                  label: Text(category),
-                  selected: favoriteCategory == category,
-                  onSelected: (_) =>
-                      rebuild(() => favoriteCategories[tab] = category),
-                ),
+                for (final category in [
+                  'Todos',
+                  'Episódios',
+                  'Filmes',
+                  'Séries',
+                  'Jogos',
+                ])
+                  ChoiceChip(
+                    label: Text(category),
+                    selected: favoriteCategory == category,
+                    onSelected: (_) =>
+                        rebuild(() => favoriteCategories[tab] = category),
+                  ),
               ],
             ),
           ),

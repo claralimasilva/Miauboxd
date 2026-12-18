@@ -225,9 +225,7 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Amigos'),
-    ),
+    appBar: AppBar(title: const Text('Amigos')),
     body: RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(

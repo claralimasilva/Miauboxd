@@ -998,9 +998,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Perfil'),
-    ),
+    appBar: AppBar(title: const Text('Perfil')),
     body: FutureBuilder<(SocialPerson?, (int, int)?, List<SharedWorkCount>, bool?)>(
       future: _person,
       builder: (context, snapshot) {
