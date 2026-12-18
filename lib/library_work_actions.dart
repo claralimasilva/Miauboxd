@@ -16,12 +16,21 @@ extension _LibraryWorkActions on _LibraryScreenState {
         : result is Set<String>
         ? result
         : <String>{};
-    if (selected.isEmpty) return;
-
     final expected = {
       for (final entry in snapshot)
         if (selected.contains(entry.id)) entry.id: encodeLibrary([entry]),
     };
+    await applyBulkWorkChanges(expected, selected, action);
+  }
+
+  /// Shared by Lista and the local owner's Perfil. Remote profile widgets
+  /// never receive this callback or its live local library.
+  Future<bool> applyBulkWorkChanges(
+    Map<String, String> expected,
+    Set<String> selected,
+    BulkWorkAction? action,
+  ) async {
+    if (!mounted || selected.isEmpty) return false;
     final current = {
       for (final entry in items)
         if (selected.contains(entry.id)) entry.id: encodeLibrary([entry]),
@@ -35,7 +44,11 @@ extension _LibraryWorkActions on _LibraryScreenState {
           content: Text('A biblioteca mudou. Selecione as obras novamente.'),
         ),
       );
-      return;
+      return false;
+    }
+    if (action?.status != null &&
+        items.any((entry) => selected.contains(entry.id) && entry.isSoftware)) {
+      return false;
     }
     final count = selected.length;
     if (action == BulkWorkAction.pin || action == BulkWorkAction.unpin) {
@@ -49,7 +62,7 @@ extension _LibraryWorkActions on _LibraryScreenState {
         'library_pinned_ids',
         nextPins.toList(),
       );
-      if (!mounted) return;
+      if (!mounted) return saved;
       if (saved) rebuild(() {});
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -58,7 +71,7 @@ extension _LibraryWorkActions on _LibraryScreenState {
           ),
         ),
       );
-      return;
+      return saved;
     }
     final next = <MediaEntry>[
       for (final entry in items)
@@ -87,6 +100,7 @@ extension _LibraryWorkActions on _LibraryScreenState {
         context,
       ).showSnackBar(const SnackBar(content: Text(AppFailure.storageMessage)));
     }
+    return saved;
   }
 
   Future<void> refreshMetadata(MediaEntry item) async {

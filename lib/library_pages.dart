@@ -8,6 +8,9 @@ extension _LibraryPages on _LibraryScreenState {
         entries: items,
         prefs: view.prefs,
         restoreAccountLibrary: restoreAccountLibrary,
+        batchOwner: () => view.prefs.getString(cloudLocalOwnerKey),
+        onBatchWorks: (expected, selection) =>
+            applyBulkWorkChanges(expected, selection.ids, selection.action),
         onSocialChanged: scheduleSocialSync,
         onAccountConnected: () {
           unawaited(initializeSocialSync());

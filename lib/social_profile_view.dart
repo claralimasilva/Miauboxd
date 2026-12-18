@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_failure.dart';
+import 'bulk_delete_page.dart';
 import 'cloud_backup.dart';
 import 'cloud_backup_panel.dart';
 import 'library.dart';
@@ -16,7 +17,9 @@ import 'social_connections_page.dart';
 import 'social_profile_page.dart';
 import 'social_profiles.dart';
 import 'social_profile_link.dart';
+
 import 'package:share_plus/share_plus.dart';
+
 import 'social_hidden_works_page.dart';
 import 'social_library.dart';
 import 'social_remote_library.dart';
@@ -41,6 +44,12 @@ String _kindLabel(MediaKind kind) => switch (kind) {
   MediaKind.game => 'Jogos',
 };
 
+typedef ProfileBatchWorks =
+    Future<bool> Function(
+      Map<String, String> expected,
+      BulkWorkSelection selection,
+    );
+
 /// Identical header and library grouping for owner and visitor. The caller
 /// supplies only entries authorized for that audience, never a private backup.
 class SocialProfileView extends StatelessWidget {
@@ -59,6 +68,9 @@ class SocialProfileView extends StatelessWidget {
     this.onFollowers,
     this.onFollowing,
     this.headerAction,
+    this.onBatchWorks,
+    this.readOwnEntries,
+    this.batchOwner,
   });
 
   final String name;
@@ -74,6 +86,9 @@ class SocialProfileView extends StatelessWidget {
   final VoidCallback? onFollowers;
   final VoidCallback? onFollowing;
   final Widget? headerAction;
+  final ProfileBatchWorks? onBatchWorks;
+  final List<MediaEntry> Function()? readOwnEntries;
+  final String? Function()? batchOwner;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -134,6 +149,17 @@ class SocialProfileView extends StatelessWidget {
                 )
                 .toList(growable: false),
             onOpen: onOpen,
+            onBatchWorks: onBatchWorks,
+            batchOwner: batchOwner,
+            readOwnEntries: readOwnEntries == null
+                ? null
+                : () => readOwnEntries!()
+                      .where(
+                        (entry) => section.$2 == null
+                            ? entry.favorite
+                            : entry.status == section.$2,
+                      )
+                      .toList(growable: false),
           ),
     ],
   );
@@ -241,12 +267,18 @@ class _ProfileStatusTile extends StatelessWidget {
     required this.icon,
     required this.entries,
     this.onOpen,
+    this.onBatchWorks,
+    this.readOwnEntries,
+    this.batchOwner,
   });
 
   final String title;
   final IconData icon;
   final List<MediaEntry> entries;
   final ValueChanged<MediaEntry>? onOpen;
+  final ProfileBatchWorks? onBatchWorks;
+  final List<MediaEntry> Function()? readOwnEntries;
+  final String? Function()? batchOwner;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -264,15 +296,52 @@ class _ProfileStatusTile extends StatelessWidget {
                 title: Text(_kindLabel(kind)),
                 subtitle: Text('${works.length} obras'),
                 trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(
-                    builder: (_) => _ProfileWorksPage(
-                      title: '$title · ${_kindLabel(kind)}',
-                      works: works,
-                      onOpen: onOpen,
+                onTap: () {
+                  final owner = batchOwner?.call();
+                  final canEdit =
+                      onBatchWorks != null &&
+                      readOwnEntries != null &&
+                      batchOwner != null;
+                  bool valid() => batchOwner?.call() == owner;
+                  Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => _ProfileWorksPage(
+                        title: '$title · ${_kindLabel(kind)}',
+                        works: works,
+                        onOpen: onOpen == null
+                            ? null
+                            : (work) {
+                                if (!canEdit || valid()) onOpen!(work);
+                              },
+                        isCurrentOwner: canEdit ? valid : null,
+                        readWorks: canEdit
+                            ? () => valid()
+                                  ? readOwnEntries!()
+                                        .where((e) => e.kind == kind)
+                                        .toList()
+                                  : const []
+                            : null,
+                        onApply: canEdit
+                            ? (expected, selection) async {
+                                if (!valid()) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'A conta da biblioteca mudou.',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                  return false;
+                                }
+                                return onBatchWorks!(expected, selection);
+                              }
+                            : null,
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                },
               );
             },
           ),
@@ -281,39 +350,149 @@ class _ProfileStatusTile extends StatelessWidget {
   );
 }
 
-class _ProfileWorksPage extends StatelessWidget {
+class _ProfileWorksPage extends StatefulWidget {
   const _ProfileWorksPage({
     required this.title,
     required this.works,
     this.onOpen,
+    this.readWorks,
+    this.isCurrentOwner,
+    this.onApply,
   });
 
   final String title;
   final List<MediaEntry> works;
   final ValueChanged<MediaEntry>? onOpen;
+  final List<MediaEntry> Function()? readWorks;
+  final bool Function()? isCurrentOwner;
+  final ProfileBatchWorks? onApply;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title)),
-    body: works.isEmpty
-        ? const Center(child: Text('Nenhuma obra nesta categoria.'))
-        : ListView.builder(
-            itemCount: works.length,
-            itemBuilder: (context, index) {
-              final work = works[index];
-              return ListTile(
-                leading: MediaPoster(
-                  url: work.poster,
-                  kind: work.kind,
-                  height: 52,
-                ),
-                title: Text(work.title),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: onOpen == null ? null : () => onOpen!(work),
-              );
-            },
+  State<_ProfileWorksPage> createState() => _ProfileWorksPageState();
+}
+
+class _ProfileWorksPageState extends State<_ProfileWorksPage> {
+  late var _works = widget.works;
+  final _selected = <String, String>{};
+  bool _selecting = false, _busy = false;
+
+  void _toggle(MediaEntry work) => setState(() {
+    _selecting = true;
+    if (_selected.remove(work.id) == null) {
+      _selected[work.id] = encodeLibrary([work]);
+    }
+  });
+
+  void _closeSelection() => setState(() {
+    _selecting = false;
+    _selected.clear();
+  });
+
+  Future<void> _apply(BulkWorkAction action) async {
+    if (_busy || _selected.isEmpty || widget.onApply == null) return;
+    final expected = Map<String, String>.of(_selected);
+    final selection = BulkWorkSelection(action, expected.keys.toSet());
+    setState(() => _busy = true);
+    try {
+      if (!await confirmBulkWorkAction(context, action, expected.length) ||
+          !mounted) {
+        return;
+      }
+      final saved = await widget.onApply!(expected, selection);
+      if (!mounted || (!saved && (widget.isCurrentOwner?.call() ?? true))) {
+        return;
+      }
+      setState(() {
+        _works = widget.readWorks!();
+        _selecting = false;
+        _selected.clear();
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final edit = widget.onApply != null && widget.readWorks != null;
+    final canMove = !_works.any(
+      (entry) => _selected.containsKey(entry.id) && entry.isSoftware,
+    );
+    return PopScope(
+      canPop: !_selecting && !_busy,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selecting && !_busy) _closeSelection();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            _selecting
+                ? (_selected.length == 1
+                      ? '1 selecionada'
+                      : '${_selected.length} selecionadas')
+                : widget.title,
           ),
-  );
+          actions: [
+            if (_selecting)
+              PopupMenuButton<BulkWorkAction>(
+                enabled: !_busy && _selected.isNotEmpty,
+                tooltip: 'Ações em lote',
+                onSelected: _apply,
+                icon: const Icon(Icons.more_vert_rounded),
+                itemBuilder: (_) => [
+                  for (final action in BulkWorkAction.values)
+                    if (action.status == null || canMove)
+                      PopupMenuItem(value: action, child: Text(action.label)),
+                ],
+              ),
+            if (_selecting)
+              IconButton(
+                tooltip: 'Cancelar seleção',
+                onPressed: _busy ? null : _closeSelection,
+                icon: const Icon(Icons.close_rounded),
+              )
+            else if (edit && _works.isNotEmpty)
+              IconButton(
+                tooltip: 'Selecionar obras',
+                onPressed: () => setState(() => _selecting = true),
+                icon: const Icon(Icons.checklist_rounded),
+              ),
+          ],
+        ),
+        body: _works.isEmpty
+            ? const Center(child: Text('Nenhuma obra nesta categoria.'))
+            : ListView.builder(
+                itemCount: _works.length,
+                itemBuilder: (context, index) {
+                  final work = _works[index];
+                  final cover = MediaPoster(
+                    url: work.poster,
+                    kind: work.kind,
+                    height: 52,
+                  );
+                  if (_selecting) {
+                    return CheckboxListTile(
+                      key: ValueKey('profile-batch-${work.id}'),
+                      title: Text(work.title),
+                      secondary: cover,
+                      value: _selected.containsKey(work.id),
+                      onChanged: _busy ? null : (_) => _toggle(work),
+                    );
+                  }
+                  return ListTile(
+                    leading: cover,
+                    title: Text(work.title),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: widget.onOpen == null
+                        ? null
+                        : () => widget.onOpen!(work),
+                    onLongPress: edit ? () => _toggle(work) : null,
+                  );
+                },
+              ),
+      ),
+    );
+  }
 }
 
 class MySocialProfileTab extends StatefulWidget {
@@ -328,6 +507,8 @@ class MySocialProfileTab extends StatefulWidget {
     this.restoreAccountLibrary,
     this.onAccountConnected,
     this.onSocialChanged,
+    this.onBatchWorks,
+    this.batchOwner,
   });
 
   final bool active;
@@ -339,6 +520,8 @@ class MySocialProfileTab extends StatefulWidget {
   final Future<bool> Function(List<MediaEntry>)? restoreAccountLibrary;
   final VoidCallback? onAccountConnected;
   final VoidCallback? onSocialChanged;
+  final ProfileBatchWorks? onBatchWorks;
+  final String? Function()? batchOwner;
 
   @override
   State<MySocialProfileTab> createState() => _MySocialProfileTabState();
@@ -581,6 +764,9 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
             photoPng: profile?.photoPng,
             counts: _counts,
             entries: widget.entries,
+            onBatchWorks: widget.onBatchWorks,
+            readOwnEntries: () => widget.entries,
+            batchOwner: widget.batchOwner,
             onFollowers: () => _openConnections(SocialConnectionList.followers),
             onFollowing: () => _openConnections(SocialConnectionList.following),
             headerAction: Column(
