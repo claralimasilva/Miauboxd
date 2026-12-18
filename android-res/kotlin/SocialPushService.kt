@@ -37,7 +37,8 @@ object SocialPush {
         "likes" to "Curtidas",
         "replies" to "Respostas",
         "mentions" to "Menções",
-        "weekly" to "Resumo semanal de atividades"
+        "weekly" to "Resumo semanal de atividades",
+        "promotions" to "Promoções de jogos"
     )
     private fun channelId(category: String) = "miauboxd_social_${category}_v1"
     private fun category(kind: String?) = when (kind) {
@@ -46,6 +47,7 @@ object SocialPush {
         "4" -> "replies"
         "5" -> "mentions"
         "6" -> "weekly"
+        "7" -> "promotions"
         else -> null
     }
     private fun ensureChannel(c: Context) {
@@ -56,10 +58,13 @@ object SocialPush {
         for ((key, name) in categories) {
             val id = channelId(key)
             if (m.getNotificationChannel(id) != null) continue
-            val channel = NotificationChannel(id, name, old?.importance ?: NotificationManager.IMPORTANCE_DEFAULT)
-            channel.setSound(if (old == null) sound else old.sound,
-                old?.audioAttributes ?: AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
-            channel.enableVibration(old?.shouldVibrate() ?: true)
+            // Promotions are a separate user-controlled channel, not a copy of
+            // the legacy social mute preference.
+            val previous = if (key == "promotions") null else old
+            val channel = NotificationChannel(id, name, previous?.importance ?: NotificationManager.IMPORTANCE_DEFAULT)
+            channel.setSound(if (previous == null) sound else previous.sound,
+                previous?.audioAttributes ?: AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
+            channel.enableVibration(previous?.shouldVibrate() ?: true)
             m.createNotificationChannel(channel)
         }
     }
@@ -67,7 +72,7 @@ object SocialPush {
     fun channelAllowed(c: Context): Boolean {
         if (Build.VERSION.SDK_INT < 26) return true
         ensureChannel(c)
-        return categories.keys.any { manager(c).getNotificationChannel(channelId(it))?.importance != NotificationManager.IMPORTANCE_NONE }
+        return categories.keys.filter { it != "promotions" }.any { manager(c).getNotificationChannel(channelId(it))?.importance != NotificationManager.IMPORTANCE_NONE }
     }
 
     fun state(c: Context): Map<String, Any?> = mapOf(
@@ -148,6 +153,7 @@ object SocialPush {
             "4" -> "Você recebeu uma resposta."
             "5" -> "Você recebeu uma menção."
             "6" -> "Tem novidades de quem você segue. Veja as atividades."
+            "7" -> "Há uma novidade de preço na sua lista Quero jogar. Confira no Miauboxd."
             else -> return
         }
         val weekly = data["kind"] == "6"
@@ -157,7 +163,7 @@ object SocialPush {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         manager(c).notify(if (Build.VERSION.SDK_INT >= 23) "social:" + event else "social", 7306,
-            builder.setSmallIcon(R.drawable.ic_notification).setContentTitle("Miau! Comunidade")
+            builder.setSmallIcon(R.drawable.ic_notification).setContentTitle(if (data["kind"] == "7") "Miau! Promoções" else "Miau! Comunidade")
                 .setContentText(message).setContentIntent(open).setAutoCancel(true)
                 .setVisibility(Notification.VISIBILITY_PRIVATE).build())
         // Bound the delivery ledger. FCM retries use the same event identity.
