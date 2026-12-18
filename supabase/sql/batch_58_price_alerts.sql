@@ -140,7 +140,7 @@ grant all on public.miauboxd_price_poll_state to service_role;
 
 create or replace function public.miauboxd_price_claim()
 returns table(app_id bigint)
-language plpgsql security invoker set search_path = '' as $
+language plpgsql security invoker set search_path = '' as $$
 declare
  slots integer;
 begin
@@ -169,14 +169,14 @@ begin
  )
  select claimed.app_id from claimed;
 end;
-$;
+$$;
 revoke all on function public.miauboxd_price_claim() from public,anon,authenticated;
 grant execute on function public.miauboxd_price_claim() to service_role;
 
 -- Bound each account's watchlist so a single account cannot create an
 -- arbitrarily large subscription set. Disabled watches count towards the cap.
 create or replace function public.miauboxd_price_watch_limit()
-returns trigger language plpgsql security invoker set search_path = '' as $
+returns trigger language plpgsql security invoker set search_path = '' as $$
 begin
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(new.user_id::text, 5813));
  if (select count(*) from public.miauboxd_price_watches w where w.user_id = new.user_id) >= 100 then
@@ -184,7 +184,7 @@ begin
  end if;
  return new;
 end;
-$;
+$$;
 revoke all on function public.miauboxd_price_watch_limit() from public, anon, authenticated;
 create trigger price_watch_limit before insert on public.miauboxd_price_watches
  for each row execute function public.miauboxd_price_watch_limit();
