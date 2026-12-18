@@ -262,7 +262,7 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
                           controller: _draft,
                           enabled: !_sending,
                           minLines: 1,
-                          maxLines: 5,
+                          maxLines: null,
                           maxLength: widget.episodeComments ? 500 : 2000,
                           onChanged: (_) => setState(() {}),
                           decoration: InputDecoration(
