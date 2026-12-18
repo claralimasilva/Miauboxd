@@ -102,6 +102,8 @@ import 'bulk_delete_page.dart';
 
 export 'library_index.dart' show GamePlatformFilter, matchesGamePlatform;
 
+import 'game_prices.dart';
+
 part 'library_screen.dart';
 part 'library_persistence_actions.dart';
 part 'library_work_actions.dart';
