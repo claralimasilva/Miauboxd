@@ -1,4 +1,5 @@
 // ignore: deprecated_member_use
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -10,6 +11,7 @@ import 'cloud_backup.dart';
 import 'social_profiles.dart';
 import 'social_profile_link.dart';
 import 'social_avatar.dart';
+import 'social_profile_photo.dart';
 import 'social_connections_page.dart';
 import 'social_remote_library.dart';
 import 'social_library.dart';
@@ -42,6 +44,9 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
   bool _exists = false;
   SocialProfileDraft? _original;
   int _avatar = 0;
+  String? _photoPng;
+  bool _photoChanged = false;
+  bool _choosingPhoto = false;
   bool _private = false;
   bool _discoverable = true;
   bool _shareActivity = true;
@@ -72,6 +77,8 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
     _exists = profile != null;
     _savedUsername = profile?.username;
     _avatar = profile?.avatar ?? 0;
+    _photoPng = profile?.photoPng;
+    _photoChanged = false;
     _private = profile?.isPrivate ?? false;
     _discoverable = profile?.discoverable ?? true;
     _shareActivity = profile?.shareActivity ?? true;
@@ -111,9 +118,41 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
     }
   }
 
+  Future<void> _choosePhoto() async {
+    final user = _user;
+    if (user == null || _busy || _choosingPhoto) return;
+    setState(() => _choosingPhoto = true);
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['png', 'jpg', 'jpeg', 'webp'],
+        withData: false,
+      );
+      if (result == null) return;
+      final file = result.files.single;
+      if (file.size <= 0 || file.size > profilePhotoMaxInput) {
+        throw const FormatException('Escolha uma imagem de até 8 MB.');
+      }
+      final encoded = await makeProfilePhoto(await file.xFile.readAsBytes());
+      await _cloud.requireAccount(expectedUser: user);
+      if (!mounted || _user != user) return;
+      setState(() {
+        _photoPng = encoded;
+        _photoChanged = true;
+        _error = null;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Não foi possível preparar a foto. Escolha uma imagem válida de até 8 MB.');
+      }
+    } finally {
+      if (mounted) setState(() => _choosingPhoto = false);
+    }
+  }
+
   Future<void> _change({bool remove = false}) async {
     final user = _user;
-    if (user == null || _busy) return;
+    if (user == null || _busy || _choosingPhoto) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -131,6 +170,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
           displayName: _name.text,
           biography: _bio.text,
           avatar: _avatar,
+          photoPng: _photoPng,
           isPrivate: _private,
           discoverable: _discoverable,
           shareActivity: _shareActivity,
@@ -145,6 +185,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
           create: !_exists,
           identityOnly: _exists && !widget.privacyOnly,
           privacyOnly: widget.privacyOnly,
+          photoChanged: _photoChanged,
         );
       }
       await _cloud.requireAccount(expectedUser: user);
@@ -254,10 +295,30 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
             if (!widget.privacyOnly) ...[
               SocialAvatarSelector(
                 index: _avatar,
-                onChanged: _busy
+                photoPng: _photoPng,
+                onChanged: _busy || _choosingPhoto
                     ? null
-                    : (index) => setState(() => _avatar = index),
+                    : (index) => setState(() {
+                        _avatar = index;
+                        if (_photoPng != null) {
+                          _photoPng = null;
+                          _photoChanged = true;
+                        }
+                      }),
               ),
+              OutlinedButton.icon(
+                onPressed: _busy || _choosingPhoto ? null : _choosePhoto,
+                icon: const Icon(Icons.add_a_photo_outlined),
+                label: Text(_choosingPhoto ? 'Preparando foto…' : 'Escolher foto'),
+              ),
+              if (_photoPng != null)
+                TextButton(
+                  onPressed: _busy || _choosingPhoto ? null : () => setState(() {
+                    _photoPng = null;
+                    _photoChanged = true;
+                  }),
+                  child: const Text('Usar avatar Miau'),
+                ),
               const SizedBox(height: 12),
               TextField(
                 controller: _username,
@@ -377,7 +438,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
             ],
             const SizedBox(height: 12),
             FilledButton(
-              onPressed: _busy ? null : () => _change(),
+              onPressed: _busy || _choosingPhoto ? null : () => _change(),
               child: Text(
                 widget.privacyOnly
                     ? 'Salvar privacidade'
@@ -435,7 +496,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
                 child: const Text('Excluir perfil online'),
               ),
             OutlinedButton(
-              onPressed: _busy ? null : _load,
+              onPressed: _busy || _choosingPhoto ? null : _load,
               child: const Text('Atualizar perfil'),
             ),
           ],
