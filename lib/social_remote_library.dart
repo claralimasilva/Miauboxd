@@ -806,8 +806,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                 .clamp(56.0, 180.0)
                 .toDouble()
           : null,
-      title: widget.popup &&
-              MediaQuery.textScalerOf(context).scale(18) <= 24
+      title: widget.popup && MediaQuery.textScalerOf(context).scale(18) <= 24
           ? FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
