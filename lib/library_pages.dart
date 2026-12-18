@@ -102,7 +102,13 @@ extension _LibraryPages on _LibraryScreenState {
                     _ => null,
                   },
           );
+    final wishlistGenres = tab == 2 ? items.where((item) => item.status == MediaStatus.planned).expand((item) => item.genres).toSet().toList() : <String>[];
+    wishlistGenres.sort();
     final visible = candidates.where((item) {
+      if (tab == 2 && !favorites) {
+        if (wishlistGenre != null && !item.genres.contains(wishlistGenre)) return false;
+        if (wishlistSalesOnly && !_hasFreshWishlistSale(item)) return false;
+      }
       if (favorites) return favoriteCategory != 'Episódios';
       return switch (tab) {
         0 => item.status == MediaStatus.active,
@@ -115,6 +121,25 @@ extension _LibraryPages on _LibraryScreenState {
         _ => false,
       };
     }).toList();
+    if (tab == 2 && !favorites) {
+      if (wishlistSort == 'title' || wishlistSort == 'rating') {
+        visible.sort((a, b) {
+          if (wishlistSort == 'rating') {
+            final byRating = b.rating.compareTo(a.rating);
+            if (byRating != 0) return byRating;
+          }
+          return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+        });
+      } else if (wishlistSort == 'release') {
+        visible.sort((a, b) {
+          final byYear = (int.tryParse(b.releaseYear) ?? 0).compareTo(int.tryParse(a.releaseYear) ?? 0);
+          return byYear != 0 ? byYear : a.title.toLowerCase().compareTo(b.title.toLowerCase());
+        });
+      } else if (wishlistSort == 'recent') {
+        final positions = {for (var i = 0; i < items.length; i++) items[i].id: i};
+        visible.sort((a, b) => (positions[b.id] ?? -1).compareTo(positions[a.id] ?? -1));
+      }
+    }
     // History may contain active works too. Select distinct works, not
     // individual activity rows, and respect the current category filters.
     final bulkCandidates = <String, MediaEntry>{
@@ -338,12 +363,16 @@ extension _LibraryPages on _LibraryScreenState {
               active:
                   favorites ||
                   selectedKinds.length > 1 ||
-                  platform != GamePlatformFilter.all,
+                  platform != GamePlatformFilter.all ||
+                  (tab == 2 && (wishlistSort != 'library' || wishlistGenre != null || wishlistSalesOnly)),
               onPressed: () async {
                 final draftKinds = Set<MediaKind>.of(filtersFor(tab));
                 var draftFavorites = favorites;
                 var draftPlatform =
                     gamePlatformFilters[tab] ?? GamePlatformFilter.all;
+                var draftSort = wishlistSort;
+                var draftGenre = wishlistGenres.contains(wishlistGenre) ? wishlistGenre : null;
+                var draftSalesOnly = wishlistSalesOnly;
                 final applied = await showModalBottomSheet<bool>(
                   context: context,
                   isScrollControlled: true,
@@ -423,6 +452,34 @@ extension _LibraryPages on _LibraryScreenState {
                                   update(() => draftPlatform = value),
                             ),
                           ],
+                          if (tab == 2 && !draftFavorites) ...[
+                            const SizedBox(height: 12),
+                            const Text('Ordenação'),
+                            MiauCategorySelect<String>(
+                              selected: draftSort,
+                              options: const {
+                                'library': 'Ordem da biblioteca',
+                                'recent': 'Adições recentes',
+                                'title': 'Título',
+                                'release': 'Lançamento mais recente',
+                                'rating': 'Minha avaliação',
+                              },
+                              onChanged: (value) => update(() => draftSort = value),
+                            ),
+                            const SizedBox(height: 12),
+                            const Text('Gênero'),
+                            MiauCategorySelect<String>(
+                              selected: draftGenre ?? '',
+                              options: {'': 'Todos os gêneros', for (final genre in wishlistGenres) genre: genre},
+                              onChanged: (value) => update(() => draftGenre = value.isEmpty ? null : value),
+                            ),
+                            SwitchListTile(
+                              title: const Text('Jogos em promoção'),
+                              subtitle: const Text('Somente descontos Steam confirmados no cache válido. Não consulta preços automaticamente.'),
+                              value: draftSalesOnly,
+                              onChanged: (value) => update(() => draftSalesOnly = value),
+                            ),
+                          ],
                           const SizedBox(height: 16),
                           FilledButton(
                             onPressed: () => Navigator.pop(sheetContext, true),
@@ -444,6 +501,11 @@ extension _LibraryPages on _LibraryScreenState {
                     ..clear()
                     ..addAll(draftKinds);
                   gamePlatformFilters[tab] = draftPlatform;
+                  if (tab == 2) {
+                    wishlistSort = draftSort;
+                    wishlistGenre = draftGenre;
+                    wishlistSalesOnly = draftSalesOnly;
+                  }
                   resetCategoryPreviews(tab);
                 });
               },
@@ -779,5 +841,19 @@ extension _LibraryPages on _LibraryScreenState {
       ),
     ],
   );
+
+
+  bool _hasFreshWishlistSale(MediaEntry item) {
+    final id = steamPriceAppId(item);
+    if (id == null) return false;
+    try {
+      final raw = view.prefs.getString('steam_price_br_v1:$id');
+      if (raw == null) return false;
+      final quote = GamePriceQuote.fromJson(jsonDecode(raw), id, steam: true);
+      return quote.freshAt(DateTime.now(), steam: true) && quote.discounted;
+    } catch (_) {
+      return false;
+    }
+  }
 
 }
