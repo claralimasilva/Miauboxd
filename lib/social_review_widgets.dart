@@ -205,12 +205,12 @@ class _CommunityReviewButtonState extends State<CommunityReviewButton> {
       return IconButton.filled(
         style: widget.iconStyle,
         tooltip: 'Avaliações da comunidade',
-        icon: const Icon(Icons.rate_review_outlined),
+        icon: const Icon(Icons.article_outlined),
         onPressed: _opening ? null : open,
       );
     }
     return OutlinedButton.icon(
-      icon: const Icon(Icons.rate_review_outlined),
+      icon: const Icon(Icons.article_outlined),
       label: Text(widget.focusReview ? 'Resenhar' : 'Avaliações da comunidade'),
       onPressed: _opening ? null : open,
     );
