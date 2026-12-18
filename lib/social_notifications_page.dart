@@ -530,7 +530,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
           if (!_rows.any((r) => r.id == row.id)) _rows.add(row);
         }
       });
-      if (!append)
+      if (!append) {
         widget.badgeCache?.storeInbox(
           _user,
           revision,
@@ -538,6 +538,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
           _rows,
           _following,
         );
+      }
       _restoreScroll();
     } catch (error) {
       if (mounted) {

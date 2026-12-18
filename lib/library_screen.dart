@@ -534,8 +534,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       final state = await AndroidSocialPush.state();
       if (!mounted ||
           state['allowed'] != true ||
-          state['channelAllowed'] == false)
+          state['channelAllowed'] == false) {
         return;
+      }
       final status = await SocialNotifications(cloud).inboxStatus(user);
       if (!mounted || !status.socialEnabled) return;
       final accept = await showDialog<bool>(
@@ -563,8 +564,9 @@ class _LibraryScreenState extends State<LibraryScreen>
           enable: true,
           expectedUser: user,
         );
-        if (result.success)
+        if (result.success) {
           await prefs.setBool(AndroidSocialPush.promptDecisionKey(user), true);
+        }
         if (mounted && !result.success) {
           ScaffoldMessenger.of(
             context,
