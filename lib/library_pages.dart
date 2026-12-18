@@ -299,25 +299,34 @@ extension _LibraryPages on _LibraryScreenState {
                         'Séries': 'Séries e animes',
                         'Jogos': 'Jogos',
                       },
-                      onChanged: (value) => rebuild(() => favoriteCategories[tab] = value),
+                      onChanged: (value) =>
+                          rebuild(() => favoriteCategories[tab] = value),
                     )
                   : MiauCategorySelect<int>(
-                      selected: selectedKinds.isEmpty ? 0 : selectedKind == null ? -1 : selectedKind.index + 1,
+                      selected: selectedKinds.isEmpty
+                          ? 0
+                          : selectedKind == null
+                          ? -1
+                          : selectedKind.index + 1,
                       options: {
                         0: 'Todas as obras',
-                        for (final value in MediaKind.values) value.index + 1: kinds[value.index],
-                        if (selectedKinds.length > 1) -1: '${selectedKinds.length} categorias',
+                        for (final value in MediaKind.values)
+                          value.index + 1: kinds[value.index],
+                        if (selectedKinds.length > 1)
+                          -1: '${selectedKinds.length} categorias',
                       },
                       icons: {
                         0: Icons.apps_rounded,
-                        for (final value in MediaKind.values) value.index + 1: mediaKindIcon(value),
+                        for (final value in MediaKind.values)
+                          value.index + 1: mediaKindIcon(value),
                         -1: Icons.category_outlined,
                       },
                       onChanged: (value) {
                         if (value < 0) return;
                         rebuild(() {
                           selectedKinds.clear();
-                          if (value > 0) selectedKinds.add(MediaKind.values[value - 1]);
+                          if (value > 0)
+                            selectedKinds.add(MediaKind.values[value - 1]);
                           resetCategoryPreviews(tab);
                         });
                       },
@@ -325,17 +334,25 @@ extension _LibraryPages on _LibraryScreenState {
             ),
             const SizedBox(width: 8),
             MiauFilterButton(
-              active: favorites || selectedKinds.length > 1 || platform != GamePlatformFilter.all,
+              active:
+                  favorites ||
+                  selectedKinds.length > 1 ||
+                  platform != GamePlatformFilter.all,
               onPressed: () async {
                 final draftKinds = Set<MediaKind>.of(filtersFor(tab));
                 var draftFavorites = favorites;
-                var draftPlatform = gamePlatformFilters[tab] ?? GamePlatformFilter.all;
+                var draftPlatform =
+                    gamePlatformFilters[tab] ?? GamePlatformFilter.all;
                 final applied = await showModalBottomSheet<bool>(
                   context: context,
                   isScrollControlled: true,
                   useSafeArea: true,
                   showDragHandle: true,
-                  shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(28),
+                    ),
+                  ),
                   builder: (sheetContext) => StatefulBuilder(
                     builder: (context, update) => SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
@@ -343,12 +360,18 @@ extension _LibraryPages on _LibraryScreenState {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text('Filtros', style: Theme.of(context).textTheme.titleLarge),
+                          Text(
+                            'Filtros',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
                           SwitchListTile(
                             title: const Text('Apenas favoritos'),
-                            secondary: const Icon(Icons.favorite_border_rounded),
+                            secondary: const Icon(
+                              Icons.favorite_border_rounded,
+                            ),
                             value: draftFavorites,
-                            onChanged: (value) => update(() => draftFavorites = value),
+                            onChanged: (value) =>
+                                update(() => draftFavorites = value),
                           ),
                           if (!draftFavorites) ...[
                             const Text('Tipos de obra'),
@@ -364,7 +387,10 @@ extension _LibraryPages on _LibraryScreenState {
                                 for (final value in MediaKind.values)
                                   FilterChip(
                                     label: Text(kinds[value.index]),
-                                    avatar: Icon(mediaKindIcon(value), size: 17),
+                                    avatar: Icon(
+                                      mediaKindIcon(value),
+                                      size: 17,
+                                    ),
                                     selected: draftKinds.contains(value),
                                     onSelected: (checked) => update(() {
                                       if (checked) {
@@ -377,7 +403,11 @@ extension _LibraryPages on _LibraryScreenState {
                               ],
                             ),
                           ],
-                          if ((!draftFavorites && draftKinds.length == 1 && draftKinds.contains(MediaKind.game)) || (draftFavorites && favoriteCategory == 'Jogos')) ...[
+                          if ((!draftFavorites &&
+                                  draftKinds.length == 1 &&
+                                  draftKinds.contains(MediaKind.game)) ||
+                              (draftFavorites &&
+                                  favoriteCategory == 'Jogos')) ...[
                             const SizedBox(height: 12),
                             const Text('Plataforma'),
                             MiauCategorySelect<GamePlatformFilter>(
@@ -388,7 +418,8 @@ extension _LibraryPages on _LibraryScreenState {
                                 GamePlatformFilter.playstation: 'PlayStation',
                                 GamePlatformFilter.unlinked: 'Sem vínculo',
                               },
-                              onChanged: (value) => update(() => draftPlatform = value),
+                              onChanged: (value) =>
+                                  update(() => draftPlatform = value),
                             ),
                           ],
                           const SizedBox(height: 16),
@@ -408,7 +439,9 @@ extension _LibraryPages on _LibraryScreenState {
                   } else {
                     favoriteTabs.remove(tab);
                   }
-                  filtersFor(tab)..clear()..addAll(draftKinds);
+                  filtersFor(tab)
+                    ..clear()
+                    ..addAll(draftKinds);
                   gamePlatformFilters[tab] = draftPlatform;
                   resetCategoryPreviews(tab);
                 });

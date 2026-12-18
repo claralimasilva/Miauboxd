@@ -2183,8 +2183,14 @@ class _DiscoverPageState extends State<DiscoverPage>
             selected: selectedSearchCategory,
             onChanged: selectSearchCategory,
             order: rankedCategories,
-            onFilter: usersOnly || artistsOnly ? null : () => setState(() => advancedFilters = !advancedFilters),
-            filtersActive: advancedFilters || onlySubscriptions || hideSpecials || mode != 'popular',
+            onFilter: usersOnly || artistsOnly
+                ? null
+                : () => setState(() => advancedFilters = !advancedFilters),
+            filtersActive:
+                advancedFilters ||
+                onlySubscriptions ||
+                hideSpecials ||
+                mode != 'popular',
           ),
           if (usersOnly) peopleResults(),
           if (artistsOnly) artistResults(),
@@ -2212,7 +2218,10 @@ class _DiscoverPageState extends State<DiscoverPage>
                           },
                           onChanged: (value) {
                             if (value == mode) return;
-                            setState(() { mode = value; page = 1; });
+                            setState(() {
+                              mode = value;
+                              page = 1;
+                            });
                             load();
                           },
                         ),

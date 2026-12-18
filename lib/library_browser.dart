@@ -363,7 +363,9 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
               selected: searchCategory,
               onChanged: changeCategory,
               order: intentOrder,
-              onFilter: externalOnly ? null : () => setState(() => expanded = !expanded),
+              onFilter: externalOnly
+                  ? null
+                  : () => setState(() => expanded = !expanded),
               filtersActive: expanded,
             ),
           ),

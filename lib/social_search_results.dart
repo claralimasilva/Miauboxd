@@ -94,10 +94,15 @@ class MiauCategorySelect<T> extends StatelessWidget {
                   options[selected] ?? 'Categorias',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelLarge?.copyWith(color: colors.onSecondaryContainer),
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: colors.onSecondaryContainer,
+                  ),
                 ),
               ),
-              Icon(Icons.keyboard_arrow_down_rounded, color: colors.onSecondaryContainer),
+              Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: colors.onSecondaryContainer,
+              ),
             ],
           ),
         ),
@@ -107,7 +112,11 @@ class MiauCategorySelect<T> extends StatelessWidget {
 }
 
 class MiauFilterButton extends StatelessWidget {
-  const MiauFilterButton({super.key, required this.onPressed, this.active = false});
+  const MiauFilterButton({
+    super.key,
+    required this.onPressed,
+    this.active = false,
+  });
   final VoidCallback? onPressed;
   final bool active;
 
@@ -118,8 +127,12 @@ class MiauFilterButton extends StatelessWidget {
       tooltip: 'Filtros',
       onPressed: onPressed,
       style: IconButton.styleFrom(
-        backgroundColor: active ? colors.primaryContainer : colors.surfaceContainerHighest,
-        foregroundColor: active ? colors.onPrimaryContainer : colors.onSurfaceVariant,
+        backgroundColor: active
+            ? colors.primaryContainer
+            : colors.surfaceContainerHighest,
+        foregroundColor: active
+            ? colors.onPrimaryContainer
+            : colors.onSurfaceVariant,
         minimumSize: const Size(48, 48),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),

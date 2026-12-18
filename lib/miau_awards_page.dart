@@ -41,8 +41,9 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
     if (force) {
       final now = DateTime.now();
       if (_lastManualRefresh != null &&
-          now.difference(_lastManualRefresh!) < const Duration(seconds: 15))
+          now.difference(_lastManualRefresh!) < const Duration(seconds: 15)) {
         return;
+      }
       _lastManualRefresh = now;
     }
     setState(() {
