@@ -622,7 +622,8 @@ Future<EpisodeInfo?> _loadPreviewEpisode(
   MediaEntry entry,
   int number,
 ) {
-  if (!entry.episodic || number < 1 ||
+  if (!entry.episodic ||
+      number < 1 ||
       (entry.total > 0 && number > entry.total)) {
     return Future.value(null);
   }
@@ -633,7 +634,10 @@ Future<EpisodeInfo?> _loadPreviewEpisode(
           ? await storage.read(key: 'tmdb') ?? ''
           : '';
       return await fetchEpisode(
-        Catalog(client), entry, tmdb: key, episodeNumber: number,
+        Catalog(client),
+        entry,
+        tmdb: key,
+        episodeNumber: number,
       );
     } finally {
       client.close();
@@ -711,9 +715,9 @@ class _EpisodePreviewState extends State<EpisodePreview> {
     // Display the known label and title on the very first frame, even if
     // the cache needs revalidation. Key the FutureBuilder by episode so that
     // a real progress change never displays the previous episode's title.
-    final cached = EpisodeCache(widget.prefs).read(
-      widget.entry, _number, stale: true,
-    );
+    final cached = EpisodeCache(
+      widget.prefs,
+    ).read(widget.entry, _number, stale: true);
     return FutureBuilder<EpisodeInfo?>(
       key: ValueKey((_workId, _number)),
       future: pending,
@@ -741,9 +745,12 @@ class _EpisodePreviewState extends State<EpisodePreview> {
                 ),
               ),
               if (hidden)
-                Text('Detalhes protegidos contra spoilers',
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: titleStyle)
+                Text(
+                  'Detalhes protegidos contra spoilers',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: titleStyle,
+                )
               else
                 Stack(
                   alignment: Alignment.centerLeft,
