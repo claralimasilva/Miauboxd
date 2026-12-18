@@ -623,6 +623,59 @@ extension _LibraryPages on _LibraryScreenState {
         }
       }
       builders.addAll(diarySections(visible, selectedKind, preview: preview));
+    } else if (tab == 2 && !favorites) {
+      final groups = <(String, String, List<MediaEntry>)>[
+        (
+          '2:watch',
+          'Quero assistir',
+          visible.where((item) => item.kind != MediaKind.game).toList(),
+        ),
+        (
+          '2:play',
+          'Quero jogar',
+          visible.where((item) => item.kind == MediaKind.game).toList(),
+        ),
+      ];
+      for (final (key, title, group) in groups) {
+        if (group.isEmpty) continue;
+        final width = MediaQuery.sizeOf(context).width;
+        final usable = width - (useSideNavigation(width) ? 218 : 0) - 32;
+        final columns = (usable / 82).floor().clamp(2, 8).toInt();
+        final shown = (categoryPreviewLimits[key] ?? columns).clamp(0, group.length).toInt();
+        final expanded = shown >= group.length;
+        builders.add(() => Padding(
+          padding: const EdgeInsets.only(top: 12, bottom: 6),
+          child: Row(
+            children: [
+              Expanded(child: Text('$title (${group.length})', style: Theme.of(context).textTheme.titleMedium)),
+              if (group.length > columns)
+                TextButton(
+                  onPressed: () => rebuild(() {
+                    categoryPreviewLimits[key] = expanded ? columns : group.length;
+                  }),
+                  child: Text(expanded ? 'Ver menos' : 'Ver todas'),
+                ),
+            ],
+          ),
+        ));
+        for (var start = 0; start < shown; start += columns) {
+          final row = group.skip(start).take((shown - start).clamp(0, columns).toInt()).toList();
+          builders.add(() => Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < columns; i++)
+                Expanded(
+                  child: i < row.length
+                      ? Padding(
+                          padding: const EdgeInsets.all(3),
+                          child: _wishlistPoster(context, row[i]),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+            ],
+          ));
+        }
+      }
     } else if (tab != 4) {
       if (selectedKind == null || tab == 0) {
         for (final category in MediaKind.values) {
@@ -690,4 +743,41 @@ extension _LibraryPages on _LibraryScreenState {
       itemBuilder: (_, index) => builders[index](),
     );
   }
+
+  Widget _wishlistPoster(BuildContext context, MediaEntry item) => Column(
+    key: ValueKey('wishlist-work-${item.id}'),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      AspectRatio(
+        aspectRatio: 2 / 3,
+        child: Card(
+          margin: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
+          child: LayoutBuilder(
+            builder: (context, constraints) => InkWell(
+              onTap: savingProgress ? null : () => edit(item),
+              onLongPress: savingProgress ? null : () => showWorkActions(item),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Center(child: MediaPoster(url: item.poster, height: constraints.maxHeight, kind: item.kind)),
+                  if (item.favorite)
+                    const Positioned(top: 4, right: 4, child: Icon(Icons.favorite_rounded, size: 16)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 5),
+      Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+      IconButton(
+        tooltip: 'Opções da obra',
+        visualDensity: VisualDensity.compact,
+        onPressed: savingProgress ? null : () => showWorkActions(item),
+        icon: const Icon(Icons.more_horiz_rounded, size: 18),
+      ),
+    ],
+  );
+
 }
