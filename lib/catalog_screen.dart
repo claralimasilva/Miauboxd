@@ -2385,15 +2385,6 @@ class _DiscoverPageState extends State<DiscoverPage>
                     },
               child: const Text('Carregar mais'),
             ),
-            if (useSideNavigation(MediaQuery.sizeOf(context).width))
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: busy ? null : _refreshCatalog,
-                  icon: const Icon(Icons.refresh_rounded),
-                  label: const Text('Atualizar catálogo'),
-                ),
-              ),
             const Text(
               'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb e TVmaze. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
             ),
