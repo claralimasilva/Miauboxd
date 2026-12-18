@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'integration_http.dart';
+import 'social_profile_photo.dart';
 
 enum SocialConnectionList {
   following,
@@ -20,6 +21,7 @@ class SocialPerson {
     required this.username,
     required this.name,
     this.avatar = 0,
+    this.photoPng,
     this.biography = '',
     this.isPrivate = true,
     this.shareLibrary,
@@ -40,6 +42,10 @@ class SocialPerson {
       username: row['username'] as String,
       name: row['display_name'] as String,
       avatar: row['avatar'] as int,
+      photoPng: row['photo_png'] is String &&
+              decodeProfilePhoto(row['photo_png'] as String) != null
+          ? row['photo_png'] as String
+          : null,
       biography: row['biography'] as String,
       isPrivate: row['is_private'] as bool,
       shareLibrary: row['share_library'] as bool?,
@@ -51,6 +57,7 @@ class SocialPerson {
   final String username;
   final String name;
   final int avatar;
+  final String? photoPng;
   final String biography;
   final bool isPrivate;
   final bool? shareLibrary;
@@ -194,7 +201,7 @@ class SocialConnections {
     final headers = await cloud.headers(expectedUser: expectedUser);
     final response = await transport.get(
       _uri('profiles', {
-        'select': '$_fields,share_library',
+        'select': '$_fields,share_library,photo_png',
         'user_id': 'eq.$id',
         'limit': '1',
       }),
