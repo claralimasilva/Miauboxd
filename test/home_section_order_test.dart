@@ -41,6 +41,50 @@ void main() {
     },
   );
 
+  test('wishlist ordering is independent and preserves inclusion order', () async {
+    SharedPreferences.setMockInitialValues({
+      wishlistOrderKey(false): HomeOrder.title.name,
+      wishlistOrderKey(true): HomeOrder.newestAdded.name,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final first = MediaEntry(id: 'z', title: 'Z', kind: MediaKind.film);
+    final second = MediaEntry(id: 'a', title: 'A', kind: MediaKind.series);
+    final entries = [first, second];
+    expect(sortHomeEntries(entries, HomeOrder.original), entries);
+    expect(sortHomeEntries(entries, HomeOrder.newestAdded), [second, first]);
+    expect(readWishlistOrder(prefs, false), HomeOrder.title);
+    expect(readWishlistOrder(prefs, true), HomeOrder.newestAdded);
+    expect(readHomeOrder(prefs, MediaKind.game), HomeOrder.original);
+    expect(wishlistOrders(MediaKind.game), contains(HomeOrder.playtime));
+    expect(wishlistOrders(MediaKind.series), contains(HomeOrder.watched));
+    expect(wishlistOrders(MediaKind.game), isNot(contains(HomeOrder.watched)));
+  });
+
+  testWidgets('wishlist menu includes inclusion and alphabetical orders', (
+    tester,
+  ) async {
+    HomeOrder? chosen;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeSectionOrderButton(
+            kind: MediaKind.series,
+            wishlist: true,
+            value: HomeOrder.original,
+            onChanged: (value) => chosen = value,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('Ordenar Quero assistir'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ordem de inclusão'), findsOneWidget);
+    expect(find.text('Adições mais recentes'), findsOneWidget);
+    await tester.tap(find.text('Ordem alfabética (Z–A)'));
+    await tester.pumpAndSettle();
+    expect(chosen, HomeOrder.titleDescending);
+  });
+
   test('story and trophy progress remain distinct and unknown is not zero', () {
     final a = MediaEntry(
       id: 'a',

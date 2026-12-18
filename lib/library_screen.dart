@@ -827,7 +827,6 @@ class _LibraryScreenState extends State<LibraryScreen>
   String diaryPeriod = 'all';
   String? diaryGenre;
   double diaryMinimumRating = 0;
-  String wishlistSort = 'library';
   String? wishlistGenre;
   bool wishlistSalesOnly = false;
   bool wishlistStreamingOnly = false;

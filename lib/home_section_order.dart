@@ -19,6 +19,7 @@ enum HomeOrder {
   playtime,
   story,
   achievements,
+  newestAdded,
 }
 
 List<HomeOrder> homeOrders(MediaKind kind) => [
@@ -57,9 +58,26 @@ String homeOrderLabel(HomeOrder order, MediaKind kind) => switch (order) {
   HomeOrder.playtime => 'Mais horas jogadas',
   HomeOrder.story => 'Mais avançado na história (%)',
   HomeOrder.achievements => 'Mais conquistas / troféus (%)',
+  HomeOrder.newestAdded => 'Adições mais recentes',
 };
 
 String homeOrderKey(MediaKind kind) => 'home_order_v1:${kind.name}';
+
+String wishlistOrderKey(bool game) => 'wishlist_order_v1:${game ? 'play' : 'watch'}';
+
+List<HomeOrder> wishlistOrders(MediaKind kind) => [
+  HomeOrder.original,
+  HomeOrder.newestAdded,
+  ...homeOrders(kind).where((order) => order != HomeOrder.original),
+];
+
+HomeOrder readWishlistOrder(SharedPreferences prefs, bool game) {
+  final value = prefs.getString(wishlistOrderKey(game));
+  return wishlistOrders(game ? MediaKind.game : MediaKind.series)
+          .where((order) => order.name == value)
+          .firstOrNull ??
+      HomeOrder.original;
+}
 
 HomeOrder readHomeOrder(SharedPreferences prefs, MediaKind kind) {
   final value = prefs.getString(homeOrderKey(kind));
@@ -101,6 +119,7 @@ List<MediaEntry> sortHomeEntries(
 ) {
   final result = entries.toList();
   if (order == HomeOrder.original) return result;
+  if (order == HomeOrder.newestAdded) return result.reversed.toList();
   final titles = {for (final entry in result) entry: entry.title.toLowerCase()};
   final values = {for (final entry in result) entry: _value(entry, order)};
   result.sort((a, b) {
@@ -128,15 +147,18 @@ class HomeSectionOrderButton extends StatelessWidget {
     required this.kind,
     required this.value,
     required this.onChanged,
+    this.wishlist = false,
   });
   final MediaKind kind;
   final HomeOrder value;
   final ValueChanged<HomeOrder> onChanged;
+  final bool wishlist;
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<HomeOrder>(
-    tooltip:
-        'Ordenar ${switch (kind) {
+    tooltip: wishlist
+        ? (kind == MediaKind.game ? 'Ordenar Quero jogar' : 'Ordenar Quero assistir')
+        : 'Ordenar ${switch (kind) {
           MediaKind.series => 'séries',
           MediaKind.film => 'filmes',
           MediaKind.anime => 'animes',
@@ -153,11 +175,13 @@ class HomeSectionOrderButton extends StatelessWidget {
     initialValue: value,
     onSelected: onChanged,
     itemBuilder: (_) => [
-      for (final order in homeOrders(kind))
+      for (final order in (wishlist ? wishlistOrders(kind) : homeOrders(kind)))
         CheckedPopupMenuItem<HomeOrder>(
           value: order,
           checked: order == value,
-          child: Text(homeOrderLabel(order, kind)),
+          child: Text(wishlist && order == HomeOrder.original
+              ? 'Ordem de inclusão'
+              : homeOrderLabel(order, kind)),
         ),
     ],
   );
