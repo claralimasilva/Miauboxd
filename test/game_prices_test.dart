@@ -57,41 +57,71 @@ void main() {
     expect(count, 1);
   });
 
-  testWidgets('prices load automatically on opening details', (tester) async {
+  Map<String, Object?> steamPayload(int id, {int cut = 50}) => {
+    'source': 'itad',
+    'appId': '$id',
+    'region': 'br',
+    'checkedAt': DateTime.now().toUtc().toIso8601String(),
+    'offer': {
+      'url': 'https://isthereanydeal.com/game/example/info/',
+      'currency': 'BRL',
+      'currentRetail': 1990,
+      'regularRetail': cut == 0 ? 1990 : 3980,
+      'discount': cut,
+      'expiry': null,
+    },
+  };
+
+  testWidgets('Steam discount is primary and other prices load only on expansion', (tester) async {
     var count = 0;
-    final service = GamePriceService(
-      request: (_) async {
-        count++;
-        return http.Response(jsonEncode(payload(42)), 200);
-      },
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(body: GamePricesPanel(appId: 42, service: service)),
-      ),
-    );
+    var steamCount = 0;
+    final service = GamePriceService(request: (_) async {
+      count++;
+      return http.Response(jsonEncode(payload(42)), 200);
+    });
+    final steam = GamePriceService(steam: true, request: (request) async {
+      steamCount++;
+      expect(request['provider'], 'itad');
+      return http.Response(jsonEncode(steamPayload(42)), 200);
+    });
+    Widget panel() => MaterialApp(home: Scaffold(
+      body: SingleChildScrollView(child: GamePricesPanel(appId: 42, service: service, steamService: steam)),
+    ));
+    await tester.pumpWidget(panel());
     await tester.pumpAndSettle();
-    expect(count, 1);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(body: GamePricesPanel(appId: 42, service: service)),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(count, 1);
-    expect(find.text('Lojas oficiais: Gratuito'), findsOneWidget);
-    expect(find.text('Comparar preços • GG.deals'), findsOneWidget);
-    expect(find.text('Revendedores de chaves: R\$ 29,90'), findsNothing);
+    expect(steamCount, 1);
+    expect(count, 0);
+    expect(find.text(r'R$ 19,90'), findsOneWidget);
+    final old = tester.widget<Text>(find.text(r'R$ 39,80'));
+    expect(old.style?.decoration, TextDecoration.lineThrough);
+    expect(find.text('(-50%)'), findsOneWidget);
+    expect(find.text('Lojas oficiais: Gratuito'), findsNothing);
     await tester.tap(find.text('Ver mais'));
     await tester.pumpAndSettle();
-    expect(find.text('Revendedores de chaves: R\$ 29,90'), findsOneWidget);
-    expect(find.text('Menor histórico (chaves): R\$ 9,90'), findsOneWidget);
+    expect(find.text('Lojas oficiais: Gratuito'), findsOneWidget);
+    expect(find.text('Comparar preços • GG.deals'), findsOneWidget);
+    expect(find.text(r'Revendedores de chaves: R$ 29,90'), findsOneWidget);
+    expect(count, 1);
     await tester.tap(find.text('Ver menos'));
     await tester.pumpAndSettle();
-    expect(find.text('Revendedores de chaves: R\$ 29,90'), findsNothing);
+    expect(find.text('Lojas oficiais: Gratuito'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(panel());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ver mais'));
+    await tester.pumpAndSettle();
+    expect(steamCount, 1);
     expect(count, 1);
+  });
+
+  test('normal price has no discount and expired discounts are not active', () {
+    final ordinary = GamePriceQuote.fromJson(steamPayload(42, cut: 0), 42, steam: true);
+    expect(ordinary.discounted, isFalse);
+    final expired = steamPayload(42);
+    (expired['offer'] as Map)['expiry'] = '2000-01-01T00:00:00Z';
+    expect(GamePriceQuote.fromJson(expired, 42, steam: true).discounted, isFalse);
+    expect(() => GamePriceQuote.fromJson(payload(42), 42, steam: true), throwsFormatException);
   });
 
   test('24-hour disk cache survives service recreation', () async {
