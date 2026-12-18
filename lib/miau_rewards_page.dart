@@ -643,7 +643,7 @@ class MiauGoalCat extends StatelessWidget {
     errorBuilder: (_, _, _) => Icon(
       annual ? Icons.checklist_rounded : Icons.flag_rounded,
       size: size * .7,
-      color: const Color(0xFFC0447B),
+      color: Theme.of(context).colorScheme.primary,
     ),
   );
 }
