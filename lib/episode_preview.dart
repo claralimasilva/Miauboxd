@@ -1426,7 +1426,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                                 controller: _quickComment,
                                 enabled: !busy && !_openingComments,
                                 minLines: 1,
-                                maxLines: 3,
+                                maxLines: null,
                                 maxLength: 500,
                                 onChanged: (_) =>
                                     setState(() => _commentId = null),
