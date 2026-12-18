@@ -1109,7 +1109,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                   ),
                 ),
                 subtitle: Text(
-                  '${notice.release.episode} · Estreia prevista pelo catálogo\n${_date(notice.release.at)}',
+                  notice.release.advance
+                      ? '${notice.release.episode} · Lembrete de véspera\nEstreia: ${_date(notice.release.releaseAt!)}'
+                      : '${notice.release.episode} · Estreia prevista pelo catálogo\n${_date(notice.release.at)}',
                 ),
                 trailing: notice.seen
                     ? null
