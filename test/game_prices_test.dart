@@ -72,56 +72,82 @@ void main() {
     },
   };
 
-  testWidgets('Steam discount is primary and other prices load only on expansion', (tester) async {
-    var count = 0;
-    var steamCount = 0;
-    final service = GamePriceService(request: (_) async {
-      count++;
-      return http.Response(jsonEncode(payload(42)), 200);
-    });
-    final steam = GamePriceService(steam: true, request: (request) async {
-      steamCount++;
-      expect(request['provider'], 'itad');
-      return http.Response(jsonEncode(steamPayload(42)), 200);
-    });
-    Widget panel() => MaterialApp(home: Scaffold(
-      body: SingleChildScrollView(child: GamePricesPanel(appId: 42, service: service, steamService: steam)),
-    ));
-    await tester.pumpWidget(panel());
-    await tester.pumpAndSettle();
-    expect(steamCount, 1);
-    expect(count, 0);
-    expect(find.text(r'R$ 19,90'), findsOneWidget);
-    final old = tester.widget<Text>(find.text(r'R$ 39,80'));
-    expect(old.style?.decoration, TextDecoration.lineThrough);
-    expect(find.text('(-50%)'), findsOneWidget);
-    expect(find.text('Lojas oficiais: Gratuito'), findsNothing);
-    await tester.tap(find.text('Ver mais'));
-    await tester.pumpAndSettle();
-    expect(find.text('Lojas oficiais: Gratuito'), findsOneWidget);
-    expect(find.text('Comparar preços • GG.deals'), findsOneWidget);
-    expect(find.text(r'Revendedores de chaves: R$ 29,90'), findsOneWidget);
-    expect(count, 1);
-    await tester.tap(find.text('Ver menos'));
-    await tester.pumpAndSettle();
-    expect(find.text('Lojas oficiais: Gratuito'), findsNothing);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
-    await tester.pumpWidget(panel());
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Ver mais'));
-    await tester.pumpAndSettle();
-    expect(steamCount, 1);
-    expect(count, 1);
-  });
+  testWidgets(
+    'Steam discount is primary and other prices load only on expansion',
+    (tester) async {
+      var count = 0;
+      var steamCount = 0;
+      final service = GamePriceService(
+        request: (_) async {
+          count++;
+          return http.Response(jsonEncode(payload(42)), 200);
+        },
+      );
+      final steam = GamePriceService(
+        steam: true,
+        request: (request) async {
+          steamCount++;
+          expect(request['provider'], 'itad');
+          return http.Response(jsonEncode(steamPayload(42)), 200);
+        },
+      );
+      Widget panel() => MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: GamePricesPanel(
+              appId: 42,
+              service: service,
+              steamService: steam,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(panel());
+      await tester.pumpAndSettle();
+      expect(steamCount, 1);
+      expect(count, 0);
+      expect(find.text(r'R$ 19,90'), findsOneWidget);
+      final old = tester.widget<Text>(find.text(r'R$ 39,80'));
+      expect(old.style?.decoration, TextDecoration.lineThrough);
+      expect(find.text('(-50%)'), findsOneWidget);
+      expect(find.text('Lojas oficiais: Gratuito'), findsNothing);
+      await tester.tap(find.text('Ver mais'));
+      await tester.pumpAndSettle();
+      expect(find.text('Lojas oficiais: Gratuito'), findsOneWidget);
+      expect(find.text('Comparar preços • GG.deals'), findsOneWidget);
+      expect(find.text(r'Revendedores de chaves: R$ 29,90'), findsOneWidget);
+      expect(count, 1);
+      await tester.tap(find.text('Ver menos'));
+      await tester.pumpAndSettle();
+      expect(find.text('Lojas oficiais: Gratuito'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(panel());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ver mais'));
+      await tester.pumpAndSettle();
+      expect(steamCount, 1);
+      expect(count, 1);
+    },
+  );
 
   test('normal price has no discount and expired discounts are not active', () {
-    final ordinary = GamePriceQuote.fromJson(steamPayload(42, cut: 0), 42, steam: true);
+    final ordinary = GamePriceQuote.fromJson(
+      steamPayload(42, cut: 0),
+      42,
+      steam: true,
+    );
     expect(ordinary.discounted, isFalse);
     final expired = steamPayload(42);
     (expired['offer'] as Map)['expiry'] = '2000-01-01T00:00:00Z';
-    expect(GamePriceQuote.fromJson(expired, 42, steam: true).discounted, isFalse);
-    expect(() => GamePriceQuote.fromJson(payload(42), 42, steam: true), throwsFormatException);
+    expect(
+      GamePriceQuote.fromJson(expired, 42, steam: true).discounted,
+      isFalse,
+    );
+    expect(
+      () => GamePriceQuote.fromJson(payload(42), 42, steam: true),
+      throwsFormatException,
+    );
   });
 
   test('24-hour disk cache survives service recreation', () async {
@@ -176,18 +202,36 @@ void main() {
   test('Steam cache uses confirmed expiry with seven day upper bound', () {
     final now = DateTime.utc(2026, 12, 17);
     final confirmed = GamePriceQuote(
-      checkedAt: now, retail: 1990, regularRetail: 3980, discount: 50,
+      checkedAt: now,
+      retail: 1990,
+      regularRetail: 3980,
+      discount: 50,
       expiry: now.add(const Duration(days: 3)),
     );
-    expect(confirmed.freshAt(now.add(const Duration(days: 2)), steam: true), isTrue);
-    expect(confirmed.freshAt(now.add(const Duration(days: 3)), steam: true), isFalse);
+    expect(
+      confirmed.freshAt(now.add(const Duration(days: 2)), steam: true),
+      isTrue,
+    );
+    expect(
+      confirmed.freshAt(now.add(const Duration(days: 3)), steam: true),
+      isFalse,
+    );
     final long = GamePriceQuote(
-      checkedAt: now, retail: 1990, regularRetail: 3980, discount: 50,
+      checkedAt: now,
+      retail: 1990,
+      regularRetail: 3980,
+      discount: 50,
       expiry: now.add(const Duration(days: 10)),
     );
     expect(long.freshAt(now.add(const Duration(days: 6)), steam: true), isTrue);
-    expect(long.freshAt(now.add(const Duration(days: 7)), steam: true), isFalse);
+    expect(
+      long.freshAt(now.add(const Duration(days: 7)), steam: true),
+      isFalse,
+    );
     final unknown = GamePriceQuote(checkedAt: now, retail: 1990, discount: 50);
-    expect(unknown.freshAt(now.add(const Duration(days: 1)), steam: true), isFalse);
+    expect(
+      unknown.freshAt(now.add(const Duration(days: 1)), steam: true),
+      isFalse,
+    );
   });
 }

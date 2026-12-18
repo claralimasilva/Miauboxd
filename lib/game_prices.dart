@@ -50,10 +50,21 @@ class GamePriceQuote {
   final DateTime? expiry;
   bool get expired => expiry != null && !expiry!.isAfter(DateTime.now());
   bool freshAt(DateTime now, {required bool steam}) {
-    final validUntil = checkedAt.add(steam && (discount ?? 0) > 0 && expiry != null ? const Duration(days: 7) : gamePriceTtl);
-    return now.isBefore(validUntil) && (!steam || expiry == null || now.isBefore(expiry!));
+    final validUntil = checkedAt.add(
+      steam && (discount ?? 0) > 0 && expiry != null
+          ? const Duration(days: 7)
+          : gamePriceTtl,
+    );
+    return now.isBefore(validUntil) &&
+        (!steam || expiry == null || now.isBefore(expiry!));
   }
-  bool get discounted => !expired && retail != null && regularRetail != null && regularRetail! > retail! && (discount ?? 0) > 0;
+
+  bool get discounted =>
+      !expired &&
+      retail != null &&
+      regularRetail != null &&
+      regularRetail! > retail! &&
+      (discount ?? 0) > 0;
 
   bool get hasPrices =>
       retail != null ||
@@ -61,7 +72,11 @@ class GamePriceQuote {
       historicalRetail != null ||
       historicalKeyshops != null;
 
-  factory GamePriceQuote.fromJson(Object? value, int appId, {bool steam = false}) {
+  factory GamePriceQuote.fromJson(
+    Object? value,
+    int appId, {
+    bool steam = false,
+  }) {
     if (value is! Map ||
         value['appId'] != '$appId' ||
         value['region'] != 'br' ||
@@ -82,10 +97,19 @@ class GamePriceQuote {
     }
     final uri = Uri.parse(offer['url'] as String);
     final validHost = steam
-        ? const {'isthereanydeal.com', 'www.isthereanydeal.com', 'next.isthereanydeal.com'}.contains(uri.host)
-        : uri.host == 'gg.deals' && !uri.hasQuery && !uri.hasFragment &&
-          RegExp(r'^/game/[a-zA-Z0-9-]+/$').hasMatch(uri.path);
-    if (uri.scheme != 'https' || uri.port != 443 || uri.userInfo.isNotEmpty || !validHost) {
+        ? const {
+            'isthereanydeal.com',
+            'www.isthereanydeal.com',
+            'next.isthereanydeal.com',
+          }.contains(uri.host)
+        : uri.host == 'gg.deals' &&
+              !uri.hasQuery &&
+              !uri.hasFragment &&
+              RegExp(r'^/game/[a-zA-Z0-9-]+/$').hasMatch(uri.path);
+    if (uri.scheme != 'https' ||
+        uri.port != 443 ||
+        uri.userInfo.isNotEmpty ||
+        !validHost) {
       throw const FormatException('Link inválido.');
     }
     int? amount(String key) {
@@ -101,7 +125,9 @@ class GamePriceQuote {
     if (cut != null && cut > 100) {
       throw const FormatException('Desconto inválido.');
     }
-    final expiry = steam && offer['expiry'] != null ? DateTime.parse(offer['expiry'] as String) : null;
+    final expiry = steam && offer['expiry'] != null
+        ? DateTime.parse(offer['expiry'] as String)
+        : null;
     return GamePriceQuote(
       checkedAt: at,
       link: uri,
@@ -129,7 +155,11 @@ typedef PriceRequest = Future<http.Response> Function(Map<String, Object>);
 
 /// Public regional prices only. No account-specific data is cached.
 class GamePriceService {
-  GamePriceService({this.request = requestSharedCatalog, this.persist = false, this.steam = false});
+  GamePriceService({
+    this.request = requestSharedCatalog,
+    this.persist = false,
+    this.steam = false,
+  });
   final bool steam;
   final bool persist;
   String get _diskPrefix => steam ? 'steam_price_br_v1:' : 'game_price_br_v1:';
@@ -182,7 +212,11 @@ class GamePriceService {
         final prefs = await SharedPreferences.getInstance();
         final raw = prefs.getString('$_diskPrefix$id');
         if (raw != null) {
-          final quote = GamePriceQuote.fromJson(jsonDecode(raw), id, steam: steam);
+          final quote = GamePriceQuote.fromJson(
+            jsonDecode(raw),
+            id,
+            steam: steam,
+          );
           _remember(id, quote);
           if (quote.freshAt(DateTime.now(), steam: steam)) {
             return quote;
@@ -228,15 +262,19 @@ class GamePriceService {
 
   Future<GamePriceQuote> _fetch(int id) async {
     try {
-      final response = await request(steam ? {
-        'provider': 'itad',
-        'path': '/games/lookup/v1',
-        'params': {'appid': '$id', 'country': 'BR'},
-      } : {
-        'provider': 'ggdeals',
-        'path': '/v1/prices/by-steam-app-id/',
-        'params': {'ids': '$id', 'region': 'br'},
-      });
+      final response = await request(
+        steam
+            ? {
+                'provider': 'itad',
+                'path': '/games/lookup/v1',
+                'params': {'appid': '$id', 'country': 'BR'},
+              }
+            : {
+                'provider': 'ggdeals',
+                'path': '/v1/prices/by-steam-app-id/',
+                'params': {'ids': '$id', 'region': 'br'},
+              },
+      );
       if (response.statusCode != 200) {
         if (steam && const {401, 403, 503}.contains(response.statusCode)) {
           _globalBackoff = DateTime.now().add(const Duration(minutes: 15));
@@ -250,7 +288,11 @@ class GamePriceService {
         }
         throw const FormatException('Preços temporariamente indisponíveis.');
       }
-      final quote = GamePriceQuote.fromJson(jsonDecode(response.body), id, steam: steam);
+      final quote = GamePriceQuote.fromJson(
+        jsonDecode(response.body),
+        id,
+        steam: steam,
+      );
       _remember(id, quote);
       await _saveDisk(id, response.body);
       return quote;
@@ -265,7 +307,12 @@ final gamePriceService = GamePriceService(persist: true);
 final steamPriceService = GamePriceService(persist: true, steam: true);
 
 class GamePricesPanel extends StatefulWidget {
-  const GamePricesPanel({super.key, required this.appId, this.service, this.steamService});
+  const GamePricesPanel({
+    super.key,
+    required this.appId,
+    this.service,
+    this.steamService,
+  });
   final int appId;
   final GamePriceService? service;
   final GamePriceService? steamService;
@@ -291,7 +338,10 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
 
   Future<void> _loadSteam() async {
     if (_steamBusy) return;
-    setState(() { _steamBusy = true; _steamError = false; });
+    setState(() {
+      _steamBusy = true;
+      _steamError = false;
+    });
     try {
       await steam.read(widget.appId);
     } catch (_) {
@@ -303,7 +353,10 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
 
   Future<void> _load() async {
     if (_busy) return;
-    setState(() { _busy = true; _error = false; });
+    setState(() {
+      _busy = true;
+      _error = false;
+    });
     try {
       await service.read(widget.appId);
     } catch (_) {
@@ -318,7 +371,8 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
     if (_expanded) _load();
   }
 
-  String _dateLabel(DateTime date) => '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+  String _dateLabel(DateTime date) =>
+      '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
 
   String _stamp(GamePriceQuote quote) {
     final date = quote.checkedAt;
@@ -339,7 +393,10 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Onde comprar • PC (Brasil)', style: theme.textTheme.titleMedium),
+            Text(
+              'Onde comprar • PC (Brasil)',
+              style: theme.textTheme.titleMedium,
+            ),
             const SizedBox(height: 6),
             const Text('Steam'),
             if (_steamBusy && price == null) const LinearProgressIndicator(),
@@ -350,22 +407,54 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   if (price.discounted)
-                    Text(formatGamePrice(price.regularRetail!), style: theme.textTheme.bodyMedium?.copyWith(decoration: TextDecoration.lineThrough)),
-                  Text(formatGamePrice(price.retail!), style: theme.textTheme.titleMedium),
-                  if (price.discounted) Text('(-${price.discount}%)', style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.primary)),
+                    Text(
+                      formatGamePrice(price.regularRetail!),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        decoration: TextDecoration.lineThrough,
+                      ),
+                    ),
+                  Text(
+                    formatGamePrice(price.retail!),
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  if (price.discounted)
+                    Text(
+                      '(-${price.discount}%)',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
                 ],
               ),
             ] else if (!_steamBusy)
               const Text('Preço da Steam indisponível.'),
             if (price != null && price.discounted && price.expiry != null)
-              Text('Oferta até ${_dateLabel(price.expiry!.toLocal())}', style: theme.textTheme.bodySmall),
-            if (price != null) Text(_stamp(price), style: theme.textTheme.bodySmall),
-            if (_steamError || (price != null && !price.freshAt(DateTime.now(), steam: true)))
-              TextButton(onPressed: _steamBusy ? null : _loadSteam, child: const Text('Tentar atualizar')),
+              Text(
+                'Oferta até ${_dateLabel(price.expiry!.toLocal())}',
+                style: theme.textTheme.bodySmall,
+              ),
+            if (price != null)
+              Text(_stamp(price), style: theme.textTheme.bodySmall),
+            if (_steamError ||
+                (price != null && !price.freshAt(DateTime.now(), steam: true)))
+              TextButton(
+                onPressed: _steamBusy ? null : _loadSteam,
+                child: const Text('Tentar atualizar'),
+              ),
             if (steamLink != null)
-              TextButton(onPressed: () => launchUrl(steamLink, mode: LaunchMode.externalApplication), child: const Text('Fonte: IsThereAnyDeal'))
+              TextButton(
+                onPressed: () =>
+                    launchUrl(steamLink, mode: LaunchMode.externalApplication),
+                child: const Text('Fonte: IsThereAnyDeal'),
+              )
             else
-              TextButton(onPressed: () => launchUrl(Uri.https('store.steampowered.com', '/app/${widget.appId}/'), mode: LaunchMode.externalApplication), child: const Text('Abrir na Steam')),
+              TextButton(
+                onPressed: () => launchUrl(
+                  Uri.https('store.steampowered.com', '/app/${widget.appId}/'),
+                  mode: LaunchMode.externalApplication,
+                ),
+                child: const Text('Abrir na Steam'),
+              ),
             TextButton.icon(
               onPressed: _toggle,
               icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
@@ -375,16 +464,34 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
               const Divider(),
               if (_busy) const LinearProgressIndicator(),
               if (_error)
-                TextButton(onPressed: _busy ? null : _load, child: const Text('Tentar consultar outras ofertas')),
+                TextButton(
+                  onPressed: _busy ? null : _load,
+                  child: const Text('Tentar consultar outras ofertas'),
+                ),
               if (quote != null) ...[
-                if (!quote.hasPrices) const Text('Sem outros preços disponíveis nesta região.'),
-                if (quote.retail != null) Text('Lojas oficiais: ${formatGamePrice(quote.retail!)}'),
-                if (quote.historicalRetail != null) Text('Menor histórico (oficiais): ${formatGamePrice(quote.historicalRetail!)}'),
-                if (quote.keyshops != null) Text('Revendedores de chaves: ${formatGamePrice(quote.keyshops!)}'),
-                if (quote.historicalKeyshops != null) Text('Menor histórico (chaves): ${formatGamePrice(quote.historicalKeyshops!)}'),
+                if (!quote.hasPrices)
+                  const Text('Sem outros preços disponíveis nesta região.'),
+                if (quote.retail != null)
+                  Text('Lojas oficiais: ${formatGamePrice(quote.retail!)}'),
+                if (quote.historicalRetail != null)
+                  Text(
+                    'Menor histórico (oficiais): ${formatGamePrice(quote.historicalRetail!)}',
+                  ),
+                if (quote.keyshops != null)
+                  Text(
+                    'Revendedores de chaves: ${formatGamePrice(quote.keyshops!)}',
+                  ),
+                if (quote.historicalKeyshops != null)
+                  Text(
+                    'Menor histórico (chaves): ${formatGamePrice(quote.historicalKeyshops!)}',
+                  ),
                 Text(_stamp(quote), style: theme.textTheme.bodySmall),
                 if (link != null)
-                  TextButton(onPressed: () => launchUrl(link, mode: LaunchMode.externalApplication), child: const Text('Comparar preços • GG.deals')),
+                  TextButton(
+                    onPressed: () =>
+                        launchUrl(link, mode: LaunchMode.externalApplication),
+                    child: const Text('Comparar preços • GG.deals'),
+                  ),
               ],
             ],
           ],

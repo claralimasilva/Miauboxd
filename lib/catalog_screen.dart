@@ -720,26 +720,56 @@ class _CatalogSettingsState extends State<CatalogSettings> {
                         'TVmaze, Jikan e AniList não precisam de chave.',
                       ),
                       const SizedBox(height: 16),
-                      Text('Preços e críticas • Catálogo Miau', style: Theme.of(context).textTheme.titleSmall),
-                      const Text('As fontes compartilhadas abaixo usam credenciais no servidor. Não é necessário cadastrar chaves pessoais no aplicativo. A disponibilidade depende da autorização e dos limites de cada fonte.'),
-                      const Text('GG.deals: preços de PC, lojas oficiais e revendedores, em reais. A mantenedora cadastra a chave no servidor; os preços ficam em cache por 24 horas.'),
+                      Text(
+                        'Preços e críticas • Catálogo Miau',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const Text(
+                        'As fontes compartilhadas abaixo usam credenciais no servidor. Não é necessário cadastrar chaves pessoais no aplicativo. A disponibilidade depende da autorização e dos limites de cada fonte.',
+                      ),
+                      const Text(
+                        'GG.deals: preços de PC, lojas oficiais e revendedores, em reais. A mantenedora cadastra a chave no servidor; os preços ficam em cache por 24 horas.',
+                      ),
                       TextButton(
-                        onPressed: () => launchUrl(Uri.https('gg.deals', '/api/'), mode: LaunchMode.externalApplication),
+                        onPressed: () => launchUrl(
+                          Uri.https('gg.deals', '/api/'),
+                          mode: LaunchMode.externalApplication,
+                        ),
                         child: const Text('Documentação GG.deals'),
                       ),
-                      const Text('IsThereAnyDeal: preço atual da Steam, preço original e desconto. A mantenedora registra o aplicativo e solicita autorização de uso. Não informe a chave em resenhas ou publicações.'),
-                      TextButton(
-                        onPressed: () => launchUrl(Uri.https('isthereanydeal.com', '/apps/'), mode: LaunchMode.externalApplication),
-                        child: const Text('Registrar aplicativo IsThereAnyDeal'),
+                      const Text(
+                        'IsThereAnyDeal: preço atual da Steam, preço original e desconto. A mantenedora registra o aplicativo e solicita autorização de uso. Não informe a chave em resenhas ou publicações.',
                       ),
-                      const Text('PlatPrices: integração PS4/PS5 planejada, sujeita à aprovação da API e à cobertura brasileira.'),
                       TextButton(
-                        onPressed: () => launchUrl(Uri.https('platprices.com', '/api-request'), mode: LaunchMode.externalApplication),
+                        onPressed: () => launchUrl(
+                          Uri.https('isthereanydeal.com', '/apps/'),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        child: const Text(
+                          'Registrar aplicativo IsThereAnyDeal',
+                        ),
+                      ),
+                      const Text(
+                        'PlatPrices: integração PS4/PS5 planejada, sujeita à aprovação da API e à cobertura brasileira.',
+                      ),
+                      TextButton(
+                        onPressed: () => launchUrl(
+                          Uri.https('platprices.com', '/api-request'),
+                          mode: LaunchMode.externalApplication,
+                        ),
                         child: const Text('Solicitar acesso PlatPrices'),
                       ),
-                      const Text('OpenCritic: notas e links de críticas de jogos. A mantenedora configura a assinatura e os limites de acesso no servidor.'),
+                      const Text(
+                        'OpenCritic: notas e links de críticas de jogos. A mantenedora configura a assinatura e os limites de acesso no servidor.',
+                      ),
                       TextButton(
-                        onPressed: () => launchUrl(Uri.https('rapidapi.com', '/opencritic-opencritic-default/api/opencritic-api'), mode: LaunchMode.externalApplication),
+                        onPressed: () => launchUrl(
+                          Uri.https(
+                            'rapidapi.com',
+                            '/opencritic-opencritic-default/api/opencritic-api',
+                          ),
+                          mode: LaunchMode.externalApplication,
+                        ),
                         child: const Text('OpenCritic no RapidAPI'),
                       ),
                     ],
