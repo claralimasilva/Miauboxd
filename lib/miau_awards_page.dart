@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:http/http.dart' as http;
 import 'cloud_backup.dart';
+import 'library.dart';
 import 'miau_award_service.dart';
 import 'miau_award_results.dart';
 import 'miau_award_suggestion_page.dart';
@@ -13,8 +14,10 @@ class MiauAwardsPage extends StatefulWidget {
   const MiauAwardsPage({
     super.key,
     this.enabled = const bool.fromEnvironment('MIAU_AWARDS_ENABLED'),
+    this.onOpenWork,
   });
   final bool enabled;
+  final Future<void> Function(MediaEntry)? onOpenWork;
 
   @override
   State<MiauAwardsPage> createState() => _MiauAwardsPageState();
@@ -140,6 +143,7 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                             builder: (_) => AwardSuggestionPage(
                               service: service,
                               year: edition!.year,
+                              onOpenWork: widget.onOpenWork,
                             ),
                           ),
                         ),
@@ -167,34 +171,42 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                                 textAlign: TextAlign.center,
                               ),
                               const SizedBox(height: 8),
-                              SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                child: Row(
+                              LayoutBuilder(
+                                builder: (context, constraints) => Wrap(
                                   spacing: 8,
+                                  runSpacing: 8,
                                   children: [
-                                    for (final category
-                                        in AwardCategory.values.where(
-                                          (category) => category.prize == prize,
-                                        ))
-                                      OutlinedButton(
-                                        child: Text(category.label),
-                                        onPressed: () =>
-                                            Navigator.of(context).push<void>(
-                                              MaterialPageRoute(
-                                                builder: (_) =>
-                                                    AwardCategoryPage(
-                                                      category: category,
-                                                      edition: loading || failed
-                                                          ? _readOnlyEdition(
-                                                              edition,
-                                                            )
-                                                          : edition,
-                                                      service: widget.enabled
-                                                          ? service
-                                                          : null,
-                                                    ),
-                                              ),
+                                    for (final category in AwardCategory.values
+                                        .where((category) => category.prize == prize))
+                                      SizedBox(
+                                        width: (constraints.maxWidth - 8) / 2,
+                                        child: OutlinedButton(
+                                          style: OutlinedButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 4,
+                                              vertical: 12,
                                             ),
+                                          ),
+                                          onPressed: () =>
+                                              Navigator.of(context).push<void>(
+                                                MaterialPageRoute(
+                                                  builder: (_) => AwardCategoryPage(
+                                                    category: category,
+                                                    edition: loading || failed
+                                                        ? _readOnlyEdition(edition)
+                                                        : edition,
+                                                    service: widget.enabled
+                                                        ? service
+                                                        : null,
+                                                    onOpenWork: widget.onOpenWork,
+                                                  ),
+                                                ),
+                                              ),
+                                          child: Text(
+                                            category.label,
+                                            textAlign: TextAlign.center,
+                                          ),
+                                        ),
                                       ),
                                   ],
                                 ),
@@ -257,10 +269,12 @@ class AwardCategoryPage extends StatefulWidget {
     required this.category,
     this.edition,
     this.service,
+    this.onOpenWork,
   });
   final AwardCategory category;
   final AwardEdition? edition;
   final MiauAwardService? service;
+  final Future<void> Function(MediaEntry)? onOpenWork;
 
   @override
   State<AwardCategoryPage> createState() => _AwardCategoryPageState();
@@ -271,6 +285,19 @@ class _AwardCategoryPageState extends State<AwardCategoryPage> {
   String? user;
   AwardReceipt? receipt;
   bool busy = false, accountError = false;
+  bool openingWork = false;
+
+  Future<void> openWork(AwardNominee nominee) async {
+    final callback = widget.onOpenWork;
+    final entry = nominee.catalogEntry;
+    if (openingWork || callback == null || entry == null) return;
+    setState(() => openingWork = true);
+    try {
+      await callback(entry);
+    } finally {
+      if (mounted) setState(() => openingWork = false);
+    }
+  }
 
   @override
   void initState() {
@@ -446,10 +473,24 @@ class _AwardCategoryPageState extends State<AwardCategoryPage> {
                     title: Text(row.title),
                     subtitle: Text('${row.releaseYear} · ${row.originLabel}'),
                     selected: receipt?.workId == row.workId,
-                    trailing: receipt?.workId == row.workId
-                        ? const Icon(Icons.check_circle)
-                        : null,
-                    onTap: canVote ? () => choose(row) : null,
+                    trailing: edition.isOpen
+                        ? IconButton(
+                            tooltip: receipt?.workId == row.workId
+                                ? 'Voto registrado'
+                                : 'Votar',
+                            onPressed: canVote ? () => choose(row) : null,
+                            icon: Icon(
+                              receipt?.workId == row.workId
+                                  ? Icons.check_circle
+                                  : Icons.how_to_vote_outlined,
+                            ),
+                          )
+                        : const Icon(Icons.chevron_right_rounded),
+                    onTap: openingWork ||
+                            widget.onOpenWork == null ||
+                            row.catalogEntry == null
+                        ? null
+                        : () => openWork(row),
                   ),
                 ),
             ],

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'cloud_backup.dart';
 import 'integration_http.dart';
 import 'miau_awards_page.dart';
+import 'library.dart';
 
 class AwardNotice {
   const AwardNotice(this.year, this.phase);
@@ -66,7 +67,13 @@ class AwardNoticeSource {
 }
 
 class AwardInboxTile extends StatefulWidget {
-  const AwardInboxTile({super.key, this.user, this.showPreference = true});
+  const AwardInboxTile({
+    super.key,
+    this.user,
+    this.showPreference = true,
+    this.onOpenWork,
+  });
+  final Future<void> Function(MediaEntry)? onOpenWork;
   final bool showPreference;
   final String? user;
   @override
@@ -146,7 +153,11 @@ class _AwardInboxTileState extends State<AwardInboxTile> {
     setState(() => seen = row.id);
     await Navigator.of(
       context,
-    ).push<void>(MaterialPageRoute(builder: (_) => const MiauAwardsPage()));
+    ).push<void>(
+      MaterialPageRoute(
+        builder: (_) => MiauAwardsPage(onOpenWork: widget.onOpenWork),
+      ),
+    );
   }
 
   @override

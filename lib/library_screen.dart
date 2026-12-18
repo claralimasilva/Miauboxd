@@ -179,6 +179,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           year: year,
           entries: List.of(items),
           prefs: widget.prefs,
+          onOpenWork: openArtistWork,
         ),
       ),
     );

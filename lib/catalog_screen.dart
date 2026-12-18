@@ -2140,7 +2140,9 @@ class _DiscoverPageState extends State<DiscoverPage>
                 alignment: Alignment.centerLeft,
                 child: OutlinedButton.icon(
                   onPressed: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(builder: (_) => const MiauAwardsPage()),
+                    MaterialPageRoute(
+                      builder: (_) => MiauAwardsPage(onOpenWork: widget.onSelect),
+                    ),
                   ),
                   icon: const Icon(Icons.emoji_events_outlined),
                   label: const Text('Premiações da comunidade'),

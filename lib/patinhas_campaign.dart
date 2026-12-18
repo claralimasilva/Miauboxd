@@ -283,7 +283,9 @@ class PatinhasCampaignPage extends StatelessWidget {
     required this.year,
     required this.entries,
     required this.prefs,
+    this.onOpenWork,
   });
+  final Future<void> Function(MediaEntry)? onOpenWork;
   final int year;
   final List<MediaEntry> entries;
   final SharedPreferences prefs;
@@ -326,7 +328,9 @@ class PatinhasCampaignPage extends StatelessWidget {
             ),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => const MiauAwardsPage()),
+              MaterialPageRoute(
+                builder: (_) => MiauAwardsPage(onOpenWork: onOpenWork),
+              ),
             ),
           ),
         ),

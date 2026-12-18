@@ -12,9 +12,11 @@ class AwardSuggestionPage extends StatefulWidget {
     super.key,
     required this.service,
     this.year = 2026,
+    this.onOpenWork,
   });
   final int year;
   final MiauAwardService service;
+  final Future<void> Function(MediaEntry)? onOpenWork;
   @override
   State<AwardSuggestionPage> createState() => _AwardSuggestionPageState();
 }
@@ -206,6 +208,9 @@ class _AwardSuggestionPageState extends State<AwardSuggestionPage> {
               ),
               for (final entry in rows)
                 ListTile(
+                  onTap: busy || widget.onOpenWork == null
+                      ? null
+                      : () => widget.onOpenWork!(entry),
                   title: Text(entry.title),
                   subtitle: Text(
                     entry.releaseYear.isEmpty

@@ -1080,6 +1080,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
               key: ValueKey('award-inbox:${widget.user ?? 'local'}'),
               user: widget.user,
               showPreference: _showPreferences,
+              onOpenWork: widget.onOpen,
             ),
           ListTile(
             dense: true,
