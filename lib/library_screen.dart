@@ -829,6 +829,10 @@ class _LibraryScreenState extends State<LibraryScreen>
   String wishlistSort = 'library';
   String? wishlistGenre;
   bool wishlistSalesOnly = false;
+  bool wishlistStreamingOnly = false;
+  Map<String, DateTime> wishlistStreamingMatches = {};
+  String? wishlistStreamingCountry;
+  Set<String> wishlistStreamingSubscriptions = {};
   Set<MediaKind> filtersFor(int page) =>
       categoryFilters.putIfAbsent(page, () => <MediaKind>{});
   MediaKind? singleCategory(int page) =>
