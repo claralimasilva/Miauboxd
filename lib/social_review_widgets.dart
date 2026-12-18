@@ -516,8 +516,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
         if (tab == 2) _criticsVisited = true;
         if (tab == 3) _commentsVisited = true;
       });
-      if (!MediaQuery.disableAnimationsOf(context))
+      if (!MediaQuery.disableAnimationsOf(context)) {
         _tabAnimation.forward(from: 0);
+      }
       if (!_busy && (changed || (tab == 0 && !_hasData))) {
         await _load(sessionOnly: tab != 0);
       }

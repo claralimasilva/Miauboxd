@@ -47,8 +47,11 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
       final cloud = MiauCloud(client);
       await cloud.readSession();
       final user = cloud.userId;
-      if (!mounted || user == null || ModalRoute.of(context)?.isCurrent != true)
+      if (!mounted ||
+          user == null ||
+          ModalRoute.of(context)?.isCurrent != true) {
         return;
+      }
       final key = 'welcome_follow_suggestions_v1:$user';
       if (widget.prefs.getBool(key) == true) return;
       await Navigator.of(context).push<void>(

@@ -34,11 +34,12 @@ class _WelcomeFollowSuggestionsPageState
   }
 
   Future<void> _load() async {
-    if (mounted)
+    if (mounted) {
       setState(() {
         _busy = true;
         _failed = false;
       });
+    }
     try {
       final profile = await SocialProfiles(
         _cloud,
@@ -59,11 +60,12 @@ class _WelcomeFollowSuggestionsPageState
         _following = following;
       });
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _failed = true;
           _people = [];
         });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -85,8 +87,9 @@ class _WelcomeFollowSuggestionsPageState
   }
 
   Future<void> _follow(SocialPerson person) async {
-    if (_pending.contains(person.id) || _following.containsKey(person.id))
+    if (_pending.contains(person.id) || _following.containsKey(person.id)) {
       return;
+    }
     if (!_hasProfile) {
       await _createProfile();
       if (!mounted || !_hasProfile) return;

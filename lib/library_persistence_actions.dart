@@ -380,8 +380,9 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
             final position = items.indexWhere(
               (item) => item.id == committed.id,
             );
-            if (position < 0 || encodeLibrary([items[position]]) != expected)
+            if (position < 0 || encodeLibrary([items[position]]) != expected) {
               return;
+            }
             await persistOpenedEntry(position, previous);
           }),
           persist: false,
@@ -504,8 +505,9 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
               content: _undoContent(undoMessage, () async {
                 if (!mounted ||
                     savingProgress ||
-                    encodeLibrary(items) != expected)
+                    encodeLibrary(items) != expected) {
                   return;
+                }
                 await commitCollectionChange(previous, evaluateRewards: false);
               }),
               persist: false,
