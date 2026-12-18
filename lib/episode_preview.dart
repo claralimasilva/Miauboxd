@@ -18,6 +18,8 @@ import 'rating_stars.dart';
 import 'share_card.dart';
 import 'experience_preferences.dart';
 import 'social_review_widgets.dart';
+import 'social_review_projection.dart' show socialCatalogId;
+import 'social_review_interactions.dart' show newSocialReplyId;
 
 class EpisodeInfo {
   const EpisodeInfo(
@@ -871,6 +873,48 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
   late final review = TextEditingController(
     text: entry.subReviews['episode:$number'] ?? '',
   );
+  final _quickComment = TextEditingController();
+  final _commentDrafts = <int, (String, String?)>{};
+  String? _commentId;
+  bool _openingComments = false;
+
+  Future<void> _sendQuickComment() async {
+    final body = _quickComment.text.trim();
+    if (_openingComments ||
+        busy ||
+        !watched ||
+        body.isEmpty ||
+        body.runes.length > 500) {
+      return;
+    }
+    final target = number;
+    _commentId ??= newSocialReplyId();
+    final id = _commentId!;
+    setState(() => _openingComments = true);
+    try {
+      if (!await saveReaction() || !mounted || number != target) return;
+      if (!context.mounted) return;
+      await openEpisodeComments(
+        context,
+        entry,
+        episode: target,
+        text: body,
+        id: id,
+        onMissingWork: widget.onMissingCommunityWork,
+        onConfirmed: () {
+          if (!mounted || number != target || _commentId != id) return;
+          setState(() {
+            _quickComment.clear();
+            _commentId = null;
+            _commentDrafts.remove(target);
+          });
+        },
+      );
+    } finally {
+      if (mounted) setState(() => _openingComments = false);
+    }
+  }
+
   double drag = 0;
   int slideDirection = 1;
   bool get canPrevious => widget.loadEpisode != null && number > 1;
@@ -882,11 +926,16 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                 entry.watchedEpisodes.any((episode) => episode > number));
 
   Future<void> navigate(int direction) async {
-    if (busy || (direction < 0 ? !canPrevious : !canNext)) return;
+    if (busy || _openingComments || (direction < 0 ? !canPrevious : !canNext)) {
+      return;
+    }
     if (!await saveReaction() || !mounted) return;
     setState(() {
+      _commentDrafts[number] = (_quickComment.text, _commentId);
       slideDirection = direction;
       number += direction;
+      _quickComment.text = _commentDrafts[number]?.$1 ?? '';
+      _commentId = _commentDrafts[number]?.$2;
       final target = number;
       pending = loaded.putIfAbsent(target, () async {
         try {
@@ -962,6 +1011,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
   void dispose() {
     EpisodeCache.updates.removeListener(cacheChanged);
     review.dispose();
+    _quickComment.dispose();
     super.dispose();
   }
 
@@ -1369,6 +1419,37 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                               },
                             ),
                           ),
+                          if (socialCatalogId(entry).isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: TextField(
+                                controller: _quickComment,
+                                enabled: !busy && !_openingComments,
+                                minLines: 1,
+                                maxLines: null,
+                                maxLength: 500,
+                                onChanged: (_) =>
+                                    setState(() => _commentId = null),
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  counterText: '',
+                                  hintText: 'Comente sobre este episódio…',
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(18),
+                                  ),
+                                  suffixIcon: IconButton(
+                                    tooltip: 'Enviar comentário',
+                                    onPressed:
+                                        busy ||
+                                            _openingComments ||
+                                            _quickComment.text.trim().isEmpty
+                                        ? null
+                                        : _sendQuickComment,
+                                    icon: const Icon(Icons.send_rounded),
+                                  ),
+                                ),
+                              ),
+                            ),
                           TextButton(
                             onPressed: busy
                                 ? null
@@ -1381,7 +1462,7 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                           if (review.text.trim().isNotEmpty)
                             ExpansionTile(
                               tilePadding: EdgeInsets.zero,
-                              title: const Text('Comentário anterior'),
+                              title: const Text('Resenha anterior'),
                               subtitle: Text(
                                 privateReview
                                     ? 'Privado'
@@ -1389,53 +1470,38 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                               ),
                               children: [SelectableText(review.text)],
                             ),
-                          SwitchListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              privateReview
-                                  ? 'Avaliação privada'
-                                  : 'Avaliação pública',
-                            ),
-                            subtitle: Text(
-                              privateReview
-                                  ? 'Somente você'
-                                  : 'Conforme permissões do perfil',
-                            ),
-                            value: privateReview,
-                            onChanged: busy
-                                ? null
-                                : (value) async {
-                                    if (await confirmLegacyReviewVisibility(
-                                          context,
-                                          wasPrivate: privateReview,
-                                          nextPrivate: value,
-                                          legacyText: review.text,
-                                        ) &&
-                                        mounted) {
-                                      setState(() {
-                                        privateReview = value;
-                                        dirty = true;
-                                      });
-                                    }
-                                  },
-                            secondary: Icon(
-                              privateReview
-                                  ? Icons.lock_outline
-                                  : Icons.public_rounded,
-                            ),
-                          ),
                           const SizedBox(height: 8),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: FilledButton(
-                              onPressed: busy || !dirty
-                                  ? null
-                                  : () async {
-                                      await saveReaction();
-                                    },
-                              child: const Text('Salvar avaliação'),
-                            ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              ReviewVisibilityButton(
+                                isPrivate: privateReview,
+                                onChanged: busy
+                                    ? null
+                                    : (value) async {
+                                        if (await confirmLegacyReviewVisibility(
+                                              context,
+                                              wasPrivate: privateReview,
+                                              nextPrivate: value,
+                                              legacyText: review.text,
+                                            ) &&
+                                            mounted) {
+                                          setState(() {
+                                            privateReview = value;
+                                            dirty = true;
+                                          });
+                                        }
+                                      },
+                              ),
+                              FilledButton(
+                                onPressed: busy || !dirty
+                                    ? null
+                                    : () async {
+                                        await saveReaction();
+                                      },
+                                child: const Text('Salvar avaliação'),
+                              ),
+                            ],
                           ),
                         ],
                         const SizedBox(height: 8),
@@ -1443,10 +1509,25 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
                           entry: entry,
                           episode: number,
                           onMissingWork: widget.onMissingCommunityWork,
-                          key: ValueKey('community-$number'),
                           onEditReview: watched && widget.onReaction != null
                               ? _editCommunityReview
                               : null,
+                          readEntry: () => entry,
+                          focusReview: false,
+                          onSaveReview: !watched || widget.onReaction == null
+                              ? null
+                              : (_, text, isPrivate) async {
+                                  if (!mounted || busy || !watched) {
+                                    return false;
+                                  }
+                                  setState(() {
+                                    review.text = text;
+                                    privateReview = isPrivate;
+                                    dirty = true;
+                                  });
+                                  return saveReaction();
+                                },
+                          key: ValueKey('community-$number'),
                           beforeOpen: () async {
                             if (busy) return false;
                             return saveReaction();

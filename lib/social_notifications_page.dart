@@ -1,6 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'social_avatar.dart';
@@ -17,12 +18,133 @@ import 'miau_award_notices.dart';
 import 'android_social_push.dart';
 import 'platform_support.dart';
 import 'library.dart';
+import 'game_prices.dart';
+import 'price_alerts.dart';
+
+/// In-memory, account-scoped inbox cache. No notification content is persisted.
+/// A different account or connection revision invalidates every snapshot.
+class SocialInboxBadgeCache {
+  (String, int, DateTime, bool)? _value;
+  (String, int, Future<bool>)? _pending;
+  (String, int, double)? _position;
+  (
+    String,
+    int,
+    DateTime,
+    SocialInboxStatus,
+    List<SocialNotice>,
+    Map<String, bool>,
+  )?
+  _inbox;
+
+  (SocialInboxStatus, List<SocialNotice>, Map<String, bool>)? readInbox(
+    String user,
+  ) {
+    final value = _inbox;
+    if (value == null ||
+        value.$1 != user ||
+        value.$2 != SocialConnections.revision ||
+        DateTime.now().difference(value.$3) >= const Duration(seconds: 45)) {
+      _inbox = null;
+      return null;
+    }
+    return (value.$4, List.of(value.$5), Map.of(value.$6));
+  }
+
+  void storeInbox(
+    String user,
+    int revision,
+    SocialInboxStatus status,
+    List<SocialNotice> rows,
+    Map<String, bool> following,
+  ) {
+    if (revision != SocialConnections.revision) return;
+    _inbox = (
+      user,
+      revision,
+      DateTime.now(),
+      status,
+      List.of(rows.take(SocialNotifications.pageSize)),
+      Map.of(following),
+    );
+    store(user, revision, status.unread);
+  }
+
+  void invalidateInbox() {
+    _inbox = null;
+    _value = null;
+  }
+
+  double position(String user) {
+    final value = _position;
+    return value != null &&
+            value.$1 == user &&
+            value.$2 == SocialConnections.revision
+        ? value.$3
+        : 0;
+  }
+
+  void savePosition(String user, double offset) {
+    _position = (user, SocialConnections.revision, offset);
+  }
+
+  Future<bool> resolve(
+    String user,
+    Future<bool> Function() load, {
+    bool force = false,
+  }) async {
+    final revision = SocialConnections.revision;
+    if (!force) {
+      final cached = read(user);
+      if (cached != null) return cached;
+      final pending = _pending;
+      if (pending != null && pending.$1 == user && pending.$2 == revision) {
+        return pending.$3;
+      }
+    }
+    final task = load();
+    _pending = (user, revision, task);
+    try {
+      final value = await task;
+      if (identical(_pending?.$3, task)) store(user, revision, value);
+      return value;
+    } finally {
+      if (identical(_pending?.$3, task)) _pending = null;
+    }
+  }
+
+  bool? read(String user) {
+    final value = _value;
+    if (value == null ||
+        value.$1 != user ||
+        value.$2 != SocialConnections.revision ||
+        DateTime.now().difference(value.$3) >= const Duration(minutes: 1)) {
+      _value = null;
+      return null;
+    }
+    return value.$4;
+  }
+
+  void store(String user, int revision, bool unread) {
+    if (revision == SocialConnections.revision) {
+      _value = (user, revision, DateTime.now(), unread);
+    }
+  }
+
+  void clear() {
+    _value = null;
+    _pending = null;
+    _position = null;
+    _inbox = null;
+  }
+}
 
 class SocialInboxButton extends StatefulWidget {
   const SocialInboxButton({
     super.key,
     required this.user,
     this.onOpen,
+    this.badgeCache,
     this.color,
     this.releaseInbox,
     this.refreshLocal,
@@ -30,6 +152,7 @@ class SocialInboxButton extends StatefulWidget {
     this.library = const [],
   });
   final Color? color;
+  final SocialInboxBadgeCache? badgeCache;
   final String? user;
   final SocialOpenWork? onOpen;
   final ReleaseInbox? releaseInbox;
@@ -43,6 +166,7 @@ class SocialInboxButton extends StatefulWidget {
 class _SocialInboxButtonState extends State<SocialInboxButton>
     with WidgetsBindingObserver {
   bool _unread = false;
+  bool _opening = false;
   int _generation = 0;
   DateTime? _lastCheck;
   @override
@@ -83,27 +207,40 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
       widget.releaseInbox?.addListener(_localChanged);
     }
     if (oldWidget.user != widget.user) {
+      widget.badgeCache?.clear();
       _unread = false;
       _check();
     }
   }
 
-  Future<void> _check() async {
+  Future<void> _check({bool force = false}) async {
     final generation = ++_generation;
     final user = widget.user;
-    if (user == null) return;
+    if (user == null) {
+      widget.badgeCache?.clear();
+      return;
+    }
     _lastCheck = DateTime.now();
     final client = http.Client();
     try {
-      final status = await SocialNotifications(
-        MiauCloud(client),
-      ).inboxStatus(user);
-      final unread = status.unread;
+      final cloud = MiauCloud(client);
+      await cloud.requireAccount(expectedUser: user);
+      if (!mounted || generation != _generation) return;
+      Future<bool> load() async =>
+          (await SocialNotifications(cloud).inboxStatus(user)).unread;
+      final cache = widget.badgeCache;
+      final unread = cache == null
+          ? await load()
+          : await cache.resolve(user, load, force: force);
+      await cloud.requireAccount(expectedUser: user);
       if (mounted && generation == _generation) {
         setState(() => _unread = unread);
       }
     } catch (_) {
-      if (mounted && generation == _generation) setState(() => _unread = false);
+      if (mounted && generation == _generation) {
+        widget.badgeCache?.clear();
+        setState(() => _unread = false);
+      }
     } finally {
       client.close();
     }
@@ -117,23 +254,32 @@ class _SocialInboxButtonState extends State<SocialInboxButton>
       isLabelVisible: _unread || (widget.releaseInbox?.unread ?? false),
       child: const Icon(Icons.notifications_none_rounded),
     ),
-    onPressed: () async {
-      await widget.refreshLocal?.call();
-      if (!context.mounted) return;
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => SocialNotificationsPage(
-            user: widget.user,
-            onOpen: widget.onOpen,
-            releaseInbox: widget.releaseInbox,
-            refreshLocal: widget.refreshLocal,
-            onOpenRelease: widget.onOpenRelease,
-            library: widget.library,
-          ),
-        ),
-      );
-      if (mounted) await _check();
-    },
+    onPressed: _opening
+        ? null
+        : () async {
+            if (_opening) return;
+            setState(() => _opening = true);
+            try {
+              await widget.refreshLocal?.call();
+              if (!context.mounted) return;
+              await Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => SocialNotificationsPage(
+                    user: widget.user,
+                    onOpen: widget.onOpen,
+                    badgeCache: widget.badgeCache,
+                    releaseInbox: widget.releaseInbox,
+                    refreshLocal: widget.refreshLocal,
+                    onOpenRelease: widget.onOpenRelease,
+                    library: widget.library,
+                  ),
+                ),
+              );
+              if (mounted) await _check();
+            } finally {
+              if (mounted) setState(() => _opening = false);
+            }
+          },
   );
 }
 
@@ -143,6 +289,7 @@ class HomeSocialInboxButton extends StatefulWidget {
     super.key,
     this.onOpen,
     required this.onAccount,
+    this.badgeCache,
     this.releaseInbox,
     this.refreshLocal,
     this.onOpenRelease,
@@ -150,6 +297,7 @@ class HomeSocialInboxButton extends StatefulWidget {
   });
   final SocialOpenWork? onOpen;
   final VoidCallback onAccount;
+  final SocialInboxBadgeCache? badgeCache;
   final ReleaseInbox? releaseInbox;
   final Future<void> Function()? refreshLocal;
   final Future<void> Function(String id)? onOpenRelease;
@@ -179,11 +327,23 @@ class _HomeSocialInboxButtonState extends State<HomeSocialInboxButton> {
   Widget build(BuildContext context) => FutureBuilder<String?>(
     future: _user,
     builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return IconButton(
+          tooltip: 'Notificações',
+          color: Colors.white,
+          onPressed: null,
+          icon: Badge(
+            isLabelVisible: widget.releaseInbox?.unread ?? false,
+            child: const Icon(Icons.notifications_none_rounded),
+          ),
+        );
+      }
       final user = snapshot.data;
       if (user != null || widget.releaseInbox != null) {
         return SocialInboxButton(
           user: user,
           onOpen: widget.onOpen,
+          badgeCache: widget.badgeCache,
           color: Colors.white,
           releaseInbox: widget.releaseInbox,
           refreshLocal: widget.refreshLocal,
@@ -207,14 +367,18 @@ class SocialNotificationsPage extends StatefulWidget {
   const SocialNotificationsPage({
     super.key,
     required this.user,
+    this.initialPromotions = false,
     this.onOpen,
+    this.badgeCache,
     this.releaseInbox,
     this.refreshLocal,
     this.onOpenRelease,
     this.library = const [],
   });
   final String? user;
+  final bool initialPromotions;
   final SocialOpenWork? onOpen;
+  final SocialInboxBadgeCache? badgeCache;
   final ReleaseInbox? releaseInbox;
   final Future<void> Function()? refreshLocal;
   final Future<void> Function(String id)? onOpenRelease;
@@ -224,7 +388,8 @@ class SocialNotificationsPage extends StatefulWidget {
       _SocialNotificationsPageState();
 }
 
-class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
+class _SocialNotificationsPageState extends State<SocialNotificationsPage>
+    with WidgetsBindingObserver {
   String get _user => widget.user!;
   late final String? _localScope;
   List<ReleaseNotice> get _local => widget.releaseInbox?.scope == _localScope
@@ -234,10 +399,22 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
   late final _service = SocialNotifications(MiauCloud(_client));
   late final _connections = SocialConnections(MiauCloud(_client));
   final _rows = <SocialNotice>[];
+  final _scroll = ScrollController();
+  bool _restorePosition = true;
+  bool _showPreferences = false;
+  late bool _communityTab = widget.user != null;
+  late bool _promotionsTab = priceAlertsEnabled && widget.initialPromotions;
+  bool _pricesBusy = false, _pricesLoaded = false;
+  String? _pricesError;
+  List<PriceNotice> _priceNotices = const [];
+  late final _priceAlerts = PriceAlerts(MiauCloud(_client));
   final _following = <String, bool>{};
   bool? _enabled, _weeklyEnabled;
   WeeklyDigestNotice? _digest;
   bool _pushConfigured = false, _pushActive = false, _pushBusy = false;
+  bool _pushChecked = false;
+  int _pushReadGeneration = 0;
+  AndroidPushResult? _pushProblem;
   bool _busy = false, _more = false;
   int _offset = 0;
   String? _error;
@@ -245,11 +422,26 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
   @override
   void initState() {
     super.initState();
+    if (_promotionsTab) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadPrices();
+      });
+    }
+    WidgetsBinding.instance.addObserver(this);
     // Capture the library scope at route entry, not after an account change.
     _localScope = widget.releaseInbox?.scope;
     widget.releaseInbox?.addListener(_localChanged);
     if (widget.user != null) {
-      _load();
+      _restoreInbox();
+      _readPush();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        !_pushBusy &&
+        widget.user != null) {
       _readPush();
     }
   }
@@ -260,7 +452,12 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.releaseInbox?.removeListener(_localChanged);
+    if (widget.user != null && _enabled != null && _scroll.hasClients) {
+      widget.badgeCache?.savePosition(_user, _scroll.offset);
+    }
+    _scroll.dispose();
     _client.close();
     super.dispose();
   }
@@ -268,14 +465,62 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
   String _message(Object error) =>
       error is CloudFailure ? error.message : AppFailure.describe(error);
 
+  Future<void> _restoreInbox() async {
+    try {
+      await MiauCloud(_client).requireAccount(expectedUser: _user);
+      if (!mounted) return;
+      final cached = widget.badgeCache?.readInbox(_user);
+      if (cached == null) {
+        await _load();
+        return;
+      }
+      final (status, rows, following) = cached;
+      setState(() {
+        _enabled = status.socialEnabled;
+        _weeklyEnabled = status.weeklyEnabled;
+        _digest = status.digest;
+        _rows.addAll(rows);
+        _following.addAll(following);
+        _offset = rows.length;
+        _more = rows.length == SocialNotifications.pageSize;
+      });
+      _restoreScroll();
+    } catch (_) {
+      if (mounted) await _load();
+    }
+  }
+
+  void _restoreScroll() {
+    if (!_restorePosition) return;
+    _restorePosition = false;
+    final position = widget.badgeCache?.position(_user) ?? 0.0;
+    if (position <= 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      _scroll.jumpTo(
+        position.clamp(0.0, _scroll.position.maxScrollExtent).toDouble(),
+      );
+    });
+  }
+
+  void _invalidateInbox() => widget.badgeCache?.invalidateInbox();
+
   Future<void> _load({bool append = false}) async {
     if (_busy || widget.user == null) return;
     setState(() {
       _busy = true;
       _error = null;
     });
+    final revision = SocialConnections.revision;
     try {
-      final status = await _service.inboxStatus(_user);
+      final status = append && _enabled != null
+          ? SocialInboxStatus(
+              socialEnabled: _enabled!,
+              unread: _rows.any((r) => !r.seen),
+              weeklyEnabled: _weeklyEnabled,
+              digest: _digest,
+            )
+          : await _service.inboxStatus(_user);
       final enabled = status.socialEnabled;
       final data = enabled
           ? await _service.list(_user, offset: append ? _offset : 0)
@@ -301,9 +546,20 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
           if (!_rows.any((r) => r.id == row.id)) _rows.add(row);
         }
       });
+      if (!append) {
+        widget.badgeCache?.storeInbox(
+          _user,
+          revision,
+          status,
+          _rows,
+          _following,
+        );
+      }
+      _restoreScroll();
     } catch (error) {
       if (mounted) {
         setState(() {
+          _invalidateInbox();
           _error = _message(error);
           _rows.clear();
           _enabled = null;
@@ -322,6 +578,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
     setState(() => _busy = true);
     try {
       await action();
+      _invalidateInbox();
       if (!mounted) return;
       setState(() => _busy = false);
       await _load();
@@ -397,6 +654,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
                 : () => _change(() async {
                     await _followBack(row);
                     await _service.mark(_user, row.id);
+                    _invalidateInbox();
                   }),
             child: Text(
               status == true
@@ -410,12 +668,27 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
     );
   }
 
+  Future<void> _markRead(SocialNotice row) async {
+    if (!row.seen) {
+      await _service.mark(_user, row.id);
+    } else {
+      await MiauCloud(_client).requireAccount(expectedUser: _user);
+    }
+    if (!mounted) return;
+    setState(() {
+      final index = _rows.indexWhere((notice) => notice.id == row.id);
+      if (index >= 0) _rows[index] = _rows[index].asSeen();
+    });
+  }
+
   Future<void> _open(SocialNotice row) async {
     if (_busy) return;
     setState(() => _busy = true);
+    final revision = SocialConnections.revision;
+    var revalidate = false;
     try {
       if (row.kind <= 2) {
-        await _service.mark(_user, row.id);
+        await _markRead(row);
         if (!mounted) return;
         if (row.kind == 0) {
           await Navigator.of(context).push<void>(
@@ -466,8 +739,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
           if (post == null) {
             throw const CloudFailure('A publicação não está mais disponível.');
           }
-          await _service.mark(_user, row.id);
+          await _markRead(row);
           if (!mounted) return;
+          revalidate = true;
           await Navigator.of(context).push<void>(
             MaterialPageRoute(
               builder: (_) => CommunityRepliesPage(
@@ -484,8 +758,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
         if (target == null) {
           throw const CloudFailure('A publicação não está mais disponível.');
         }
-        await _service.mark(_user, row.id);
+        await _markRead(row);
         if (!mounted) return;
+        revalidate = true;
         await showDialog<void>(
           context: context,
           builder: (_) => SocialReviewThreadDialog.fromNotice(
@@ -500,6 +775,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
         );
       }
     } catch (error) {
+      revalidate = true;
       if (mounted) {
         ScaffoldMessenger.of(
           context,
@@ -508,48 +784,80 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
     } finally {
       if (mounted) {
         setState(() => _busy = false);
-        await _load();
+        if (revalidate || revision != SocialConnections.revision) {
+          _invalidateInbox();
+          await _load();
+        }
       }
     }
   }
 
-  Future<void> _readPush() async {
+  Future<void> _readPush({AndroidPushResult? failure}) async {
     if (!isAndroidNative) return;
+    final generation = ++_pushReadGeneration;
     final state = await AndroidSocialPush.state();
-    if (mounted) {
-      setState(() {
-        _pushConfigured = state['configured'] == true;
-        _pushActive = state['allowed'] == true && state['owner'] == widget.user;
-      });
+    if (!mounted || generation != _pushReadGeneration) return;
+    setState(() {
+      _pushChecked = true;
+      _pushConfigured = state.isEmpty || state['configured'] == true;
+      _pushActive = AndroidSocialPush.isRegistered(state, widget.user);
+      _pushProblem =
+          failure ??
+          (state.isEmpty
+              ? AndroidPushResult.binding
+              : !_pushConfigured
+              ? AndroidPushResult.configuration
+              : state['allowed'] != true
+              ? AndroidPushResult.permission
+              : state['channelAllowed'] == false
+              ? AndroidPushResult.channel
+              : null);
+    });
+  }
+
+  Future<void> _openPushSettings() async {
+    try {
+      await AndroidSocialPush.openSettings();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Abra as configurações de notificações do Android.'),
+          ),
+        );
+      }
     }
   }
 
   Future<void> _togglePush(bool enabled) async {
     if (_pushBusy || widget.user == null) return;
     setState(() => _pushBusy = true);
-    var success = false;
+    AndroidPushResult? failure;
     try {
       if (enabled) {
-        success = await AndroidSocialPush.sync(enable: true);
+        final result = await AndroidSocialPush.syncDetailed(
+          enable: true,
+          expectedUser: widget.user,
+        );
+        if (!result.success) {
+          failure = result;
+        } else {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool(AndroidSocialPush.promptDecisionKey(_user), true);
+        }
       } else {
         final cloud = MiauCloud(_client);
-        await cloud.readSession();
+        await cloud.requireAccount(expectedUser: widget.user);
         await AndroidSocialPush.revoke(cloud);
-        success = true;
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(AndroidSocialPush.promptDecisionKey(_user), true);
       }
-      await _readPush();
     } catch (_) {
-      success = false;
+      failure = AndroidPushResult.binding;
     } finally {
+      await _readPush(failure: failure);
       if (mounted) {
         setState(() => _pushBusy = false);
-        if (!success) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Não foi possível alterar os avisos na gaveta.'),
-            ),
-          );
-        }
       }
     }
   }
@@ -560,10 +868,33 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
       await widget.releaseInbox?.markAll(expectedScope: scope);
     }
     if (mounted && (_enabled == true || _digest?.seen == false)) {
-      await _change(() async {
-        if (_enabled == true) await _service.markAll(_user);
-        if (_digest?.seen == false) await _service.markDigest(_user);
-      });
+      if (_busy) return;
+      setState(() => _busy = true);
+      try {
+        if (_enabled == true) {
+          await _service.markAll(_user);
+          _invalidateInbox();
+          if (!mounted) return;
+          setState(() {
+            for (var i = 0; i < _rows.length; i++) {
+              _rows[i] = _rows[i].asSeen();
+            }
+          });
+        }
+        final digest = _digest;
+        if (digest != null && !digest.seen) {
+          await _service.markDigest(_user, id: digest.id);
+          _invalidateInbox();
+          if (!mounted) return;
+          setState(() {
+            _digest = WeeklyDigestNotice(digest.id, digest.at, true);
+          });
+        }
+      } catch (error) {
+        if (mounted) setState(() => _error = _message(error));
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
     }
   }
 
@@ -573,8 +904,15 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
     if (digest == null) return;
     setState(() => _busy = true);
     try {
-      await _service.markDigest(_user, id: digest.id);
+      if (!digest.seen) {
+        await _service.markDigest(_user, id: digest.id);
+      } else {
+        await MiauCloud(_client).requireAccount(expectedUser: _user);
+      }
       if (!mounted) return;
+      setState(() {
+        _digest = WeeklyDigestNotice(digest.id, digest.at, true);
+      });
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => SocialFeedPage(
@@ -593,14 +931,106 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
     } finally {
       if (mounted) {
         setState(() => _busy = false);
-        await _load();
       }
     }
   }
 
+  DateTime? _lastGestureRefresh;
+  bool _refreshing = false;
+
+  Future<void> _loadPrices() async {
+    if (!priceAlertsEnabled || widget.user == null || _pricesBusy) return;
+    setState(() {
+      _pricesBusy = true;
+      _pricesError = null;
+    });
+    try {
+      final rows = await _priceAlerts.inbox(_user);
+      if (mounted) {
+        setState(() {
+          _priceNotices = rows;
+          _pricesLoaded = true;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _priceNotices = const [];
+          _pricesLoaded = false;
+          _pricesError = 'Não foi possível carregar os alertas de preço.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _pricesBusy = false);
+    }
+  }
+
+  Future<void> _readPrices({PriceNotice? notice}) async {
+    if (_pricesBusy || widget.user == null) return;
+    setState(() => _pricesBusy = true);
+    try {
+      await _priceAlerts.mark(_user, id: notice?.id);
+      if (!mounted) return;
+      setState(() {
+        _priceNotices = [
+          for (final row in _priceNotices)
+            if (notice == null || notice.id == row.id)
+              PriceNotice(
+                id: row.id,
+                appId: row.appId,
+                current: row.current,
+                regular: row.regular,
+                discount: row.discount,
+                at: row.at,
+                seen: true,
+                expiry: row.expiry,
+              )
+            else
+              row,
+        ];
+      });
+      if (notice != null) {
+        final entry = widget.library
+            .where(
+              (item) =>
+                  steamPriceAppId(item) == notice.appId &&
+                  item.status == MediaStatus.planned,
+            )
+            .firstOrNull;
+        if (entry != null) await widget.onOpen?.call(entry);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _priceNotices = const [];
+          _pricesLoaded = false;
+          _pricesError = 'Não foi possível confirmar o alerta.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _pricesBusy = false);
+    }
+  }
+
   Future<void> _refreshAll() async {
-    await widget.refreshLocal?.call();
-    if (mounted && widget.user != null) await _load();
+    if (_busy || _refreshing) return;
+    final now = DateTime.now();
+    final last = _lastGestureRefresh;
+    if (last != null && now.difference(last) < const Duration(seconds: 15)) {
+      return;
+    }
+    _refreshing = true;
+    _lastGestureRefresh = now;
+    try {
+      if (_promotionsTab) {
+        await _loadPrices();
+        return;
+      }
+      await widget.refreshLocal?.call();
+      if (mounted && widget.user != null) await _load();
+    } finally {
+      _refreshing = false;
+    }
   }
 
   Future<void> _openLocal(ReleaseNotice notice) async {
@@ -624,188 +1054,339 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage> {
       actions: [
         IconButton(
           tooltip: 'Marcar todas como lidas',
-          onPressed:
-              _busy ||
-                  (_enabled != true &&
-                      _digest?.seen != false &&
-                      !_local.any((n) => !n.seen))
+          onPressed: _promotionsTab
+              ? (_pricesBusy || !_priceNotices.any((row) => !row.seen)
+                    ? null
+                    : () => _readPrices())
+              : _busy ||
+                    (_enabled != true &&
+                        _digest?.seen != false &&
+                        !_local.any((n) => !n.seen))
               ? null
               : _markAll,
           icon: const Icon(Icons.done_all_rounded),
         ),
-        IconButton(
-          tooltip: 'Atualizar',
-          onPressed: _busy ? null : _refreshAll,
-          icon: const Icon(Icons.refresh_rounded),
-        ),
       ],
     ),
-    body: ListView(
-      padding: const EdgeInsets.all(12),
-      children: [
-        if (const bool.fromEnvironment('MIAU_AWARDS_ENABLED'))
-          AwardInboxTile(
-            key: ValueKey('award-inbox:${widget.user ?? 'local'}'),
-            user: widget.user,
-          ),
-        if (widget.releaseInbox != null) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: Text(
-              'Lançamentos',
-              style: Theme.of(context).textTheme.titleMedium,
+    body: RefreshIndicator(
+      onRefresh: _refreshAll,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        controller: _scroll,
+        padding: const EdgeInsets.all(12),
+        children: [
+          if (const bool.fromEnvironment('MIAU_AWARDS_ENABLED'))
+            AwardInboxTile(
+              key: ValueKey('award-inbox:${widget.user ?? 'local'}'),
+              user: widget.user,
+              showPreference: _showPreferences,
             ),
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.tune_rounded),
+            title: const Text('Configurações de notificações'),
+            trailing: Icon(
+              _showPreferences ? Icons.expand_less : Icons.expand_more,
+            ),
+            onTap: () => setState(() => _showPreferences = !_showPreferences),
           ),
-          if (_local.isEmpty)
-            const ListTile(title: Text('Nenhum aviso de lançamento recente.')),
-          for (final notice in _local)
-            ListTile(
-              key: ValueKey('release:${notice.id}'),
-              leading: Icon(
-                notice.release.wholeWork
-                    ? Icons.event_available_outlined
-                    : Icons.play_circle_outline_rounded,
+          if (_showPreferences) ...[
+            if (_enabled != null)
+              SwitchListTile(
+                dense: true,
+                title: const Text('Notificações sociais'),
+                subtitle: const Text(
+                  'Curtidas, respostas, menções e seguidores.',
+                ),
+                value: _enabled!,
+                onChanged: _busy
+                    ? null
+                    : (value) => _change(() async {
+                        await _service.setEnabled(_user, value);
+                        if (!value && isAndroidNative) {
+                          final cloud = MiauCloud(_client);
+                          await cloud.readSession();
+                          if (cloud.userId == widget.user) {
+                            await AndroidSocialPush.revoke(cloud);
+                            await _readPush();
+                          }
+                        }
+                      }),
               ),
-              title: Text(
-                notice.release.title,
-                style: TextStyle(
-                  fontWeight: notice.seen ? FontWeight.normal : FontWeight.bold,
+            if (isAndroidNative && _enabled == true) ...[
+              SwitchListTile(
+                dense: true,
+                title: const Text('Avisos sociais na gaveta'),
+                subtitle: Text(
+                  _pushBusy
+                      ? 'Confirmando o registro deste aparelho…'
+                      : _pushProblem?.message ??
+                            (_pushActive
+                                ? 'Aparelho registrado para receber avisos sociais.'
+                                : 'Receber avisos neste aparelho com o aplicativo fechado.'),
+                ),
+                value: _pushActive,
+                onChanged:
+                    _pushBusy || _busy || !_pushChecked || !_pushConfigured
+                    ? null
+                    : _togglePush,
+              ),
+              if (_pushProblem?.needsSettings == true)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _openPushSettings,
+                    icon: const Icon(Icons.settings_outlined),
+                    label: const Text('Configurações de notificações'),
+                  ),
+                ),
+            ],
+            if (_weeklyEnabled != null)
+              SwitchListTile(
+                dense: true,
+                title: const Text('Resumo semanal de atividades'),
+                subtitle: const Text(
+                  'Só quando houver novidades de quem você segue. No máximo uma vez por semana.',
+                ),
+                value: _weeklyEnabled!,
+                onChanged: _busy
+                    ? null
+                    : (value) =>
+                          _change(() => _service.setWeekly(_user, value)),
+              ),
+            if (isAndroidNative)
+              ListTile(
+                leading: const Icon(Icons.settings_outlined),
+                title: const Text('Categorias no Android'),
+                onTap: _openPushSettings,
+              ),
+          ],
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            child: priceAlertsEnabled
+                ? SegmentedButton<int>(
+                    segments: const [
+                      ButtonSegment(
+                        value: 0,
+                        label: Text(
+                          'Lançamentos',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: 1,
+                        label: Text(
+                          'Comunidade',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: 2,
+                        label: Text(
+                          'Promoções',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                      ),
+                    ],
+                    selected: {
+                      _promotionsTab
+                          ? 2
+                          : _communityTab
+                          ? 1
+                          : 0,
+                    },
+                    showSelectedIcon: false,
+                    onSelectionChanged: (value) {
+                      setState(() {
+                        _promotionsTab = value.single == 2;
+                        _communityTab = value.single == 1;
+                      });
+                      if (_promotionsTab && !_pricesLoaded) _loadPrices();
+                    },
+                  )
+                : SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Lançamentos')),
+                      ButtonSegment(value: true, label: Text('Comunidade')),
+                    ],
+                    selected: {_communityTab},
+                    showSelectedIcon: false,
+                    onSelectionChanged: (value) =>
+                        setState(() => _communityTab = value.single),
+                  ),
+          ),
+          if (_promotionsTab) ...[
+            if (widget.user == null)
+              const ListTile(
+                title: Text(
+                  'Entre na Conta Miau para receber alertas de preço.',
+                ),
+              )
+            else ...[
+              if (_pricesBusy && !_pricesLoaded)
+                const LinearProgressIndicator(),
+              if (_pricesError != null) Text(_pricesError!),
+              if (_pricesLoaded && _priceNotices.isEmpty)
+                const ListTile(title: Text('Nenhum alerta de preço recente.')),
+              if (_priceNotices.any((row) => !row.seen))
+                TextButton(
+                  onPressed: _pricesBusy ? null : () => _readPrices(),
+                  child: const Text('Marcar promoções como lidas'),
+                ),
+              for (final notice in _priceNotices)
+                ListTile(
+                  key: ValueKey('price:${notice.id}'),
+                  leading: const Icon(Icons.local_offer_outlined),
+                  title: Text(
+                    widget.library
+                            .where(
+                              (item) => steamPriceAppId(item) == notice.appId,
+                            )
+                            .firstOrNull
+                            ?.title ??
+                        'Jogo Steam',
+                    style: TextStyle(
+                      fontWeight: notice.seen
+                          ? FontWeight.normal
+                          : FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: Text(
+                    '${formatGamePrice(notice.current)}${notice.discount > 0 ? ' · -${notice.discount}%' : ''} · ${_date(notice.at)}${notice.expiry != null && !notice.expiry!.isAfter(DateTime.now()) ? '\nOferta encerrada' : ''}',
+                  ),
+                  onTap: _pricesBusy ? null : () => _readPrices(notice: notice),
+                  trailing: notice.seen
+                      ? null
+                      : const Icon(Icons.circle, size: 9),
+                ),
+            ],
+          ],
+          if (!_promotionsTab && !_communityTab) ...[
+            if (widget.releaseInbox != null) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                child: Text(
+                  'Lançamentos',
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
-              subtitle: Text(
-                '${notice.release.episode} · Estreia prevista pelo catálogo\n${_date(notice.release.at)}',
-              ),
-              trailing: notice.seen
-                  ? null
-                  : Icon(
-                      Icons.circle,
-                      size: 9,
-                      color: Theme.of(context).colorScheme.primary,
+              if (_local.isEmpty)
+                const ListTile(
+                  title: Text('Nenhum aviso de lançamento recente.'),
+                ),
+              for (final notice in _local)
+                ListTile(
+                  key: ValueKey('release:${notice.id}'),
+                  leading: Icon(
+                    notice.release.wholeWork
+                        ? Icons.event_available_outlined
+                        : Icons.play_circle_outline_rounded,
+                  ),
+                  title: Text(
+                    notice.release.title,
+                    style: TextStyle(
+                      fontWeight: notice.seen
+                          ? FontWeight.normal
+                          : FontWeight.bold,
                     ),
-              onTap: () => _openLocal(notice),
-            ),
-          const Divider(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: Text(
-              'Comunidade',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ),
-        ],
-        if (widget.user == null)
-          const ListTile(
-            title: Text('Entre na Conta Miau para ver as interações sociais.'),
-          ),
-        if (_enabled != null)
-          SwitchListTile(
-            dense: true,
-            title: const Text('Notificações sociais'),
-            subtitle: const Text('Curtidas, respostas, menções e seguidores.'),
-            value: _enabled!,
-            onChanged: _busy
-                ? null
-                : (value) => _change(() async {
-                    await _service.setEnabled(_user, value);
-                    if (!value && isAndroidNative) {
-                      final cloud = MiauCloud(_client);
-                      await cloud.readSession();
-                      if (cloud.userId == widget.user) {
-                        await AndroidSocialPush.revoke(cloud);
-                        await _readPush();
-                      }
-                    }
-                  }),
-          ),
-        if (isAndroidNative && _enabled == true && _pushConfigured)
-          SwitchListTile(
-            dense: true,
-            title: const Text('Avisos sociais na gaveta'),
-            subtitle: const Text(
-              'Receber avisos neste aparelho com o aplicativo fechado.',
-            ),
-            value: _pushActive,
-            onChanged: _pushBusy ? null : _togglePush,
-          ),
-        if (_weeklyEnabled != null)
-          SwitchListTile(
-            dense: true,
-            title: const Text('Resumo semanal de atividades'),
-            subtitle: const Text(
-              'Só quando houver novidades de quem você segue. No máximo uma vez por semana.',
-            ),
-            value: _weeklyEnabled!,
-            onChanged: _busy
-                ? null
-                : (value) => _change(() => _service.setWeekly(_user, value)),
-          ),
-        if (_digest != null)
-          ListTile(
-            key: ValueKey('weekly:${_digest!.id}'),
-            leading: const Icon(Icons.dynamic_feed_rounded),
-            title: Text(
-              'Miau! Tem novidades de quem você segue.',
-              style: TextStyle(
-                fontWeight: _digest!.seen ? FontWeight.normal : FontWeight.bold,
-              ),
-            ),
-            subtitle: Text('Veja as atividades · ${_date(_digest!.at)}'),
-            trailing: _digest!.seen
-                ? null
-                : Icon(
-                    Icons.circle,
-                    size: 9,
-                    color: Theme.of(context).colorScheme.primary,
                   ),
-            onTap: _busy ? null : _openDigest,
-          ),
-        if (_busy) const LinearProgressIndicator(),
-        if (_error != null) ...[
-          Text(_error!),
-          TextButton(
-            onPressed: _busy ? null : () => _load(),
-            child: const Text('Tentar novamente'),
-          ),
-        ],
-        if (_enabled == false)
-          const ListTile(
-            title: Text('Notificações desativadas.'),
-            subtitle: Text('Ative para receber novas interações.'),
-          ),
-        if (_enabled == true && _rows.isEmpty && _digest == null && !_busy)
-          const ListTile(title: Text('Nenhuma notificação recente.')),
-        for (final row in _rows)
-          ListTile(
-            key: ValueKey(row.id),
-            leading: SocialAvatar(index: row.avatar),
-            title: Text(
-              '@${row.username} ${row.label}',
-              style: TextStyle(
-                fontWeight: row.seen ? FontWeight.normal : FontWeight.bold,
-              ),
-            ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(_date(row.at)),
-                if (row.kind <= 1) _followActions(row),
-              ],
-            ),
-            trailing: row.seen
-                ? null
-                : Icon(
-                    Icons.circle,
-                    size: 9,
-                    color: Theme.of(context).colorScheme.primary,
+                  subtitle: Text(
+                    notice.release.advance
+                        ? '${notice.release.episode} · Lembrete de véspera\nEstreia: ${_date(notice.release.releaseAt!)}'
+                        : '${notice.release.episode} · Estreia prevista pelo catálogo\n${_date(notice.release.at)}',
                   ),
-            onTap: _busy ? null : () => _open(row),
-          ),
-        if (_more)
-          TextButton(
-            onPressed: _busy ? null : () => _load(append: true),
-            child: const Text('Carregar mais'),
-          ),
-      ],
+                  trailing: notice.seen
+                      ? null
+                      : Icon(
+                          Icons.circle,
+                          size: 9,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                  onTap: () => _openLocal(notice),
+                ),
+            ],
+          ],
+          if (!_promotionsTab && _communityTab) ...[
+            if (widget.user == null)
+              const ListTile(
+                title: Text(
+                  'Entre na Conta Miau para ver as interações sociais.',
+                ),
+              ),
+            if (_digest != null)
+              ListTile(
+                key: ValueKey('weekly:${_digest!.id}'),
+                leading: const Icon(Icons.dynamic_feed_rounded),
+                title: Text(
+                  'Miau! Tem novidades de quem você segue.',
+                  style: TextStyle(
+                    fontWeight: _digest!.seen
+                        ? FontWeight.normal
+                        : FontWeight.bold,
+                  ),
+                ),
+                subtitle: Text('Veja as atividades · ${_date(_digest!.at)}'),
+                trailing: _digest!.seen
+                    ? null
+                    : Icon(
+                        Icons.circle,
+                        size: 9,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                onTap: _busy ? null : _openDigest,
+              ),
+            if (_busy && _enabled == null) const LinearProgressIndicator(),
+            if (_error != null) ...[
+              Text(_error!),
+              TextButton(
+                onPressed: _busy ? null : () => _load(),
+                child: const Text('Tentar novamente'),
+              ),
+            ],
+            if (_enabled == false)
+              const ListTile(
+                title: Text('Notificações desativadas.'),
+                subtitle: Text('Ative para receber novas interações.'),
+              ),
+            if (_enabled == true && _rows.isEmpty && _digest == null && !_busy)
+              const ListTile(title: Text('Nenhuma notificação recente.')),
+            for (final row in _rows)
+              ListTile(
+                key: ValueKey(row.id),
+                leading: SocialAvatar(
+                  index: row.avatar,
+                  photoPng: row.photoPng,
+                ),
+                title: Text(
+                  '@${row.username} ${row.label}',
+                  style: TextStyle(
+                    fontWeight: row.seen ? FontWeight.normal : FontWeight.bold,
+                  ),
+                ),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_date(row.at)),
+                    if (row.kind <= 1) _followActions(row),
+                  ],
+                ),
+                trailing: row.seen
+                    ? null
+                    : Icon(
+                        Icons.circle,
+                        size: 9,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                onTap: _busy ? null : () => _open(row),
+              ),
+            if (_more)
+              TextButton(
+                onPressed: _busy ? null : () => _load(append: true),
+                child: const Text('Carregar mais'),
+              ),
+          ],
+        ],
+      ),
     ),
   );
 }

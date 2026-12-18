@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/catalog_screen.dart';
 import 'package:miauboxd/catalog.dart';
+import 'package:miauboxd/loading_skeleton.dart';
 import 'package:miauboxd/library.dart';
 import 'package:http/testing.dart';
 import 'package:http/http.dart' as http;
@@ -53,8 +54,12 @@ void main() {
           home: const Scaffold(body: DiscoverSkeleton()),
         ),
       );
-      expect(tester.getSize(find.byType(DiscoverSkeleton)).height, 230);
-      expect(find.byType(Card), findsWidgets);
+      final poster = tester.getSize(find.byType(SkeletonBlock).first);
+      expect(poster.height / poster.width, closeTo(1.5, 0.01));
+      expect(
+        tester.getSize(find.byType(DiscoverSkeleton)).height,
+        poster.height,
+      );
       expect(tester.takeException(), isNull);
     }
   });

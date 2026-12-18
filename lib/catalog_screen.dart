@@ -3,6 +3,8 @@ import 'adaptive_library_sidebar.dart';
 import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'loading_skeleton.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -16,6 +18,7 @@ import 'catalog.dart';
 import 'shared_catalog.dart';
 import 'library.dart';
 import 'igdb_panel.dart';
+import 'igdb.dart';
 import 'discover_preferences.dart';
 import 'discover_hidden.dart';
 import 'discover_hidden_page.dart';
@@ -144,6 +147,28 @@ class MediaPoster extends StatelessWidget {
       ),
     );
     if (!url.startsWith('https://')) return fallback;
+    final placeholder = SkeletonBlock(
+      width: height * .7,
+      height: height,
+      radius: 8,
+    );
+    // The cached image widget does not consistently show its placeholder on
+    // the web. Use the same provider and expose a placeholder until its first
+    // decoded frame, without making a second image request.
+    if (kIsWeb) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Image(
+          image: CachedNetworkImageProvider(url),
+          height: height,
+          width: height * .7,
+          fit: BoxFit.cover,
+          frameBuilder: (context, child, frame, synchronous) =>
+              synchronous || frame != null ? child : placeholder,
+          errorBuilder: (_, _, _) => fallback,
+        ),
+      );
+    }
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: CachedNetworkImage(
@@ -155,7 +180,7 @@ class MediaPoster extends StatelessWidget {
         height: height,
         width: height * .7,
         fit: BoxFit.cover,
-        placeholder: (_, _) => fallback,
+        placeholder: (_, _) => placeholder,
         fadeInDuration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : const Duration(milliseconds: 180),
@@ -176,7 +201,9 @@ class ExpandableWorkPoster extends StatelessWidget {
     required this.title,
     this.height = 200,
     this.imageProvider,
+    this.onRepair,
   });
+  final VoidCallback? onRepair;
   final String url, title;
   final MediaKind kind;
   final double height;
@@ -274,7 +301,19 @@ class ExpandableWorkPoster extends StatelessWidget {
             semanticLabel: 'Capa de $title',
             frameBuilder: (_, child, frame, synchronous) =>
                 synchronous || frame != null ? child : fallback,
-            errorBuilder: (_, _, _) => fallback,
+            errorBuilder: (_, _, _) => onRepair == null
+                ? fallback
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      fallback,
+                      TextButton.icon(
+                        onPressed: onRepair,
+                        icon: const Icon(Icons.image_search_outlined),
+                        label: const Text('Recuperar capa'),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),
@@ -599,6 +638,58 @@ class _CatalogSettingsState extends State<CatalogSettings> {
     }
   }
 
+  Widget _sourceName(String name, String url) => Semantics(
+    link: true,
+    child: InkWell(
+      onTap: () async {
+        try {
+          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+        } catch (_) {
+          /* Optional external documentation. */
+        }
+      },
+      child: Text(
+        name,
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.primary,
+          decoration: TextDecoration.underline,
+        ),
+      ),
+    ),
+  );
+
+  Widget _publicSource(
+    String name,
+    String purpose,
+    String url,
+    String configuration,
+  ) => ListTile(
+    title: _sourceName(name, url),
+    subtitle: Text('$purpose\n$configuration'),
+  );
+
+  Widget _personalSource(
+    String name,
+    String key,
+    String purpose,
+    String url,
+    String instructions,
+  ) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      ListTile(
+        title: _sourceName(name, url),
+        subtitle: Text('$purpose\n$instructions'),
+      ),
+      ListTile(
+        title: Text('Chave $name'),
+        subtitle: keyStatus(key),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => configure(context, key, name),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) => Card(
     child: Column(
@@ -624,80 +715,106 @@ class _CatalogSettingsState extends State<CatalogSettings> {
               onTap: checkingShared ? null : checkShared,
             ),
           if (testing != null) const LinearProgressIndicator(),
-          ListTile(
-            title: const Text('Chave OMDb'),
-            subtitle: keyStatus('omdb'),
-            onTap: () => configure(context, 'omdb', 'OMDb'),
-          ),
-          ListTile(
-            title: const Text('Chave RAWG'),
-            subtitle: keyStatus('rawg'),
-            onTap: () => configure(context, 'rawg', 'RAWG'),
-          ),
-          ListTile(
-            leading: const Icon(Icons.help_outline_rounded),
-            title: const Text('Como conseguir as chaves'),
-            subtitle: const Text('Instruções para usar suas próprias chaves'),
-            onTap: () => showDialog<void>(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: const Text('Configurar catálogos'),
-                content: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'OMDb: solicite uma chave, confirme o e-mail e copie a chave recebida. Volte aos Ajustes, toque em Chave OMDb, cole e salve.',
-                      ),
-                      TextButton(
-                        onPressed: () => launchUrl(
-                          Uri.https('www.omdbapi.com', '/apikey.aspx'),
-                          mode: LaunchMode.externalApplication,
-                        ),
-                        child: const Text('Obter chave OMDb'),
-                      ),
-                      const Text(
-                        'RAWG: crie uma conta, acesse a área da API, copie sua chave e salve em Chave RAWG nos Ajustes.',
-                      ),
-                      TextButton(
-                        onPressed: () => launchUrl(
-                          Uri.https('rawg.io', '/apidocs'),
-                          mode: LaunchMode.externalApplication,
-                        ),
-                        child: const Text('Obter chave RAWG'),
-                      ),
-                      const Text(
-                        'TMDB: crie uma conta, solicite a chave API v3 e cole em Chave TMDB nos Ajustes.',
-                      ),
-                      TextButton(
-                        onPressed: () => launchUrl(
-                          Uri.https('www.themoviedb.org', '/settings/api'),
-                          mode: LaunchMode.externalApplication,
-                        ),
-                        child: const Text('Obter chave TMDB'),
-                      ),
-                      const Text(
-                        'TVmaze, Jikan e AniList não precisam de chave.',
-                      ),
-                    ],
-                  ),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Fechar'),
-                  ),
-                ],
+          ExpansionTile(
+            key: const PageStorageKey('api-films-series'),
+            leading: const Icon(Icons.movie_outlined),
+            title: const Text('Filmes e séries'),
+            subtitle: const Text('TMDB, OMDb e TVmaze'),
+            children: [
+              _personalSource(
+                'TMDB',
+                'tmdb',
+                'Capas, sinopses, elenco, episódios, notas e disponibilidade de streaming. Também complementa animes.',
+                'https://www.themoviedb.org/settings/api',
+                'Crie uma conta, solicite a chave API v3 e salve sua chave pessoal.',
               ),
-            ),
+              _personalSource(
+                'OMDb',
+                'omdb',
+                'Notas IMDb, Metascore e Rotten Tomatoes quando disponibilizadas, além de informações complementares.',
+                'https://www.omdbapi.com/apikey.aspx',
+                'Solicite uma chave e confirme o e-mail recebido.',
+              ),
+              _publicSource(
+                'TVmaze',
+                'Catálogo de séries, episódios e datas de transmissão.',
+                'https://www.tvmaze.com/api',
+                'Sem chave; consulta automática.',
+              ),
+            ],
           ),
-          ListTile(
-            title: const Text('Chave TMDB'),
-            subtitle: keyStatus('tmdb'),
-            onTap: () => configure(context, 'tmdb', 'TMDB — chave API v3'),
+          ExpansionTile(
+            key: const PageStorageKey('api-anime'),
+            leading: const Icon(Icons.animation_outlined),
+            title: const Text('Animes'),
+            subtitle: const Text('AniList, Jikan / MyAnimeList e TMDB'),
+            children: [
+              _publicSource(
+                'AniList',
+                'Catálogo de animes, capas, sinopses e datas de episódios.',
+                'https://anilist.gitbook.io/anilist-apiv2-docs/',
+                'Sem chave para dados públicos.',
+              ),
+              _publicSource(
+                'Jikan / MyAnimeList',
+                'Metadados, sinopses e informações de episódios como complemento.',
+                'https://docs.api.jikan.moe/',
+                'Sem chave; respeita a cota pública.',
+              ),
+              const ListTile(
+                title: Text('TMDB'),
+                subtitle: Text(
+                  'Complementa informações e disponibilidade quando a obra é identificada. Configure a chave em Filmes e séries.',
+                ),
+              ),
+            ],
           ),
-          const IgdbSettings(),
+          ExpansionTile(
+            key: const PageStorageKey('api-games'),
+            leading: const Icon(Icons.sports_esports_outlined),
+            title: const Text('Jogos'),
+            subtitle: const Text('Catálogo, duração, preços e críticas'),
+            children: [
+              _personalSource(
+                'RAWG',
+                'rawg',
+                'Catálogo, capas, gêneros, plataformas, lojas e notas externas.',
+                'https://rawg.io/apidocs',
+                'Crie uma conta e copie a chave da área da API.',
+              ),
+              const ListTile(
+                title: Text('IGDB'),
+                subtitle: Text(
+                  'Metadados de jogos e estimativas de duração quando disponíveis. Configure suas credenciais Twitch abaixo, se desejar.',
+                ),
+              ),
+              const IgdbSettings(),
+              _publicSource(
+                'GG.deals',
+                'Preços de PC em reais, menores preços históricos e revendedores de chaves.',
+                'https://gg.deals/api/',
+                'Catálogo Miau: chave no servidor; não exige chave pessoal.',
+              ),
+              _publicSource(
+                'IsThereAnyDeal',
+                'Preço atual da Steam, preço original, percentual e término da promoção quando informado.',
+                'https://isthereanydeal.com/apps/',
+                'Catálogo Miau: depende de autorização e disponibilidade no servidor.',
+              ),
+              _publicSource(
+                'OpenCritic',
+                'Notas e links de críticas profissionais de jogos.',
+                'https://rapidapi.com/opencritic-opencritic-default/api/opencritic-api',
+                'Catálogo Miau: sujeito à licença e à cota do provedor.',
+              ),
+              _publicSource(
+                'PlatPrices',
+                'Preços de PS4 e PS5.',
+                'https://platprices.com/api-request',
+                'Planejada; depende de aprovação e cobertura BRL.',
+              ),
+            ],
+          ),
         ],
         if (widget.developerOnly) ...[
           ListTile(
@@ -715,7 +832,7 @@ class _CatalogSettingsState extends State<CatalogSettings> {
           const ListTile(
             title: Text('Fontes do catálogo'),
             subtitle: Text(
-              'OMDb / IMDb, TMDB, TVmaze, Jikan / MyAnimeList, AniList e RAWG',
+              'OMDb / IMDb, TMDB, TVmaze, Jikan / MyAnimeList, AniList, RAWG, IGDB, GG.deals, IsThereAnyDeal e OpenCritic (conforme disponibilidade)',
             ),
           ),
       ],
@@ -730,9 +847,17 @@ class CatalogScreen extends StatefulWidget {
     required this.query,
     this.onCustom,
     this.deferDetails = false,
+    this.matchMode = false,
+    this.alreadySaved,
+    this.existingWork,
+    this.replaceBrokenPoster = false,
   });
 
   final bool deferDetails;
+  final bool matchMode;
+  final bool Function(MediaEntry)? alreadySaved;
+  final MediaEntry? existingWork;
+  final bool replaceBrokenPoster;
   final MediaKind kind;
   final String query;
   final VoidCallback? onCustom;
@@ -751,34 +876,166 @@ class _CatalogScreenState extends State<CatalogScreen> {
   Future<void> Function()? retry;
   bool busy = false;
   int page = 1;
+  Timer? _matchDebounce;
+  final _matchCache = <String, (List<MediaEntry>, bool)>{};
+  MediaEntry? _resolvedExact;
+  bool _igdbResults = false;
+
+  Future<List<MediaEntry>> _igdb(String term, {int? id}) async => IgdbClient(
+    client,
+    await SharedPreferences.getInstance(),
+  ).metadata(term, id: id);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.matchMode && query.text.trim().length >= 2) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _initialMatch();
+      });
+    }
+  }
+
+  Future<void> _initialMatch() async {
+    final work = widget.existingWork;
+    final ids = work == null ? <String>{} : catalogIdentifiers(work);
+    final exact = ids
+        .where(
+          (id) => const [
+            'tmdb:movie:',
+            'tmdb:tv:',
+            'imdb:',
+            'rawg:',
+            'igdb:',
+            'mal:',
+            'anilist:',
+            'tvmaze:',
+          ].any(id.startsWith),
+        )
+        .firstOrNull;
+    if (work == null || exact == null) {
+      await search(1);
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      final base = MediaEntry.fromJson({
+        ...work.toJson(),
+        'id': exact,
+        if (widget.replaceBrokenPoster) 'poster': '',
+      });
+      final candidate = exact.startsWith('igdb:')
+          ? (await _igdb(
+              work.title,
+              id: int.parse(exact.split(':').last),
+            )).first
+          : await (await catalogFuture).details(
+              base,
+              omdb: await storage.read(key: 'omdb') ?? '',
+              rawg: await storage.read(key: 'rawg') ?? '',
+              tmdb: await storage.read(key: 'tmdb') ?? '',
+            );
+      if (!mounted) return;
+      if ((!validCatalogPoster(work.poster) || widget.replaceBrokenPoster) &&
+              validCatalogPoster(candidate.poster) &&
+              candidate.poster != work.poster ||
+          work.synopsis.trim().isEmpty &&
+              candidate.synopsis.trim().isNotEmpty) {
+        setState(() {
+          _resolvedExact = candidate;
+          results = [candidate];
+          message = 'Correspondência pelo identificador existente.';
+        });
+        return;
+      }
+    } catch (_) {
+      // Keep manual lookup available if the exact provider is unavailable.
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+    if (mounted) await search(1);
+  }
+
+  void _scheduleMatch(String text) {
+    _matchDebounce?.cancel();
+    if (!widget.matchMode || text.trim().length < 2) return;
+    _matchDebounce = Timer(const Duration(milliseconds: 900), () {
+      if (mounted) search(1);
+    });
+  }
 
   @override
   void dispose() {
+    _matchDebounce?.cancel();
     client.close();
     query.dispose();
     super.dispose();
   }
 
   Future<void> search(int requestedPage) async {
-    if (busy || query.text.trim().isEmpty) return;
+    _matchDebounce?.cancel();
+    final term = query.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (busy ||
+        term.isEmpty ||
+        (widget.matchMode && (term.length < 2 || requestedPage > 3))) {
+      return;
+    }
+    final cacheKey = '${term.toLowerCase()}:$requestedPage';
+    final cached = widget.matchMode ? _matchCache[cacheKey] : null;
+    if (cached != null) {
+      setState(() {
+        results = cached.$1;
+        _igdbResults = cached.$2;
+        page = requestedPage;
+        retry = null;
+        message = cached.$1.isEmpty ? 'Nenhum resultado.' : '';
+      });
+      return;
+    }
     setState(() {
       busy = true;
       message = '';
       retry = null;
       if (requestedPage == 1) results = [];
+      _igdbResults = false;
     });
     try {
-      final found = await (await catalogFuture).search(
-        widget.kind,
-        query.text,
-        omdb: await storage.read(key: 'omdb') ?? '',
-        rawg: await storage.read(key: 'rawg') ?? '',
-        tmdb: await storage.read(key: 'tmdb') ?? '',
-        page: requestedPage,
-      );
+      List<MediaEntry> found;
+      try {
+        found = await (await catalogFuture).search(
+          widget.kind,
+          term,
+          omdb: await storage.read(key: 'omdb') ?? '',
+          rawg: await storage.read(key: 'rawg') ?? '',
+          tmdb: await storage.read(key: 'tmdb') ?? '',
+          page: requestedPage,
+        );
+      } catch (_) {
+        if (!widget.matchMode ||
+            widget.kind != MediaKind.game ||
+            requestedPage != 1) {
+          rethrow;
+        }
+        found = await _igdb(term);
+        _igdbResults = true;
+      }
+      if (widget.matchMode &&
+          widget.kind == MediaKind.game &&
+          requestedPage == 1 &&
+          found.isEmpty &&
+          !_igdbResults) {
+        found = await _igdb(term);
+        _igdbResults = true;
+      }
       if (!mounted) return;
       setState(() {
         results = found;
+        if (widget.matchMode) {
+          _matchCache[cacheKey] = (found, _igdbResults);
+          if (_matchCache.length > 12) {
+            _matchCache.remove(_matchCache.keys.first);
+          }
+        }
         page = requestedPage;
         message = found.isEmpty ? 'Nenhum resultado.' : '';
       });
@@ -804,9 +1061,41 @@ class _CatalogScreenState extends State<CatalogScreen> {
     }
   }
 
+  Future<void> _searchIgdb() async {
+    if (busy || query.text.trim().length < 2) return;
+    _matchDebounce?.cancel();
+    setState(() {
+      busy = true;
+      message = '';
+      retry = null;
+    });
+    try {
+      final found = await _igdb(query.text);
+      if (!mounted) return;
+      setState(() {
+        _igdbResults = true;
+        results = found;
+        page = 1;
+        message = found.isEmpty ? 'Nenhum resultado no IGDB.' : '';
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          message =
+              'IGDB indisponível. Tente novamente ou use o catálogo normal.';
+          retry = _searchIgdb;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> select(MediaEntry entry) async {
-    if (busy) return;
-    if (widget.deferDetails) {
+    if (busy || widget.alreadySaved?.call(entry) == true) return;
+    if (widget.deferDetails ||
+        identical(entry, _resolvedExact) ||
+        entry.id.startsWith('igdb:')) {
       busy = true;
       Navigator.pop(context, entry);
       return;
@@ -823,9 +1112,20 @@ class _CatalogScreenState extends State<CatalogScreen> {
         rawg: await storage.read(key: 'rawg') ?? '',
         tmdb: await storage.read(key: 'tmdb') ?? '',
       );
-      if (mounted) Navigator.pop(context, result);
+      if (mounted) {
+        if (widget.alreadySaved?.call(result) == true) {
+          setState(() => message = 'Esta obra já está na biblioteca.');
+        } else {
+          Navigator.pop(context, result);
+        }
+      }
     } catch (error) {
       if (mounted) {
+        if (widget.matchMode) {
+          // Search metadata is sufficient for an explicit match.
+          Navigator.pop(context, entry);
+          return;
+        }
         setState(() {
           message = error is CatalogException
               ? error.message
@@ -840,13 +1140,23 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Catálogo online')),
+    appBar: AppBar(
+      title: Text(
+        widget.matchMode ? 'Encontrar correspondência' : 'Catálogo online',
+      ),
+    ),
     body: ListView(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.symmetric(
+        horizontal: MediaQuery.sizeOf(context).width > 640
+            ? (MediaQuery.sizeOf(context).width - 608) / 2
+            : 16,
+        vertical: 16,
+      ),
       children: [
         TextField(
           controller: query,
           enabled: !busy,
+          onChanged: _scheduleMatch,
           onSubmitted: (_) => search(1),
           decoration: const InputDecoration(labelText: 'Título da obra'),
         ),
@@ -858,6 +1168,16 @@ class _CatalogScreenState extends State<CatalogScreen> {
           TextButton(
             onPressed: busy ? null : widget.onCustom,
             child: const Text('Adicionar personalizado'),
+          ),
+        if (widget.matchMode && widget.kind == MediaKind.game)
+          TextButton.icon(
+            onPressed: busy ? null : _searchIgdb,
+            icon: const Icon(Icons.sports_esports_outlined),
+            label: const Text('Buscar no IGDB'),
+          ),
+        if (widget.matchMode)
+          const Text(
+            'Escolha a obra correspondente ou volte para continuar manualmente.',
           ),
         if (busy) const LinearProgressIndicator(),
         if (message.isNotEmpty) Text(message),
@@ -876,23 +1196,40 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               subtitle: Text(
-                entry.externalRating.isEmpty
-                    ? entry.source
-                    : entry.externalRating,
+                [
+                  entry.releaseYear,
+                  entry.source,
+                  if (widget.matchMode) ...entry.platforms.take(3),
+                  entry.externalRating,
+                  if (widget.alreadySaved?.call(entry) == true)
+                    'Já está na biblioteca',
+                ].where((value) => value.isNotEmpty).join(' · '),
               ),
-              trailing: const Icon(Icons.add_circle_outline),
-              onTap: busy ? null : () => select(entry),
+              trailing: Icon(
+                widget.alreadySaved?.call(entry) == true
+                    ? Icons.check_circle_outline
+                    : Icons.add_circle_outline,
+              ),
+              onTap: busy || widget.alreadySaved?.call(entry) == true
+                  ? null
+                  : () => select(entry),
             ),
           ),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             TextButton(
-              onPressed: busy || page <= 1 ? null : () => search(page - 1),
+              onPressed: busy || _igdbResults || page <= 1
+                  ? null
+                  : () => search(page - 1),
               child: const Text('Anterior'),
             ),
             TextButton(
-              onPressed: busy || results.isEmpty
+              onPressed:
+                  busy ||
+                      _igdbResults ||
+                      results.isEmpty ||
+                      (widget.matchMode && page >= 3)
                   ? null
                   : () => search(page + 1),
               child: const Text('Próxima'),
@@ -1020,6 +1357,8 @@ class _DiscoverPageState extends State<DiscoverPage>
   MediaKind? category;
   bool busy = true;
   final loading = <String>{};
+  DateTime? _lastManualRefresh;
+  String? _lastManualScope;
   String submitted = '';
   int page = 1;
   int generation = 0;
@@ -1372,6 +1711,22 @@ class _DiscoverPageState extends State<DiscoverPage>
     };
   }
 
+  Future<void> _refreshCatalog() async {
+    if (busy || usersOnly || artistsOnly) return;
+    final scope = '$category:$mode:$submitted';
+    final now = DateTime.now();
+    final last = _lastManualRefresh;
+    if (_lastManualScope == scope &&
+        last != null &&
+        now.difference(last) < const Duration(seconds: 15)) {
+      return;
+    }
+    _lastManualScope = scope;
+    _lastManualRefresh = now;
+    page = 1;
+    await load(refresh: true);
+  }
+
   Future<void> load({
     bool refresh = false,
     bool append = false,
@@ -1659,7 +2014,7 @@ class _DiscoverPageState extends State<DiscoverPage>
               children: [
                 Text(errors[key]!),
                 TextButton.icon(
-                  onPressed: busy ? null : () => load(refresh: true),
+                  onPressed: busy ? null : _refreshCatalog,
                   icon: const Icon(Icons.refresh_rounded),
                   label: const Text('Tentar novamente'),
                 ),
@@ -1671,10 +2026,13 @@ class _DiscoverPageState extends State<DiscoverPage>
             !loading.contains(key) &&
             !errors.containsKey(key))
           const Text('Nenhuma obra encontrada.'),
-        if (entries.isEmpty &&
+        if (!cache.containsKey(key) &&
             !errors.containsKey(key) &&
-            (loading.contains(key) || !cache.containsKey(key)))
-          const DiscoverSkeleton(),
+            (busy || loading.contains(key)))
+          DiscoverSkeleton(
+            key: ValueKey('discover-skeleton:$key'),
+            searchGrid: category != null && submitted.isNotEmpty,
+          ),
         if (entries.isNotEmpty && loading.contains(key))
           const Padding(
             padding: EdgeInsets.only(top: 4),
@@ -1764,10 +2122,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     super.build(context);
     final rankedCategories = intentOrder;
     return RefreshIndicator(
-      onRefresh: () {
-        page = 1;
-        return load(refresh: true);
-      },
+      onRefresh: _refreshCatalog,
       child: ListView(
         key: const PageStorageKey('discover'),
         physics: const AlwaysScrollableScrollPhysics(),
@@ -1781,12 +2136,15 @@ class _DiscoverPageState extends State<DiscoverPage>
               !artistsOnly)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: OutlinedButton.icon(
-                onPressed: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const MiauAwardsPage()),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(builder: (_) => const MiauAwardsPage()),
+                  ),
+                  icon: const Icon(Icons.emoji_events_outlined),
+                  label: const Text('Premiações da comunidade'),
                 ),
-                icon: const Icon(Icons.emoji_events_outlined),
-                label: const Text('Premiações da comunidade'),
               ),
             ),
           TextField(
@@ -1825,58 +2183,49 @@ class _DiscoverPageState extends State<DiscoverPage>
             selected: selectedSearchCategory,
             onChanged: selectSearchCategory,
             order: rankedCategories,
+            onFilter: usersOnly || artistsOnly
+                ? null
+                : () => setState(() => advancedFilters = !advancedFilters),
+            filtersActive:
+                advancedFilters ||
+                onlySubscriptions ||
+                hideSpecials ||
+                mode != 'popular',
           ),
           if (usersOnly) peopleResults(),
           if (artistsOnly) artistResults(),
           if (!usersOnly && !artistsOnly) ...[
-            Row(
-              children: [
-                if (submitted.isEmpty)
-                  Expanded(
-                    child: DropdownButton<String>(
-                      isExpanded: true,
-                      value: mode,
-                      items: [
-                        for (final option in const {
-                          'popular': 'Populares',
-                          'trending': 'Em alta',
-                          'recent': 'Lançamentos',
-                          'recommended': 'Para você',
-                        }.entries)
-                          DropdownMenuItem(
-                            value: option.key,
-                            child: Text(option.value),
-                          ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          setState(() {
-                            mode = value;
-                            page = 1;
-                          });
-                          load();
-                        }
-                      },
-                    ),
-                  )
-                else
-                  const Spacer(),
-                TextButton.icon(
-                  onPressed: () =>
-                      setState(() => advancedFilters = !advancedFilters),
-                  icon: const Icon(Icons.tune_rounded, size: 18),
-                  label: Text(
-                    onlySubscriptions || hideSpecials
-                        ? 'Filtros ativos'
-                        : 'Filtros',
-                  ),
-                ),
-              ],
-            ),
             if (advancedFilters)
               Card(
                 child: Column(
                   children: [
+                    if (submitted.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: MiauCategorySelect<String>(
+                          selected: mode,
+                          options: const {
+                            'popular': 'Populares',
+                            'trending': 'Em alta',
+                            'recent': 'Lançamentos',
+                            'recommended': 'Para você',
+                          },
+                          icons: const {
+                            'popular': Icons.favorite_border_rounded,
+                            'trending': Icons.trending_up_rounded,
+                            'recent': Icons.calendar_today_outlined,
+                            'recommended': Icons.auto_awesome_rounded,
+                          },
+                          onChanged: (value) {
+                            if (value == mode) return;
+                            setState(() {
+                              mode = value;
+                              page = 1;
+                            });
+                            load();
+                          },
+                        ),
+                      ),
                     ListTile(
                       dense: true,
                       title: const Text('Meus streamings'),
@@ -2027,15 +2376,6 @@ class _DiscoverPageState extends State<DiscoverPage>
                     },
               child: const Text('Carregar mais'),
             ),
-            TextButton(
-              onPressed: busy
-                  ? null
-                  : () {
-                      page = 1;
-                      load(refresh: true);
-                    },
-              child: const Text('Atualizar catálogo'),
-            ),
             const Text(
               'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb e TVmaze. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
             ),
@@ -2047,49 +2387,58 @@ class _DiscoverPageState extends State<DiscoverPage>
 }
 
 class DiscoverSkeleton extends StatelessWidget {
-  const DiscoverSkeleton({super.key});
+  const DiscoverSkeleton({super.key, this.searchGrid = false});
+  final bool searchGrid;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    Widget placeholder(double width, double height, double radius) => Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(radius),
-      ),
-    );
-    return Semantics(
-      label: 'Carregando obras',
-      child: SizedBox(
-        height: 230,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: 4,
-          separatorBuilder: (_, _) => const SizedBox(width: 8),
-          itemBuilder: (context, index) => SizedBox(
-            width: 120,
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Column(
-                  children: [
-                    placeholder(90, 128, 8),
-                    const SizedBox(height: 10),
-                    placeholder(84, 12, 6),
-                    const SizedBox(height: 6),
-                    placeholder(62, 10, 5),
-                    const SizedBox(height: 8),
-                    placeholder(38, 10, 5),
-                  ],
-                ),
-              ),
-            ),
+  Widget build(BuildContext context) => Semantics(
+    label: 'Carregando obras',
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final desktop =
+            useSideNavigation(MediaQuery.sizeOf(context).width) &&
+            constraints.maxWidth >= 720;
+        Widget cardAt(BuildContext context, int index) =>
+            const SkeletonBlock(height: double.infinity, radius: 12);
+        if (desktop || searchGrid) {
+          final count = desktop
+              ? (constraints.maxWidth / 176).ceil().clamp(1, 12).toInt()
+              : 3;
+          return GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: desktop
+                ? const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 176,
+                    childAspectRatio: 2 / 3,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                  )
+                : const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    childAspectRatio: 2 / 3,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                  ),
+            itemCount: count,
+            itemBuilder: cardAt,
+          );
+        }
+        final width = ((constraints.maxWidth - 16) / 3)
+            .clamp(84.0, 160.0)
+            .toDouble();
+        return SizedBox(
+          height: width * 1.5,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: 4,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, index) =>
+                SizedBox(width: width, child: cardAt(context, index)),
           ),
-        ),
-      ),
-    );
-  }
+        );
+      },
+    ),
+  );
 }

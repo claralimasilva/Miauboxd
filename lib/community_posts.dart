@@ -5,6 +5,12 @@ import 'cloud_backup.dart';
 import 'integration_http.dart';
 import 'library.dart';
 
+class CommunityReplyReaction {
+  const CommunityReplyReaction(this.total, this.liked);
+  final int total;
+  final bool liked;
+}
+
 class CommunityPost {
   const CommunityPost({
     required this.id,
@@ -15,7 +21,10 @@ class CommunityPost {
     required this.body,
     required this.createdAt,
     this.editedAt,
+    this.photoPng,
     this.spoilerReported = false,
+    this.isPrivate = false,
+    this.isEpisodeComment = false,
     this.rating,
     this.emotion,
     this.evaluationAvailable = true,
@@ -23,9 +32,10 @@ class CommunityPost {
 
   final String id, author, username, name, body;
   final int avatar;
+  final String? photoPng;
   final DateTime createdAt;
   final DateTime? editedAt;
-  final bool spoilerReported;
+  final bool spoilerReported, isPrivate, isEpisodeComment;
   final double? rating;
   final int? emotion;
   final bool evaluationAvailable;
@@ -40,10 +50,13 @@ class CommunityPost {
     username: username,
     name: name,
     avatar: avatar,
+    photoPng: photoPng,
     body: body,
     createdAt: createdAt,
     editedAt: editedAt,
     spoilerReported: spoilerReported,
+    isPrivate: isPrivate,
+    isEpisodeComment: isEpisodeComment,
     rating: rating,
     emotion: emotion,
     evaluationAvailable: available,
@@ -57,8 +70,11 @@ class CommunityPost {
       username: profile['username'] as String,
       name: profile['display_name'] as String,
       avatar: profile['avatar'] as int,
+      photoPng: profile['photo_png'] as String?,
       body: row['body'] as String,
       spoilerReported: row['spoiler_reported'] == true,
+      isPrivate: row['is_private'] == true,
+      isEpisodeComment: row['is_episode_comment'] == true,
       createdAt: DateTime.parse(row['created_at'] as String),
       editedAt: row['edited_at'] == null
           ? null
@@ -82,7 +98,7 @@ class CommunityPosts {
   static const pageSize = 20;
   static const _table = 'miauboxd_community_posts';
   static const _select =
-      'id,author_id,body,created_at,edited_at,spoiler_reported,author:miauboxd_social_profiles!miauboxd_community_posts_author_id_fkey!inner(username,display_name,avatar)';
+      'id,author_id,body,created_at,edited_at,spoiler_reported,is_private,is_episode_comment,author:miauboxd_social_profiles!miauboxd_community_posts_author_id_fkey!inner(username,display_name,avatar,photo_png)';
   static final _uuid = RegExp(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
     caseSensitive: false,
@@ -232,6 +248,7 @@ class CommunityPosts {
     int episode, {
     required String user,
     CommunityPost? after,
+    bool episodeComments = false,
   }) async {
     if (after != null && !_uuid.hasMatch(after.id)) {
       throw const FormatException('Cursor inválido.');
@@ -243,6 +260,7 @@ class CommunityPosts {
       query: {
         'select': _select,
         ..._scope(kind, catalog, episode),
+        'is_episode_comment': 'eq.$episodeComments',
         'order': 'created_at.desc,id.desc',
         'limit': '${pageSize + 1}',
         if (after != null)
@@ -270,6 +288,7 @@ class CommunityPosts {
     CommunityPost post,
     String text, {
     required String user,
+    bool? isPrivate,
   }) async {
     final body = text.trim();
     if (body.isEmpty || body.runes.length > 2000 || post.author != user) {
@@ -284,7 +303,7 @@ class CommunityPosts {
         'author_id': 'eq.$user',
         'select': _select,
       },
-      body: {'body': body},
+      body: {'body': body, 'is_private': ?isPrivate},
     );
     if (rows is! List || rows.length != 1) {
       throw const CloudFailure('Publicação indisponível.');
@@ -365,7 +384,7 @@ class CommunityPosts {
 
   static const _replyTable = 'miauboxd_community_replies';
   static const _replySelect =
-      'id,author_id,body,created_at,edited_at,author:miauboxd_social_profiles!miauboxd_community_replies_author_id_fkey!inner(username,display_name,avatar)';
+      'id,author_id,body,created_at,edited_at,author:miauboxd_social_profiles!miauboxd_community_replies_author_id_fkey!inner(username,display_name,avatar,photo_png)';
 
   Future<List<CommunityPost>> replies(
     String root, {
@@ -395,6 +414,63 @@ class CommunityPosts {
               CommunityPost.fromJson(Map<String, dynamic>.from(row as Map)),
         )
         .toList();
+  }
+
+  Future<Map<String, CommunityReplyReaction>> replyReactions(
+    String root,
+    List<String> ids, {
+    required String user,
+  }) async {
+    if (ids.isEmpty) return {};
+    if (ids.length > pageSize ||
+        !_uuid.hasMatch(root) ||
+        ids.any((id) => !_uuid.hasMatch(id))) {
+      throw const FormatException('Respostas inválidas.');
+    }
+    final rows = await _request(
+      'rpc/miauboxd_community_reply_reactions',
+      user,
+      query: {},
+      body: {'root': root, 'targets': ids},
+    );
+    if (rows is! List || rows.length > ids.length) {
+      throw const FormatException('Curtidas inválidas.');
+    }
+    return {
+      for (final row in rows)
+        if (ids.contains(row['target_id']))
+          row['target_id'] as String: CommunityReplyReaction(
+            (row['total'] as num).toInt(),
+            row['liked'] == true,
+          ),
+    };
+  }
+
+  Future<CommunityReplyReaction> setReplyLike(
+    String root,
+    String id, {
+    required String user,
+    required bool wanted,
+  }) async {
+    if (!_uuid.hasMatch(root) || !_uuid.hasMatch(id)) {
+      throw const FormatException('Resposta inválida.');
+    }
+    final rows = await _request(
+      'rpc/miauboxd_community_set_reply_like',
+      user,
+      query: {},
+      body: {'root': root, 'target': id, 'wanted': wanted},
+    );
+    if (rows is! List ||
+        rows.length != 1 ||
+        rows.single['target_id'] != id ||
+        rows.single['liked'] != wanted) {
+      throw const CloudFailure('Não foi possível confirmar a curtida.');
+    }
+    return CommunityReplyReaction(
+      (rows.single['total'] as num).toInt(),
+      wanted,
+    );
   }
 
   Future<void> saveReply(
@@ -478,9 +554,19 @@ class CommunityPosts {
     String content, {
     required String user,
     required String preferredWorkKey,
+    bool isPrivate = false,
+    bool episodeComment = false,
     Future<bool> Function(String user)? onMissingWork,
   }) async {
     final body = content.trim();
+    if (episodeComment &&
+        (episode <= 0 ||
+            (kind != MediaKind.series && kind != MediaKind.anime) ||
+            body.runes.length > 500)) {
+      throw const CloudFailure(
+        'Escreva um comentário de até 500 caracteres para este episódio.',
+      );
+    }
     if (body.isEmpty || body.runes.length > 2000 || !_uuid.hasMatch(id)) {
       throw const CloudFailure(
         'Escreva uma publicação de até 2.000 caracteres.',
@@ -525,6 +611,8 @@ class CommunityPosts {
         'catalog_id': catalog,
         'episode': episode,
         'body': body,
+        'is_private': isPrivate,
+        'is_episode_comment': episodeComment,
       },
     );
     // A lost response must not produce a duplicate on retry. Resolve the
@@ -548,7 +636,11 @@ class CommunityPosts {
     final post = CommunityPost.fromJson(
       Map<String, dynamic>.from(rows.single as Map),
     );
-    if (post.id != id || post.author != user || post.body != body) {
+    if (post.id != id ||
+        post.author != user ||
+        post.body != body ||
+        post.isPrivate != isPrivate ||
+        post.isEpisodeComment != episodeComment) {
       throw const CloudFailure('Não foi possível confirmar a publicação.');
     }
     return (await _withEvaluations(
@@ -561,8 +653,68 @@ class CommunityPosts {
   }
 }
 
+/// A server-authorized reply preview, never persisted to disk.
+class CommunityReplyPreview {
+  const CommunityReplyPreview({
+    required this.id,
+    required this.author,
+    required this.username,
+    required this.name,
+    required this.avatar,
+    required this.body,
+    this.recipientHandle,
+    this.photoPng,
+    this.likes = 0,
+    this.liked = false,
+  });
+  final String id, author, username, name, body;
+  final int avatar;
+  final String? recipientHandle, photoPng;
+  final int likes;
+  final bool liked;
+
+  CommunityReplyPreview withReaction(int total, bool wanted) =>
+      CommunityReplyPreview(
+        id: id,
+        author: author,
+        username: username,
+        name: name,
+        avatar: avatar,
+        body: body,
+        recipientHandle: recipientHandle,
+        photoPng: photoPng,
+        likes: total,
+        liked: wanted,
+      );
+
+  factory CommunityReplyPreview.fromJson(Map row) {
+    final author = row['author'] as Map;
+    final recipient = row['recipient'];
+    return CommunityReplyPreview(
+      id: row['id'] as String,
+      author: row['author_id'] as String,
+      username: author['username'] as String,
+      name: author['display_name'] as String,
+      avatar: author['avatar'] as int,
+      photoPng: author['photo_png'] as String?,
+      likes: (row['likes'] as num?)?.toInt() ?? 0,
+      liked: row['liked'] == true,
+      body: row['body'] as String,
+      recipientHandle: recipient is Map
+          ? recipient['username'] as String?
+          : null,
+    );
+  }
+}
+
 class CommunityInteraction {
-  const CommunityInteraction(this.likes, this.liked, this.replies);
+  const CommunityInteraction(
+    this.likes,
+    this.liked,
+    this.replies, {
+    this.preview,
+  });
   final int likes, replies;
   final bool liked;
+  final CommunityReplyPreview? preview;
 }

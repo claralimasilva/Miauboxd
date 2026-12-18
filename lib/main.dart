@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 import 'dart:async';
 
@@ -29,6 +30,7 @@ import 'library_index.dart';
 import 'library_query.dart';
 import 'home_section_order.dart';
 import 'work_availability.dart';
+import 'discover_preferences.dart' show discoverSubscriptionsKey;
 import 'work_credits_panel.dart';
 import 'game_details_cache.dart';
 import 'library_store.dart';
@@ -52,9 +54,11 @@ import 'work_reminders.dart';
 import 'releases.dart';
 import 'statistics_page.dart';
 import 'patinhas_campaign.dart';
-import 'personal_profile.dart';
+import 'miau_awards.dart';
+import 'miau_award_service.dart';
 import 'profile_summary.dart';
 import 'social_profile_view.dart';
+import 'profile_faq_page.dart';
 import 'social_profile_page.dart';
 import 'social_profile_link.dart';
 import 'social_search_results.dart';
@@ -68,7 +72,8 @@ import 'search_intent_model.dart';
 import 'social_connections.dart';
 import 'social_profiles.dart';
 import 'social_notifications_page.dart';
-import 'social_remote_library.dart' show SocialFeedPage;
+import 'social_notifications.dart';
+import 'social_remote_library.dart' show SocialFeedCache, SocialFeedPage;
 import 'home_friends_activity.dart';
 import 'android_social_push.dart';
 import 'social_library.dart';
@@ -98,6 +103,9 @@ import 'empty_library.dart';
 import 'bulk_delete_page.dart';
 
 export 'library_index.dart' show GamePlatformFilter, matchesGamePlatform;
+
+import 'game_prices.dart';
+import 'price_alerts.dart';
 
 part 'library_screen.dart';
 part 'library_persistence_actions.dart';
@@ -238,12 +246,13 @@ class MiauboxdApp extends StatefulWidget {
     MiauPalette palette = MiauPalette.original,
     bool highContrast = false,
   }) {
+    final colors = ColorScheme.fromSeed(
+      seedColor: Color(palette.seed),
+      brightness: brightness,
+      contrastLevel: highContrast ? 1.0 : 0.0,
+    );
     final base = ThemeData(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: Color(palette.seed),
-        brightness: brightness,
-        contrastLevel: highContrast ? 1.0 : 0.0,
-      ),
+      colorScheme: colors,
       scaffoldBackgroundColor: brightness == Brightness.light
           ? Color(palette.light)
           : Color(palette.dark),
@@ -258,7 +267,30 @@ class MiauboxdApp extends StatefulWidget {
         elevation: 1,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
-      iconTheme: const IconThemeData(size: 22),
+      // Keep the foreground paired with its actual surface in every palette.
+      // Do not globally override IconButton foreground: filled buttons need
+      // their own onPrimary/onSecondaryContainer foreground.
+      iconTheme: IconThemeData(size: 22, color: colors.onSurface),
+      primaryIconTheme: IconThemeData(size: 22, color: colors.onPrimary),
+      appBarTheme: AppBarTheme(
+        foregroundColor: colors.onSurface,
+        iconTheme: IconThemeData(color: colors.onSurface, size: 24),
+        actionsIconTheme: IconThemeData(color: colors.onSurface, size: 24),
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: brightness == Brightness.dark
+            ? colors.onSurface
+            : colors.onSurfaceVariant,
+      ),
+      popupMenuTheme: PopupMenuThemeData(iconColor: colors.onSurface),
+      expansionTileTheme: ExpansionTileThemeData(
+        iconColor: colors.onSurface,
+        collapsedIconColor: colors.onSurfaceVariant,
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: colors.primaryContainer,
+        foregroundColor: colors.onPrimaryContainer,
+      ),
       bottomSheetTheme: const BottomSheetThemeData(
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -290,6 +322,14 @@ class MiauboxdApp extends StatefulWidget {
     final text = base.textTheme;
     return base.copyWith(
       navigationBarTheme: NavigationBarThemeData(
+        indicatorColor: colors.secondaryContainer,
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            color: states.contains(WidgetState.selected)
+                ? colors.onSecondaryContainer
+                : colors.onSurfaceVariant,
+          ),
+        ),
         labelTextStyle: WidgetStatePropertyAll(
           text.labelMedium?.copyWith(
             fontFamily: 'Nunito',
@@ -298,15 +338,15 @@ class MiauboxdApp extends StatefulWidget {
         ),
       ),
       textTheme: text.copyWith(
-        displayLarge: text.displayLarge?.copyWith(fontFamily: 'Fredoka'),
-        displayMedium: text.displayMedium?.copyWith(fontFamily: 'Fredoka'),
-        displaySmall: text.displaySmall?.copyWith(fontFamily: 'Fredoka'),
-        headlineLarge: text.headlineLarge?.copyWith(fontFamily: 'Fredoka'),
-        headlineMedium: text.headlineMedium?.copyWith(fontFamily: 'Fredoka'),
-        headlineSmall: text.headlineSmall?.copyWith(fontFamily: 'Fredoka'),
-        titleLarge: text.titleLarge?.copyWith(fontFamily: 'Fredoka'),
-        titleMedium: text.titleMedium?.copyWith(fontFamily: 'Fredoka'),
-        titleSmall: text.titleSmall?.copyWith(fontFamily: 'Fredoka'),
+        displayLarge: text.displayLarge?.copyWith(fontFamily: 'Quicksand'),
+        displayMedium: text.displayMedium?.copyWith(fontFamily: 'Quicksand'),
+        displaySmall: text.displaySmall?.copyWith(fontFamily: 'Quicksand'),
+        headlineLarge: text.headlineLarge?.copyWith(fontFamily: 'Quicksand'),
+        headlineMedium: text.headlineMedium?.copyWith(fontFamily: 'Quicksand'),
+        headlineSmall: text.headlineSmall?.copyWith(fontFamily: 'Quicksand'),
+        titleLarge: text.titleLarge?.copyWith(fontFamily: 'Quicksand'),
+        titleMedium: text.titleMedium?.copyWith(fontFamily: 'Quicksand'),
+        titleSmall: text.titleSmall?.copyWith(fontFamily: 'Quicksand'),
       ),
     );
   }
@@ -384,6 +424,12 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
       highContrast: true,
     ),
     themeMode: mode,
+    // Reserve the real Android system navigation inset at the navigator level.
+    // SafeArea consumes the inset so nested pages do not add it a second time.
+    builder: (context, child) => ColoredBox(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: SafeArea(top: false, child: child ?? const SizedBox.shrink()),
+    ),
     home: showOnboarding
         ? MiauOnboarding(
             prefs: widget.prefs,

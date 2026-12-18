@@ -20,6 +20,10 @@ begin
  perform public.miauboxd_social_send_review_reply(reply,root,'00000000-0000-0000-0000-000000000001','Agree');
  if (select count(*) from public.miauboxd_social_replies)<>1 then raise exception 'Duplicate reply'; end if;
  if not exists(select 1 from public.miauboxd_social_review_interaction_summary(array[root]) where review_id=root and likes=1 and liked and replies=1) then raise exception 'Incorrect summary'; end if;
+ if not exists(select 1 from public.miauboxd_social_review_interaction_summary_v2(array[root])
+   where review_id=root and replies=1 and preview->>'body'='Agree'
+   and preview->'author'->>'username'='beta') then raise exception 'Incorrect reply preview'; end if;
+ if exists(select 1 from public.miauboxd_social_review_interaction_summary_v2(array_fill(root,array[22]))) then raise exception 'Unbounded preview'; end if;
  perform public.miauboxd_social_set_review_like(root,reply,reply,true);
  if (select total from public.miauboxd_social_review_reactions(root,array[reply]))<>1 then raise exception 'Reply like missing'; end if;
  perform public.miauboxd_social_set_review_like(root,root,null,false);
@@ -35,11 +39,14 @@ end $t$;
 insert into public.miauboxd_social_blocks(blocked_id) values('00000000-0000-0000-0000-000000000002');
 do $t$ begin
  if exists(select 1 from public.miauboxd_social_replies) or exists(select 1 from public.miauboxd_social_review_likes) then raise exception 'Blocked interaction leaked'; end if;
+ if exists(select 1 from public.miauboxd_social_review_interaction_summary_v2(array(select id from public.miauboxd_social_reviews)) where preview is not null) then raise exception 'Blocked preview leaked'; end if;
 end $t$;
 update public.miauboxd_social_profiles set share_reviews=false;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
 do $t$ begin
  if exists(select 1 from public.miauboxd_social_replies) or exists(select 1 from public.miauboxd_social_review_likes) then raise exception 'Revoked thread leaked'; end if;
+ if has_function_privilege('anon','public.miauboxd_social_review_interaction_summary_v2(uuid[])','execute') then raise exception 'Anonymous preview exposed'; end if;
+ if exists(select 1 from public.miauboxd_social_review_interaction_summary_v2(array(select id from public.miauboxd_social_reviews))) then raise exception 'Revoked preview leaked'; end if;
  if has_function_privilege('anon','public.miauboxd_social_review_interaction_summary(uuid[])','execute') then raise exception 'Anonymous summary exposed'; end if;
  if exists(select 1 from public.miauboxd_social_review_interaction_summary(array(select id from public.miauboxd_social_reviews))) then raise exception 'Revoked summary leaked'; end if;
 end $t$;

@@ -34,7 +34,7 @@ void main() {
   });
 
   testWidgets(
-    'swipe reveals delete without removing and cancel preserves library',
+    'wishlist options confirm deletion and cancel preserves library',
     (tester) async {
       final entry = MediaEntry(
         id: 'batch16-film',
@@ -58,28 +58,27 @@ void main() {
       final list = find.byKey(const PageStorageKey<int>(2));
       final card = find.descendant(
         of: list,
-        matching: find.byWidgetPredicate((widget) {
-          return widget is GestureDetector &&
-              widget.key == const ValueKey('batch16-film');
-        }),
-      );
-      final delete = find.descendant(
-        of: card,
-        matching: find.byTooltip('Excluir obra'),
+        matching: find.byKey(const ValueKey('wishlist-work-batch16-film')),
       );
       expect(card, findsOneWidget);
-      expect(delete, findsNothing);
-      await tester.drag(card, const Offset(-110, 0));
+      final options = find.descendant(
+        of: card,
+        matching: find.byTooltip('Opções da obra'),
+      );
+      await Scrollable.ensureVisible(tester.element(options), alignment: 0.5);
       await tester.pumpAndSettle();
-      expect(delete, findsOneWidget);
+      expect(options.hitTestable(), findsOneWidget);
+      await tester.tap(options.hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Excluir obra'), findsOneWidget);
       expect(decodeLibrary(prefs.getString('library_v1')!).length, 1);
-      await tester.tap(delete);
+      await tester.tap(find.text('Excluir obra'));
       await tester.pumpAndSettle();
       expect(find.text('Excluir obra?'), findsOneWidget);
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
       expect(card, findsOneWidget);
-      expect(delete, findsNothing);
+      expect(find.text('Excluir obra?'), findsNothing);
       expect(decodeLibrary(prefs.getString('library_v1')!).length, 1);
     },
   );

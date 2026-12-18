@@ -197,23 +197,25 @@ class GamePlatformChips extends StatelessWidget {
   final GamePlatformFilter selected;
   final ValueChanged<GamePlatformFilter> onChanged;
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 6,
-    runSpacing: 4,
-    children: [
-      for (final value in GamePlatformFilter.values)
-        ChoiceChip(
-          visualDensity: VisualDensity.compact,
-          label: Text(switch (value) {
-            GamePlatformFilter.all => 'Todas as plataformas',
-            GamePlatformFilter.steam => 'Steam',
-            GamePlatformFilter.playstation => 'PlayStation',
-            GamePlatformFilter.unlinked => 'Sem vínculo',
-          }),
-          selected: selected == value,
-          onSelected: (_) => onChanged(value),
-        ),
-    ],
+  Widget build(BuildContext context) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: Row(
+      spacing: 6,
+      children: [
+        for (final value in GamePlatformFilter.values)
+          ChoiceChip(
+            visualDensity: VisualDensity.compact,
+            label: Text(switch (value) {
+              GamePlatformFilter.all => 'Todas as plataformas',
+              GamePlatformFilter.steam => 'Steam',
+              GamePlatformFilter.playstation => 'PlayStation',
+              GamePlatformFilter.unlinked => 'Sem vínculo',
+            }),
+            selected: selected == value,
+            onSelected: (_) => onChanged(value),
+          ),
+      ],
+    ),
   );
 }
 

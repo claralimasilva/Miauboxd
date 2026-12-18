@@ -16,7 +16,24 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object ReleaseAlarms {
-    private const val CHANNEL = "miauboxd_reminders_v1"
+    private const val CHANNEL = "miauboxd_releases_v1"
+    private const val EVE_CHANNEL = "miauboxd_release_eve_v1"
+    private const val LEGACY_CHANNEL = "miauboxd_reminders_v1"
+
+    private fun ensureChannels(context: Context) {
+        if (Build.VERSION.SDK_INT < 26) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val old = manager.getNotificationChannel(LEGACY_CHANNEL)
+        val sound = Uri.parse("android.resource://" + context.packageName + "/" + R.raw.miau_alerta)
+        for ((id, name) in listOf(CHANNEL to "Lançamentos", EVE_CHANNEL to "Lembretes de véspera")) {
+            if (manager.getNotificationChannel(id) != null) continue
+            val channel = NotificationChannel(id, name, old?.importance ?: NotificationManager.IMPORTANCE_DEFAULT)
+            channel.setSound(if (old == null) sound else old.sound,
+                old?.audioAttributes ?: AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
+            channel.enableVibration(old?.shouldVibrate() ?: true)
+            manager.createNotificationChannel(channel)
+        }
+    }
     private const val ACTION = "com.clara.miauboxd.RELEASE"
     private var restoredFuture = false
     private fun prefs(context: Context) = context.getSharedPreferences("release_alarms", Context.MODE_PRIVATE)
@@ -31,6 +48,7 @@ object ReleaseAlarms {
 
     @Synchronized
     fun replace(context: Context, raw: String) {
+        ensureChannels(context)
         val incoming = JSONArray(raw)
         val old = rows(context)
         val oldByKey = (0 until old.length()).map { old.getJSONObject(it) }.associateBy { it.getString("key") }
@@ -108,12 +126,10 @@ object ReleaseAlarms {
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
         val sound = Uri.parse("android.resource://" + context.packageName + "/" + R.raw.miau_alerta)
         val builder = if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(CHANNEL, "Lembretes Miauboxd", NotificationManager.IMPORTANCE_DEFAULT)
-            channel.setSound(sound, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
-            channel.enableVibration(true)
-            manager.createNotificationChannel(channel)
-            if (manager.getNotificationChannel(CHANNEL).importance == NotificationManager.IMPORTANCE_NONE) return
-            Notification.Builder(context, CHANNEL)
+            ensureChannels(context)
+            val selected = if (row.has("releaseAt")) EVE_CHANNEL else CHANNEL
+            if (manager.getNotificationChannel(selected)?.importance == NotificationManager.IMPORTANCE_NONE) return
+            Notification.Builder(context, selected)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(context).setSound(sound).setDefaults(Notification.DEFAULT_VIBRATE)
@@ -126,11 +142,14 @@ object ReleaseAlarms {
         val title = row.getString("title")
         val episode = row.getString("episode")
         val wholeWork = row.optBoolean("wholeWork")
-        val message = if (wholeWork) "$title tem lançamento previsto pelo catálogo."
+        val advance = row.has("releaseAt")
+        val message = if (advance && wholeWork) "$title tem lançamento previsto para amanhã."
+            else if (advance) "$episode de $title tem estreia prevista para amanhã."
+            else if (wholeWork) "$title tem lançamento previsto pelo catálogo."
             else "$episode de $title tem estreia prevista pelo catálogo."
         manager.notify(key, 7304, builder.setSmallIcon(R.drawable.ic_notification)
             .setLargeIcon(BitmapFactory.decodeResource(context.resources, R.drawable.ic_notification_large))
-            .setContentTitle(if (wholeWork) "Miau! Lançamento previsto" else "Miau! Novo episódio previsto").setContentText(message)
+            .setContentTitle(if (advance) "Miau! Lançamento amanhã" else if (wholeWork) "Miau! Lançamento previsto" else "Miau! Novo episódio previsto").setContentText(message)
             .setStyle(Notification.BigTextStyle().bigText(message))
             .setContentIntent(open).setAutoCancel(true).build())
         prefs(context).edit().putLong("sent:" + key, now).apply()

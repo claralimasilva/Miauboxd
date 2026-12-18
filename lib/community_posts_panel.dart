@@ -11,6 +11,7 @@ import 'social_avatar.dart';
 import 'social_connections.dart';
 import 'social_profile_view.dart';
 import 'social_review_interactions.dart';
+import 'social_review_widgets.dart' show ReviewVisibilityButton;
 import 'social_report_button.dart';
 
 /// New posts are independent of existing evaluations and are not cached
@@ -26,27 +27,38 @@ class CommunityPostsPanel extends StatefulWidget {
     required this.workKey,
     this.quietLoading = false,
     this.showHeading = true,
+    this.externalRefresh = false,
     this.beforePublish,
     this.onMissingWork,
+    this.episodeComments = false,
+    this.initialDraft = '',
+    this.initialId,
+    this.onConfirmed,
   });
+  final bool episodeComments;
+  final String initialDraft;
+  final String? initialId;
+  final VoidCallback? onConfirmed;
 
   final CommunityPosts service;
   final String user, catalog, workKey;
   final MediaKind kind;
   final int episode;
-  final bool quietLoading, showHeading;
+  final bool quietLoading, showHeading, externalRefresh;
   final Future<bool> Function(BuildContext)? beforePublish;
   final Future<bool> Function(String user)? onMissingWork;
 
   @override
-  State<CommunityPostsPanel> createState() => _CommunityPostsPanelState();
+  State<CommunityPostsPanel> createState() => CommunityPostsPanelState();
 }
 
-class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
-  final _draft = TextEditingController();
+class CommunityPostsPanelState extends State<CommunityPostsPanel> {
+  late final _draft = TextEditingController(text: widget.initialDraft);
   final _posts = <CommunityPost>[];
   final _interactions = <String, CommunityInteraction>{};
   bool _loading = false, _sending = false, _more = false, _loaded = false;
+  bool _private = false;
+  bool? _pendingPrivate;
   String? _loadError, _sendError, _pendingId, _pendingBody;
 
   String _describe(Object error) =>
@@ -55,13 +67,40 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
   @override
   void initState() {
     super.initState();
-    _load();
+    if (widget.initialDraft.trim().isNotEmpty &&
+        widget.episodeComments &&
+        widget.initialId != null) {
+      _pendingId = widget.initialId;
+      _pendingBody = widget.initialDraft.trim();
+      _pendingPrivate = false;
+      _submitInitial();
+    } else {
+      _load();
+    }
+  }
+
+  Future<void> _submitInitial() async {
+    await _publish();
+    if (mounted) await _load();
   }
 
   @override
   void dispose() {
     _draft.dispose();
     super.dispose();
+  }
+
+  DateTime? _lastManualRefresh;
+
+  Future<void> refresh() async {
+    if (_loading || _sending) return;
+    final now = DateTime.now();
+    final last = _lastManualRefresh;
+    if (last != null && now.difference(last) < const Duration(seconds: 15)) {
+      return;
+    }
+    _lastManualRefresh = now;
+    await _load();
   }
 
   Future<void> _load({bool append = false}) async {
@@ -77,6 +116,7 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
         widget.catalog,
         widget.episode,
         user: widget.user,
+        episodeComments: widget.episodeComments,
         after: append && _posts.isNotEmpty ? _posts.last : null,
       );
       Map<String, CommunityInteraction> interactions = {};
@@ -121,8 +161,11 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
   Future<void> _publish() async {
     final text = _draft.text.trim();
     if (_sending || _loading || text.isEmpty) return;
-    if (_pendingBody != text || _pendingId == null) {
+    if (_pendingBody != text ||
+        _pendingId == null ||
+        _pendingPrivate != _private) {
       _pendingBody = text;
+      _pendingPrivate = _private;
       _pendingId = newSocialReplyId();
     }
     final revision = SocialConnections.revision;
@@ -142,6 +185,8 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
         text,
         user: widget.user,
         preferredWorkKey: widget.workKey,
+        isPrivate: _private,
+        episodeComment: widget.episodeComments,
         onMissingWork: widget.onMissingWork,
       );
       if (!mounted) return;
@@ -155,7 +200,10 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
         _draft.clear();
         _pendingBody = null;
         _pendingId = null;
+        _pendingPrivate = null;
+        _private = false;
       });
+      widget.onConfirmed?.call();
     } catch (error) {
       if (mounted) setState(() => _sendError = _describe(error));
     } finally {
@@ -170,26 +218,27 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: widget.showHeading
-                  ? Text('Publicações', style: theme.textTheme.titleMedium)
-                  : const SizedBox.shrink(),
-            ),
-            IconButton(
-              tooltip: 'Atualizar publicações',
-              color: theme.colorScheme.onSurface,
-              onPressed: _loading || _sending ? null : () => _load(),
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-          ],
-        ),
-        if (_loaded)
+        if (widget.showHeading || !widget.externalRefresh)
+          Row(
+            children: [
+              Expanded(
+                child: widget.showHeading
+                    ? Text('Publicações', style: theme.textTheme.titleMedium)
+                    : const SizedBox.shrink(),
+              ),
+              if (!widget.externalRefresh)
+                IconButton(
+                  tooltip: 'Atualizar publicações',
+                  color: theme.colorScheme.onSurface,
+                  onPressed: _loading || _sending ? null : refresh,
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+            ],
+          ),
+        if (_loaded || widget.episodeComments)
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -197,20 +246,33 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (own == null)
-                        const CircleAvatar(child: Icon(Icons.person_outline))
+                        const CircleAvatar(
+                          radius: 18,
+                          child: Icon(Icons.person_outline),
+                        )
                       else
-                        SocialAvatar(index: own.avatar),
+                        SocialAvatar(
+                          index: own.avatar,
+                          radius: 18,
+                          photoPng: own.photoPng,
+                        ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: TextField(
                           controller: _draft,
                           enabled: !_sending,
-                          minLines: 2,
-                          maxLines: 5,
-                          maxLength: 2000,
+                          minLines: 1,
+                          maxLines: null,
+                          maxLength: widget.episodeComments ? 500 : 2000,
                           onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(
-                            hintText: 'O que você achou?',
+                          decoration: InputDecoration(
+                            hintText: widget.episodeComments
+                                ? 'Comente sobre este episódio…'
+                                : 'O que você achou?',
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 8,
+                            ),
                             border: InputBorder.none,
                           ),
                         ),
@@ -227,15 +289,29 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
                       _sendError!,
                       style: TextStyle(color: theme.colorScheme.error),
                     ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: FilledButton(
-                      onPressed:
-                          _sending || _loading || _draft.text.trim().isEmpty
-                          ? null
-                          : _publish,
-                      child: Text(_sending ? 'Postando…' : 'Postar'),
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      ReviewVisibilityButton(
+                        isPrivate: _private,
+                        onChanged: _sending
+                            ? null
+                            : (value) => setState(() => _private = value),
+                      ),
+                      FilledButton(
+                        onPressed:
+                            _sending || _loading || _draft.text.trim().isEmpty
+                            ? null
+                            : _publish,
+                        child: Text(
+                          _sending
+                              ? 'Enviando…'
+                              : widget.episodeComments
+                              ? 'Comentar'
+                              : 'Postar',
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -243,16 +319,28 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
           ),
         if (_loading && !widget.quietLoading) const LinearProgressIndicator(),
         if (_loading && widget.quietLoading)
-          const Text('Atualizando publicações…'),
+          Text(
+            widget.episodeComments
+                ? 'Atualizando comentários…'
+                : 'Atualizando publicações…',
+          ),
         if (_loadError != null) ...[
           Text(_loadError!),
           TextButton(
             onPressed: _loading ? null : () => _load(),
-            child: const Text('Tentar carregar publicações'),
+            child: Text(
+              widget.episodeComments
+                  ? 'Tentar carregar comentários'
+                  : 'Tentar carregar publicações',
+            ),
           ),
         ],
         if (_loaded && !_loading && _posts.isEmpty)
-          const Text('Ainda não há publicações.'),
+          Text(
+            widget.episodeComments
+                ? 'Ainda não há comentários.'
+                : 'Ainda não há publicações.',
+          ),
         for (final post in _posts)
           _CommunityPostTile(
             key: ValueKey(post.id),
@@ -280,7 +368,11 @@ class _CommunityPostsPanelState extends State<CommunityPostsPanel> {
         if (_more)
           TextButton(
             onPressed: _loading || _sending ? null : () => _load(append: true),
-            child: const Text('Carregar mais publicações'),
+            child: Text(
+              widget.episodeComments
+                  ? 'Carregar mais comentários'
+                  : 'Carregar mais publicações',
+            ),
           ),
       ],
     );
@@ -407,7 +499,7 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
           children: [
             Row(
               children: [
-                SocialAvatar(index: post.avatar),
+                SocialAvatar(index: post.avatar, photoPng: post.photoPng),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
@@ -438,6 +530,23 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
                   ),
                 ),
                 if (verified && post.author == user) ...[
+                  ReviewVisibilityButton(
+                    isPrivate: post.isPrivate,
+                    onChanged: _busy
+                        ? null
+                        : (value) {
+                            if (value == post.isPrivate) return;
+                            _mutate(() async {
+                              final updated = await widget.service.editPost(
+                                post,
+                                post.body,
+                                user: user,
+                                isPrivate: value,
+                              );
+                              if (mounted) widget.onEdited(updated);
+                            });
+                          },
+                  ),
                   IconButton(
                     tooltip: 'Editar publicação',
                     onPressed: _busy ? null : _edit,
@@ -452,7 +561,7 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
               ],
             ),
             if (verified) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               CommunityEvaluation(
                 rating: post.rating,
                 emotion: post.emotion,

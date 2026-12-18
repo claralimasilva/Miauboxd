@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'integration_http.dart';
+import 'social_profile_photo.dart';
 
 class SocialProfileDraft {
   factory SocialProfileDraft({
@@ -12,6 +13,7 @@ class SocialProfileDraft {
     required String displayName,
     String biography = '',
     int avatar = 0,
+    String? photoPng,
     bool isPrivate = false,
     bool discoverable = true,
     bool shareActivity = true,
@@ -34,11 +36,15 @@ class SocialProfileDraft {
     if (avatar < 0 || avatar > 5) {
       throw const CloudFailure('Avatar inválido.');
     }
+    if (photoPng != null && decodeProfilePhoto(photoPng) == null) {
+      throw const CloudFailure('Foto de perfil inválida.');
+    }
     return SocialProfileDraft._(
       normalized,
       name,
       bio,
       avatar,
+      photoPng,
       isPrivate,
       discoverable,
       shareActivity,
@@ -54,6 +60,7 @@ class SocialProfileDraft {
     this.displayName,
     this.biography,
     this.avatar,
+    this.photoPng,
     this.isPrivate,
     this.discoverable,
     this.shareActivity,
@@ -68,6 +75,7 @@ class SocialProfileDraft {
   final String biography;
 
   final int avatar;
+  final String? photoPng;
   final bool isPrivate;
   final bool discoverable;
   final bool shareActivity;
@@ -107,7 +115,7 @@ class SocialProfiles {
       'user_id': 'eq.$user',
       'select':
           'user_id,username,display_name,biography,avatar,is_private,discoverable,'
-          'share_library,share_progress,share_reviews,share_activity,auto_sync_social',
+          'share_library,share_progress,share_reviews,share_activity,auto_sync_social,photo_png',
     },
   );
 
@@ -123,9 +131,13 @@ class SocialProfiles {
     required bool create,
     bool identityOnly = false,
     bool privacyOnly = false,
+    bool photoChanged = false,
   }) async {
     final headers = await cloud.headers(expectedUser: expectedUser);
-    final fields = profile.toJson(create: create);
+    final fields = <String, Object?>{
+      ...profile.toJson(create: create),
+      if (photoChanged && !privacyOnly) 'photo_png': profile.photoPng,
+    };
     if (!create && identityOnly) {
       fields.removeWhere(
         (key, _) => !const {
@@ -133,6 +145,7 @@ class SocialProfiles {
           'display_name',
           'biography',
           'avatar',
+          'photo_png',
         }.contains(key),
       );
     } else if (!create && privacyOnly) {
@@ -142,6 +155,7 @@ class SocialProfiles {
           'display_name',
           'biography',
           'avatar',
+          'photo_png',
         }.contains(key),
       );
     }
@@ -220,6 +234,11 @@ class SocialProfiles {
       displayName: row['display_name'] as String,
       biography: row['biography'] as String,
       avatar: row['avatar'] as int,
+      photoPng:
+          row['photo_png'] is String &&
+              decodeProfilePhoto(row['photo_png'] as String) != null
+          ? row['photo_png'] as String
+          : null,
       isPrivate: row['is_private'] as bool,
       discoverable: row['discoverable'] as bool,
       shareActivity: row['share_activity'] as bool,

@@ -363,6 +363,10 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
               selected: searchCategory,
               onChanged: changeCategory,
               order: intentOrder,
+              onFilter: externalOnly
+                  ? null
+                  : () => setState(() => expanded = !expanded),
+              filtersActive: expanded,
             ),
           ),
           if (!externalOnly) ...[
@@ -371,13 +375,6 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
               child: Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  IconButton(
-                    tooltip: 'Filtros',
-                    onPressed: () => setState(() => expanded = !expanded),
-                    icon: Icon(
-                      expanded ? Icons.expand_less : Icons.filter_list,
-                    ),
-                  ),
                   DropdownButton<LibrarySort>(
                     value: sort,
                     items: [

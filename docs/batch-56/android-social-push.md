@@ -12,3 +12,17 @@ Optional, device-specific, data-only Firebase Cloud Messaging (FCM). The in-app 
 Server collection runs every two minutes while activated; likes are grouped in five-minute buckets. Up to 10 jobs per run, two sends concurrently, bounded retry and expiry. FCM high-priority data delivery is subject to Android/Play Services and force-stop restrictions. Native receiver validates account/device and expiry, deduplicates event keys, and posts generic private notifications with the Miau sound and separate social channel. Invalid FCM tokens are removed only if still current. Client re-registers rotated tokens on next foreground reconciliation; inactive registrations expire after 30 days. Existing inbox rows and privacy controls remain authoritative. No notification body/username/spoiler transmitted.
 
 The dispatcher consumes existing canonical review/activity/follow notices. Independent community posts require their own canonical notice integration if not already emitted. No live delivery claim until Firebase configuration and device testing.
+
+## Batch 58.3 — Validação em 17/12/2026
+
+A função Edge respondeu HTTP 200 com `ready: true` no teste de prontidão autenticado via Vault. Havia um dispositivo registrado e nenhuma entrega registrada na fila. O cron continua desativado até o teste real. Nenhuma credencial foi exibida ou alterada.
+
+O APK passa a diferenciar configuração ausente, falha de permissão/canal, token indisponível, autorização recusada, conexão e falha de vínculo. A central exibe confirmação de registro (não confirmação de entrega), abre configurações do Android e reavalia o estado ao voltar. Chamadas automáticas simultâneas são coalescidas; a ativação explícita valida a conta esperada.
+
+Validação restante: usar APK atualizado com Firebase, ativar avisos sociais, confirmar que o aparelho foi registrado, gerar uma interação real de uma segunda conta com o app em segundo plano e fazer um despacho controlado pelo operador. Conferir a gaveta e a abertura da central, repetir com app aberto, testar logout/troca de conta e canal desabilitado. Só então ativar cron. Não confundir sucesso HTTP de prontidão ou aceitação pelo FCM com entrega ao aparelho.
+
+## Validação real — 17/12/2026
+
+Novo seguidor real gerou evento canônico não lido e elegível em dispositivo previamente registrado. Despacho controlado respondeu HTTP 200, claimed=1, sent=1; fila registrou uma tentativa. A mantenedora confirmou recebimento na gaveta. Cron existente miauboxd-android-social-push ativado e conferido: */2 * * * *. Preferências, RLS e deduplicação mantidas. Não significa que todos os cenários de entrega foram validados.
+
+Batch 58: solicitação de permissão Android na abertura normal (intervalo de sete dias se ainda não concedida), convite de ativação social por conta quando elegível, respeitando recusa/desativação explícita; cache de notificações em memória por 45 segundos e invalidação por conta, revisão de relações, mutações e entrada por push. CI e teste visual do novo fluxo pendentes.

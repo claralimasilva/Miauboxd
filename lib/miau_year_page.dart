@@ -350,7 +350,7 @@ class _MiauYearPageState extends State<MiauYearPage> {
                               Text(
                                 titles[page],
                                 style: TextStyle(
-                                  fontFamily: 'Fredoka',
+                                  fontFamily: 'Quicksand',
                                   fontSize: 32,
                                   color: colors.onPrimaryContainer,
                                 ),

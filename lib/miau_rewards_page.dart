@@ -607,7 +607,7 @@ class _RewardShareState extends State<_RewardShare> {
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: Color(0xFF61374B),
-                    fontFamily: 'Fredoka',
+                    fontFamily: 'Quicksand',
                     fontSize: 28,
                   ),
                 ),
@@ -643,7 +643,7 @@ class MiauGoalCat extends StatelessWidget {
     errorBuilder: (_, _, _) => Icon(
       annual ? Icons.checklist_rounded : Icons.flag_rounded,
       size: size * .7,
-      color: const Color(0xFFC0447B),
+      color: Theme.of(context).colorScheme.primary,
     ),
   );
 }

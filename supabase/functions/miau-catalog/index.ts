@@ -1,10 +1,10 @@
-import { catalogRoute, igdbQuery, type Provider } from "./routes.ts";
+import { catalogRoute, igdbQuery, openCriticPublicData, ggDealsPublicData, itadLookupId, itadPublicData, itadCacheExpires, type Provider } from "./routes.ts";
 
 const origin = "https://miauboxd.vercel.app";
-const limits: Record<Provider, number> = {tmdb: 4000, omdb: 800, rawg: 550, igdb: 600};
-const names: Record<Exclude<Provider,"igdb">, string> = {tmdb:"MIAU_TMDB_KEY", omdb:"MIAU_OMDB_KEY", rawg:"MIAU_RAWG_KEY"};
+const limits: Record<Provider, number> = {tmdb: 4000, omdb: 800, rawg: 550, igdb: 600, opencritic: 180, ggdeals: 400, itad: 100};
+const names: Record<Exclude<Provider,"igdb">, string> = {tmdb:"MIAU_TMDB_KEY", omdb:"MIAU_OMDB_KEY", rawg:"MIAU_RAWG_KEY", opencritic:"MIAU_OPENCRITIC_KEY", ggdeals:"MIAU_GGDEALS_KEY", itad:"MIAU_ITAD_KEY"};
 const pending = new Map<string, Promise<unknown>>();
-const burstLimits: Record<Provider, number> = {tmdb: 45, omdb: 12, rawg: 10, igdb: 12};
+const burstLimits: Record<Provider, number> = {tmdb: 45, omdb: 12, rawg: 10, igdb: 12, opencritic: 6, ggdeals: 40, itad: 10};
 const minuteBucket = () => new Date().toISOString().slice(0,16);
 const untilUtcTomorrow = () => Math.max(1,Math.ceil((Date.parse(new Date().toISOString().slice(0,10)+"T00:00:00Z")+86400000-Date.now())/1000));
 const cors = {
@@ -97,10 +97,19 @@ async function fetchIgdb(target: URL): Promise<Response> {
   // No immediate retry: next request can renew within the durable quota.
   return response;
 }
-async function publicData(provider: Provider, target: URL, cacheKey: string, guest: boolean): Promise<unknown> {
+async function publicData(provider: Provider, target: URL, cacheKey: string, guest: boolean, maxAgeMs?: number): Promise<unknown> {
+  if (provider === "ggdeals" && Deno.env.get("MIAU_GGDEALS_ENABLED") !== "true") throw new Failure(503,"catalog_unavailable");
+  // Keep ITAD unavailable until the provider authorizes this use and its quota is confirmed.
+  if (provider === "itad" && (guest || Deno.env.get("MIAU_ITAD_APPROVED") !== "true" || Deno.env.get("MIAU_ITAD_ENABLED") !== "true")) throw new Failure(503,"catalog_unavailable");
+  // Disable OpenCritic even when a previous response remains cached.
+  if (provider === 'opencritic' && (guest || Deno.env.get('MIAU_OPENCRITIC_ENABLED') !== 'true')) throw new Failure(503,'catalog_unavailable');
   const cached = await db("miau_catalog_cache?select=payload&cache_key=eq."+cacheKey+
     "&expires_at=gt."+encodeURIComponent(new Date().toISOString())+"&limit=1");
-  if (Array.isArray(cached) && cached.length) return cached[0].payload;
+  if (Array.isArray(cached) && cached.length) {
+    const payload = cached[0].payload;
+    const checked = Date.parse(payload?.checkedAt ?? "");
+    if (maxAgeMs === undefined || (Number.isFinite(checked) && checked <= Date.now() && Date.now()-checked < maxAgeMs)) return payload;
+  }
   const active = pending.get(cacheKey);
   if (active) return active;
   const task = (async () => {
@@ -112,10 +121,55 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
       await reserve('guest:all',750,'guest_daily_quota',untilUtcTomorrow());
       await reserve('guest-provider:'+provider,Math.floor(limits[provider]/10),'guest_provider_quota',untilUtcTomorrow());
     }
-    await reserve("provider:"+provider, limits[provider]);
+    if (provider === "itad") {
+      const key = secret!;
+      const appId = target.searchParams.get("appid")!;
+      const get = async (url: URL, body?: string[]) => {
+        // A conservative daily and minute cap counts BOTH lookup and overview requests.
+        await reserve("itad-request:day",100,"itad_quota",untilUtcTomorrow());
+        await reserve("itad-request:"+minuteBucket(),10,"itad_quota",60);
+        const response = await fetch(url, {
+          method:body ? "POST" : "GET", redirect:"error", signal:AbortSignal.timeout(12000),
+          headers:{"ITAD-API-Key":key,"Accept":"application/json",...(body ? {"Content-Type":"application/json"} : {})},
+          ...(body ? {body:JSON.stringify(body)} : {}),
+        });
+        if (!response.ok) {
+          const retry = Number(response.headers.get("Retry-After"));
+          throw new Failure(response.status === 429 ? 429 : 502,"provider_unavailable",response.status === 429 ? Math.max(60,Number.isFinite(retry) ? retry : 60) : undefined);
+        }
+        const reader = response.body?.getReader();
+        if (!reader) throw new Failure(502,"provider_invalid");
+        const decoder = new TextDecoder();
+        let raw = "",size=0;
+        while (true) {
+          const {done,value}=await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size>1500000) { await reader.cancel(); throw new Failure(502,"provider_invalid"); }
+          raw += decoder.decode(value,{stream:true});
+        }
+        raw += decoder.decode();
+        if (raw.includes(key) || raw.includes(encodeURIComponent(key))) throw new Failure(502,"provider_invalid");
+        return JSON.parse(raw);
+      };
+      const id = itadLookupId(await get(target));
+      const row = id === null ? {source:"itad",appId,region:"br",checkedAt:new Date().toISOString(),offer:null} : itadPublicData(appId,id,await get(new URL("https://api.isthereanydeal.com/games/overview/v2?country=BR&vouchers=false&shops=61"),[id]));
+      await db("miau_catalog_cache","POST",{cache_key:cacheKey,payload:row,expires_at:itadCacheExpires(row)});
+      return row;
+    }
+    if (provider === "opencritic") {
+      if (await db("rpc/miau_opencritic_reserve","POST",{p_search:target.pathname === "/game/search"}) !== true) {
+        throw new Failure(429,"opencritic_quota",60);
+      }
+    } else if (provider === "ggdeals") {
+      if (await db("rpc/miau_ggdeals_reserve","POST",{p_guest:guest}) !== true) throw new Failure(429,"ggdeals_quota",60);
+    } else await reserve("provider:"+provider, limits[provider]);
     const upstream = new URL(target);
-    if (secret !== null) upstream.searchParams.set(provider === "tmdb" ? "api_key" : provider === "omdb" ? "apikey" : "key",secret);
-    const response = provider === "igdb" ? await fetchIgdb(target) : await fetch(upstream, {redirect:"error",signal:AbortSignal.timeout(12000)});
+    if (secret !== null && provider !== "opencritic") upstream.searchParams.set(provider === "tmdb" ? "api_key" : provider === "omdb" ? "apikey" : "key",secret);
+    const response = provider === "igdb" ? await fetchIgdb(target) : await fetch(upstream, {
+      redirect:"error",signal:AbortSignal.timeout(12000),
+      ...(provider === "opencritic" ? {headers:{"X-RapidAPI-Host":"opencritic-api.p.rapidapi.com","X-RapidAPI-Key":secret!,"Accept":"application/json"}} : {}),
+    });
     if (!response.ok) throw new Failure(response.status===429?429:502,"provider_unavailable");
     const reader = response.body?.getReader();
     if (!reader) throw new Failure(502,"provider_invalid");
@@ -133,11 +187,37 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
     }
     raw += decoder.decode();
     const data = JSON.parse(raw);
+    if (provider === "ggdeals") {
+      if (secret && (raw.includes(secret) || raw.includes(encodeURIComponent(secret)))) throw new Failure(502,"provider_invalid");
+      const row = ggDealsPublicData(target.searchParams.get("ids")!,data);
+      await db("miau_catalog_cache","POST",{cache_key:cacheKey,payload:row,expires_at:new Date(Date.now()+24*60*60*1000).toISOString()});
+      return row;
+    }
+    if (provider === "opencritic") {
+      if (secret && (raw.includes(secret) || raw.includes(encodeURIComponent(secret)))) throw new Failure(502,"provider_invalid");
+      const rows = openCriticPublicData(target.pathname, data);
+      await db("miau_catalog_cache","POST",{cache_key:cacheKey,payload:rows,expires_at:new Date(Date.now()+24*60*60*1000).toISOString()});
+      return rows;
+    }
     if (!data || typeof data !== "object" || (provider === "igdb" ? !Array.isArray(data) : Array.isArray(data))) throw new Failure(502,"provider_invalid");
     if (provider === "igdb") {
       // Return only expected public fields; no tokens or arbitrary provider fields.
       const fields = target.pathname === "/v4/games" ? ["id","name","first_release_date"] : ["game_id","hastily","normally","completely","count"];
-      const rows = data.slice(0,50).map((row: Record<string,unknown>) => Object.fromEntries(fields.filter(k=>typeof row?.[k] === "number" || (k === "name" && typeof row?.[k] === "string")).map(k=>[k,row[k]])));
+      const detailed = target.pathname === "/v4/games" && (target.searchParams.has("id") || target.searchParams.get("metadata") === "1");
+      const rows = data.slice(0,50).filter((row: unknown) => row && typeof row === "object").map((row: Record<string,unknown>) => {
+        const basic = Object.fromEntries(fields.filter(k=>typeof row?.[k] === "number" || (k === "name" && typeof row?.[k] === "string")).map(k=>[k,row[k]]));
+        if (!detailed) return basic;
+        const names = (value: unknown) => Array.isArray(value) ? value.slice(0,30).filter(v=>v && typeof v.name === "string").map(v=>({name:v.name.slice(0,150)})) : [];
+        const image = (row.cover as Record<string,unknown> | null)?.image_id;
+        return {
+          ...basic,
+          ...Object.fromEntries(["aggregated_rating","aggregated_rating_count","rating","rating_count"].filter(k=>typeof row[k] === "number").map(k=>[k,row[k]])),
+          ...(typeof row.summary === "string" ? {summary:row.summary.slice(0,12000)} : {}),
+          ...(typeof row.url === "string" && /^https:\/\/(www\.)?igdb\.com\/games\/[a-z0-9-]+$/i.test(row.url) ? {url:row.url} : {}),
+          ...(typeof image === "string" && /^[a-z0-9_]+$/i.test(image) ? {cover:{image_id:image}} : {}),
+          platforms:names(row.platforms), genres:names(row.genres),
+        };
+      });
       await db("miau_catalog_cache","POST",{cache_key:cacheKey,payload:rows,expires_at:new Date(Date.now()+24*60*60*1000).toISOString()});
       return rows;
     }
@@ -160,9 +240,68 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
   try { return await task; } finally { pending.delete(cacheKey); }
 }
 
+// Administrative scheduler entry point. Same cache and upstream quotas as
+// interactive requests. No user token, title guesses or user-supplied IDs.
+async function runPriceAlerts() {
+  if (Deno.env.get("MIAU_PRICE_ALERTS_ENABLED") !== "true" ||
+      Deno.env.get("MIAU_ITAD_ENABLED") !== "true" ||
+      Deno.env.get("MIAU_ITAD_APPROVED") !== "true") throw new Failure(503,"price_alerts_disabled");
+  const claims = await db("rpc/miauboxd_price_claim","POST",{});
+  if (!Array.isArray(claims) || claims.length > 2) throw new Failure(503,"price_queue_invalid");
+  let checked = 0, notices = 0, failed = 0;
+  for (const claim of claims) {
+    try {
+      const appId = String(claim.app_id);
+      const target = catalogRoute("itad","/games/lookup/v1",{appid:appId,country:"BR"});
+      const row = await publicData("itad",target,await hash(target.href),false,24*60*60*1000) as {
+        source?:string;appId?:string;region?:string;checkedAt?:string;
+        offer?:{currency?:string;currentRetail?:number;regularRetail?:number;discount?:number;expiry?:string|null}|null;
+      };
+      const offer = row?.offer;
+      if (row?.source !== "itad" || row.appId !== appId || row.region !== "br" ||
+          !offer || offer.currency !== "BRL" || !Number.isSafeInteger(offer.currentRetail) ||
+          !Number.isSafeInteger(offer.regularRetail) || !Number.isInteger(offer.discount)) continue;
+      const count = await db("rpc/miauboxd_price_observe","POST",{
+        p_app_id: Number(appId), p_current: offer.currentRetail, p_regular: offer.regularRetail,
+        p_cut: offer.discount, p_checked_at: row.checkedAt, p_expiry: offer.expiry ?? null,
+      });
+      checked++;
+      if (Number.isSafeInteger(count) && count >= 0) notices += count;
+    } catch (error) {
+      failed++;
+      // Do not hammer an unavailable or rate-limited provider.
+      if (error instanceof Failure && [429,502,503].includes(error.status)) break;
+    }
+  }
+  return reply(200,{claimed:claims.length,checked,notices,failed});
+}
+
 Deno.serve(async req => {
   if (req.headers.has("origin") && req.headers.get("origin") !== origin) return reply(403,{error:"origin"});
   if (req.method === "OPTIONS") return new Response(null,{status:204,headers:cors});
+  const priceJob = req.headers.get("x-miau-job");
+  if (priceJob === "price-alerts" || priceJob === "price-probe") {
+    if (req.method !== "POST") return reply(403,{error:"admin_required"});
+    const authorization = req.headers.get("authorization") ?? "";
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const probe = priceJob === "price-probe";
+    try {
+      // Scheduled jobs use only the dedicated credential, stored in Vault.
+      const service = !probe && Boolean(serviceKey) && authorization === "Bearer " + serviceKey;
+      const token = /^Bearer ([a-f0-9]{64})$/.exec(authorization)?.[1];
+      if (!service && (!token || await db("rpc/miauboxd_price_job_authorize","POST",{p_token:token,p_probe:probe}) !== true))
+        return reply(403,{error:"admin_required"});
+      if (Deno.env.get("MIAU_CATALOG_ENABLED") !== "true") throw new Failure(503,"catalog_unavailable");
+      if (probe) {
+        // One fixed game, at most two upstream requests, no user data or notifications.
+        const target = catalogRoute("itad","/games/lookup/v1",{appid:"1145360",country:"BR"});
+        return reply(200,await publicData("itad",target,await hash(target.href),false));
+      }
+      return await runPriceAlerts();
+    } catch (error) {
+      return error instanceof Failure ? reply(error.status,{error:error.code},error.retryAfter) : reply(503,{error:"price_job_unavailable"});
+    }
+  }
   // Administrative, read-only configuration check. Never echo values or
   // make provider requests here. The service role credential is required
   // even if the guest endpoint is deployed without gateway JWT verification.
@@ -177,6 +316,12 @@ Deno.serve(async req => {
       omdb:present("MIAU_OMDB_KEY"),
       rawg:present("MIAU_RAWG_KEY"),
       igdb:present("MIAU_IGDB_CLIENT_ID") && present("MIAU_IGDB_CLIENT_SECRET"),
+      itad:present("MIAU_ITAD_KEY"),
+      itad_enabled:Deno.env.get("MIAU_ITAD_ENABLED")==="true" && Deno.env.get("MIAU_ITAD_APPROVED")==="true",
+      ggdeals:present("MIAU_GGDEALS_KEY"),
+      ggdeals_enabled:Deno.env.get("MIAU_GGDEALS_ENABLED")==="true",
+      opencritic:present("MIAU_OPENCRITIC_KEY"),
+      opencritic_enabled:Deno.env.get("MIAU_OPENCRITIC_ENABLED")==="true",
       enabled:Deno.env.get("MIAU_CATALOG_ENABLED")==="true",
       guests:Deno.env.get("MIAU_CATALOG_GUEST_ENABLED")==="true",
     }), {headers:{...cors,"Content-Type":"application/json"}});
@@ -222,7 +367,8 @@ Deno.serve(async req => {
     } else {
       await reserve("user:"+await hash(userId),150);
     }
-    const data = await publicData(body.provider as Provider,target,await hash(target.href),userId === null);
+    if ((body.provider === "opencritic" || body.provider === "itad") && userId === null) throw new Failure(403,"sign_in_required");
+    const data = await publicData(body.provider as Provider,target,await hash((body.provider === "opencritic" ? "oc-v1:" : body.provider === "igdb" && target.pathname === "/v4/games" && (target.searchParams.has("id") || target.searchParams.get("metadata") === "1") ? "igdb-meta-v2:" : "")+target.href),userId === null);
     return reply(200,data);
   } catch (error) {
     // Never expose an upstream URL, query, token or secret through logs/errors.

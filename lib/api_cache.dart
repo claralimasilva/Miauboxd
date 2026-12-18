@@ -18,11 +18,16 @@ class ApiCacheClient extends http.BaseClient {
     this.sharedTransport = requestSharedCatalog,
     this.allowSharedFallback = sharedCatalogEnabled,
     this.revalidateFreshCache = false,
+    this.cacheOnly = false,
   }) : clock = clock ?? DateTime.now;
   final http.Client inner;
   final Future<http.Response> Function(Map<String, Object>) sharedTransport;
   final bool allowSharedFallback;
   final bool revalidateFreshCache;
+
+  /// Strict local read: never forwards requests or consumes provider credits.
+  final bool cacheOnly;
+  DateTime? earliestCacheExpiry;
   final bool background;
   final bool Function()? isCancelled;
   final bool closeInner;
@@ -442,6 +447,7 @@ class ApiCacheClient extends http.BaseClient {
         (request.method != 'GET' &&
             !(request.method == 'POST' &&
                 request.url.host == 'graphql.anilist.co'))) {
+      if (cacheOnly) throw http.ClientException('Consulta fora do cache');
       return inner.send(request);
     }
     final key = _key(request);
@@ -449,14 +455,24 @@ class ApiCacheClient extends http.BaseClient {
     final cached = await _readCache(key);
     _checkCancelled();
     http.Response response;
-    if (!revalidateFreshCache &&
+    if ((cacheOnly || !revalidateFreshCache) &&
         cached != null &&
         clock().millisecondsSinceEpoch >= (cached['time'] as int) &&
         clock().millisecondsSinceEpoch - (cached['time'] as int) <
             _ttl(request).inMilliseconds) {
       response = _cached(cached);
+      if (cacheOnly) {
+        final expiry = DateTime.fromMillisecondsSinceEpoch(
+          cached['time'] as int,
+        ).add(_ttl(request));
+        if (earliestCacheExpiry == null ||
+            expiry.isBefore(earliestCacheExpiry!)) {
+          earliestCacheExpiry = expiry;
+        }
+      }
       ApiDiagnostics.cache(request.url.host);
     } else {
+      if (cacheOnly) throw http.ClientException('Sem dados recentes no cache');
       // Share only within a client; closing another client's transport
       // must not cancel this client's request.
       final pendingKey = key.startsWith(episodePrefix)

@@ -72,6 +72,12 @@ void main() {
       ),
     );
     expect(find.text('Artistas mais assistidos'), findsOneWidget);
+    final buttons = find.byType(OutlinedButton);
+    expect(buttons, findsNWidgets(4));
+    final size = tester.getSize(buttons.first);
+    for (var index = 1; index < 4; index++) {
+      expect(tester.getSize(buttons.at(index)), size);
+    }
     expect(
       tester.getTopLeft(find.text('Conquistas Miauboxd')).dy,
       closeTo(tester.getTopLeft(find.text('Cartão do perfil')).dy, 22),
@@ -116,4 +122,54 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('patinhas-campaign-banner')));
     expect(opened, isTrue);
   });
+
+  testWidgets('desktop shortcuts do not stretch across the viewport', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CompactDiaryShortcuts(
+            shortcuts: [
+              DiaryShortcut(Icons.pets, 'Patinhas do Ano', () {}),
+              DiaryShortcut(
+                Icons.collections_bookmark,
+                'Minhas coleções',
+                () {},
+              ),
+              DiaryShortcut(Icons.favorite_border, 'Artistas favoritos', () {}),
+            ],
+          ),
+        ),
+      ),
+    );
+    final buttons = find.byType(OutlinedButton);
+    expect(buttons, findsNWidgets(3));
+    expect(tester.getSize(buttons.first).width, lessThanOrEqualTo(240));
+    expect(tester.getSize(buttons.at(1)), tester.getSize(buttons.first));
+    expect(tester.getSize(buttons.at(2)), tester.getSize(buttons.first));
+    expect(tester.takeException(), isNull);
+  });
+
+  test(
+    'banner follows native artwork aspect ratio and retains text fallback',
+    () {
+      expect(
+        PatinhasCampaignBanner.heightFor(360, 2026, 14),
+        closeTo(360 * 207 / 2496, 0.001),
+      );
+      expect(
+        PatinhasCampaignBanner.heightFor(1024, 2026, 14),
+        closeTo(1024 * 207 / 2496, 0.001),
+      );
+      expect(
+        PatinhasCampaignBanner.heightFor(360, 2026, 28),
+        PatinhasCampaignBanner.height,
+      );
+      expect(
+        PatinhasCampaignBanner.heightFor(360, 2027, 14),
+        PatinhasCampaignBanner.height,
+      );
+    },
+  );
 }

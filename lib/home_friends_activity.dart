@@ -15,11 +15,13 @@ class HomeFriendsActivityButton extends StatefulWidget {
     this.onAccount,
     this.library = const [],
     this.clientFactory,
+    this.cache,
   });
   final SocialOpenWork onOpen;
   final VoidCallback? onAccount;
   final List<MediaEntry> library;
   final http.Client Function()? clientFactory;
+  final SocialFeedCache? cache;
 
   @override
   State<HomeFriendsActivityButton> createState() =>
@@ -28,6 +30,7 @@ class HomeFriendsActivityButton extends StatefulWidget {
 
 class _HomeFriendsActivityButtonState extends State<HomeFriendsActivityButton> {
   bool _opening = false;
+  late final _cache = widget.cache ?? SocialFeedCache();
 
   Future<void> _open() async {
     if (_opening) return;
@@ -39,6 +42,7 @@ class _HomeFriendsActivityButtonState extends State<HomeFriendsActivityButton> {
       if (!mounted) return;
       final user = cloud.userId;
       if (user == null) {
+        _cache.clear();
         await showDialog<void>(
           context: context,
           builder: (dialogContext) => AlertDialog(
@@ -82,6 +86,7 @@ class _HomeFriendsActivityButtonState extends State<HomeFriendsActivityButton> {
                 onOpen: widget.onOpen,
                 library: widget.library,
                 popup: true,
+                cache: _cache,
                 clientFactory: widget.clientFactory,
               ),
             ),

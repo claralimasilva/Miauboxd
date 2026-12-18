@@ -95,6 +95,39 @@ void main() {
     expect(saved.shareLibrary, isTrue);
   });
 
+  test('explicit photo removal changes only identity, not privacy', () async {
+    final client = MockClient((request) async {
+      expect(request.method, 'PATCH');
+      expect(request.url.queryParameters['user_id'], 'eq.owner');
+      final body = jsonDecode(request.body) as Map;
+      expect(body.containsKey('photo_png'), isTrue);
+      expect(body['photo_png'], isNull);
+      expect(body.containsKey('is_private'), isFalse);
+      return http.Response(
+        jsonEncode([
+          {
+            ...SocialProfileDraft(
+              username: 'miau',
+              displayName: 'Nome',
+            ).toJson(create: false),
+            'user_id': 'owner',
+            'photo_png': null,
+          },
+        ]),
+        200,
+      );
+    });
+    addTearDown(client.close);
+    final result = await SocialProfiles(MiauCloud(client)).save(
+      SocialProfileDraft(username: 'miau', displayName: 'Nome'),
+      expectedUser: 'owner',
+      create: false,
+      identityOnly: true,
+      photoChanged: true,
+    );
+    expect(result.photoPng, isNull);
+  });
+
   test('wrong account is rejected before requests', () async {
     final client = MockClient((_) async => throw StateError('Unexpected'));
     addTearDown(client.close);

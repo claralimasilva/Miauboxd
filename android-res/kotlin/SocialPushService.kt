@@ -21,7 +21,7 @@ import java.util.UUID
 /** Data-only FCM: verify the local account before showing a generic notice. */
 object SocialPush {
     const val OPEN = "com.clara.miauboxd.OPEN_SOCIAL_INBOX"
-    private const val CHANNEL = "miauboxd_social_v1"
+    const val CHANNEL = "miauboxd_social_v1"
     private fun prefs(c: Context) = c.getSharedPreferences("miau_social_push", Context.MODE_PRIVATE)
     private fun manager(c: Context) = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private fun configured(c: Context): Boolean = try {
@@ -32,14 +32,61 @@ object SocialPush {
         (Build.VERSION.SDK_INT < 24 || manager(c).areNotificationsEnabled()) &&
         (Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
+    private val categories = linkedMapOf(
+        "followers" to "Seguidores e solicitações",
+        "likes" to "Curtidas",
+        "replies" to "Respostas",
+        "mentions" to "Menções",
+        "weekly" to "Resumo semanal de atividades",
+        "promotions" to "Promoções de jogos"
+    )
+    private fun channelId(category: String) = "miauboxd_social_${category}_v1"
+    private fun category(kind: String?) = when (kind) {
+        "0", "1", "2" -> "followers"
+        "3" -> "likes"
+        "4" -> "replies"
+        "5" -> "mentions"
+        "6" -> "weekly"
+        "7" -> "promotions"
+        else -> null
+    }
+    private fun ensureChannel(c: Context) {
+        if (Build.VERSION.SDK_INT < 26) return
+        val m = manager(c)
+        val old = m.getNotificationChannel(CHANNEL)
+        val sound = Uri.parse("android.resource://" + c.packageName + "/" + R.raw.miau_alerta)
+        for ((key, name) in categories) {
+            val id = channelId(key)
+            if (m.getNotificationChannel(id) != null) continue
+            // Promotions are a separate user-controlled channel, not a copy of
+            // the legacy social mute preference.
+            val previous = if (key == "promotions") null else old
+            val channel = NotificationChannel(id, name, previous?.importance ?: NotificationManager.IMPORTANCE_DEFAULT)
+            channel.setSound(if (previous == null) sound else previous.sound,
+                previous?.audioAttributes ?: AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
+            channel.enableVibration(previous?.shouldVibrate() ?: true)
+            m.createNotificationChannel(channel)
+        }
+    }
+
+    fun channelAllowed(c: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 26) return true
+        ensureChannel(c)
+        return categories.keys.filter { it != "promotions" }.any { manager(c).getNotificationChannel(channelId(it))?.importance != NotificationManager.IMPORTANCE_NONE }
+    }
+
     fun state(c: Context): Map<String, Any?> = mapOf(
         "configured" to configured(c), "allowed" to allowed(c),
+        "channelAllowed" to channelAllowed(c),
         "owner" to prefs(c).getString("owner", null),
         "device" to prefs(c).getString("device", null)
     )
 
     fun token(c: Context, result: MethodChannel.Result) {
-        if (!configured(c) || !allowed(c)) { result.success(null); return }
+        if (!configured(c)) { result.error("firebase_config", "Firebase unavailable", null); return }
+        if (!allowed(c)) { result.error("permission", "Notifications disabled", null); return }
+        ensureChannel(c)
+        if (!channelAllowed(c)) { result.error("channel", "Social channel disabled", null); return }
         val messaging = FirebaseMessaging.getInstance()
         val device = prefs(c).getString("device", null) ?: UUID.randomUUID().toString().also {
             check(prefs(c).edit().putString("device", it).commit())
@@ -47,13 +94,13 @@ object SocialPush {
         messaging.isAutoInitEnabled = true
         messaging.token.addOnCompleteListener { task ->
             if (task.isSuccessful) result.success(mapOf("device" to device, "token" to task.result))
-            else result.success(null)
+            else result.error("firebase_token", "Could not obtain FCM token", null)
         }
     }
 
     @Synchronized
     fun bind(c: Context, owner: String, device: String): Boolean {
-        if (prefs(c).getString("device", null) != device || !allowed(c)) return false
+        if (prefs(c).getString("device", null) != device || !allowed(c) || !channelAllowed(c)) return false
         return prefs(c).edit().putString("owner", owner).commit()
     }
 
@@ -89,12 +136,11 @@ object SocialPush {
         if (event in seen) return
         val sound = Uri.parse("android.resource://" + c.packageName + "/" + R.raw.miau_alerta)
         val builder = if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(CHANNEL, "Comunidade Miauboxd", NotificationManager.IMPORTANCE_DEFAULT)
-            channel.setSound(sound, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
-            channel.enableVibration(true)
-            manager(c).createNotificationChannel(channel)
-            if (manager(c).getNotificationChannel(CHANNEL).importance == NotificationManager.IMPORTANCE_NONE) return
-            Notification.Builder(c, CHANNEL)
+            ensureChannel(c)
+            val selected = category(data["kind"]) ?: return
+            val channel = channelId(selected)
+            if (manager(c).getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE) return
+            Notification.Builder(c, channel)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(c).setSound(sound).setDefaults(Notification.DEFAULT_VIBRATE)
@@ -107,16 +153,19 @@ object SocialPush {
             "4" -> "Você recebeu uma resposta."
             "5" -> "Você recebeu uma menção."
             "6" -> "Tem novidades de quem você segue. Veja as atividades."
+            "7" -> "Há uma novidade de preço na sua lista Quero jogar. Confira no Miauboxd."
             else -> return
         }
         val weekly = data["kind"] == "6"
-        val open = PendingIntent.getActivity(c, if (weekly) 7307 else 7306, Intent(c, MainActivity::class.java)
+        val promotion = data["kind"] == "7"
+        val open = PendingIntent.getActivity(c, if (promotion) 7308 else if (weekly) 7307 else 7306, Intent(c, MainActivity::class.java)
             .setAction(OPEN)
             .putExtra("socialFeed", weekly)
+            .putExtra("pricePromotions", promotion)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         manager(c).notify(if (Build.VERSION.SDK_INT >= 23) "social:" + event else "social", 7306,
-            builder.setSmallIcon(R.drawable.ic_notification).setContentTitle("Miau! Comunidade")
+            builder.setSmallIcon(R.drawable.ic_notification).setContentTitle(if (data["kind"] == "7") "Miau! Promoções" else "Miau! Comunidade")
                 .setContentText(message).setContentIntent(open).setAutoCancel(true)
                 .setVisibility(Notification.VISIBILITY_PRIVATE).build())
         // Bound the delivery ledger. FCM retries use the same event identity.

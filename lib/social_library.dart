@@ -206,6 +206,7 @@ class SocialActivity {
     this.body,
     this.dateKnown = true,
     this.avatar = 0,
+    this.photoPng,
     this.rating,
     this.emotion,
   });
@@ -223,6 +224,7 @@ class SocialActivity {
     body: row['body'] as String?,
     dateKnown: row['happened_at'] != null,
     avatar: (row['author'] as Map)['avatar'] as int? ?? 0,
+    photoPng: (row['author'] as Map)['photo_png'] as String?,
     rating: ((row['work'] as Map)['feed_rating'] as num?)?.toDouble(),
     emotion: (row['work'] as Map)['feed_emotion'] as int?,
   );
@@ -231,6 +233,7 @@ class SocialActivity {
   final bool spoilerReported, dateKnown;
   final String? body;
   final int avatar;
+  final String? photoPng;
   final double? rating;
   final int? emotion;
   bool get isReview => eventType == 'post' || eventType == 'review';

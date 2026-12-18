@@ -40,6 +40,8 @@ class WorkCreditsPanel extends StatefulWidget {
 
 class _WorkCreditsPanelState extends State<WorkCreditsPanel> {
   bool expanded = false;
+  final _headerKey = GlobalKey();
+  int _scrollTicket = 0;
   Future<List<ArtistCredit>>? pending;
   ApiCacheClient? client;
   int generation = 0;
@@ -89,8 +91,32 @@ class _WorkCreditsPanelState extends State<WorkCreditsPanel> {
     return credits;
   }
 
+  void _toggleExpanded() {
+    final ticket = ++_scrollTicket;
+    setState(() {
+      expanded = !expanded;
+      if (expanded) pending ??= startLoad();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ticket != _scrollTicket) return;
+      final target = _headerKey.currentContext;
+      if (target == null || Scrollable.maybeOf(target) == null) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          target,
+          alignment: expanded ? 0.0 : 0.85,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 250),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    });
+  }
+
   @override
   void dispose() {
+    _scrollTicket++;
     generation++;
     client?.close();
     super.dispose();
@@ -106,13 +132,11 @@ class _WorkCreditsPanelState extends State<WorkCreditsPanel> {
       children: [
         const SizedBox(height: 16),
         Row(
+          key: _headerKey,
           children: [
             Expanded(child: Text('Elenco', style: theme.textTheme.titleMedium)),
             TextButton.icon(
-              onPressed: () => setState(() {
-                expanded = !expanded;
-                if (expanded) pending ??= startLoad();
-              }),
+              onPressed: _toggleExpanded,
               icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
               label: Text(expanded ? 'Ocultar' : 'Ver elenco'),
             ),

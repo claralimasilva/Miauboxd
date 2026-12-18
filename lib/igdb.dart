@@ -72,6 +72,49 @@ int? matchIgdbGame(MediaEntry entry, List<dynamic> candidates) {
   return matches.length == 1 ? matches.single['id'] as int : null;
 }
 
+/// Converts only structured provider data; an invalid image ID is ignored.
+MediaEntry? igdbMetadataEntry(Map<String, dynamic> row) {
+  final id = row['id'];
+  final title = row['name'];
+  if (id is! int || id <= 0 || title is! String || title.trim().isEmpty) {
+    return null;
+  }
+  final cover = row['cover'];
+  final image = cover is Map ? cover['image_id'] : null;
+  final poster = image is String && RegExp(r'^[a-zA-Z0-9_]+$').hasMatch(image)
+      ? 'https://images.igdb.com/igdb/image/upload/t_cover_big/$image.jpg'
+      : '';
+  final released = row['first_release_date'];
+  final year = released is int && released.abs() < 100000000000
+      ? DateTime.fromMillisecondsSinceEpoch(
+          released * 1000,
+          isUtc: true,
+        ).year.toString()
+      : '';
+  List<String> names(Object? raw) => raw is List
+      ? raw.whereType<Map>().map((v) => v['name']).whereType<String>().toList()
+      : [];
+  final uri = row['url'] is String ? Uri.tryParse(row['url'] as String) : null;
+  return MediaEntry(
+    id: 'igdb:$id',
+    title: title,
+    kind: MediaKind.game,
+    poster: poster,
+    synopsis: row['summary'] is String ? row['summary'] as String : '',
+    releaseYear: year,
+    source: 'IGDB',
+    sourceUrl:
+        uri != null &&
+            uri.host == 'www.igdb.com' &&
+            uri.scheme == 'https' &&
+            uri.userInfo.isEmpty
+        ? uri.toString()
+        : '',
+    platforms: names(row['platforms']),
+    genres: names(row['genres']),
+  );
+}
+
 class IgdbQuotaExceeded implements Exception {
   const IgdbQuotaExceeded();
 }
@@ -130,6 +173,82 @@ class IgdbClient {
       if (!sharedCatalogEnabled) rethrow;
       return _sharedQuery(endpoint, params);
     }
+  }
+
+  static const _metadataFields =
+      'id,name,first_release_date,cover.image_id,summary,platforms.name,genres.name,url';
+  static final _metadataPending = <String, Future<List<MediaEntry>>>{};
+  static final _metadataCache = <String, (DateTime, List<MediaEntry>)>{};
+
+  /// Only invoked from explicit matching, not library startup or card builds.
+  Future<List<MediaEntry>> metadata(String title, {int? id}) async {
+    final term = title.trim().replaceAll(RegExp(r'[\x00-\x1f\x7f]'), ' ');
+    if ((id == null && (term.length < 2 || term.length > 120)) ||
+        (id != null && id <= 0)) {
+      return [];
+    }
+    final key = id != null ? 'id:$id' : 'title:${term.toLowerCase()}';
+    final cached = _metadataCache[key];
+    if (cached != null &&
+        DateTime.now().difference(cached.$1) < const Duration(minutes: 15)) {
+      return cached.$2;
+    }
+    final pending = _metadataPending[key];
+    if (pending != null) return pending;
+    final work = _queue.then((_) async {
+      if (!await configured()) return <MediaEntry>[];
+      final escaped = term.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
+      final rows = await _estimateQuery(
+        'games',
+        id == null
+            ? 'search "$escaped"; fields $_metadataFields; limit 15;'
+            : 'fields $_metadataFields; where id = $id; limit 1;',
+        id == null ? {'title': term, 'metadata': '1'} : {'id': '$id'},
+      );
+      final result = rows
+          .whereType<Map<String, dynamic>>()
+          .map(igdbMetadataEntry)
+          .whereType<MediaEntry>()
+          .where((entry) => id == null || entry.id == 'igdb:$id')
+          .toList();
+      _metadataCache[key] = (DateTime.now(), result);
+      if (_metadataCache.length > 32) {
+        _metadataCache.remove(_metadataCache.keys.first);
+      }
+      return result;
+    });
+    _metadataPending[key] = work;
+    _queue = work.then<void>(
+      (_) => Future<void>.delayed(const Duration(milliseconds: 550)),
+      onError: (Object _, StackTrace _) {},
+    );
+    try {
+      return await work;
+    } finally {
+      _metadataPending.remove(key);
+    }
+  }
+
+  /// Scores are not mixed: external critics and IGDB members have
+  /// different fields. Only a known provider ID is accepted.
+  Future<Map<String, dynamic>?> reviewScores(int id) async {
+    if (id <= 0 || !await configured()) return null;
+    final work = _queue.then((_) async {
+      final rows = await _estimateQuery(
+        'games',
+        'fields id,aggregated_rating,aggregated_rating_count,rating,rating_count,url; where id = $id; limit 1;',
+        {'id': '$id'},
+      );
+      return rows
+          .whereType<Map<String, dynamic>>()
+          .where((row) => row['id'] == id)
+          .firstOrNull;
+    });
+    _queue = work.then<void>(
+      (_) => Future<void>.delayed(const Duration(milliseconds: 550)),
+      onError: (Object _, StackTrace _) {},
+    );
+    return work;
   }
 
   Future<String> _token({bool renew = false}) async {

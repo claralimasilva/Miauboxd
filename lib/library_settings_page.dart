@@ -29,16 +29,40 @@ class _SettingsTabState extends State<_SettingsTab>
     return PageStorage(
       bucket: bucket,
       child: Builder(
-        builder: (context) => ListView(
-          key: const ValueKey('settings-scroll'),
-          controller: scroll,
-          primary: false,
-          padding: const EdgeInsets.all(16),
-          children: [...widget.sections(context)],
+        builder: (context) => LayoutBuilder(
+          builder: (context, constraints) => ListView(
+            key: const ValueKey('settings-scroll'),
+            controller: scroll,
+            primary: false,
+            padding: EdgeInsets.symmetric(
+              horizontal: constraints.maxWidth > 760
+                  ? (constraints.maxWidth - 728) / 2
+                  : 16,
+              vertical: 16,
+            ),
+            children: widget.sections(context),
+          ),
         ),
       ),
     );
   }
+}
+
+class _SettingsHeading extends StatelessWidget {
+  const _SettingsHeading(this.label);
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(8, 14, 8, 6),
+    child: Text(
+      label,
+      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+        color: Theme.of(context).colorScheme.primary,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
 }
 
 extension _LibrarySettingsPage on _LibraryScreenState {
@@ -53,19 +77,14 @@ extension _LibrarySettingsPage on _LibraryScreenState {
   }
 
   List<Widget> settingsSections(BuildContext context) => [
-    if (!isWebRuntime)
-      AndroidServicesPanel(
-        prefs: view.prefs,
-        active: false,
-        showNotifications: false,
-      ),
+    const _SettingsHeading('Conta Miau e perfil'),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-account'),
         maintainState: true,
         dense: true,
         leading: const Icon(Icons.cloud_outlined),
-        title: const Text('Conta e backup'),
+        title: const Text('Conta Miau e backup'),
         subtitle: const Text('Nuvem, importação e exportação'),
         children: [
           BackupPanel(
@@ -94,6 +113,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         ),
       ),
     ),
+    const _SettingsHeading('Aparência e experiência'),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-appearance'),
@@ -164,7 +184,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         key: const PageStorageKey<String>('settings-experience'),
         dense: true,
         leading: const Icon(Icons.visibility_off_outlined),
-        title: const Text('Experiência e privacidade'),
+        title: const Text('Experiência de uso'),
         subtitle: const Text('Antisspoiler e feedback tátil'),
         children: [
           SwitchListTile(
@@ -192,6 +212,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         ],
       ),
     ),
+    const _SettingsHeading('Notificações e widgets'),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-notifications'),
@@ -243,6 +264,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         ],
       ),
     ),
+    const _SettingsHeading('Catálogo e integrações'),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-catalog'),
@@ -254,6 +276,21 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         children: [
           AvailabilityCountryTile(prefs: view.prefs),
           StreamingPreferencesTile(prefs: view.prefs),
+          ListTile(
+            leading: const Icon(Icons.image_search_outlined),
+            title: const Text('Completar capas e sinopses'),
+            subtitle: const Text(
+              'Revisar obras incompletas sem consultas automáticas',
+            ),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => _MetadataReviewPage(
+                  entries: () => List.of(items),
+                  onOpen: (entry) => edit(entry),
+                ),
+              ),
+            ),
+          ),
           ListTile(
             leading: const Icon(Icons.visibility_off_outlined),
             title: const Text('Obras ocultas no Descobrir'),
@@ -352,15 +389,22 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           ],
         ),
       ),
+    const _SettingsHeading('Armazenamento e manutenção'),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-about'),
         maintainState: true,
         dense: true,
         leading: const Icon(Icons.info_outline),
-        title: const Text('Sobre e manutenção'),
-        subtitle: const Text('Versão, cache e créditos'),
+        title: const Text('Aplicativo e armazenamento'),
+        subtitle: const Text('Instalação, recarga e cache'),
         children: [
+          if (!isWebRuntime)
+            AndroidServicesPanel(
+              prefs: view.prefs,
+              active: false,
+              showNotifications: false,
+            ),
           if (isWebRuntime)
             ListTile(
               leading: const Icon(Icons.install_mobile_outlined),
@@ -441,8 +485,20 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               }
             },
           ),
+        ],
+      ),
+    ),
+    const _SettingsHeading('Sobre'),
+    Card(
+      child: ExpansionTile(
+        key: const PageStorageKey<String>('settings-credits'),
+        dense: true,
+        leading: const Icon(Icons.info_outline),
+        title: const Text('Sobre o Miauboxd'),
+        subtitle: const Text('Versão, licenças e Miau Dev'),
+        children: [
           ListTile(
-            leading: Image.asset('assets/icon.png', width: 48),
+            leading: Image.asset('assets/icon.png', width: 40),
             title: const Text('Sobre o Miauboxd'),
             subtitle: const AppVersion(),
             onTap: () async {
@@ -474,4 +530,60 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       ),
     ),
   ];
+}
+
+/// Reviews local records only. Each provider lookup requires a deliberate
+/// choice in the details dialog, never a background sweep of the library.
+class _MetadataReviewPage extends StatefulWidget {
+  const _MetadataReviewPage({required this.entries, required this.onOpen});
+  final List<MediaEntry> Function() entries;
+  final Future<void> Function(MediaEntry) onOpen;
+
+  @override
+  State<_MetadataReviewPage> createState() => _MetadataReviewPageState();
+}
+
+class _MetadataReviewPageState extends State<_MetadataReviewPage> {
+  int limit = 10;
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = widget.entries().where(missingWorkMetadata).toList();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Completar metadados')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text('${entries.length} obras sem capa ou sinopse.'),
+          const Text(
+            'Abra uma obra e escolha a correspondência. Seus dados pessoais não serão substituídos.',
+          ),
+          if (entries.isEmpty)
+            const ListTile(title: Text('Nenhuma obra incompleta.')),
+          for (final entry in entries.take(limit))
+            ListTile(
+              key: ValueKey(entry.id),
+              leading: MediaPoster(url: entry.poster, kind: entry.kind),
+              title: Text(entry.title),
+              subtitle: Text(
+                [
+                  if (!validCatalogPoster(entry.poster)) 'Sem capa',
+                  if (entry.synopsis.trim().isEmpty) 'Sem sinopse',
+                ].join(' · '),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () async {
+                await widget.onOpen(entry);
+                if (mounted) setState(() {});
+              },
+            ),
+          if (entries.length > limit)
+            TextButton(
+              onPressed: () => setState(() => limit += 10),
+              child: const Text('Ver mais 10 obras'),
+            ),
+        ],
+      ),
+    );
+  }
 }

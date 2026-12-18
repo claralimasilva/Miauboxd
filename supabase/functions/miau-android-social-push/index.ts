@@ -46,9 +46,11 @@ async function finish(job:Claim, result:string, token:string|null=null) {
   await rpc("miauboxd_android_push_finish",{p_job:job.job_id,p_claim:job.claim_id,p_result:result,p_token:token});
 }
 async function deliver(job: Claim, creds: Credentials, access: string) {
-  const targets = await rpc("miauboxd_android_push_target",{p_job:job.job_id,p_claim:job.claim_id}) as Target[];
+  const targetRpc = env("MIAU_PRICE_ALERTS_ENABLED")==="true" ? "miauboxd_android_push_target_v2" : "miauboxd_android_push_target";
+  const targets = await rpc(targetRpc,{p_job:job.job_id,p_claim:job.claim_id}) as Target[];
   if (targets.length!==1) { await finish(job,"failed"); return "cancelled"; }
   const target=targets[0];
+  if(target.kind===7 && env("MIAU_PRICE_ALERTS_ENABLED")!=="true"){await finish(job,"failed");return "cancelled";}
   const expires=Math.min(Math.floor(Date.parse(target.expires_at)/1000),Math.floor(Date.now()/1000)+900);
   const ttl=expires-Math.floor(Date.now()/1000);
   if (!(ttl>0)) { await finish(job,"failed"); return "expired"; }
@@ -88,6 +90,10 @@ Deno.serve(async request=>{
     const access=await accessToken(creds);
     if(request.headers.get("X-Miau-Check")==="readiness")return reply(200,{ready:true});
     await rpc("miauboxd_android_push_collect",{});
+    if(env("MIAU_PRICE_ALERTS_ENABLED")==="true"){
+      // Never stop existing social notifications if the new collector is unavailable.
+      try { await rpc("miauboxd_android_price_push_collect",{}); } catch { /* retry next scheduled dispatch */ }
+    }
     const jobs=await rpc("miauboxd_android_push_claim",{p_limit:10}) as Claim[];
     const counts:Record<string,number>={};
     for(let i=0;i<jobs.length;i+=2){

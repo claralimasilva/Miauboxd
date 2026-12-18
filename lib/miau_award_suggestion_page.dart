@@ -8,7 +8,12 @@ import 'miau_awards.dart';
 
 /// The catalog is queried only on explicit search, never on each keystroke.
 class AwardSuggestionPage extends StatefulWidget {
-  const AwardSuggestionPage({super.key, required this.service});
+  const AwardSuggestionPage({
+    super.key,
+    required this.service,
+    this.year = 2026,
+  });
+  final int year;
   final MiauAwardService service;
   @override
   State<AwardSuggestionPage> createState() => _AwardSuggestionPageState();
@@ -114,7 +119,7 @@ class _AwardSuggestionPageState extends State<AwardSuggestionPage> {
     });
     try {
       final added = await widget.service.suggest(
-        2026,
+        widget.year,
         selectedCategory,
         id,
         entry.title,
@@ -149,8 +154,8 @@ class _AwardSuggestionPageState extends State<AwardSuggestionPage> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const Text(
-              'Edição 2026 · Indicações até 22/12. Obras de qualquer ano, já lançadas. Até três indicações por conta em cada categoria.',
+            Text(
+              'Edição ${widget.year} · Obras de qualquer ano, já lançadas. Até três indicações por conta em cada categoria.',
             ),
             if (checking || busy) const LinearProgressIndicator(),
             if (!checking && user == null)

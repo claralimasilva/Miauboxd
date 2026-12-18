@@ -244,215 +244,218 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
     title: const Text('Comentários'),
     content: SizedBox(
       width: 420,
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_busy) const LinearProgressIndicator(),
-            if (_error != null) ...[
-              Text(_error!),
-              TextButton(
-                onPressed: _busy ? null : () => _load(),
-                child: const Text('Atualizar'),
-              ),
-            ],
-            if (_visible) ...[
-              if (widget.contextLabel != null)
-                Text(
-                  widget.contextLabel!,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              Row(
-                children: [
-                  Expanded(
-                    child: InkWell(
-                      onTap: () => _profile(widget.author),
-                      child: Text('@${widget.handle}'),
-                    ),
+      child: RefreshIndicator(
+        onRefresh: () => _load(),
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_busy) const LinearProgressIndicator(),
+              if (_error != null) ...[Text(_error!)],
+              if (_visible) ...[
+                if (widget.contextLabel != null)
+                  Text(
+                    widget.contextLabel!,
+                    style: Theme.of(context).textTheme.titleSmall,
                   ),
-                  _like(widget.root),
-                  if (widget.author != widget.user)
-                    SocialReportButton(
-                      user: widget.user,
-                      target: widget.root,
-                      scope: widget.activity ? 3 : 0,
+                Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => _profile(widget.author),
+                        child: Text('@${widget.handle}'),
+                      ),
                     ),
-                ],
-              ),
-              const Divider(),
-              if (_rows.isEmpty) const Text('Nenhuma resposta ainda.'),
-              for (final row in _rows)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Card(
-                    color: row.id == widget.focus
-                        ? Theme.of(context).colorScheme.secondaryContainer
-                        : null,
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              SocialAvatar(index: row.avatar),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: InkWell(
-                                  onTap: () => _profile(row.author),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(row.name),
-                                      Text(
-                                        '@${row.username}',
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.bodySmall,
+                    _like(widget.root),
+                    if (widget.author != widget.user)
+                      SocialReportButton(
+                        user: widget.user,
+                        target: widget.root,
+                        scope: widget.activity ? 3 : 0,
+                      ),
+                  ],
+                ),
+                const Divider(),
+                if (_rows.isEmpty) const Text('Nenhuma resposta ainda.'),
+                for (final row in _rows)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Card(
+                      color: row.id == widget.focus
+                          ? Theme.of(context).colorScheme.secondaryContainer
+                          : null,
+                      child: Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                SocialAvatar(index: row.avatar),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: InkWell(
+                                    onTap: () => _profile(row.author),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(row.name),
+                                        Text(
+                                          '@${row.username}',
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.bodySmall,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                if (row.author == widget.user)
+                                  IconButton(
+                                    tooltip: 'Editar comentário',
+                                    icon: const Icon(Icons.edit_outlined),
+                                    onPressed: _busy
+                                        ? null
+                                        : () {
+                                            setState(() {
+                                              _editing = row.id;
+                                              _text.text = row.body;
+                                            });
+                                            _focus.requestFocus();
+                                          },
+                                  ),
+                                if (row.author == widget.user)
+                                  PopupMenuButton<String>(
+                                    enabled: !_busy,
+                                    onSelected: (action) async {
+                                      final yes = await showDialog<bool>(
+                                        context: context,
+                                        builder: (context) => AlertDialog(
+                                          title: const Text(
+                                            'Excluir resposta?',
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(context, false),
+                                              child: const Text('Cancelar'),
+                                            ),
+                                            FilledButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(context, true),
+                                              child: const Text('Excluir'),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                      if (mounted && yes == true) {
+                                        await _mutate(
+                                          () => _service.remove(
+                                            widget.root,
+                                            row.id,
+                                            user: widget.user,
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    itemBuilder: (_) => const [
+                                      PopupMenuItem(
+                                        value: 'delete',
+                                        child: Text('Excluir'),
                                       ),
                                     ],
                                   ),
-                                ),
-                              ),
-                              if (row.author == widget.user)
-                                IconButton(
-                                  tooltip: 'Editar comentário',
-                                  icon: const Icon(Icons.edit_outlined),
-                                  onPressed: _busy
-                                      ? null
-                                      : () {
-                                          setState(() {
-                                            _editing = row.id;
-                                            _text.text = row.body;
-                                          });
-                                          _focus.requestFocus();
-                                        },
-                                ),
-                              if (row.author == widget.user)
-                                PopupMenuButton<String>(
-                                  enabled: !_busy,
-                                  onSelected: (action) async {
-                                    final yes = await showDialog<bool>(
-                                      context: context,
-                                      builder: (context) => AlertDialog(
-                                        title: const Text('Excluir resposta?'),
-                                        actions: [
-                                          TextButton(
-                                            onPressed: () =>
-                                                Navigator.pop(context, false),
-                                            child: const Text('Cancelar'),
-                                          ),
-                                          FilledButton(
-                                            onPressed: () =>
-                                                Navigator.pop(context, true),
-                                            child: const Text('Excluir'),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                    if (mounted && yes == true) {
-                                      await _mutate(
-                                        () => _service.remove(
-                                          widget.root,
-                                          row.id,
-                                          user: widget.user,
-                                        ),
-                                      );
-                                    }
-                                  },
-                                  itemBuilder: (_) => const [
-                                    PopupMenuItem(
-                                      value: 'delete',
-                                      child: Text('Excluir'),
-                                    ),
-                                  ],
-                                ),
-                            ],
-                          ),
-                          if (row.recipientHandle != null &&
-                              row.recipient != null)
-                            InkWell(
-                              onTap: () => _profile(row.recipient!),
-                              child: Text(
-                                '@${row.recipientHandle}',
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.primary,
-                                ),
-                              ),
+                              ],
                             ),
-                          if (row.id == widget.focus)
-                            const Text('Resposta da notificação'),
-                          SocialMentionText(
-                            source: row.id,
-                            scope: widget.activity ? 2 : 1,
-                            body: row.body,
-                            user: widget.user,
-                            cloud: MiauCloud(_client),
-                          ),
-                          Wrap(
-                            children: [
-                              _like(row.id),
-                              if (row.author != widget.user)
-                                SocialReportButton(
-                                  user: widget.user,
-                                  target: row.id,
-                                  scope: widget.activity ? 2 : 1,
+                            if (row.recipientHandle != null &&
+                                row.recipient != null)
+                              InkWell(
+                                onTap: () => _profile(row.recipient!),
+                                child: Text(
+                                  '@${row.recipientHandle}',
+                                  style: TextStyle(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.primary,
+                                  ),
                                 ),
-                              TextButton(
-                                onPressed: _busy ? null : () => _reply(row),
-                                child: const Text('Responder'),
                               ),
-                            ],
-                          ),
-                        ],
+                            if (row.id == widget.focus)
+                              const Text('Resposta da notificação'),
+                            SocialMentionText(
+                              source: row.id,
+                              scope: widget.activity ? 2 : 1,
+                              body: row.body,
+                              user: widget.user,
+                              cloud: MiauCloud(_client),
+                            ),
+                            Wrap(
+                              children: [
+                                _like(row.id),
+                                if (row.author != widget.user)
+                                  SocialReportButton(
+                                    user: widget.user,
+                                    target: row.id,
+                                    scope: widget.activity ? 2 : 1,
+                                  ),
+                                TextButton(
+                                  onPressed: _busy ? null : () => _reply(row),
+                                  child: const Text('Responder'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              if (_more)
-                TextButton(
-                  onPressed: _busy ? null : () => _load(append: true),
-                  child: const Text('Carregar mais'),
-                ),
-              const Divider(),
-              Text(
-                _editing == null
-                    ? 'Respondendo a @$_handle'
-                    : 'Editando resposta',
-              ),
-              TextField(
-                controller: _text,
-                focusNode: _focus,
-                enabled: !_busy,
-                maxLength: 1000,
-                maxLines: 3,
-                decoration: const InputDecoration(labelText: 'Resposta'),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  if (_editing != null || _recipient != widget.author)
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() {
-                              _editing = null;
-                              _recipient = widget.author;
-                              _handle = widget.handle;
-                              _text.clear();
-                            }),
-                      child: const Text('Cancelar'),
-                    ),
-                  FilledButton(
-                    onPressed: _busy ? null : _send,
-                    child: Text(_editing == null ? 'Enviar' : 'Salvar'),
+                if (_more)
+                  TextButton(
+                    onPressed: _busy ? null : () => _load(append: true),
+                    child: const Text('Carregar mais'),
                   ),
-                ],
-              ),
+                const Divider(),
+                Text(
+                  _editing == null
+                      ? 'Respondendo a @$_handle'
+                      : 'Editando resposta',
+                ),
+                TextField(
+                  controller: _text,
+                  focusNode: _focus,
+                  enabled: !_busy,
+                  maxLength: 1000,
+                  minLines: 1,
+                  maxLines: null,
+                  decoration: const InputDecoration(labelText: 'Resposta'),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (_editing != null || _recipient != widget.author)
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() {
+                                _editing = null;
+                                _recipient = widget.author;
+                                _handle = widget.handle;
+                                _text.clear();
+                              }),
+                        child: const Text('Cancelar'),
+                      ),
+                    FilledButton(
+                      onPressed: _busy ? null : _send,
+                      child: Text(_editing == null ? 'Enviar' : 'Salvar'),
+                    ),
+                  ],
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     ),

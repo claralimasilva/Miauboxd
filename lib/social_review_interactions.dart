@@ -3,7 +3,7 @@ import 'dart:math';
 
 import 'app_failure.dart';
 import 'cloud_backup.dart';
-import 'community_posts.dart' show CommunityInteraction;
+import 'community_posts.dart' show CommunityInteraction, CommunityReplyPreview;
 import 'integration_http.dart';
 
 String newSocialReplyId() {
@@ -63,6 +63,7 @@ class SocialReviewInteractions {
   String get _scope => activity ? 'activity' : 'review';
   final IntegrationHttp transport;
   static const pageSize = 20;
+  bool _previewUnavailable = false;
 
   Future<dynamic> _request(
     String path,
@@ -70,6 +71,7 @@ class SocialReviewInteractions {
     String method = 'GET',
     Map<String, String>? query,
     Map<String, Object?>? body,
+    bool allowMissingRpc = false,
   }) async {
     final headers = await cloud.headers(expectedUser: user);
     final uri = Uri.parse(
@@ -82,6 +84,7 @@ class SocialReviewInteractions {
       _ => transport.get(uri, headers: headers),
     });
     await cloud.requireAccount(expectedUser: user);
+    if (allowMissingRpc && response.statusCode == 404) return null;
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw CloudFailure(
         AppFailure.message(
@@ -95,12 +98,24 @@ class SocialReviewInteractions {
   Future<Map<String, CommunityInteraction>> summaries(
     List<String> ids, {
     required String user,
+    bool includePreview = false,
   }) async {
     if (ids.isEmpty) return {};
     if (activity || ids.length > 21) {
       throw const FormatException('Comentários inválidos.');
     }
-    final rows = await _request(
+    dynamic rows;
+    if (includePreview && !_previewUnavailable) {
+      rows = await _request(
+        'rpc/miauboxd_social_review_interaction_summary_v2',
+        user,
+        method: 'POST',
+        body: {'targets': ids},
+        allowMissingRpc: true,
+      );
+      if (rows == null) _previewUnavailable = true;
+    }
+    rows ??= await _request(
       'rpc/miauboxd_social_review_interaction_summary',
       user,
       method: 'POST',
@@ -116,8 +131,112 @@ class SocialReviewInteractions {
             (row['likes'] as num).toInt(),
             row['liked'] == true,
             (row['replies'] as num).toInt(),
+            preview: row['preview'] is Map
+                ? CommunityReplyPreview.fromJson(row['preview'] as Map)
+                : null,
           ),
     };
+  }
+
+  /// Newest first, bounded pages, authorized again by RLS on each request.
+  Future<List<CommunityReplyPreview>> inlineReplies(
+    String root, {
+    required String user,
+    int offset = 0,
+  }) async {
+    if (offset < 0 || offset > 1000) {
+      throw const FormatException('Página inválida.');
+    }
+    final rows = await _request(
+      _replyTable,
+      user,
+      query: {
+        'select':
+            'id,author_id,reply_to,body,author:miauboxd_social_profiles!${_replyTable}_author_id_fkey(username,display_name,avatar,photo_png),recipient:miauboxd_social_profiles!${_replyTable}_reply_to_fkey(username)',
+        _rootColumn: 'eq.$root',
+        'order': 'created_at.desc,id.desc',
+        'offset': '$offset',
+        'limit': '$pageSize',
+      },
+    );
+    if (rows is! List || rows.length > pageSize) {
+      throw const FormatException('Respostas inválidas.');
+    }
+    final replies = rows
+        .whereType<Map>()
+        .where((row) => row['author'] is Map)
+        .map(CommunityReplyPreview.fromJson)
+        .toList();
+    final reactions = await replyReactions(
+      root,
+      replies.map((row) => row.id).toList(),
+      user: user,
+    );
+    return [
+      for (final row in replies)
+        row.withReaction(
+          reactions[row.id]?.total ?? 0,
+          reactions[row.id]?.liked ?? false,
+        ),
+    ];
+  }
+
+  Future<Map<String, ReviewReaction>> replyReactions(
+    String root,
+    List<String> ids, {
+    required String user,
+  }) async {
+    if (ids.isEmpty) return {};
+    if (ids.length > pageSize) {
+      throw const FormatException('Curtidas inválidas.');
+    }
+    final rows = await _request(
+      'rpc/miauboxd_social_${_scope}_reactions',
+      user,
+      method: 'POST',
+      body: {'root': root, 'targets': ids},
+    );
+    if (rows is! List || rows.length > ids.length) {
+      throw const FormatException('Curtidas inválidas.');
+    }
+    return {
+      for (final row in rows)
+        if (ids.contains(row['target_id']))
+          row['target_id'] as String: ReviewReaction(
+            (row['total'] as num).toInt(),
+            row['liked'] == true,
+          ),
+    };
+  }
+
+  Future<ReviewReaction> setReplyLike(
+    String root,
+    String id, {
+    required String user,
+    required bool wanted,
+  }) async {
+    if (root == id) throw const FormatException('Resposta inválida.');
+    await like(root, id, user: user, wanted: wanted);
+    final visible = await _request(
+      _replyTable,
+      user,
+      query: {
+        'select': 'id',
+        _rootColumn: 'eq.$root',
+        'id': 'eq.$id',
+        'limit': '1',
+      },
+    );
+    if (visible is! List || visible.length != 1 || visible.single['id'] != id) {
+      throw const CloudFailure('Resposta indisponível.');
+    }
+    final result =
+        (await replyReactions(root, [id], user: user))[id] ??
+        const ReviewReaction(0, false);
+    if (result.liked != wanted) {
+      throw const CloudFailure('Não foi possível confirmar a curtida.');
+    }
+    return result;
   }
 
   Future<void> sendConfirmed(
@@ -166,7 +285,7 @@ class SocialReviewInteractions {
       user,
       query: {
         'select':
-            'id,author_id,reply_to,body,author:miauboxd_social_profiles!${_replyTable}_author_id_fkey(username,display_name,avatar),recipient:miauboxd_social_profiles!${_replyTable}_reply_to_fkey(username)',
+            'id,author_id,reply_to,body,author:miauboxd_social_profiles!${_replyTable}_author_id_fkey(username,display_name,avatar,photo_png),recipient:miauboxd_social_profiles!${_replyTable}_reply_to_fkey(username)',
         _rootColumn: 'eq.$root',
         'order': 'id.asc',
         'limit': '$pageSize',

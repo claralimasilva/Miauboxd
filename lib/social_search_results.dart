@@ -34,38 +34,155 @@ bool canSearchPeople(String query) {
       RegExp(r'^[a-zA-Z0-9_À-ÖØ-öø-ÿ -]+$').hasMatch(term);
 }
 
+/// Compact theme-aware dropdown shared by the library and discovery.
+class MiauCategorySelect<T> extends StatelessWidget {
+  const MiauCategorySelect({
+    super.key,
+    required this.selected,
+    required this.options,
+    required this.onChanged,
+    this.icons = const {},
+  });
+  final T selected;
+  final Map<T, String> options;
+  final ValueChanged<T> onChanged;
+  final Map<T, IconData> icons;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return PopupMenuButton<T>(
+      initialValue: selected,
+      tooltip: 'Escolher categoria',
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      position: PopupMenuPosition.under,
+      color: colors.surfaceContainerHigh,
+      onSelected: onChanged,
+      itemBuilder: (_) => [
+        for (final option in options.entries)
+          PopupMenuItem<T>(
+            value: option.key,
+            child: Row(
+              children: [
+                if (icons[option.key] case final icon?) ...[
+                  Icon(icon, size: 19, color: colors.onSurfaceVariant),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(child: Text(option.value)),
+                if (option.key == selected)
+                  Icon(Icons.check_rounded, size: 19, color: colors.primary),
+              ],
+            ),
+          ),
+      ],
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.secondaryContainer,
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              if (icons[selected] case final icon?) ...[
+                Icon(icon, size: 20, color: colors.onSecondaryContainer),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: Text(
+                  options[selected] ?? 'Categorias',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: colors.onSecondaryContainer,
+                  ),
+                ),
+              ),
+              Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: colors.onSecondaryContainer,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class MiauFilterButton extends StatelessWidget {
+  const MiauFilterButton({
+    super.key,
+    required this.onPressed,
+    this.active = false,
+  });
+  final VoidCallback? onPressed;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return IconButton.filledTonal(
+      tooltip: 'Filtros',
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        backgroundColor: active
+            ? colors.primaryContainer
+            : colors.surfaceContainerHighest,
+        foregroundColor: active
+            ? colors.onPrimaryContainer
+            : colors.onSurfaceVariant,
+        minimumSize: const Size(48, 48),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      ),
+      icon: Icon(active ? Icons.filter_alt_rounded : Icons.tune_rounded),
+    );
+  }
+}
+
 class SearchCategoryBar extends StatelessWidget {
   const SearchCategoryBar({
     super.key,
     required this.selected,
     required this.onChanged,
     this.order,
+    this.onFilter,
+    this.filtersActive = false,
   });
   final int selected;
   final ValueChanged<int> onChanged;
   final List<int>? order;
+  final VoidCallback? onFilter;
+  final bool filtersActive;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    child: Row(
-      children: [
-        for (final i in [
-          0,
-          ...(order ?? [1, 2, 3, 4, 5, 6]),
-        ])
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: ChoiceChip(
-              visualDensity: VisualDensity.compact,
-              showCheckmark: false,
-              label: Text(searchCategories[i]),
-              selected: selected == i,
-              onSelected: (_) => onChanged(i),
-            ),
-          ),
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: MiauCategorySelect<int>(
+          selected: selected,
+          options: {
+            for (final i in <int>{0, ...?order, 1, 2, 3, 4, 5, 6})
+              if (i >= 0 && i < searchCategories.length) i: searchCategories[i],
+          },
+          icons: const {
+            0: Icons.apps_rounded,
+            1: Icons.tv_rounded,
+            2: Icons.movie_outlined,
+            3: Icons.animation_rounded,
+            4: Icons.sports_esports_outlined,
+            5: Icons.people_outline_rounded,
+            6: Icons.person_outline_rounded,
+          },
+          onChanged: onChanged,
+        ),
+      ),
+      if (onFilter != null) ...[
+        const SizedBox(width: 8),
+        MiauFilterButton(onPressed: onFilter, active: filtersActive),
       ],
-    ),
+    ],
   );
 }
 

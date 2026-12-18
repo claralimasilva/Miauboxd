@@ -44,12 +44,130 @@ class _LibraryScreenState extends State<LibraryScreen>
   late final ReleaseCalendarController calendar;
   int? _patinhasYear = patinhasCampaignYear(DateTime.now());
   bool _patinhasPopupBusy = false;
+  AwardEdition? _awardEdition;
+  bool _awardLoading = false;
+  bool _nominating = false;
+
+  Future<void> _refreshAwardEdition() async {
+    if (!mounted ||
+        _awardLoading ||
+        !const bool.fromEnvironment('MIAU_AWARDS_ENABLED')) {
+      return;
+    }
+    final year = patinhasCampaignYear(DateTime.now());
+    if (year == null) return;
+    _awardLoading = true;
+    final client = http.Client();
+    try {
+      final result = await MiauAwardService(MiauCloud(client)).current();
+      if (mounted) {
+        setState(() => _awardEdition = result?.year == year ? result : null);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _awardEdition = null);
+    } finally {
+      client.close();
+      _awardLoading = false;
+    }
+  }
+
+  Future<void> _nominateWork(
+    BuildContext detailsContext,
+    MediaEntry work,
+  ) async {
+    final edition = _awardEdition;
+    final id = awardCatalogId(work);
+    if (_nominating ||
+        edition == null ||
+        id == null ||
+        !edition.acceptsSuggestions(DateTime.now())) {
+      return;
+    }
+    _nominating = true;
+    final client = http.Client();
+    try {
+      final service = MiauAwardService(MiauCloud(client));
+      final user = await service.account();
+      if (!detailsContext.mounted) return;
+      if (user == null) {
+        ScaffoldMessenger.of(detailsContext).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Entre na Conta Miau pelo Perfil para indicar obras.',
+            ),
+          ),
+        );
+        return;
+      }
+      final prize = await showDialog<AwardPrize>(
+        context: detailsContext,
+        builder: (context) => SimpleDialog(
+          title: Text('Indicar ${work.title}'),
+          children: [
+            for (final prize in AwardPrize.values)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, prize),
+                child: Text(
+                  '${prize.label} · ${awardCategoryFor(prize, work.kind).label}',
+                ),
+              ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar'),
+            ),
+          ],
+        ),
+      );
+      if (!detailsContext.mounted ||
+          prize == null ||
+          !edition.acceptsSuggestions(DateTime.now())) {
+        return;
+      }
+      final added = await service.suggest(
+        edition.year,
+        awardCategoryFor(prize, work.kind),
+        id,
+        work.title,
+        user,
+      );
+      if (detailsContext.mounted) {
+        ScaffoldMessenger.of(detailsContext).showSnackBar(
+          SnackBar(
+            content: Text(
+              added
+                  ? 'Indicação enviada para verificação.'
+                  : 'Obra já indicada ou já presente na cédula.',
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (detailsContext.mounted) {
+        ScaffoldMessenger.of(detailsContext).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Não foi possível indicar. Confira o período de indicações e seu limite.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      client.close();
+      _nominating = false;
+    }
+  }
+
   final _patinhasShown = <int>{};
 
   void _updatePatinhasSeason() {
     if (!mounted) return;
     final year = patinhasCampaignYear(DateTime.now());
-    if (_patinhasYear != year) setState(() => _patinhasYear = year);
+    if (_patinhasYear != year) {
+      setState(() {
+        _patinhasYear = year;
+        _awardEdition = null;
+      });
+    }
   }
 
   Future<void> openPatinhasCampaign() async {
@@ -64,6 +182,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         ),
       ),
     );
+    if (mounted) unawaited(_refreshAwardEdition());
   }
 
   Future<void> _showPatinhasCampaignOnce() async {
@@ -270,6 +389,8 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
+  final _socialBadgeCache = SocialInboxBadgeCache();
+  final _homeFeedCache = SocialFeedCache();
   bool _openingSocialInbox = false;
 
   Future<void> openSocialPushInbox() async {
@@ -287,6 +408,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       final feed = await androidServices.invokeMethod<bool>(
         'consumeSocialFeed',
       );
+      final promotions = await androidServices.invokeMethod<bool>(
+        'consumePricePromotions',
+      );
       if (!mounted) return;
       if (feed == true) {
         await Navigator.of(context).push<void>(
@@ -300,10 +424,13 @@ class _LibraryScreenState extends State<LibraryScreen>
         );
         return;
       }
+      _socialBadgeCache.invalidateInbox();
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => SocialNotificationsPage(
             user: cloud.userId,
+            initialPromotions: priceAlertsEnabled && promotions == true,
+            badgeCache: _socialBadgeCache,
             onOpen: (entry) => edit(entry),
             releaseInbox: calendar.inbox,
             library: items,
@@ -355,6 +482,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (state != AppLifecycleState.resumed) socialTimer?.cancel();
     if (state == AppLifecycleState.resumed) {
       _updatePatinhasSeason();
+      unawaited(_refreshAwardEdition());
       if (!savingProgress) {
         unawaited(syncWorkReminders(items, widget.prefs, force: true));
       }
@@ -366,10 +494,99 @@ class _LibraryScreenState extends State<LibraryScreen>
       );
       scheduleCloudBackup();
       unawaited(initializeSocialSync());
+      if (priceAlertsEnabled) {
+        unawaited(PriceWatchCancellation.flush(widget.prefs));
+      }
       syncSteamOnOpen();
       syncPlayStationOnOpen();
       unawaited(AndroidSocialPush.sync());
       unawaited(_openDestinationsAndCampaign());
+    }
+  }
+
+  // Ask only on a normal startup, never on every resume or tab change.
+  // A refusal is respected; a deliberate opt-out in the center is permanent
+  // until the user explicitly enables it again.
+  bool _startupNoticePromptBusy = false;
+
+  Future<void> _requestStartupNotifications() async {
+    if (!mounted || !isAndroidNative || _startupNoticePromptBusy) return;
+    _startupNoticePromptBusy = true;
+    final client = http.Client();
+    try {
+      final local = await AndroidSocialPush.state();
+      if (!mounted || local.isEmpty) return;
+      final prefs = widget.prefs;
+      const permissionKey = 'notification_permission_prompt_at_v1';
+      final last = prefs.getInt(permissionKey);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if ((prefs.getBool('notifications_enabled') ?? true) &&
+          local['allowed'] != true &&
+          (last == null ||
+              now - last >= const Duration(days: 7).inMilliseconds)) {
+        await prefs.setInt(permissionKey, now);
+        await androidServices.invokeMethod<bool>('requestNotifications');
+      }
+      if (!mounted) return;
+      final cloud = MiauCloud(client);
+      await cloud.readSession();
+      final user = cloud.userId;
+      if (!mounted ||
+          user == null ||
+          local['configured'] != true ||
+          prefs.getString(AndroidSocialPush.preference) == user ||
+          prefs.getBool(AndroidSocialPush.promptDecisionKey(user)) == true) {
+        return;
+      }
+      final state = await AndroidSocialPush.state();
+      if (!mounted ||
+          state['allowed'] != true ||
+          state['channelAllowed'] == false) {
+        return;
+      }
+      final status = await SocialNotifications(cloud).inboxStatus(user);
+      if (!mounted || !status.socialEnabled) return;
+      final accept = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Avisos da comunidade'),
+          content: const Text(
+            'Quer receber avisos de seguidores, curtidas, respostas e menções na gaveta, mesmo com o Miauboxd fechado? Você pode alterar isso em Notificações.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Agora não'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Ativar avisos'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      if (accept == true) {
+        final result = await AndroidSocialPush.syncDetailed(
+          enable: true,
+          expectedUser: user,
+        );
+        if (result.success) {
+          await prefs.setBool(AndroidSocialPush.promptDecisionKey(user), true);
+        }
+        if (mounted && !result.success) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(result.message)));
+        }
+      } else {
+        await prefs.setBool(AndroidSocialPush.promptDecisionKey(user), true);
+      }
+    } catch (_) {
+      // Optional feature: never block entry into the library.
+    } finally {
+      client.close();
+      _startupNoticePromptBusy = false;
     }
   }
 
@@ -478,6 +695,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           revealedId = null;
         });
       }
+      _socialBadgeCache.clear();
+      _homeFeedCache.clear();
       await calendar.inbox.clear();
       calendar.releases = [];
       await clearAccountPreferences(widget.prefs);
@@ -603,6 +822,17 @@ class _LibraryScreenState extends State<LibraryScreen>
   MediaKind kind = MediaKind.series;
   final categoryFilters = <int, Set<MediaKind>>{};
   final gamePlatformFilters = <int, GamePlatformFilter>{};
+  String diaryMode = 'history';
+  String diaryPeriod = 'all';
+  String? diaryGenre;
+  double diaryMinimumRating = 0;
+  String wishlistSort = 'library';
+  String? wishlistGenre;
+  bool wishlistSalesOnly = false;
+  bool wishlistStreamingOnly = false;
+  Map<String, DateTime> wishlistStreamingMatches = {};
+  String? wishlistStreamingCountry;
+  Set<String> wishlistStreamingSubscriptions = {};
   Set<MediaKind> filtersFor(int page) =>
       categoryFilters.putIfAbsent(page, () => <MediaKind>{});
   MediaKind? singleCategory(int page) =>
@@ -657,6 +887,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       ).catchError((Object _) {}),
     );
     calendar = ReleaseCalendarController(widget.prefs)..restore();
+    unawaited(_refreshAwardEdition());
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -676,11 +907,18 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
       calendar.schedule(items);
       unawaited(initializeSocialSync());
+      if (priceAlertsEnabled) {
+        unawaited(PriceWatchCancellation.flush(widget.prefs));
+      }
       refreshCalendar(force: true);
       syncSteamOnOpen();
       syncPlayStationOnOpen();
       unawaited(AndroidSocialPush.sync());
-      unawaited(_openDestinationsAndCampaign());
+      unawaited(
+        _openDestinationsAndCampaign().then(
+          (_) => _requestStartupNotifications(),
+        ),
+      );
     });
     diaryOpen =
         (widget.prefs.getStringList('diary_open_sections') ?? ['history'])
@@ -771,10 +1009,15 @@ class _LibraryScreenState extends State<LibraryScreen>
         heroTag: animateCover ? heroTag : null,
         isSaved: saved != null,
         onDelete: () => deleteRequested = true,
+        nominationEdition: _awardEdition,
+        onNominate: _nominateWork,
         onHiddenChanged: scheduleCloudBackup,
         onOpenArtistWork: openArtistWork,
         onAddArtistCollection: saveArtistCollection,
         onMissingCommunityWork: (user) => syncCommunityWork(user),
+        isCatalogDuplicate: (work) => items.any(
+          (item) => item.id != savedEntry?.id && sameCatalogWork(item, work),
+        ),
         onReadCollectionWork: (work) {
           if (!mounted || !routeOpen) return null;
           final matches = items
@@ -1010,6 +1253,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       child: Scaffold(
         appBar: AppBar(
           backgroundColor: Color(widget.palette.header),
+          foregroundColor: Colors.white,
+          iconTheme: const IconThemeData(color: Colors.white, size: 24),
+          actionsIconTheme: const IconThemeData(color: Colors.white, size: 24),
           centerTitle: true,
           leadingWidth: !settingsOpen && tab == 0 ? 96 : null,
           leading: settingsOpen
@@ -1030,6 +1276,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                     ),
                     if (tab == 0)
                       HomeFriendsActivityButton(
+                        cache: _homeFeedCache,
                         onOpen: (entry) => edit(entry),
                         library: items,
                         onAccount: () => toggleSettings(true),
@@ -1037,9 +1284,19 @@ class _LibraryScreenState extends State<LibraryScreen>
                   ],
                 ),
           actions: [
+            if (!settingsOpen && tab == 4)
+              IconButton(
+                tooltip: 'Perguntas frequentes',
+                color: Colors.white,
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const ProfileFaqPage()),
+                ),
+                icon: const Icon(Icons.info_outline_rounded),
+              ),
             if (!settingsOpen && tab == 0)
               HomeSocialInboxButton(
                 key: ValueKey(widget.prefs.getString(cloudLocalOwnerKey)),
+                badgeCache: _socialBadgeCache,
                 onOpen: (entry) => edit(entry),
                 onAccount: () => toggleSettings(true),
                 releaseInbox: calendar.inbox,
@@ -1066,8 +1323,12 @@ class _LibraryScreenState extends State<LibraryScreen>
           toolbarHeight: 76,
           bottom: !settingsOpen && tab == 0 && _patinhasYear != null
               ? PreferredSize(
-                  preferredSize: const Size.fromHeight(
-                    PatinhasCampaignBanner.height,
+                  preferredSize: Size.fromHeight(
+                    PatinhasCampaignBanner.heightFor(
+                      MediaQuery.sizeOf(context).width,
+                      _patinhasYear!,
+                      MediaQuery.textScalerOf(context).scale(14),
+                    ),
                   ),
                   child: PatinhasCampaignBanner(
                     year: _patinhasYear!,
@@ -1079,7 +1340,10 @@ class _LibraryScreenState extends State<LibraryScreen>
               ? const Text('Ajustes', style: TextStyle(color: Colors.white))
               : Image.asset(
                   'assets/logo.png',
-                  width: !settingsOpen && tab == 0 && viewportWidth < 420
+                  width:
+                      !settingsOpen &&
+                          (tab == 0 || tab == 4) &&
+                          viewportWidth < 420
                       ? 128
                       : 184,
                   fit: BoxFit.contain,

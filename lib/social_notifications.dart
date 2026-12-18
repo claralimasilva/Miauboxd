@@ -9,6 +9,7 @@ class SocialNotice {
     required this.actor,
     required this.username,
     required this.avatar,
+    this.photoPng,
     required this.kind,
     required this.seen,
     required this.at,
@@ -19,6 +20,7 @@ class SocialNotice {
   });
   final String id, actor, username;
   final int avatar, kind;
+  final String? photoPng;
   final bool seen;
   final DateTime at;
   final String? review, activity, reply, post;
@@ -29,6 +31,7 @@ class SocialNotice {
       actor: row['actor'] as String,
       username: author['username'] as String,
       avatar: author['avatar'] as int,
+      photoPng: author['photo_png'] as String?,
       kind: row['kind'] as int,
       seen: row['seen'] as bool,
       at: DateTime.parse(row['created_at'] as String),
@@ -40,6 +43,23 @@ class SocialNotice {
       post: row['post_id'] as String?,
     );
   }
+  SocialNotice asSeen() => seen
+      ? this
+      : SocialNotice(
+          id: id,
+          actor: actor,
+          username: username,
+          avatar: avatar,
+          photoPng: photoPng,
+          kind: kind,
+          seen: true,
+          at: at,
+          review: review,
+          activity: activity,
+          reply: reply,
+          post: post,
+        );
+
   String get label => switch (kind) {
     0 => 'solicitou seguir você',
     1 => 'começou a seguir você',
@@ -219,7 +239,7 @@ class SocialNotifications {
       user,
       query: {
         'select':
-            'id,actor,kind,seen,created_at,review_id,activity_id,review_reply,activity_reply,post_id,post_reply,sender:miauboxd_social_profiles!miauboxd_social_notifications_actor_fkey(username,avatar)',
+            'id,actor,kind,seen,created_at,review_id,activity_id,review_reply,activity_reply,post_id,post_reply,sender:miauboxd_social_profiles!miauboxd_social_notifications_actor_fkey(username,avatar,photo_png)',
         'recipient': 'eq.$user',
         'order': 'created_at.desc,id.desc',
         'limit': '$pageSize',

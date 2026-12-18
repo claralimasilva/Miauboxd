@@ -397,7 +397,7 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
                     const SizedBox(height: 4),
                     Text(
                       recovery
-                          ? 'Redefina sua senha com segurança.'
+                          ? 'Crie ou redefina sua senha por código, inclusive se entrou antes com Google.'
                           : 'Uma conta para seus aplicativos Miau.',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
@@ -466,6 +466,14 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
                         ),
                       ),
                     if (!_confirmationSent) ...[
+                      if (create && !_confirmationSent) ...[
+                        Text(
+                          'Já tem Conta Miau? Entre com o e-mail cadastrado ou use o Google com esse mesmo e-mail confirmado. Se ainda não tem senha, use a recuperação por código.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                       TextFormField(
                         controller: _email,
                         enabled: !_busy && !_codeSent,
@@ -538,6 +546,11 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
                               : null,
                         ),
                         if (create || recovery) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'Crie uma senha exclusiva para a Conta Miau. Não reutilize senhas de outros aplicativos ou sites. Se possível, use um gerenciador de senhas.',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
                           const SizedBox(height: 12),
                           TextFormField(
                             controller: _confirm,

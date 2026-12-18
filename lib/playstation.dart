@@ -109,10 +109,9 @@ class PlayStationApi {
                 ? MediaStatus.active
                 : MediaStatus.planned,
             source: 'PlayStation',
-            poster:
-                row['localizedImageUrl'] as String? ??
-                row['imageUrl'] as String? ??
-                '',
+            poster: [row['localizedImageUrl'], row['imageUrl']]
+                .whereType<String>()
+                .firstWhere(validCatalogPoster, orElse: () => ''),
             playStation: {
               'played:${row['titleId']}': PlayStationGame(
                 id: 'played:${row['titleId']}',
@@ -436,7 +435,9 @@ List<MediaEntry> mergePlayStation(
         );
       }
     } else if (matches.length == 1) {
-      final entry = matches.single;
+      final original = matches.single;
+      final entry = fillMissingWorkMetadata(original, game);
+      result[result.indexOf(original)] = entry;
       for (final item in game.playStation.entries) {
         entry.playStation[item.key] =
             entry.playStation[item.key]?.merge(item.value) ?? item.value;

@@ -58,9 +58,9 @@ void main() {
     final app = MiauboxdApp(prefs: await SharedPreferences.getInstance());
     for (final brightness in Brightness.values) {
       final theme = app.theme(brightness);
-      expect(theme.textTheme.headlineSmall?.fontFamily, 'Fredoka');
+      expect(theme.textTheme.headlineSmall?.fontFamily, 'Quicksand');
       expect(theme.textTheme.bodyMedium?.fontFamily, 'Nunito');
-      expect(theme.textTheme.titleSmall?.fontFamily, 'Fredoka');
+      expect(theme.textTheme.titleSmall?.fontFamily, 'Quicksand');
     }
   });
 
@@ -133,9 +133,11 @@ void main() {
     await tester.tap(previous);
     await tester.pumpAndSettle();
     expect(find.text('Minha nota privada'), findsOneWidget);
-    final privacy = find.byType(SwitchListTile);
+    final privacy = find.byTooltip('Visibilidade: privada');
     await tester.ensureVisible(privacy);
     await tester.tap(privacy);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pública'));
     await tester.pumpAndSettle();
     expect(find.text('Compartilhar avaliação anterior?'), findsOneWidget);
     await tester.tap(find.text('Manter privada'));
@@ -205,12 +207,12 @@ void main() {
 
     expect(selected(), 0);
     expect(find.byTooltip('Nova obra'), findsNothing);
-    expect(find.widgetWithText(ChoiceChip, 'Todos'), findsOneWidget);
+    expect(find.byTooltip('Escolher categoria'), findsOneWidget);
     await tester.tap(destination('Lista'));
     await finishNavigation();
     expect(selected(), 2);
     expect(find.byTooltip('Nova obra'), findsNothing);
-    expect(find.widgetWithText(ChoiceChip, 'Todos'), findsOneWidget);
+    expect(find.byTooltip('Escolher categoria'), findsOneWidget);
     await tester.tap(destination('Diário'));
     await finishNavigation();
     expect(selected(), 3);
@@ -252,7 +254,7 @@ void main() {
     await tester.pumpWidget(MiauboxdApp(prefs: prefs));
     await tester.tap(find.byTooltip('Ajustes'));
     await tester.pumpAndSettle();
-    final about = find.widgetWithText(ExpansionTile, 'Sobre e manutenção');
+    final about = find.widgetWithText(ExpansionTile, 'Sobre o Miauboxd');
     await tester.scrollUntilVisible(
       about,
       150,
@@ -265,7 +267,7 @@ void main() {
     await tester.tap(about);
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('Sobre o Miauboxd'),
+      find.textContaining('Versão 1.2.3'),
       150,
       scrollable: find.descendant(
         of: find.byKey(const ValueKey('settings-scroll')),

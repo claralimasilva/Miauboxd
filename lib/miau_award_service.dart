@@ -33,9 +33,50 @@ class MiauAwardService {
     return jsonDecode(response.body);
   }
 
-  Future<AwardEdition?> current() async {
+  static (DateTime, AwardEdition?)? _publicEdition;
+  static Future<AwardEdition?>? _pendingEdition;
+
+  /// Synchronous public snapshot for immediate rendering on route re-entry.
+  static AwardEdition? get cachedEdition => _publicEdition?.$2;
+
+  static bool get hasFreshEdition {
+    final cached = _publicEdition;
+    if (cached == null) return false;
+    final now = DateTime.now();
+    if (now.difference(cached.$1) >= const Duration(minutes: 2)) return false;
+    // Never reuse a voting state across the opening/closing boundary.
+    final edition = cached.$2;
+    for (final boundary in [edition?.opensAt, edition?.closesAt]) {
+      if (boundary != null &&
+          cached.$1.isBefore(boundary) &&
+          !now.isBefore(boundary)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Only public approved slate; never store private receipts here.
+  Future<AwardEdition?> current({bool force = false}) async {
+    if (!force && hasFreshEdition) {
+      return cachedEdition;
+    }
+    final pending = _pendingEdition;
+    if (pending != null) return pending;
+    final task = _fetchCurrent();
+    _pendingEdition = task;
+    try {
+      final value = await task;
+      _publicEdition = (DateTime.now(), value);
+      return value;
+    } finally {
+      if (identical(_pendingEdition, task)) _pendingEdition = null;
+    }
+  }
+
+  Future<AwardEdition?> _fetchCurrent() async {
     final response = await transport.post(
-      uri('rpc/miauboxd_award_current'),
+      uri('rpc/miauboxd_award_current_v2'),
       headers: {'apikey': cloudKey, 'Content-Type': 'application/json'},
       body: '{}',
     );

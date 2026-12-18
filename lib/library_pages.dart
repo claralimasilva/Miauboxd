@@ -41,9 +41,11 @@ extension _LibraryPages on _LibraryScreenState {
         },
       );
     }
-    final favorites = favoriteTabs.contains(tab);
+    final favorites = tab == 3
+        ? diaryMode == 'favorites'
+        : favoriteTabs.contains(tab);
     final favoriteCategory = favoriteCategories[tab] ?? 'Todos';
-    final selectedKinds = favorites
+    final selectedKinds = favorites && tab != 3
         ? <MediaKind>{
             if (favoriteCategory == 'Filmes') MediaKind.film,
             if (favoriteCategory == 'Séries') ...[
@@ -58,11 +60,21 @@ extension _LibraryPages on _LibraryScreenState {
         : null;
     final favoriteEpisodes = <({MediaEntry item, int number})>[
       if (favorites &&
-          (favoriteCategory == 'Todos' || favoriteCategory == 'Episódios'))
+          (tab == 3 ||
+              favoriteCategory == 'Todos' ||
+              favoriteCategory == 'Episódios'))
         for (final item in libraryIndex.episodeFavorites)
-          if (item.episodic)
+          if (item.episodic &&
+              (tab != 3 ||
+                  ((selectedKinds.isEmpty ||
+                          selectedKinds.contains(item.kind)) &&
+                      (diaryGenre == null ||
+                          item.genres.contains(diaryGenre)))))
             for (final number in item.favoriteEpisodes.toList()..sort())
-              (item: item, number: number),
+              if (tab != 3 ||
+                  diaryMinimumRating <=
+                      (item.subRatings['episode:$number'] ?? 0))
+                (item: item, number: number),
     ];
     final preview = !favorites && selectedKinds.isEmpty;
     final game = selectedKind == MediaKind.game;
@@ -81,13 +93,33 @@ extension _LibraryPages on _LibraryScreenState {
       'Perfil',
     ][tab];
     final index = libraryIndex;
-    final historySource = tab == 3 && !favorites
-        ? index.candidates(kinds: selectedKinds, platform: platform).toList()
+    final now = DateTime.now();
+    final periodStart = switch (diaryPeriod) {
+      'week' => DateTime(now.year, now.month, now.day - 6),
+      'month' => DateTime(now.year, now.month),
+      'year' => DateTime(now.year),
+      _ => null,
+    };
+    bool diaryMatches(MediaEntry item) =>
+        (diaryGenre == null || item.genres.contains(diaryGenre)) &&
+        item.rating >= diaryMinimumRating;
+    final historySource = tab == 3 && diaryMode == 'history'
+        ? index
+              .candidates(kinds: selectedKinds, platform: platform)
+              .where(diaryMatches)
+              .toList()
         : const <MediaEntry>[];
-    final historyCount = index.historyCount(historySource);
-    final activity = diaryOpen.contains('history') && historyCount > 0
-        ? index.history(historySource)
+    final activity = tab == 3 && diaryMode == 'history'
+        ? index
+              .history(historySource)
+              .where(
+                (event) =>
+                    periodStart == null ||
+                    !event.record.at.toLocal().isBefore(periodStart),
+              )
+              .toList()
         : const <LibraryActivity>[];
+    final historyCount = activity.length;
     final candidates = tab == 4
         ? const <MediaEntry>[]
         : index.candidates(
@@ -102,7 +134,39 @@ extension _LibraryPages on _LibraryScreenState {
                     _ => null,
                   },
           );
+    final wishlistGenres = tab == 2
+        ? items
+              .where((item) => item.status == MediaStatus.planned)
+              .expand((item) => item.genres)
+              .toSet()
+              .toList()
+        : <String>[];
+    wishlistGenres.sort();
+    final streamingCountry =
+        view.prefs.getString('availability_country') ?? 'BR';
+    final subscriptions =
+        (view.prefs.getStringList(discoverSubscriptionsKey) ?? []).toSet();
+    final streamingMatchesCurrent =
+        streamingCountry == wishlistStreamingCountry &&
+        subscriptions.length == wishlistStreamingSubscriptions.length &&
+        subscriptions.containsAll(wishlistStreamingSubscriptions);
     final visible = candidates.where((item) {
+      if (tab == 2 && !favorites) {
+        if (wishlistGenre != null && !item.genres.contains(wishlistGenre)) {
+          return false;
+        }
+        if (wishlistSalesOnly && !_hasFreshWishlistSale(item)) return false;
+        if (wishlistStreamingOnly &&
+            (!streamingMatchesCurrent ||
+                wishlistStreamingMatches[item.id]?.isAfter(now) != true)) {
+          return false;
+        }
+      }
+      if (tab == 3) {
+        if (!diaryMatches(item)) return false;
+        if (favorites) return true;
+        return item.status.name == diaryMode;
+      }
       if (favorites) return favoriteCategory != 'Episódios';
       return switch (tab) {
         0 => item.status == MediaStatus.active,
@@ -115,13 +179,39 @@ extension _LibraryPages on _LibraryScreenState {
         _ => false,
       };
     }).toList();
+    if (tab == 2 && !favorites) {
+      if (wishlistSort == 'title' || wishlistSort == 'rating') {
+        visible.sort((a, b) {
+          if (wishlistSort == 'rating') {
+            final byRating = b.rating.compareTo(a.rating);
+            if (byRating != 0) return byRating;
+          }
+          return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+        });
+      } else if (wishlistSort == 'release') {
+        visible.sort((a, b) {
+          final byYear = (int.tryParse(b.releaseYear) ?? 0).compareTo(
+            int.tryParse(a.releaseYear) ?? 0,
+          );
+          return byYear != 0
+              ? byYear
+              : a.title.toLowerCase().compareTo(b.title.toLowerCase());
+        });
+      } else if (wishlistSort == 'recent') {
+        final positions = {
+          for (var i = 0; i < items.length; i++) items[i].id: i,
+        };
+        visible.sort(
+          (a, b) => (positions[b.id] ?? -1).compareTo(positions[a.id] ?? -1),
+        );
+      }
+    }
     // History may contain active works too. Select distinct works, not
     // individual activity rows, and respect the current category filters.
     final bulkCandidates = <String, MediaEntry>{
       for (final item in visible) item.id: item,
-      if (tab == 3 && !favorites)
-        for (final item in historySource)
-          if (item.history.isNotEmpty) item.id: item,
+      if (tab == 3 && diaryMode == 'history')
+        for (final event in activity) event.item.id: event.item,
     }.values.toList();
     final header = <Widget>[
       Row(
@@ -131,11 +221,11 @@ extension _LibraryPages on _LibraryScreenState {
             child: Text(
               tab == 4
                   ? heading
-                  : '$heading (${visible.length + favoriteEpisodes.length})',
+                  : '$heading (${tab == 3 && diaryMode == 'history' ? historyCount : visible.length + favoriteEpisodes.length})',
               style: Theme.of(context).textTheme.headlineSmall,
             ),
           ),
-          if ((tab == 2 || tab == 3) && bulkCandidates.isNotEmpty)
+          if (tab == 3 && bulkCandidates.isNotEmpty)
             IconButton(
               tooltip: 'Selecionar obras',
               color: Theme.of(context).colorScheme.onSurface,
@@ -158,42 +248,71 @@ extension _LibraryPages on _LibraryScreenState {
         ],
       ),
       const SizedBox(height: 12),
-      if (tab == 2 && !favorites && _patinhasYear != null) ...[
-        OutlinedButton.icon(
-          onPressed: openPatinhasCampaign,
-          icon: const Icon(Icons.pets_outlined, size: 18),
-          label: const Text('Patinhas do Ano'),
+      if (tab == 2) ...[
+        CompactDiaryShortcuts(
+          shortcuts: [
+            if (_patinhasYear != null && !favorites)
+              DiaryShortcut(
+                Icons.pets_outlined,
+                'Patinhas do Ano',
+                openPatinhasCampaign,
+              ),
+            DiaryShortcut(
+              Icons.collections_bookmark_outlined,
+              'Minhas coleções',
+              () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => CollectionsPage(
+                    prefs: view.prefs,
+                    entries: () => List.of(items),
+                    onOpen: (item) => edit(item),
+                  ),
+                ),
+              ),
+            ),
+            DiaryShortcut(
+              Icons.favorite_border_rounded,
+              'Artistas favoritos',
+              () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => FavoriteArtistsPage(
+                    onChanged: scheduleCloudBackup,
+                    onOpenWork: openArtistWork,
+                    onAddToCollection: saveArtistCollection,
+                  ),
+                ),
+              ),
+            ),
+            DiaryShortcut(
+              Icons.checklist_rounded,
+              'Selecionar obras',
+              savingProgress || bulkCandidates.isEmpty
+                  ? null
+                  : () => deleteWorksInBulk(bulkCandidates),
+            ),
+          ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 16),
       ],
-      if (favorites)
-        OutlinedButton.icon(
-          onPressed: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => FavoriteArtistsPage(
-                onChanged: scheduleCloudBackup,
-                onOpenWork: openArtistWork,
-                onAddToCollection: saveArtistCollection,
+      if (favorites && tab != 2) ...[
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => FavoriteArtistsPage(
+                  onChanged: scheduleCloudBackup,
+                  onOpenWork: openArtistWork,
+                  onAddToCollection: saveArtistCollection,
+                ),
               ),
             ),
+            icon: const Icon(Icons.favorite_border_rounded),
+            label: const Text('Artistas favoritos'),
           ),
-          icon: const Icon(Icons.favorite_border_rounded),
-          label: const Text('Artistas favoritos'),
         ),
-      if (tab == 2)
-        OutlinedButton.icon(
-          onPressed: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
-              builder: (_) => CollectionsPage(
-                prefs: view.prefs,
-                entries: () => List.of(items),
-                onOpen: (item) => edit(item),
-              ),
-            ),
-          ),
-          icon: const Icon(Icons.collections_bookmark_outlined),
-          label: const Text('Minhas coleções'),
-        ),
+        const SizedBox(height: 12),
+      ],
       if (tab == 3) ...[
         CompactDiaryShortcuts(
           shortcuts: [
@@ -208,38 +327,25 @@ extension _LibraryPages on _LibraryScreenState {
               ),
             ),
             DiaryShortcut(
-              Icons.person_outline_rounded,
-              'Cartão do perfil',
-              () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => PersonalProfilePage(
-                    entries: List.of(items),
-                    prefs: view.prefs,
-                  ),
-                ),
-              ),
-            ),
-            DiaryShortcut(
               Icons.bar_chart_rounded,
               'Minhas estatísticas',
               () => Navigator.of(context).push<void>(
                 MaterialPageRoute(
-                  builder: (_) =>
-                      StatisticsPage(entries: items, store: view.store),
-                ),
-              ),
-            ),
-            DiaryShortcut(
-              Icons.people_outline_rounded,
-              'Artistas mais assistidos',
-              () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => ArtistStatisticsPage(
+                  builder: (statisticsContext) => StatisticsPage(
                     entries: items,
-                    prefs: view.prefs,
-                    onOpenWork: openArtistWork,
-                    onAddToCollection: saveArtistCollection,
-                    onFavoriteChanged: scheduleCloudBackup,
+                    store: view.store,
+                    onArtistStatistics: () =>
+                        Navigator.of(statisticsContext).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => ArtistStatisticsPage(
+                              entries: items,
+                              prefs: view.prefs,
+                              onOpenWork: openArtistWork,
+                              onAddToCollection: saveArtistCollection,
+                              onFavoriteChanged: scheduleCloudBackup,
+                            ),
+                          ),
+                        ),
                   ),
                 ),
               ),
@@ -257,78 +363,347 @@ extension _LibraryPages on _LibraryScreenState {
       if (tab == 4)
         ...settingsSections(context)
       else ...[
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
+        Row(
           children: [
-            if (!favorites && (tab == 0 || tab == 2 || tab == 3))
-              ChoiceChip(
-                label: const Text('Todos'),
-                selected: selectedKinds.isEmpty,
-                onSelected: (_) => rebuild(() {
-                  selectedKinds.clear();
-                  resetCategoryPreviews(tab);
-                }),
-              ),
-            FilterChip(
-              avatar: Icon(const UIconsRR().heart, size: 17),
-              label: const Text('Favoritos'),
-              selected: favoriteTabs.contains(tab),
-              onSelected: (value) => rebuild(() {
-                if (value) {
-                  favoriteTabs.add(tab);
-                } else {
-                  favoriteTabs.remove(tab);
-                }
-              }),
+            Expanded(
+              child: tab == 3
+                  ? MiauCategorySelect<String>(
+                      selected: diaryMode,
+                      options: const {
+                        'history': 'Histórico',
+                        'completed': 'Finalizadas',
+                        'paused': 'Pausadas',
+                        'dropped': 'Abandonadas',
+                        'notGame': 'Não é um jogo',
+                        'favorites': 'Favoritos',
+                      },
+                      icons: const {
+                        'history': Icons.history_rounded,
+                        'completed': Icons.check_circle_outline_rounded,
+                        'paused': Icons.pause_circle_outline_rounded,
+                        'dropped': Icons.remove_circle_outline_rounded,
+                        'notGame': Icons.apps_rounded,
+                        'favorites': Icons.favorite_border_rounded,
+                      },
+                      onChanged: (value) => rebuild(() {
+                        diaryMode = value;
+                        resetCategoryPreviews(tab);
+                      }),
+                    )
+                  : favorites
+                  ? MiauCategorySelect<String>(
+                      selected: favoriteCategory,
+                      options: const {
+                        'Todos': 'Todos os favoritos',
+                        'Episódios': 'Episódios',
+                        'Filmes': 'Filmes',
+                        'Séries': 'Séries e animes',
+                        'Jogos': 'Jogos',
+                      },
+                      onChanged: (value) =>
+                          rebuild(() => favoriteCategories[tab] = value),
+                    )
+                  : MiauCategorySelect<int>(
+                      selected: selectedKinds.isEmpty
+                          ? 0
+                          : selectedKind == null
+                          ? -1
+                          : selectedKind.index + 1,
+                      options: {
+                        0: 'Todas as obras',
+                        for (final value in MediaKind.values)
+                          value.index + 1: kinds[value.index],
+                        if (selectedKinds.length > 1)
+                          -1: '${selectedKinds.length} categorias',
+                      },
+                      icons: {
+                        0: Icons.apps_rounded,
+                        for (final value in MediaKind.values)
+                          value.index + 1: mediaKindIcon(value),
+                        -1: Icons.category_outlined,
+                      },
+                      onChanged: (value) {
+                        if (value < 0) return;
+                        rebuild(() {
+                          selectedKinds.clear();
+                          if (value > 0) {
+                            selectedKinds.add(MediaKind.values[value - 1]);
+                          }
+                          resetCategoryPreviews(tab);
+                        });
+                      },
+                    ),
             ),
-            if (!favorites)
-              for (final value in MediaKind.values)
-                FilterChip(
-                  avatar: Icon(mediaKindIcon(value), size: 17),
-                  label: Text(kinds[value.index]),
-                  selected: selectedKinds.contains(value),
-                  onSelected: (checked) => rebuild(() {
-                    resetCategoryPreviews(tab);
-                    if (checked) {
-                      selectedKinds.add(value);
+            const SizedBox(width: 8),
+            MiauFilterButton(
+              active:
+                  favorites ||
+                  selectedKinds.length > 1 ||
+                  platform != GamePlatformFilter.all ||
+                  (tab == 2 &&
+                      (wishlistSort != 'library' ||
+                          wishlistGenre != null ||
+                          wishlistSalesOnly ||
+                          wishlistStreamingOnly)) ||
+                  (tab == 3 &&
+                      (selectedKinds.isNotEmpty ||
+                          diaryGenre != null ||
+                          diaryMinimumRating > 0 ||
+                          (diaryMode == 'history' && diaryPeriod != 'all'))),
+              onPressed: () async {
+                final draftKinds = Set<MediaKind>.of(filtersFor(tab));
+                var draftFavorites = favorites;
+                var draftPlatform =
+                    gamePlatformFilters[tab] ?? GamePlatformFilter.all;
+                var draftSort = wishlistSort;
+                var draftGenre = wishlistGenres.contains(wishlistGenre)
+                    ? wishlistGenre
+                    : null;
+                var draftSalesOnly = wishlistSalesOnly;
+                var draftStreamingOnly = wishlistStreamingOnly;
+                var draftPeriod = diaryPeriod;
+                var draftDiaryGenre = diaryGenre;
+                var draftDiaryRating = diaryMinimumRating;
+                final diaryGenres = tab == 3
+                    ? (items.expand((item) => item.genres).toSet().toList()
+                        ..sort())
+                    : <String>[];
+                final applied = await showModalBottomSheet<bool>(
+                  context: context,
+                  isScrollControlled: true,
+                  useSafeArea: true,
+                  showDragHandle: true,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(28),
+                    ),
+                  ),
+                  builder: (sheetContext) => StatefulBuilder(
+                    builder: (context, update) => SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Filtros',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          if (tab != 3)
+                            SwitchListTile(
+                              title: const Text('Apenas favoritos'),
+                              secondary: const Icon(
+                                Icons.favorite_border_rounded,
+                              ),
+                              value: draftFavorites,
+                              onChanged: (value) =>
+                                  update(() => draftFavorites = value),
+                            ),
+                          if (!draftFavorites || tab == 3) ...[
+                            const Text('Tipos de obra'),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                ChoiceChip(
+                                  label: const Text('Todos'),
+                                  selected: draftKinds.isEmpty,
+                                  onSelected: (_) => update(draftKinds.clear),
+                                ),
+                                for (final value in MediaKind.values)
+                                  FilterChip(
+                                    label: Text(kinds[value.index]),
+                                    avatar: Icon(
+                                      mediaKindIcon(value),
+                                      size: 17,
+                                    ),
+                                    selected: draftKinds.contains(value),
+                                    onSelected: (checked) => update(() {
+                                      if (checked) {
+                                        draftKinds.add(value);
+                                      } else {
+                                        draftKinds.remove(value);
+                                      }
+                                    }),
+                                  ),
+                              ],
+                            ),
+                          ],
+                          if ((!draftFavorites &&
+                                  draftKinds.length == 1 &&
+                                  draftKinds.contains(MediaKind.game)) ||
+                              (draftFavorites &&
+                                  favoriteCategory == 'Jogos')) ...[
+                            const SizedBox(height: 12),
+                            const Text('Plataforma'),
+                            MiauCategorySelect<GamePlatformFilter>(
+                              selected: draftPlatform,
+                              options: const {
+                                GamePlatformFilter.all: 'Todas as plataformas',
+                                GamePlatformFilter.steam: 'Steam',
+                                GamePlatformFilter.playstation: 'PlayStation',
+                                GamePlatformFilter.unlinked: 'Sem vínculo',
+                              },
+                              onChanged: (value) =>
+                                  update(() => draftPlatform = value),
+                            ),
+                          ],
+                          if (tab == 2 && !draftFavorites) ...[
+                            const SizedBox(height: 12),
+                            const Text('Ordenação'),
+                            MiauCategorySelect<String>(
+                              selected: draftSort,
+                              options: const {
+                                'library': 'Ordem da biblioteca',
+                                'recent': 'Adições recentes',
+                                'title': 'Título',
+                                'release': 'Lançamento mais recente',
+                                'rating': 'Minha avaliação',
+                              },
+                              onChanged: (value) =>
+                                  update(() => draftSort = value),
+                            ),
+                            const SizedBox(height: 12),
+                            const Text('Gênero'),
+                            MiauCategorySelect<String>(
+                              selected: draftGenre ?? '',
+                              options: {
+                                '': 'Todos os gêneros',
+                                for (final genre in wishlistGenres)
+                                  genre: genre,
+                              },
+                              onChanged: (value) => update(
+                                () => draftGenre = value.isEmpty ? null : value,
+                              ),
+                            ),
+                            SwitchListTile(
+                              title: const Text('Jogos em promoção'),
+                              subtitle: const Text(
+                                'Somente descontos Steam confirmados no cache válido. Não consulta preços automaticamente.',
+                              ),
+                              value: draftSalesOnly,
+                              onChanged: (value) => update(() {
+                                draftSalesOnly = value;
+                                if (value) draftStreamingOnly = false;
+                              }),
+                            ),
+                            SwitchListTile(
+                              title: const Text('Nas minhas assinaturas'),
+                              subtitle: Text(
+                                subscriptions.isEmpty
+                                    ? 'Configure Meus streamings no Descobrir.'
+                                    : 'Somente disponibilidade regional recente no cache. Consulte Onde assistir para atualizar uma obra.',
+                              ),
+                              value: draftStreamingOnly,
+                              onChanged:
+                                  subscriptions.isEmpty && !draftStreamingOnly
+                                  ? null
+                                  : (value) => update(() {
+                                      draftStreamingOnly = value;
+                                      if (value) draftSalesOnly = false;
+                                    }),
+                            ),
+                          ],
+                          if (tab == 3) ...[
+                            if (diaryMode == 'history') ...[
+                              const SizedBox(height: 12),
+                              const Text('Período'),
+                              MiauCategorySelect<String>(
+                                selected: draftPeriod,
+                                options: const {
+                                  'all': 'Todo o histórico',
+                                  'week': 'Últimos 7 dias',
+                                  'month': 'Este mês',
+                                  'year': 'Este ano',
+                                },
+                                onChanged: (value) =>
+                                    update(() => draftPeriod = value),
+                              ),
+                            ],
+                            const SizedBox(height: 12),
+                            const Text('Gênero'),
+                            MiauCategorySelect<String>(
+                              selected: draftDiaryGenre ?? '',
+                              options: {
+                                '': 'Todos os gêneros',
+                                for (final genre in diaryGenres) genre: genre,
+                              },
+                              onChanged: (value) => update(
+                                () => draftDiaryGenre = value.isEmpty
+                                    ? null
+                                    : value,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            const Text('Minha avaliação mínima'),
+                            MiauCategorySelect<double>(
+                              selected: draftDiaryRating,
+                              options: {
+                                0: 'Todas as avaliações',
+                                1: '1 estrela',
+                                2: '2 estrelas',
+                                3: '3 estrelas',
+                                4: '4 estrelas',
+                                5: '5 estrelas',
+                              },
+                              onChanged: (value) =>
+                                  update(() => draftDiaryRating = value),
+                            ),
+                          ],
+                          const SizedBox(height: 16),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(sheetContext, true),
+                            child: const Text('Aplicar filtros'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+                if (applied != true || !mounted) return;
+                Map<String, DateTime> streamingMatches = {};
+                if (tab == 2 && !draftFavorites && draftStreamingOnly) {
+                  streamingMatches = await cachedWishlistSubscriptions(
+                    List.of(items),
+                    view.prefs,
+                    subscriptions,
+                    country: streamingCountry,
+                    isCancelled: () => !mounted,
+                  );
+                  if (!mounted) return;
+                }
+                rebuild(() {
+                  if (tab != 3) {
+                    if (draftFavorites) {
+                      favoriteTabs.add(tab);
                     } else {
-                      selectedKinds.remove(value);
+                      favoriteTabs.remove(tab);
                     }
-                  }),
-                ),
+                  }
+                  filtersFor(tab)
+                    ..clear()
+                    ..addAll(draftKinds);
+                  gamePlatformFilters[tab] = draftPlatform;
+                  if (tab == 2) {
+                    wishlistSort = draftSort;
+                    wishlistGenre = draftGenre;
+                    wishlistSalesOnly = draftSalesOnly;
+                    wishlistStreamingOnly = draftStreamingOnly;
+                    wishlistStreamingMatches = streamingMatches;
+                    wishlistStreamingCountry = streamingCountry;
+                    wishlistStreamingSubscriptions = subscriptions;
+                  }
+                  if (tab == 3) {
+                    diaryPeriod = draftPeriod;
+                    diaryGenre = draftDiaryGenre;
+                    diaryMinimumRating = draftDiaryRating;
+                  }
+                  resetCategoryPreviews(tab);
+                });
+              },
+            ),
           ],
         ),
-        if (favorites) ...[
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              for (final category in [
-                'Todos',
-                'Episódios',
-                'Filmes',
-                'Séries',
-                'Jogos',
-              ])
-                ChoiceChip(
-                  label: Text(category),
-                  selected: favoriteCategory == category,
-                  onSelected: (_) =>
-                      rebuild(() => favoriteCategories[tab] = category),
-                ),
-            ],
-          ),
-        ],
-        if (game && (tab == 0 || tab == 2 || tab == 3)) ...[
-          const SizedBox(height: 8),
-          GamePlatformChips(
-            selected: platform,
-            onChanged: (value) =>
-                rebuild(() => gamePlatformFilters[tab] = value),
-          ),
-        ],
         const SizedBox(height: 12),
         if (tab == 1) ...[
           TextField(
@@ -470,38 +845,115 @@ extension _LibraryPages on _LibraryScreenState {
       }
     }
     if (tab == 3) {
-      if (historyCount > 0) {
-        builders.add(
-          () => diarySection(
-            'history',
-            'Histórico',
-            Icons.history_rounded,
-            historyCount,
-          ),
-        );
-        if (diaryOpen.contains('history')) {
-          for (final category in MediaKind.values) {
-            final group = activity
-                .where((event) => event.item.kind == category)
-                .toList();
-            if (group.isEmpty) continue;
-            if (selectedKind == null) {
-              builders.add(
-                () => diaryCategory(kinds[category.index], group.length),
-              );
-            }
-            final key = '3:history:${category.name}';
-            final limit = categoryPreviewLimit(key, group.length, preview);
-            for (final event in group.take(limit)) {
-              builders.add(() => activityCard(event.item, event.record));
-            }
-            if (preview && group.length > 5) {
-              builders.add(() => categoryPreviewButton(key, group.length));
-            }
+      if (diaryMode == 'history') {
+        const key = '3:timeline';
+        final limit = categoryPreviewLimits[key] ?? 30;
+        DateTime? previousDay;
+        for (final event in activity.take(limit)) {
+          final date = event.record.at.toLocal();
+          final day = DateTime(date.year, date.month, date.day);
+          if (day != previousDay) {
+            builders.add(
+              () => Padding(
+                padding: const EdgeInsets.only(top: 12, bottom: 4),
+                child: Text(
+                  MaterialLocalizations.of(context).formatFullDate(day),
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+              ),
+            );
+            previousDay = day;
           }
+          builders.add(() => activityCard(event.item, event.record));
+        }
+        if (activity.length > limit) {
+          builders.add(
+            () => TextButton(
+              onPressed: () =>
+                  rebuild(() => categoryPreviewLimits[key] = limit + 30),
+              child: const Text('Carregar mais atividades'),
+            ),
+          );
+        }
+      } else {
+        for (final item in visible) {
+          builders.add(
+            () => KeyedSubtree(
+              key: ValueKey('diary-${item.id}'),
+              child: compactDiaryEntry(item),
+            ),
+          );
         }
       }
-      builders.addAll(diarySections(visible, selectedKind, preview: preview));
+    } else if (tab == 2 && !favorites) {
+      final groups = <(String, String, List<MediaEntry>)>[
+        (
+          '2:watch',
+          'Quero assistir',
+          visible.where((item) => item.kind != MediaKind.game).toList(),
+        ),
+        (
+          '2:play',
+          'Quero jogar',
+          visible.where((item) => item.kind == MediaKind.game).toList(),
+        ),
+      ];
+      for (final (key, title, group) in groups) {
+        if (group.isEmpty) continue;
+        final width = MediaQuery.sizeOf(context).width;
+        final usable = width - (useSideNavigation(width) ? 218 : 0) - 32;
+        final columns = (usable / 82).floor().clamp(2, 8).toInt();
+        final shown = (categoryPreviewLimits[key] ?? columns)
+            .clamp(0, group.length)
+            .toInt();
+        final expanded = shown >= group.length;
+        builders.add(
+          () => Padding(
+            padding: const EdgeInsets.only(top: 12, bottom: 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '$title (${group.length})',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                if (group.length > columns)
+                  TextButton(
+                    onPressed: () => rebuild(() {
+                      categoryPreviewLimits[key] = expanded
+                          ? columns
+                          : group.length;
+                    }),
+                    child: Text(expanded ? 'Ver menos' : 'Ver todas'),
+                  ),
+              ],
+            ),
+          ),
+        );
+        for (var start = 0; start < shown; start += columns) {
+          final row = group
+              .skip(start)
+              .take((shown - start).clamp(0, columns).toInt())
+              .toList();
+          builders.add(
+            () => Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < columns; i++)
+                  Expanded(
+                    child: i < row.length
+                        ? Padding(
+                            padding: const EdgeInsets.all(3),
+                            child: _wishlistPoster(context, row[i]),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+              ],
+            ),
+          );
+        }
+      }
     } else if (tab != 4) {
       if (selectedKind == null || tab == 0) {
         for (final category in MediaKind.values) {
@@ -568,5 +1020,70 @@ extension _LibraryPages on _LibraryScreenState {
       itemCount: builders.length,
       itemBuilder: (_, index) => builders[index](),
     );
+  }
+
+  Widget _wishlistPoster(BuildContext context, MediaEntry item) => Column(
+    key: ValueKey('wishlist-work-${item.id}'),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      AspectRatio(
+        aspectRatio: 2 / 3,
+        child: Card(
+          margin: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
+          child: LayoutBuilder(
+            builder: (context, constraints) => InkWell(
+              onTap: savingProgress ? null : () => edit(item),
+              onLongPress: savingProgress ? null : () => showWorkActions(item),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Center(
+                    child: MediaPoster(
+                      url: item.poster,
+                      height: constraints.maxHeight,
+                      kind: item.kind,
+                    ),
+                  ),
+                  if (item.favorite)
+                    const Positioned(
+                      top: 4,
+                      right: 4,
+                      child: Icon(Icons.favorite_rounded, size: 16),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 5),
+      Text(
+        item.title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+      IconButton(
+        tooltip: 'Opções da obra',
+        visualDensity: VisualDensity.compact,
+        onPressed: savingProgress ? null : () => showWorkActions(item),
+        icon: const Icon(Icons.more_horiz_rounded, size: 18),
+      ),
+    ],
+  );
+
+  bool _hasFreshWishlistSale(MediaEntry item) {
+    final id = steamPriceAppId(item);
+    if (id == null) return false;
+    try {
+      final raw = view.prefs.getString('steam_price_br_v1:$id');
+      if (raw == null) return false;
+      final quote = GamePriceQuote.fromJson(jsonDecode(raw), id, steam: true);
+      return quote.freshAt(DateTime.now(), steam: true) && quote.discounted;
+    } catch (_) {
+      return false;
+    }
   }
 }

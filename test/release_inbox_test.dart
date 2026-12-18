@@ -233,7 +233,19 @@ void main() {
       expect(tester.widget<Badge>(find.byType(Badge)).isLabelVisible, isTrue);
       await tester.tap(find.byTooltip('Notificações'));
       await tester.pumpAndSettle();
-      expect(find.text('Lançamentos'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SegmentedButton<bool>),
+          matching: find.text('Lançamentos'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<SegmentedButton<bool>>(find.byType(SegmentedButton<bool>))
+            .selected,
+        {false},
+      );
       expect(find.text(entry.title), findsOneWidget);
       expect(find.text('Comunidade'), findsOneWidget);
       await tester.tap(find.text(entry.title));

@@ -1,3 +1,4 @@
+import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -15,10 +16,74 @@ import 'social_connections.dart';
 import 'social_hidden_works.dart';
 import 'social_reviews.dart';
 import 'social_review_projection.dart';
-import 'social_review_thread.dart';
 import 'social_profile_view.dart';
 import 'social_mention_text.dart';
 import 'social_report_button.dart';
+import 'external_reviews.dart';
+import 'external_reviews_panel.dart';
+
+typedef SaveOwnReview =
+    Future<bool> Function(BuildContext context, String text, bool isPrivate);
+
+/// Open the same community page after a quick rating has been persisted.
+Future<void> openCommunityReviewComposer(
+  BuildContext context,
+  MediaEntry entry, {
+  int episode = 0,
+  required SaveOwnReview onSaveReview,
+  Future<bool> Function(String user)? onSyncReview,
+}) async {
+  final catalog = socialCatalogId(entry);
+  if (catalog.isEmpty) return;
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => _CommunityReviewsDialog(
+        work: entry,
+        kind: entry.kind,
+        workTitle: entry.title,
+        workKey: socialWorkKey(entry),
+        catalog: catalog,
+        episode: episode,
+        cache: _CommunityReviewCache(),
+        onSaveReview: onSaveReview,
+        onMissingWork: onSyncReview,
+        focusReview: true,
+      ),
+    ),
+  );
+}
+
+/// Opens the comments tab carrying a single explicit send intent. The caller
+/// retains its draft and UUID until the server confirms the write.
+Future<void> openEpisodeComments(
+  BuildContext context,
+  MediaEntry entry, {
+  required int episode,
+  required String text,
+  required String id,
+  required VoidCallback onConfirmed,
+  Future<bool> Function(String user)? onMissingWork,
+}) async {
+  final catalog = socialCatalogId(entry);
+  if (catalog.isEmpty || episode <= 0 || !entry.episodic) return;
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => _CommunityReviewsDialog(
+        work: entry,
+        kind: entry.kind,
+        workTitle: entry.title,
+        workKey: socialWorkKey(entry),
+        catalog: catalog,
+        episode: episode,
+        cache: _CommunityReviewCache(),
+        onMissingWork: onMissingWork,
+        initialComment: text,
+        initialCommentId: id,
+        onCommentConfirmed: onConfirmed,
+      ),
+    ),
+  );
+}
 
 /// Load only on explicit tap. Avoid network work in offline/local details.
 class CommunityReviewButton extends StatefulWidget {
@@ -33,8 +98,15 @@ class CommunityReviewButton extends StatefulWidget {
     this.iconOnly = false,
     this.iconStyle,
     this.alreadyWatched,
+    this.onSaveReview,
     this.onEditReview,
+    this.focusReview = false,
+    this.readEntry,
   });
+  final MediaEntry? Function()? readEntry;
+  final SaveOwnReview? onSaveReview;
+  final Future<bool> Function(String previous, String text)? onEditReview;
+  final bool focusReview;
   final MediaEntry entry;
   final int episode;
   final http.Client Function()? clientFactory;
@@ -44,7 +116,6 @@ class CommunityReviewButton extends StatefulWidget {
   final bool iconOnly;
   final ButtonStyle? iconStyle;
   final bool? alreadyWatched;
-  final Future<bool> Function(String previous, String text)? onEditReview;
 
   @override
   State<CommunityReviewButton> createState() => _CommunityReviewButtonState();
@@ -74,11 +145,14 @@ class _CommunityReviewButtonState extends State<CommunityReviewButton> {
         final beforeOpen = widget.beforeOpen;
         if (beforeOpen != null && !await beforeOpen()) return;
         if (!context.mounted) return;
+        final entry = widget.readEntry?.call() ?? widget.entry;
+        final currentCatalog = socialCatalogId(entry);
+        if (currentCatalog.isEmpty) return;
         final watched =
             widget.alreadyWatched ??
             (widget.episode > 0
-                ? widget.entry.watchedEpisodes.contains(widget.episode)
-                : widget.entry.status == MediaStatus.completed);
+                ? entry.watchedEpisodes.contains(widget.episode)
+                : entry.status == MediaStatus.completed);
         if (!watched) {
           final proceed = await showDialog<bool>(
             context: context,
@@ -106,16 +180,19 @@ class _CommunityReviewButtonState extends State<CommunityReviewButton> {
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
             builder: (_) => _CommunityReviewsDialog(
-              kind: widget.entry.kind,
-              workTitle: widget.entry.title,
-              workKey: socialWorkKey(widget.entry),
-              catalog: catalog,
+              work: entry,
+              kind: entry.kind,
+              workTitle: entry.title,
+              workKey: socialWorkKey(entry),
+              catalog: currentCatalog,
               episode: widget.episode,
               cache: _cache,
               clientFactory: widget.clientFactory,
               beforePublish: widget.beforePublish,
               onMissingWork: widget.onMissingWork,
+              onSaveReview: widget.onSaveReview,
               onEditReview: widget.onEditReview,
+              focusReview: widget.focusReview,
             ),
           ),
         );
@@ -128,13 +205,13 @@ class _CommunityReviewButtonState extends State<CommunityReviewButton> {
       return IconButton.filled(
         style: widget.iconStyle,
         tooltip: 'Avaliações da comunidade',
-        icon: const Icon(Icons.chat_bubble_outline_rounded),
+        icon: const Icon(Icons.article_outlined),
         onPressed: _opening ? null : open,
       );
     }
     return OutlinedButton.icon(
-      icon: const Icon(Icons.chat_bubble_outline_rounded),
-      label: const Text('Avaliações da comunidade'),
+      icon: const Icon(Icons.article_outlined),
+      label: Text(widget.focusReview ? 'Resenhar' : 'Avaliações da comunidade'),
       onPressed: _opening ? null : open,
     );
   }
@@ -188,6 +265,7 @@ class _CommunityReviewCache {
 
 class _CommunityReviewsDialog extends StatefulWidget {
   const _CommunityReviewsDialog({
+    required this.work,
     required this.kind,
     required this.workTitle,
     required this.workKey,
@@ -197,9 +275,20 @@ class _CommunityReviewsDialog extends StatefulWidget {
     this.clientFactory,
     this.beforePublish,
     this.onMissingWork,
+    this.onSaveReview,
     this.onEditReview,
+    this.focusReview = false,
+    this.initialComment = '',
+    this.initialCommentId,
+    this.onCommentConfirmed,
   });
+  final String initialComment;
+  final String? initialCommentId;
+  final VoidCallback? onCommentConfirmed;
+  final SaveOwnReview? onSaveReview;
   final Future<bool> Function(String previous, String text)? onEditReview;
+  final bool focusReview;
+  final MediaEntry work;
   final _CommunityReviewCache cache;
   final Future<bool> Function(BuildContext)? beforePublish;
   final Future<bool> Function(String user)? onMissingWork;
@@ -227,11 +316,164 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   double? _average;
   int _count = 0;
   bool _hasData = false;
-  int _tab = 0;
+  late int _tab = widget.initialComment.isNotEmpty ? 3 : 0;
+  bool get _hasEpisodeComments => widget.episode > 0 && widget.work.episodic;
+  late bool _commentsVisited = widget.initialComment.isNotEmpty;
+  bool _initialCommentConsumed = false;
+  final _episodeCommentScroll = ScrollController();
+  var _commentsKey = GlobalKey<CommunityPostsPanelState>();
   bool _postsVisited = false, _switching = false;
+  bool _criticsVisited = false;
+  ExternalReviewData? _externalData;
+  bool _externalChecked = false;
+
+  Future<void> _checkExternal() async {
+    if (_externalChecked || widget.episode != 0 || widget.work.isSoftware) {
+      return;
+    }
+    _externalChecked = true;
+    try {
+      final data = await _externalReviews.read(
+        widget.work,
+        episode: widget.episode,
+      );
+      if (mounted) setState(() => _externalData = data);
+    } catch (_) {
+      // A failed probe is not evidence of an available external review.
+    }
+  }
+
+  final _criticsKey = GlobalKey<ExternalReviewsPanelState>();
+  late final _externalReviews = ExternalReviews(_client);
   int _permissionRevision = SocialConnections.revision;
   final _commentScroll = ScrollController();
   final _postScroll = ScrollController();
+  var _postsKey = GlobalKey<CommunityPostsPanelState>();
+  DateTime? _lastManualRefresh;
+  late final _ownReview = TextEditingController(
+    text: widget.episode == 0
+        ? widget.work.review
+        : widget.work.subReviews['episode:${widget.episode}'] ?? '',
+  );
+  late bool _privateReview = widget.episode == 0
+      ? widget.work.privateReview
+      : widget.work.privateEpisodeReviews.contains(widget.episode);
+  bool _savingReview = false, _flushAfterLoad = false;
+  String? _reviewFeedback;
+  String? _lastSavedBody;
+  bool? _lastSavedPrivacy;
+  bool get _reviewChanged =>
+      _lastSavedBody != _ownReview.text.trim() ||
+      _lastSavedPrivacy != _privateReview;
+
+  Future<void> _saveOwnReview() async {
+    final save = widget.onSaveReview;
+    if (save == null || _savingReview || _ownReview.text.trim().isEmpty) return;
+    final body = _ownReview.text.trim();
+    if (body.runes.length > 2000) return;
+    setState(() {
+      _savingReview = true;
+      _reviewFeedback = null;
+    });
+    try {
+      if (!await save(context, body, _privateReview)) {
+        if (mounted) {
+          setState(
+            () => _reviewFeedback =
+                'Não foi possível salvar. Seu texto foi preservado.',
+          );
+        }
+        return;
+      }
+      if (!mounted) return;
+      widget.cache.clear();
+      _lastSavedBody = body;
+      _lastSavedPrivacy = _privateReview;
+      setState(
+        () => _reviewFeedback = _privateReview
+            ? 'Resenha privada salva.'
+            : 'Resenha salva no aparelho. Sincronizando com a comunidade…',
+      );
+      if (_busy) {
+        _flushAfterLoad = true;
+      } else {
+        await _load(flush: true);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _reviewFeedback =
+              'Não foi possível concluir a operação. Confira o texto salvo e tente novamente.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingReview = false);
+    }
+  }
+
+  Widget _reviewComposer() => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('Minha resenha'),
+          TextField(
+            controller: _ownReview,
+            autofocus: widget.focusReview,
+            enabled: !_savingReview,
+            minLines: 1,
+            maxLines: null,
+            maxLength: 2000,
+            decoration: const InputDecoration(hintText: 'Escreva sua resenha…'),
+            onChanged: (_) => setState(() {}),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              ReviewVisibilityButton(
+                isPrivate: _privateReview,
+                onChanged: _savingReview
+                    ? null
+                    : (value) => setState(() => _privateReview = value),
+              ),
+              FilledButton(
+                onPressed:
+                    _savingReview ||
+                        !_reviewChanged ||
+                        _ownReview.text.trim().isEmpty
+                    ? null
+                    : _saveOwnReview,
+                child: Text(_savingReview ? 'Salvando…' : 'Salvar resenha'),
+              ),
+            ],
+          ),
+          if (_reviewFeedback != null) Text(_reviewFeedback!),
+        ],
+      ),
+    ),
+  );
+
+  Future<void> _refreshReviews() async {
+    if (_busy || _switching || _tab != 0) return;
+    final now = DateTime.now();
+    final last = _lastManualRefresh;
+    if (last != null && now.difference(last) < const Duration(seconds: 15)) {
+      return;
+    }
+    _lastManualRefresh = now;
+    await _load();
+  }
+
+  Future<void> _refreshPosts() async {
+    if (_switching || _tab != 1) return;
+    await _postsKey.currentState?.refresh();
+  }
+
+  Future<void> _refreshComments() async {
+    if (_switching || _tab != 3) return;
+    await _commentsKey.currentState?.refresh();
+  }
 
   Future<void> _selectTab(int tab) async {
     if (_tab == tab || _switching || _user == null) return;
@@ -245,6 +487,9 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         _tab = tab;
         if (changed) {
           _permissionRevision = SocialConnections.revision;
+          _postsKey = GlobalKey<CommunityPostsPanelState>();
+          _commentsKey = GlobalKey<CommunityPostsPanelState>();
+          _commentsVisited = false;
           widget.cache.clear();
           _rows.clear();
           _interactions.clear();
@@ -256,8 +501,12 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           _postsVisited = false;
         }
         if (tab == 1) _postsVisited = true;
+        if (tab == 2) _criticsVisited = true;
+        if (tab == 3) _commentsVisited = true;
       });
-      if (changed && !_busy) await _load();
+      if (!_busy && (changed || (tab == 0 && !_hasData))) {
+        await _load(sessionOnly: tab != 0);
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -270,6 +519,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           _count = 0;
           _more = false;
           _postsVisited = false;
+          _commentsVisited = false;
+          _commentsKey = GlobalKey<CommunityPostsPanelState>();
           widget.cache.clear();
           _error = 'A conta mudou. Reabra as avaliações.';
         });
@@ -295,18 +546,24 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _load(flush: widget.onSaveReview != null, sessionOnly: _tab == 3);
   }
 
   @override
   void dispose() {
+    _ownReview.dispose();
     _commentScroll.dispose();
     _postScroll.dispose();
+    _episodeCommentScroll.dispose();
     _client.close();
     super.dispose();
   }
 
-  Future<void> _load({bool append = false}) async {
+  Future<void> _load({
+    bool append = false,
+    bool flush = false,
+    bool sessionOnly = false,
+  }) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -329,7 +586,22 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           _user = user;
           _permissionRevision = SocialConnections.revision;
         });
+        unawaited(_checkExternal());
       }
+      if (sessionOnly) return;
+      if (flush && widget.onMissingWork != null) {
+        try {
+          await widget.onMissingWork!(user);
+        } catch (_) {
+          if (mounted && _reviewFeedback != null && !_privateReview) {
+            setState(
+              () => _reviewFeedback =
+                  'Resenha salva no aparelho. Publicação pendente de sincronização.',
+            );
+          }
+        }
+      }
+      if (!mounted) return;
       if (!append && !_hasData) {
         final cached = widget.cache.read(
           user,
@@ -356,6 +628,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         counts = await _reviewActions.summaries(
           data.reviews.map((r) => r.id).toList(),
           user: user,
+          includePreview: true,
         );
       } catch (_) {
         // A missing summary must not hide a readable review.
@@ -375,9 +648,20 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         );
       }
       setState(() {
+        if (_permissionRevision != revision) {
+          _postsKey = GlobalKey<CommunityPostsPanelState>();
+        }
         _permissionRevision = revision;
         _apply(data, append: append);
         _interactions.addAll(counts);
+        if (_reviewFeedback != null && !_privateReview) {
+          final published = _rows.any(
+            (row) => row.author == user && row.review == _ownReview.text.trim(),
+          );
+          _reviewFeedback = published
+              ? 'Resenha publicada.'
+              : 'Resenha salva no aparelho. Publicação pendente de sincronização.';
+        }
       });
     } catch (error) {
       widget.cache.clear();
@@ -394,6 +678,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
             _user = null;
             _tab = 0;
             _postsVisited = false;
+            _commentsVisited = false;
+            _commentsKey = GlobalKey<CommunityPostsPanelState>();
           }
           _hasData = false;
           _rows.clear();
@@ -401,20 +687,36 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           _average = null;
           _count = 0;
           _more = false;
+          if (_reviewFeedback != null && !_privateReview) {
+            _reviewFeedback =
+                'Resenha salva no aparelho. Publicação pendente de sincronização.';
+          }
           _error = error is CloudFailure
               ? error.message
               : AppFailure.describe(error);
         });
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+        if (_flushAfterLoad) {
+          _flushAfterLoad = false;
+          unawaited(_load(flush: true));
+        }
+      }
     }
   }
 
   Future<void> _editReview(SocialReview review) async {
     final user = _user;
     final save = widget.onEditReview;
-    if (_busy || user == null || review.author != user || save == null) return;
+    if (_busy ||
+        _savingReview ||
+        user == null ||
+        review.author != user ||
+        save == null) {
+      return;
+    }
     await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -436,6 +738,12 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
           widget.cache.clear();
           await _cloud.requireAccount(expectedUser: user);
           if (!mounted || _user != user) return;
+          // Keep the separate composer aligned unless it holds a newer draft.
+          if (_ownReview.text.trim() == review.review && !_privateReview) {
+            _ownReview.text = text;
+            _lastSavedBody = text;
+            _lastSavedPrivacy = false;
+          }
           final index = _rows.indexWhere((row) => row.id == review.id);
           if (index >= 0) {
             setState(() {
@@ -445,6 +753,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                 username: review.username,
                 name: review.name,
                 avatar: review.avatar,
+                photoPng: review.photoPng,
                 rating: review.rating,
                 emotion: review.emotion,
                 spoilerReported: review.spoilerReported,
@@ -481,6 +790,28 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
             ? 'Avaliações da comunidade'
             : 'Comunidade · episódio ${widget.episode}',
       ),
+      actions: [
+        IconButton(
+          tooltip: switch (_tab) {
+            0 => 'Atualizar avaliações',
+            1 => 'Atualizar publicações',
+            3 => 'Atualizar comentários',
+            _ => 'Atualizar críticas',
+          },
+          onPressed: _busy || _switching
+              ? null
+              : _tab == 0
+              ? _refreshReviews
+              : _tab == 1
+              ? _refreshPosts
+              : _tab == 3
+              ? _refreshComments
+              : () async {
+                  await _criticsKey.currentState?.refresh();
+                },
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
     ),
     body: SafeArea(
       child: Align(
@@ -491,7 +822,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -499,10 +830,10 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                       widget.workTitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleLarge,
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    const SizedBox(height: 8),
-                    if (_error == null && _hasData)
+                    const SizedBox(height: 4),
+                    if (_tab != 2 && _error == null && _hasData)
                       if (_average == null)
                         const Text('Ainda sem avaliações')
                       else ...[
@@ -514,11 +845,16 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                           size: 22,
                         ),
                       ]
-                    else if (_error != null && _user != null)
+                    else if (_tab != 2 && _error != null && _user != null)
                       const Text('Nota geral indisponível'),
                     if (_user != null) ...[
-                      const SizedBox(height: 10),
-                      _CommunityTabs(selected: _tab, onSelect: _selectTab),
+                      const SizedBox(height: 8),
+                      _CommunityTabs(
+                        selected: _tab,
+                        onSelect: _selectTab,
+                        showCritics: _externalData?.hasContent == true,
+                        showComments: _hasEpisodeComments,
+                      ),
                     ],
                   ],
                 ),
@@ -529,71 +865,131 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                   children: [
                     ExcludeFocus(
                       excluding: _tab != 0,
-                      child: SingleChildScrollView(
-                        controller: _commentScroll,
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (_busy && !_hasData)
-                              const LinearProgressIndicator(),
-                            if (_error != null) ...[
-                              Text(_error!),
-                              TextButton(
-                                onPressed: _busy ? null : () => _load(),
-                                child: const Text('Tentar novamente'),
-                              ),
-                            ],
-                            if (_hasData && _rows.isEmpty && !_busy)
-                              const Text('Ainda não há comentários.'),
-                            for (final review in _rows)
-                              if (_user != null)
-                                _ReviewTile(
-                                  key: ValueKey(review.id),
-                                  review: review,
-                                  user: _user!,
-                                  verified: !_busy,
-                                  service: _posts,
-                                  actions: _reviewActions,
-                                  interaction: _interactions[review.id],
-                                  onEdit:
-                                      widget.onEditReview == null ||
-                                          review.author != _user
-                                      ? null
-                                      : () => _editReview(review),
+                      child: RefreshIndicator(
+                        onRefresh: _refreshReviews,
+                        child: SingleChildScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          controller: _commentScroll,
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (widget.onSaveReview != null)
+                                _reviewComposer(),
+                              if (_busy && !_hasData)
+                                const LinearProgressIndicator(),
+                              if (_error != null) ...[
+                                Text(_error!),
+                                TextButton(
+                                  onPressed: _busy ? null : () => _load(),
+                                  child: const Text('Tentar novamente'),
                                 ),
-                            if (_more)
-                              TextButton(
-                                onPressed: _busy
-                                    ? null
-                                    : () => _load(append: true),
-                                child: const Text('Carregar mais'),
-                              ),
-                          ],
+                              ],
+                              if (_hasData && _rows.isEmpty && !_busy)
+                                const Text('Ainda não há resenhas.'),
+                              for (final review in _rows)
+                                if (_user != null)
+                                  _ReviewTile(
+                                    key: ValueKey(review.id),
+                                    review: review,
+                                    user: _user!,
+                                    verified: !_busy,
+                                    service: _posts,
+                                    actions: _reviewActions,
+                                    interaction: _interactions[review.id],
+                                    onEdit:
+                                        widget.onEditReview == null ||
+                                            review.author != _user
+                                        ? null
+                                        : () => _editReview(review),
+                                  ),
+                              if (_more)
+                                TextButton(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _load(append: true),
+                                  child: const Text('Carregar mais'),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                     ExcludeFocus(
                       excluding: _tab != 1,
-                      child: SingleChildScrollView(
-                        controller: _postScroll,
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                        child: _user != null && _postsVisited
-                            ? CommunityPostsPanel(
-                                key: ValueKey(
-                                  'posts:${_user!}:${widget.catalog}:${widget.episode}:$_permissionRevision',
-                                ),
-                                service: _posts,
-                                user: _user!,
-                                kind: widget.kind,
-                                catalog: widget.catalog,
-                                episode: widget.episode,
-                                workKey: widget.workKey,
-                                showHeading: false,
-                                beforePublish: widget.beforePublish,
-                                onMissingWork: widget.onMissingWork,
-                              )
-                            : const SizedBox.shrink(),
+                      child: RefreshIndicator(
+                        onRefresh: _refreshPosts,
+                        child: SingleChildScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          controller: _postScroll,
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                          child: _user != null && _postsVisited
+                              ? CommunityPostsPanel(
+                                  key: _postsKey,
+                                  externalRefresh: true,
+                                  service: _posts,
+                                  user: _user!,
+                                  kind: widget.kind,
+                                  catalog: widget.catalog,
+                                  episode: widget.episode,
+                                  workKey: widget.workKey,
+                                  showHeading: false,
+                                  beforePublish: widget.beforePublish,
+                                  onMissingWork: widget.onMissingWork,
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ),
+                    ),
+                    ExcludeFocus(
+                      excluding: _tab != 2,
+                      child: _user != null && _criticsVisited
+                          ? ExternalReviewsPanel(
+                              key: _criticsKey,
+                              work: widget.work,
+                              episode: widget.episode,
+                              service: _externalReviews,
+                              initialData: _externalData,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                    ExcludeFocus(
+                      excluding: _tab != 3,
+                      child: RefreshIndicator(
+                        onRefresh: _refreshComments,
+                        child: SingleChildScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          controller: _episodeCommentScroll,
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                          child:
+                              _user != null &&
+                                  _commentsVisited &&
+                                  _hasEpisodeComments
+                              ? CommunityPostsPanel(
+                                  key: _commentsKey,
+                                  externalRefresh: true,
+                                  showHeading: false,
+                                  service: _posts,
+                                  user: _user!,
+                                  kind: widget.kind,
+                                  catalog: widget.catalog,
+                                  episode: widget.episode,
+                                  workKey: widget.workKey,
+                                  episodeComments: true,
+                                  initialDraft: _initialCommentConsumed
+                                      ? ''
+                                      : widget.initialComment,
+                                  initialId: _initialCommentConsumed
+                                      ? null
+                                      : widget.initialCommentId,
+                                  onMissingWork: widget.onMissingWork,
+                                  onConfirmed: () {
+                                    _initialCommentConsumed = true;
+                                    widget.onCommentConfirmed?.call();
+                                  },
+                                )
+                              : const SizedBox.shrink(),
+                        ),
                       ),
                     ),
                   ],
@@ -607,7 +1003,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
     bottomNavigationBar: SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
         child: TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Fechar'),
@@ -618,7 +1014,14 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
 }
 
 class _CommunityTabs extends StatelessWidget {
-  const _CommunityTabs({required this.selected, required this.onSelect});
+  const _CommunityTabs({
+    required this.selected,
+    required this.onSelect,
+    required this.showCritics,
+    required this.showComments,
+  });
+  final bool showComments;
+  final bool showCritics;
   final int selected;
   final Future<void> Function(int) onSelect;
   @override
@@ -632,10 +1035,12 @@ class _CommunityTabs extends StatelessWidget {
         child: Row(
           children: [
             for (final (i, label) in [
-              'Comentários',
-              'Publicações',
-            ].indexed) ...[
-              if (i == 1)
+              (0, 'Resenhas'),
+              if (showComments) (3, 'Comentários'),
+              (1, 'Publicações'),
+              if (showCritics) (2, 'Críticos'),
+            ]) ...[
+              if (i != 0)
                 VerticalDivider(
                   width: 1,
                   thickness: 1,
@@ -711,7 +1116,7 @@ class _ReviewTile extends StatelessWidget {
           children: [
             Row(
               children: [
-                SocialAvatar(index: review.avatar),
+                SocialAvatar(index: review.avatar, photoPng: review.photoPng),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
@@ -754,40 +1159,47 @@ class _ReviewTile extends StatelessWidget {
                   scope: 0,
                 ),
               ),
-            if (verified) ...[
-              CommunityEvaluation(
-                rating: review.rating,
-                emotion: review.emotion,
-              ),
-              if (review.review.isNotEmpty)
-                CommunitySpoilerContent(
-                  key: ValueKey('legacy-spoiler:${review.id}'),
-                  reported: review.spoilerReported,
-                  reportUser: review.author == user ? null : user,
-                  reportTarget: review.author == user ? null : review.id,
-                  onReport: review.author == user
-                      ? null
-                      : () => service.reportSpoiler(
-                          review.id,
-                          user: user,
-                          legacyReview: true,
-                        ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SocialMentionText(
-                        body: review.review,
-                        user: user,
-                        source: review.id,
-                        scope: 0,
-                      ),
-                      _inlineActions(context),
-                    ],
+            Visibility(
+              visible: verified,
+              maintainState: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CommunityEvaluation(
+                    rating: review.rating,
+                    emotion: review.emotion,
                   ),
-                )
-              else
-                _inlineActions(context),
-            ],
+                  if (review.review.isNotEmpty)
+                    CommunitySpoilerContent(
+                      key: ValueKey('legacy-spoiler:${review.id}'),
+                      reported: review.spoilerReported,
+                      reportUser: review.author == user ? null : user,
+                      reportTarget: review.author == user ? null : review.id,
+                      onReport: review.author == user
+                          ? null
+                          : () => service.reportSpoiler(
+                              review.id,
+                              user: user,
+                              legacyReview: true,
+                            ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SocialMentionText(
+                            body: review.review,
+                            user: user,
+                            source: review.id,
+                            scope: 0,
+                          ),
+                          _inlineActions(context),
+                        ],
+                      ),
+                    )
+                  else
+                    _inlineActions(context),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -796,10 +1208,15 @@ class _ReviewTile extends StatelessWidget {
 
   Widget _inlineActions(BuildContext context) => CommunityInlineActions(
     key: ValueKey('review-actions:${review.id}'),
+    hintText: 'Responder à resenha…',
     interaction: interaction,
     enabled: verified,
     refresh: () async {
-      final values = await actions.summaries([review.id], user: user);
+      final values = await actions.summaries(
+        [review.id],
+        user: user,
+        includePreview: true,
+      );
       return values[review.id] ??
           (throw const CloudFailure('Comentário indisponível.'));
     },
@@ -807,18 +1224,18 @@ class _ReviewTile extends StatelessWidget {
         actions.like(review.id, review.id, user: user, wanted: wanted),
     sendReply: (id, body) =>
         actions.sendConfirmed(review.id, id, review.author, body, user: user),
-    openReplies: () async {
-      var changed = false;
-      await showDialog<void>(
-        context: context,
-        builder: (_) => SocialReviewThreadDialog(
-          review: review,
-          user: user,
-          onChanged: () => changed = true,
-        ),
-      );
-      return changed;
-    },
+    currentUser: user,
+    setReplyLike: (id, wanted) =>
+        actions.setReplyLike(review.id, id, user: user, wanted: wanted),
+    loadInlineReplies: (offset) =>
+        actions.inlineReplies(review.id, user: user, offset: offset),
+    sendMentionReply: (id, recipient, body) =>
+        actions.sendConfirmed(review.id, id, recipient, body, user: user),
+    editInlineReply: (id, body) =>
+        actions.edit(review.id, id, body, user: user),
+    deleteInlineReply: (id) => actions.remove(review.id, id, user: user),
+    // Other callers still use the standalone thread for notification deep links.
+    openReplies: () async => false,
   );
 }
 
@@ -851,4 +1268,43 @@ Future<bool> confirmLegacyReviewVisibility(
         ),
       ) ==
       true;
+}
+
+/// Compact visibility selector adjacent to the save/publish action.
+class ReviewVisibilityButton extends StatelessWidget {
+  const ReviewVisibilityButton({
+    super.key,
+    required this.isPrivate,
+    required this.onChanged,
+  });
+  final bool isPrivate;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<bool>(
+    tooltip: isPrivate ? 'Visibilidade: privada' : 'Visibilidade: pública',
+    enabled: onChanged != null,
+    initialValue: isPrivate,
+    onSelected: onChanged,
+    iconSize: 20,
+    icon: Icon(isPrivate ? Icons.lock_outline : Icons.public_rounded),
+    itemBuilder: (_) => const [
+      PopupMenuItem(
+        value: false,
+        child: ListTile(
+          dense: true,
+          leading: Icon(Icons.public_rounded),
+          title: Text('Pública'),
+        ),
+      ),
+      PopupMenuItem(
+        value: true,
+        child: ListTile(
+          dense: true,
+          leading: Icon(Icons.lock_outline),
+          title: Text('Privada'),
+        ),
+      ),
+    ],
+  );
 }

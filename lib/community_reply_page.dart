@@ -78,13 +78,15 @@ class _CommunityEditDialogState extends State<CommunityEditDialog> {
     canPop: !_busy,
     child: AlertDialog(
       title: Text(widget.title),
+      scrollable: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           TextField(
             controller: _text,
             enabled: !_busy,
-            maxLines: 4,
+            minLines: 1,
+            maxLines: null,
             maxLength: widget.limit,
             onChanged: (_) => setState(() {}),
           ),
@@ -127,6 +129,7 @@ class CommunityRepliesPage extends StatefulWidget {
 class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
   final _text = TextEditingController();
   final _rows = <CommunityPost>[];
+  final _reactions = <String, CommunityReplyReaction>{};
   bool _busy = false, _more = false, _visible = false;
   String? _error, _pendingId, _pendingBody;
 
@@ -160,9 +163,18 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
         user: widget.user,
         after: append && _rows.isNotEmpty ? _rows.last : null,
       );
+      final reactions = await widget.service.replyReactions(
+        widget.post.id,
+        rows.map((row) => row.id).toList(),
+        user: widget.user,
+      );
       if (!mounted) return;
       setState(() {
-        if (!append) _rows.clear();
+        if (!append) {
+          _rows.clear();
+          _reactions.clear();
+        }
+        _reactions.addAll(reactions);
         final ids = _rows.map((row) => row.id).toSet();
         _rows.addAll(rows.where((row) => ids.add(row.id)));
         _more = rows.length == CommunityPosts.pageSize;
@@ -174,7 +186,35 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
           _error = communityError(error);
           _visible = false;
           _rows.clear();
+          _reactions.clear();
           _more = false;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _like(CommunityPost row) async {
+    final previous = _reactions[row.id];
+    if (_busy || !_visible || previous == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final confirmed = await widget.service.setReplyLike(
+        widget.post.id,
+        row.id,
+        user: widget.user,
+        wanted: !previous.liked,
+      );
+      if (mounted) setState(() => _reactions[row.id] = confirmed);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _reactions.remove(row.id);
+          _error = communityError(error);
         });
       }
     } finally {
@@ -262,82 +302,99 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Respostas')),
     body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (_busy) const LinearProgressIndicator(),
-          if (_error != null) ...[
-            Text(_error!),
-            TextButton(
-              onPressed: _busy ? null : () => _load(),
-              child: const Text('Atualizar'),
-            ),
-          ],
-          if (_visible) ...[
-            Text('@${widget.post.username}'),
-            if (widget.showPost) Text(widget.post.body),
-            const Divider(),
-            if (_rows.isEmpty) const Text('Nenhuma resposta ainda.'),
-            for (final row in _rows)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          SocialAvatar(index: row.avatar),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(row.name),
-                                Text(
-                                  '@${row.username}${row.editedAt == null ? '' : ' · Editado'}',
-                                ),
-                              ],
+      child: RefreshIndicator(
+        onRefresh: () => _load(),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (_busy) const LinearProgressIndicator(),
+            if (_error != null) ...[Text(_error!)],
+            if (_visible) ...[
+              Text('@${widget.post.username}'),
+              if (widget.showPost) Text(widget.post.body),
+              const Divider(),
+              if (_rows.isEmpty) const Text('Nenhuma resposta ainda.'),
+              for (final row in _rows)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            SocialAvatar(
+                              index: row.avatar,
+                              photoPng: row.photoPng,
                             ),
-                          ),
-                          if (row.author == widget.user) ...[
-                            IconButton(
-                              tooltip: 'Editar comentário',
-                              onPressed: _busy ? null : () => _edit(row),
-                              icon: const Icon(Icons.edit_outlined),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(row.name),
+                                  Text(
+                                    '@${row.username}${row.editedAt == null ? '' : ' · Editado'}',
+                                  ),
+                                ],
+                              ),
                             ),
-                            IconButton(
-                              tooltip: 'Excluir resposta',
-                              onPressed: _busy ? null : () => _delete(row),
-                              icon: const Icon(Icons.delete_outline),
-                            ),
+                            if (row.author == widget.user) ...[
+                              IconButton(
+                                tooltip: 'Editar comentário',
+                                onPressed: _busy ? null : () => _edit(row),
+                                icon: const Icon(Icons.edit_outlined),
+                              ),
+                              IconButton(
+                                tooltip: 'Excluir resposta',
+                                onPressed: _busy ? null : () => _delete(row),
+                                icon: const Icon(Icons.delete_outline),
+                              ),
+                            ],
                           ],
-                        ],
-                      ),
-                      Text(row.body),
-                    ],
+                        ),
+                        Text(row.body),
+                        TextButton.icon(
+                          key: ValueKey('community-reply-like:${row.id}'),
+                          onPressed: _busy || !_reactions.containsKey(row.id)
+                              ? null
+                              : () => _like(row),
+                          icon: Icon(
+                            _reactions[row.id]?.liked == true
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            size: 18,
+                          ),
+                          label: Text(
+                            _reactions[row.id]?.total.toString() ?? '—',
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
+              if (_more)
+                TextButton(
+                  onPressed: _busy ? null : () => _load(append: true),
+                  child: const Text('Carregar mais'),
+                ),
+              TextField(
+                controller: _text,
+                enabled: !_busy,
+                onChanged: (_) => setState(() {}),
+                maxLength: 1000,
+                minLines: 1,
+                maxLines: null,
+                decoration: const InputDecoration(labelText: 'Resposta'),
               ),
-            if (_more)
-              TextButton(
-                onPressed: _busy ? null : () => _load(append: true),
-                child: const Text('Carregar mais'),
+              FilledButton(
+                onPressed: _busy || _text.text.trim().isEmpty ? null : _send,
+                child: const Text('Responder'),
               ),
-            TextField(
-              controller: _text,
-              enabled: !_busy,
-              onChanged: (_) => setState(() {}),
-              maxLength: 1000,
-              maxLines: 3,
-              decoration: const InputDecoration(labelText: 'Resposta'),
-            ),
-            FilledButton(
-              onPressed: _busy || _text.text.trim().isEmpty ? null : _send,
-              child: const Text('Responder'),
-            ),
+            ],
           ],
-        ],
+        ),
       ),
     ),
   );

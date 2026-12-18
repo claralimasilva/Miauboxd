@@ -24,14 +24,20 @@ class RatingStars extends StatelessWidget {
       return SizedBox(
         width: size,
         height: size,
-        child: Opacity(
-          opacity: fraction == 0 ? .25 : 1,
-          child: Image.asset(
-            fraction == .5 ? 'assets/star_half.png' : 'assets/star.png',
-            fit: BoxFit.contain,
-            excludeFromSemantics: true,
-          ),
-        ),
+        child: fraction == 0 && Theme.of(context).brightness == Brightness.dark
+            ? Icon(
+                Icons.star_border_rounded,
+                size: size,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              )
+            : Opacity(
+                opacity: fraction == 0 ? .25 : 1,
+                child: Image.asset(
+                  fraction == .5 ? 'assets/star_half.png' : 'assets/star.png',
+                  fit: BoxFit.contain,
+                  excludeFromSemantics: true,
+                ),
+              ),
       );
     }
 
