@@ -78,13 +78,15 @@ class _CommunityEditDialogState extends State<CommunityEditDialog> {
     canPop: !_busy,
     child: AlertDialog(
       title: Text(widget.title),
+      scrollable: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           TextField(
             controller: _text,
             enabled: !_busy,
-            maxLines: 4,
+            minLines: 1,
+            maxLines: null,
             maxLength: widget.limit,
             onChanged: (_) => setState(() {}),
           ),
@@ -384,7 +386,8 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
               enabled: !_busy,
               onChanged: (_) => setState(() {}),
               maxLength: 1000,
-              maxLines: 3,
+              minLines: 1,
+              maxLines: null,
               decoration: const InputDecoration(labelText: 'Resposta'),
             ),
             FilledButton(
