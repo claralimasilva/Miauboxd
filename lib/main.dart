@@ -241,12 +241,13 @@ class MiauboxdApp extends StatefulWidget {
     MiauPalette palette = MiauPalette.original,
     bool highContrast = false,
   }) {
+    final colors = ColorScheme.fromSeed(
+      seedColor: Color(palette.seed),
+      brightness: brightness,
+      contrastLevel: highContrast ? 1.0 : 0.0,
+    );
     final base = ThemeData(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: Color(palette.seed),
-        brightness: brightness,
-        contrastLevel: highContrast ? 1.0 : 0.0,
-      ),
+      colorScheme: colors,
       scaffoldBackgroundColor: brightness == Brightness.light
           ? Color(palette.light)
           : Color(palette.dark),
@@ -261,7 +262,32 @@ class MiauboxdApp extends StatefulWidget {
         elevation: 1,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
-      iconTheme: const IconThemeData(size: 22),
+      // Keep the foreground paired with its actual surface in every palette.
+      // Do not globally override IconButton foreground: filled buttons need
+      // their own onPrimary/onSecondaryContainer foreground.
+      iconTheme: IconThemeData(size: 22, color: colors.onSurface),
+      primaryIconTheme: IconThemeData(size: 22, color: colors.onPrimary),
+      appBarTheme: AppBarTheme(
+        foregroundColor: colors.onSurface,
+        iconTheme: IconThemeData(color: colors.onSurface, size: 24),
+        actionsIconTheme: IconThemeData(color: colors.onSurface, size: 24),
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: brightness == Brightness.dark
+            ? colors.onSurface
+            : colors.onSurfaceVariant,
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        iconColor: colors.onSurface,
+      ),
+      expansionTileTheme: ExpansionTileThemeData(
+        iconColor: colors.onSurface,
+        collapsedIconColor: colors.onSurfaceVariant,
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: colors.primaryContainer,
+        foregroundColor: colors.onPrimaryContainer,
+      ),
       bottomSheetTheme: const BottomSheetThemeData(
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -293,6 +319,12 @@ class MiauboxdApp extends StatefulWidget {
     final text = base.textTheme;
     return base.copyWith(
       navigationBarTheme: NavigationBarThemeData(
+        indicatorColor: colors.secondaryContainer,
+        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+          color: states.contains(WidgetState.selected)
+              ? colors.onSecondaryContainer
+              : colors.onSurfaceVariant,
+        )),
         labelTextStyle: WidgetStatePropertyAll(
           text.labelMedium?.copyWith(
             fontFamily: 'Nunito',
