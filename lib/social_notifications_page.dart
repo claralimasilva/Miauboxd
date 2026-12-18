@@ -396,7 +396,8 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   List<ReleaseNotice> get _local => widget.releaseInbox?.scope == _localScope
       ? widget.releaseInbox?.notices ?? const []
       : const [];
-  List<EpisodeRelease> get _upcoming => widget.releaseInbox?.scope == _localScope
+  List<EpisodeRelease> get _upcoming =>
+      widget.releaseInbox?.scope == _localScope
       ? widget.releaseInbox?.upcoming() ?? const []
       : const [];
   final _client = http.Client();
@@ -1048,7 +1049,8 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
 
   String _releaseDate(EpisodeRelease release) {
     final d = release.at.toLocal();
-    final date = '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+    final date =
+        '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
     if (!release.exactTime) return date;
     return '$date · ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
   }
@@ -1283,7 +1285,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                 ),
               ),
               if (_upcoming.isEmpty)
-                const ListTile(title: Text('Nenhuma estreia futura confirmada.')),
+                const ListTile(
+                  title: Text('Nenhuma estreia futura confirmada.'),
+                ),
               for (final release in _upcoming)
                 Card(
                   child: ListTile(

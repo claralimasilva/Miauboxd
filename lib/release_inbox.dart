@@ -111,15 +111,19 @@ class ReleaseInbox extends ChangeNotifier {
     final changedOwner = _loadedScope != scope;
     if (changedOwner) _restore();
     final before = _encode();
-    final beforeUpcoming = jsonEncode(_upcoming.map((r) => r.toJson()).toList());
+    final beforeUpcoming = jsonEncode(
+      _upcoming.map((r) => r.toJson()).toList(),
+    );
     final trackedForCalendar = {
       for (final entry in entries)
         if (releaseTracked(entry, now)) entry.id,
     };
     final calendarRows = {
       for (final release in releases)
-        if (!release.advance && release.at.isAfter(now) &&
-            trackedForCalendar.contains(release.entryId)) release.key: release,
+        if (!release.advance &&
+            release.at.isAfter(now) &&
+            trackedForCalendar.contains(release.entryId))
+          release.key: release,
     }.values.toList()..sort((a, b) => a.at.compareTo(b.at));
     _upcoming
       ..clear()
@@ -161,8 +165,10 @@ class ReleaseInbox extends ChangeNotifier {
     _pending
       ..clear()
       ..addEntries(upcoming.take(500).map((r) => MapEntry(r.key, r)));
-    if (changedOwner || before != _encode() ||
-        beforeUpcoming != jsonEncode(_upcoming.map((r) => r.toJson()).toList())) {
+    if (changedOwner ||
+        before != _encode() ||
+        beforeUpcoming !=
+            jsonEncode(_upcoming.map((r) => r.toJson()).toList())) {
       notifyListeners();
     }
     // Retry a failed local write even if the model did not change.

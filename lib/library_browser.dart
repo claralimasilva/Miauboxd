@@ -595,7 +595,10 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                             return Card(
                               margin: const EdgeInsets.only(bottom: 8),
                               child: ListTile(
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 4,
+                                ),
                                 dense: layout == 2,
                                 leading: selecting
                                     ? Checkbox(
