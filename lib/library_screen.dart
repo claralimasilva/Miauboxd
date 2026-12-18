@@ -333,8 +333,9 @@ class _LibraryScreenState extends State<LibraryScreen>
         }
       }
       final handle = _pendingProfileHandle;
-      if (!mounted || handle == null || settingsOpen || _settingsRouteOpen)
+      if (!mounted || handle == null || settingsOpen || _settingsRouteOpen) {
         return;
+      }
       final cloud = MiauCloud(client);
       await cloud.readSession();
       final user = cloud.userId;
