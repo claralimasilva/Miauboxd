@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -77,7 +78,7 @@ class PriceAlerts {
       final h = {
         ...headers,
         'Content-Type': 'application/json',
-        if (prefer != null) 'Prefer': prefer,
+        'Prefer': ?prefer,
       };
       switch (method) {
         case 'POST':
@@ -205,7 +206,7 @@ class PriceAlerts {
 Set<int> plannedSteamIds(Iterable<MediaEntry> entries) => {
   for (final entry in entries)
     if (entry.status == MediaStatus.planned)
-      if (steamPriceAppId(entry) case final id?) id,
+      ?steamPriceAppId(entry),
 };
 
 /// Only cancel IDs explicitly removed from the committed local wishlist.
