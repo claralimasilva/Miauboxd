@@ -25,11 +25,22 @@ class SocialInboxBadgeCache {
   (String, int, DateTime, bool)? _value;
   (String, int, Future<bool>)? _pending;
   (String, int, double)? _position;
-  (String, int, DateTime, SocialInboxStatus, List<SocialNotice>, Map<String, bool>)? _inbox;
+  (
+    String,
+    int,
+    DateTime,
+    SocialInboxStatus,
+    List<SocialNotice>,
+    Map<String, bool>,
+  )?
+  _inbox;
 
-  (SocialInboxStatus, List<SocialNotice>, Map<String, bool>)? readInbox(String user) {
+  (SocialInboxStatus, List<SocialNotice>, Map<String, bool>)? readInbox(
+    String user,
+  ) {
     final value = _inbox;
-    if (value == null || value.$1 != user ||
+    if (value == null ||
+        value.$1 != user ||
         value.$2 != SocialConnections.revision ||
         DateTime.now().difference(value.$3) >= const Duration(seconds: 45)) {
       _inbox = null;
@@ -38,15 +49,29 @@ class SocialInboxBadgeCache {
     return (value.$4, List.of(value.$5), Map.of(value.$6));
   }
 
-  void storeInbox(String user, int revision, SocialInboxStatus status,
-      List<SocialNotice> rows, Map<String, bool> following) {
+  void storeInbox(
+    String user,
+    int revision,
+    SocialInboxStatus status,
+    List<SocialNotice> rows,
+    Map<String, bool> following,
+  ) {
     if (revision != SocialConnections.revision) return;
-    _inbox = (user, revision, DateTime.now(), status,
-      List.of(rows.take(SocialNotifications.pageSize)), Map.of(following));
+    _inbox = (
+      user,
+      revision,
+      DateTime.now(),
+      status,
+      List.of(rows.take(SocialNotifications.pageSize)),
+      Map.of(following),
+    );
     store(user, revision, status.unread);
   }
 
-  void invalidateInbox() { _inbox = null; _value = null; }
+  void invalidateInbox() {
+    _inbox = null;
+    _value = null;
+  }
 
   double position(String user) {
     final value = _position;
@@ -456,7 +481,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     if (position <= 0) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
-      _scroll.jumpTo(position.clamp(0.0, _scroll.position.maxScrollExtent).toDouble());
+      _scroll.jumpTo(
+        position.clamp(0.0, _scroll.position.maxScrollExtent).toDouble(),
+      );
     });
   }
 
@@ -471,7 +498,12 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     final revision = SocialConnections.revision;
     try {
       final status = append && _enabled != null
-          ? SocialInboxStatus(socialEnabled: _enabled!, unread: _rows.any((r) => !r.seen), weeklyEnabled: _weeklyEnabled, digest: _digest)
+          ? SocialInboxStatus(
+              socialEnabled: _enabled!,
+              unread: _rows.any((r) => !r.seen),
+              weeklyEnabled: _weeklyEnabled,
+              digest: _digest,
+            )
           : await _service.inboxStatus(_user);
       final enabled = status.socialEnabled;
       final data = enabled
@@ -498,7 +530,14 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
           if (!_rows.any((r) => r.id == row.id)) _rows.add(row);
         }
       });
-      if (!append) widget.badgeCache?.storeInbox(_user, revision, status, _rows, _following);
+      if (!append)
+        widget.badgeCache?.storeInbox(
+          _user,
+          revision,
+          status,
+          _rows,
+          _following,
+        );
       _restoreScroll();
     } catch (error) {
       if (mounted) {
@@ -598,7 +637,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                 : () => _change(() async {
                     await _followBack(row);
                     await _service.mark(_user, row.id);
-      _invalidateInbox();
+                    _invalidateInbox();
                   }),
             child: Text(
               status == true

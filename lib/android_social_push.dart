@@ -57,7 +57,8 @@ enum AndroidPushResult {
 /// backup payloads or logs. Native delivery also verifies the bound account.
 class AndroidSocialPush {
   static const preference = 'android_social_push_owner_v1';
-  static String promptDecisionKey(String user) => 'android_social_push_prompt_decided_v1_$user';
+  static String promptDecisionKey(String user) =>
+      'android_social_push_prompt_decided_v1_$user';
   static String? _registered;
   static DateTime? _registeredAt;
   static Future<void> _queue = Future.value();
