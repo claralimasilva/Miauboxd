@@ -14,6 +14,7 @@ class EpisodeRelease {
     required this.at,
     required this.exactTime,
     this.wholeWork = false,
+    this.releaseAt,
   });
 
   final String entryId;
@@ -22,8 +23,11 @@ class EpisodeRelease {
   final DateTime at;
   final bool exactTime;
   final bool wholeWork;
+  // Set only on derived day-before alerts, never on the catalog date itself.
+  final DateTime? releaseAt;
+  bool get advance => releaseAt != null;
 
-  String get key => '$entryId:$episode';
+  String get key => '$entryId:$episode${advance ? ":eve" : ""}';
 
   Map<String, Object> toJson() => {
     'entryId': entryId,
@@ -32,6 +36,7 @@ class EpisodeRelease {
     'at': at.millisecondsSinceEpoch,
     'exactTime': exactTime,
     'wholeWork': wholeWork,
+    if (releaseAt != null) 'releaseAt': releaseAt!.millisecondsSinceEpoch,
   };
 
   factory EpisodeRelease.fromJson(Map<String, dynamic> json) => EpisodeRelease(
@@ -41,7 +46,31 @@ class EpisodeRelease {
     at: DateTime.fromMillisecondsSinceEpoch(json['at'] as int),
     exactTime: json['exactTime'] as bool,
     wholeWork: json['wholeWork'] == true,
+    releaseAt: json['releaseAt'] is int
+        ? DateTime.fromMillisecondsSinceEpoch(json['releaseAt'] as int)
+        : null,
   );
+}
+
+/// Keep the calendar's actual dates separate from notification alarm times.
+Iterable<EpisodeRelease> releaseNoticeEvents(
+  Iterable<EpisodeRelease> releases, {
+  required int reminderHour,
+}) sync* {
+  for (final release in releases) {
+    yield release;
+    if (release.advance) continue;
+    final day = release.at.toLocal();
+    yield EpisodeRelease(
+      entryId: release.entryId,
+      title: release.title,
+      episode: release.episode,
+      at: DateTime(day.year, day.month, day.day - 1, reminderHour.clamp(0, 23).toInt()),
+      exactTime: false,
+      wholeWork: release.wholeWork,
+      releaseAt: release.at,
+    );
+  }
 }
 
 DateTime? releaseDate(String value, int hour) {
@@ -212,9 +241,15 @@ Future<EpisodeRelease?> upcomingRelease(
       false,
     );
   }
-  if (entry.kind == MediaKind.anime &&
-      (entry.id.startsWith('mal:') || entry.id.startsWith('anilist:'))) {
-    final numeric = int.tryParse(id);
+  if (entry.kind == MediaKind.anime) {
+    // The primary entry can be Kitsu or TMDB after metadata repair/import.
+    // Only use exact stored AniList/MAL identifiers, never title guessing.
+    final identifiers = [entry.id, ...entry.externalIds];
+    final animeId = identifiers.where(
+      (value) => RegExp(r'^(anilist|mal):[1-9][0-9]*$').hasMatch(value),
+    ).firstOrNull;
+    if (animeId == null) return null;
+    final numeric = int.tryParse(animeId.split(':').last);
     if (numeric == null) return null;
     final response = await catalog.client
         .post(
@@ -222,7 +257,7 @@ Future<EpisodeRelease?> upcomingRelease(
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode({
             'query':
-                'query(\$id:Int){Media(${entry.id.startsWith('mal:') ? 'idMal' : 'id'}:\$id,type:ANIME){nextAiringEpisode{episode airingAt}}}',
+                'query(\$id:Int){Media(${animeId.startsWith('mal:') ? 'idMal' : 'id'}:\$id,type:ANIME){nextAiringEpisode{episode airingAt}}}',
             'variables': {'id': numeric},
           }),
         )
@@ -235,11 +270,15 @@ Future<EpisodeRelease?> upcomingRelease(
       throw const CatalogException('Agenda indisponível.');
     }
     final row = (data['data'] as JsonMap?)?['Media'];
-    final next = (row as JsonMap?)?['nextAiringEpisode'];
-    if (next is! JsonMap ||
-        next['episode'] is! int ||
-        next['airingAt'] is! int) {
-      return null;
+    if (row is! JsonMap || !row.containsKey('nextAiringEpisode')) {
+      throw const CatalogException('Agenda indisponível.');
+    }
+    final next = row['nextAiringEpisode'];
+    // Explicit null means the catalog no longer confirms a date.
+    // Do not schedule a withdrawn date; malformed or missing data is a failure.
+    if (next == null) return null;
+    if (next is! JsonMap || next['episode'] is! int || next['airingAt'] is! int) {
+      throw const CatalogException('Agenda indisponível.');
     }
     return make(
       'Episódio ${next['episode']}',
