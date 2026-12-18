@@ -26,6 +26,7 @@ class CommunityInlineActions extends StatefulWidget {
     this.sendMentionReply,
     this.deleteInlineReply,
     this.editInlineReply,
+    this.setReplyLike,
     this.currentUser,
     this.hintText = 'Escreva um comentário…',
   });
@@ -42,6 +43,7 @@ class CommunityInlineActions extends StatefulWidget {
   sendMentionReply;
   final Future<void> Function(String id)? deleteInlineReply;
   final Future<void> Function(String id, String body)? editInlineReply;
+  final Future<ReviewReaction> Function(String id, bool wanted)? setReplyLike;
   final String? currentUser;
 
   @override
@@ -57,6 +59,8 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
   int _offset = 0;
   int _revision = SocialConnections.revision;
   final _replies = <CommunityReplyPreview>[];
+  final _replyReactions = <String, ReviewReaction>{};
+  final _unknownReactions = <String>{};
   CommunityReplyPreview? _recipient, _editing;
   final _focus = FocusNode();
   CommunityInteraction? get _value =>
@@ -66,6 +70,8 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
     super.didUpdateWidget(oldWidget);
     if (_revision != SocialConnections.revision) {
       _replies.clear();
+      _replyReactions.clear();
+      _unknownReactions.clear();
       _expanded = false;
       _more = false;
       _offset = 0;
@@ -78,6 +84,8 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
       // Preserve the draft but discard previously expanded third-party rows.
       if (oldWidget.interaction != null) {
         _replies.clear();
+        _replyReactions.clear();
+        _unknownReactions.clear();
         _expanded = false;
         _more = false;
         _offset = 0;
@@ -194,6 +202,8 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
     setState(() {
       if (reset) {
         _replies.clear();
+        _replyReactions.clear();
+        _unknownReactions.clear();
         _offset = 0;
       }
       final seen = _replies.map((row) => row.id).toSet();
@@ -215,12 +225,32 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
     _focus.requestFocus();
   }
 
+  Future<void> _toggleReplyLike(CommunityReplyPreview row) => _run(() async {
+    final change = widget.setReplyLike;
+    if (change == null) return;
+    final wanted = !(_replyReactions[row.id]?.liked ?? row.liked);
+    try {
+      final confirmed = await change(row.id, wanted);
+      if (!mounted) return;
+      setState(() {
+        _replyReactions[row.id] = confirmed;
+        _unknownReactions.remove(row.id);
+      });
+    } catch (_) {
+      if (mounted) setState(() {
+        _replyReactions.remove(row.id);
+        _unknownReactions.add(row.id);
+      });
+      rethrow;
+    }
+  });
+
   Widget _replyTile(CommunityReplyPreview row) => Padding(
     padding: const EdgeInsets.only(left: 12, bottom: 8),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SocialAvatar(index: row.avatar, radius: 15),
+        SocialAvatar(index: row.avatar, radius: 15, photoPng: row.photoPng),
         const SizedBox(width: 8),
         Expanded(
           child: Column(
@@ -236,6 +266,13 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
               ),
               Wrap(
                 children: [
+                  if (widget.setReplyLike != null)
+                    TextButton.icon(
+                      key: ValueKey('reply-like:${row.id}'),
+                      onPressed: _busy || _unknownReactions.contains(row.id) ? null : () => _toggleReplyLike(row),
+                      icon: Icon((_replyReactions[row.id]?.liked ?? row.liked) ? Icons.favorite_rounded : Icons.favorite_border_rounded, size: 16),
+                      label: Text(_unknownReactions.contains(row.id) ? '—' : '${_replyReactions[row.id]?.total ?? row.likes}'),
+                    ),
                   if (widget.sendMentionReply != null)
                     TextButton(
                       onPressed: _busy ? null : () => _target(row),
@@ -412,7 +449,14 @@ class _CommunityInlineActionsState extends State<CommunityInlineActions> {
         if (_error != null) ...[
           Text(_error!, style: TextStyle(color: colors.error)),
           TextButton(
-            onPressed: enabled ? () => _run(_refresh) : null,
+            onPressed: enabled ? () => _run(() async {
+              await _refresh();
+              if (_expanded) await _loadPage(reset: true);
+              if (mounted) setState(() {
+                _replyReactions.clear();
+                _unknownReactions.clear();
+              });
+            }) : null,
             child: const Text('Atualizar contadores'),
           ),
         ],
