@@ -205,12 +205,12 @@ class _CommunityReviewButtonState extends State<CommunityReviewButton> {
       return IconButton.filled(
         style: widget.iconStyle,
         tooltip: 'Avaliações da comunidade',
-        icon: const Icon(Icons.chat_bubble_outline_rounded),
+        icon: const Icon(Icons.rate_review_outlined),
         onPressed: _opening ? null : open,
       );
     }
     return OutlinedButton.icon(
-      icon: const Icon(Icons.chat_bubble_outline_rounded),
+      icon: const Icon(Icons.rate_review_outlined),
       label: Text(widget.focusReview ? 'Resenhar' : 'Avaliações da comunidade'),
       onPressed: _opening ? null : open,
     );
@@ -422,8 +422,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
             controller: _ownReview,
             autofocus: widget.focusReview,
             enabled: !_savingReview,
-            minLines: 3,
-            maxLines: 6,
+            minLines: 1,
+            maxLines: null,
             maxLength: 2000,
             decoration: const InputDecoration(hintText: 'Escreva sua resenha…'),
             onChanged: (_) => setState(() {}),
