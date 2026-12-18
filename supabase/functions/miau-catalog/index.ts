@@ -97,13 +97,17 @@ async function fetchIgdb(target: URL): Promise<Response> {
   // No immediate retry: next request can renew within the durable quota.
   return response;
 }
-async function publicData(provider: Provider, target: URL, cacheKey: string, guest: boolean): Promise<unknown> {
+async function publicData(provider: Provider, target: URL, cacheKey: string, guest: boolean, maxAgeMs?: number): Promise<unknown> {
   if (provider === "ggdeals" && Deno.env.get("MIAU_GGDEALS_ENABLED") !== "true") throw new Failure(503,"catalog_unavailable");
   // Keep ITAD unavailable until the provider authorizes this use and its quota is confirmed.
   if (provider === "itad" && (guest || Deno.env.get("MIAU_ITAD_APPROVED") !== "true" || Deno.env.get("MIAU_ITAD_ENABLED") !== "true")) throw new Failure(503,"catalog_unavailable");
   const cached = await db("miau_catalog_cache?select=payload&cache_key=eq."+cacheKey+
     "&expires_at=gt."+encodeURIComponent(new Date().toISOString())+"&limit=1");
-  if (Array.isArray(cached) && cached.length) return cached[0].payload;
+  if (Array.isArray(cached) && cached.length) {
+    const payload = cached[0].payload;
+    const checked = Date.parse(payload?.checkedAt ?? "");
+    if (maxAgeMs === undefined || (Number.isFinite(checked) && checked <= Date.now() && Date.now()-checked < maxAgeMs)) return payload;
+  }
   const active = pending.get(cacheKey);
   if (active) return active;
   const task = (async () => {
@@ -235,9 +239,55 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
   try { return await task; } finally { pending.delete(cacheKey); }
 }
 
+// Administrative scheduler entry point. Same cache and upstream quotas as
+// interactive requests. No user token, title guesses or user-supplied IDs.
+async function runPriceAlerts() {
+  if (Deno.env.get("MIAU_PRICE_ALERTS_ENABLED") !== "true" ||
+      Deno.env.get("MIAU_ITAD_ENABLED") !== "true" ||
+      Deno.env.get("MIAU_ITAD_APPROVED") !== "true") throw new Failure(503,"price_alerts_disabled");
+  const claims = await db("rpc/miauboxd_price_claim","POST",{});
+  if (!Array.isArray(claims) || claims.length > 2) throw new Failure(503,"price_queue_invalid");
+  let checked = 0, notices = 0, failed = 0;
+  for (const claim of claims) {
+    try {
+      const appId = String(claim.app_id);
+      const target = catalogRoute("itad","/games/lookup/v1",{appid:appId,country:"BR"});
+      const row = await publicData("itad",target,await hash(target.href),false,24*60*60*1000) as {
+        source?:string;appId?:string;region?:string;checkedAt?:string;
+        offer?:{currency?:string;currentRetail?:number;regularRetail?:number;discount?:number;expiry?:string|null}|null;
+      };
+      const offer = row?.offer;
+      if (row?.source !== "itad" || row.appId !== appId || row.region !== "br" ||
+          !offer || offer.currency !== "BRL" || !Number.isSafeInteger(offer.currentRetail) ||
+          !Number.isSafeInteger(offer.regularRetail) || !Number.isInteger(offer.discount)) continue;
+      const count = await db("rpc/miauboxd_price_observe","POST",{
+        p_app_id: Number(appId), p_current: offer.currentRetail, p_regular: offer.regularRetail,
+        p_cut: offer.discount, p_checked_at: row.checkedAt, p_expiry: offer.expiry ?? null,
+      });
+      checked++;
+      if (Number.isSafeInteger(count) && count >= 0) notices += count;
+    } catch (error) {
+      failed++;
+      // Do not hammer an unavailable or rate-limited provider.
+      if (error instanceof Failure && [429,502,503].includes(error.status)) break;
+    }
+  }
+  return reply(200,{claimed:claims.length,checked,notices,failed});
+}
+
 Deno.serve(async req => {
   if (req.headers.has("origin") && req.headers.get("origin") !== origin) return reply(403,{error:"origin"});
   if (req.method === "OPTIONS") return new Response(null,{status:204,headers:cors});
+  if (req.headers.get("x-miau-job") === "price-alerts") {
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (req.method !== "POST" || !serviceKey || req.headers.get("authorization") !== "Bearer " + serviceKey)
+      return reply(403,{error:"admin_required"});
+    if (Deno.env.get("MIAU_CATALOG_ENABLED") !== "true") return reply(503,{error:"catalog_unavailable"});
+    try { return await runPriceAlerts(); }
+    catch (error) {
+      return error instanceof Failure ? reply(error.status,{error:error.code},error.retryAfter) : reply(503,{error:"price_job_unavailable"});
+    }
+  }
   // Administrative, read-only configuration check. Never echo values or
   // make provider requests here. The service role credential is required
   // even if the guest endpoint is deployed without gateway JWT verification.
