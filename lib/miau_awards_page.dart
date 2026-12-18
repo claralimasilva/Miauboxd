@@ -176,8 +176,10 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                                   spacing: 8,
                                   runSpacing: 8,
                                   children: [
-                                    for (final category in AwardCategory.values
-                                        .where((category) => category.prize == prize))
+                                    for (final category
+                                        in AwardCategory.values.where(
+                                          (category) => category.prize == prize,
+                                        ))
                                       SizedBox(
                                         width: (constraints.maxWidth - 8) / 2,
                                         child: OutlinedButton(
@@ -190,16 +192,21 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                                           onPressed: () =>
                                               Navigator.of(context).push<void>(
                                                 MaterialPageRoute(
-                                                  builder: (_) => AwardCategoryPage(
-                                                    category: category,
-                                                    edition: loading || failed
-                                                        ? _readOnlyEdition(edition)
-                                                        : edition,
-                                                    service: widget.enabled
-                                                        ? service
-                                                        : null,
-                                                    onOpenWork: widget.onOpenWork,
-                                                  ),
+                                                  builder: (_) =>
+                                                      AwardCategoryPage(
+                                                        category: category,
+                                                        edition:
+                                                            loading || failed
+                                                            ? _readOnlyEdition(
+                                                                edition,
+                                                              )
+                                                            : edition,
+                                                        service: widget.enabled
+                                                            ? service
+                                                            : null,
+                                                        onOpenWork:
+                                                            widget.onOpenWork,
+                                                      ),
                                                 ),
                                               ),
                                           child: Text(
@@ -486,7 +493,8 @@ class _AwardCategoryPageState extends State<AwardCategoryPage> {
                             ),
                           )
                         : const Icon(Icons.chevron_right_rounded),
-                    onTap: openingWork ||
+                    onTap:
+                        openingWork ||
                             widget.onOpenWork == null ||
                             row.catalogEntry == null
                         ? null

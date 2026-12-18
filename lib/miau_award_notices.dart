@@ -151,9 +151,7 @@ class _AwardInboxTileState extends State<AwardInboxTile> {
     await prefs?.setString('$key:seen', row.id);
     if (!mounted) return;
     setState(() => seen = row.id);
-    await Navigator.of(
-      context,
-    ).push<void>(
+    await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => MiauAwardsPage(onOpenWork: widget.onOpenWork),
       ),

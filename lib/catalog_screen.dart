@@ -2141,7 +2141,8 @@ class _DiscoverPageState extends State<DiscoverPage>
                 child: OutlinedButton.icon(
                   onPressed: () => Navigator.of(context).push<void>(
                     MaterialPageRoute(
-                      builder: (_) => MiauAwardsPage(onOpenWork: widget.onSelect),
+                      builder: (_) =>
+                          MiauAwardsPage(onOpenWork: widget.onSelect),
                     ),
                   ),
                   icon: const Icon(Icons.emoji_events_outlined),

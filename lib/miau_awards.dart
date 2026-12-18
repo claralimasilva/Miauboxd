@@ -56,15 +56,31 @@ class AwardNominee {
 
   /// The award UUID is never used as a library identity.
   MediaEntry? get catalogEntry {
-    final ids = catalogIds.where((id) => awardCatalogId(
-      MediaEntry(id: id, title: title, kind: category.kind),
-    ) == id).toSet().toList();
+    final ids = catalogIds
+        .where(
+          (id) =>
+              awardCatalogId(
+                MediaEntry(id: id, title: title, kind: category.kind),
+              ) ==
+              id,
+        )
+        .toSet()
+        .toList();
     if (ids.isEmpty) return null;
-    const priorities = ['tmdb', 'mal', 'anilist', 'rawg', 'igdb', 'imdb', 'tvmaze', 'steam'];
+    const priorities = [
+      'tmdb',
+      'mal',
+      'anilist',
+      'rawg',
+      'igdb',
+      'imdb',
+      'tvmaze',
+      'steam',
+    ];
     ids.sort((a, b) {
-      final order = priorities.indexOf(a.split(':').first).compareTo(
-        priorities.indexOf(b.split(':').first),
-      );
+      final order = priorities
+          .indexOf(a.split(':').first)
+          .compareTo(priorities.indexOf(b.split(':').first));
       return order == 0 ? a.compareTo(b) : order;
     });
     final id = ids.first;
@@ -141,9 +157,8 @@ class AwardEdition {
             moderation: AwardModeration.approved,
             poster: row['poster'] as String? ?? '',
             origin: row['origin'] as String? ?? 'community',
-            catalogIds: (row['catalog_ids'] as List?)
-                    ?.whereType<String>()
-                    .toList() ??
+            catalogIds:
+                (row['catalog_ids'] as List?)?.whereType<String>().toList() ??
                 const [],
           ),
       ],

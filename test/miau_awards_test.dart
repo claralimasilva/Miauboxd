@@ -22,22 +22,29 @@ void main() {
 
   testWidgets('nominee opens before voting begins', (tester) async {
     MediaEntry? opened;
-    await tester.pumpWidget(MaterialApp(
-      home: AwardCategoryPage(
-        category: AwardCategory.bestGame,
-        edition: const AwardEdition(year: 2026, nominees: [
-          AwardNominee(
-            workId: 'award-uuid',
-            category: AwardCategory.bestGame,
-            title: 'Jogo indicado',
-            releaseYear: 2026,
-            moderation: AwardModeration.approved,
-            catalogIds: ['rawg:42'],
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AwardCategoryPage(
+          category: AwardCategory.bestGame,
+          edition: const AwardEdition(
+            year: 2026,
+            nominees: [
+              AwardNominee(
+                workId: 'award-uuid',
+                category: AwardCategory.bestGame,
+                title: 'Jogo indicado',
+                releaseYear: 2026,
+                moderation: AwardModeration.approved,
+                catalogIds: ['rawg:42'],
+              ),
+            ],
           ),
-        ]),
-        onOpenWork: (entry) async { opened = entry; },
+          onOpenWork: (entry) async {
+            opened = entry;
+          },
+        ),
       ),
-    ));
+    );
     await tester.tap(find.text('Jogo indicado'));
     await tester.pumpAndSettle();
     expect(opened?.id, 'rawg:42');
@@ -89,12 +96,18 @@ void main() {
     (tester) async {
       await tester.pumpWidget(const MaterialApp(home: MiauAwardsPage()));
       expect(find.text('Miau de Ouro'), findsOneWidget);
-      expect(tester.getTopLeft(find.text('Melhor Filme')).dy,
-          tester.getTopLeft(find.text('Melhor Série')).dy);
-      expect(tester.getTopLeft(find.text('Melhor Anime')).dy,
-          tester.getTopLeft(find.text('Melhor Jogo')).dy);
-      expect(tester.getTopLeft(find.text('Melhor Anime')).dy,
-          greaterThan(tester.getTopLeft(find.text('Melhor Filme')).dy));
+      expect(
+        tester.getTopLeft(find.text('Melhor Filme')).dy,
+        tester.getTopLeft(find.text('Melhor Série')).dy,
+      );
+      expect(
+        tester.getTopLeft(find.text('Melhor Anime')).dy,
+        tester.getTopLeft(find.text('Melhor Jogo')).dy,
+      );
+      expect(
+        tester.getTopLeft(find.text('Melhor Anime')).dy,
+        greaterThan(tester.getTopLeft(find.text('Melhor Filme')).dy),
+      );
       await tester.tap(find.text('Melhor Filme'));
       await tester.pumpAndSettle();
       expect(
