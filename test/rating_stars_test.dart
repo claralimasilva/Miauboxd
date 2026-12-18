@@ -29,7 +29,14 @@ void main() {
       (images.first.image as AssetImage).assetName,
       'assets/star_half.png',
     );
-    expect(images.skip(1).every((image) => image.color != null), isTrue);
+    expect(
+      images.skip(1).every(
+        (image) => (image.image as AssetImage).assetName == 'assets/star.png',
+      ),
+      isTrue,
+    );
+    expect(find.byType(ColorFiltered), findsNWidgets(4));
+    expect(images.every((image) => image.color == null), isTrue);
   });
 
   test('rating limits', () {

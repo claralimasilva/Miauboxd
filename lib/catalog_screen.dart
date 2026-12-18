@@ -807,12 +807,6 @@ class _CatalogSettingsState extends State<CatalogSettings> {
                 'https://rapidapi.com/opencritic-opencritic-default/api/opencritic-api',
                 'Catálogo Miau: sujeito à licença e à cota do provedor.',
               ),
-              _publicSource(
-                'PlatPrices',
-                'Preços de PS4 e PS5.',
-                'https://platprices.com/api-request',
-                'Planejada; depende de aprovação e cobertura BRL.',
-              ),
             ],
           ),
         ],

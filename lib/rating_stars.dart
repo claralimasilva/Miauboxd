@@ -21,21 +21,28 @@ class RatingStars extends StatelessWidget {
     final change = onChanged;
     Widget star(int index) {
       final fraction = starFraction(rating, index);
+      final artwork = Image.asset(
+        fraction == .5 ? 'assets/star_half.png' : 'assets/star.png',
+        fit: BoxFit.contain,
+        excludeFromSemantics: true,
+      );
       return SizedBox(
         width: size,
         height: size,
-        child: Opacity(
-          opacity: fraction == 0 ? .55 : 1,
-          child: Image.asset(
-            fraction == .5 ? 'assets/star_half.png' : 'assets/star.png',
-            color: fraction == 0
-                ? Theme.of(context).colorScheme.onSurfaceVariant
-                : null,
-            colorBlendMode: BlendMode.srcIn,
-            fit: BoxFit.contain,
-            excludeFromSemantics: true,
-          ),
-        ),
+        child: fraction == 0
+            ? Opacity(
+                opacity: .55,
+                child: ColorFiltered(
+                  colorFilter: const ColorFilter.matrix(<double>[
+                    .2126, .7152, .0722, 0, 0,
+                    .2126, .7152, .0722, 0, 0,
+                    .2126, .7152, .0722, 0, 0,
+                    0, 0, 0, 1, 0,
+                  ]),
+                  child: artwork,
+                ),
+              )
+            : artwork,
       );
     }
 
