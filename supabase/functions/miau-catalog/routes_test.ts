@@ -151,16 +151,16 @@ Deno.test("ITAD exact Steam ID and original BRL prices stay separate from GG.dea
   check(itadLookupId({found:true,game:{id,type:"game"}}) === id);
   check(itadLookupId({found:true,game:{id,type:"dlc"}}) === null);
   check(itadLookupId({found:false}) === null);
-  const link = "https://isthereanydeal.com/link/abc/?ref=example";
+  const link = "https://itad.link/018dbf61-5f64-7073-a201-d4d25151bfb0/?ref=example";
   const row = {id,urls:{game:"https://isthereanydeal.com/game/example/info/"},
-    current:{price:{amountInt:1990,currency:"BRL"},regular:{amountInt:3990,currency:"BRL"},cut:50,shop:{name:"Steam"},expiry:null,url:link},
+    current:{price:{amountInt:1990,currency:"BRL"},regular:{amountInt:3990,currency:"BRL"},cut:50,shop:{id:61,name:"Steam"},expiry:null,url:link},
     lowest:{price:{amountInt:990,currency:"BRL"},shop:{name:"Example"}}};
   const result = itadPublicData(appId,id,{prices:[row]});
   check(result.source === "itad" && result.offer.currentRetail === 1990);
   check(result.offer.discount === 50 && result.offer.regularRetail === 3990);
-  check(result.offer.dealUrl === link && result.offer.historicalRetail === 990);
+  check(result.offer.dealUrl === link && !("historicalRetail" in result.offer));
   check(itadPublicData(appId,id,{prices:[{...row,current:{...row.current,expiry:"2000-01-01"}}]}).offer.currentRetail === null);
-  for (const bad of [{...row,current:{...row.current,price:{amountInt:1990,currency:"USD"}}},{...row,current:{...row.current,url:"https://evil.example/"}},{...row,id:"other"}]) {
+  for (const bad of [{...row,current:{...row.current,shop:{id:35,name:"GOG"}}},{...row,current:{...row.current,price:{amountInt:1990,currency:"USD"}}},{...row,current:{...row.current,url:"https://evil.example/"}},{...row,id:"other"}]) {
     let rejected=false;
     try { itadPublicData(appId,id,{prices:[bad]}); } catch { rejected=true; }
     check(rejected);
