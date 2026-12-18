@@ -251,7 +251,7 @@ class CommunityPostsPanelState extends State<CommunityPostsPanel> {
                           child: Icon(Icons.person_outline),
                         )
                       else
-                        SocialAvatar(index: own.avatar, radius: 18),
+                        SocialAvatar(index: own.avatar, radius: 18, photoPng: own.photoPng),
                       const SizedBox(width: 8),
                       Expanded(
                         child: TextField(
@@ -495,7 +495,7 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
           children: [
             Row(
               children: [
-                SocialAvatar(index: post.avatar),
+                SocialAvatar(index: post.avatar, photoPng: post.photoPng),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(
