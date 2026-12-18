@@ -30,6 +30,7 @@ import 'library_index.dart';
 import 'library_query.dart';
 import 'home_section_order.dart';
 import 'work_availability.dart';
+import 'discover_preferences.dart' show discoverSubscriptionsKey;
 import 'work_credits_panel.dart';
 import 'game_details_cache.dart';
 import 'library_store.dart';
