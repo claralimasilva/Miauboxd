@@ -2183,58 +2183,40 @@ class _DiscoverPageState extends State<DiscoverPage>
             selected: selectedSearchCategory,
             onChanged: selectSearchCategory,
             order: rankedCategories,
+            onFilter: usersOnly || artistsOnly ? null : () => setState(() => advancedFilters = !advancedFilters),
+            filtersActive: advancedFilters || onlySubscriptions || hideSpecials || mode != 'popular',
           ),
           if (usersOnly) peopleResults(),
           if (artistsOnly) artistResults(),
           if (!usersOnly && !artistsOnly) ...[
-            Row(
-              children: [
-                if (submitted.isEmpty)
-                  Expanded(
-                    child: DropdownButton<String>(
-                      isExpanded: true,
-                      value: mode,
-                      items: [
-                        for (final option in const {
-                          'popular': 'Populares',
-                          'trending': 'Em alta',
-                          'recent': 'Lançamentos',
-                          'recommended': 'Para você',
-                        }.entries)
-                          DropdownMenuItem(
-                            value: option.key,
-                            child: Text(option.value),
-                          ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          setState(() {
-                            mode = value;
-                            page = 1;
-                          });
-                          load();
-                        }
-                      },
-                    ),
-                  )
-                else
-                  const Spacer(),
-                TextButton.icon(
-                  onPressed: () =>
-                      setState(() => advancedFilters = !advancedFilters),
-                  icon: const Icon(Icons.tune_rounded, size: 18),
-                  label: Text(
-                    onlySubscriptions || hideSpecials
-                        ? 'Filtros ativos'
-                        : 'Filtros',
-                  ),
-                ),
-              ],
-            ),
             if (advancedFilters)
               Card(
                 child: Column(
                   children: [
+                    if (submitted.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: MiauCategorySelect<String>(
+                          selected: mode,
+                          options: const {
+                            'popular': 'Populares',
+                            'trending': 'Em alta',
+                            'recent': 'Lançamentos',
+                            'recommended': 'Para você',
+                          },
+                          icons: const {
+                            'popular': Icons.favorite_border_rounded,
+                            'trending': Icons.trending_up_rounded,
+                            'recent': Icons.calendar_today_outlined,
+                            'recommended': Icons.auto_awesome_rounded,
+                          },
+                          onChanged: (value) {
+                            if (value == mode) return;
+                            setState(() { mode = value; page = 1; });
+                            load();
+                          },
+                        ),
+                      ),
                     ListTile(
                       dense: true,
                       title: const Text('Meus streamings'),
