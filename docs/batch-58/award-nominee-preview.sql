@@ -1,4 +1,5 @@
 -- Expose approved nominees without freezing suggestions or opening voting.
+-- Preserve legacy RPC: older APKs use a null edition to enable nominations.
 begin;
 alter table public.miauboxd_award_editions
  add column if not exists nominees_visible boolean not null default false;
@@ -10,7 +11,7 @@ create policy awards_public_nominees on public.miauboxd_award_nominees
  for select to anon,authenticated using (moderation='approved' and exists(
  select 1 from public.miauboxd_award_editions e
  where e.year=miauboxd_award_nominees.year and (e.published or e.nominees_visible)));
-create or replace function public.miauboxd_award_current()
+create or replace function public.miauboxd_award_current_v2()
 returns jsonb language sql stable security invoker set search_path='' as $$
  select coalesce((select jsonb_build_object(
  'year',e.year,'rules',e.rules,'opens_at',e.opens_at,'closes_at',e.closes_at,
@@ -24,8 +25,8 @@ returns jsonb language sql stable security invoker set search_path='' as $$
  where n.year=e.year and n.moderation='approved'),'[]'::jsonb))
  from public.miauboxd_award_editions e where e.published or e.nominees_visible order by e.year desc limit 1),'null'::jsonb)
 $$;
-revoke all on function public.miauboxd_award_current() from public,anon,authenticated;
-grant execute on function public.miauboxd_award_current() to anon,authenticated;
+revoke all on function public.miauboxd_award_current_v2() from public,anon,authenticated;
+grant execute on function public.miauboxd_award_current_v2() to anon,authenticated;
 -- Only the reviewed pilot slate is approved for early display. Do not publish the ballot.
 update public.miauboxd_award_editions set nominees_visible=true
  where year=2026 and not published and opens_at='2026-12-23 03:00:00+00'::timestamptz
