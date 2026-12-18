@@ -1,12 +1,13 @@
 // Public metadata only. Never accept a URL, headers, credentials or user data.
-export type Provider = "tmdb" | "omdb" | "rawg" | "igdb" | "opencritic" | "ggdeals";
+export type Provider = "tmdb" | "omdb" | "rawg" | "igdb" | "opencritic" | "ggdeals" | "itad";
 const hosts = {tmdb: "api.themoviedb.org", omdb: "www.omdbapi.com", rawg: "api.rawg.io"};
 export function catalogRoute(provider: string, path: string, params: Record<string, unknown>): URL {
+  if (provider === "itad") return itadRoute(path, params);
   if (provider === "ggdeals") return ggDealsRoute(path, params);
   if (provider === "opencritic") return openCriticRoute(path, params);
   if (provider === "igdb") return igdbRoute(path, params);
   if (!Object.hasOwn(hosts, provider)) throw new Error("provider");
-  const p = provider as Exclude<Provider, "igdb" | "opencritic" | "ggdeals">;
+  const p = provider as Exclude<Provider, "igdb" | "opencritic" | "ggdeals" | "itad">;
   const allowedPath = p === "tmdb"
     ? /^\/3\/(?:trending\/(?:tv|movie)\/week|search\/(?:tv|movie|person)|discover\/tv|(?:tv|movie)\/(?:popular|now_playing|on_the_air|[1-9][0-9]{0,11}(?:\/watch\/providers|\/credits|\/external_ids|\/reviews|\/season\/[0-9]{1,4}(?:\/episode\/[0-9]{1,4})?)?)|person\/[1-9][0-9]{0,11}(?:\/combined_credits)?|find\/tt[0-9]{1,12})$/.test(path)
     : p === "rawg" ? /^\/api\/games(?:\/[1-9][0-9]{0,11}(?:\/stores)?)?$/.test(path) : path === "/";
@@ -200,5 +201,73 @@ export function ggDealsPublicData(id: string, input: unknown, now = new Date()):
     title:row.title.slice(0,200),url:link.href,currency:"BRL",
     currentRetail:cents(p.currentRetail),currentKeyshops:cents(p.currentKeyshops),
     historicalRetail:cents(p.historicalRetail),historicalKeyshops:cents(p.historicalKeyshops),
+  }};
+}
+
+// ITAD is a separate, explicitly authorized provider. No data is shared with
+// other price services. Only a confirmed Steam App ID may select a game.
+const itadUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function itadRoute(path: string, params: Record<string, unknown>): URL {
+  if (path !== "/games/lookup/v1" || Object.keys(params).length !== 2 ||
+      params.country !== "BR" || typeof params.appid !== "string" ||
+      !/^[1-9][0-9]{0,9}$/.test(params.appid) || Number(params.appid) > 4294967295)
+    throw new Error("itad parameters");
+  const url = new URL("https://api.isthereanydeal.com" + path);
+  url.searchParams.set("appid", params.appid);
+  return url;
+}
+
+export function itadLookupId(input: unknown): string | null {
+  if (!input || typeof input !== "object") throw new Error("provider_invalid");
+  const row = input as {found?:unknown;game?:{id?:unknown;type?:unknown}};
+  if (row.found === false) return null;
+  if (row.found !== true || typeof row.game?.id !== "string" || !itadUuid.test(row.game.id))
+    throw new Error("provider_invalid");
+  return row.game.type === "game" ? row.game.id : null;
+}
+
+export function itadPublicData(appId: string, id: string, input: unknown, now = new Date()) {
+  if (!itadUuid.test(id) || !input || typeof input !== "object") throw new Error("provider_invalid");
+  const rows = (input as {prices?:unknown}).prices;
+  if (!Array.isArray(rows)) throw new Error("provider_invalid");
+  const matches = rows.filter(r => r && r.id === id);
+  if (matches.length !== 1) throw new Error("provider_invalid");
+  const row = matches[0];
+  const safeUrl = (value: unknown): string => {
+    if (typeof value !== "string" || value.length > 1500) throw new Error("provider_invalid");
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password || url.port ||
+        !["isthereanydeal.com","www.isthereanydeal.com","next.isthereanydeal.com"].includes(url.hostname))
+      throw new Error("provider_invalid");
+    // Preserve provider tracking/affiliate parameters, not a rewritten URL.
+    return value;
+  };
+  const amount = (value: unknown): number => {
+    const p = value as {currency?:unknown;amountInt?:unknown}|null;
+    if (!p || p.currency !== "BRL" || typeof p.amountInt !== "number" ||
+        !Number.isSafeInteger(p.amountInt) || p.amountInt < 0 || p.amountInt > 999999999)
+      throw new Error("provider_invalid");
+    return p.amountInt;
+  };
+  const current = row.current;
+  const lowest = row.lowest;
+  const date = current?.expiry == null ? null : Date.parse(current.expiry);
+  const valid = current != null && (date === null || (Number.isFinite(date) && date > now.getTime()));
+  const shop = (name: unknown) => {
+    if (typeof name !== "string" || !name.trim() || name.length > 200) throw new Error("provider_invalid");
+    return name;
+  };
+  const cut = current?.cut;
+  if (valid && (!Number.isInteger(cut) || cut < 0 || cut > 100)) throw new Error("provider_invalid");
+  return {source:"itad",appId,region:"br",checkedAt:now.toISOString(),offer:{
+    currency:"BRL",url:safeUrl(row.urls?.game),
+    currentRetail:valid ? amount(current.price) : null,
+    regularRetail:valid ? amount(current.regular) : null,
+    discount:valid ? cut : null,
+    shop:valid ? shop(current.shop?.name) : null,
+    dealUrl:valid ? safeUrl(current.url) : null,
+    expiry:valid ? current.expiry : null,
+    historicalRetail:lowest == null ? null : amount(lowest.price),
+    historicalShop:lowest == null ? null : shop(lowest.shop?.name),
   }};
 }
