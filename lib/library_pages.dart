@@ -262,38 +262,24 @@ extension _LibraryPages on _LibraryScreenState {
               ),
             ),
             DiaryShortcut(
-              Icons.person_outline_rounded,
-              'Cartão do perfil',
-              () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => PersonalProfilePage(
-                    entries: List.of(items),
-                    prefs: view.prefs,
-                  ),
-                ),
-              ),
-            ),
-            DiaryShortcut(
               Icons.bar_chart_rounded,
               'Minhas estatísticas',
               () => Navigator.of(context).push<void>(
                 MaterialPageRoute(
-                  builder: (_) =>
-                      StatisticsPage(entries: items, store: view.store),
-                ),
-              ),
-            ),
-            DiaryShortcut(
-              Icons.people_outline_rounded,
-              'Artistas mais assistidos',
-              () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => ArtistStatisticsPage(
+                  builder: (statisticsContext) => StatisticsPage(
                     entries: items,
-                    prefs: view.prefs,
-                    onOpenWork: openArtistWork,
-                    onAddToCollection: saveArtistCollection,
-                    onFavoriteChanged: scheduleCloudBackup,
+                    store: view.store,
+                    onArtistStatistics: () => Navigator.of(statisticsContext).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => ArtistStatisticsPage(
+                          entries: items,
+                          prefs: view.prefs,
+                          onOpenWork: openArtistWork,
+                          onAddToCollection: saveArtistCollection,
+                          onFavoriteChanged: scheduleCloudBackup,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
