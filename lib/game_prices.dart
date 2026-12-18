@@ -14,9 +14,13 @@ const gamePriceTtl = Duration(hours: 24);
 
 /// Only exact Steam identities, never a title guess or a console instance.
 int? steamPriceAppId(MediaEntry entry) {
-  if (entry.kind != MediaKind.game || entry.isSoftware ||
-      entry.playStation.isNotEmpty || entry.id.startsWith('psn:') ||
-      entry.source.toLowerCase() == 'playstation') return null;
+  if (entry.kind != MediaKind.game ||
+      entry.isSoftware ||
+      entry.playStation.isNotEmpty ||
+      entry.id.startsWith('psn:') ||
+      entry.source.toLowerCase() == 'playstation') {
+    return null;
+  }
   final ids = catalogIdentifiers(entry)
       .where((id) => id.startsWith('steam:'))
       .map((id) => int.tryParse(id.substring(6)))
@@ -125,8 +129,7 @@ class GamePriceService {
     }
     final now = DateTime.now();
     final existing = cached(id);
-    if (existing != null &&
-        now.difference(existing.checkedAt) < gamePriceTtl) {
+    if (existing != null && now.difference(existing.checkedAt) < gamePriceTtl) {
       return existing;
     }
     final active = _pending[id];
@@ -178,21 +181,30 @@ class GamePriceService {
     final task = _diskQueue.then((_) async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('$_diskPrefix$id', body);
-      final keys = prefs.getKeys().where((k) => k.startsWith(_diskPrefix)).toList();
+      final keys = prefs
+          .getKeys()
+          .where((k) => k.startsWith(_diskPrefix))
+          .toList();
       String stamp(String k) {
         try {
-          return (jsonDecode(prefs.getString(k)!) as Map)['checkedAt'] as String;
+          return (jsonDecode(prefs.getString(k)!) as Map)['checkedAt']
+              as String;
         } catch (_) {
           return '';
         }
       }
-      keys.sort((a,b) => stamp(a).compareTo(stamp(b)));
+
+      keys.sort((a, b) => stamp(a).compareTo(stamp(b)));
       while (keys.length > 128) {
         await prefs.remove(keys.removeAt(0));
       }
     });
     _diskQueue = task.then<void>((_) {}, onError: (Object _, StackTrace _) {});
-    try { await task; } catch (_) { /* cache is optional */ }
+    try {
+      await task;
+    } catch (_) {
+      /* cache is optional */
+    }
   }
 
   Future<GamePriceQuote> _fetch(int id) async {
@@ -244,7 +256,8 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
   void initState() {
     super.initState();
     final quote = service.cached(widget.appId);
-    if (quote == null || DateTime.now().difference(quote.checkedAt) >= gamePriceTtl) {
+    if (quote == null ||
+        DateTime.now().difference(quote.checkedAt) >= gamePriceTtl) {
       _load();
     }
   }
@@ -279,7 +292,10 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Onde comprar • PC (Brasil)', style: theme.textTheme.titleMedium),
+            Text(
+              'Onde comprar • PC (Brasil)',
+              style: theme.textTheme.titleMedium,
+            ),
             if (!_busy && (quote == null || stale || _error))
               TextButton.icon(
                 onPressed: _busy ? null : _load,
@@ -299,19 +315,25 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
                 Text(
                   'Menor histórico (oficiais): ${formatGamePrice(quote.historicalRetail!)}',
                 ),
-              if (quote.keyshops != null || quote.historicalKeyshops != null) ...[
+              if (quote.keyshops != null ||
+                  quote.historicalKeyshops != null) ...[
                 TextButton.icon(
-                  onPressed: () => setState(() => _showKeyshops = !_showKeyshops),
-                  icon: Icon(_showKeyshops
-                      ? Icons.expand_less
-                      : Icons.expand_more),
+                  onPressed: () =>
+                      setState(() => _showKeyshops = !_showKeyshops),
+                  icon: Icon(
+                    _showKeyshops ? Icons.expand_less : Icons.expand_more,
+                  ),
                   label: Text(_showKeyshops ? 'Ver menos' : 'Ver mais'),
                 ),
                 if (_showKeyshops) ...[
                   if (quote.keyshops != null)
-                    Text('Revendedores de chaves: ${formatGamePrice(quote.keyshops!)}'),
+                    Text(
+                      'Revendedores de chaves: ${formatGamePrice(quote.keyshops!)}',
+                    ),
                   if (quote.historicalKeyshops != null)
-                    Text('Menor histórico (chaves): ${formatGamePrice(quote.historicalKeyshops!)}'),
+                    Text(
+                      'Menor histórico (chaves): ${formatGamePrice(quote.historicalKeyshops!)}',
+                    ),
                 ],
               ],
               if (date != null)
