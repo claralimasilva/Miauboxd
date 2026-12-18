@@ -27,6 +27,7 @@ class MainActivity : FlutterActivity() {
     private var pendingWorkLink: String? = null
     private var pendingSocialInbox = false
     private var pendingSocialFeed = false
+    private var pendingPricePromotions = false
 
     private fun captureProfileLink(incoming: Intent?) {
         val uri = incoming?.data ?: return
@@ -76,6 +77,7 @@ class MainActivity : FlutterActivity() {
         if (intent.action == SocialPush.OPEN) {
             pendingSocialInbox = true
             pendingSocialFeed = intent.getBooleanExtra("socialFeed", false)
+            pendingPricePromotions = intent.getBooleanExtra("pricePromotions", false)
             releaseChannel?.invokeMethod("socialInboxOpened", null)
         }
         if (pendingProfileHandle != null) releaseChannel?.invokeMethod("profileOpened", null)
@@ -92,6 +94,7 @@ class MainActivity : FlutterActivity() {
         pendingReleaseEntry = intent?.getStringExtra("releaseEntryId")
         pendingSocialInbox = intent?.action == SocialPush.OPEN
         pendingSocialFeed = pendingSocialInbox && intent?.getBooleanExtra("socialFeed", false) == true
+        pendingPricePromotions = pendingSocialInbox && intent?.getBooleanExtra("pricePromotions", false) == true
         releaseChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/app")
         releaseChannel?.setMethodCallHandler { call, result ->
                 try {
@@ -145,6 +148,11 @@ class MainActivity : FlutterActivity() {
                         "socialPushToken" -> SocialPush.token(this, result)
                         "socialPushBind" -> result.success(SocialPush.bind(this, call.argument<String>("owner") ?: "", call.argument<String>("device") ?: ""))
                         "socialPushClear" -> { SocialPush.clear(this); result.success(null) }
+                        "consumePricePromotions" -> {
+                            result.success(pendingPricePromotions)
+                            pendingPricePromotions = false
+                            intent?.removeExtra("pricePromotions")
+                        }
                         "consumeSocialFeed" -> {
                             result.success(pendingSocialFeed)
                             pendingSocialFeed = false
