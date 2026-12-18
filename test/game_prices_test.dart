@@ -172,4 +172,22 @@ void main() {
       );
     },
   );
+
+  test('Steam cache uses confirmed expiry with seven day upper bound', () {
+    final now = DateTime.utc(2026, 12, 17);
+    final confirmed = GamePriceQuote(
+      checkedAt: now, retail: 1990, regularRetail: 3980, discount: 50,
+      expiry: now.add(const Duration(days: 3)),
+    );
+    expect(confirmed.freshAt(now.add(const Duration(days: 2)), steam: true), isTrue);
+    expect(confirmed.freshAt(now.add(const Duration(days: 3)), steam: true), isFalse);
+    final long = GamePriceQuote(
+      checkedAt: now, retail: 1990, regularRetail: 3980, discount: 50,
+      expiry: now.add(const Duration(days: 10)),
+    );
+    expect(long.freshAt(now.add(const Duration(days: 6)), steam: true), isTrue);
+    expect(long.freshAt(now.add(const Duration(days: 7)), steam: true), isFalse);
+    final unknown = GamePriceQuote(checkedAt: now, retail: 1990, discount: 50);
+    expect(unknown.freshAt(now.add(const Duration(days: 1)), steam: true), isFalse);
+  });
 }
