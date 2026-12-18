@@ -916,11 +916,6 @@ class _EntryDialogState extends State<EntryDialog> {
       clipBehavior: Clip.antiAlias,
       contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       actionsPadding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-      actionsAlignment: isSaved && widget.onDelete != null
-          ? MainAxisAlignment.spaceBetween
-          : MainAxisAlignment.end,
-      actionsOverflowAlignment: OverflowBarAlignment.end,
-      actionsOverflowButtonSpacing: 4,
       buttonPadding: EdgeInsets.zero,
       content: SizedBox(
         width: wide ? 900 : 560,
@@ -1127,7 +1122,7 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
         ),
       ),
-      actions: [
+      actions: _groupEntryDialogActions([
         if (isSaved && widget.onDelete != null)
           IconButton(
             tooltip: 'Excluir obra',
@@ -1258,7 +1253,7 @@ class _EntryDialogState extends State<EntryDialog> {
                 },
           child: const Text('Salvar'),
         ),
-      ],
+      ]),
     );
     return Stack(
       alignment: Alignment.center,
@@ -1384,6 +1379,32 @@ class _WorkSourceLink extends StatelessWidget {
       ),
     );
   }
+}
+
+List<Widget> _groupEntryDialogActions(List<Widget> actions) {
+  // Cancel and Save always come last; a saved work can add a leading delete.
+  assert(actions.length == 2 || actions.length == 3);
+  final hasDelete = actions.length == 3;
+  return [
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (hasDelete) ...[
+          actions.first,
+          const SizedBox(width: discoverCardSpacing),
+        ],
+        Expanded(
+          child: OverflowBar(
+            alignment: MainAxisAlignment.end,
+            spacing: discoverCardSpacing,
+            overflowAlignment: OverflowBarAlignment.end,
+            overflowSpacing: discoverCardSpacing,
+            children: actions.sublist(hasDelete ? 1 : 0),
+          ),
+        ),
+      ],
+    ),
+  ];
 }
 
 Future<int?> showDurationDialog(BuildContext context, int? initial) async {

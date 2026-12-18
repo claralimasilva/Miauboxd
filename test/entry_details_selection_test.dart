@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/discover_hidden.dart';
+import 'package:miauboxd/catalog_screen.dart' show discoverCardSpacing;
 import 'package:miauboxd/main.dart';
 
 Finder posterButton(String tooltip) => find.byWidgetPredicate(
@@ -185,6 +186,14 @@ void main() {
         tester.getCenter(cancel).dy,
         closeTo(tester.getCenter(save).dy, 1),
       );
+      expect(
+        tester.getRect(save).left - tester.getRect(cancel).right,
+        closeTo(discoverCardSpacing, 0.01),
+      );
+      expect(
+        tester.getRect(cancel).left - tester.getRect(delete).right,
+        greaterThan(discoverCardSpacing),
+      );
       expect(find.byTooltip('Visibilidade: privada'), findsNothing);
       expect(find.byTooltip('Visibilidade: pública'), findsNothing);
       await tester.tap(delete);
@@ -203,6 +212,64 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('work footer wraps safely at a large text size', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 720));
+    tester.platformDispatcher.textScaleFactorTestValue = 2.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var deletions = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showDialog<MediaEntry>(
+                context: context,
+                builder: (_) => EntryDialog(
+                  kind: MediaKind.film,
+                  entry: MediaEntry(
+                    id: 'footer-testo-grande',
+                    title: 'Duna: Parte Três',
+                    kind: MediaKind.film,
+                    status: MediaStatus.planned,
+                  ),
+                  isSaved: true,
+                  onDelete: () => deletions++,
+                ),
+              ),
+              child: const Text('Abrir'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Abrir'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final delete = find.byTooltip('Excluir obra');
+    final cancel = find.widgetWithText(TextButton, 'Cancelar');
+    final save = find.widgetWithText(FilledButton, 'Salvar');
+    for (final action in [delete, cancel, save]) {
+      expect(action.hitTestable(), findsOneWidget);
+      expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+    }
+    expect(
+      tester.getRect(cancel).right,
+      closeTo(tester.getRect(save).right, 1),
+    );
+    expect(
+      tester.getRect(cancel).bottom + discoverCardSpacing,
+      closeTo(tester.getRect(save).top, 1),
+    );
+    expect(tester.getRect(delete).right, lessThan(tester.getRect(save).left));
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    expect(find.byType(EntryDialog), findsNothing);
+    expect(deletions, 0);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('source is a compact link without a visible raw URL', (
     tester,
