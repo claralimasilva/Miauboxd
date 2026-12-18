@@ -5,7 +5,7 @@ begin;
 create table if not exists public.miauboxd_price_watches (
   user_id uuid not null references auth.users(id) on delete cascade,
   app_id bigint not null check (app_id between 1 and 4294967295),
-  enabled boolean not null default true,
+  enabled boolean not null default false,
   target_cents integer check (target_cents between 0 and 999999999),
   primary key (user_id, app_id)
 );
@@ -89,7 +89,7 @@ begin
     or p_cut not between 0 and 100
     or (p_cut > 0) <> (p_current < p_regular)
     or p_checked_at > now() + interval '5 minutes'
-    or p_checked_at < now() - interval '15 minutes'
+    or p_checked_at < now() - interval '24 hours'
     or (p_expiry is not null and p_expiry <= now())
  then return 0; end if;
 
@@ -126,5 +126,67 @@ end;
 $$;
 revoke all on function public.miauboxd_price_observe(bigint,integer,integer,integer,timestamptz,timestamptz) from public,anon,authenticated;
 grant execute on function public.miauboxd_price_observe(bigint,integer,integer,integer,timestamptz,timestamptz) to service_role;
+
+
+-- A shared, bounded queue: one check per Steam app ID across all accounts.
+-- A failed attempt still consumes a slot, preventing hot retries.
+create table public.miauboxd_price_poll_state (
+  app_id bigint primary key check (app_id between 1 and 4294967295),
+  attempted_at timestamptz not null
+);
+alter table public.miauboxd_price_poll_state enable row level security;
+revoke all on public.miauboxd_price_poll_state from public, anon, authenticated;
+grant all on public.miauboxd_price_poll_state to service_role;
+
+create or replace function public.miauboxd_price_claim()
+returns table(app_id bigint)
+language plpgsql security invoker set search_path = '' as $
+declare
+ slots integer;
+begin
+ -- Serialize claims across Edge instances, not just within a process.
+ if not pg_catalog.pg_try_advisory_xact_lock(583013) then return; end if;
+ select greatest(0, least(2, 20 - count(*)::integer)) into slots
+ from public.miauboxd_price_poll_state
+ where attempted_at > now() - interval '24 hours';
+ if slots = 0 then return; end if;
+ return query
+ with due as (
+   select w.app_id as game
+   from public.miauboxd_price_watches w
+   left join public.miauboxd_price_poll_state p on p.app_id = w.app_id
+   where w.enabled
+     and (p.attempted_at is null or p.attempted_at <= now() - interval '24 hours')
+   group by w.app_id, p.attempted_at
+   order by p.attempted_at asc nulls first, w.app_id
+   limit slots
+ ), claimed as (
+   insert into public.miauboxd_price_poll_state as poll(app_id,attempted_at)
+   select game, now() from due
+   on conflict on constraint miauboxd_price_poll_state_pkey do update
+     set attempted_at = excluded.attempted_at
+   returning poll.app_id
+ )
+ select claimed.app_id from claimed;
+end;
+$;
+revoke all on function public.miauboxd_price_claim() from public,anon,authenticated;
+grant execute on function public.miauboxd_price_claim() to service_role;
+
+-- Bound each account's watchlist so a single account cannot create an
+-- arbitrarily large subscription set. Disabled watches count towards the cap.
+create or replace function public.miauboxd_price_watch_limit()
+returns trigger language plpgsql security invoker set search_path = '' as $
+begin
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(new.user_id::text, 5813));
+ if (select count(*) from public.miauboxd_price_watches w where w.user_id = new.user_id) >= 100 then
+   raise exception 'price_watch_limit' using errcode = '23514';
+ end if;
+ return new;
+end;
+$;
+revoke all on function public.miauboxd_price_watch_limit() from public, anon, authenticated;
+create trigger price_watch_limit before insert on public.miauboxd_price_watches
+ for each row execute function public.miauboxd_price_watch_limit();
 
 commit;
