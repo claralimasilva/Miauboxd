@@ -50,6 +50,7 @@ class SocialProfileView extends StatelessWidget {
     this.username,
     this.biography = '',
     this.avatar = 0,
+    this.photoPng,
     this.entries,
     this.onOpen,
     this.unavailableMessage = 'Biblioteca não compartilhada.',
@@ -64,6 +65,7 @@ class SocialProfileView extends StatelessWidget {
   final String? username;
   final String biography;
   final int avatar;
+  final String? photoPng;
   final List<MediaEntry>? entries;
   final ValueChanged<MediaEntry>? onOpen;
   final String unavailableMessage;
@@ -82,7 +84,7 @@ class SocialProfileView extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
-              SocialAvatar(index: avatar, radius: 42),
+              SocialAvatar(index: avatar, radius: 42, photoPng: photoPng),
               const SizedBox(height: 8),
               Text(name, style: Theme.of(context).textTheme.headlineSmall),
               if (username != null) Text('@$username'),
@@ -625,6 +627,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
             username: profile?.username,
             biography: profile?.biography ?? '',
             avatar: profile?.avatar ?? 0,
+            photoPng: profile?.photoPng,
             counts: _counts,
             entries: widget.entries,
             onFollowers: () => _openConnections(SocialConnectionList.followers),
@@ -1073,6 +1076,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
                 username: person.username,
                 biography: person.biography,
                 avatar: person.avatar,
+                photoPng: refreshing ? null : person.photoPng,
                 counts: snapshot.data?.$2,
                 headerAction: Column(
                   children: [
