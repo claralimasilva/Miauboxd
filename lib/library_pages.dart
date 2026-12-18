@@ -41,9 +41,9 @@ extension _LibraryPages on _LibraryScreenState {
         },
       );
     }
-    final favorites = favoriteTabs.contains(tab);
+    final favorites = tab == 3 ? diaryMode == 'favorites' : favoriteTabs.contains(tab);
     final favoriteCategory = favoriteCategories[tab] ?? 'Todos';
-    final selectedKinds = favorites
+    final selectedKinds = favorites && tab != 3
         ? <MediaKind>{
             if (favoriteCategory == 'Filmes') MediaKind.film,
             if (favoriteCategory == 'Séries') ...[
@@ -58,11 +58,12 @@ extension _LibraryPages on _LibraryScreenState {
         : null;
     final favoriteEpisodes = <({MediaEntry item, int number})>[
       if (favorites &&
-          (favoriteCategory == 'Todos' || favoriteCategory == 'Episódios'))
+          (tab == 3 || favoriteCategory == 'Todos' || favoriteCategory == 'Episódios'))
         for (final item in libraryIndex.episodeFavorites)
-          if (item.episodic)
+          if (item.episodic && (tab != 3 || ((selectedKinds.isEmpty || selectedKinds.contains(item.kind)) && (diaryGenre == null || item.genres.contains(diaryGenre)))))
             for (final number in item.favoriteEpisodes.toList()..sort())
-              (item: item, number: number),
+              if (tab != 3 || diaryMinimumRating <= (item.subRatings['episode:$number'] ?? 0))
+                (item: item, number: number),
     ];
     final preview = !favorites && selectedKinds.isEmpty;
     final game = selectedKind == MediaKind.game;
@@ -81,13 +82,23 @@ extension _LibraryPages on _LibraryScreenState {
       'Perfil',
     ][tab];
     final index = libraryIndex;
-    final historySource = tab == 3 && !favorites
-        ? index.candidates(kinds: selectedKinds, platform: platform).toList()
+    final now = DateTime.now();
+    final periodStart = switch (diaryPeriod) {
+      'week' => DateTime(now.year, now.month, now.day - 6),
+      'month' => DateTime(now.year, now.month),
+      'year' => DateTime(now.year),
+      _ => null,
+    };
+    bool diaryMatches(MediaEntry item) =>
+        (diaryGenre == null || item.genres.contains(diaryGenre)) &&
+        item.rating >= diaryMinimumRating;
+    final historySource = tab == 3 && diaryMode == 'history'
+        ? index.candidates(kinds: selectedKinds, platform: platform).where(diaryMatches).toList()
         : const <MediaEntry>[];
-    final historyCount = index.historyCount(historySource);
-    final activity = diaryOpen.contains('history') && historyCount > 0
-        ? index.history(historySource)
+    final activity = tab == 3 && diaryMode == 'history'
+        ? index.history(historySource).where((event) => periodStart == null || !event.record.at.toLocal().isBefore(periodStart)).toList()
         : const <LibraryActivity>[];
+    final historyCount = activity.length;
     final candidates = tab == 4
         ? const <MediaEntry>[]
         : index.candidates(
@@ -108,6 +119,11 @@ extension _LibraryPages on _LibraryScreenState {
       if (tab == 2 && !favorites) {
         if (wishlistGenre != null && !item.genres.contains(wishlistGenre)) return false;
         if (wishlistSalesOnly && !_hasFreshWishlistSale(item)) return false;
+      }
+      if (tab == 3) {
+        if (!diaryMatches(item)) return false;
+        if (favorites) return true;
+        return item.status.name == diaryMode;
       }
       if (favorites) return favoriteCategory != 'Episódios';
       return switch (tab) {
@@ -144,9 +160,8 @@ extension _LibraryPages on _LibraryScreenState {
     // individual activity rows, and respect the current category filters.
     final bulkCandidates = <String, MediaEntry>{
       for (final item in visible) item.id: item,
-      if (tab == 3 && !favorites)
-        for (final item in historySource)
-          if (item.history.isNotEmpty) item.id: item,
+      if (tab == 3 && diaryMode == 'history')
+        for (final event in activity) event.item.id: event.item,
     }.values.toList();
     final header = <Widget>[
       Row(
@@ -156,7 +171,7 @@ extension _LibraryPages on _LibraryScreenState {
             child: Text(
               tab == 4
                   ? heading
-                  : '$heading (${visible.length + favoriteEpisodes.length})',
+                  : '$heading (${tab == 3 && diaryMode == 'history' ? historyCount : visible.length + favoriteEpisodes.length})',
               style: Theme.of(context).textTheme.headlineSmall,
             ),
           ),
@@ -300,7 +315,31 @@ extension _LibraryPages on _LibraryScreenState {
         Row(
           children: [
             Expanded(
-              child: favorites
+              child: tab == 3
+                  ? MiauCategorySelect<String>(
+                      selected: diaryMode,
+                      options: const {
+                        'history': 'Histórico',
+                        'completed': 'Finalizadas',
+                        'paused': 'Pausadas',
+                        'dropped': 'Abandonadas',
+                        'notGame': 'Não é um jogo',
+                        'favorites': 'Favoritos',
+                      },
+                      icons: const {
+                        'history': Icons.history_rounded,
+                        'completed': Icons.check_circle_outline_rounded,
+                        'paused': Icons.pause_circle_outline_rounded,
+                        'dropped': Icons.remove_circle_outline_rounded,
+                        'notGame': Icons.apps_rounded,
+                        'favorites': Icons.favorite_border_rounded,
+                      },
+                      onChanged: (value) => rebuild(() {
+                        diaryMode = value;
+                        resetCategoryPreviews(tab);
+                      }),
+                    )
+                  : favorites
                   ? MiauCategorySelect<String>(
                       selected: favoriteCategory,
                       options: const {
@@ -350,7 +389,8 @@ extension _LibraryPages on _LibraryScreenState {
                   favorites ||
                   selectedKinds.length > 1 ||
                   platform != GamePlatformFilter.all ||
-                  (tab == 2 && (wishlistSort != 'library' || wishlistGenre != null || wishlistSalesOnly)),
+                  (tab == 2 && (wishlistSort != 'library' || wishlistGenre != null || wishlistSalesOnly)) ||
+                  (tab == 3 && (selectedKinds.isNotEmpty || diaryGenre != null || diaryMinimumRating > 0 || (diaryMode == 'history' && diaryPeriod != 'all'))),
               onPressed: () async {
                 final draftKinds = Set<MediaKind>.of(filtersFor(tab));
                 var draftFavorites = favorites;
@@ -359,6 +399,10 @@ extension _LibraryPages on _LibraryScreenState {
                 var draftSort = wishlistSort;
                 var draftGenre = wishlistGenres.contains(wishlistGenre) ? wishlistGenre : null;
                 var draftSalesOnly = wishlistSalesOnly;
+                var draftPeriod = diaryPeriod;
+                var draftDiaryGenre = diaryGenre;
+                var draftDiaryRating = diaryMinimumRating;
+                final diaryGenres = tab == 3 ? (items.expand((item) => item.genres).toSet().toList()..sort()) : <String>[];
                 final applied = await showModalBottomSheet<bool>(
                   context: context,
                   isScrollControlled: true,
@@ -380,7 +424,7 @@ extension _LibraryPages on _LibraryScreenState {
                             'Filtros',
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
-                          SwitchListTile(
+                          if (tab != 3) SwitchListTile(
                             title: const Text('Apenas favoritos'),
                             secondary: const Icon(
                               Icons.favorite_border_rounded,
@@ -389,7 +433,7 @@ extension _LibraryPages on _LibraryScreenState {
                             onChanged: (value) =>
                                 update(() => draftFavorites = value),
                           ),
-                          if (!draftFavorites) ...[
+                          if (!draftFavorites || tab == 3) ...[
                             const Text('Tipos de obra'),
                             Wrap(
                               spacing: 8,
@@ -466,6 +510,31 @@ extension _LibraryPages on _LibraryScreenState {
                               onChanged: (value) => update(() => draftSalesOnly = value),
                             ),
                           ],
+                          if (tab == 3) ...[
+                            if (diaryMode == 'history') ...[
+                              const SizedBox(height: 12),
+                              const Text('Período'),
+                              MiauCategorySelect<String>(
+                                selected: draftPeriod,
+                                options: const {'all': 'Todo o histórico', 'week': 'Últimos 7 dias', 'month': 'Este mês', 'year': 'Este ano'},
+                                onChanged: (value) => update(() => draftPeriod = value),
+                              ),
+                            ],
+                            const SizedBox(height: 12),
+                            const Text('Gênero'),
+                            MiauCategorySelect<String>(
+                              selected: draftDiaryGenre ?? '',
+                              options: {'': 'Todos os gêneros', for (final genre in diaryGenres) genre: genre},
+                              onChanged: (value) => update(() => draftDiaryGenre = value.isEmpty ? null : value),
+                            ),
+                            const SizedBox(height: 12),
+                            const Text('Minha avaliação mínima'),
+                            MiauCategorySelect<double>(
+                              selected: draftDiaryRating,
+                              options: const {0: 'Todas as avaliações', 1: '1 estrela', 2: '2 estrelas', 3: '3 estrelas', 4: '4 estrelas', 5: '5 estrelas'},
+                              onChanged: (value) => update(() => draftDiaryRating = value),
+                            ),
+                          ],
                           const SizedBox(height: 16),
                           FilledButton(
                             onPressed: () => Navigator.pop(sheetContext, true),
@@ -478,10 +547,12 @@ extension _LibraryPages on _LibraryScreenState {
                 );
                 if (applied != true || !mounted) return;
                 rebuild(() {
-                  if (draftFavorites) {
-                    favoriteTabs.add(tab);
-                  } else {
-                    favoriteTabs.remove(tab);
+                  if (tab != 3) {
+                    if (draftFavorites) {
+                      favoriteTabs.add(tab);
+                    } else {
+                      favoriteTabs.remove(tab);
+                    }
                   }
                   filtersFor(tab)
                     ..clear()
@@ -491,6 +562,11 @@ extension _LibraryPages on _LibraryScreenState {
                     wishlistSort = draftSort;
                     wishlistGenre = draftGenre;
                     wishlistSalesOnly = draftSalesOnly;
+                  }
+                  if (tab == 3) {
+                    diaryPeriod = draftPeriod;
+                    diaryGenre = draftDiaryGenre;
+                    diaryMinimumRating = draftDiaryRating;
                   }
                   resetCategoryPreviews(tab);
                 });
@@ -639,38 +715,36 @@ extension _LibraryPages on _LibraryScreenState {
       }
     }
     if (tab == 3) {
-      if (historyCount > 0) {
-        builders.add(
-          () => diarySection(
-            'history',
-            'Histórico',
-            Icons.history_rounded,
-            historyCount,
-          ),
-        );
-        if (diaryOpen.contains('history')) {
-          for (final category in MediaKind.values) {
-            final group = activity
-                .where((event) => event.item.kind == category)
-                .toList();
-            if (group.isEmpty) continue;
-            if (selectedKind == null) {
-              builders.add(
-                () => diaryCategory(kinds[category.index], group.length),
-              );
-            }
-            final key = '3:history:${category.name}';
-            final limit = categoryPreviewLimit(key, group.length, preview);
-            for (final event in group.take(limit)) {
-              builders.add(() => activityCard(event.item, event.record));
-            }
-            if (preview && group.length > 5) {
-              builders.add(() => categoryPreviewButton(key, group.length));
-            }
+      if (diaryMode == 'history') {
+        const key = '3:timeline';
+        final limit = categoryPreviewLimits[key] ?? 30;
+        DateTime? previousDay;
+        for (final event in activity.take(limit)) {
+          final date = event.record.at.toLocal();
+          final day = DateTime(date.year, date.month, date.day);
+          if (day != previousDay) {
+            builders.add(() => Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 4),
+              child: Text(MaterialLocalizations.of(context).formatFullDate(day), style: Theme.of(context).textTheme.labelLarge),
+            ));
+            previousDay = day;
           }
+          builders.add(() => activityCard(event.item, event.record));
+        }
+        if (activity.length > limit) {
+          builders.add(() => TextButton(
+            onPressed: () => rebuild(() => categoryPreviewLimits[key] = limit + 30),
+            child: const Text('Carregar mais atividades'),
+          ));
+        }
+      } else {
+        for (final item in visible) {
+          builders.add(() => KeyedSubtree(
+            key: ValueKey('diary-${item.id}'),
+            child: compactDiaryEntry(item),
+          ));
         }
       }
-      builders.addAll(diarySections(visible, selectedKind, preview: preview));
     } else if (tab == 2 && !favorites) {
       final groups = <(String, String, List<MediaEntry>)>[
         (
