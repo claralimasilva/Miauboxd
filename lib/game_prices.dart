@@ -5,7 +5,26 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'library.dart';
 import 'shared_catalog.dart';
+
+const gamePriceTtl = Duration(hours: 24);
+
+/// Only exact Steam identities, never a title guess or a console instance.
+int? steamPriceAppId(MediaEntry entry) {
+  if (entry.kind != MediaKind.game || entry.isSoftware ||
+      entry.playStation.isNotEmpty || entry.id.startsWith('psn:') ||
+      entry.source.toLowerCase() == 'playstation') return null;
+  final ids = catalogIdentifiers(entry)
+      .where((id) => id.startsWith('steam:'))
+      .map((id) => int.tryParse(id.substring(6)))
+      .whereType<int>()
+      .where((id) => id > 0 && id <= 4294967295)
+      .toSet();
+  return ids.length == 1 ? ids.single : null;
+}
 
 class GamePriceQuote {
   const GamePriceQuote({
@@ -88,7 +107,10 @@ typedef PriceRequest = Future<http.Response> Function(Map<String, Object>);
 
 /// Public regional prices only. No account-specific data is cached.
 class GamePriceService {
-  GamePriceService({this.request = requestSharedCatalog});
+  GamePriceService({this.request = requestSharedCatalog, this.persist = false});
+  final bool persist;
+  static const _diskPrefix = 'game_price_br_v1:';
+  Future<void> _diskQueue = Future<void>.value();
   final PriceRequest request;
   final _cache = <int, GamePriceQuote>{};
   final _pending = <int, Future<GamePriceQuote>>{};
@@ -104,7 +126,7 @@ class GamePriceService {
     final now = DateTime.now();
     final existing = cached(id);
     if (existing != null &&
-        now.difference(existing.checkedAt) < const Duration(hours: 1)) {
+        now.difference(existing.checkedAt) < gamePriceTtl) {
       return existing;
     }
     final active = _pending[id];
@@ -117,13 +139,60 @@ class GamePriceService {
     if (_pending.length >= 5 || _retryAfter.length >= 128) {
       throw const FormatException('Tente novamente mais tarde.');
     }
-    final task = _fetch(id);
+    final task = _restoreOrFetch(id);
     _pending[id] = task;
     try {
       return await task;
     } finally {
       _pending.remove(id);
     }
+  }
+
+  void _remember(int id, GamePriceQuote quote) {
+    _cache.remove(id);
+    _cache[id] = quote;
+    if (_cache.length > 64) _cache.remove(_cache.keys.first);
+  }
+
+  Future<GamePriceQuote> _restoreOrFetch(int id) async {
+    if (persist && cached(id) == null) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final raw = prefs.getString('$_diskPrefix$id');
+        if (raw != null) {
+          final quote = GamePriceQuote.fromJson(jsonDecode(raw), id);
+          _remember(id, quote);
+          if (DateTime.now().difference(quote.checkedAt) < gamePriceTtl) {
+            return quote;
+          }
+        }
+      } catch (_) {
+        // A disposable cache failure must not block the catalog.
+      }
+    }
+    return _fetch(id);
+  }
+
+  Future<void> _saveDisk(int id, String body) async {
+    if (!persist || body.length > 4096) return;
+    final task = _diskQueue.then((_) async {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('$_diskPrefix$id', body);
+      final keys = prefs.getKeys().where((k) => k.startsWith(_diskPrefix)).toList();
+      String stamp(String k) {
+        try {
+          return (jsonDecode(prefs.getString(k)!) as Map)['checkedAt'] as String;
+        } catch (_) {
+          return '';
+        }
+      }
+      keys.sort((a,b) => stamp(a).compareTo(stamp(b)));
+      while (keys.length > 128) {
+        await prefs.remove(keys.removeAt(0));
+      }
+    });
+    _diskQueue = task.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    try { await task; } catch (_) { /* cache is optional */ }
   }
 
   Future<GamePriceQuote> _fetch(int id) async {
@@ -144,9 +213,8 @@ class GamePriceService {
         throw const FormatException('Preços temporariamente indisponíveis.');
       }
       final quote = GamePriceQuote.fromJson(jsonDecode(response.body), id);
-      _cache.remove(id);
-      _cache[id] = quote;
-      if (_cache.length > 64) _cache.remove(_cache.keys.first);
+      _remember(id, quote);
+      await _saveDisk(id, response.body);
       return quote;
     } catch (_) {
       _retryAfter[id] = DateTime.now().add(const Duration(minutes: 1));
@@ -155,7 +223,7 @@ class GamePriceService {
   }
 }
 
-final gamePriceService = GamePriceService();
+final gamePriceService = GamePriceService(persist: true);
 
 class GamePricesPanel extends StatefulWidget {
   const GamePricesPanel({super.key, required this.appId, this.service});
@@ -170,6 +238,15 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
   GamePriceService get service => widget.service ?? gamePriceService;
   bool _busy = false;
   bool _error = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final quote = service.cached(widget.appId);
+    if (quote == null || DateTime.now().difference(quote.checkedAt) >= gamePriceTtl) {
+      _load();
+    }
+  }
 
   Future<void> _load() async {
     if (_busy) return;
@@ -191,7 +268,7 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
     final quote = service.cached(widget.appId);
     final stale =
         quote != null &&
-        DateTime.now().difference(quote.checkedAt) >= const Duration(hours: 1);
+        DateTime.now().difference(quote.checkedAt) >= gamePriceTtl;
     final theme = Theme.of(context);
     final link = quote?.link;
     final date = quote?.checkedAt;
@@ -201,8 +278,8 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Preços de PC • Brasil', style: theme.textTheme.titleSmall),
-            if (quote == null || stale || _error)
+            Text('Onde comprar • PC (Brasil)', style: theme.textTheme.titleMedium),
+            if (!_busy && (quote == null || stale || _error))
               TextButton.icon(
                 onPressed: _busy ? null : _load,
                 icon: const Icon(Icons.sell_outlined),
