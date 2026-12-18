@@ -70,7 +70,6 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Premiações da comunidade')),
       body: RefreshIndicator(
@@ -159,17 +158,17 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                               textAlign: TextAlign.center,
                             ),
                             const SizedBox(height: 8),
-                            for (final category in AwardCategory.values.where(
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                spacing: 8,
+                                children: [
+                                for (final category in AwardCategory.values.where(
                               (category) => category.prize == prize,
                             ))
-                              ListTile(
-                                dense: true,
-                                title: Text(category.label),
-                                trailing: Icon(
-                                  Icons.chevron_right,
-                                  color: colors.onSurfaceVariant,
-                                ),
-                                onTap: () => Navigator.of(context).push<void>(
+                              OutlinedButton(
+                                child: Text(category.label),
+                                onPressed: () => Navigator.of(context).push<void>(
                                   MaterialPageRoute(
                                     builder: (_) => AwardCategoryPage(
                                       category: category,
@@ -179,6 +178,9 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                                   ),
                                 ),
                               ),
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                       ),
