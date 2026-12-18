@@ -102,11 +102,15 @@ class WorkAvailability {
           final host = Uri.parse(url).host;
           if (host == 'store.steampowered.com' && appId != null) {
             offers.removeWhere(
-              (offer) => Uri.parse(offer.url).host == host &&
+              (offer) =>
+                  Uri.parse(offer.url).host == host &&
                   steamAppIdFromStoreUrl(offer.url) == null,
             );
-            if (offers.any((offer) =>
-                steamAppIdFromStoreUrl(offer.url) == appId)) continue;
+            if (offers.any(
+              (offer) => steamAppIdFromStoreUrl(offer.url) == appId,
+            )) {
+              continue;
+            }
           } else if (offers.any((offer) => Uri.parse(offer.url).host == host)) {
             continue;
           }
@@ -339,7 +343,11 @@ Future<Map<String, DateTime>> cachedWishlistSubscriptions(
 }
 
 class WorkAvailabilityPanel extends StatefulWidget {
-  const WorkAvailabilityPanel({super.key, required this.entry, this.showGamePrices = true});
+  const WorkAvailabilityPanel({
+    super.key,
+    required this.entry,
+    this.showGamePrices = true,
+  });
   final MediaEntry entry;
   final bool showGamePrices;
 
@@ -392,7 +400,10 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
       final game = widget.entry.kind == MediaKind.game;
       final anime = widget.entry.kind == MediaKind.anime;
       final offers = snapshot.data ?? const <AvailabilityOffer>[];
-      final canShowPrices = sharedCatalogEnabled && widget.showGamePrices && supportsSteamPrices(widget.entry);
+      final canShowPrices =
+          sharedCatalogEnabled &&
+          widget.showGamePrices &&
+          supportsSteamPrices(widget.entry);
       final steamId = canShowPrices
           ? steamPriceAppIdForOffers(widget.entry, offers.map((o) => o.url))
           : null;
@@ -433,8 +444,13 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
             ),
           if (steamId != null)
             GamePricesPanel(key: ValueKey(steamId), appId: steamId)
-          else if (canShowPrices && snapshot.connectionState == ConnectionState.done && !snapshot.hasError)
-            Text('Preço não confirmado: a edição da Steam não foi identificada.', style: Theme.of(context).textTheme.bodySmall),
+          else if (canShowPrices &&
+              snapshot.connectionState == ConnectionState.done &&
+              !snapshot.hasError)
+            Text(
+              'Preço não confirmado: a edição da Steam não foi identificada.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           Text(
             game
                 ? 'Lojas: RAWG e Steam. Não indica inclusão em assinaturas.'

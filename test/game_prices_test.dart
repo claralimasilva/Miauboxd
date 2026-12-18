@@ -27,16 +27,33 @@ void main() {
     const steam = 'https://store.steampowered.com/app/42/Game/';
     expect(steamAppIdFromStoreUrl(steam), 42);
     expect(steamAppIdFromStoreUrl('http://store.steampowered.com/app/42/'), 42);
-    expect(steamAppIdFromStoreUrl('https://store.steampowered.com/agecheck/app/42/'), 42);
-    expect(steamAppIdFromStoreUrl('https://store.steampowered.com:444/app/42/'), isNull);
-    expect(steamPriceAppIdForOffers(
-      MediaEntry(id: 'psn:42', title: 'Console', kind: MediaKind.game),
-      [steam],
-    ), isNull);
-    expect(steamPriceAppIdForOffers(
-      MediaEntry(id: 'rawg:8', title: 'Game', kind: MediaKind.game, sourceUrl: steam),
-      [],
-    ), 42);
+    expect(
+      steamAppIdFromStoreUrl('https://store.steampowered.com/agecheck/app/42/'),
+      42,
+    );
+    expect(
+      steamAppIdFromStoreUrl('https://store.steampowered.com:444/app/42/'),
+      isNull,
+    );
+    expect(
+      steamPriceAppIdForOffers(
+        MediaEntry(id: 'psn:42', title: 'Console', kind: MediaKind.game),
+        [steam],
+      ),
+      isNull,
+    );
+    expect(
+      steamPriceAppIdForOffers(
+        MediaEntry(
+          id: 'rawg:8',
+          title: 'Game',
+          kind: MediaKind.game,
+          sourceUrl: steam,
+        ),
+        [],
+      ),
+      42,
+    );
     expect(steamPriceAppIdForOffers(game, [steam]), 42);
     expect(
       steamPriceAppIdForOffers(game, [

@@ -22,7 +22,9 @@ int? steamAppIdFromStoreUrl(String value) {
       uri.port != (uri.scheme == 'https' ? 443 : 80)) {
     return null;
   }
-  final match = RegExp(r'^/(?:agecheck/)?app/([1-9][0-9]*)(?:/|$)').firstMatch(uri.path);
+  final match = RegExp(
+    r'^/(?:agecheck/)?app/([1-9][0-9]*)(?:/|$)',
+  ).firstMatch(uri.path);
   final id = int.tryParse(match?.group(1) ?? '');
   return id != null && id <= 4294967295 ? id : null;
 }
