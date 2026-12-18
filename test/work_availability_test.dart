@@ -4,9 +4,41 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:miauboxd/library.dart';
+import 'package:miauboxd/api_cache.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/work_availability.dart';
 
 void main() {
+  test('wishlist filter uses only fresh regional subscription cache', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    var requests = 0;
+    final inner = MockClient((request) async {
+      requests++;
+      return http.Response(
+        '{"results":{"BR":{"flatrate":[{"provider_name":"Netflix"}],"rent":[{"provider_name":"Apple TV+"}]},"US":{"flatrate":[{"provider_name":"Other"}]}}}',
+        200,
+      );
+    });
+    final client = ApiCacheClient(inner, prefs);
+    final film = MediaEntry(id: 'tmdb:movie:731', title: 'Film', kind: MediaKind.film, status: MediaStatus.planned);
+    final unknown = MediaEntry(id: 'tmdb:movie:732', title: 'Unknown', kind: MediaKind.film, status: MediaStatus.planned);
+    await WorkAvailability(client).load(film, tmdb: 'personal');
+    expect(requests, 1);
+    final hits = await cachedWishlistSubscriptions([film, unknown], prefs, {'Netflix'}, country: 'BR');
+    expect(hits.keys, [film.id]);
+    expect(hits[film.id]!.isAfter(DateTime.now()), isTrue);
+    expect(await cachedWishlistSubscriptions([film], prefs, {'Netflix'}, country: 'US'), isEmpty);
+    expect(await cachedWishlistSubscriptions([film], prefs, {'Apple TV+'}, country: 'BR'), isEmpty);
+    expect(requests, 1);
+    final strict = ApiCacheClient(inner, prefs, cacheOnly: true, closeInner: false, clock: () => DateTime.now().add(const Duration(days: 2)));
+    await expectLater(strict.get(Uri.https('api.themoviedb.org', '/3/movie/731/watch/providers', {'api_key': 'other'})), throwsA(isA<http.ClientException>()));
+    await expectLater(strict.get(Uri.https('example.org', '/private'), headers: {'Authorization': 'Bearer test'}), throwsA(isA<http.ClientException>()));
+    expect(requests, 1);
+    strict.close();
+    client.close();
+  });
+
   test(
     'watch providers select Brazil and distinguish subscription and rental',
     () async {
