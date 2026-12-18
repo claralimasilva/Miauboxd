@@ -550,7 +550,7 @@ class _CollectionShareState extends State<_CollectionShare> {
                         widget.collection.title,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
-                          fontFamily: 'Fredoka',
+                          fontFamily: 'Quicksand',
                           fontSize: 24,
                         ),
                       ),

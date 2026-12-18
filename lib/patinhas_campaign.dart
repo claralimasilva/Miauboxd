@@ -164,7 +164,7 @@ class PatinhasCampaignBanner extends StatelessWidget {
               'Patinhas do Ano $year',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontFamily: 'Fredoka', fontSize: 16),
+              style: const TextStyle(fontFamily: 'Quicksand', fontSize: 16),
             ),
           ),
         ],

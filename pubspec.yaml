@@ -34,9 +34,9 @@ flutter:
   assets:
     - assets/
   fonts:
-    - family: Fredoka
+    - family: Quicksand
       fonts:
-        - asset: assets/fonts/Fredoka.ttf
+        - asset: assets/fonts/Quicksand.ttf
     - family: Nunito
       fonts:
         - asset: assets/fonts/Nunito.ttf

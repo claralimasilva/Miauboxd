@@ -313,7 +313,7 @@ class CompactRetrospective extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               'Meu período · ${stats.period}',
-              style: const TextStyle(fontFamily: 'Fredoka', fontSize: 24),
+              style: const TextStyle(fontFamily: 'Quicksand', fontSize: 24),
               textAlign: TextAlign.center,
             ),
             Text('${stats.totalWorks} obras · ${stats.activities} atividades'),

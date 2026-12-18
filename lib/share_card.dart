@@ -548,7 +548,7 @@ class ShareCardArtwork extends StatelessWidget {
                           maxLines: story ? 5 : 3,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontFamily: 'Fredoka',
+                            fontFamily: 'Quicksand',
                             fontSize: 23,
                             fontWeight: FontWeight.w600,
                             height: 1.1,

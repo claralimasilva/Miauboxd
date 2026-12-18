@@ -58,9 +58,9 @@ void main() {
     final app = MiauboxdApp(prefs: await SharedPreferences.getInstance());
     for (final brightness in Brightness.values) {
       final theme = app.theme(brightness);
-      expect(theme.textTheme.headlineSmall?.fontFamily, 'Fredoka');
+      expect(theme.textTheme.headlineSmall?.fontFamily, 'Quicksand');
       expect(theme.textTheme.bodyMedium?.fontFamily, 'Nunito');
-      expect(theme.textTheme.titleSmall?.fontFamily, 'Fredoka');
+      expect(theme.textTheme.titleSmall?.fontFamily, 'Quicksand');
     }
   });
 

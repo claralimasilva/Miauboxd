@@ -451,7 +451,7 @@ class RetrospectiveCard extends StatelessWidget {
             Text(
               'Minha retrospectiva',
               textAlign: TextAlign.center,
-              style: const TextStyle(fontFamily: 'Fredoka', fontSize: 26),
+              style: const TextStyle(fontFamily: 'Quicksand', fontSize: 26),
             ),
             Text(stats.period, textAlign: TextAlign.center),
             const SizedBox(height: 16),

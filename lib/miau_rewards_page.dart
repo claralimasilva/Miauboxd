@@ -607,7 +607,7 @@ class _RewardShareState extends State<_RewardShare> {
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: Color(0xFF61374B),
-                    fontFamily: 'Fredoka',
+                    fontFamily: 'Quicksand',
                     fontSize: 28,
                   ),
                 ),

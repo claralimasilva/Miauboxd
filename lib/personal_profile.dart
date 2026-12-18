@@ -337,7 +337,7 @@ class ProfileArtwork extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontFamily: 'Fredoka',
+                                fontFamily: 'Quicksand',
                                 fontSize: story ? 26 : 21,
                                 fontWeight: FontWeight.w600,
                                 color: ink,
@@ -443,7 +443,7 @@ class ProfileArtwork extends StatelessWidget {
                                                 child: Text(
                                                   row.$2,
                                                   style: TextStyle(
-                                                    fontFamily: 'Fredoka',
+                                                    fontFamily: 'Quicksand',
                                                     fontSize: story ? 27 : 18,
                                                     fontWeight: FontWeight.w600,
                                                     color: tileInk,
