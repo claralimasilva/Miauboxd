@@ -152,7 +152,7 @@ class SocialReviewInteractions {
       user,
       query: {
         'select':
-            'id,author_id,reply_to,body,author:miauboxd_social_profiles!${_replyTable}_author_id_fkey(username,display_name,avatar),recipient:miauboxd_social_profiles!${_replyTable}_reply_to_fkey(username)',
+            'id,author_id,reply_to,body,author:miauboxd_social_profiles!${_replyTable}_author_id_fkey(username,display_name,avatar,photo_png),recipient:miauboxd_social_profiles!${_replyTable}_reply_to_fkey(username)',
         _rootColumn: 'eq.$root',
         'order': 'created_at.desc,id.desc',
         'offset': '$offset',
@@ -162,11 +162,43 @@ class SocialReviewInteractions {
     if (rows is! List || rows.length > pageSize) {
       throw const FormatException('Respostas inválidas.');
     }
-    return rows
+    final replies = rows
         .whereType<Map>()
         .where((row) => row['author'] is Map)
         .map(CommunityReplyPreview.fromJson)
         .toList();
+    final reactions = await replyReactions(root, replies.map((row) => row.id).toList(), user: user);
+    return [for (final row in replies) row.withReaction(reactions[row.id]?.total ?? 0, reactions[row.id]?.liked ?? false)];
+  }
+
+  Future<Map<String, ReviewReaction>> replyReactions(
+    String root, List<String> ids, {required String user}
+  ) async {
+    if (ids.isEmpty) return {};
+    if (ids.length > pageSize) throw const FormatException('Curtidas inválidas.');
+    final rows = await _request(
+      'rpc/miauboxd_social_${_scope}_reactions', user, method: 'POST',
+      body: {'root': root, 'targets': ids},
+    );
+    if (rows is! List || rows.length > ids.length) {
+      throw const FormatException('Curtidas inválidas.');
+    }
+    return {for (final row in rows) if (ids.contains(row['target_id']))
+      row['target_id'] as String: ReviewReaction((row['total'] as num).toInt(), row['liked'] == true)};
+  }
+
+  Future<ReviewReaction> setReplyLike(String root, String id, {required String user, required bool wanted}) async {
+    if (root == id) throw const FormatException('Resposta inválida.');
+    await like(root, id, user: user, wanted: wanted);
+    final visible = await _request(_replyTable, user, query: {
+      'select': 'id', _rootColumn: 'eq.$root', 'id': 'eq.$id', 'limit': '1',
+    });
+    if (visible is! List || visible.length != 1 || visible.single['id'] != id) {
+      throw const CloudFailure('Resposta indisponível.');
+    }
+    final result = (await replyReactions(root, [id], user: user))[id] ?? const ReviewReaction(0, false);
+    if (result.liked != wanted) throw const CloudFailure('Não foi possível confirmar a curtida.');
+    return result;
   }
 
   Future<void> sendConfirmed(
@@ -215,7 +247,7 @@ class SocialReviewInteractions {
       user,
       query: {
         'select':
-            'id,author_id,reply_to,body,author:miauboxd_social_profiles!${_replyTable}_author_id_fkey(username,display_name,avatar),recipient:miauboxd_social_profiles!${_replyTable}_reply_to_fkey(username)',
+            'id,author_id,reply_to,body,author:miauboxd_social_profiles!${_replyTable}_author_id_fkey(username,display_name,avatar,photo_png),recipient:miauboxd_social_profiles!${_replyTable}_reply_to_fkey(username)',
         _rootColumn: 'eq.$root',
         'order': 'id.asc',
         'limit': '$pageSize',
