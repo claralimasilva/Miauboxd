@@ -49,6 +49,10 @@ class GamePriceQuote {
   final int? regularRetail, discount;
   final DateTime? expiry;
   bool get expired => expiry != null && !expiry!.isAfter(DateTime.now());
+  bool freshAt(DateTime now, {required bool steam}) {
+    final validUntil = checkedAt.add(steam && (discount ?? 0) > 0 && expiry != null ? const Duration(days: 7) : gamePriceTtl);
+    return now.isBefore(validUntil) && (!steam || expiry == null || now.isBefore(expiry!));
+  }
   bool get discounted => !expired && retail != null && regularRetail != null && regularRetail! > retail! && (discount ?? 0) > 0;
 
   bool get hasPrices =>
@@ -77,12 +81,11 @@ class GamePriceQuote {
       throw const FormatException('Oferta inválida.');
     }
     final uri = Uri.parse(offer['url'] as String);
-    if (uri.scheme != 'https' ||
-        uri.port != 443 ||
-        uri.userInfo.isNotEmpty ||
-        (steam
-            ? !const {'isthereanydeal.com', 'www.isthereanydeal.com', 'next.isthereanydeal.com'}.contains(uri.host)
-            : uri.host != 'gg.deals' || uri.hasQuery || uri.hasFragment || !RegExp(r'^/game/[a-zA-Z0-9-]+/) {
+    final validHost = steam
+        ? const {'isthereanydeal.com', 'www.isthereanydeal.com', 'next.isthereanydeal.com'}.contains(uri.host)
+        : uri.host == 'gg.deals' && !uri.hasQuery && !uri.hasFragment &&
+          RegExp(r'^/game/[a-zA-Z0-9-]+/$').hasMatch(uri.path);
+    if (uri.scheme != 'https' || uri.port != 443 || uri.userInfo.isNotEmpty || !validHost) {
       throw const FormatException('Link inválido.');
     }
     int? amount(String key) {
@@ -95,7 +98,9 @@ class GamePriceQuote {
     }
 
     final cut = steam ? amount('discount') : null;
-    if (cut != null && cut > 100) throw const FormatException('Desconto inválido.');
+    if (cut != null && cut > 100) {
+      throw const FormatException('Desconto inválido.');
+    }
     final expiry = steam && offer['expiry'] != null ? DateTime.parse(offer['expiry'] as String) : null;
     return GamePriceQuote(
       checkedAt: at,
@@ -143,7 +148,7 @@ class GamePriceService {
     }
     final now = DateTime.now();
     final existing = cached(id);
-    if (existing != null && now.difference(existing.checkedAt) < gamePriceTtl) {
+    if (existing != null && existing.freshAt(now, steam: steam)) {
       return existing;
     }
     final active = _pending[id];
@@ -179,7 +184,7 @@ class GamePriceService {
         if (raw != null) {
           final quote = GamePriceQuote.fromJson(jsonDecode(raw), id, steam: steam);
           _remember(id, quote);
-          if (DateTime.now().difference(quote.checkedAt) < gamePriceTtl) {
+          if (quote.freshAt(DateTime.now(), steam: steam)) {
             return quote;
           }
         }
@@ -313,9 +318,11 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
     if (_expanded) _load();
   }
 
+  String _dateLabel(DateTime date) => '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+
   String _stamp(GamePriceQuote quote) {
     final date = quote.checkedAt;
-    final stale = DateTime.now().difference(date) >= gamePriceTtl || quote.expired;
+    final stale = !quote.freshAt(DateTime.now(), steam: quote.discount != null);
     return '${stale ? 'Desatualizado • ' : ''}Consultado em ${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year} às ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
   }
 
@@ -336,7 +343,7 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
             const SizedBox(height: 6),
             const Text('Steam'),
             if (_steamBusy && price == null) const LinearProgressIndicator(),
-            if (price != null && price.retail != null) ...[
+            if (price != null && price.retail != null && !price.expired) ...[
               Wrap(
                 spacing: 8,
                 runSpacing: 4,
@@ -350,8 +357,10 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
               ),
             ] else if (!_steamBusy)
               const Text('Preço da Steam indisponível.'),
+            if (price != null && price.discounted && price.expiry != null)
+              Text('Oferta até ${_dateLabel(price.expiry!.toLocal())}', style: theme.textTheme.bodySmall),
             if (price != null) Text(_stamp(price), style: theme.textTheme.bodySmall),
-            if (_steamError || (price?.expired ?? false))
+            if (_steamError || (price != null && !price.freshAt(DateTime.now(), steam: true)))
               TextButton(onPressed: _steamBusy ? null : _loadSteam, child: const Text('Tentar atualizar')),
             if (steamLink != null)
               TextButton(onPressed: () => launchUrl(steamLink, mode: LaunchMode.externalApplication), child: const Text('Fonte: IsThereAnyDeal'))
