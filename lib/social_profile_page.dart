@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -126,7 +127,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: const ['png', 'jpg', 'jpeg', 'webp'],
-        withData: false,
+        withData: kIsWeb,
       );
       if (result == null) return;
       final file = result.files.single;
