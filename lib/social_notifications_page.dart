@@ -422,10 +422,11 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   @override
   void initState() {
     super.initState();
-    if (_promotionsTab)
+    if (_promotionsTab) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _loadPrices();
       });
+    }
     WidgetsBinding.instance.addObserver(this);
     // Capture the library scope at route entry, not after an account change.
     _localScope = widget.releaseInbox?.scope;
