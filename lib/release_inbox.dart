@@ -108,14 +108,19 @@ class ReleaseInbox extends ChangeNotifier {
           entry.id,
     };
     final current = <String, EpisodeRelease>{
-      for (final release in releaseNoticeEvents(releases, reminderHour: reminderHour))
+      for (final release in releaseNoticeEvents(
+        releases,
+        reminderHour: reminderHour,
+      ))
         if (tracked.contains(release.entryId)) release.key: release,
     };
     bool retained(EpisodeRelease release) =>
         tracked.contains(release.entryId) &&
         !release.at.isAfter(now) &&
         now.difference(release.at) <= retention &&
-        (!release.advance || current.containsKey(release.key) || !release.releaseAt!.isAfter(now)) &&
+        (!release.advance ||
+            current.containsKey(release.key) ||
+            !release.releaseAt!.isAfter(now)) &&
         (current[release.key] == null ||
             current[release.key]!.at.isAtSameMomentAs(release.at));
     _notices.removeWhere((_, notice) => !retained(notice.release));

@@ -65,7 +65,12 @@ Iterable<EpisodeRelease> releaseNoticeEvents(
       entryId: release.entryId,
       title: release.title,
       episode: release.episode,
-      at: DateTime(day.year, day.month, day.day - 1, reminderHour.clamp(0, 23).toInt()),
+      at: DateTime(
+        day.year,
+        day.month,
+        day.day - 1,
+        reminderHour.clamp(0, 23).toInt(),
+      ),
       exactTime: false,
       wholeWork: release.wholeWork,
       releaseAt: release.at,
@@ -245,9 +250,11 @@ Future<EpisodeRelease?> upcomingRelease(
     // The primary entry can be Kitsu or TMDB after metadata repair/import.
     // Only use exact stored AniList/MAL identifiers, never title guessing.
     final identifiers = [entry.id, ...entry.externalIds];
-    final animeId = identifiers.where(
-      (value) => RegExp(r'^(anilist|mal):[1-9][0-9]*$').hasMatch(value),
-    ).firstOrNull;
+    final animeId = identifiers
+        .where(
+          (value) => RegExp(r'^(anilist|mal):[1-9][0-9]*$').hasMatch(value),
+        )
+        .firstOrNull;
     if (animeId == null) return null;
     final numeric = int.tryParse(animeId.split(':').last);
     if (numeric == null) return null;
@@ -277,7 +284,9 @@ Future<EpisodeRelease?> upcomingRelease(
     // Explicit null means the catalog no longer confirms a date.
     // Do not schedule a withdrawn date; malformed or missing data is a failure.
     if (next == null) return null;
-    if (next is! JsonMap || next['episode'] is! int || next['airingAt'] is! int) {
+    if (next is! JsonMap ||
+        next['episode'] is! int ||
+        next['airingAt'] is! int) {
       throw const CatalogException('Agenda indisponível.');
     }
     return make(

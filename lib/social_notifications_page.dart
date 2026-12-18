@@ -972,10 +972,10 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
           icon: const Icon(Icons.done_all_rounded),
         ),
         IconButton(
-            tooltip: 'Atualizar',
-            onPressed: _busy ? null : _refreshAll,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
+          tooltip: 'Atualizar',
+          onPressed: _busy ? null : _refreshAll,
+          icon: const Icon(Icons.refresh_rounded),
+        ),
       ],
     ),
     body: RefreshIndicator(
@@ -995,71 +995,75 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
             dense: true,
             leading: const Icon(Icons.tune_rounded),
             title: const Text('Configurações de notificações'),
-            trailing: Icon(_showPreferences ? Icons.expand_less : Icons.expand_more),
+            trailing: Icon(
+              _showPreferences ? Icons.expand_less : Icons.expand_more,
+            ),
             onTap: () => setState(() => _showPreferences = !_showPreferences),
           ),
           if (_showPreferences) ...[
-          if (_enabled != null)
-            SwitchListTile(
-              dense: true,
-              title: const Text('Notificações sociais'),
-              subtitle: const Text(
-                'Curtidas, respostas, menções e seguidores.',
-              ),
-              value: _enabled!,
-              onChanged: _busy
-                  ? null
-                  : (value) => _change(() async {
-                      await _service.setEnabled(_user, value);
-                      if (!value && isAndroidNative) {
-                        final cloud = MiauCloud(_client);
-                        await cloud.readSession();
-                        if (cloud.userId == widget.user) {
-                          await AndroidSocialPush.revoke(cloud);
-                          await _readPush();
-                        }
-                      }
-                    }),
-            ),
-          if (isAndroidNative && _enabled == true) ...[
-            SwitchListTile(
-              dense: true,
-              title: const Text('Avisos sociais na gaveta'),
-              subtitle: Text(
-                _pushBusy
-                    ? 'Confirmando o registro deste aparelho…'
-                    : _pushProblem?.message ??
-                          (_pushActive
-                              ? 'Aparelho registrado para receber avisos sociais.'
-                              : 'Receber avisos neste aparelho com o aplicativo fechado.'),
-              ),
-              value: _pushActive,
-              onChanged: _pushBusy || _busy || !_pushChecked || !_pushConfigured
-                  ? null
-                  : _togglePush,
-            ),
-            if (_pushProblem?.needsSettings == true)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: _openPushSettings,
-                  icon: const Icon(Icons.settings_outlined),
-                  label: const Text('Configurações de notificações'),
+            if (_enabled != null)
+              SwitchListTile(
+                dense: true,
+                title: const Text('Notificações sociais'),
+                subtitle: const Text(
+                  'Curtidas, respostas, menções e seguidores.',
                 ),
+                value: _enabled!,
+                onChanged: _busy
+                    ? null
+                    : (value) => _change(() async {
+                        await _service.setEnabled(_user, value);
+                        if (!value && isAndroidNative) {
+                          final cloud = MiauCloud(_client);
+                          await cloud.readSession();
+                          if (cloud.userId == widget.user) {
+                            await AndroidSocialPush.revoke(cloud);
+                            await _readPush();
+                          }
+                        }
+                      }),
               ),
-          ],
-          if (_weeklyEnabled != null)
-            SwitchListTile(
-              dense: true,
-              title: const Text('Resumo semanal de atividades'),
-              subtitle: const Text(
-                'Só quando houver novidades de quem você segue. No máximo uma vez por semana.',
+            if (isAndroidNative && _enabled == true) ...[
+              SwitchListTile(
+                dense: true,
+                title: const Text('Avisos sociais na gaveta'),
+                subtitle: Text(
+                  _pushBusy
+                      ? 'Confirmando o registro deste aparelho…'
+                      : _pushProblem?.message ??
+                            (_pushActive
+                                ? 'Aparelho registrado para receber avisos sociais.'
+                                : 'Receber avisos neste aparelho com o aplicativo fechado.'),
+                ),
+                value: _pushActive,
+                onChanged:
+                    _pushBusy || _busy || !_pushChecked || !_pushConfigured
+                    ? null
+                    : _togglePush,
               ),
-              value: _weeklyEnabled!,
-              onChanged: _busy
-                  ? null
-                  : (value) => _change(() => _service.setWeekly(_user, value)),
-            ),
+              if (_pushProblem?.needsSettings == true)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _openPushSettings,
+                    icon: const Icon(Icons.settings_outlined),
+                    label: const Text('Configurações de notificações'),
+                  ),
+                ),
+            ],
+            if (_weeklyEnabled != null)
+              SwitchListTile(
+                dense: true,
+                title: const Text('Resumo semanal de atividades'),
+                subtitle: const Text(
+                  'Só quando houver novidades de quem você segue. No máximo uma vez por semana.',
+                ),
+                value: _weeklyEnabled!,
+                onChanged: _busy
+                    ? null
+                    : (value) =>
+                          _change(() => _service.setWeekly(_user, value)),
+              ),
             if (isAndroidNative)
               ListTile(
                 leading: const Icon(Icons.settings_outlined),
@@ -1076,130 +1080,130 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
               ],
               selected: {_communityTab},
               showSelectedIcon: false,
-              onSelectionChanged: (value) => setState(() => _communityTab = value.single),
+              onSelectionChanged: (value) =>
+                  setState(() => _communityTab = value.single),
             ),
           ),
           if (!_communityTab) ...[
-          if (widget.releaseInbox != null) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-              child: Text(
-                'Lançamentos',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-            if (_local.isEmpty)
-              const ListTile(
-                title: Text('Nenhum aviso de lançamento recente.'),
-              ),
-            for (final notice in _local)
-              ListTile(
-                key: ValueKey('release:${notice.id}'),
-                leading: Icon(
-                  notice.release.wholeWork
-                      ? Icons.event_available_outlined
-                      : Icons.play_circle_outline_rounded,
+            if (widget.releaseInbox != null) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                child: Text(
+                  'Lançamentos',
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
+              ),
+              if (_local.isEmpty)
+                const ListTile(
+                  title: Text('Nenhum aviso de lançamento recente.'),
+                ),
+              for (final notice in _local)
+                ListTile(
+                  key: ValueKey('release:${notice.id}'),
+                  leading: Icon(
+                    notice.release.wholeWork
+                        ? Icons.event_available_outlined
+                        : Icons.play_circle_outline_rounded,
+                  ),
+                  title: Text(
+                    notice.release.title,
+                    style: TextStyle(
+                      fontWeight: notice.seen
+                          ? FontWeight.normal
+                          : FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: Text(
+                    notice.release.advance
+                        ? '${notice.release.episode} · Lembrete de véspera\nEstreia: ${_date(notice.release.releaseAt!)}'
+                        : '${notice.release.episode} · Estreia prevista pelo catálogo\n${_date(notice.release.at)}',
+                  ),
+                  trailing: notice.seen
+                      ? null
+                      : Icon(
+                          Icons.circle,
+                          size: 9,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                  onTap: () => _openLocal(notice),
+                ),
+            ],
+          ],
+          if (_communityTab) ...[
+            if (widget.user == null)
+              const ListTile(
                 title: Text(
-                  notice.release.title,
+                  'Entre na Conta Miau para ver as interações sociais.',
+                ),
+              ),
+            if (_digest != null)
+              ListTile(
+                key: ValueKey('weekly:${_digest!.id}'),
+                leading: const Icon(Icons.dynamic_feed_rounded),
+                title: Text(
+                  'Miau! Tem novidades de quem você segue.',
                   style: TextStyle(
-                    fontWeight: notice.seen
+                    fontWeight: _digest!.seen
                         ? FontWeight.normal
                         : FontWeight.bold,
                   ),
                 ),
-                subtitle: Text(
-                  notice.release.advance
-                      ? '${notice.release.episode} · Lembrete de véspera\nEstreia: ${_date(notice.release.releaseAt!)}'
-                      : '${notice.release.episode} · Estreia prevista pelo catálogo\n${_date(notice.release.at)}',
-                ),
-                trailing: notice.seen
+                subtitle: Text('Veja as atividades · ${_date(_digest!.at)}'),
+                trailing: _digest!.seen
                     ? null
                     : Icon(
                         Icons.circle,
                         size: 9,
                         color: Theme.of(context).colorScheme.primary,
                       ),
-                onTap: () => _openLocal(notice),
+                onTap: _busy ? null : _openDigest,
               ),
-          ],
-
-          ],
-          if (_communityTab) ...[
-          if (widget.user == null)
-            const ListTile(
-              title: Text(
-                'Entre na Conta Miau para ver as interações sociais.',
+            if (_busy && _enabled == null) const LinearProgressIndicator(),
+            if (_error != null) ...[
+              Text(_error!),
+              TextButton(
+                onPressed: _busy ? null : () => _load(),
+                child: const Text('Tentar novamente'),
               ),
-            ),
-          if (_digest != null)
-            ListTile(
-              key: ValueKey('weekly:${_digest!.id}'),
-              leading: const Icon(Icons.dynamic_feed_rounded),
-              title: Text(
-                'Miau! Tem novidades de quem você segue.',
-                style: TextStyle(
-                  fontWeight: _digest!.seen
-                      ? FontWeight.normal
-                      : FontWeight.bold,
+            ],
+            if (_enabled == false)
+              const ListTile(
+                title: Text('Notificações desativadas.'),
+                subtitle: Text('Ative para receber novas interações.'),
+              ),
+            if (_enabled == true && _rows.isEmpty && _digest == null && !_busy)
+              const ListTile(title: Text('Nenhuma notificação recente.')),
+            for (final row in _rows)
+              ListTile(
+                key: ValueKey(row.id),
+                leading: SocialAvatar(index: row.avatar),
+                title: Text(
+                  '@${row.username} ${row.label}',
+                  style: TextStyle(
+                    fontWeight: row.seen ? FontWeight.normal : FontWeight.bold,
+                  ),
                 ),
-              ),
-              subtitle: Text('Veja as atividades · ${_date(_digest!.at)}'),
-              trailing: _digest!.seen
-                  ? null
-                  : Icon(
-                      Icons.circle,
-                      size: 9,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-              onTap: _busy ? null : _openDigest,
-            ),
-          if (_busy && _enabled == null) const LinearProgressIndicator(),
-          if (_error != null) ...[
-            Text(_error!),
-            TextButton(
-              onPressed: _busy ? null : () => _load(),
-              child: const Text('Tentar novamente'),
-            ),
-          ],
-          if (_enabled == false)
-            const ListTile(
-              title: Text('Notificações desativadas.'),
-              subtitle: Text('Ative para receber novas interações.'),
-            ),
-          if (_enabled == true && _rows.isEmpty && _digest == null && !_busy)
-            const ListTile(title: Text('Nenhuma notificação recente.')),
-          for (final row in _rows)
-            ListTile(
-              key: ValueKey(row.id),
-              leading: SocialAvatar(index: row.avatar),
-              title: Text(
-                '@${row.username} ${row.label}',
-                style: TextStyle(
-                  fontWeight: row.seen ? FontWeight.normal : FontWeight.bold,
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_date(row.at)),
+                    if (row.kind <= 1) _followActions(row),
+                  ],
                 ),
+                trailing: row.seen
+                    ? null
+                    : Icon(
+                        Icons.circle,
+                        size: 9,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                onTap: _busy ? null : () => _open(row),
               ),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(_date(row.at)),
-                  if (row.kind <= 1) _followActions(row),
-                ],
+            if (_more)
+              TextButton(
+                onPressed: _busy ? null : () => _load(append: true),
+                child: const Text('Carregar mais'),
               ),
-              trailing: row.seen
-                  ? null
-                  : Icon(
-                      Icons.circle,
-                      size: 9,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-              onTap: _busy ? null : () => _open(row),
-            ),
-          if (_more)
-            TextButton(
-              onPressed: _busy ? null : () => _load(append: true),
-              child: const Text('Carregar mais'),
-            ),
           ],
         ],
       ),

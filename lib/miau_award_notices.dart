@@ -154,12 +154,12 @@ class _AwardInboxTileState extends State<AwardInboxTile> {
     children: [
       if (widget.showPreference)
         SwitchListTile(
-        dense: true,
-        title: const Text('Avisos das premiações'),
-        subtitle: const Text('Abertura, prazo e resultados nesta central.'),
-        value: enabled,
-        onChanged: prefs == null || saving ? null : toggle,
-      ),
+          dense: true,
+          title: const Text('Avisos das premiações'),
+          subtitle: const Text('Abertura, prazo e resultados nesta central.'),
+          value: enabled,
+          onChanged: prefs == null || saving ? null : toggle,
+        ),
       if (enabled && loading) const LinearProgressIndicator(),
       if (enabled && failed)
         TextButton(

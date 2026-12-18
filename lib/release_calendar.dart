@@ -83,14 +83,17 @@ class ReleaseCalendarController extends ChangeNotifier {
     if (!isAndroidNative) return;
     if (disposed || ticket != _scheduleGeneration) return;
     final rows = [
-      for (final release in releaseNoticeEvents(eligibleReleases(
-        releases,
-        snapshot,
-        now: DateTime.now(),
-        enabled: enabled,
-        muted: muted,
-        recoverRecent: true,
-      ), reminderHour: hour))
+      for (final release in releaseNoticeEvents(
+        eligibleReleases(
+          releases,
+          snapshot,
+          now: DateTime.now(),
+          enabled: enabled,
+          muted: muted,
+          recoverRecent: true,
+        ),
+        reminderHour: hour,
+      ))
         {...release.toJson(), 'key': release.key},
     ];
     try {
