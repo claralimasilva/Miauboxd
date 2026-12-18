@@ -55,6 +55,8 @@ class CompactDiaryShortcuts extends StatelessWidget {
               text: TextSpan(text: shortcut.label, style: style),
               textDirection: Directionality.of(context),
               textScaler: scaler,
+              maxLines: columns == 2 ? 1 : null,
+              ellipsis: columns == 2 ? '…' : null,
             )..layout(
               maxWidth: (width - 52)
                   .clamp(1.0, width > 1 ? width : 1.0)
@@ -94,6 +96,10 @@ class CompactDiaryShortcuts extends StatelessWidget {
                           child: Text(
                             shortcut.label,
                             textAlign: TextAlign.center,
+                            maxLines: columns == 2 ? 1 : null,
+                            overflow: columns == 2
+                                ? TextOverflow.ellipsis
+                                : null,
                             style: style,
                           ),
                         ),

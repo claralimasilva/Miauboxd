@@ -154,7 +154,7 @@ void main() {
     expect(find.text('2 obras excluídas'), findsOneWidget);
     final notice = tester.widget<SnackBar>(find.byType(SnackBar));
     expect(notice.persist, isFalse);
-    expect(notice.showCloseIcon, isTrue);
+    expect(find.byTooltip('Fechar aviso').hitTestable(), findsOneWidget);
     await tester.pump(const Duration(seconds: 7));
     await tester.pumpAndSettle();
     expect(find.text('2 obras excluídas'), findsNothing);

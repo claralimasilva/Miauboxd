@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:http/http.dart' as http;
+
 import 'cloud_backup.dart';
 import 'library.dart';
 import 'miau_award_service.dart';
@@ -492,7 +493,9 @@ class _AwardCategoryPageState extends State<AwardCategoryPage> {
                                   : Icons.how_to_vote_outlined,
                             ),
                           )
-                        : const Icon(Icons.chevron_right_rounded),
+                        : widget.onOpenWork != null && row.catalogEntry != null
+                        ? const Icon(Icons.chevron_right_rounded)
+                        : null,
                     onTap:
                         openingWork ||
                             widget.onOpenWork == null ||

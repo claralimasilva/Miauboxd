@@ -37,6 +37,13 @@ void main() {
                 moderation: AwardModeration.approved,
                 catalogIds: ['rawg:42'],
               ),
+              AwardNominee(
+                workId: 'legacy-award-uuid',
+                category: AwardCategory.bestGame,
+                title: 'Sem catálogo',
+                releaseYear: 2026,
+                moderation: AwardModeration.approved,
+              ),
             ],
           ),
           onOpenWork: (entry) async {
@@ -45,6 +52,11 @@ void main() {
         ),
       ),
     );
+    final legacy = tester.widget<ListTile>(
+      find.widgetWithText(ListTile, 'Sem catálogo'),
+    );
+    expect(legacy.onTap, isNull);
+    expect(legacy.trailing, isNull);
     await tester.tap(find.text('Jogo indicado'));
     await tester.pumpAndSettle();
     expect(opened?.id, 'rawg:42');

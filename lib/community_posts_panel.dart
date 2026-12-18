@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
 import 'miau_action_feedback.dart';
 
 import 'app_failure.dart';
@@ -570,6 +571,9 @@ class _CommunityPostTileState extends State<_CommunityPostTile> {
                   IconButton(
                     tooltip: 'Excluir publicação',
                     style: IconButton.styleFrom(
+                      foregroundColor: theme.brightness == Brightness.dark
+                          ? const Color(0xFFFF6B6B)
+                          : const Color(0xFFC62828),
                       minimumSize: const Size(48, 48),
                       visualDensity: VisualDensity.standard,
                     ),

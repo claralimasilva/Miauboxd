@@ -38,6 +38,8 @@ insert into public.miau_backups values
 insert into public.miauboxd_credential_backups values ('00000000-0000-0000-0000-000000000001','miauboxd','fixture'),('00000000-0000-0000-0000-000000000001','miau-treino','fixture'),('00000000-0000-0000-0000-000000000002','miauboxd','fixture');
 insert into public.miau_treino_web_push values ('00000000-0000-0000-0000-000000000001');
 \ir oauth-pilot-staging.sql
+\ir ../batch-59/welcome-follow-suggestions-oauth.sql
+\ir ../batch-59/welcome-follow-suggestions-oauth.sql
 insert into miau_oauth_private.clients values ('00000000-0000-0000-0000-000000000011','miauboxd',false);
 set role authenticated;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000001"}',false);
@@ -71,6 +73,10 @@ do $$begin
   begin perform miau_oauth_private.pre_request(); raise exception 'cross-app RPC'; exception when insufficient_privilege then null; end;
   perform set_config('request.path','/rpc/miauboxd_social_counts',false);
   perform miau_oauth_private.pre_request();
+  perform set_config('request.path','/rpc/miauboxd_welcome_suggestions',false);
+  perform miau_oauth_private.pre_request();
+  perform set_config('request.path','/rpc/miauboxd_welcome_suggestions_unknown',false);
+  begin perform miau_oauth_private.pre_request(); raise exception 'welcome route must match exactly'; exception when insufficient_privilege then null; end;
   perform set_config('request.path','/new_unreviewed_table',false);
   begin perform miau_oauth_private.pre_request(); raise exception 'unknown route'; exception when insufficient_privilege then null; end;
 end$$;
@@ -81,6 +87,8 @@ do $$begin
   if exists(select 1 from public.miau_backups) then raise exception 'revoked consent read'; end if;
   perform set_config('request.path','/miau_backups',false);
   begin perform miau_oauth_private.pre_request(); raise exception 'revoked consent route'; exception when insufficient_privilege then null; end;
+  perform set_config('request.path','/rpc/miauboxd_welcome_suggestions',false);
+  begin perform miau_oauth_private.pre_request(); raise exception 'revoked consent welcome route'; exception when insufficient_privilege then null; end;
 end$$;
 reset role;
 update auth.oauth_consents set revoked_at=null;

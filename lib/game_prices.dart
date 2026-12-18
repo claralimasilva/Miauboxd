@@ -34,8 +34,7 @@ int? steamPriceAppIdForOffers(MediaEntry entry, Iterable<String> urls) {
         .where((id) => id.startsWith('steam:'))
         .map((id) => int.tryParse(id.substring(6)))
         .whereType<int>(),
-    for (final url in urls)
-      if (steamAppIdFromStoreUrl(url) case final id?) id,
+    for (final url in urls) ?steamAppIdFromStoreUrl(url),
   };
   return ids.length == 1 && ids.single > 0 && ids.single <= 4294967295
       ? ids.single

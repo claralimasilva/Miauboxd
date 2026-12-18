@@ -153,7 +153,6 @@ void main() {
                       isSaved: true,
                       onDelete: () async {
                         deletions++;
-                        return true;
                       },
                     ),
                   );
@@ -165,8 +164,11 @@ void main() {
         ),
       );
       await tester.tap(find.text('Abrir'));
-      await tester.pumpAndSettle();
-      final delete = find.byTooltip('Excluir obra');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final delete = find.byWidgetPredicate(
+        (widget) => widget is IconButton && widget.tooltip == 'Excluir obra',
+      );
       final cancel = find.widgetWithText(TextButton, 'Cancelar');
       final save = find.widgetWithText(FilledButton, 'Salvar');
       expect(delete, findsOneWidget);
@@ -186,13 +188,16 @@ void main() {
       expect(find.byTooltip('Visibilidade: privada'), findsNothing);
       expect(find.byTooltip('Visibilidade: pública'), findsNothing);
       await tester.tap(delete);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Excluir obra?'), findsOneWidget);
       await tester.tap(find.widgetWithText(TextButton, 'Cancelar').last);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(deletions, 0);
       await tester.tap(save);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(saved?.privateReview, isTrue);
       expect(saved?.review, 'Minha resenha privada');
       expect(tester.takeException(), isNull);

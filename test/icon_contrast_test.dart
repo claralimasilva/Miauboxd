@@ -90,17 +90,28 @@ void main() {
     },
   );
 
-  testWidgets('empty dark stars use visible outlines', (tester) async {
+  testWidgets('empty dark stars use the muted Miau artwork', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: ThemeData.dark(),
         home: const Scaffold(body: RatingStars(rating: 0)),
       ),
     );
-    final stars = tester.widgetList<Icon>(
-      find.byIcon(Icons.star_border_rounded),
+    final muted = find.byType(ColorFiltered);
+    expect(muted, findsNWidgets(5));
+    final art = tester.widgetList<Image>(
+      find.descendant(of: muted, matching: find.byType(Image)),
     );
-    expect(stars.length, 5);
-    expect(stars.every((star) => star.color != null), isTrue);
+    expect(art.length, 5);
+    expect(
+      art.every(
+        (star) => (star.image as AssetImage).assetName == 'assets/star.png',
+      ),
+      isTrue,
+    );
+    final opacity = tester.widgetList<Opacity>(
+      find.ancestor(of: muted, matching: find.byType(Opacity)),
+    );
+    expect(opacity.where((widget) => widget.opacity == .55).length, 5);
   });
 }
