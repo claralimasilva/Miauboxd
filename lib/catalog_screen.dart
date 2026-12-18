@@ -1347,7 +1347,6 @@ class _DiscoverPageState extends State<DiscoverPage>
         )
       : Future.value(widget.catalogOverride!);
   final query = TextEditingController();
-  Timer? debounce;
   ApiCacheClient? searchClient;
   static const maxCachedSections = 24;
   final cachedPages = <String, int>{};
@@ -1667,7 +1666,6 @@ class _DiscoverPageState extends State<DiscoverPage>
     discoverHiddenRevision.removeListener(_hiddenChanged);
     artistFavoritesRevision.removeListener(_favoritesChanged);
     _mlPreferencesGeneration++;
-    debounce?.cancel();
     generation++;
     searchClient?.close();
     client.close();
@@ -1881,22 +1879,7 @@ class _DiscoverPageState extends State<DiscoverPage>
     }
   }
 
-  void scheduleSearch(String value) {
-    debounce?.cancel();
-    if (value.trim().startsWith('@') && !usersOnly) {
-      setState(() {
-        usersOnly = true;
-        artistsOnly = false;
-        category = null;
-        submitted = '';
-      });
-      load();
-    }
-    debounce = Timer(const Duration(milliseconds: 900), search);
-  }
-
   void search() {
-    debounce?.cancel();
     final value = query.text.trim();
     if (value.startsWith('@') && !usersOnly) {
       setState(() {
@@ -1915,8 +1898,7 @@ class _DiscoverPageState extends State<DiscoverPage>
   }
 
   void selectSearchCategory(int index) {
-    debounce?.cancel();
-    final value = query.text.trim();
+    final value = submitted;
     setState(() {
       usersOnly = index == usersSearchCategory;
       artistsOnly = index == artistsSearchCategory;
@@ -2152,7 +2134,7 @@ class _DiscoverPageState extends State<DiscoverPage>
             ),
           TextField(
             controller: query,
-            onChanged: scheduleSearch,
+            textInputAction: TextInputAction.search,
             onSubmitted: (_) => search(),
             decoration: InputDecoration(
               labelText: 'Buscar obras, artistas ou @usuário',
@@ -2162,7 +2144,6 @@ class _DiscoverPageState extends State<DiscoverPage>
                   IconButton(
                     tooltip: 'Limpar pesquisa',
                     onPressed: () {
-                      debounce?.cancel();
                       query.clear();
                       setState(() {
                         submitted = '';
@@ -2174,7 +2155,10 @@ class _DiscoverPageState extends State<DiscoverPage>
                   ),
                   IconButton(
                     tooltip: 'Pesquisar',
-                    onPressed: search,
+                    onPressed: () {
+                      FocusScope.of(context).unfocus();
+                      search();
+                    },
                     icon: const Icon(Icons.search),
                   ),
                 ],

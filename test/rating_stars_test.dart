@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/rating_stars.dart';
 
@@ -10,6 +11,18 @@ void main() {
       .5,
       0.0,
     ]);
+  });
+
+  testWidgets('unselected stars use filled artwork in dark mode', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData.dark(),
+      home: const Scaffold(body: RatingStars(rating: .5)),
+    ));
+    expect(find.byType(Image), findsNWidgets(5));
+    expect(find.byIcon(Icons.star_border_rounded), findsNothing);
+    final images = tester.widgetList<Image>(find.byType(Image)).toList();
+    expect((images.first.image as AssetImage).assetName, 'assets/star_half.png');
+    expect(images.skip(1).every((image) => image.color != null), isTrue);
   });
 
   test('rating limits', () {

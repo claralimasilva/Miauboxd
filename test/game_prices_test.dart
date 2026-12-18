@@ -22,6 +22,19 @@ void main() {
     },
   };
 
+  test('Steam prices can use exact store links without guessing by title', () {
+    final game = MediaEntry(id: 'rawg:7', title: 'Game', kind: MediaKind.game);
+    const steam = 'https://store.steampowered.com/app/42/Game/';
+    expect(steamAppIdFromStoreUrl(steam), 42);
+    expect(steamPriceAppIdForOffers(game, [steam]), 42);
+    expect(steamPriceAppIdForOffers(game, [
+      steam,
+      'https://store.steampowered.com/app/43/Other/',
+    ]), isNull);
+    expect(steamAppIdFromStoreUrl('https://fake.example/app/42/'), isNull);
+    expect(steamAppIdFromStoreUrl('https://store.steampowered.com/search/?term=42'), isNull);
+  });
+
   test('exact ID, BRL, zero and missing price remain distinct', () {
     final quote = GamePriceQuote.fromJson(payload(42), 42);
     expect(quote.retail, 0);

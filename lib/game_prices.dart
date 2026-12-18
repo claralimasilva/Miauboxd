@@ -12,6 +12,36 @@ import 'shared_catalog.dart';
 
 const gamePriceTtl = Duration(hours: 24);
 
+/// Accept a verified product URL, never a search URL or a lookalike host.
+int? steamAppIdFromStoreUrl(String value) {
+  final uri = Uri.tryParse(value);
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      uri.host != 'store.steampowered.com' ||
+      uri.userInfo.isNotEmpty ||
+      uri.port != 443) {
+    return null;
+  }
+  final match = RegExp(r'^/app/([1-9][0-9]*)(?:/|$)').firstMatch(uri.path);
+  final id = int.tryParse(match?.group(1) ?? '');
+  return id != null && id <= 4294967295 ? id : null;
+}
+
+int? steamPriceAppIdForOffers(MediaEntry entry, Iterable<String> urls) {
+  if (entry.kind != MediaKind.game || entry.isSoftware) return null;
+  final ids = {
+    ...catalogIdentifiers(entry)
+        .where((id) => id.startsWith('steam:'))
+        .map((id) => int.tryParse(id.substring(6)))
+        .whereType<int>(),
+    for (final url in urls)
+      if (steamAppIdFromStoreUrl(url) case final id?) id,
+  };
+  return ids.length == 1 && ids.single > 0 && ids.single <= 4294967295
+      ? ids.single
+      : null;
+}
+
 /// Only exact Steam identities, never a title guess or a console instance.
 int? steamPriceAppId(MediaEntry entry) {
   if (entry.kind != MediaKind.game ||
@@ -27,6 +57,8 @@ int? steamPriceAppId(MediaEntry entry) {
       .whereType<int>()
       .where((id) => id > 0 && id <= 4294967295)
       .toSet();
+  final fromUrl = steamAppIdFromStoreUrl(entry.sourceUrl);
+  if (fromUrl != null) ids.add(fromUrl);
   return ids.length == 1 ? ids.single : null;
 }
 

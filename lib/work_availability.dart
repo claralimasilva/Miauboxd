@@ -15,6 +15,7 @@ import 'catalog_screen.dart';
 import 'discover_preferences.dart';
 import 'library.dart';
 import 'loading_skeleton.dart';
+import 'game_prices.dart';
 
 class AvailabilityOffer {
   const AvailabilityOffer(
@@ -40,6 +41,16 @@ class WorkAvailability {
       ? 'https://image.tmdb.org/t/p/w92$path'
       : '';
 
+  static String storeName(String host) => switch (host) {
+    'store.steampowered.com' => 'Steam',
+    'store.playstation.com' => 'PlayStation Store',
+    'www.epicgames.com' || 'store.epicgames.com' => 'Epic Games',
+    'marketplace.xbox.com' || 'www.xbox.com' => 'Xbox',
+    'www.gog.com' || 'gog.com' => 'GOG',
+    'www.nintendo.com' || 'www.nintendo.co.uk' => 'Nintendo',
+    _ => host,
+  };
+
   static bool validLink(String value) {
     final uri = Uri.tryParse(value);
     return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
@@ -57,12 +68,13 @@ class WorkAvailability {
     final ids = [entry.id, ...entry.externalIds];
     if (entry.kind == MediaKind.game) {
       final offers = <AvailabilityOffer>[];
-      if (entry.steamAppId != null) {
+      final steamId = steamPriceAppId(entry);
+      if (steamId != null) {
         offers.add(
           AvailabilityOffer(
             'Steam',
             'Loja',
-            'https://store.steampowered.com/app/${entry.steamAppId}/',
+            'https://store.steampowered.com/app/$steamId/',
           ),
         );
       }
@@ -85,7 +97,7 @@ class WorkAvailability {
           if (offers.any((offer) => Uri.parse(offer.url).host == host)) {
             continue;
           }
-          offers.add(AvailabilityOffer(host, 'Loja', url));
+          offers.add(AvailabilityOffer(storeName(host), 'Loja', url));
         }
       }
       return offers;
@@ -366,6 +378,9 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
       final game = widget.entry.kind == MediaKind.game;
       final anime = widget.entry.kind == MediaKind.anime;
       final offers = snapshot.data ?? const <AvailabilityOffer>[];
+      final steamId = game && sharedCatalogEnabled
+          ? steamPriceAppIdForOffers(widget.entry, offers.map((o) => o.url))
+          : null;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -401,6 +416,8 @@ class _WorkAvailabilityPanelState extends State<WorkAvailabilityPanel> {
               game: game,
               subscriptions: subscriptions,
             ),
+          if (steamId != null && !widget.entry.isSoftware)
+            GamePricesPanel(key: ValueKey(steamId), appId: steamId),
           Text(
             game
                 ? 'Lojas: RAWG e Steam. Não indica inclusão em assinaturas.'

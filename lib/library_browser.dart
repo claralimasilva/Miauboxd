@@ -72,7 +72,6 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
   String peopleQuery = '';
   final peopleCache = PeopleSearchCache();
   int searchCategory = 0;
-  Timer? peopleDebounce;
   final searchField = TextEditingController();
   bool get usersOnly => searchCategory == usersSearchCategory;
   bool get artistsOnly => searchCategory == artistsSearchCategory;
@@ -104,29 +103,23 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
 
   @override
   void dispose() {
-    peopleDebounce?.cancel();
     searchField.dispose();
     super.dispose();
   }
 
   void changeQuery(String value) {
-    peopleDebounce?.cancel();
     setState(() {
-      query = value;
-      searchCategory = searchCategoryForQuery(value, searchCategory);
+      query = value.trim();
+      peopleQuery = query;
+      searchCategory = searchCategoryForQuery(query, searchCategory);
       if (externalOnly) {
         selecting = false;
         selected.clear();
       }
-      if (value.trim().isEmpty) peopleQuery = '';
-    });
-    peopleDebounce = Timer(const Duration(milliseconds: 450), () {
-      if (mounted) setState(() => peopleQuery = value);
     });
   }
 
   void changeCategory(int value) {
-    peopleDebounce?.cancel();
     setState(() {
       searchCategory = value;
       if (query.trim().startsWith('@') && !usersOnly) {
@@ -347,14 +340,19 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: TextField(
               controller: searchField,
-              onChanged: changeQuery,
-              onSubmitted: (value) {
-                peopleDebounce?.cancel();
-                setState(() => peopleQuery = value);
-              },
-              decoration: const InputDecoration(
+              textInputAction: TextInputAction.search,
+              onSubmitted: changeQuery,
+              decoration: InputDecoration(
                 labelText: 'Buscar obras, artistas ou @usuário',
-                prefixIcon: Icon(Icons.search),
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: IconButton(
+                  tooltip: 'Pesquisar',
+                  onPressed: () {
+                    FocusScope.of(context).unfocus();
+                    changeQuery(searchField.text);
+                  },
+                  icon: const Icon(Icons.arrow_forward_rounded),
+                ),
               ),
             ),
           ),
