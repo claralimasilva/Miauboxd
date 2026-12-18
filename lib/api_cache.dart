@@ -24,6 +24,7 @@ class ApiCacheClient extends http.BaseClient {
   final Future<http.Response> Function(Map<String, Object>) sharedTransport;
   final bool allowSharedFallback;
   final bool revalidateFreshCache;
+
   /// Strict local read: never forwards requests or consumes provider credits.
   final bool cacheOnly;
   DateTime? earliestCacheExpiry;
@@ -461,8 +462,12 @@ class ApiCacheClient extends http.BaseClient {
             _ttl(request).inMilliseconds) {
       response = _cached(cached);
       if (cacheOnly) {
-        final expiry = DateTime.fromMillisecondsSinceEpoch(cached['time'] as int).add(_ttl(request));
-        if (earliestCacheExpiry == null || expiry.isBefore(earliestCacheExpiry!)) earliestCacheExpiry = expiry;
+        final expiry = DateTime.fromMillisecondsSinceEpoch(
+          cached['time'] as int,
+        ).add(_ttl(request));
+        if (earliestCacheExpiry == null ||
+            expiry.isBefore(earliestCacheExpiry!))
+          earliestCacheExpiry = expiry;
       }
       ApiDiagnostics.cache(request.url.host);
     } else {

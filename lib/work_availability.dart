@@ -264,9 +264,12 @@ Future<Map<String, DateTime>> cachedWishlistSubscriptions(
   bool Function()? isCancelled,
 }) async {
   if (subscriptions.isEmpty) return {};
-  final candidates = entries.where((entry) =>
-      entry.kind != MediaKind.game &&
-      entry.status == MediaStatus.planned).toList();
+  final candidates = entries
+      .where(
+        (entry) =>
+            entry.kind != MediaKind.game && entry.status == MediaStatus.planned,
+      )
+      .toList();
   final matches = <String, DateTime>{};
   final inner = http.Client();
   var cursor = 0;
@@ -274,17 +277,24 @@ Future<Map<String, DateTime>> cachedWishlistSubscriptions(
     while (cursor < candidates.length && isCancelled?.call() != true) {
       final entry = candidates[cursor++];
       final transport = ApiCacheClient(
-        inner, prefs, cacheOnly: true, closeInner: false,
+        inner,
+        prefs,
+        cacheOnly: true,
+        closeInner: false,
         isCancelled: isCancelled,
       );
       try {
-        final offers = await WorkAvailability(transport).load(
-          entry, tmdb: 'local-cache-only', country: country,
-        );
+        final offers = await WorkAvailability(
+          transport,
+        ).load(entry, tmdb: 'local-cache-only', country: country);
         final expiry = transport.earliestCacheExpiry;
-        if (expiry != null && expiry.isAfter(DateTime.now()) &&
-            offers.any((offer) => offer.group == 'Assinatura' &&
-                isPreferredStreamingOffer(offer, subscriptions))) {
+        if (expiry != null &&
+            expiry.isAfter(DateTime.now()) &&
+            offers.any(
+              (offer) =>
+                  offer.group == 'Assinatura' &&
+                  isPreferredStreamingOffer(offer, subscriptions),
+            )) {
           matches[entry.id] = expiry;
         }
       } catch (_) {
@@ -294,6 +304,7 @@ Future<Map<String, DateTime>> cachedWishlistSubscriptions(
       }
     }
   }
+
   try {
     await Future.wait(List.generate(4, (_) => worker()));
   } finally {
