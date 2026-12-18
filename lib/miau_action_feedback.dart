@@ -50,7 +50,7 @@ SnackBar miauActionSnackBar(
     duration: duration,
     content: Builder(
       builder: (context) {
-        final foreground = Theme.of(context).colorScheme.onSurface;
+        final foreground = colors.onSurface;
         VoidCallback invoke(FutureOr<void> Function() callback) => () {
           ScaffoldMessenger.of(context).hideCurrentSnackBar();
           unawaited(Future<void>.sync(callback));
@@ -78,14 +78,11 @@ SnackBar miauActionSnackBar(
               onPressed: () => ScaffoldMessenger.of(context).hideCurrentSnackBar(),
             ),
         ];
-        final actions = Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < buttons.length; i++) ...[
-              if (i > 0) const SizedBox(width: 8),
-              buttons[i],
-            ],
-          ],
+        final actions = Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.end,
+          children: buttons,
         );
         final label = Text(message, style: TextStyle(color: foreground));
         return LayoutBuilder(

@@ -46,7 +46,7 @@ const profileFaqSections = <ProfileFaqSection>[
     ),
     ProfileFaqQuestion(
       "Como desfaço um registro acidental?",
-      "Use Desfazer no aviso que aparece após registrar progresso. Se o aviso desaparecer, consulte o Diário e corrija o progresso nos detalhes da obra quando necessário.",
+      "Use o ícone de seta curva (Desfazer) no aviso que aparece após registrar progresso. Se o aviso desaparecer, consulte o Diário e corrija o progresso nos detalhes da obra quando necessário.",
     ),
   ]),
   ProfileFaqSection("discover", "Descobrir", "Catálogo, pesquisa, recomendações e streaming", [

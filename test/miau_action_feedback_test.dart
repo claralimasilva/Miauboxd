@@ -3,6 +3,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/miau_action_feedback.dart';
 
 void main() {
+  testWidgets('compact feedback wraps without losing the three actions', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(1.5)),
+        child: child!,
+      ),
+      home: Scaffold(body: Builder(builder: (context) => TextButton(
+        onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+          miauActionSnackBar(context, message: 'Sessão de jogo registrada!',
+            onUndo: () {}, onShare: () {}),
+        ),
+        child: const Text('Mostrar'),
+      ))),
+    ));
+    await tester.tap(find.text('Mostrar'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Desfazer').hitTestable(), findsOneWidget);
+    expect(find.byTooltip('Compartilhar atividade').hitTestable(), findsOneWidget);
+    expect(find.byTooltip('Fechar aviso').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets('feedback buttons are spaced and themed in ${brightness.name}', (tester) async {
       var undo = 0;
