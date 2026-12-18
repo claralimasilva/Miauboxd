@@ -1280,6 +1280,15 @@ class _LibraryScreenState extends State<LibraryScreen>
                   ],
                 ),
           actions: [
+            if (!settingsOpen && tab == 4)
+              IconButton(
+                tooltip: 'Perguntas frequentes',
+                color: Colors.white,
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const ProfileFaqPage()),
+                ),
+                icon: const Icon(Icons.info_outline_rounded),
+              ),
             if (!settingsOpen && tab == 0)
               HomeSocialInboxButton(
                 key: ValueKey(widget.prefs.getString(cloudLocalOwnerKey)),
@@ -1327,7 +1336,7 @@ class _LibraryScreenState extends State<LibraryScreen>
               ? const Text('Ajustes', style: TextStyle(color: Colors.white))
               : Image.asset(
                   'assets/logo.png',
-                  width: !settingsOpen && tab == 0 && viewportWidth < 420
+                  width: !settingsOpen && (tab == 0 || tab == 4) && viewportWidth < 420
                       ? 128
                       : 184,
                   fit: BoxFit.contain,
