@@ -269,3 +269,11 @@ export function itadPublicData(appId: string, id: string, input: unknown, now = 
     expiry:valid ? current.expiry : null,
   }};
 }
+
+// Never extend a promotional price beyond the provider's reported expiry.
+export function itadCacheExpires(quote: {checkedAt:string;offer?:{discount?:number|null;expiry?:string|null}|null}): string {
+  const checked = Date.parse(quote.checkedAt);
+  const expiry = Date.parse(quote.offer?.expiry ?? "");
+  const hasExpiry = (quote.offer?.discount ?? 0) > 0 && Number.isFinite(expiry) && expiry > checked;
+  return new Date(hasExpiry ? Math.min(checked+7*86400000,expiry) : checked+86400000).toISOString();
+}
