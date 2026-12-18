@@ -103,3 +103,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/profile_photo_test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_58_reply_reactions.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/reply_reactions_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_58_ggdeals_quota.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/ggdeals_quota_test.sql
