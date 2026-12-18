@@ -227,14 +227,6 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('Amigos'),
-      actions: [
-        if (MediaQuery.sizeOf(context).width >= 720 && _mode != _Mode.search)
-          IconButton(
-            tooltip: 'Atualizar',
-            onPressed: _busy ? null : _refresh,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-      ],
     ),
     body: RefreshIndicator(
       onRefresh: _refresh,
