@@ -277,9 +277,7 @@ class MiauboxdApp extends StatefulWidget {
             ? colors.onSurface
             : colors.onSurfaceVariant,
       ),
-      popupMenuTheme: PopupMenuThemeData(
-        iconColor: colors.onSurface,
-      ),
+      popupMenuTheme: PopupMenuThemeData(iconColor: colors.onSurface),
       expansionTileTheme: ExpansionTileThemeData(
         iconColor: colors.onSurface,
         collapsedIconColor: colors.onSurfaceVariant,
@@ -320,11 +318,13 @@ class MiauboxdApp extends StatefulWidget {
     return base.copyWith(
       navigationBarTheme: NavigationBarThemeData(
         indicatorColor: colors.secondaryContainer,
-        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
-          color: states.contains(WidgetState.selected)
-              ? colors.onSecondaryContainer
-              : colors.onSurfaceVariant,
-        )),
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            color: states.contains(WidgetState.selected)
+                ? colors.onSecondaryContainer
+                : colors.onSurfaceVariant,
+          ),
+        ),
         labelTextStyle: WidgetStatePropertyAll(
           text.labelMedium?.copyWith(
             fontFamily: 'Nunito',

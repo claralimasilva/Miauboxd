@@ -13,48 +13,92 @@ double contrast(Color foreground, Color background) {
 }
 
 void main() {
-  test('active icon roles remain visible in every palette and contrast mode', () async {
-    SharedPreferences.setMockInitialValues({});
-    final app = MiauboxdApp(prefs: await SharedPreferences.getInstance());
-    for (final palette in MiauPalette.values) {
-      for (final brightness in Brightness.values) {
-        for (final highContrast in [false, true]) {
-          final theme = app.theme(brightness, palette: palette,
-              highContrast: highContrast);
-          final colors = theme.colorScheme;
-          final card = theme.cardTheme.color!;
-          final context = '${palette.label} / $brightness / highContrast=$highContrast';
-          void check(Color fg, Color bg, String role) {
-            expect(contrast(fg, bg), greaterThanOrEqualTo(3),
-                reason: '$context: $role');
+  test(
+    'active icon roles remain visible in every palette and contrast mode',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final app = MiauboxdApp(prefs: await SharedPreferences.getInstance());
+      for (final palette in MiauPalette.values) {
+        for (final brightness in Brightness.values) {
+          for (final highContrast in [false, true]) {
+            final theme = app.theme(
+              brightness,
+              palette: palette,
+              highContrast: highContrast,
+            );
+            final colors = theme.colorScheme;
+            final card = theme.cardTheme.color!;
+            final context =
+                '${palette.label} / $brightness / highContrast=$highContrast';
+            void check(Color fg, Color bg, String role) {
+              expect(
+                contrast(fg, bg),
+                greaterThanOrEqualTo(3),
+                reason: '$context: $role',
+              );
+            }
+
+            check(
+              theme.iconTheme.color!,
+              theme.scaffoldBackgroundColor,
+              'plain icon',
+            );
+            check(theme.iconTheme.color!, card, 'card icon');
+            check(theme.listTileTheme.iconColor!, card, 'list action');
+            check(
+              theme.appBarTheme.iconTheme!.color!,
+              colors.surface,
+              'app bar',
+            );
+            check(
+              theme.popupMenuTheme.iconColor!,
+              colors.surfaceContainer,
+              'menu',
+            );
+            check(
+              theme.expansionTileTheme.collapsedIconColor!,
+              card,
+              'collapsed arrow',
+            );
+            final nav = theme.navigationBarTheme;
+            check(
+              nav.iconTheme!.resolve({WidgetState.selected})!.color!,
+              nav.indicatorColor!,
+              'selected navigation',
+            );
+            check(
+              nav.iconTheme!.resolve({})!.color!,
+              colors.surfaceContainer,
+              'unselected navigation',
+            );
+            check(colors.onPrimary, colors.primary, 'filled action');
+            check(
+              colors.onSurfaceVariant,
+              colors.surfaceContainerHighest,
+              'saved action',
+            );
+            check(
+              theme.floatingActionButtonTheme.foregroundColor!,
+              theme.floatingActionButtonTheme.backgroundColor!,
+              'floating action',
+            );
+            check(Colors.white, Color(palette.header), 'colored home header');
           }
-          check(theme.iconTheme.color!, theme.scaffoldBackgroundColor, 'plain icon');
-          check(theme.iconTheme.color!, card, 'card icon');
-          check(theme.listTileTheme.iconColor!, card, 'list action');
-          check(theme.appBarTheme.iconTheme!.color!, colors.surface, 'app bar');
-          check(theme.popupMenuTheme.iconColor!, colors.surfaceContainer, 'menu');
-          check(theme.expansionTileTheme.collapsedIconColor!, card, 'collapsed arrow');
-          final nav = theme.navigationBarTheme;
-          check(nav.iconTheme!.resolve({WidgetState.selected})!.color!,
-              nav.indicatorColor!, 'selected navigation');
-          check(nav.iconTheme!.resolve({})!.color!, colors.surfaceContainer,
-              'unselected navigation');
-          check(colors.onPrimary, colors.primary, 'filled action');
-          check(colors.onSurfaceVariant, colors.surfaceContainerHighest, 'saved action');
-          check(theme.floatingActionButtonTheme.foregroundColor!,
-              theme.floatingActionButtonTheme.backgroundColor!, 'floating action');
-          check(Colors.white, Color(palette.header), 'colored home header');
         }
       }
-    }
-  });
+    },
+  );
 
   testWidgets('empty dark stars use visible outlines', (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      theme: ThemeData.dark(),
-      home: const Scaffold(body: RatingStars(rating: 0)),
-    ));
-    final stars = tester.widgetList<Icon>(find.byIcon(Icons.star_border_rounded));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        home: const Scaffold(body: RatingStars(rating: 0)),
+      ),
+    );
+    final stars = tester.widgetList<Icon>(
+      find.byIcon(Icons.star_border_rounded),
+    );
     expect(stars.length, 5);
     expect(stars.every((star) => star.color != null), isTrue);
   });
