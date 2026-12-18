@@ -60,13 +60,15 @@ class _LibraryScreenState extends State<LibraryScreen>
             _settingsRouteContext = routeContext;
             return Scaffold(
               appBar: AppBar(
-                title: Text(const [
-                  'Ajustes do Início',
-                  'Ajustes do Descobrir',
-                  'Ajustes da Lista',
-                  'Ajustes do Diário',
-                  'Ajustes',
-                ][target]),
+                title: Text(
+                  const [
+                    'Ajustes do Início',
+                    'Ajustes do Descobrir',
+                    'Ajustes da Lista',
+                    'Ajustes do Diário',
+                    'Ajustes',
+                  ][target],
+                ),
                 backgroundColor: Color(view.palette.header),
                 foregroundColor: Colors.white,
                 centerTitle: true,
@@ -331,7 +333,8 @@ class _LibraryScreenState extends State<LibraryScreen>
         }
       }
       final handle = _pendingProfileHandle;
-      if (!mounted || handle == null || settingsOpen || _settingsRouteOpen) return;
+      if (!mounted || handle == null || settingsOpen || _settingsRouteOpen)
+        return;
       final cloud = MiauCloud(client);
       await cloud.readSession();
       final user = cloud.userId;
@@ -418,7 +421,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           work == null ||
           _openingEntry ||
           savingProgress ||
-          settingsOpen || _settingsRouteOpen) {
+          settingsOpen ||
+          _settingsRouteOpen) {
         return;
       }
       _pendingWorkLink = null;
@@ -687,7 +691,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       return;
     }
     final routeContext = _settingsRouteContext;
-    if (routeContext != null && routeContext.mounted && ModalRoute.of(routeContext)?.isCurrent == true) {
+    if (routeContext != null &&
+        routeContext.mounted &&
+        ModalRoute.of(routeContext)?.isCurrent == true) {
       Navigator.of(routeContext).pop();
     }
     // Rebuild page-local state, not the repository or account. Keep pending
@@ -882,8 +888,10 @@ class _LibraryScreenState extends State<LibraryScreen>
   MediaKind kind = MediaKind.series;
   final categoryFilters = <int, Set<MediaKind>>{};
   final gamePlatformFilters = <int, GamePlatformFilter>{};
-  late String diaryMode = widget.prefs.getString('diary_default_mode_v1') ?? 'history';
-  late String diaryPeriod = widget.prefs.getString('diary_default_period_v1') ?? 'all';
+  late String diaryMode =
+      widget.prefs.getString('diary_default_mode_v1') ?? 'history';
+  late String diaryPeriod =
+      widget.prefs.getString('diary_default_period_v1') ?? 'all';
   String? diaryGenre;
   double diaryMinimumRating = 0;
   String? wishlistGenre;

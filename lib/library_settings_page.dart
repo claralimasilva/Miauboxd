@@ -118,10 +118,20 @@ extension _LibrarySettingsPage on _LibraryScreenState {
 
     Widget ordering(MediaKind kind, {bool wishlist = false}) {
       final game = kind == MediaKind.game;
-      final value = wishlist ? readWishlistOrder(prefs, game) : readHomeOrder(prefs, kind);
+      final value = wishlist
+          ? readWishlistOrder(prefs, game)
+          : readHomeOrder(prefs, kind);
       return ListTile(
-        title: Text(wishlist ? (game ? 'Quero jogar' : 'Quero assistir') : kinds[kind.index]),
-        subtitle: Text(wishlist && value == HomeOrder.original ? 'Ordem de inclusão' : homeOrderLabel(value, kind)),
+        title: Text(
+          wishlist
+              ? (game ? 'Quero jogar' : 'Quero assistir')
+              : kinds[kind.index],
+        ),
+        subtitle: Text(
+          wishlist && value == HomeOrder.original
+              ? 'Ordem de inclusão'
+              : homeOrderLabel(value, kind),
+        ),
         trailing: HomeSectionOrderButton(
           kind: kind,
           wishlist: wishlist,
@@ -156,9 +166,12 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     if (page == 1) {
       return [
         const _SettingsHeading('Catálogo e disponibilidade'),
-        ...section('settings-catalog').where((tile) =>
-          tile is! ListTile || (tile.title is! Text ||
-            (tile.title as Text).data != 'Completar capas e sinopses')),
+        ...section('settings-catalog').where(
+          (tile) =>
+              tile is! ListTile ||
+              (tile.title is! Text ||
+                  (tile.title as Text).data != 'Completar capas e sinopses'),
+        ),
         const _SettingsHeading('Busca e recomendações'),
         SwitchListTile(
           title: const Text('Ocultar OVAs e especiais'),
@@ -175,14 +188,18 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             if (store == null) {
               return const ListTile(
                 title: Text('Personalização da busca'),
-                subtitle: Text('Disponível quando as preferências locais forem carregadas.'),
+                subtitle: Text(
+                  'Disponível quando as preferências locais forem carregadas.',
+                ),
               );
             }
             return Column(
               children: [
                 SwitchListTile(
                   title: const Text('Busca adaptativa'),
-                  subtitle: const Text('Aprende com os resultados que você abre.'),
+                  subtitle: const Text(
+                    'Aprende com os resultados que você abre.',
+                  ),
                   value: store.enabled,
                   onChanged: (value) async {
                     await store.setEnabled(value);
@@ -191,11 +208,20 @@ extension _LibrarySettingsPage on _LibraryScreenState {
                 ),
                 SwitchListTile(
                   title: const Text('Aprendizado personalizado'),
-                  subtitle: const Text('Usa suas avaliações e preferências localmente.'),
-                  value: prefs.getBool('discover_adaptive_recommendations:${store.scope}') ??
-                      prefs.getBool('discover_adaptive_recommendations') ?? true,
+                  subtitle: const Text(
+                    'Usa suas avaliações e preferências localmente.',
+                  ),
+                  value:
+                      prefs.getBool(
+                        'discover_adaptive_recommendations:${store.scope}',
+                      ) ??
+                      prefs.getBool('discover_adaptive_recommendations') ??
+                      true,
                   onChanged: (value) async {
-                    await prefs.setBool('discover_adaptive_recommendations:${store.scope}', value);
+                    await prefs.setBool(
+                      'discover_adaptive_recommendations:${store.scope}',
+                      value,
+                    );
                     if (mounted) rebuild(() {});
                   },
                 ),
@@ -220,9 +246,12 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         const _SettingsHeading('Disponibilidade e biblioteca'),
         AvailabilityCountryTile(prefs: prefs),
         StreamingPreferencesTile(prefs: prefs),
-        ...section('settings-catalog').where((tile) =>
-          tile is ListTile && tile.title is Text &&
-          (tile.title as Text).data == 'Completar capas e sinopses'),
+        ...section('settings-catalog').where(
+          (tile) =>
+              tile is ListTile &&
+              tile.title is Text &&
+              (tile.title as Text).data == 'Completar capas e sinopses',
+        ),
       ];
     }
     return [
@@ -242,10 +271,12 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           onChanged: (value) async {
             if (value == null) return;
             await prefs.setString('diary_default_mode_v1', value);
-            if (mounted) rebuild(() {
-              diaryMode = value;
-              resetCategoryPreviews(3);
-            });
+            if (mounted) {
+              rebuild(() {
+                diaryMode = value;
+                resetCategoryPreviews(3);
+              });
+            }
           },
         ),
       ),
@@ -262,17 +293,22 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           onChanged: (value) async {
             if (value == null) return;
             await prefs.setString('diary_default_period_v1', value);
-            if (mounted) rebuild(() {
-              diaryPeriod = value;
-              resetCategoryPreviews(3);
-            });
+            if (mounted) {
+              rebuild(() {
+                diaryPeriod = value;
+                resetCategoryPreviews(3);
+              });
+            }
           },
         ),
       ),
       const _SettingsHeading('Experiência'),
-      ...section('settings-experience').where((tile) =>
-        tile is SwitchListTile && tile.title is Text &&
-        (tile.title as Text).data == 'Feedback tátil'),
+      ...section('settings-experience').where(
+        (tile) =>
+            tile is SwitchListTile &&
+            tile.title is Text &&
+            (tile.title as Text).data == 'Feedback tátil',
+      ),
     ];
   }
 
