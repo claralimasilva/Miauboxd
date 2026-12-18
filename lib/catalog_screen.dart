@@ -41,6 +41,9 @@ bool isOnlineCatalogEntry(MediaEntry entry) => const [
   'anilist:',
 ].any(entry.id.startsWith);
 
+/// Gap between cards on Descobrir, shared with the work editor actions.
+const double discoverCardSpacing = 8;
+
 /// Immediate, theme-aware placeholder inside the final details route.
 class WorkDetailsSkeleton extends StatelessWidget {
   const WorkDetailsSkeleton({super.key, this.entry, this.heroTag});
@@ -2043,28 +2046,30 @@ class _DiscoverPageState extends State<DiscoverPage>
                       ? const SliverGridDelegateWithMaxCrossAxisExtent(
                           maxCrossAxisExtent: 176,
                           childAspectRatio: 2 / 3,
-                          crossAxisSpacing: 8,
-                          mainAxisSpacing: 8,
+                          crossAxisSpacing: discoverCardSpacing,
+                          mainAxisSpacing: discoverCardSpacing,
                         )
                       : const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 3,
                           childAspectRatio: 2 / 3,
-                          crossAxisSpacing: 8,
-                          mainAxisSpacing: 8,
+                          crossAxisSpacing: discoverCardSpacing,
+                          mainAxisSpacing: discoverCardSpacing,
                         ),
                   itemCount: entries.length,
                   itemBuilder: cardAt,
                 );
               }
-              final width = ((constraints.maxWidth - 16) / 3)
-                  .clamp(84.0, 160.0)
-                  .toDouble();
+              final width =
+                  ((constraints.maxWidth - 2 * discoverCardSpacing) / 3)
+                      .clamp(84.0, 160.0)
+                      .toDouble();
               return SizedBox(
                 height: width * 1.5,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: entries.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(width: discoverCardSpacing),
                   itemBuilder: (context, i) =>
                       SizedBox(width: width, child: cardAt(context, i)),
                 ),
@@ -2337,20 +2342,20 @@ class DiscoverSkeleton extends StatelessWidget {
                 ? const SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: 176,
                     childAspectRatio: 2 / 3,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 8,
+                    crossAxisSpacing: discoverCardSpacing,
+                    mainAxisSpacing: discoverCardSpacing,
                   )
                 : const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 3,
                     childAspectRatio: 2 / 3,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 8,
+                    crossAxisSpacing: discoverCardSpacing,
+                    mainAxisSpacing: discoverCardSpacing,
                   ),
             itemCount: count,
             itemBuilder: cardAt,
           );
         }
-        final width = ((constraints.maxWidth - 16) / 3)
+        final width = ((constraints.maxWidth - 2 * discoverCardSpacing) / 3)
             .clamp(84.0, 160.0)
             .toDouble();
         return SizedBox(
@@ -2359,7 +2364,8 @@ class DiscoverSkeleton extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: 4,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            separatorBuilder: (_, _) =>
+                const SizedBox(width: discoverCardSpacing),
             itemBuilder: (context, index) =>
                 SizedBox(width: width, child: cardAt(context, index)),
           ),
