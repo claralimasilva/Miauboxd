@@ -416,14 +416,6 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
       title: Text(
         '${profileLibraryStatus(widget.status)} · ${sharedKind(widget.kind)}',
       ),
-      actions: [
-        if (MediaQuery.sizeOf(context).width >= 720)
-          IconButton(
-            tooltip: 'Atualizar',
-            onPressed: _busy ? null : _refresh,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-      ],
     ),
     body: RefreshIndicator(
       onRefresh: _refresh,
@@ -824,12 +816,6 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                 },
           icon: Icon(_own ? Icons.people_outline : Icons.person_outline),
         ),
-        if (MediaQuery.sizeOf(context).width >= 720)
-          IconButton(
-            tooltip: 'Atualizar',
-            onPressed: _busy ? null : _refresh,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
       ],
     ),
     body: RefreshIndicator(
