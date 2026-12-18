@@ -158,13 +158,17 @@ class PriceAlerts {
     for (var start = 0; start < apps.length; start += 50) {
       final group = apps.skip(start).take(50).join(',');
       final headers = await cloud.headers(expectedUser: user);
-      final uri = Uri.parse('$cloudUrl/rest/v1/$watches').replace(queryParameters: {
-        'user_id': 'eq.$user', 'app_id': 'in.($group)',
-      });
-      final response = await cloud.client.delete(uri, headers: headers).timeout(const Duration(seconds: 20));
+      final uri = Uri.parse('$cloudUrl/rest/v1/$watches').replace(
+        queryParameters: {'user_id': 'eq.$user', 'app_id': 'in.($group)'},
+      );
+      final response = await cloud.client
+          .delete(uri, headers: headers)
+          .timeout(const Duration(seconds: 20));
       await cloud.requireAccount(expectedUser: user);
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw const CloudFailure('Não foi possível cancelar os alertas de preço.');
+        throw const CloudFailure(
+          'Não foi possível cancelar os alertas de preço.',
+        );
       }
     }
   }
@@ -208,7 +212,8 @@ Set<int> plannedSteamIds(Iterable<MediaEntry> entries) => {
 /// Never replace all remote watches using a possibly stale/offline snapshot.
 class PriceWatchCancellation {
   static const ownerKey = 'price_watch_local_owner_v1';
-  static String pendingKey(String user) => 'price_watch_pending_cancel_v1:$user';
+  static String pendingKey(String user) =>
+      'price_watch_pending_cancel_v1:$user';
   static Future<void> _tail = Future.value();
 
   static Future<void> _serial(Future<void> Function() task) {
@@ -217,7 +222,11 @@ class PriceWatchCancellation {
     return next;
   }
 
-  static Future<void> enqueue(SharedPreferences prefs, Set<int> before, Set<int> after) async {
+  static Future<void> enqueue(
+    SharedPreferences prefs,
+    Set<int> before,
+    Set<int> after,
+  ) async {
     if (!priceAlertsEnabled) return;
     final removed = before.difference(after);
     if (removed.isEmpty) return;
@@ -234,16 +243,28 @@ class PriceWatchCancellation {
     }
     await _serial(() async {
       final key = pendingKey(user);
-      final pending = {...?prefs.getStringList(key), ...removed.map((id) => '$id')};
-      if (!await prefs.setStringList(key, pending.toList())) throw StateError('Fila de cancelamento indisponível.');
+      final pending = {
+        ...?prefs.getStringList(key),
+        ...removed.map((id) => '$id'),
+      };
+      if (!await prefs.setStringList(key, pending.toList()))
+        throw StateError('Fila de cancelamento indisponível.');
     });
   }
 
-  static Future<void> _flush(SharedPreferences prefs, PriceAlerts service, String user) async {
+  static Future<void> _flush(
+    SharedPreferences prefs,
+    PriceAlerts service,
+    String user,
+  ) async {
     final key = pendingKey(user);
     final raw = prefs.getStringList(key) ?? const [];
     if (raw.isEmpty) return;
-    final ids = raw.map(int.tryParse).whereType<int>().where((id) => id > 0 && id <= 4294967295).toSet();
+    final ids = raw
+        .map(int.tryParse)
+        .whereType<int>()
+        .where((id) => id > 0 && id <= 4294967295)
+        .toSet();
     if (ids.isNotEmpty) await service.cancel(user, ids);
     await prefs.remove(key);
   }
@@ -251,7 +272,9 @@ class PriceWatchCancellation {
   static Future<void> flush(SharedPreferences prefs) async {
     if (!priceAlertsEnabled) return;
     final user = prefs.getString(ownerKey);
-    if (user == null || (prefs.getStringList(pendingKey(user)) ?? const []).isEmpty) return;
+    if (user == null ||
+        (prefs.getStringList(pendingKey(user)) ?? const []).isEmpty)
+      return;
     final client = http.Client();
     try {
       await _serial(() async {
@@ -266,12 +289,20 @@ class PriceWatchCancellation {
     }
   }
 
-  static Future<void> save(SharedPreferences prefs, PriceAlerts service, String user, int appId, PriceWatch watch) => _serial(() async {
+  static Future<void> save(
+    SharedPreferences prefs,
+    PriceAlerts service,
+    String user,
+    int appId,
+    PriceWatch watch,
+  ) => _serial(() async {
     final libraryOwner = prefs.getString(cloudLocalOwnerKey);
-    if (libraryOwner != null && libraryOwner != user) throw const CloudFailure('Biblioteca vinculada a outra conta.');
+    if (libraryOwner != null && libraryOwner != user)
+      throw const CloudFailure('Biblioteca vinculada a outra conta.');
     await service.cloud.requireAccount(expectedUser: user);
     await _flush(prefs, service, user);
-    if (!await prefs.setString(ownerKey, user)) throw StateError('Não foi possível vincular os alertas.');
+    if (!await prefs.setString(ownerKey, user))
+      throw StateError('Não foi possível vincular os alertas.');
     await service.save(user, appId, watch);
   });
 }

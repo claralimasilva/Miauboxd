@@ -265,11 +265,22 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       }
       if (priceAlertsEnabled) {
         try {
-          await PriceWatchCancellation.enqueue(view.prefs, watchBefore, plannedSteamIds(next));
+          await PriceWatchCancellation.enqueue(
+            view.prefs,
+            watchBefore,
+            plannedSteamIds(next),
+          );
           unawaited(PriceWatchCancellation.flush(view.prefs));
         } catch (_) {
           // A failed alert preference write must never undo the saved library.
-          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Biblioteca salva. Não foi possível registrar o cancelamento do alerta de preço.')));
+          if (mounted)
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Biblioteca salva. Não foi possível registrar o cancelamento do alerta de preço.',
+                ),
+              ),
+            );
         }
       }
       unawaited(withdrawChangedPrivateReviews(next, items));
@@ -300,11 +311,22 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       }
       if (priceAlertsEnabled) {
         try {
-          await PriceWatchCancellation.enqueue(view.prefs, watchBefore, plannedSteamIds(updated));
+          await PriceWatchCancellation.enqueue(
+            view.prefs,
+            watchBefore,
+            plannedSteamIds(updated),
+          );
           unawaited(PriceWatchCancellation.flush(view.prefs));
         } catch (_) {
           // A failed alert preference write must never undo the saved library.
-          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Biblioteca salva. Não foi possível registrar o cancelamento do alerta de preço.')));
+          if (mounted)
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Biblioteca salva. Não foi possível registrar o cancelamento do alerta de preço.',
+                ),
+              ),
+            );
         }
       }
       unawaited(withdrawChangedPrivateReviews(updated, items));
