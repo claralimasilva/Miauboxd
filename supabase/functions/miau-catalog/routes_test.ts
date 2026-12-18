@@ -1,4 +1,4 @@
-import { catalogRoute, igdbQuery, openCriticPublicData } from "./routes.ts";
+import { catalogRoute, igdbQuery, openCriticPublicData, ggDealsPublicData } from "./routes.ts";
 function check(value: boolean) { if (!value) throw new Error("assertion failed"); }
 Deno.test("allows and canonicalizes public catalog operations", () => {
   const url = catalogRoute("tmdb", "/3/search/movie", {query:"Duna: Parte Três", language:"pt-BR", page:"1"});
@@ -118,4 +118,25 @@ Deno.test("OpenCritic permits only public fixed endpoints and strips review text
   check(rows.length === 1 && rows[0].outlet === "Example");
   check(!("snippet" in rows[0]));
   check(!JSON.stringify(rows).includes("secret"));
+});
+
+Deno.test("GG.deals uses only exact Brazilian Steam IDs and official GG.deals links", () => {
+  const url = catalogRoute("ggdeals","/v1/prices/by-steam-app-id/",{ids:"420",region:"br"});
+  check(url.hostname === "api.gg.deals");
+  check(!url.searchParams.has("key"));
+  for (const params of [{ids:"1,2",region:"br"},{ids:"0",region:"br"},{ids:"420",region:"us"},{ids:"420",region:"br",key:"secret"}]) {
+    let rejected=false;
+    try { catalogRoute("ggdeals","/v1/prices/by-steam-app-id/",params); } catch { rejected=true; }
+    check(rejected);
+  }
+  const offer = {title:"Game",url:"https://gg.deals/game/game/",prices:{currency:"BRL",currentRetail:"0.00",currentKeyshops:null,historicalRetail:"19.90",historicalKeyshops:"10.00"}};
+  const data = ggDealsPublicData("420",{success:true,data:{"420":offer}}) as {offer:Record<string,unknown>};
+  check(data.offer.currentRetail === 0 && data.offer.currentKeyshops === null);
+  check(data.offer.historicalRetail === 1990);
+  check((ggDealsPublicData("420",{success:true,data:{"420":null}}) as {offer:unknown}).offer === null);
+  for (const bad of [{...offer,url:"https://evil.example/game/game/"},{...offer,prices:{...offer.prices,currency:"USD"}},{...offer,prices:{...offer.prices,currentRetail:"-1"}},{...offer,prices:{...offer.prices,currentRetail:"NaN"}}]) {
+    let rejected=false;
+    try { ggDealsPublicData("420",{success:true,data:{"420":bad}}); } catch { rejected=true; }
+    check(rejected);
+  }
 });
