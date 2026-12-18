@@ -47,12 +47,15 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
       final cloud = MiauCloud(client);
       await cloud.readSession();
       final user = cloud.userId;
-      if (!mounted || user == null || ModalRoute.of(context)?.isCurrent != true) return;
+      if (!mounted || user == null || ModalRoute.of(context)?.isCurrent != true)
+        return;
       final key = 'welcome_follow_suggestions_v1:$user';
       if (widget.prefs.getBool(key) == true) return;
-      await Navigator.of(context).push<void>(MaterialPageRoute(
-        builder: (_) => WelcomeFollowSuggestionsPage(user: user),
-      ));
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => WelcomeFollowSuggestionsPage(user: user),
+        ),
+      );
       await widget.prefs.setBool(key, true);
     } catch (_) {
       // Optional suggestions never block account creation or the welcome.
@@ -61,6 +64,7 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
       _suggestionsOpen = false;
     }
   }
+
   static const count = 3;
 
   @override

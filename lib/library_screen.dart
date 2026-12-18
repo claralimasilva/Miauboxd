@@ -101,8 +101,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (mounted) {
         DevEvents.setTab(tab);
         rebuild(() {
-          if (target == 1 || target == 2 || target == 4)
+          if (target == 1 || target == 2 || target == 4) {
             _discoverSettingsRevision++;
+          }
         });
         if (_pendingWorkLink != null) unawaited(openSharedWorkLink());
         if (_pendingProfileHandle != null) unawaited(openSharedProfile());
