@@ -1,10 +1,10 @@
-import { catalogRoute, igdbQuery, openCriticPublicData, ggDealsPublicData, type Provider } from "./routes.ts";
+import { catalogRoute, igdbQuery, openCriticPublicData, ggDealsPublicData, itadLookupId, itadPublicData, type Provider } from "./routes.ts";
 
 const origin = "https://miauboxd.vercel.app";
-const limits: Record<Provider, number> = {tmdb: 4000, omdb: 800, rawg: 550, igdb: 600, opencritic: 180, ggdeals: 400};
-const names: Record<Exclude<Provider,"igdb">, string> = {tmdb:"MIAU_TMDB_KEY", omdb:"MIAU_OMDB_KEY", rawg:"MIAU_RAWG_KEY", opencritic:"MIAU_OPENCRITIC_KEY", ggdeals:"MIAU_GGDEALS_KEY"};
+const limits: Record<Provider, number> = {tmdb: 4000, omdb: 800, rawg: 550, igdb: 600, opencritic: 180, ggdeals: 400, itad: 100};
+const names: Record<Exclude<Provider,"igdb">, string> = {tmdb:"MIAU_TMDB_KEY", omdb:"MIAU_OMDB_KEY", rawg:"MIAU_RAWG_KEY", opencritic:"MIAU_OPENCRITIC_KEY", ggdeals:"MIAU_GGDEALS_KEY", itad:"MIAU_ITAD_KEY"};
 const pending = new Map<string, Promise<unknown>>();
-const burstLimits: Record<Provider, number> = {tmdb: 45, omdb: 12, rawg: 10, igdb: 12, opencritic: 6, ggdeals: 40};
+const burstLimits: Record<Provider, number> = {tmdb: 45, omdb: 12, rawg: 10, igdb: 12, opencritic: 6, ggdeals: 40, itad: 10};
 const minuteBucket = () => new Date().toISOString().slice(0,16);
 const untilUtcTomorrow = () => Math.max(1,Math.ceil((Date.parse(new Date().toISOString().slice(0,10)+"T00:00:00Z")+86400000-Date.now())/1000));
 const cors = {
@@ -99,6 +99,8 @@ async function fetchIgdb(target: URL): Promise<Response> {
 }
 async function publicData(provider: Provider, target: URL, cacheKey: string, guest: boolean): Promise<unknown> {
   if (provider === "ggdeals" && Deno.env.get("MIAU_GGDEALS_ENABLED") !== "true") throw new Failure(503,"catalog_unavailable");
+  // Keep ITAD unavailable until the provider authorizes this use and its quota is confirmed.
+  if (provider === "itad" && (guest || Deno.env.get("MIAU_ITAD_APPROVED") !== "true" || Deno.env.get("MIAU_ITAD_ENABLED") !== "true")) throw new Failure(503,"catalog_unavailable");
   const cached = await db("miau_catalog_cache?select=payload&cache_key=eq."+cacheKey+
     "&expires_at=gt."+encodeURIComponent(new Date().toISOString())+"&limit=1");
   if (Array.isArray(cached) && cached.length) return cached[0].payload;
@@ -113,6 +115,42 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
       // Provider caps remain unchanged; authenticated traffic has its own cap.
       await reserve('guest:all',750,'guest_daily_quota',untilUtcTomorrow());
       await reserve('guest-provider:'+provider,Math.floor(limits[provider]/10),'guest_provider_quota',untilUtcTomorrow());
+    }
+    if (provider === "itad") {
+      const key = secret!;
+      const appId = target.searchParams.get("appid")!;
+      const get = async (url: URL, body?: string[]) => {
+        // A conservative daily and minute cap counts BOTH lookup and overview requests.
+        await reserve("itad-request:day",100,"itad_quota",untilUtcTomorrow());
+        await reserve("itad-request:"+minuteBucket(),10,"itad_quota",60);
+        const response = await fetch(url, {
+          method:body ? "POST" : "GET", redirect:"error", signal:AbortSignal.timeout(12000),
+          headers:{"ITAD-API-Key":key,"Accept":"application/json",...(body ? {"Content-Type":"application/json"} : {})},
+          ...(body ? {body:JSON.stringify(body)} : {}),
+        });
+        if (!response.ok) {
+          const retry = Number(response.headers.get("Retry-After"));
+          throw new Failure(response.status === 429 ? 429 : 502,"provider_unavailable",response.status === 429 ? Math.max(60,Number.isFinite(retry) ? retry : 60) : undefined);
+        }
+        const reader = response.body?.getReader();
+        if (!reader) throw new Failure(502,"provider_invalid");
+        const decoder = new TextDecoder();
+        let raw = "",size=0;
+        while (true) {
+          const {done,value}=await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size>1500000) { await reader.cancel(); throw new Failure(502,"provider_invalid"); }
+          raw += decoder.decode(value,{stream:true});
+        }
+        raw += decoder.decode();
+        if (raw.includes(key) || raw.includes(encodeURIComponent(key))) throw new Failure(502,"provider_invalid");
+        return JSON.parse(raw);
+      };
+      const id = itadLookupId(await get(target));
+      const row = id === null ? {source:"itad",appId,region:"br",checkedAt:new Date().toISOString(),offer:null} : itadPublicData(appId,id,await get(new URL("https://api.isthereanydeal.com/games/overview/v2?country=BR&vouchers=false"),[id]));
+      await db("miau_catalog_cache","POST",{cache_key:cacheKey,payload:row,expires_at:new Date(Date.now()+24*60*60*1000).toISOString()});
+      return row;
     }
     if (provider === "opencritic") {
       if (await db("rpc/miau_opencritic_reserve","POST",{p_search:target.pathname === "/game/search"}) !== true) {
@@ -214,6 +252,8 @@ Deno.serve(async req => {
       omdb:present("MIAU_OMDB_KEY"),
       rawg:present("MIAU_RAWG_KEY"),
       igdb:present("MIAU_IGDB_CLIENT_ID") && present("MIAU_IGDB_CLIENT_SECRET"),
+      itad:present("MIAU_ITAD_KEY"),
+      itad_enabled:Deno.env.get("MIAU_ITAD_ENABLED")==="true" && Deno.env.get("MIAU_ITAD_APPROVED")==="true",
       ggdeals:present("MIAU_GGDEALS_KEY"),
       ggdeals_enabled:Deno.env.get("MIAU_GGDEALS_ENABLED")==="true",
       opencritic:present("MIAU_OPENCRITIC_KEY"),
@@ -263,7 +303,7 @@ Deno.serve(async req => {
     } else {
       await reserve("user:"+await hash(userId),150);
     }
-    if (body.provider === "opencritic" && userId === null) throw new Failure(403,"sign_in_required");
+    if ((body.provider === "opencritic" || body.provider === "itad") && userId === null) throw new Failure(403,"sign_in_required");
     const data = await publicData(body.provider as Provider,target,await hash((body.provider === "opencritic" ? "oc-v1:" : body.provider === "igdb" && target.pathname === "/v4/games" && (target.searchParams.has("id") || target.searchParams.get("metadata") === "1") ? "igdb-meta-v2:" : "")+target.href),userId === null);
     return reply(200,data);
   } catch (error) {
