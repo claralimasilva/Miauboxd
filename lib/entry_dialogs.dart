@@ -836,14 +836,6 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
         if (widget.kind == MediaKind.game && status != MediaStatus.notGame)
           GameEstimatePanel(entry: currentEntry!),
-        if (widget.kind == MediaKind.game &&
-            status != MediaStatus.notGame &&
-            currentEntry!.steamAppId != null &&
-            currentEntry!.steamAppId! > 0)
-          GamePricesPanel(
-            key: ValueKey(currentEntry!.steamAppId),
-            appId: currentEntry!.steamAppId!,
-          ),
         if (currentEntry!.source.isNotEmpty)
           _WorkSourceLink(
             name: currentEntry!.source,
@@ -971,7 +963,15 @@ class _EntryDialogState extends State<EntryDialog> {
                     ],
                     ...description,
                   ],
-                  if (currentEntry != null && imported)
+                  if (currentEntry != null &&
+                      status != MediaStatus.notGame &&
+                      sharedCatalogEnabled &&
+                      steamPriceAppId(currentEntry!) != null)
+                    GamePricesPanel(
+                      key: ValueKey(steamPriceAppId(currentEntry!)),
+                      appId: steamPriceAppId(currentEntry!)!,
+                    )
+                  else if (currentEntry != null && imported)
                     WorkAvailabilityPanel(entry: currentEntry!),
                   const SizedBox(height: 12),
                   if (currentEntry == null)
