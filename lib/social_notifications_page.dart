@@ -14,6 +14,7 @@ import 'social_review_thread.dart';
 import 'community_posts.dart';
 import 'community_reply_page.dart';
 import 'release_inbox.dart';
+import 'releases.dart';
 import 'miau_award_notices.dart';
 import 'android_social_push.dart';
 import 'platform_support.dart';
@@ -394,6 +395,9 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   late final String? _localScope;
   List<ReleaseNotice> get _local => widget.releaseInbox?.scope == _localScope
       ? widget.releaseInbox?.notices ?? const []
+      : const [];
+  List<EpisodeRelease> get _upcoming => widget.releaseInbox?.scope == _localScope
+      ? widget.releaseInbox?.upcoming() ?? const []
       : const [];
   final _client = http.Client();
   late final _service = SocialNotifications(MiauCloud(_client));
@@ -1042,6 +1046,13 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     }
   }
 
+  String _releaseDate(EpisodeRelease release) {
+    final d = release.at.toLocal();
+    final date = '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+    if (!release.exactTime) return date;
+    return '$date · ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+  }
+
   String _date(DateTime date) {
     final d = date.toLocal();
     return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} · ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
@@ -1265,9 +1276,34 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
           if (!_promotionsTab && !_communityTab) ...[
             if (widget.releaseInbox != null) ...[
               Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+                child: Text(
+                  'Próximos lançamentos',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              if (_upcoming.isEmpty)
+                const ListTile(title: Text('Nenhuma estreia futura confirmada.')),
+              for (final release in _upcoming)
+                Card(
+                  child: ListTile(
+                    key: ValueKey('upcoming-release:${release.key}'),
+                    leading: const Icon(Icons.calendar_month_outlined),
+                    title: Text(release.title),
+                    subtitle: Text(
+                      '${release.episode} · ${_releaseDate(release)}\n${releaseCountdown(release.at, DateTime.now())}',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: widget.onOpenRelease == null
+                        ? null
+                        : () => widget.onOpenRelease!(release.entryId),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
                 child: Text(
-                  'Lançamentos',
+                  'Avisos recentes',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),

@@ -99,6 +99,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     ),
     Card(
       child: ListTile(
+        dense: true,
         leading: const Icon(Icons.privacy_tip_outlined),
         title: const Text('Privacidade social'),
         subtitle: const Text('Perfil, compartilhamento e sincronização'),

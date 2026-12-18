@@ -342,6 +342,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
       ),
       body: Column(
         children: [
+          const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: TextField(
@@ -357,6 +358,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
               ),
             ),
           ),
+          const SizedBox(height: 10),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: SearchCategoryBar(
@@ -369,6 +371,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
               filtersActive: expanded,
             ),
           ),
+          const SizedBox(height: 8),
           if (!externalOnly) ...[
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -475,6 +478,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
               ),
             if (busy) const LinearProgressIndicator(),
           ],
+          const SizedBox(height: 8),
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -558,6 +562,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                           },
                         )
                       : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
                           itemCount: visible.length + (mixedSearch ? 1 : 0),
                           itemBuilder: (_, i) {
                             if (mixedSearch && i == 0) {
@@ -588,7 +593,9 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                             }
                             final item = visible[i - (mixedSearch ? 1 : 0)];
                             return Card(
+                              margin: const EdgeInsets.only(bottom: 8),
                               child: ListTile(
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                                 dense: layout == 2,
                                 leading: selecting
                                     ? Checkbox(

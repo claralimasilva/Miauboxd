@@ -197,6 +197,54 @@ void main() {
     },
   );
 
+  testWidgets('future premieres appear without creating unread notices', (
+    tester,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    final inbox = ReleaseInbox(prefs);
+    final today = DateTime.now();
+    final future = EpisodeRelease(
+      entryId: entry.id,
+      title: entry.title,
+      episode: 'Episódio 100',
+      at: today.add(const Duration(days: 16)),
+      exactTime: false,
+    );
+    await inbox.reconcile(
+      [future],
+      [entry],
+      now: today,
+      enabled: false,
+      muted: {entry.id},
+    );
+    expect(inbox.upcoming(now: today), [future]);
+    expect(inbox.notices, isEmpty);
+    expect(inbox.unread, isFalse);
+    String? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SocialNotificationsPage(
+          user: null,
+          releaseInbox: inbox,
+          onOpenRelease: (id) async {
+            opened = id;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Próximos lançamentos'), findsOneWidget);
+    expect(find.text(entry.title), findsOneWidget);
+    await tester.tap(find.text(entry.title));
+    await tester.pumpAndSettle();
+    expect(opened, entry.id);
+    expect(inbox.unread, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await prefs.setString(cloudLocalOwnerKey, 'another-user');
+    expect(inbox.upcoming(now: today), isEmpty);
+    inbox.dispose();
+  });
+
   testWidgets(
     'offline bell opens releases, marks read and opens the local work',
     (tester) async {
