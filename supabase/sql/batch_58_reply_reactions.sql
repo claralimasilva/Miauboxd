@@ -29,7 +29,12 @@ declare
  old_author constant text := 'jsonb_build_object(''username'',p.username,''avatar'',p.avatar)';
  new_author constant text := 'jsonb_build_object(''username'',p.username,''avatar'',p.avatar,''photo_png'',p.photo_png)';
 begin
- select pg_get_functiondef('public.miauboxd_social_feed_v2(boolean,integer,integer,uuid,text)'::regprocedure) into body;
+ -- The weekly digest wraps the feed and moves the original SQL to _rows.
+ if to_regprocedure('public.miauboxd_social_feed_v2_rows(boolean,integer,integer,uuid,text)') is not null then
+  select pg_get_functiondef('public.miauboxd_social_feed_v2_rows(boolean,integer,integer,uuid,text)'::regprocedure) into body;
+ else
+  select pg_get_functiondef('public.miauboxd_social_feed_v2(boolean,integer,integer,uuid,text)'::regprocedure) into body;
+ end if;
  if position(new_author in body)>0 then return; end if;
  if position(old_author in body)=0 then raise exception 'Unexpected feed definition; review manually'; end if;
  execute replace(body,old_author,new_author);
