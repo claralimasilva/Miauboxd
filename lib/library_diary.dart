@@ -241,5 +241,4 @@ extension _LibraryDiary on _LibraryScreenState {
       style: Theme.of(context).textTheme.titleMedium,
     ),
   );
-
 }
