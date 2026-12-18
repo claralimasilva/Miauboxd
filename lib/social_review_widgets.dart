@@ -1224,6 +1224,7 @@ class _ReviewTile extends StatelessWidget {
     sendReply: (id, body) =>
         actions.sendConfirmed(review.id, id, review.author, body, user: user),
     currentUser: user,
+    setReplyLike: (id, wanted) => actions.setReplyLike(review.id, id, user: user, wanted: wanted),
     loadInlineReplies: (offset) =>
         actions.inlineReplies(review.id, user: user, offset: offset),
     sendMentionReply: (id, recipient, body) =>
