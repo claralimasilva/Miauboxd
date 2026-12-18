@@ -253,6 +253,55 @@ class WorkAvailability {
   }
 }
 
+/// Reuse only fresh regional subscription evidence from the local catalog
+/// cache. AniList's unconfirmed regional links and rental/purchase offers
+/// cannot qualify a work for this filter. No network or key is needed.
+Future<Map<String, DateTime>> cachedWishlistSubscriptions(
+  Iterable<MediaEntry> entries,
+  SharedPreferences prefs,
+  Set<String> subscriptions, {
+  required String country,
+  bool Function()? isCancelled,
+}) async {
+  if (subscriptions.isEmpty) return {};
+  final candidates = entries.where((entry) =>
+      entry.kind != MediaKind.game &&
+      entry.status == MediaStatus.planned).toList();
+  final matches = <String, DateTime>{};
+  final inner = http.Client();
+  var cursor = 0;
+  Future<void> worker() async {
+    while (cursor < candidates.length && isCancelled?.call() != true) {
+      final entry = candidates[cursor++];
+      final transport = ApiCacheClient(
+        inner, prefs, cacheOnly: true, closeInner: false,
+        isCancelled: isCancelled,
+      );
+      try {
+        final offers = await WorkAvailability(transport).load(
+          entry, tmdb: 'local-cache-only', country: country,
+        );
+        final expiry = transport.earliestCacheExpiry;
+        if (expiry != null && expiry.isAfter(DateTime.now()) &&
+            offers.any((offer) => offer.group == 'Assinatura' &&
+                isPreferredStreamingOffer(offer, subscriptions))) {
+          matches[entry.id] = expiry;
+        }
+      } catch (_) {
+        // A miss is unknown, never treated as confirmed availability.
+      } finally {
+        transport.close();
+      }
+    }
+  }
+  try {
+    await Future.wait(List.generate(4, (_) => worker()));
+  } finally {
+    inner.close();
+  }
+  return matches;
+}
+
 class WorkAvailabilityPanel extends StatefulWidget {
   const WorkAvailabilityPanel({super.key, required this.entry});
   final MediaEntry entry;
