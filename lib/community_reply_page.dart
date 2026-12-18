@@ -300,16 +300,15 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Respostas')),
     body: SafeArea(
-      child: ListView(
+      child: RefreshIndicator(
+        onRefresh: () => _load(),
+        child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
           if (_busy) const LinearProgressIndicator(),
           if (_error != null) ...[
             Text(_error!),
-            TextButton(
-              onPressed: _busy ? null : () => _load(),
-              child: const Text('Atualizar'),
-            ),
           ],
           if (_visible) ...[
             Text('@${widget.post.username}'),
@@ -394,6 +393,7 @@ class _CommunityRepliesPageState extends State<CommunityRepliesPage> {
             ),
           ],
         ],
+      ),
       ),
     ),
   );
