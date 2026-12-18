@@ -1,4 +1,4 @@
-import { catalogRoute, igdbQuery, openCriticPublicData, ggDealsPublicData, itadLookupId, itadPublicData, type Provider } from "./routes.ts";
+import { catalogRoute, igdbQuery, openCriticPublicData, ggDealsPublicData, itadLookupId, itadPublicData, itadCacheExpires, type Provider } from "./routes.ts";
 
 const origin = "https://miauboxd.vercel.app";
 const limits: Record<Provider, number> = {tmdb: 4000, omdb: 800, rawg: 550, igdb: 600, opencritic: 180, ggdeals: 400, itad: 100};
@@ -149,7 +149,7 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
       };
       const id = itadLookupId(await get(target));
       const row = id === null ? {source:"itad",appId,region:"br",checkedAt:new Date().toISOString(),offer:null} : itadPublicData(appId,id,await get(new URL("https://api.isthereanydeal.com/games/overview/v2?country=BR&vouchers=false&shops=61"),[id]));
-      await db("miau_catalog_cache","POST",{cache_key:cacheKey,payload:row,expires_at:new Date(Date.now()+24*60*60*1000).toISOString()});
+      await db("miau_catalog_cache","POST",{cache_key:cacheKey,payload:row,expires_at:itadCacheExpires(row)});
       return row;
     }
     if (provider === "opencritic") {
