@@ -286,10 +286,12 @@ extension _LibraryPages on _LibraryScreenState {
       if (tab == 4)
         ...settingsSections(context)
       else ...[
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
+        SingleChildScrollView(
+          key: PageStorageKey('work-categories-$tab'),
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            spacing: 8,
+            children: [
             if (!favorites && (tab == 0 || tab == 2 || tab == 3))
               ChoiceChip(
                 label: const Text('Todos'),
@@ -326,14 +328,17 @@ extension _LibraryPages on _LibraryScreenState {
                     }
                   }),
                 ),
-          ],
+            ],
+          ),
         ),
         if (favorites) ...[
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
+          SingleChildScrollView(
+            key: PageStorageKey('favorite-categories-$tab'),
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              spacing: 6,
+              children: [
               for (final category in [
                 'Todos',
                 'Episódios',
@@ -347,7 +352,8 @@ extension _LibraryPages on _LibraryScreenState {
                   onSelected: (_) =>
                       rebuild(() => favoriteCategories[tab] = category),
                 ),
-            ],
+              ],
+            ),
           ),
         ],
         if (game && (tab == 0 || tab == 2 || tab == 3)) ...[
