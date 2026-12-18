@@ -64,7 +64,9 @@ class _ProfileFaqPageState extends State<ProfileFaqPage> {
   }
 
   bool _matches(ProfileFaqSection section, ProfileFaqQuestion question) {
-    final searchable = _normalize('${section.title} ${section.subtitle} ${question.question} ${question.answer}');
+    final searchable = _normalize(
+      '${section.title} ${section.subtitle} ${question.question} ${question.answer}',
+    );
     return _normalize(_query).split(RegExp(r'\s+')).every(searchable.contains);
   }
 
@@ -89,7 +91,10 @@ class _ProfileFaqPageState extends State<ProfileFaqPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Como usar o Miauboxd', style: theme.textTheme.titleLarge),
+                  Text(
+                    'Como usar o Miauboxd',
+                    style: theme.textTheme.titleLarge,
+                  ),
                   const SizedBox(height: 4),
                   const Text('Escolha uma tela ou procure uma funcionalidade.'),
                   const SizedBox(height: 12),
@@ -110,7 +115,9 @@ class _ProfileFaqPageState extends State<ProfileFaqPage> {
                               icon: const Icon(Icons.close_rounded),
                             )
                           : null,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(24),
+                      ),
                     ),
                   ),
                 ],
@@ -121,20 +128,28 @@ class _ProfileFaqPageState extends State<ProfileFaqPage> {
                   ? ListView(
                       key: const ValueKey('faq-search-results'),
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
                       children: [
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Text('${results.length} perguntas encontradas', style: theme.textTheme.labelLarge),
+                          child: Text(
+                            '${results.length} perguntas encontradas',
+                            style: theme.textTheme.labelLarge,
+                          ),
                         ),
                         if (results.isEmpty)
                           const Padding(
                             padding: EdgeInsets.all(16),
-                            child: Text('Nenhuma pergunta encontrada. Tente outro termo.'),
+                            child: Text(
+                              'Nenhuma pergunta encontrada. Tente outro termo.',
+                            ),
                           ),
                         for (final result in results)
                           _FaqItem(
-                            key: ValueKey('search:${result.section.id}:${result.question.question}'),
+                            key: ValueKey(
+                              'search:${result.section.id}:${result.question.question}',
+                            ),
                             question: result.question,
                             category: result.section.title,
                           ),
@@ -146,27 +161,42 @@ class _ProfileFaqPageState extends State<ProfileFaqPage> {
                       itemCount: profileFaqSections.length,
                       itemBuilder: (context, index) {
                         final section = profileFaqSections[index];
-                        final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(18));
+                        final shape = RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        );
                         return Card(
                           key: ValueKey('faq-category:${section.id}'),
                           margin: const EdgeInsets.only(bottom: 8),
                           clipBehavior: Clip.antiAlias,
                           shape: shape,
                           child: ListTile(
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 6,
+                            ),
                             leading: CircleAvatar(
-                              backgroundColor: theme.colorScheme.secondaryContainer,
-                              foregroundColor: theme.colorScheme.onSecondaryContainer,
+                              backgroundColor:
+                                  theme.colorScheme.secondaryContainer,
+                              foregroundColor:
+                                  theme.colorScheme.onSecondaryContainer,
                               child: Icon(_sectionIcon(section.id)),
                             ),
-                            title: Text(section.title, style: theme.textTheme.titleMedium),
-                            subtitle: Text('${section.subtitle}\n${_available(section).length} perguntas'),
+                            title: Text(
+                              section.title,
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            subtitle: Text(
+                              '${section.subtitle}\n${_available(section).length} perguntas',
+                            ),
                             trailing: const Icon(Icons.chevron_right_rounded),
                             onTap: () {
                               FocusScope.of(context).unfocus();
-                              Navigator.of(context).push<void>(MaterialPageRoute(
-                                builder: (_) => _FaqSectionPage(section: section),
-                              ));
+                              Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      _FaqSectionPage(section: section),
+                                ),
+                              );
                             },
                           ),
                         );
@@ -194,7 +224,10 @@ class _FaqSectionPage extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.only(bottom: 16),
-              child: Text(section.subtitle, style: Theme.of(context).textTheme.bodyLarge),
+              child: Text(
+                section.subtitle,
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
             ),
             for (final question in _available(section))
               _FaqItem(key: ValueKey(question.question), question: question),
@@ -213,7 +246,9 @@ class _FaqItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(18));
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(18),
+    );
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       clipBehavior: Clip.antiAlias,
