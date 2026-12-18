@@ -224,6 +224,14 @@ class PriceWatchCancellation {
     final user = prefs.getString(ownerKey);
     final libraryOwner = prefs.getString(cloudLocalOwnerKey);
     if (user == null || (libraryOwner != null && libraryOwner != user)) return;
+    final client = http.Client();
+    try {
+      await MiauCloud(client).requireAccount(expectedUser: user);
+    } on CloudFailure {
+      return;
+    } finally {
+      client.close();
+    }
     await _serial(() async {
       final key = pendingKey(user);
       final pending = {...?prefs.getStringList(key), ...removed.map((id) => '$id')};
