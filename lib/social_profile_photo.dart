@@ -39,24 +39,23 @@ Future<String> makeProfilePhoto(Uint8List input) async {
     throw const FormatException('Escolha uma imagem de até 8 MB.');
   }
   final buffer = await ui.ImmutableBuffer.fromUint8List(input);
-  ui.ImageDescriptor? descriptor;
   ui.Codec? codec;
   ui.Image? source;
   ui.Picture? picture;
   ui.Image? thumbnail;
   try {
-    final image = descriptor = await ui.ImageDescriptor.encoded(buffer);
-    if (image.width <= 0 ||
-        image.height <= 0 ||
-        image.width * image.height > 40000000) {
-      throw const FormatException('Dimensões da imagem muito grandes.');
-    }
-    final scale = image.width > image.height
-        ? 512 / image.width
-        : 512 / image.height;
-    codec = await image.instantiateCodec(
-      targetWidth: (image.width * scale).round().clamp(1, image.width).toInt(),
-      targetHeight: (image.height * scale).round().clamp(1, image.height).toInt(),
+    codec = await ui.instantiateImageCodecWithSize(
+      buffer,
+      getTargetSize: (width, height) {
+        if (width <= 0 || height <= 0 || width * height > 40000000) {
+          throw const FormatException('Dimensões da imagem muito grandes.');
+        }
+        final scale = width > height ? 512 / width : 512 / height;
+        return ui.TargetImageSize(
+          width: (width * scale).round().clamp(1, width).toInt(),
+          height: (height * scale).round().clamp(1, height).toInt(),
+        );
+      },
     );
     source = (await codec.getNextFrame()).image;
     final side = (source.width < source.height
@@ -94,7 +93,5 @@ Future<String> makeProfilePhoto(Uint8List input) async {
     picture?.dispose();
     source?.dispose();
     codec?.dispose();
-    descriptor?.dispose();
-    buffer.dispose();
   }
 }
