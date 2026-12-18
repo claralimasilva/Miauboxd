@@ -144,8 +144,9 @@ extension _LibraryPages on _LibraryScreenState {
     wishlistGenres.sort();
     final visible = candidates.where((item) {
       if (tab == 2 && !favorites) {
-        if (wishlistGenre != null && !item.genres.contains(wishlistGenre))
+        if (wishlistGenre != null && !item.genres.contains(wishlistGenre)) {
           return false;
+        }
         if (wishlistSalesOnly && !_hasFreshWishlistSale(item)) return false;
       }
       if (tab == 3) {
