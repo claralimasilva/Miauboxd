@@ -1,11 +1,12 @@
 // Public metadata only. Never accept a URL, headers, credentials or user data.
-export type Provider = "tmdb" | "omdb" | "rawg" | "igdb" | "opencritic";
+export type Provider = "tmdb" | "omdb" | "rawg" | "igdb" | "opencritic" | "ggdeals";
 const hosts = {tmdb: "api.themoviedb.org", omdb: "www.omdbapi.com", rawg: "api.rawg.io"};
 export function catalogRoute(provider: string, path: string, params: Record<string, unknown>): URL {
+  if (provider === "ggdeals") return ggDealsRoute(path, params);
   if (provider === "opencritic") return openCriticRoute(path, params);
   if (provider === "igdb") return igdbRoute(path, params);
   if (!Object.hasOwn(hosts, provider)) throw new Error("provider");
-  const p = provider as Exclude<Provider, "igdb" | "opencritic">;
+  const p = provider as Exclude<Provider, "igdb" | "opencritic" | "ggdeals">;
   const allowedPath = p === "tmdb"
     ? /^\/3\/(?:trending\/(?:tv|movie)\/week|search\/(?:tv|movie|person)|discover\/tv|(?:tv|movie)\/(?:popular|now_playing|on_the_air|[1-9][0-9]{0,11}(?:\/watch\/providers|\/credits|\/external_ids|\/reviews|\/season\/[0-9]{1,4}(?:\/episode\/[0-9]{1,4})?)?)|person\/[1-9][0-9]{0,11}(?:\/combined_credits)?|find\/tt[0-9]{1,12})$/.test(path)
     : p === "rawg" ? /^\/api\/games(?:\/[1-9][0-9]{0,11}(?:\/stores)?)?$/.test(path) : path === "/";
@@ -157,4 +158,47 @@ export function openCriticPublicData(path: string, data: unknown): unknown {
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("provider_invalid");
   return game(data as Record<string, unknown>);
+}
+
+// Start with exact Steam app IDs only; never guess editions from a title.
+export function ggDealsRoute(path: string, params: Record<string, unknown>): URL {
+  if (path !== "/v1/prices/by-steam-app-id/" || Object.keys(params).length !== 2 ||
+      params.region !== "br" || typeof params.ids !== "string" ||
+      !/^[1-9][0-9]{0,9}$/.test(params.ids) || Number(params.ids) > 4294967295) {
+    throw new Error("ggdeals parameters");
+  }
+  const url = new URL("https://api.gg.deals" + path);
+  url.searchParams.set("ids", params.ids);
+  url.searchParams.set("region", "br");
+  return url;
+}
+
+// The API publishes only the four lowest prices, not a discount or store.
+export function ggDealsPublicData(id: string, input: unknown, now = new Date()): unknown {
+  if (!input || typeof input !== "object") throw new Error("provider_invalid");
+  const envelope = input as Record<string, unknown>;
+  if (envelope.success !== true || !envelope.data || typeof envelope.data !== "object" ||
+      !Object.hasOwn(envelope.data, id)) throw new Error("provider_invalid");
+  const raw = (envelope.data as Record<string, unknown>)[id];
+  if (raw === null) return {appId:id, region:"br", checkedAt:now.toISOString(), offer:null};
+  if (!raw || typeof raw !== "object") throw new Error("provider_invalid");
+  const row = raw as Record<string, unknown>;
+  if (typeof row.title !== "string" || !row.title.trim() ||
+      typeof row.url !== "string" || row.url.length > 500) throw new Error("provider_invalid");
+  const link = new URL(row.url);
+  if (link.origin !== "https://gg.deals" || link.username || link.password ||
+      link.search || link.hash || !/^\/game\/[a-z0-9-]+\/$/i.test(link.pathname)) throw new Error("provider_invalid");
+  const p = row.prices as Record<string, unknown> | null;
+  if (!p || p.currency !== "BRL") throw new Error("provider_invalid");
+  const cents = (value: unknown) => {
+    if (value === null) return null;
+    if (typeof value !== "string" || !/^\d{1,7}(?:\.\d{1,2})?$/.test(value)) throw new Error("provider_invalid");
+    const [whole, fraction = ""] = value.split(".");
+    return Number(whole) * 100 + Number(fraction.padEnd(2,"0"));
+  };
+  return {appId:id,region:"br",checkedAt:now.toISOString(),offer:{
+    title:row.title.slice(0,200),url:link.href,currency:"BRL",
+    currentRetail:cents(p.currentRetail),currentKeyshops:cents(p.currentKeyshops),
+    historicalRetail:cents(p.historicalRetail),historicalKeyshops:cents(p.historicalKeyshops),
+  }};
 }
