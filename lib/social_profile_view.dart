@@ -728,8 +728,8 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
                         );
                         if (mounted) setState(() {});
                       },
-                      icon: const Icon(Icons.bar_chart_rounded),
-                      label: const Text('Estatísticas'),
+                      icon: const Icon(Icons.badge_outlined),
+                      label: const Text('Cartão do perfil'),
                     ),
                     if (profile != null)
                       _ProfileShortcut(
