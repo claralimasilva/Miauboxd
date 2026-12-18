@@ -971,11 +971,6 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
               : _markAll,
           icon: const Icon(Icons.done_all_rounded),
         ),
-        IconButton(
-          tooltip: 'Atualizar',
-          onPressed: _busy ? null : _refreshAll,
-          icon: const Icon(Icons.refresh_rounded),
-        ),
       ],
     ),
     body: RefreshIndicator(
