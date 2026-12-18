@@ -614,24 +614,62 @@ class EpisodePreview extends StatefulWidget {
   State<EpisodePreview> createState() => _EpisodePreviewState();
 }
 
-class _EpisodePreviewState extends State<EpisodePreview> {
-  late final client = ApiCacheClient(http.Client(), widget.prefs);
-  late Future<EpisodeInfo?> pending = load();
-
-  Future<EpisodeInfo?> load() async {
-    final entry = widget.entry;
+/// The shared cache owns the fetch, not the lifecycle of a particular card.
+/// A card disposed during a tab transition must not cancel another card's
+/// in-flight request for the same episode.
+Future<EpisodeInfo?> _loadPreviewEpisode(
+  SharedPreferences prefs,
+  MediaEntry entry,
+  int number,
+) {
+  if (!entry.episodic || number < 1 ||
+      (entry.total > 0 && number > entry.total)) {
+    return Future.value(null);
+  }
+  return EpisodeCache(prefs).load(entry, number, () async {
+    final client = ApiCacheClient(http.Client(), prefs);
     try {
       final key = entry.kind == MediaKind.series
           ? await storage.read(key: 'tmdb') ?? ''
           : '';
-      final result = await nextEpisode(Catalog(client), entry, tmdb: key);
+      return await fetchEpisode(
+        Catalog(client), entry, tmdb: key, episodeNumber: number,
+      );
+    } finally {
+      client.close();
+    }
+  });
+}
+
+class _EpisodePreviewState extends State<EpisodePreview> {
+  late String _workId;
+  late int _number;
+  late Future<EpisodeInfo?> pending;
+
+  @override
+  void initState() {
+    super.initState();
+    _startLoad();
+  }
+
+  void _startLoad() {
+    final entry = widget.entry;
+    final number = entry.nextUnwatched;
+    _workId = entry.id;
+    _number = number;
+    pending = _load(entry, number);
+  }
+
+  Future<EpisodeInfo?> _load(MediaEntry entry, int number) async {
+    try {
+      final result = await _loadPreviewEpisode(widget.prefs, entry, number);
       final minutes = result?.minutes;
       if (mounted &&
           minutes != null &&
           minutes > 0 &&
           widget.entry.id == entry.id &&
-          widget.entry.nextUnwatched == entry.nextUnwatched) {
-        widget.onRuntime?.call(entry.nextUnwatched, minutes);
+          widget.entry.nextUnwatched == number) {
+        widget.onRuntime?.call(number, minutes);
       }
       return result;
     } catch (_) {
@@ -642,35 +680,22 @@ class _EpisodePreviewState extends State<EpisodePreview> {
   @override
   void didUpdateWidget(covariant EpisodePreview oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.entry.id != widget.entry.id ||
-        oldWidget.entry.nextUnwatched != widget.entry.nextUnwatched) {
-      pending = load();
+    if (_workId != widget.entry.id ||
+        _number != widget.entry.nextUnwatched ||
+        oldWidget.prefs != widget.prefs) {
+      _startLoad();
     }
   }
 
-  @override
-  void dispose() {
-    client.close();
-    super.dispose();
-  }
-
   void showEpisode() {
+    final entry = widget.entry;
+    final prefs = widget.prefs;
     openEpisodeDetails(
       context,
-      widget.entry,
+      entry,
       pending,
-      prefs: widget.prefs,
-      loadEpisode: (number) async {
-        final key = widget.entry.kind == MediaKind.series
-            ? await storage.read(key: 'tmdb') ?? ''
-            : '';
-        return nextEpisode(
-          Catalog(client),
-          widget.entry,
-          tmdb: key,
-          episodeNumber: number,
-        );
-      },
+      prefs: prefs,
+      loadEpisode: (number) => _loadPreviewEpisode(prefs, entry, number),
       onOpenDetails: widget.onOpenDetails,
       onWatched: widget.onWatched,
       onReaction: widget.onReaction,
@@ -682,50 +707,32 @@ class _EpisodePreviewState extends State<EpisodePreview> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<EpisodeInfo?>(
-    future: pending,
-    builder: (context, snapshot) {
-      final episode = snapshot.connectionState == ConnectionState.done
-          ? snapshot.data
-          : null;
-      final hidden = hideEpisodeSpoilers(
-        widget.prefs,
-        widget.entry.watchedEpisodes.contains(widget.entry.nextUnwatched),
-      );
-      return InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: showEpisode,
-        child: AnimatedSwitcher(
-          duration: Duration(
-            milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220,
-          ),
-          transitionBuilder: (child, animation) => ClipRect(
-            child: SlideTransition(
-              position:
-                  Tween<Offset>(
-                    begin: const Offset(.12, 0),
-                    end: Offset.zero,
-                  ).animate(
-                    CurvedAnimation(
-                      parent: animation,
-                      curve: Curves.easeOutCubic,
-                    ),
-                  ),
-              child: FadeTransition(opacity: animation, child: child),
-            ),
-          ),
-          layoutBuilder: (current, previous) => Stack(
-            alignment: Alignment.centerLeft,
-            children: [...previous, ?current],
-          ),
+  Widget build(BuildContext context) {
+    // Display the known label and title on the very first frame, even if
+    // the cache needs revalidation. Key the FutureBuilder by episode so that
+    // a real progress change never displays the previous episode's title.
+    final cached = EpisodeCache(widget.prefs).read(
+      widget.entry, _number, stale: true,
+    );
+    return FutureBuilder<EpisodeInfo?>(
+      key: ValueKey((_workId, _number)),
+      future: pending,
+      initialData: cached,
+      builder: (context, snapshot) {
+        final episode = snapshot.data ?? cached;
+        final hidden = hideEpisodeSpoilers(
+          widget.prefs,
+          widget.entry.watchedEpisodes.contains(_number),
+        );
+        final titleStyle = Theme.of(context).textTheme.bodySmall;
+        return InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: showEpisode,
           child: Column(
-            key: ValueKey(
-              '${widget.entry.nextUnwatched}:${episode?.label}:${episode?.title}',
-            ),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Próximo: ${episode?.label ?? 'Episódio ${widget.entry.nextUnwatched}'}',
+                'Próximo: ${episode?.label ?? 'Episódio $_number'}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.labelLarge?.copyWith(
@@ -734,22 +741,30 @@ class _EpisodePreviewState extends State<EpisodePreview> {
                 ),
               ),
               if (hidden)
-                const Text('Detalhes protegidos contra spoilers')
-              else if (snapshot.connectionState != ConnectionState.done)
-                const SkeletonBlock(width: 120, height: 12)
+                Text('Detalhes protegidos contra spoilers',
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: titleStyle)
               else
-                Text(
-                  episode?.title ?? '',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall,
+                Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [
+                    Text(
+                      episode?.title.isNotEmpty == true ? episode!.title : ' ',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: titleStyle,
+                    ),
+                    if ((episode?.title.isEmpty ?? true) &&
+                        snapshot.connectionState != ConnectionState.done)
+                      const SkeletonBlock(width: 120, height: 12),
+                  ],
                 ),
             ],
           ),
-        ),
-      );
-    },
-  );
+        );
+      },
+    );
+  }
 }
 
 Future<void> openEpisodeDetails(
