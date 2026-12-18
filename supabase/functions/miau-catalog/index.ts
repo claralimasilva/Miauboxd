@@ -278,13 +278,26 @@ async function runPriceAlerts() {
 Deno.serve(async req => {
   if (req.headers.has("origin") && req.headers.get("origin") !== origin) return reply(403,{error:"origin"});
   if (req.method === "OPTIONS") return new Response(null,{status:204,headers:cors});
-  if (req.headers.get("x-miau-job") === "price-alerts") {
+  const priceJob = req.headers.get("x-miau-job");
+  if (priceJob === "price-alerts" || priceJob === "price-probe") {
+    if (req.method !== "POST") return reply(403,{error:"admin_required"});
+    const authorization = req.headers.get("authorization") ?? "";
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (req.method !== "POST" || !serviceKey || req.headers.get("authorization") !== "Bearer " + serviceKey)
-      return reply(403,{error:"admin_required"});
-    if (Deno.env.get("MIAU_CATALOG_ENABLED") !== "true") return reply(503,{error:"catalog_unavailable"});
-    try { return await runPriceAlerts(); }
-    catch (error) {
+    const probe = priceJob === "price-probe";
+    try {
+      // Scheduled jobs use only the dedicated credential, stored in Vault.
+      const service = !probe && Boolean(serviceKey) && authorization === "Bearer " + serviceKey;
+      const token = /^Bearer ([a-f0-9]{64})$/.exec(authorization)?.[1];
+      if (!service && (!token || await db("rpc/miauboxd_price_job_authorize","POST",{p_token:token,p_probe:probe}) !== true))
+        return reply(403,{error:"admin_required"});
+      if (Deno.env.get("MIAU_CATALOG_ENABLED") !== "true") throw new Failure(503,"catalog_unavailable");
+      if (probe) {
+        // One fixed game, at most two upstream requests, no user data or notifications.
+        const target = catalogRoute("itad","/games/lookup/v1",{appid:"1145360",country:"BR"});
+        return reply(200,await publicData("itad",target,await hash(target.href),false));
+      }
+      return await runPriceAlerts();
+    } catch (error) {
       return error instanceof Failure ? reply(error.status,{error:error.code},error.retryAfter) : reply(503,{error:"price_job_unavailable"});
     }
   }
