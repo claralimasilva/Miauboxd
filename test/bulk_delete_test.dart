@@ -60,7 +60,9 @@ void main() {
     },
   );
 
-  testWidgets('bulk favorite preserves the work and its history', (tester) async {
+  testWidgets('bulk favorite preserves the work and its history', (
+    tester,
+  ) async {
     final entry = MediaEntry(id: 'a', title: 'Alpha', kind: MediaKind.film);
     SharedPreferences.setMockInitialValues({
       'patinhas_campaign_seen_v1_${DateTime.now().year}': true,

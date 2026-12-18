@@ -44,7 +44,11 @@ class BulkWorkSelection {
 /// Selection is local to this route. Nothing is deleted until the caller
 /// commits the confirmed IDs to the library repository.
 class BulkDeletePage extends StatefulWidget {
-  const BulkDeletePage({super.key, required this.entries, this.allowActions = false});
+  const BulkDeletePage({
+    super.key,
+    required this.entries,
+    this.allowActions = false,
+  });
 
   final List<MediaEntry> entries;
   final bool allowActions;
@@ -118,7 +122,10 @@ class _BulkDeletePageState extends State<BulkDeletePage> {
       ),
     );
     if (confirmed == true && mounted) {
-      Navigator.pop(context, BulkWorkSelection(action, Set<String>.of(selected)));
+      Navigator.pop(
+        context,
+        BulkWorkSelection(action, Set<String>.of(selected)),
+      );
     }
   }
 
@@ -219,9 +226,15 @@ class _BulkDeletePageState extends State<BulkDeletePage> {
                     itemBuilder: (_) => [
                       for (final action in BulkWorkAction.values)
                         if (action.status == null ||
-                            !widget.entries.any((entry) =>
-                                selected.contains(entry.id) && entry.isSoftware))
-                          PopupMenuItem(value: action, child: Text(action.label)),
+                            !widget.entries.any(
+                              (entry) =>
+                                  selected.contains(entry.id) &&
+                                  entry.isSoftware,
+                            ))
+                          PopupMenuItem(
+                            value: action,
+                            child: Text(action.label),
+                          ),
                     ],
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),

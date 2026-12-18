@@ -13,7 +13,9 @@ extension _LibraryWorkActions on _LibraryScreenState {
     final action = result is BulkWorkSelection ? result.action : null;
     final selected = result is BulkWorkSelection
         ? result.ids
-        : result is Set<String> ? result : <String>{};
+        : result is Set<String>
+        ? result
+        : <String>{};
     if (selected.isEmpty) return;
 
     final expected = {
@@ -50,7 +52,11 @@ extension _LibraryWorkActions on _LibraryScreenState {
       if (!mounted) return;
       if (saved) rebuild(() {});
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(saved ? 'Fixados atualizados' : AppFailure.storageMessage)),
+        SnackBar(
+          content: Text(
+            saved ? 'Fixados atualizados' : AppFailure.storageMessage,
+          ),
+        ),
       );
       return;
     }
@@ -62,8 +68,12 @@ extension _LibraryWorkActions on _LibraryScreenState {
           (MediaEntry.fromJson(entry.toJson())
             ..favorite = action == BulkWorkAction.favorite
                 ? true
-                : action == BulkWorkAction.unfavorite ? false : entry.favorite
-            ..status = entry.isSoftware ? entry.status : action.status ?? entry.status),
+                : action == BulkWorkAction.unfavorite
+                ? false
+                : entry.favorite
+            ..status = entry.isSoftware
+                ? entry.status
+                : action.status ?? entry.status),
     ];
     final saved = await commitCollectionChange(
       next,
