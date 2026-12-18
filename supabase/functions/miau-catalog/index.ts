@@ -147,7 +147,7 @@ async function publicData(provider: Provider, target: URL, cacheKey: string, gue
     if (provider === "ggdeals") {
       if (secret && (raw.includes(secret) || raw.includes(encodeURIComponent(secret)))) throw new Failure(502,"provider_invalid");
       const row = ggDealsPublicData(target.searchParams.get("ids")!,data);
-      await db("miau_catalog_cache","POST",{cache_key:cacheKey,payload:row,expires_at:new Date(Date.now()+60*60*1000).toISOString()});
+      await db("miau_catalog_cache","POST",{cache_key:cacheKey,payload:row,expires_at:new Date(Date.now()+24*60*60*1000).toISOString()});
       return row;
     }
     if (provider === "opencritic") {
