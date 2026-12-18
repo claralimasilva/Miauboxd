@@ -522,7 +522,15 @@ void main() {
       await tester.tap(posterButton('Remover obra da biblioteca'));
       await tester.pumpAndSettle();
       expect(find.text('Excluir obra?'), findsOneWidget);
-      await tester.tap(find.text('Cancelar'));
+      await tester.tap(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('Excluir obra?'),
+            matching: find.byType(AlertDialog),
+          ),
+          matching: find.text('Cancelar'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(decodeLibrary(prefs.getString('library_v1')!).single.id, entry.id);
       await tester.tap(posterButton('Remover obra da biblioteca'));
