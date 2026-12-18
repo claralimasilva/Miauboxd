@@ -266,7 +266,7 @@ void main() {
     expect(tester.getSize(poster).height, greaterThanOrEqualTo(200));
     expect(
       (tester.widget<IconButton>(community).icon as Icon).icon,
-      Icons.chat_bubble_outline_rounded,
+      Icons.article_outlined,
     );
     expect(
       tester.getBottomLeft(community).dy,

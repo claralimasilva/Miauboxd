@@ -12,7 +12,7 @@ void main() {
     'appId': '$id',
     'region': 'br',
     'checkedAt': DateTime.now().toUtc().toIso8601String(),
-    'offer': {
+    'offer': <String, Object?>{
       'url': 'https://gg.deals/game/example/',
       'currency': 'BRL',
       'currentRetail': 0,
@@ -62,7 +62,7 @@ void main() {
     'appId': '$id',
     'region': 'br',
     'checkedAt': DateTime.now().toUtc().toIso8601String(),
-    'offer': {
+    'offer': <String, Object?>{
       'url': 'https://isthereanydeal.com/game/example/info/',
       'currency': 'BRL',
       'currentRetail': 1990,

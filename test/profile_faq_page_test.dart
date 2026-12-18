@@ -49,11 +49,13 @@ void main() {
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('faq-category:diary')),
       140,
+      scrollable: find.descendant(of: find.byKey(const ValueKey('faq-categories')), matching: find.byType(Scrollable)),
     );
     await tester.tap(find.byKey(const ValueKey('faq-category:diary')));
     await tester.pumpAndSettle();
     final question = find.text('Como corrijo a data em que assisti ou joguei?');
     expect(question, findsOneWidget);
+    await tester.ensureVisible(question);
     await tester.tap(question);
     await tester.pumpAndSettle();
     expect(find.textContaining('Corrigir data'), findsOneWidget);

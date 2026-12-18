@@ -42,5 +42,6 @@ flutter build web --release --base-href / \
   --dart-define="MIAU_WEB_PUSH_ENABLED=$push" \
   --dart-define="MIAU_WEB_PUSH_PUBLIC_KEY=$public_key" \
   --dart-define="MIAU_AWARDS_ENABLED=$awards" \
-  --dart-define="MIAU_SHARED_CATALOG_ENABLED=${MIAU_SHARED_CATALOG_ENABLED:-true}"
+  --dart-define="MIAU_SHARED_CATALOG_ENABLED=${MIAU_SHARED_CATALOG_ENABLED:-true}" \
+  --dart-define="MIAU_PRICE_ALERTS_ENABLED=${MIAU_PRICE_ALERTS_ENABLED:-false}"
 python3 scripts/prepare-pwa-cache.py

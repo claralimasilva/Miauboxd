@@ -207,12 +207,12 @@ void main() {
 
     expect(selected(), 0);
     expect(find.byTooltip('Nova obra'), findsNothing);
-    expect(find.widgetWithText(ChoiceChip, 'Todos'), findsOneWidget);
+    expect(find.byTooltip('Escolher categoria'), findsOneWidget);
     await tester.tap(destination('Lista'));
     await finishNavigation();
     expect(selected(), 2);
     expect(find.byTooltip('Nova obra'), findsNothing);
-    expect(find.widgetWithText(ChoiceChip, 'Todos'), findsOneWidget);
+    expect(find.byTooltip('Escolher categoria'), findsOneWidget);
     await tester.tap(destination('Diário'));
     await finishNavigation();
     expect(selected(), 3);
