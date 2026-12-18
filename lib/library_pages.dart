@@ -198,7 +198,7 @@ extension _LibraryPages on _LibraryScreenState {
               style: Theme.of(context).textTheme.headlineSmall,
             ),
           ),
-          if (tab == 3 && bulkCandidates.isNotEmpty)
+          if ((tab == 2 || tab == 3) && bulkCandidates.isNotEmpty)
             IconButton(
               tooltip: 'Selecionar obras',
               color: Theme.of(context).colorScheme.onSurface,
@@ -255,13 +255,6 @@ extension _LibraryPages on _LibraryScreenState {
                   ),
                 ),
               ),
-            ),
-            DiaryShortcut(
-              Icons.checklist_rounded,
-              'Selecionar obras',
-              savingProgress || bulkCandidates.isEmpty
-                  ? null
-                  : () => deleteWorksInBulk(bulkCandidates),
             ),
           ],
         ),

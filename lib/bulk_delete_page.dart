@@ -4,12 +4,50 @@ import 'package:flutter/material.dart';
 import 'catalog_screen.dart';
 import 'library.dart';
 
+enum BulkWorkAction {
+  favorite,
+  unfavorite,
+  pin,
+  unpin,
+  planned,
+  active,
+  paused,
+  dropped,
+}
+
+extension BulkWorkActionLabel on BulkWorkAction {
+  String get label => switch (this) {
+    BulkWorkAction.favorite => 'Favoritar',
+    BulkWorkAction.unfavorite => 'Remover dos favoritos',
+    BulkWorkAction.pin => 'Fixar no Início',
+    BulkWorkAction.unpin => 'Desafixar do Início',
+    BulkWorkAction.planned => 'Mover para Quero assistir / jogar',
+    BulkWorkAction.active => 'Mover para Assistindo / Jogando',
+    BulkWorkAction.paused => 'Pausar',
+    BulkWorkAction.dropped => 'Marcar como abandonadas',
+  };
+  MediaStatus? get status => switch (this) {
+    BulkWorkAction.planned => MediaStatus.planned,
+    BulkWorkAction.active => MediaStatus.active,
+    BulkWorkAction.paused => MediaStatus.paused,
+    BulkWorkAction.dropped => MediaStatus.dropped,
+    _ => null,
+  };
+}
+
+class BulkWorkSelection {
+  const BulkWorkSelection(this.action, this.ids);
+  final BulkWorkAction action;
+  final Set<String> ids;
+}
+
 /// Selection is local to this route. Nothing is deleted until the caller
 /// commits the confirmed IDs to the library repository.
 class BulkDeletePage extends StatefulWidget {
-  const BulkDeletePage({super.key, required this.entries});
+  const BulkDeletePage({super.key, required this.entries, this.allowActions = false});
 
   final List<MediaEntry> entries;
+  final bool allowActions;
 
   @override
   State<BulkDeletePage> createState() => _BulkDeletePageState();
@@ -54,6 +92,33 @@ class _BulkDeletePageState extends State<BulkDeletePage> {
     );
     if (confirmed == true && mounted) {
       Navigator.pop(context, Set<String>.of(selected));
+    }
+  }
+
+  Future<void> chooseAction(BulkWorkAction action) async {
+    if (selected.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(action.label),
+        content: Text(
+          'Aplicar a ação a ${selected.length} obra(s) selecionada(s)? '
+          'O histórico, as notas e as resenhas serão preservados.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Aplicar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      Navigator.pop(context, BulkWorkSelection(action, Set<String>.of(selected)));
     }
   }
 
@@ -142,6 +207,37 @@ class _BulkDeletePageState extends State<BulkDeletePage> {
                       },
                     ),
             ),
+            if (widget.allowActions)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: PopupMenuButton<BulkWorkAction>(
+                    enabled: selected.isNotEmpty,
+                    onSelected: chooseAction,
+                    tooltip: 'Outras ações em lote',
+                    itemBuilder: (_) => [
+                      for (final action in BulkWorkAction.values)
+                        if (action.status == null ||
+                            !widget.entries.any((entry) =>
+                                selected.contains(entry.id) && entry.isSoftware))
+                          PopupMenuItem(value: action, child: Text(action.label)),
+                    ],
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.more_horiz_rounded),
+                          const SizedBox(width: 8),
+                          Text('Outras ações (${selected.length})'),
+                          const Icon(Icons.expand_more_rounded),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.all(16),
               child: SizedBox(
