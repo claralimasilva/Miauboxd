@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:miauboxd/game_prices.dart';
+import 'package:miauboxd/library.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   Map<String, Object?> payload(int id) => {
@@ -52,7 +54,7 @@ void main() {
     expect(count, 1);
   });
 
-  testWidgets('prices load only after explicit tap', (tester) async {
+  testWidgets('prices load automatically on opening details', (tester) async {
     var count = 0;
     final service = GamePriceService(
       request: (_) async {
@@ -66,11 +68,37 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(count, 0);
-    await tester.tap(find.text('Consultar preços'));
+    expect(count, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: GamePricesPanel(appId: 42, service: service))));
     await tester.pumpAndSettle();
     expect(count, 1);
     expect(find.text('Lojas oficiais: Gratuito'), findsOneWidget);
     expect(find.text('Comparar preços • GG.deals'), findsOneWidget);
+  });
+
+  test('24-hour disk cache survives service recreation', () async {
+    SharedPreferences.setMockInitialValues({});
+    var count = 0;
+    final quote = payload(42);
+    quote['checkedAt'] = DateTime.now().subtract(const Duration(hours: 23)).toUtc().toIso8601String();
+    Future<http.Response> request(Map<String, Object> _) async {
+      count++;
+      return http.Response(jsonEncode(quote), 200);
+    }
+    await GamePriceService(request: request, persist: true).read(42);
+    final cached = await GamePriceService(request: request, persist: true).read(42);
+    expect(cached.retail, 0);
+    expect(count, 1);
+  });
+
+  test('exact Steam alias is accepted, conflicting IDs and consoles are not', () {
+    MediaEntry game({List<String> aliases = const [], int? steam, String source = '', MediaStatus status = MediaStatus.planned}) =>
+        MediaEntry(id: 'manual', title: 'Game', kind: MediaKind.game, externalIds: aliases, steamAppId: steam, source: source, status: status);
+    expect(steamPriceAppId(game(aliases: ['steam:42'])), 42);
+    expect(steamPriceAppId(game(steam: 42, aliases: ['steam:43'])), isNull);
+    expect(steamPriceAppId(game(steam: 42, source: 'PlayStation')), isNull);
+    expect(steamPriceAppId(game(steam: 42, status: MediaStatus.notGame)), isNull);
   });
 }
