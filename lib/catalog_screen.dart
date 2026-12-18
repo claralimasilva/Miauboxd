@@ -642,18 +642,39 @@ class _CatalogSettingsState extends State<CatalogSettings> {
     link: true,
     child: InkWell(
       onTap: () async {
-        try { await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication); } catch (_) { /* Optional external documentation. */ }
+        try {
+          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+        } catch (_) {
+          /* Optional external documentation. */
+        }
       },
-      child: Text(name, style: TextStyle(color: Theme.of(context).colorScheme.primary, decoration: TextDecoration.underline)),
+      child: Text(
+        name,
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.primary,
+          decoration: TextDecoration.underline,
+        ),
+      ),
     ),
   );
 
-  Widget _publicSource(String name, String purpose, String url, String configuration) => ListTile(
+  Widget _publicSource(
+    String name,
+    String purpose,
+    String url,
+    String configuration,
+  ) => ListTile(
     title: _sourceName(name, url),
     subtitle: Text('$purpose\n$configuration'),
   );
 
-  Widget _personalSource(String name, String key, String purpose, String url, String instructions) => Column(
+  Widget _personalSource(
+    String name,
+    String key,
+    String purpose,
+    String url,
+    String instructions,
+  ) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       ListTile(
@@ -700,9 +721,26 @@ class _CatalogSettingsState extends State<CatalogSettings> {
             title: const Text('Filmes e séries'),
             subtitle: const Text('TMDB, OMDb e TVmaze'),
             children: [
-              _personalSource('TMDB', 'tmdb', 'Capas, sinopses, elenco, episódios, notas e disponibilidade de streaming. Também complementa animes.', 'https://www.themoviedb.org/settings/api', 'Crie uma conta, solicite a chave API v3 e salve sua chave pessoal.'),
-              _personalSource('OMDb', 'omdb', 'Notas IMDb, Metascore e Rotten Tomatoes quando disponibilizadas, além de informações complementares.', 'https://www.omdbapi.com/apikey.aspx', 'Solicite uma chave e confirme o e-mail recebido.'),
-              _publicSource('TVmaze', 'Catálogo de séries, episódios e datas de transmissão.', 'https://www.tvmaze.com/api', 'Sem chave; consulta automática.'),
+              _personalSource(
+                'TMDB',
+                'tmdb',
+                'Capas, sinopses, elenco, episódios, notas e disponibilidade de streaming. Também complementa animes.',
+                'https://www.themoviedb.org/settings/api',
+                'Crie uma conta, solicite a chave API v3 e salve sua chave pessoal.',
+              ),
+              _personalSource(
+                'OMDb',
+                'omdb',
+                'Notas IMDb, Metascore e Rotten Tomatoes quando disponibilizadas, além de informações complementares.',
+                'https://www.omdbapi.com/apikey.aspx',
+                'Solicite uma chave e confirme o e-mail recebido.',
+              ),
+              _publicSource(
+                'TVmaze',
+                'Catálogo de séries, episódios e datas de transmissão.',
+                'https://www.tvmaze.com/api',
+                'Sem chave; consulta automática.',
+              ),
             ],
           ),
           ExpansionTile(
@@ -711,11 +749,23 @@ class _CatalogSettingsState extends State<CatalogSettings> {
             title: const Text('Animes'),
             subtitle: const Text('AniList, Jikan / MyAnimeList e TMDB'),
             children: [
-              _publicSource('AniList', 'Catálogo de animes, capas, sinopses e datas de episódios.', 'https://anilist.gitbook.io/anilist-apiv2-docs/', 'Sem chave para dados públicos.'),
-              _publicSource('Jikan / MyAnimeList', 'Metadados, sinopses e informações de episódios como complemento.', 'https://docs.api.jikan.moe/', 'Sem chave; respeita a cota pública.'),
+              _publicSource(
+                'AniList',
+                'Catálogo de animes, capas, sinopses e datas de episódios.',
+                'https://anilist.gitbook.io/anilist-apiv2-docs/',
+                'Sem chave para dados públicos.',
+              ),
+              _publicSource(
+                'Jikan / MyAnimeList',
+                'Metadados, sinopses e informações de episódios como complemento.',
+                'https://docs.api.jikan.moe/',
+                'Sem chave; respeita a cota pública.',
+              ),
               const ListTile(
                 title: Text('TMDB'),
-                subtitle: Text('Complementa informações e disponibilidade quando a obra é identificada. Configure a chave em Filmes e séries.'),
+                subtitle: Text(
+                  'Complementa informações e disponibilidade quando a obra é identificada. Configure a chave em Filmes e séries.',
+                ),
               ),
             ],
           ),
@@ -725,13 +775,44 @@ class _CatalogSettingsState extends State<CatalogSettings> {
             title: const Text('Jogos'),
             subtitle: const Text('Catálogo, duração, preços e críticas'),
             children: [
-              _personalSource('RAWG', 'rawg', 'Catálogo, capas, gêneros, plataformas, lojas e notas externas.', 'https://rawg.io/apidocs', 'Crie uma conta e copie a chave da área da API.'),
-              const ListTile(title: Text('IGDB'), subtitle: Text('Metadados de jogos e estimativas de duração quando disponíveis. Configure suas credenciais Twitch abaixo, se desejar.')),
+              _personalSource(
+                'RAWG',
+                'rawg',
+                'Catálogo, capas, gêneros, plataformas, lojas e notas externas.',
+                'https://rawg.io/apidocs',
+                'Crie uma conta e copie a chave da área da API.',
+              ),
+              const ListTile(
+                title: Text('IGDB'),
+                subtitle: Text(
+                  'Metadados de jogos e estimativas de duração quando disponíveis. Configure suas credenciais Twitch abaixo, se desejar.',
+                ),
+              ),
               const IgdbSettings(),
-              _publicSource('GG.deals', 'Preços de PC em reais, menores preços históricos e revendedores de chaves.', 'https://gg.deals/api/', 'Catálogo Miau: chave no servidor; não exige chave pessoal.'),
-              _publicSource('IsThereAnyDeal', 'Preço atual da Steam, preço original, percentual e término da promoção quando informado.', 'https://isthereanydeal.com/apps/', 'Catálogo Miau: depende de autorização e disponibilidade no servidor.'),
-              _publicSource('OpenCritic', 'Notas e links de críticas profissionais de jogos.', 'https://rapidapi.com/opencritic-opencritic-default/api/opencritic-api', 'Catálogo Miau: sujeito à licença e à cota do provedor.'),
-              _publicSource('PlatPrices', 'Preços de PS4 e PS5.', 'https://platprices.com/api-request', 'Planejada; depende de aprovação e cobertura BRL.'),
+              _publicSource(
+                'GG.deals',
+                'Preços de PC em reais, menores preços históricos e revendedores de chaves.',
+                'https://gg.deals/api/',
+                'Catálogo Miau: chave no servidor; não exige chave pessoal.',
+              ),
+              _publicSource(
+                'IsThereAnyDeal',
+                'Preço atual da Steam, preço original, percentual e término da promoção quando informado.',
+                'https://isthereanydeal.com/apps/',
+                'Catálogo Miau: depende de autorização e disponibilidade no servidor.',
+              ),
+              _publicSource(
+                'OpenCritic',
+                'Notas e links de críticas profissionais de jogos.',
+                'https://rapidapi.com/opencritic-opencritic-default/api/opencritic-api',
+                'Catálogo Miau: sujeito à licença e à cota do provedor.',
+              ),
+              _publicSource(
+                'PlatPrices',
+                'Preços de PS4 e PS5.',
+                'https://platprices.com/api-request',
+                'Planejada; depende de aprovação e cobertura BRL.',
+              ),
             ],
           ),
         ],

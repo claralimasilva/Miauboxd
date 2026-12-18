@@ -129,8 +129,19 @@ class GamePriceQuote {
     final expiry = steam && offer['expiry'] != null
         ? DateTime.parse(offer['expiry'] as String)
         : null;
-    final dealLink = steam && offer['dealUrl'] is String ? Uri.tryParse(offer['dealUrl'] as String) : null;
-    if (dealLink != null && (dealLink.scheme != 'https' || dealLink.port != 443 || dealLink.userInfo.isNotEmpty || !const {'itad.link', 'isthereanydeal.com', 'www.isthereanydeal.com', 'next.isthereanydeal.com'}.contains(dealLink.host))) {
+    final dealLink = steam && offer['dealUrl'] is String
+        ? Uri.tryParse(offer['dealUrl'] as String)
+        : null;
+    if (dealLink != null &&
+        (dealLink.scheme != 'https' ||
+            dealLink.port != 443 ||
+            dealLink.userInfo.isNotEmpty ||
+            !const {
+              'itad.link',
+              'isthereanydeal.com',
+              'www.isthereanydeal.com',
+              'next.isthereanydeal.com',
+            }.contains(dealLink.host))) {
       throw const FormatException('Link de oferta inválido.');
     }
     return GamePriceQuote(
@@ -385,13 +396,25 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
         borderRadius: BorderRadius.circular(6),
         onTap: () async {
           try {
-            if (await launchUrl(url, mode: LaunchMode.externalApplication)) return;
-          } catch (_) { /* Optional external link. */ }
-          if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Não foi possível abrir o link.')));
+            if (await launchUrl(url, mode: LaunchMode.externalApplication))
+              return;
+          } catch (_) {
+            /* Optional external link. */
+          }
+          if (mounted)
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Não foi possível abrir o link.')),
+            );
         },
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Text(label, style: (style ?? Theme.of(context).textTheme.bodyMedium)?.copyWith(color: Theme.of(context).colorScheme.primary, decoration: TextDecoration.underline)),
+          child: Text(
+            label,
+            style: (style ?? Theme.of(context).textTheme.bodyMedium)?.copyWith(
+              color: Theme.of(context).colorScheme.primary,
+              decoration: TextDecoration.underline,
+            ),
+          ),
         ),
       ),
     );
@@ -424,7 +447,20 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
               style: theme.textTheme.titleMedium,
             ),
             const SizedBox(height: 6),
-            _linkedName('Steam', price != null && !price.expired ? price.dealLink ?? steamLink ?? Uri.https('store.steampowered.com', '/app/${widget.appId}/') : Uri.https('store.steampowered.com', '/app/${widget.appId}/')),
+            _linkedName(
+              'Steam',
+              price != null && !price.expired
+                  ? price.dealLink ??
+                        steamLink ??
+                        Uri.https(
+                          'store.steampowered.com',
+                          '/app/${widget.appId}/',
+                        )
+                  : Uri.https(
+                      'store.steampowered.com',
+                      '/app/${widget.appId}/',
+                    ),
+            ),
             if (_steamBusy && price == null) const LinearProgressIndicator(),
             if (price != null && price.retail != null && !price.expired) ...[
               Wrap(
@@ -468,7 +504,11 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
                 child: const Text('Tentar atualizar'),
               ),
             if (steamLink != null)
-              _linkedName('Fonte: IsThereAnyDeal', steamLink, style: theme.textTheme.bodySmall),
+              _linkedName(
+                'Fonte: IsThereAnyDeal',
+                steamLink,
+                style: theme.textTheme.bodySmall,
+              ),
             TextButton.icon(
               onPressed: _toggle,
               icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
@@ -486,16 +526,32 @@ class _GamePricesPanelState extends State<GamePricesPanel> {
                 if (!quote.hasPrices)
                   const Text('Sem outros preços disponíveis nesta região.'),
                 if (quote.retail != null)
-                  _linkedName('Lojas oficiais: ${formatGamePrice(quote.retail!)}', link),
+                  _linkedName(
+                    'Lojas oficiais: ${formatGamePrice(quote.retail!)}',
+                    link,
+                  ),
                 if (quote.historicalRetail != null)
-                  _linkedName('Menor histórico (oficiais): ${formatGamePrice(quote.historicalRetail!)}', link),
+                  _linkedName(
+                    'Menor histórico (oficiais): ${formatGamePrice(quote.historicalRetail!)}',
+                    link,
+                  ),
                 if (quote.keyshops != null)
-                  _linkedName('Revendedores de chaves: ${formatGamePrice(quote.keyshops!)}', link),
+                  _linkedName(
+                    'Revendedores de chaves: ${formatGamePrice(quote.keyshops!)}',
+                    link,
+                  ),
                 if (quote.historicalKeyshops != null)
-                  _linkedName('Menor histórico (chaves): ${formatGamePrice(quote.historicalKeyshops!)}', link),
+                  _linkedName(
+                    'Menor histórico (chaves): ${formatGamePrice(quote.historicalKeyshops!)}',
+                    link,
+                  ),
                 Text(_stamp(quote), style: theme.textTheme.bodySmall),
                 if (link != null)
-                  _linkedName('Fonte: GG.deals', link, style: theme.textTheme.bodySmall),
+                  _linkedName(
+                    'Fonte: GG.deals',
+                    link,
+                    style: theme.textTheme.bodySmall,
+                  ),
               ],
             ],
           ],

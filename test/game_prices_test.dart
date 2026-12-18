@@ -132,13 +132,22 @@ void main() {
     },
   );
 
-  test('provider deal links preserve attribution and reject arbitrary hosts', () {
-    final data = steamPayload(42);
-    final quote = GamePriceQuote.fromJson(data, 42, steam: true);
-    expect(quote.dealLink.toString(), 'https://itad.link/example/?ref=miauboxd');
-    (data['offer'] as Map)['dealUrl'] = 'https://example.com/';
-    expect(() => GamePriceQuote.fromJson(data, 42, steam: true), throwsFormatException);
-  });
+  test(
+    'provider deal links preserve attribution and reject arbitrary hosts',
+    () {
+      final data = steamPayload(42);
+      final quote = GamePriceQuote.fromJson(data, 42, steam: true);
+      expect(
+        quote.dealLink.toString(),
+        'https://itad.link/example/?ref=miauboxd',
+      );
+      (data['offer'] as Map)['dealUrl'] = 'https://example.com/';
+      expect(
+        () => GamePriceQuote.fromJson(data, 42, steam: true),
+        throwsFormatException,
+      );
+    },
+  );
 
   test('normal price has no discount and expired discounts are not active', () {
     final ordinary = GamePriceQuote.fromJson(
