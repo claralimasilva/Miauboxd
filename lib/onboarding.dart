@@ -8,6 +8,9 @@ import 'cloud_backup_panel.dart';
 import 'cloud_backup.dart' show webAccountEnabled;
 import 'discover_preferences.dart';
 import 'library.dart';
+import 'welcome_follow_suggestions.dart';
+import 'package:http/http.dart' as http;
+import 'cloud_backup.dart' show MiauCloud;
 
 const onboardingKey = 'miauboxd_onboarding_v1';
 
@@ -18,7 +21,9 @@ class MiauOnboarding extends StatefulWidget {
     required this.onFinished,
     this.entries = const [],
     this.restore,
+    this.suggestFollows = false,
   });
+  final bool suggestFollows;
   final List<MediaEntry> entries;
   final Future<bool> Function(List<MediaEntry>)? restore;
 
@@ -33,6 +38,30 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
   final controller = PageController();
   int page = 0;
   bool finishing = false;
+  bool _suggestionsOpen = false;
+
+  Future<void> _accountConnected() async {
+    if (!widget.suggestFollows || _suggestionsOpen || !mounted) return;
+    _suggestionsOpen = true;
+    final client = http.Client();
+    try {
+      final cloud = MiauCloud(client);
+      await cloud.readSession();
+      final user = cloud.userId;
+      if (!mounted || user == null || ModalRoute.of(context)?.isCurrent != true) return;
+      final key = 'welcome_follow_suggestions_v1:$user';
+      if (widget.prefs.getBool(key) == true) return;
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => WelcomeFollowSuggestionsPage(user: user),
+      ));
+      await widget.prefs.setBool(key, true);
+    } catch (_) {
+      // Optional suggestions never block account creation or the welcome.
+    } finally {
+      client.close();
+      _suggestionsOpen = false;
+    }
+  }
   static const count = 3;
 
   @override
@@ -181,6 +210,7 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                     entries: widget.entries,
                     restore: widget.restore ?? ((_) async => false),
                     accountOnly: true,
+                    onConnected: _accountConnected,
                   ),
                   const SizedBox(height: 12),
                   Card(

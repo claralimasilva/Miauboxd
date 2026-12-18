@@ -1,5 +1,20 @@
 part of 'main.dart';
 
+Widget _undoContent(String message, Future<void> Function() undo) => Builder(
+  builder: (context) => Row(children: [
+    Expanded(child: Text(message)),
+    IconButton(
+      tooltip: 'Desfazer',
+      color: Theme.of(context).colorScheme.inversePrimary,
+      icon: const Icon(Icons.undo_rounded),
+      onPressed: () async {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        await undo();
+      },
+    ),
+  ]),
+);
+
 extension _LibraryPersistenceActions on _LibraryScreenState {
   Future<void> withdrawChangedPrivateReviews(
     List<MediaEntry> next,
@@ -358,24 +373,15 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(message),
+          content: _undoContent(message, () async {
+              if (!mounted || savingProgress) return;
+              final position = items.indexWhere((item) => item.id == committed.id);
+              if (position < 0 || encodeLibrary([items[position]]) != expected) return;
+              await persistOpenedEntry(position, previous);
+          }),
           persist: false,
           showCloseIcon: true,
           duration: const Duration(seconds: 6),
-          action: SnackBarAction(
-            label: 'Desfazer',
-            onPressed: () async {
-              if (!mounted || savingProgress) return;
-              final position = items.indexWhere(
-                (item) => item.id == committed.id,
-              );
-              if (position < 0 ||
-                  encodeLibrary([items[position]]) != expected) {
-                return;
-              }
-              await persistOpenedEntry(position, previous);
-            },
-          ),
         ),
       );
   }
@@ -490,24 +496,13 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
           ..hideCurrentSnackBar()
           ..showSnackBar(
             SnackBar(
-              content: Text(undoMessage),
+              content: _undoContent(undoMessage, () async {
+                  if (!mounted || savingProgress || encodeLibrary(items) != expected) return;
+                  await commitCollectionChange(previous, evaluateRewards: false);
+              }),
               persist: false,
               showCloseIcon: true,
               duration: const Duration(seconds: 6),
-              action: SnackBarAction(
-                label: 'Desfazer',
-                onPressed: () async {
-                  if (!mounted ||
-                      savingProgress ||
-                      encodeLibrary(items) != expected) {
-                    return;
-                  }
-                  await commitCollectionChange(
-                    previous,
-                    evaluateRewards: false,
-                  );
-                },
-              ),
             ),
           );
       }

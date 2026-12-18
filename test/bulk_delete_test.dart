@@ -132,8 +132,8 @@ void main() {
       'c',
     ]);
     expect(find.text('Conquista desbloqueada!'), findsNothing);
-    expect(find.text('Desfazer').hitTestable(), findsOneWidget);
-    await tester.tap(find.text('Desfazer'));
+    expect(find.byTooltip('Desfazer').hitTestable(), findsOneWidget);
+    await tester.tap(find.byTooltip('Desfazer'));
     await tester.pumpAndSettle();
     expect(decodeLibrary(prefs.getString('library_v1')!).map((e) => e.id), [
       'a',
@@ -158,7 +158,7 @@ void main() {
     await tester.pump(const Duration(seconds: 7));
     await tester.pumpAndSettle();
     expect(find.text('2 obras excluídas'), findsNothing);
-    expect(find.text('Desfazer'), findsNothing);
+    expect(find.byTooltip('Desfazer'), findsNothing);
     expect(decodeLibrary(prefs.getString('library_v1')!).map((e) => e.id), [
       'c',
     ]);

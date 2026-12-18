@@ -303,7 +303,10 @@ class _CommunityReviewsDialog extends StatefulWidget {
       _CommunityReviewsDialogState();
 }
 
-class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
+class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> with SingleTickerProviderStateMixin {
+  late final _tabAnimation = AnimationController(vsync: this, duration: const Duration(milliseconds: 240), value: 1);
+  double _slideDirection = 1;
+  static const _visualTabOrder = [0, 3, 1, 2];
   late final _client = widget.clientFactory?.call() ?? http.Client();
   late final _cloud = MiauCloud(_client);
   late final _service = SocialReviews(_cloud);
@@ -417,7 +420,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Minha resenha'),
+          Text('Minha resenha', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 12),
           TextField(
             controller: _ownReview,
             autofocus: widget.focusReview,
@@ -428,6 +432,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
             decoration: const InputDecoration(hintText: 'Escreva sua resenha…'),
             onChanged: (_) => setState(() {}),
           ),
+          const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
@@ -483,6 +488,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
       await _cloud.requireAccount(expectedUser: _user!);
       if (!mounted) return;
       final changed = _permissionRevision != SocialConnections.revision;
+      _slideDirection = _visualTabOrder.indexOf(tab) > _visualTabOrder.indexOf(_tab) ? 1 : -1;
       setState(() {
         _tab = tab;
         if (changed) {
@@ -504,6 +510,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
         if (tab == 2) _criticsVisited = true;
         if (tab == 3) _commentsVisited = true;
       });
+      if (!MediaQuery.disableAnimationsOf(context)) _tabAnimation.forward(from: 0);
       if (!_busy && (changed || (tab == 0 && !_hasData))) {
         await _load(sessionOnly: tab != 0);
       }
@@ -551,6 +558,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
 
   @override
   void dispose() {
+    _tabAnimation.dispose();
     _ownReview.dispose();
     _commentScroll.dispose();
     _postScroll.dispose();
@@ -860,7 +868,14 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                 ),
               ),
               Expanded(
-                child: IndexedStack(
+                child: ClipRect(
+                  child: AnimatedBuilder(
+                    animation: _tabAnimation,
+                    builder: (context, child) => FractionalTranslation(
+                      translation: Offset(_slideDirection * (1 - Curves.easeOutCubic.transform(_tabAnimation.value)) * .32, 0),
+                      child: child,
+                    ),
+                    child: IndexedStack(
                   index: _tab,
                   children: [
                     ExcludeFocus(
@@ -874,8 +889,10 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              if (widget.onSaveReview != null)
+                              if (widget.onSaveReview != null) ...[
                                 _reviewComposer(),
+                                const SizedBox(height: 16),
+                              ],
                               if (_busy && !_hasData)
                                 const LinearProgressIndicator(),
                               if (_error != null) ...[
@@ -993,6 +1010,8 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog> {
                       ),
                     ),
                   ],
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -1110,7 +1129,7 @@ class _ReviewTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1159,6 +1178,7 @@ class _ReviewTile extends StatelessWidget {
                   scope: 0,
                 ),
               ),
+            const SizedBox(height: 12),
             Visibility(
               visible: verified,
               maintainState: true,
@@ -1169,7 +1189,8 @@ class _ReviewTile extends StatelessWidget {
                     rating: review.rating,
                     emotion: review.emotion,
                   ),
-                  if (review.review.isNotEmpty)
+                  if (review.review.isNotEmpty) ...[
+                    const SizedBox(height: 10),
                     CommunitySpoilerContent(
                       key: ValueKey('legacy-spoiler:${review.id}'),
                       reported: review.spoilerReported,
@@ -1191,11 +1212,12 @@ class _ReviewTile extends StatelessWidget {
                             source: review.id,
                             scope: 0,
                           ),
+                          const SizedBox(height: 12),
                           _inlineActions(context),
                         ],
                       ),
-                    )
-                  else
+                    ),
+                  ] else
                     _inlineActions(context),
                 ],
               ),

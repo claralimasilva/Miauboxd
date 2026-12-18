@@ -435,6 +435,7 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
             prefs: widget.prefs,
             entries: currentEntries ?? const [],
             restore: restoreWelcome,
+            suggestFollows: true,
             onFinished: () => setState(() {
               showOnboarding = false;
               returningAccount = false;
