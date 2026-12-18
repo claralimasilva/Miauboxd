@@ -184,8 +184,9 @@ Future<void> showPriceWatch(BuildContext context, MediaEntry entry) async {
   final appId = steamPriceAppId(entry);
   if (!priceAlertsEnabled ||
       appId == null ||
-      entry.status != MediaStatus.planned)
+      entry.status != MediaStatus.planned) {
     return;
+  }
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -231,18 +232,20 @@ class _PriceWatchSheetState extends State<_PriceWatchSheet> {
         _user = user;
         _enabled = watch.enabled;
         _custom = watch.targetCents != null;
-        if (watch.targetCents != null)
+        if (watch.targetCents != null) {
           _target.text = (watch.targetCents! / 100)
               .toStringAsFixed(2)
               .replaceAll('.', ',');
+        }
         _ready = true;
       });
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _error =
               'Entre na Conta Miau e confira sua conexão para configurar alertas.',
         );
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -268,11 +271,12 @@ class _PriceWatchSheetState extends State<_PriceWatchSheet> {
       );
       if (mounted) Navigator.pop(context);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => _error =
               'Não foi possível salvar a preferência. Tente novamente.',
         );
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }

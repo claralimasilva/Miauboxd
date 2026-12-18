@@ -939,11 +939,12 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     });
     try {
       final rows = await _priceAlerts.inbox(_user);
-      if (mounted)
+      if (mounted) {
         setState(() {
           _priceNotices = rows;
           _pricesLoaded = true;
         });
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
