@@ -1,3 +1,4 @@
+import 'package:miauboxd/community_reply_page.dart';
 import 'dart:convert';
 
 // ignore: deprecated_member_use
@@ -474,5 +475,24 @@ void main() {
     );
     await tester.pumpWidget(const SizedBox.shrink());
     client.close();
+  });
+
+  testWidgets('edit dialog grows from one line and shrinks after editing', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: CommunityEditDialog(
+      initial: 'Curto', title: 'Editar resenha', save: (_) async {},
+    ))));
+    final field = find.byType(TextField);
+    final initial = tester.getSize(field).height;
+    expect(tester.widget<TextField>(field).minLines, 1);
+    expect(tester.widget<TextField>(field).maxLines, isNull);
+    await tester.enterText(field, 'Primeira linha\nSegunda linha\nTerceira linha');
+    await tester.pumpAndSettle();
+    expect(tester.getSize(field).height, greaterThan(initial));
+    await tester.enterText(field, 'Curto');
+    await tester.pumpAndSettle();
+    expect(tester.getSize(field).height, closeTo(initial, 1));
+    expect(tester.takeException(), isNull);
   });
 }
