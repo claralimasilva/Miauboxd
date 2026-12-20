@@ -306,7 +306,6 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
-
   bool _sharedCsvBusy = false;
   bool _sharedCsvQueued = false;
 
@@ -341,7 +340,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Não foi possível importar. Compartilhe um CSV válido do Papel Amassado, de até 10 MB.'),
+            content: Text(
+              'Não foi possível importar. Compartilhe um CSV válido do Papel Amassado, de até 10 MB.',
+            ),
           ),
         );
       }

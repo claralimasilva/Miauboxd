@@ -42,7 +42,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Prévia da importação'), findsOneWidget);
     expect(find.textContaining('Livro de teste'), findsOneWidget);
-    expect(find.textContaining('resenhas importadas ficam privadas'), findsOneWidget);
+    expect(
+      find.textContaining('resenhas importadas ficam privadas'),
+      findsOneWidget,
+    );
     expect(saved, isEmpty);
     await tester.tap(find.text('Cancelar'));
     await tester.pumpAndSettle();

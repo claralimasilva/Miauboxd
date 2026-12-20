@@ -467,11 +467,7 @@ Future<void> showPortableImportPreview(
     ),
   );
   if (confirmed != true || !context.mounted) return;
-  final result = mergePortableLibrary(
-    readEntries(),
-    preview.entries,
-    policy,
-  );
+  final result = mergePortableLibrary(readEntries(), preview.entries, policy);
   if (!await restore(result.entries)) {
     throw StateError('Falha ao salvar');
   }
