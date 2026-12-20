@@ -1,5 +1,10 @@
 # Novidades — Batch 60: Livros
 
+- Toque no título ou na setinha para recolher cada categoria do Início sem escondê-la dos Ajustes.
+
+- Desbloqueie medalhas ao concluir livros e crie metas de leitura em Conquistas.
+- Encontre os livros que está lendo em Perfil → Biblioteca → Lendo, separados de Assistindo / Jogando.
+- Livros podem ter indicações próprias no Patinhas do Ano quando habilitados na edição.
 - Livros na busca, na estante e no Diário, com edições por ISBN, avaliações, resenhas e cards.
 - Importe a estante do Papel Amassado por CSV, com prévia e resenhas privadas por padrão.
 - Livros agora têm vitrine no Descobrir: veja Populares, Em alta, publicações recentes e sugestões em Para você, sem precisar pesquisar primeiro.

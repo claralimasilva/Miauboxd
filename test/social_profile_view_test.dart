@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:miauboxd/cloud_backup.dart';
+import 'package:miauboxd/library.dart';
 import 'package:miauboxd/cloud_backup_panel.dart';
 
 // ignore: deprecated_member_use
@@ -14,6 +15,39 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/social_profile_view.dart';
 
 void main() {
+  testWidgets('active books have a separate section in the profile', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: SocialProfileView(
+              name: 'Miau',
+              entries: [
+                MediaEntry(
+                  id: 'book',
+                  title: 'Livro de teste',
+                  kind: MediaKind.book,
+                  status: MediaStatus.active,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Assistindo / Jogando'));
+    await tester.pumpAndSettle();
+    expect(find.text('Livros'), findsNothing);
+    await tester.tap(find.text('Assistindo / Jogando'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Lendo'));
+    await tester.tap(find.text('Lendo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Livros'), findsOneWidget);
+  });
+
   testWidgets('signed-out profile offers the shared account panel', (
     tester,
   ) async {
@@ -295,9 +329,11 @@ void main() {
         await tester.pumpAndSettle();
         if (isPrivate) {
           expect(find.text('Assistindo / Jogando'), findsNothing);
+          expect(find.text('Lendo'), findsNothing);
           expect(find.textContaining('Biblioteca privada'), findsOneWidget);
         } else {
           expect(find.text('Assistindo / Jogando'), findsOneWidget);
+          expect(find.text('Lendo'), findsOneWidget);
           expect(find.text('Quero assistir / jogar'), findsOneWidget);
           expect(find.text('Concluído / Zerado'), findsOneWidget);
           expect(find.text('Pausado'), findsOneWidget);

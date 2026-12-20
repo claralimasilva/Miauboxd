@@ -75,11 +75,18 @@ class MiauAwardService {
   }
 
   Future<AwardEdition?> _fetchCurrent() async {
-    final response = await transport.post(
-      uri('rpc/miauboxd_award_current_v2'),
+    var response = await transport.post(
+      uri('rpc/miauboxd_award_current_v3'),
       headers: {'apikey': cloudKey, 'Content-Type': 'application/json'},
       body: '{}',
     );
+    if (response.statusCode == 404) {
+      response = await transport.post(
+        uri('rpc/miauboxd_award_current_v2'),
+        headers: {'apikey': cloudKey, 'Content-Type': 'application/json'},
+        body: '{}',
+      );
+    }
     final value = decode(response);
     return value == null
         ? null
@@ -101,16 +108,16 @@ class MiauAwardService {
   }
 
   Future<AwardPublishedResults?> results(int year) async {
-    final response = await transport.get(
+    Future<http.Response> fetch(String columns) => transport.get(
       uri('miauboxd_award_publications').replace(
-        queryParameters: {
-          'select': 'year,published_at,categories',
-          'year': 'eq.$year',
-          'limit': '1',
-        },
+        queryParameters: {'select': columns, 'year': 'eq.$year', 'limit': '1'},
       ),
       headers: {'apikey': cloudKey},
     );
+    var response = await fetch('year,published_at,categories,book_categories');
+    if (response.statusCode == 400 || response.statusCode == 404) {
+      response = await fetch('year,published_at,categories');
+    }
     final rows = decode(response) as List;
     return rows.isEmpty
         ? null
