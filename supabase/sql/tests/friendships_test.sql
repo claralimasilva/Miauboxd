@@ -19,6 +19,10 @@ begin
   if public.miauboxd_friendship_change(b,'request') <> 'sent' then raise exception 'No request'; end if;
   if exists(select from public.miauboxd_friendships where accepted_at is not null) then raise exception 'Public profile auto-accepted'; end if;
   if exists(select from public.miauboxd_friendship_inbox()) then raise exception 'Sender sees own request in inbox'; end if;
+  if (select relationship from public.miauboxd_friendship_status(b)) is distinct from 'sent'
+     or exists(select from public.miauboxd_my_friends()) then
+    raise exception 'Outgoing request appeared as accepted';
+  end if;
   select request_id into old_request from public.miauboxd_friendships;
   begin
     perform public.miauboxd_friendship_change(b,'accept',old_request); raise exception 'Requester accepted own request';
@@ -32,6 +36,10 @@ begin
   perform set_config('request.jwt.claim.sub',c::text,true);
   if exists(select from public.miauboxd_friendships) or exists(select from public.miauboxd_friendship_inbox()) then raise exception 'Third party can read request'; end if;
   perform set_config('request.jwt.claim.sub',b::text,true);
+  if (select relationship from public.miauboxd_friendship_status(a)) is distinct from 'received'
+     or exists(select from public.miauboxd_my_friends()) then
+    raise exception 'Incoming request appeared as accepted';
+  end if;
   if (select display_name from public.miauboxd_friendship_inbox()) is distinct from 'Friend 1' then raise exception 'Inbox missing requester'; end if;
   if public.miauboxd_friendship_change(a,'request') <> 'received' then raise exception 'Reverse request unexpectedly accepted'; end if;
   if public.miauboxd_friendship_change(a,'accept',old_request) <> 'stale' then raise exception 'Stale accept changed new request'; end if;
@@ -39,7 +47,19 @@ begin
   if public.miauboxd_friendship_change(a,'decline',current_request) <> 'stale' then raise exception 'Stale decline removed friendship'; end if;
   if exists(select from public.miauboxd_friendship_inbox()) then raise exception 'Accepted request stayed pending'; end if;
   if (select count(*) from public.miauboxd_friendships where accepted_at is not null)<>1 then raise exception 'Missing accepted pair'; end if;
+  if (select friend_id from public.miauboxd_my_friends()) is distinct from a
+     or (select relationship from public.miauboxd_friendship_status(a)) is distinct from 'friends' then
+    raise exception 'Accepted friend missing from the profile roster';
+  end if;
+  perform set_config('request.jwt.claim.sub',c::text,true);
+  if exists(select from public.miauboxd_my_friends()) or exists(select from public.miauboxd_friendship_status(a)) then
+    raise exception 'A third party saw someone else''s relationship';
+  end if;
+  perform set_config('request.jwt.claim.sub',b::text,true);
   insert into public.miauboxd_social_blocks(blocked_id) values(a);
+  if exists(select from public.miauboxd_my_friends()) or exists(select from public.miauboxd_friendship_status(a)) then
+    raise exception 'Blocked friend still appeared in the roster';
+  end if;
   delete from public.miauboxd_social_blocks where blocked_id=a;
   if exists(select from public.miauboxd_friendships) then raise exception 'Unblock restored friendship'; end if;
   -- Account A has sent two requests. Eight further sends exhaust its budget.

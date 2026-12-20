@@ -131,6 +131,41 @@ $$;
 revoke all on function public.miauboxd_friendship_inbox(integer) from public,anon,authenticated;
 grant execute on function public.miauboxd_friendship_inbox(integer) to authenticated;
 
+-- Profile controls only need the relationship involving the signed-in person.
+create function public.miauboxd_friendship_status(p_other uuid)
+returns table(request_id uuid,relationship text)
+language sql stable security invoker set search_path='' as $$
+  select f.request_id,case
+    when f.accepted_at is not null then 'friends'
+    when f.requested_by=auth.uid() then 'sent'
+    else 'received' end
+  from public.miauboxd_friendships f
+  where p_other is distinct from auth.uid() and
+    f.member_low=least(auth.uid(),p_other) and
+    f.member_high=greatest(auth.uid(),p_other) and p_other is not null
+$$;
+revoke all on function public.miauboxd_friendship_status(uuid) from public,anon,authenticated;
+grant execute on function public.miauboxd_friendship_status(uuid) to authenticated;
+
+-- Accepted friends only. This does not grant access to anyone's library.
+create function public.miauboxd_my_friends(p_offset integer default 0)
+returns table(friend_id uuid,username text,display_name text,accepted_at timestamptz,request_id uuid)
+language sql stable security definer set search_path='' as $$
+  select p.user_id,p.username,p.display_name,f.accepted_at,f.request_id
+  from public.miauboxd_friendships f
+  join public.miauboxd_social_profiles viewer
+    on viewer.user_id=auth.uid() and not viewer.moderated
+  join public.miauboxd_social_profiles p
+    on p.user_id=case when viewer.user_id=f.member_low then f.member_high else f.member_low end
+    and not p.moderated
+  where viewer.user_id in (f.member_low,f.member_high)
+    and f.accepted_at is not null and not miauboxd_private.is_blocked(p.user_id)
+  order by f.accepted_at desc,p.user_id
+  offset least(5000,greatest(0,coalesce(p_offset,0))) limit 50
+$$;
+revoke all on function public.miauboxd_my_friends(integer) from public,anon,authenticated;
+grant execute on function public.miauboxd_my_friends(integer) to authenticated;
+
 -- Preserve accepted reciprocal follows as friendships. Existing single-direction
 -- relationships become pending inbox requests only; imported=true forbids push.
 insert into public.miauboxd_friendships(member_low,member_high,requested_by,requested_at,accepted_at,imported)
