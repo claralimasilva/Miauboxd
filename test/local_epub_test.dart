@@ -28,6 +28,7 @@ Uint8List epub({
   bool drm = false,
   String firstHref = 'text/caf%C3%A9.xhtml',
   String extra = '',
+  String? stylesheet,
   String firstChapter = '''
   <html xmlns="http://www.w3.org/1999/xhtml"><body>
     <h1>Capítulo 1</h1><p>Olá&nbsp;mundo é <b>bonito</b>.</p>
@@ -46,12 +47,36 @@ Uint8List epub({
       ),
     )
     ..addFile(ArchiveFile.string('OPS/text/café.xhtml', firstChapter));
+  if (stylesheet != null) {
+    a.addFile(ArchiveFile.string('OPS/styles/page.css', stylesheet));
+  }
   if (drm) a.addFile(ArchiveFile.string('META-INF/encryption.xml', '<x/>'));
   if (extra.isNotEmpty) a.addFile(ArchiveFile.string(extra, 'extra'));
   return Uint8List.fromList(ZipEncoder().encode(a));
 }
 
 void main() {
+  test('reads only local bundled CSS and safe inline values', () {
+    final book = LocalEpub.parse(epub(
+      stylesheet: 'body { font-family: serif; } .colored { color: #204; }',
+      firstChapter: '''
+        <html><head>
+          <link rel="stylesheet" href="../styles/page.css"/>
+          <link rel="stylesheet" href="https://example.invalid/book.css"/>
+          <link rel="stylesheet" href="../../../outside.css"/>
+        </head><body>
+          <p class="colored" style="text-align: center; margin-left: 999px; background-image: url(bad)">Texto</p>
+        </body></html>
+      ''',
+    ));
+    expect(book.chapters.first.css.single, {
+      'font-family': 'serif',
+      'color': 0xFF220044,
+      'text-align': 'center',
+      'margin-left': 24.0,
+    });
+  });
+
   test('keeps only semantic formatting for readable blocks', () {
     final book = LocalEpub.parse(
       epub(
