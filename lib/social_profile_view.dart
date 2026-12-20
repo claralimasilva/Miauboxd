@@ -30,8 +30,11 @@ import 'catalog_screen.dart';
 
 const _sections = <(MediaStatus?, IconData)>[
   (MediaStatus.active, Icons.play_circle_outline),
-  (MediaStatus.planned, Icons.bookmark_border),
   (MediaStatus.completed, Icons.check_circle_outline),
+  (MediaStatus.planned, Icons.bookmark_border),
+];
+
+const _moreSections = <(MediaStatus?, IconData)>[
   (MediaStatus.paused, Icons.pause_circle_outline),
   (MediaStatus.dropped, Icons.cancel_outlined),
   (MediaStatus.notGame, Icons.apps_rounded),
@@ -141,24 +144,31 @@ class SocialProfileView extends StatelessWidget {
         remoteLibrary!
       else if (entries == null)
         Text(unavailableMessage)
-      else
-        for (final (status, icon) in _sections)
-          _ProfileStatusTile(
-            status: status,
-            icon: icon,
-            entries: entries!
-                .where((entry) => _matchesProfileSection(entry, status))
-                .toList(growable: false),
-            onOpen: onOpen,
-            onBatchWorks: onBatchWorks,
-            batchOwner: batchOwner,
-            readOwnEntries: readOwnEntries == null
-                ? null
-                : () => readOwnEntries!()
-                      .where((entry) => _matchesProfileSection(entry, status))
-                      .toList(growable: false),
-          ),
+      else ...[
+        for (final (status, icon) in _sections) _statusTile(status, icon),
+        ProfileMoreFilters(
+          children: [
+            for (final (status, icon) in _moreSections) _statusTile(status, icon),
+          ],
+        ),
+      ],
     ],
+  );
+
+  Widget _statusTile(MediaStatus? status, IconData icon) => _ProfileStatusTile(
+    status: status,
+    icon: icon,
+    entries: entries!
+        .where((entry) => _matchesProfileSection(entry, status))
+        .toList(growable: false),
+    onOpen: onOpen,
+    onBatchWorks: onBatchWorks,
+    batchOwner: batchOwner,
+    readOwnEntries: readOwnEntries == null
+        ? null
+        : () => readOwnEntries!()
+              .where((entry) => _matchesProfileSection(entry, status))
+              .toList(growable: false),
   );
 }
 

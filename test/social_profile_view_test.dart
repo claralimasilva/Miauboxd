@@ -348,9 +348,29 @@ void main() {
           expect(find.text('Em progresso'), findsOneWidget);
           expect(find.text('Quero começar'), findsOneWidget);
           expect(find.text('Concluído'), findsOneWidget);
+          expect(find.text('Pausado'), findsNothing);
+          expect(find.text('Abandonado'), findsNothing);
+          expect(find.text('Favoritos'), findsNothing);
+          await tester.ensureVisible(find.text('Mais filtros'));
+          await tester.tap(find.text('Mais filtros'));
+          await tester.pumpAndSettle();
           expect(find.text('Pausado'), findsOneWidget);
           expect(find.text('Abandonado'), findsOneWidget);
           expect(find.text('Favoritos'), findsOneWidget);
+          for (final status in ['Pausado', 'Abandonado']) {
+            final section = find.text(status);
+            await tester.ensureVisible(section);
+            await tester.tap(section);
+            await tester.pumpAndSettle();
+            await tester.ensureVisible(find.text('Livros'));
+            expect(find.text('Jogos'), findsOneWidget);
+            await tester.ensureVisible(section);
+            await tester.tap(section);
+            await tester.pumpAndSettle();
+          }
+          Navigator.of(tester.element(find.text('Mais filtros da biblioteca'))).pop();
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(find.text('Em progresso'));
           await tester.tap(find.text('Em progresso'));
           await tester.pumpAndSettle();
           await tester.tap(find.text('Séries'));
