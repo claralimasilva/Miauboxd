@@ -194,8 +194,9 @@ class EpubShelf {
       hasFile = true;
       isHtml = LocalEpub.isHtmlFilename(info.filename);
       if (isHtml) return (hasFile: true, pages: null, isHtml: true);
-      if (isLocalPdfName(info.filename))
+      if (isLocalPdfName(info.filename)) {
         return (hasFile: true, pages: null, isHtml: false);
+      }
       final recorded = info.numberedPages;
       if (recorded != null) {
         return (
