@@ -3,6 +3,20 @@ import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'integration_http.dart';
 
+class FriendRequestNotice {
+  const FriendRequestNotice(this.id, this.sender, this.name, this.at);
+
+  final String id, sender, name;
+  final DateTime at;
+
+  factory FriendRequestNotice.fromJson(Map row) => FriendRequestNotice(
+    row['request_id'] as String,
+    row['sender_id'] as String,
+    row['display_name'] as String,
+    DateTime.parse(row['requested_at'] as String),
+  );
+}
+
 class SocialNotice {
   const SocialNotice({
     required this.id,
@@ -144,6 +158,49 @@ class SocialNotifications {
       );
     }
     return response.body.isEmpty ? null : jsonDecode(response.body);
+  }
+
+  static const friendRequestPageSize = 50;
+
+  Future<List<FriendRequestNotice>> friendRequests(
+    String user, {
+    int offset = 0,
+  }) async {
+    try {
+      final data = await _request(
+        'rpc/miauboxd_friendship_inbox',
+        user,
+        method: 'POST',
+        body: {'p_offset': offset},
+      );
+      if (data is! List) throw const CloudFailure('Pedidos indisponíveis.');
+      return [
+        for (final row in data) FriendRequestNotice.fromJson(row as Map),
+      ];
+    } on CloudFailure catch (error) {
+      if (error.code != '404') rethrow;
+      return const [];
+    }
+  }
+
+  Future<void> resolveFriendRequest(
+    String user,
+    FriendRequestNotice request, {
+    required bool accept,
+  }) async {
+    final result = await _request(
+      'rpc/miauboxd_friendship_change',
+      user,
+      method: 'POST',
+      body: {
+        'p_other': request.sender,
+        'p_action': accept ? 'accept' : 'decline',
+        'p_request': request.id,
+      },
+    );
+    if (result != (accept ? 'friends' : 'none') && result != 'stale') {
+      throw const CloudFailure('Não foi possível resolver o pedido.');
+    }
   }
 
   Future<SocialInboxStatus> inboxStatus(String user) async {
