@@ -998,7 +998,9 @@ extension _LibraryPages on _LibraryScreenState {
                               } else {
                                 ScaffoldMessenger.of(viewContext).showSnackBar(
                                   const SnackBar(
-                                    content: Text('Não foi possível salvar esta seção.'),
+                                    content: Text(
+                                      'Não foi possível salvar esta seção.',
+                                    ),
                                   ),
                                 );
                               }

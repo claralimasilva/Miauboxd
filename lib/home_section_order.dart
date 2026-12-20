@@ -97,7 +97,10 @@ const homeCollapsedCategoriesKey = 'home_collapsed_categories_v1';
 Set<MediaKind> readHomeCollapsedCategories(SharedPreferences prefs) {
   try {
     final names = prefs.getStringList(homeCollapsedCategoriesKey) ?? const [];
-    return {for (final kind in MediaKind.values) if (names.contains(kind.name)) kind};
+    return {
+      for (final kind in MediaKind.values)
+        if (names.contains(kind.name)) kind,
+    };
   } on TypeError {
     return {};
   }

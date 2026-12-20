@@ -13,14 +13,25 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(readHomeCollapsedCategories(prefs), {MediaKind.game});
     expect(await setHomeCategoryCollapsed(prefs, MediaKind.book, true), isTrue);
-    expect(readHomeCollapsedCategories(prefs), {MediaKind.game, MediaKind.book});
-    expect(await setHomeCategoryCollapsed(prefs, MediaKind.game, false), isTrue);
+    expect(readHomeCollapsedCategories(prefs), {
+      MediaKind.game,
+      MediaKind.book,
+    });
+    expect(
+      await setHomeCategoryCollapsed(prefs, MediaKind.game, false),
+      isTrue,
+    );
     await prefs.reload();
     expect(readHomeCollapsedCategories(prefs), {MediaKind.book});
-    expect(readHomeCategoryLayout(prefs).visible, containsAll(MediaKind.values));
+    expect(
+      readHomeCategoryLayout(prefs).visible,
+      containsAll(MediaKind.values),
+    );
   });
 
-  testWidgets('collapsed Home header still shows category and count', (tester) async {
+  testWidgets('collapsed Home header still shows category and count', (
+    tester,
+  ) async {
     var tapped = 0;
     await tester.pumpWidget(
       MaterialApp(
