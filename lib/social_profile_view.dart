@@ -291,7 +291,9 @@ class _ProfileStatusTile extends StatelessWidget {
               final works = entries.where((e) => e.kind == kind).toList();
               return ListTile(
                 title: Text(_kindLabel(kind)),
-                subtitle: Text(profileCategoryCount(status, kind, works.length)),
+                subtitle: Text(
+                  profileCategoryCount(status, kind, works.length),
+                ),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () {
                   final owner = batchOwner?.call();

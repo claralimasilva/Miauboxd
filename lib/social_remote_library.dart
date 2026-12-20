@@ -289,7 +289,9 @@ class RemoteLibrarySections extends StatelessWidget {
           for (final kind in kinds)
             ListTile(
               title: Text(sharedKind(kind)),
-              subtitle: Text(profileCategoryCount(status, kind, _count(status, kind))),
+              subtitle: Text(
+                profileCategoryCount(status, kind, _count(status, kind)),
+              ),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () async {
                 await Navigator.of(context).push<void>(
