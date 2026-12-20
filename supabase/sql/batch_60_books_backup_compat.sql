@@ -178,7 +178,8 @@ do $$
 declare
   guard regprocedure := to_regprocedure('miau_oauth_private.pre_request()');
   definition text;
-  anchor constant text := '''/miau_backups''';
+  -- Other Miau apps also allow /miau_backups. Only match the Miauboxd branch.
+  anchor constant text := $rx$if not miau_oauth_private[.]app_allowed[(]'miauboxd'[)][[:space:]]+or[[:space:]]+coalesce[(]route, ''[)] not in [(][[:space:]]*'/miau_backups'$rx$;
   fetch_path constant text := '''/rpc/miauboxd_books_backup_fetch''';
   upload_path constant text := '''/rpc/miauboxd_books_backup_upload''';
 begin
@@ -192,16 +193,14 @@ begin
      or position('''client_id''' in definition) = 0 then
     raise exception 'Unexpected Miauboxd OAuth guard definition';
   end if;
-  if (length(definition) - length(replace(definition, anchor, ''))) != length(anchor) then
+  if regexp_count(definition, anchor) <> 1 then
     raise exception 'Miauboxd backup OAuth allowlist anchor not found';
   end if;
-  if position(fetch_path in definition) = 0 then
-    definition := replace(definition, anchor, anchor || ', ' || fetch_path);
+  if position(fetch_path in definition) > 0 or position(upload_path in definition) > 0 then
+    raise exception 'Miauboxd books backup OAuth routes already partially configured';
   end if;
-  if position(upload_path in definition) = 0 then
-    definition := replace(definition, anchor, anchor || ', ' || upload_path);
-  end if;
-  execute definition;
+  execute regexp_replace(definition, '(' || anchor || ')',
+    E'\\1, ' || fetch_path || ', ' || upload_path);
 end;
 $$;
 

@@ -24,12 +24,15 @@ revoke all on function miauboxd_private.books_client() from public;
 grant execute on function miauboxd_private.books_client() to authenticated;
 create schema miau_oauth_private;
 create function miau_oauth_private.app_allowed(app text) returns boolean language sql stable
-as $$ select app = 'miauboxd' and auth.jwt()->>'client_id' = 'fixture-allowed' $$;
+as $$ select (app = 'miauboxd' and auth.jwt()->>'client_id' = 'fixture-allowed')
+  or (app = 'miau-treino' and auth.jwt()->>'client_id' = 'fixture-other' ) $$;
 create function miau_oauth_private.pre_request() returns void language plpgsql security invoker
 set search_path = '' as $$
 declare route text := current_setting('request.path', true);
 begin
   if auth.jwt()->>'client_id' is null then return; end if;
+  if miau_oauth_private.app_allowed('miau-treino')
+      and coalesce(route, '') = '/miau_backups' then return; end if;
   if not miau_oauth_private.app_allowed('miauboxd')
     or coalesce(route, '') not in ('/miau_backups', '/rpc/miau_backup_revision') then
     raise insufficient_privilege;
