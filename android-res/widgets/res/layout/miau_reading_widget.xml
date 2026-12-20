@@ -29,6 +29,7 @@
             android:textSize="12sp" />
         <TextView
             android:id="@+id/reading_title"
+            android:text="@string/widget_reading_empty"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:maxLines="1"
