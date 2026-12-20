@@ -68,9 +68,25 @@ class KoSyncConnection {
         ..followRedirects = false
         ..headers.addAll(credentials.headers);
       final response = await client.send(request).timeout(const Duration(seconds: 10));
+      if (response.statusCode == 200) {
+        final bytes = <int>[];
+        await for (final chunk in response.stream.timeout(const Duration(seconds: 10))) {
+          if (bytes.length + chunk.length > 4096) {
+            return KoSyncConnectionResult.incompatible;
+          }
+          bytes.addAll(chunk);
+        }
+        try {
+          final payload = jsonDecode(utf8.decode(bytes));
+          return payload is Map<String, dynamic> && payload['authorized'] == 'OK'
+              ? KoSyncConnectionResult.ok
+              : KoSyncConnectionResult.incompatible;
+        } on FormatException {
+          return KoSyncConnectionResult.incompatible;
+        }
+      }
       await response.stream.listen(null).cancel();
       return switch (response.statusCode) {
-        200 => KoSyncConnectionResult.ok,
         401 || 403 => KoSyncConnectionResult.invalidCredentials,
         >= 300 && < 400 || 404 || 405 => KoSyncConnectionResult.incompatible,
         _ => KoSyncConnectionResult.unavailable,

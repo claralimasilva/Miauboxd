@@ -41,6 +41,18 @@ void main() {
     expect(calls, 1);
   });
 
+  test('checks the reference authorization response rather than any HTTP 200', () async {
+    final config = KoSyncCredentials.fromPassword(
+      normalizeKoSyncServer('https://sync.example.invalid')!,
+      'teste',
+      'password',
+    );
+    final ok = KoSyncConnection(MockClient((_) async => http.Response('{"authorized":"OK"}', 200)));
+    final portal = KoSyncConnection(MockClient((_) async => http.Response('<html>Sign in</html>', 200)));
+    expect(await ok.test(config), KoSyncConnectionResult.ok);
+    expect(await portal.test(config), KoSyncConnectionResult.incompatible);
+  });
+
   test('credentials stay scoped to the local account and can be forgotten', () async {
     FlutterSecureStorage.setMockInitialValues({});
     final first = KoSyncLocalSettings('first');
