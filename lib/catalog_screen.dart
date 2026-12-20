@@ -1699,9 +1699,6 @@ class _DiscoverPageState extends State<DiscoverPage>
   // Keep the general tab's existing mode and cache keys. Individual tabs
   // expose the separate charts rather than mixing premiere and popularity.
   List<String> _charts(MediaKind kind, MediaKind? selected, String search) {
-    if (kind == MediaKind.book) {
-      return search.isEmpty ? const [] : const ['popular'];
-    }
     if (search.isNotEmpty) return ['popular'];
     if (selected != null) {
       return [
@@ -1999,6 +1996,8 @@ class _DiscoverPageState extends State<DiscoverPage>
         : chart == 'recent'
         ? (category == MediaKind.series
               ? 'estreias dos últimos 90 dias'
+              : kind == MediaKind.book
+              ? 'publicações recentes'
               : 'lançamentos recentes')
         : chart == 'recommended' || (category == null && mode == 'recommended')
         ? 'para você'
@@ -2325,12 +2324,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                       submitted.isNotEmpty ||
                       chart == 'recent')
                     section(kind, chart),
-            if (category == MediaKind.book && submitted.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('Pesquise um livro pelo título, autor ou ISBN.'),
-              ),
-            if (category != MediaKind.book)
+            if (category != MediaKind.book || submitted.isEmpty)
               TextButton(
                 onPressed: busy
                     ? null
@@ -2341,7 +2335,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                 child: const Text('Carregar mais'),
               ),
             const Text(
-              'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb e TVmaze. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
+              'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb, TVmaze, Open Library, Google Books e BrasilAPI. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
             ),
           ],
         ],
