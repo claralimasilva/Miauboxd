@@ -1166,6 +1166,8 @@ class _LibraryScreenState extends State<LibraryScreen>
     String? deletionSnapshot;
     var deleteRequested = false;
     var routeOpen = true;
+    LocalReadingAttachment? newFanficFile;
+    final ownerAtOpen = MiauCloud.localAccountRevision.value;
 
     Widget buildDetails(MediaEntry? value) {
       final saved = value == null
@@ -1215,6 +1217,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           }
           return added;
         },
+        onNewFanficAttachment: (file) => newFanficFile = file,
         onSavePosterAction: (previous, next) async {
           if (!mounted || !routeOpen || savingProgress) return false;
           final index = items.indexWhere((item) => item.id == previous.id);
@@ -1374,7 +1377,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
       return;
     }
-    if (result == null || savingProgress) return;
+    if (result == null || savingProgress ||
+        (newFanficFile != null && ownerAtOpen != MiauCloud.localAccountRevision.value)) return;
     final index = items.indexWhere((item) => item.id == result.id);
     if (index >= 0 &&
         (savedEntry == null ||
@@ -1400,6 +1404,20 @@ class _LibraryScreenState extends State<LibraryScreen>
         result,
         undoMessage: 'Alterações salvas',
       );
+    }
+    final fanficFile = newFanficFile;
+    if (saved && mounted && result.isFanfic && fanficFile != null) {
+      var attached = false;
+      try {
+        attached = await fanficFile.save(result.id);
+      } catch (_) {
+        // A storage failure must not undo the successfully saved ficha.
+      }
+      if (!attached && mounted && ownerAtOpen == MiauCloud.localAccountRevision.value) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Ficha salva. Anexe o arquivo novamente nos detalhes.')),
+        );
+      }
     }
     if (!saved && mounted) {
       ScaffoldMessenger.of(

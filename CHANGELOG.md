@@ -1,5 +1,9 @@
 # Novidades — Batch 60: Livros
 
+- Leia PDFs locais e retome de onde parou. Os arquivos não vão para o backup da Conta Miau.
+- O leitor mantém estilos compatíveis do EPUB e do HTML por padrão. Você pode desligar o estilo do livro e ajustar a aparência.
+- Ao anexar um EPUB ou HTML a uma fanfic, aproveite os dados que o arquivo trouxer. Se houver um link válido, use **Abrir no AO3**.
+
 - Ao desfazer uma leitura ou outra atividade, a medalha ou meta volta a ficar bloqueada se você não cumprir mais o requisito.
 
 - Adicione livros manualmente e marque como Fanfic para guardá-los numa seção privada do Início, da Lista e do Diário.

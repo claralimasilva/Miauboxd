@@ -3,7 +3,7 @@ description: Diario pessoal de midia.
 publish_to: none
 version: 1.0.0+1
 environment:
-  sdk: '>=3.12.0 <4.0.0'
+  sdk: '>=3.14.0 <4.0.0'
 dependencies:
   flutter:
     sdk: flutter
@@ -26,6 +26,7 @@ dependencies:
   archive: ^4.7.1
   xml: ^7.2.0
   html: ^0.15.6
+  pdfrx: 3.7.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

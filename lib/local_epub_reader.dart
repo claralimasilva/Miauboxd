@@ -9,11 +9,108 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'cloud_backup.dart';
 import 'local_epub.dart';
 import 'local_epub_store.dart';
+import 'local_pdf_format.dart';
+import 'local_pdf_reader.dart';
+
+/// A picked file stays in memory until the work is saved.
+class LocalReadingAttachment {
+  LocalReadingAttachment._(
+    this.filename,
+    this._bytes,
+    this.metadata,
+    this._pages,
+    this._ownerRevision,
+  );
+
+  final String filename;
+  final Uint8List _bytes;
+  final LocalBookFileMetadata metadata;
+  final int? _pages;
+  final int _ownerRevision;
+
+  static Future<LocalReadingAttachment?> pick(bool Function() stillOpen) async {
+    final ownerRevision = MiauCloud.localAccountRevision.value;
+    bool isActive() =>
+        stillOpen() && ownerRevision == MiauCloud.localAccountRevision.value;
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['epub', 'html', 'htm', 'pdf'],
+      withData: false,
+      withReadStream: true,
+    );
+    final source = result?.files.single;
+    if (source == null || !isActive()) return null;
+    final isHtml = LocalEpub.isHtmlFilename(source.name);
+    final maxBytes = isHtml
+        ? LocalEpub.maxHtmlBytes
+        : LocalEpubStore.maxFileBytes;
+    final sizeMessage = isHtml
+        ? 'Escolha um HTML de até 2 MiB.'
+        : 'Escolha um EPUB ou PDF de até 32 MiB.';
+    if (source.size <= 0 || source.size > maxBytes) {
+      throw FormatException(sizeMessage);
+    }
+    final stream = source.readStream;
+    if (stream == null) {
+      throw const FormatException(
+        'Não foi possível ler o arquivo selecionado.',
+      );
+    }
+    final data = BytesBuilder(copy: false);
+    await for (final chunk in stream) {
+      if (!isActive()) return null;
+      if (data.length + chunk.length > maxBytes) {
+        throw FormatException(sizeMessage);
+      }
+      data.add(chunk);
+    }
+    final bytes = data.takeBytes();
+    if (isLocalPdfName(source.name)) {
+      await validateLocalPdf(bytes);
+      if (!isActive()) return null;
+      return LocalReadingAttachment._(
+        source.name,
+        bytes,
+        const LocalBookFileMetadata(),
+        null,
+        ownerRevision,
+      );
+    }
+
+    final document = await compute(LocalEpub.parseAttachment, (
+      source.name,
+      bytes,
+    ));
+    if (!isActive()) return null;
+    return LocalReadingAttachment._(
+      source.name,
+      bytes,
+      document.metadata,
+      document.numberedPages,
+      ownerRevision,
+    );
+  }
+
+  Future<bool> save(String bookId) async {
+    if (_ownerRevision != MiauCloud.localAccountRevision.value) return false;
+    final storageKey = await EpubShelf.key(bookId, fresh: true);
+    if (_ownerRevision != MiauCloud.localAccountRevision.value) return false;
+    await EpubShelf.store.save(
+      storageKey,
+      _bytes,
+      filename: filename,
+      numberedPages: _pages ?? 0,
+    );
+    EpubShelf.revision.value++;
+    return true;
+  }
+}
 
 /// Attachment files and detailed locators are not part of MediaEntry.
 class EpubShelf {
@@ -65,6 +162,24 @@ class EpubShelf {
     }
   }
 
+  static Future<Uri?> fanficAo3Link(String bookId) async {
+    final scopeRevision = MiauCloud.localAccountRevision.value;
+    try {
+      final storageKey = await key(bookId, fresh: true);
+      if (scopeRevision != MiauCloud.localAccountRevision.value) return null;
+      final saved = await store.read(storageKey);
+      if (saved == null || isLocalPdfName(saved.filename)) return null;
+      final book = await compute(LocalEpub.parseAttachment, (
+        saved.filename,
+        saved.bytes,
+      ));
+      if (scopeRevision != MiauCloud.localAccountRevision.value) return null;
+      return book.metadata.ao3WorkUrl;
+    } catch (_) {
+      return null;
+    }
+  }
+
   // Older attachments did not store derived navigation metadata. Inspect them
   // in an isolate only on their details page, never while building the shelf.
   static Future<({bool hasFile, int? pages, bool isHtml})> pagination(
@@ -79,6 +194,7 @@ class EpubShelf {
       hasFile = true;
       isHtml = LocalEpub.isHtmlFilename(info.filename);
       if (isHtml) return (hasFile: true, pages: null, isHtml: true);
+      if (isLocalPdfName(info.filename)) return (hasFile: true, pages: null, isHtml: false);
       final recorded = info.numberedPages;
       if (recorded != null) {
         return (
@@ -109,7 +225,8 @@ class EpubShelf {
         await key(bookId, fresh: true) != storageKey) {
       return null;
     }
-    final epub = await compute(LocalEpub.parseAttachment, (
+    final pdf = isLocalPdfName(saved.filename);
+    final epub = pdf ? null : await compute(LocalEpub.parseAttachment, (
       saved.filename,
       saved.bytes,
     ));
@@ -137,23 +254,33 @@ class EpubShelf {
       return checkpointChain;
     }
 
+    Future<void> remember(String location, int? percent) {
+      pending = pending.catchError((Object _) {}).then((_) async {
+        if (await key(bookId, fresh: true) != storageKey) return;
+        await store.updateLocation(storageKey, location);
+        if (percent != null) outcome = EpubReadOutcome(percent);
+      });
+      return pending;
+    }
     if (!context.mounted) return null;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => EpubReadingPage(
-          title: title,
-          book: epub,
-          initialLocation: saved.location,
-          onBackground: checkpoint,
-          onChange: (location, percent) {
-            pending = pending.catchError((Object _) {}).then((_) async {
-              if (await key(bookId, fresh: true) != storageKey) return;
-              await store.updateLocation(storageKey, location);
-              if (percent != null) outcome = EpubReadOutcome(percent);
-            });
-            return pending;
-          },
-        ),
+        builder: (_) => epub == null
+            ? LocalPdfReadingPage(
+                title: title,
+                bytes: saved.bytes,
+                sourceId: sha256.convert(saved.bytes).toString(),
+                initialLocation: saved.location,
+                onBackground: checkpoint,
+                onChange: remember,
+              )
+            : EpubReadingPage(
+                title: title,
+                book: epub,
+                initialLocation: saved.location,
+                onBackground: checkpoint,
+                onChange: remember,
+              ),
       ),
     );
     await checkpoint();
@@ -298,7 +425,7 @@ class _EpubCoverBadgeState extends State<EpubCoverBadge> {
   @override
   void didUpdateWidget(EpubCoverBadge oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.bookId != widget.bookId) {
+    if (oldWidget.bookId != widget.bookId || oldWidget.fanfic != widget.fanfic) {
       _available = EpubShelf.contains(widget.bookId);
     }
   }
@@ -361,6 +488,8 @@ class EpubDetailsActions extends StatefulWidget {
     required this.saved,
     this.ensureSaved,
     this.onRead,
+    this.onMetadata,
+    this.fanfic = false,
   });
 
   final String bookId;
@@ -368,6 +497,8 @@ class EpubDetailsActions extends StatefulWidget {
   final bool saved;
   final Future<bool> Function()? ensureSaved;
   final Future<void> Function(int percent)? onRead;
+  final void Function(LocalBookFileMetadata)? onMetadata;
+  final bool fanfic;
 
   @override
   State<EpubDetailsActions> createState() => _EpubDetailsActionsState();
@@ -376,6 +507,7 @@ class EpubDetailsActions extends StatefulWidget {
 class _EpubDetailsActionsState extends State<EpubDetailsActions> {
   late Future<({bool hasFile, int? pages, bool isHtml})> _available =
       EpubShelf.pagination(widget.bookId);
+  late Future<Uri?>? _ao3Link = widget.fanfic ? EpubShelf.fanficAo3Link(widget.bookId) : null;
   bool _busy = false;
   String? _notice;
 
@@ -388,15 +520,19 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
 
   void _refresh() {
     if (mounted) {
-      setState(() => _available = EpubShelf.pagination(widget.bookId));
+      setState(() {
+        _available = EpubShelf.pagination(widget.bookId);
+        _ao3Link = widget.fanfic ? EpubShelf.fanficAo3Link(widget.bookId) : null;
+      });
     }
   }
 
   @override
   void didUpdateWidget(EpubDetailsActions oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.bookId != widget.bookId) {
+    if (oldWidget.bookId != widget.bookId || oldWidget.fanfic != widget.fanfic) {
       _available = EpubShelf.pagination(widget.bookId);
+      _ao3Link = widget.fanfic ? EpubShelf.fanficAo3Link(widget.bookId) : null;
     }
   }
 
@@ -462,7 +598,7 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
     }
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: const ['epub', 'html', 'htm'],
+      allowedExtensions: const ['epub', 'html', 'htm', 'pdf'],
       withData: false,
       withReadStream: true,
     );
@@ -474,7 +610,7 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
         : LocalEpubStore.maxFileBytes;
     final sizeMessage = isHtml
         ? 'Escolha um HTML de até 2 MiB.'
-        : 'Escolha um EPUB de até 32 MiB.';
+        : 'Escolha um EPUB ou PDF de até 32 MiB.';
     if (source.size <= 0 || source.size > maxBytes) {
       throw FormatException(sizeMessage);
     }
@@ -493,13 +629,12 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
       data.add(chunk);
     }
     final bytes = data.takeBytes();
-    final document = await compute(LocalEpub.parseAttachment, (
-      source.name,
-      bytes,
-    ));
+    final pdf = isLocalPdfName(source.name);
+    if (pdf) await validateLocalPdf(bytes);
+    final document = pdf ? null : await compute(LocalEpub.parseAttachment, (source.name, bytes));
     if (!mounted || widget.bookId != bookId) return;
     Uint8List? chosenCover;
-    if (!isHtml) {
+    if (!isHtml && !pdf) {
       final embedded = await compute(LocalEpub.readEmbeddedCover, bytes);
       final preview = embedded == null
           ? null
@@ -525,9 +660,13 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
       storageKey,
       bytes,
       filename: source.name,
-      numberedPages: document.numberedPages ?? 0,
+      numberedPages: document?.numberedPages ?? 0,
       cover: chosenCover,
     );
+    if (mounted && document != null && widget.bookId == bookId &&
+        await EpubShelf.key(bookId, fresh: true) == storageKey && mounted) {
+      widget.onMetadata?.call(document.metadata);
+    }
     EpubShelf.revision.value++;
   });
 
@@ -620,6 +759,34 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
                     icon: const Icon(Icons.attach_file_rounded),
                     label: Text(hasFile ? 'Trocar ebook' : 'Anexar ebook'),
                   ),
+                  if (hasFile && widget.fanfic && _ao3Link != null)
+                    FutureBuilder<Uri?>(
+                      future: _ao3Link,
+                      builder: (context, snapshot) {
+                        final url =
+                            snapshot.connectionState == ConnectionState.done
+                            ? snapshot.data
+                            : null;
+                        return url == null
+                            ? const SizedBox.shrink()
+                            : TextButton.icon(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _run(() async {
+                                        if (!await launchUrl(
+                                          url,
+                                          mode: LaunchMode.externalApplication,
+                                        )) {
+                                          throw const FormatException(
+                                            'Não foi possível abrir o AO3.',
+                                          );
+                                        }
+                                      }),
+                                icon: const Icon(Icons.open_in_new_rounded),
+                                label: const Text('Abrir no AO3'),
+                              );
+                      },
+                    ),
                   if (hasFile)
                     IconButton(
                       tooltip: 'Remover ebook deste dispositivo',
@@ -671,7 +838,7 @@ class _EpubPage {
   const _EpubPage(this.chapter, this.text, [this.parts = const []]);
   final int chapter;
   final String text;
-  final List<(String, LocalEpubBlock)> parts;
+  final List<(String, LocalEpubBlock, Map<String, Object>)> parts;
 }
 
 List<_EpubPage> _paginate(LocalEpub book) {
@@ -679,7 +846,7 @@ List<_EpubPage> _paginate(LocalEpub book) {
   const target = 2000;
   for (final (index, chapter) in book.chapters.indexed) {
     var buffer = StringBuffer();
-    var parts = <(String, LocalEpubBlock)>[];
+    var parts = <(String, LocalEpubBlock, Map<String, Object>)>[];
     void flush() {
       if (buffer.isNotEmpty) {
         pages.add(_EpubPage(index, buffer.toString().trim(), parts));
@@ -688,12 +855,12 @@ List<_EpubPage> _paginate(LocalEpub book) {
       parts = [];
     }
 
-    void append(String text, LocalEpubBlock style) {
+    void append(String text, LocalEpubBlock style, Map<String, Object> css) {
       if (text.isEmpty) return;
       if (buffer.length + text.length + 2 > target) flush();
       if (buffer.isNotEmpty) buffer.write('\n\n');
       buffer.write(text);
-      parts.add((text, style));
+      parts.add((text, style, css));
     }
 
     for (final (paragraphIndex, paragraph) in chapter.paragraphs.indexed) {
@@ -710,6 +877,7 @@ List<_EpubPage> _paginate(LocalEpub book) {
         append(
           String.fromCharCodes(runes.getRange(offset, end)),
           chapter.blocks[paragraphIndex],
+          chapter.css[paragraphIndex],
         );
         offset = end;
       }
@@ -730,6 +898,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   double _spacing = 1.65;
   String _appearance = 'app';
   bool _bookStyle = true;
+  bool _fileColors = true;
+  bool _spacingOverride = false;
+  String _family = 'auto';
   bool _appearanceTouched = false;
 
   Future<void> _loadAppearance() async {
@@ -752,6 +923,20 @@ class _EpubReadingPageState extends State<EpubReadingPage>
           _spacing = spacing.toDouble().clamp(1.2, 2.2).toDouble();
         }
         _bookStyle = value['bookStyle'] != false;
+        _fileColors = value['fileColors'] != false;
+        _spacingOverride =
+            value['spacingOverride'] == true ||
+            (value['spacingOverride'] == null && _spacing != 1.65);
+        final family = value['family'];
+        if (family is String &&
+            const {
+              'auto',
+              'serif',
+              'sans-serif',
+              'monospace',
+            }.contains(family)) {
+          _family = family;
+        }
       });
     } catch (_) {
       // A broken local preference must not prevent reading.
@@ -769,6 +954,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
           'font': _font,
           'spacing': _spacing,
           'bookStyle': _bookStyle,
+          'fileColors': _fileColors,
+          'spacingOverride': _spacingOverride,
+          'family': _family,
         }),
       );
     } catch (_) {
@@ -821,10 +1009,42 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Estilo do livro'),
                   subtitle: const Text(
-                    'Destaca títulos, citações, listas e blocos pré-formatados.',
+                    'Usa a formatação compatível do arquivo. Desative para ler no estilo do app.',
                   ),
                   value: _bookStyle,
                   onChanged: (value) => change(() => _bookStyle = value),
+                ),
+                if (_bookStyle)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Cores do arquivo'),
+                    subtitle: const Text(
+                      'Disponíveis no modo claro quando o contraste é suficiente.',
+                    ),
+                    value: _fileColors,
+                    onChanged: (value) => change(() => _fileColors = value),
+                  ),
+                DropdownButton<String>(
+                  isExpanded: true,
+                  value: _family,
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'auto',
+                      child: Text('Fonte automática'),
+                    ),
+                    DropdownMenuItem(value: 'serif', child: Text('Com serifa')),
+                    DropdownMenuItem(
+                      value: 'sans-serif',
+                      child: Text('Sem serifa'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'monospace',
+                      child: Text('Monoespaçada'),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) change(() => _family = value);
+                  },
                 ),
                 Text('Tamanho do texto: ${_font.round()}'),
                 Slider(
@@ -840,8 +1060,19 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                   min: 1.2,
                   max: 2.2,
                   divisions: 20,
-                  onChanged: (value) => change(() => _spacing = value),
+                  onChanged: (value) => change(() {
+                    _spacing = value;
+                    _spacingOverride = true;
+                  }),
                 ),
+                if (_spacingOverride)
+                  TextButton(
+                    onPressed: () => change(() {
+                      _spacing = 1.65;
+                      _spacingOverride = false;
+                    }),
+                    child: const Text('Restaurar espaçamento automático'),
+                  ),
               ],
             ),
           ),
@@ -980,37 +1211,103 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   }
 
   Widget _pageText(BuildContext context, _EpubPage page) {
-    final style = Theme.of(
-      context,
-    ).textTheme.bodyLarge?.copyWith(fontSize: _font, height: _spacing);
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodyLarge?.copyWith(
+      fontSize: _font,
+      height: _spacing,
+      fontFamily: _family == 'auto' ? null : _family,
+    );
     if (!_bookStyle || page.parts.isEmpty) {
       return SelectableText(page.text, style: style);
     }
-    return SelectableText.rich(
-      TextSpan(
+    final allowColors =
+        _fileColors &&
+        theme.brightness == Brightness.light &&
+        _appearance != 'sepia' &&
+        !MediaQuery.highContrastOf(context);
+    return SelectionArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final (index, part) in page.parts.indexed)
-            TextSpan(
-              text:
-                  '${index == 0 ? '' : '\n\n'}${part.$2 == LocalEpubBlock.listItem ? '• ' : ''}${part.$1}',
-              style: switch (part.$2) {
-                LocalEpubBlock.heading => TextStyle(
-                  fontSize: _font * 1.25,
-                  fontWeight: FontWeight.bold,
-                ),
-                LocalEpubBlock.quotation => const TextStyle(
-                  fontStyle: FontStyle.italic,
-                ),
-                LocalEpubBlock.verse => const TextStyle(
-                  fontFamily: 'monospace',
-                ),
-                _ => null,
-              },
+          for (final (text, role, css) in page.parts)
+            _styledBlock(
+              text,
+              role,
+              css,
+              style,
+              theme.colorScheme,
+              allowColors,
             ),
         ],
       ),
-      style: style,
     );
+  }
+
+  Widget _styledBlock(
+    String text,
+    LocalEpubBlock role,
+    Map<String, Object> css,
+    TextStyle? style,
+    ColorScheme scheme,
+    bool allowColors,
+  ) {
+    final ink = css['color'] as int?;
+    final paper = css['background-color'] as int?;
+    final baseInk = style?.color ?? scheme.onSurface;
+    final candidateInk = ink == null ? baseInk : Color(ink);
+    final candidatePaper = paper == null ? scheme.surface : Color(paper);
+    final honorsColor =
+        allowColors &&
+        (ink != null || paper != null) &&
+        _readable(candidateInk, candidatePaper);
+    final alignment = switch (css['text-align']) {
+      'left' => TextAlign.left,
+      'right' => TextAlign.right,
+      'center' => TextAlign.center,
+      'justify' => TextAlign.justify,
+      'end' => TextAlign.end,
+      _ => TextAlign.start,
+    };
+    final indent = (css['text-indent'] as num?)?.toDouble() ?? 0;
+    final textStyle = style?.copyWith(
+      color: honorsColor ? candidateInk : null,
+      fontSize: role == LocalEpubBlock.heading ? _font * 1.25 : _font,
+      fontWeight: role == LocalEpubBlock.heading ? FontWeight.bold : null,
+      fontStyle: role == LocalEpubBlock.quotation ? FontStyle.italic : null,
+      fontFamily: _family == 'auto'
+          ? (css['font-family'] as String?) ??
+                (role == LocalEpubBlock.verse ? 'monospace' : null)
+          : _family,
+      height: _spacingOverride
+          ? _spacing
+          : (css['line-height'] as num?)?.toDouble() ?? _spacing,
+    );
+    double margin(String edge, [double fallback = 0]) =>
+        (css['margin-$edge'] as num?)?.toDouble() ?? fallback;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        margin('left') + indent,
+        margin('top'),
+        margin('right'),
+        margin('bottom', _font * 0.8),
+      ),
+      child: ColoredBox(
+        color: honorsColor && paper != null
+            ? candidatePaper
+            : Colors.transparent,
+        child: Text(
+          role == LocalEpubBlock.listItem ? '• $text' : text,
+          style: textStyle,
+          textAlign: alignment,
+        ),
+      ),
+    );
+  }
+
+  static bool _readable(Color ink, Color paper) {
+    final a = ink.computeLuminance();
+    final b = paper.computeLuminance();
+    return (a >= b ? (a + 0.05) / (b + 0.05) : (b + 0.05) / (a + 0.05)) >= 4.5;
   }
 
   Widget _reader(BuildContext context) {
