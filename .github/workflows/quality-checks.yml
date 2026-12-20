@@ -101,11 +101,11 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$EVENT" != "pull_request" || -z "$BASE_SHA" ]] ||
-             ! git diff --quiet "$BASE_SHA" HEAD -- android-res/ android/ scripts/bootstrap-android.sh scripts/verify-notification-audio.py pubspec.yaml pubspec.lock .github/workflows/quality-checks.yml; then
+             ! git diff --quiet "$BASE_SHA" HEAD -- android-res/ android/ lib/cloud_backup.dart scripts/bootstrap-android.sh scripts/verify-notification-audio.py pubspec.yaml pubspec.lock .github/workflows/quality-checks.yml; then
             echo 'required=true' >> "$GITHUB_OUTPUT"
           else
             echo 'required=false' >> "$GITHUB_OUTPUT"
-            echo 'No native or dependency changes; APK build not required.'
+            echo 'No native, cloud backup or dependency changes; APK build not required.'
           fi
       - uses: subosito/flutter-action@v2
         if: steps.native.outputs.required == 'true'

@@ -12,6 +12,7 @@ class BookEdition {
     this.language = '',
     this.isbn = '',
     this.coverUrl = '',
+    this.sourceUrl = '',
     this.description = '',
     this.publicationDate = '',
     this.pageCount,
@@ -24,11 +25,14 @@ class BookEdition {
   final String language;
   final String isbn;
   final String coverUrl;
+  final String sourceUrl;
   final String description;
   final String publicationDate;
   final String provider;
   final int? pageCount;
 }
+
+enum BookDiscovery { popular, trending, recent }
 
 /// Public metadata only. Call on a submitted search, not on every keystroke.
 class BookCatalog {
@@ -44,21 +48,72 @@ class BookCatalog {
   final _cache = <String, (DateTime, List<BookEdition>)>{};
   final _pending = <String, Future<List<BookEdition>>>{};
 
+  Future<void> _discoveryQueue = Future.value();
+  DateTime? _lastDiscoveryRequest;
+
+  Future<List<BookEdition>> discover(BookDiscovery chart, {int page = 1}) {
+    if (page < 1 || page > 20) return Future.value(const []);
+    final year = DateTime.now().year;
+    return _cached('chart:${chart.name}:$year:$page', () {
+      final future = _discoveryQueue.then((_) async {
+        final last = _lastDiscoveryRequest;
+        if (last != null) {
+          final wait =
+              const Duration(milliseconds: 1100) -
+              DateTime.now().difference(last);
+          if (wait > Duration.zero) await Future<void>.delayed(wait);
+        }
+        _lastDiscoveryRequest = DateTime.now();
+        final data = await _json(
+          Uri.https('openlibrary.org', '/search.json', {
+            'q': chart == BookDiscovery.recent
+                ? 'language:por first_publish_year:[${year - 1} TO $year]'
+                : 'language:por',
+            'lang': 'pt',
+            'sort': switch (chart) {
+              BookDiscovery.popular => 'readinglog',
+              BookDiscovery.trending => 'trending',
+              BookDiscovery.recent => 'new',
+            },
+            'limit': '20',
+            'page': '$page',
+            'fields':
+                'key,title,author_name,cover_i,editions,editions.title,editions.language',
+          }),
+        );
+        if (data == null || data['docs'] is! List) {
+          throw const BookDiscoveryUnavailable();
+        }
+        return _rank(
+          _list(data['docs']).map(_openWork).whereType<BookEdition>(),
+        );
+      });
+      _discoveryQueue = future.then<void>((_) {}, onError: (Object _) {});
+      return future;
+    }, cacheEmpty: true);
+  }
+
   Future<List<BookEdition>> search(String query) {
     final value = query.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (value.isEmpty || value.length > 160) return Future.value(const []);
     final isbn = _isbn(value);
-    final key = isbn.isEmpty ? value.toLowerCase() : 'isbn:$isbn';
+    final key = isbn.isEmpty ? 'search:${value.toLowerCase()}' : 'isbn:$isbn';
+    return _cached(key, () => _search(value, isbn));
+  }
+
+  Future<List<BookEdition>> _cached(
+    String key,
+    Future<List<BookEdition>> Function() request, {
+    bool cacheEmpty = false,
+  }) {
     final cached = _cache[key];
     if (cached != null && DateTime.now().isBefore(cached.$1)) {
       return Future.value(cached.$2);
     }
     return _pending.putIfAbsent(key, () async {
       try {
-        final books = List<BookEdition>.unmodifiable(
-          await _search(value, isbn),
-        );
-        if (books.isNotEmpty) {
+        final books = List<BookEdition>.unmodifiable(await request());
+        if (books.isNotEmpty || cacheEmpty) {
           _cache.remove(key);
           if (_cache.length >= 40) _cache.remove(_cache.keys.first);
           _cache[key] = (DateTime.now().add(_ttl), books);
@@ -95,7 +150,10 @@ class BookCatalog {
         .whereType<BookEdition>()
         .where((item) => isbn.isEmpty || item.isbn == isbn)
         .toList();
-    if (parsed.isNotEmpty) return _rank(parsed);
+    if (isbn.isNotEmpty && parsed.isNotEmpty) return _rank(parsed);
+    if (parsed.any((book) => _matches(book, query))) {
+      return _rankSearch(parsed, query);
+    }
 
     if (isbn.isNotEmpty) {
       final open = await _json(
@@ -114,10 +172,96 @@ class BookCatalog {
         'q': query,
         'limit': '20',
         'lang': 'pt',
-        'fields': 'key,title,author_name,cover_i',
+        'fields':
+            'key,title,author_name,cover_i,editions,editions.title,editions.language',
       }),
     );
-    return _rank(_list(open?['docs']).map(_openWork).whereType<BookEdition>());
+    final works = _list(open?['docs']).map(_openWork).whereType<BookEdition>();
+    final known = [...parsed, ...works];
+    if (known.any((book) => _matches(book, query))) {
+      return _rankSearch(known, query);
+    }
+
+    // The local Apple Books storefront can expose translated titles not
+    // indexed in the global catalogs. Only use factual metadata and its link.
+    final apple = await _json(
+      Uri.https('itunes.apple.com', '/search', {
+        'term': query,
+        'country': 'br',
+        'media': 'ebook',
+        'entity': 'ebook',
+        'limit': '12',
+      }),
+    );
+    final ebooks = _list(apple?['results'])
+        .map(_apple)
+        .whereType<BookEdition>()
+        .where((book) => _matches(book, query));
+    return _rankSearch([...known, ...ebooks], query);
+  }
+
+  static List<String> _tokens(String text) {
+    var normalized = text.toLowerCase();
+    const variants = {
+      'a': '[áàãâä]',
+      'e': '[éèêë]',
+      'i': '[íìîï]',
+      'o': '[óòõôö]',
+      'u': '[úùûü]',
+      'c': 'ç',
+    };
+    for (final entry in variants.entries) {
+      normalized = normalized.replaceAll(RegExp(entry.value), entry.key);
+    }
+    return normalized
+        .split(RegExp(r'[^a-z0-9\p{L}]+', unicode: true))
+        .where((token) => token.isNotEmpty)
+        .toList();
+  }
+
+  static bool _matches(BookEdition book, String query) {
+    final terms = _tokens(query);
+    final metadata = _tokens('${book.title} ${book.author}').toSet();
+    return terms.isNotEmpty && terms.every(metadata.contains);
+  }
+
+  static List<BookEdition> _rankSearch(
+    Iterable<BookEdition> books,
+    String query,
+  ) {
+    final keywords = _tokens(query).join(' ');
+    final ranked = _rank(books);
+    final matches = ranked.where((book) => _matches(book, query)).toList();
+    return [
+      ...matches.where((book) => _tokens(book.title).join(' ') == keywords),
+      ...matches.where((book) => _tokens(book.title).join(' ') != keywords),
+      ...ranked.where((book) => !_matches(book, query)),
+    ].take(20).toList();
+  }
+
+  static BookEdition? _apple(dynamic value) {
+    final item = _map(value);
+    final id = _text(item?['trackId']);
+    final title = _text(item?['trackName']);
+    final link = Uri.tryParse(_text(item?['trackViewUrl']));
+    if (item?['kind'] != 'ebook' ||
+        !RegExp(r'^\d{1,16}$').hasMatch(id) ||
+        title.isEmpty ||
+        link == null ||
+        link.scheme != 'https' ||
+        link.host != 'books.apple.com' ||
+        link.userInfo.isNotEmpty ||
+        !link.path.endsWith('/id$id')) {
+      return null;
+    }
+    return BookEdition(
+      id: 'applebooks:$id',
+      title: title,
+      author: _text(item?['artistName']),
+      sourceUrl: link.replace(query: '').toString(),
+      publicationDate: _text(item?['releaseDate']).split('T').first,
+      provider: 'Apple Books',
+    );
   }
 
   Future<Map<String, dynamic>?> _json(Uri uri) async {
@@ -209,8 +353,14 @@ class BookCatalog {
   // publication year or median page count from its aggregate search record.
   static BookEdition? _openWork(dynamic value) {
     final item = _map(value);
-    final title = _text(item?['title']);
-    final id = _text(item?['key']);
+    final localized = _list(_map(item?['editions'])?['docs'])
+        .whereType<Map<String, dynamic>>()
+        .where((edition) => _list(edition['language']).contains('por'))
+        .map((edition) => _text(edition['title']))
+        .firstWhere((title) => title.isNotEmpty, orElse: () => '');
+    final title = localized.isEmpty ? _text(item?['title']) : localized;
+    final key = _text(item?['key']);
+    final id = key.startsWith('/') ? key : '/works/$key';
     if (title.isEmpty || !RegExp(r'^/works/OL\d+W$').hasMatch(id)) return null;
     final cover = _pages(item?['cover_i']);
     return BookEdition(
@@ -284,4 +434,8 @@ class BookCatalog {
     }
     return (10 - sum % 10) % 10;
   }
+}
+
+class BookDiscoveryUnavailable implements Exception {
+  const BookDiscoveryUnavailable();
 }
