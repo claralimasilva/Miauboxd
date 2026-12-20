@@ -63,24 +63,44 @@ void main() {
     await expectLater(catalog.trending(MediaKind.book), throwsA(isA<CatalogException>()));
   });
 
-  test('resolves the verified Brazilian edition by its title without Google', () async {
+  test('finds other translated titles as well as the reported one', () async {
+    final titles = ['Sete anos entre nós', 'O amor não morreu'];
     final client = MockClient((request) async {
-      expect(request.url.host, 'brasilapi.com.br');
-      expect(request.url.path, '/api/isbn/v1/9786555657630');
+      if (request.url.host == 'www.googleapis.com') {
+        return http.Response('', 429);
+      }
+      if (request.url.host == 'openlibrary.org') {
+        return http.Response('{"docs":[{"key":"/works/OL31W","title":"Outro livro"}]}', 200);
+      }
+      expect(request.url.host, 'itunes.apple.com');
+      expect(request.url.queryParameters['country'], 'br');
+      expect(request.url.queryParameters['entity'], 'ebook');
+      final title = request.url.queryParameters['term']!;
+      expect(titles, contains(title));
+      final id = 6741155087 + titles.indexOf(title);
       return http.Response.bytes(
         utf8.encode(jsonEncode({
-          'isbn': '9786555657630',
-          'title': 'Sete anos entre nós',
-          'publisher': 'Editora Arqueiro',
-          'authors': ['Ashley Poston'],
+          'results': [
+            {
+              'kind': 'ebook',
+              'trackId': id,
+              'trackName': title,
+              'artistName': 'Ashley Poston',
+              'trackViewUrl': 'https://books.apple.com/br/book/id$id?uo=4',
+            },
+          ],
         })),
         200,
       );
     });
     final books = BookCatalog(client);
-    final byTitle = (await books.search('Sete Anos entre Nós')).single;
-    expect(byTitle.title, 'Sete anos entre nós');
-    expect(byTitle.isbn, '9786555657630');
-    expect((await books.search('sete anos entre nos')).single.id, byTitle.id);
+    for (final title in titles) {
+      final match = (await books.search(title)).first;
+      expect(match.title, title);
+      expect(match.author, 'Ashley Poston');
+      expect(match.isbn, isEmpty);
+      expect(Uri.parse(match.sourceUrl).host, 'books.apple.com');
+      expect(match.coverUrl, isEmpty);
+    }
   });
 }

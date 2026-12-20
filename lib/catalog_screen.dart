@@ -2335,7 +2335,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                 child: const Text('Carregar mais'),
               ),
             const Text(
-              'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb, TVmaze, Open Library, Google Books e BrasilAPI. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
+              'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb, TVmaze, Open Library, Google Books, BrasilAPI e Apple Books. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
             ),
           ],
         ],

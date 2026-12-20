@@ -107,7 +107,9 @@ class Catalog {
           total: book.pageCount ?? 0,
           poster: book.coverUrl,
           source: book.provider,
-          sourceUrl: book.isbn.isNotEmpty
+          sourceUrl: book.sourceUrl.isNotEmpty
+              ? book.sourceUrl
+              : book.isbn.isNotEmpty
               ? 'https://openlibrary.org/isbn/${book.isbn}'
               : book.id.startsWith('openlibrary:/works/')
               ? 'https://openlibrary.org${book.id.substring('openlibrary:'.length)}'

@@ -12,6 +12,7 @@ class BookEdition {
     this.language = '',
     this.isbn = '',
     this.coverUrl = '',
+    this.sourceUrl = '',
     this.description = '',
     this.publicationDate = '',
     this.pageCount,
@@ -24,6 +25,7 @@ class BookEdition {
   final String language;
   final String isbn;
   final String coverUrl;
+  final String sourceUrl;
   final String description;
   final String publicationDate;
   final String provider;
@@ -122,16 +124,6 @@ class BookCatalog {
   }
 
   Future<List<BookEdition>> _search(String query, String isbn) async {
-    // ISBN bridge for a verified Brazilian edition not reliably found by title
-    // in either global catalog. Metadata is still resolved by the ISBN provider.
-    if (isbn.isEmpty &&
-        RegExp(
-          r'^sete anos entre n[oó]s(?: ashley poston)?$',
-          caseSensitive: false,
-        ).hasMatch(query)) {
-      final known = await search('9786555657630');
-      if (known.isNotEmpty) return known;
-    }
     final brazilian =
         isbn.startsWith('97865') ||
         isbn.startsWith('97885') ||
@@ -156,7 +148,10 @@ class BookCatalog {
         .whereType<BookEdition>()
         .where((item) => isbn.isEmpty || item.isbn == isbn)
         .toList();
-    if (parsed.isNotEmpty) return _rank(parsed);
+    if (isbn.isNotEmpty && parsed.isNotEmpty) return _rank(parsed);
+    if (parsed.any((book) => _matches(book, query))) {
+      return _rankSearch(parsed, query);
+    }
 
     if (isbn.isNotEmpty) {
       final open = await _json(
@@ -178,7 +173,92 @@ class BookCatalog {
         'fields': 'key,title,author_name,cover_i',
       }),
     );
-    return _rank(_list(open?['docs']).map(_openWork).whereType<BookEdition>());
+    final works = _list(open?['docs']).map(_openWork).whereType<BookEdition>();
+    final known = [...parsed, ...works];
+    if (known.any((book) => _matches(book, query))) {
+      return _rankSearch(known, query);
+    }
+
+    // The local Apple Books storefront can expose translated titles not
+    // indexed in the global catalogs. Only use factual metadata and its link.
+    final apple = await _json(
+      Uri.https('itunes.apple.com', '/search', {
+        'term': query,
+        'country': 'br',
+        'media': 'ebook',
+        'entity': 'ebook',
+        'limit': '12',
+      }),
+    );
+    final ebooks = _list(apple?['results'])
+        .map(_apple)
+        .whereType<BookEdition>()
+        .where((book) => _matches(book, query));
+    return _rankSearch([...known, ...ebooks], query);
+  }
+
+  static List<String> _tokens(String text) {
+    var normalized = text.toLowerCase();
+    const variants = {
+      'a': '[áàãâä]',
+      'e': '[éèêë]',
+      'i': '[íìîï]',
+      'o': '[óòõôö]',
+      'u': '[úùûü]',
+      'c': 'ç',
+    };
+    for (final entry in variants.entries) {
+      normalized = normalized.replaceAll(RegExp(entry.value), entry.key);
+    }
+    return normalized
+        .split(RegExp(r'[^a-z0-9\p{L}]+', unicode: true))
+        .where((token) => token.isNotEmpty)
+        .toList();
+  }
+
+  static bool _matches(BookEdition book, String query) {
+    final terms = _tokens(query);
+    final metadata = _tokens('${book.title} ${book.author}').toSet();
+    return terms.isNotEmpty && terms.every(metadata.contains);
+  }
+
+  static List<BookEdition> _rankSearch(
+    Iterable<BookEdition> books,
+    String query,
+  ) {
+    final keywords = _tokens(query).join(' ');
+    final ranked = _rank(books);
+    final matches = ranked.where((book) => _matches(book, query)).toList();
+    return [
+      ...matches.where((book) => _tokens(book.title).join(' ') == keywords),
+      ...matches.where((book) => _tokens(book.title).join(' ') != keywords),
+      ...ranked.where((book) => !_matches(book, query)),
+    ].take(20).toList();
+  }
+
+  static BookEdition? _apple(dynamic value) {
+    final item = _map(value);
+    final id = _text(item?['trackId']);
+    final title = _text(item?['trackName']);
+    final link = Uri.tryParse(_text(item?['trackViewUrl']));
+    if (item?['kind'] != 'ebook' ||
+        !RegExp(r'^\d{1,16}$').hasMatch(id) ||
+        title.isEmpty ||
+        link == null ||
+        link.scheme != 'https' ||
+        link.host != 'books.apple.com' ||
+        link.userInfo.isNotEmpty ||
+        !link.path.endsWith('/id$id')) {
+      return null;
+    }
+    return BookEdition(
+      id: 'applebooks:$id',
+      title: title,
+      author: _text(item?['artistName']),
+      sourceUrl: link.replace(query: '').toString(),
+      publicationDate: _text(item?['releaseDate']).split('T').first,
+      provider: 'Apple Books',
+    );
   }
 
   Future<Map<String, dynamic>?> _json(Uri uri) async {
