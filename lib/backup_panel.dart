@@ -243,7 +243,11 @@ class _BackupPanelState extends State<BackupPanel> {
     );
     if (saved != null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('CSV salvo. No Papel Amassado, escolha + → Importar biblioteca → CSV compatível.')),
+        const SnackBar(
+          content: Text(
+            'CSV salvo. No Papel Amassado, escolha + → Importar biblioteca → CSV compatível.',
+          ),
+        ),
       );
     }
   }
@@ -353,8 +357,12 @@ class _BackupPanelState extends State<BackupPanel> {
         ListTile(
           leading: const Icon(Icons.menu_book_outlined),
           title: const Text('Exportar livros para o Papel Amassado'),
-          subtitle: const Text('CSV com títulos, autores, ISBN, status e avaliações'),
-          onTap: busy || !widget.entries.any((entry) => entry.kind == MediaKind.book)
+          subtitle: const Text(
+            'CSV com títulos, autores, ISBN, status e avaliações',
+          ),
+          onTap:
+              busy ||
+                  !widget.entries.any((entry) => entry.kind == MediaKind.book)
               ? null
               : () => run(exportPapelAmassado),
         ),
