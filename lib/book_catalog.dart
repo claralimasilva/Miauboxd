@@ -262,8 +262,9 @@ class BookCatalog {
         .toList();
     if (isbn.isNotEmpty && parsed.isNotEmpty) return _rank(parsed);
     if (parsed.any((book) => _matches(book, query))) {
-      return _shortTitleSearch(query, parsed)
-          ? _withAppleBooks(parsed, query, query, international: true)
+      final shortTitle = _shortTitleSearch(query, parsed);
+      return shortTitle || _needsCover(query, parsed)
+          ? _withAppleBooks(parsed, query, query, international: shortTitle)
           : _rankSearch(parsed, query);
     }
 
@@ -295,7 +296,9 @@ class BookCatalog {
     final works = _list(open?['docs']).map(_openWork).whereType<BookEdition>();
     final known = [...parsed, ...works];
     final shortTitle = _shortTitleSearch(query, known);
-    if (!shortTitle && known.any((book) => _matches(book, query))) {
+    if (!shortTitle &&
+        !_needsCover(query, known) &&
+        known.any((book) => _matches(book, query))) {
       return _rankSearch(known, query);
     }
     return _withAppleBooks(
@@ -390,6 +393,14 @@ class BookCatalog {
     return !books.any((book) => _tokens(book.author).join(' ') == title);
   }
 
+  static bool _needsCover(String query, Iterable<BookEdition> books) {
+    final title = _tokens(query).join(' ');
+    final exact = books.where(
+      (book) => _tokens(book.title).join(' ') == title,
+    );
+    return exact.isNotEmpty && exact.every((book) => book.coverUrl.isEmpty);
+  }
+
   static bool _matches(BookEdition book, String query) {
     final terms = _tokens(query);
     final metadata = _tokens('${book.title} ${book.author}').toSet();
@@ -408,13 +419,40 @@ class BookCatalog {
     String query,
   ) {
     final keywords = _tokens(query).join(' ');
-    final ranked = _rank(books);
+    final ranked = _rank(_collapseAppleEditions(books));
     final matches = ranked.where((book) => _matches(book, query)).toList();
     return [
-      ...matches.where((book) => _tokens(book.title).join(' ') == keywords),
+      ...matches.where(
+        (book) =>
+            _tokens(book.title).join(' ') == keywords && book.coverUrl.isNotEmpty,
+      ),
+      ...matches.where(
+        (book) => _tokens(book.title).join(' ') == keywords && book.coverUrl.isEmpty,
+      ),
       ...matches.where((book) => _tokens(book.title).join(' ') != keywords),
       ...ranked.where((book) => !_matches(book, query)),
     ].take(20).toList();
+  }
+
+  static List<BookEdition> _collapseAppleEditions(Iterable<BookEdition> books) {
+    final byWork = <(String, String), int>{};
+    final results = <BookEdition>[];
+    for (final book in books) {
+      final author = _tokens(book.author).join(' ');
+      if (book.provider != 'Apple Books' || author.isEmpty) {
+        results.add(book);
+        continue;
+      }
+      final key = (_tokens(book.title).join(' '), author);
+      final previous = byWork[key];
+      if (previous == null) {
+        byWork[key] = results.length;
+        results.add(book);
+      } else if (results[previous].coverUrl.isEmpty && book.coverUrl.isNotEmpty) {
+        results[previous] = book;
+      }
+    }
+    return results;
   }
 
   static BookEdition? _apple(dynamic value) {
@@ -436,10 +474,28 @@ class BookCatalog {
       id: 'applebooks:$id',
       title: title,
       author: _text(item?['artistName']),
+      coverUrl: _appleCoverUrl(item?['artworkUrl100']),
+      description: _text(item?['description'])
+          .replaceAll(RegExp(r'<[^>]+>'), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim(),
       sourceUrl: link.replace(query: '').toString(),
       publicationDate: _text(item?['releaseDate']).split('T').first,
       provider: 'Apple Books',
     );
+  }
+
+  static String _appleCoverUrl(dynamic value) {
+    final url = Uri.tryParse(_text(value));
+    if (url == null ||
+        url.scheme != 'https' ||
+        url.port != 443 ||
+        url.userInfo.isNotEmpty ||
+        !RegExp(r'^is[1-9]\d*-ssl\.mzstatic\.com$').hasMatch(url.host) ||
+        !url.path.startsWith('/image/thumb/')) {
+      return '';
+    }
+    return url.replace(query: '', fragment: '').toString();
   }
 
   Future<Map<String, dynamic>?> _json(Uri uri) async {
