@@ -9,9 +9,9 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     if (keys.isEmpty) return;
     String identity(Map<String, Object> key) =>
         '${key['kind']}:${key['catalog_id']}:${key['episode']}';
-    final previousKeys = privateSocialReviewKeys(
-      previous,
-    ).map(identity).toSet();
+    final previousKeys = privateSocialReviewKeys(previous)
+        .map(identity)
+        .toSet();
     if (keys.every((key) => previousKeys.contains(identity(key)))) return;
     final snapshot = decodeLibrary(encodeLibrary(next));
     final prefs = view.prefs;
@@ -25,9 +25,8 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       if (owner != null && owner != user) return;
       final key = SocialLibrary.privateWithdrawalPendingKey(user);
       await prefs.setBool(key, true);
-      final allowed = await SocialLibrary(
-        cloud,
-      ).withdrawPrivateReviews(snapshot, expectedUser: user, prefs: prefs);
+      final allowed = await SocialLibrary(cloud)
+          .withdrawPrivateReviews(snapshot, expectedUser: user, prefs: prefs);
       if (allowed &&
           SocialLocalVersion.read(prefs)?.digest ==
               SocialLocalVersion.fingerprint(snapshot)) {
@@ -120,9 +119,8 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       if (!mounted || !SocialLibrary.needsAutomaticSync(prefs, user)) {
         return false;
       }
-      return await SocialLibrary(
-        cloud,
-      ).sync(List.of(items), expectedUser: user, prefs: prefs);
+      return await SocialLibrary(cloud)
+          .sync(List.of(items), expectedUser: user, prefs: prefs);
     } finally {
       client.close();
       socialSyncBusy = false;
@@ -197,9 +195,8 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
           return;
         }
         if (!mounted) return;
-        await SocialLibrary(
-          cloud,
-        ).sync(List.of(items), expectedUser: owner, prefs: view.prefs);
+        await SocialLibrary(cloud)
+            .sync(List.of(items), expectedUser: owner, prefs: view.prefs);
         socialFailures = 0;
       } catch (_) {
         socialFailures = (socialFailures + 1).clamp(0, 4).toInt();

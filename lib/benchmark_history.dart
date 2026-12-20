@@ -37,9 +37,9 @@ class BenchmarkHistory {
       unique['$version:$date'] = row;
     }
     return unique.values.toList()..sort(
-      (a, b) => DateTime.parse(
-        a['date'] as String,
-      ).compareTo(DateTime.parse(b['date'] as String)),
+      (a, b) =>
+          DateTime.parse(a['date'] as String)
+              .compareTo(DateTime.parse(b['date'] as String)),
     );
   }
 

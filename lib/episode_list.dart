@@ -1,7 +1,10 @@
 import 'dart:convert';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
 import 'miau_action_feedback.dart';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -61,8 +64,7 @@ Future<List<EpisodeRow>> loadEpisodes(
             Uri.https('graphql.anilist.co', '/'),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({
-              'query':
-                  r'query($id:Int){Media(id:$id,type:ANIME){idMal episodes nextAiringEpisode{episode}}}',
+              'query': r'query($id:Int){Media(id:$id,type:ANIME){idMal episodes nextAiringEpisode{episode}}}',
               'variables': {'id': int.parse(id)},
             }),
           )
@@ -90,9 +92,9 @@ Future<List<EpisodeRow>> loadEpisodes(
   }
   final rows = <EpisodeRow>[];
   if (entry.id.startsWith('tvmaze:')) {
-    final data =
-        await catalog.get(Uri.https('api.tvmaze.com', '/shows/$id/episodes'))
-            as List;
+    final data = await catalog.get(
+      Uri.https('api.tvmaze.com', '/shows/$id/episodes'),
+    ) as List;
     for (final row in data.cast<JsonMap>()) {
       final season = row['season'] as int? ?? 1;
       final number = row['number'] as int?;
@@ -114,14 +116,12 @@ Future<List<EpisodeRow>> loadEpisodes(
       );
     }
   } else if (entry.id.startsWith('tmdb:tv:') && tmdb.isNotEmpty) {
-    final show =
-        await catalog.get(
-              Uri.https('api.themoviedb.org', '/3/tv/$id', {
-                'api_key': tmdb,
-                'language': 'pt-BR',
-              }),
-            )
-            as JsonMap;
+    final show = await catalog.get(
+      Uri.https('api.themoviedb.org', '/3/tv/$id', {
+        'api_key': tmdb,
+        'language': 'pt-BR',
+      }),
+    ) as JsonMap;
     final seasons = (show['seasons'] as List).cast<JsonMap>()
       ..sort(
         (a, b) =>
@@ -131,14 +131,12 @@ Future<List<EpisodeRow>> loadEpisodes(
       final number = season['season_number'] as int;
       if (number <= 0) continue;
       final path = '/3/tv/$id/season/$number';
-      final data =
-          await catalog.get(
-                Uri.https('api.themoviedb.org', path, {
-                  'api_key': tmdb,
-                  'language': 'pt-BR',
-                }),
-              )
-              as JsonMap;
+      final data = await catalog.get(
+        Uri.https('api.themoviedb.org', path, {
+          'api_key': tmdb,
+          'language': 'pt-BR',
+        }),
+      ) as JsonMap;
       final episodes = (data['episodes'] as List).cast<JsonMap>()
         ..sort(
           (a, b) => (a['episode_number'] as int).compareTo(
@@ -148,14 +146,12 @@ Future<List<EpisodeRow>> loadEpisodes(
       Map<int, JsonMap> english = {};
       if (episodes.any((row) => cleanText(row['overview']).isEmpty)) {
         try {
-          final fallback =
-              await catalog.get(
-                    Uri.https('api.themoviedb.org', path, {
-                      'api_key': tmdb,
-                      'language': 'en-US',
-                    }),
-                  )
-                  as JsonMap;
+          final fallback = await catalog.get(
+            Uri.https('api.themoviedb.org', path, {
+              'api_key': tmdb,
+              'language': 'en-US',
+            }),
+          ) as JsonMap;
           english = {
             for (final row in (fallback['episodes'] as List).cast<JsonMap>())
               row['episode_number'] as int: row,

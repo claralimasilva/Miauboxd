@@ -77,9 +77,9 @@ class SocialConnections {
   final MiauCloud cloud;
   final IntegrationHttp transport;
 
-  Uri _uri(String table, [Map<String, String>? query]) => Uri.parse(
-    '$cloudUrl/rest/v1/miauboxd_social_$table',
-  ).replace(queryParameters: query);
+  Uri _uri(String table, [Map<String, String>? query]) =>
+      Uri.parse('$cloudUrl/rest/v1/miauboxd_social_$table')
+          .replace(queryParameters: query);
 
   Future<List<dynamic>> _rows(
     http.Response response,

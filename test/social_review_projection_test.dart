@@ -42,31 +42,28 @@ void main() {
     expect(socialReviewProjection([a, b], {}), hasLength(1));
     expect(socialReviewProjection([a, b], {}).single['catalog_id'], 'rawg:1');
   });
-  test(
-    'private reviews never enter the social projection and survive local roundtrip',
-    () {
-      final e = MediaEntry(
-        id: 'mal:1',
-        title: 'Anime',
-        kind: MediaKind.anime,
-        rating: 4,
-        review: 'private work',
-        privateReview: true,
-        privateEpisodeReviews: {1},
-        subRatings: {'episode:1': 5, 'episode:2': 4},
-        subReviews: {'episode:1': 'secret', 'episode:2': 'public'},
-      );
-      final decoded = decodeLibrary(encodeLibrary([e])).single;
-      expect(decoded.privateReview, isTrue);
-      expect(decoded.privateEpisodeReviews, {1});
-      final rows = socialReviewProjection([decoded], {});
-      expect(rows, hasLength(1));
-      expect(rows.single['episode'], 2);
-      expect(rows.single['review'], 'public');
-      expect(decoded.review, 'private work');
-      expect(decoded.subReviews['episode:1'], 'secret');
-    },
-  );
+  test('private reviews never enter the social projection and survive local roundtrip', () {
+    final e = MediaEntry(
+      id: 'mal:1',
+      title: 'Anime',
+      kind: MediaKind.anime,
+      rating: 4,
+      review: 'private work',
+      privateReview: true,
+      privateEpisodeReviews: {1},
+      subRatings: {'episode:1': 5, 'episode:2': 4},
+      subReviews: {'episode:1': 'secret', 'episode:2': 'public'},
+    );
+    final decoded = decodeLibrary(encodeLibrary([e])).single;
+    expect(decoded.privateReview, isTrue);
+    expect(decoded.privateEpisodeReviews, {1});
+    final rows = socialReviewProjection([decoded], {});
+    expect(rows, hasLength(1));
+    expect(rows.single['episode'], 2);
+    expect(rows.single['review'], 'public');
+    expect(decoded.review, 'private work');
+    expect(decoded.subReviews['episode:1'], 'secret');
+  });
   test('withdrawal keys exclude a different public platform evaluation', () {
     final a = MediaEntry(
       id: 'steam:1',

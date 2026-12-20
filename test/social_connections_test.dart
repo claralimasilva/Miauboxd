@@ -110,9 +110,8 @@ void main() {
         );
       });
       addTearDown(client.close);
-      final rows = await SocialConnections(
-        MiauCloud(client),
-      ).list(entry.$1, expectedUser: _owner);
+      final rows = await SocialConnections(MiauCloud(client))
+          .list(entry.$1, expectedUser: _owner);
       expect(rows.single.id, _peer);
       expect(rows.single.accepted, entry.$4);
     });

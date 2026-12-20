@@ -389,9 +389,8 @@ class _LibraryScreenState extends State<LibraryScreen>
         selectTab(4);
         return;
       }
-      final person = await SocialConnections(
-        cloud,
-      ).find(handle, expectedUser: user);
+      final person = await SocialConnections(cloud)
+          .find(handle, expectedUser: user);
       if (!mounted) return;
       _pendingProfileHandle = null;
       widget.onSharedDestinationConsumed?.call();
@@ -416,9 +415,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       // Native support is unavailable in this build.
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
       }
     } finally {
       client.close();
@@ -466,9 +464,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       // Native links are unavailable in this build.
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
       }
     } finally {
       _readingWorkLink = false;
@@ -661,9 +658,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           await prefs.setBool(AndroidSocialPush.promptDecisionKey(user), true);
         }
         if (mounted && !result.success) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(result.message)));
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(result.message)));
         }
       } else {
         await prefs.setBool(AndroidSocialPush.promptDecisionKey(user), true);
@@ -733,9 +729,8 @@ class _LibraryScreenState extends State<LibraryScreen>
     });
     DevEvents.setTab(1);
     if (pages.hasClients) pages.jumpToPage(1);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Aplicativo recarregado.')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Aplicativo recarregado.')));
   }
 
   void toggleSettings(bool open) {

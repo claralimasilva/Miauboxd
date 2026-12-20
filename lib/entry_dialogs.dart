@@ -271,14 +271,17 @@ class _EntryDialogState extends State<EntryDialog> {
       });
       _useFanficMetadata(picked.metadata);
       final metadata = picked.metadata;
-      final found = metadata.title.isNotEmpty ||
+      final found =
+          metadata.title.isNotEmpty ||
           metadata.author.isNotEmpty ||
           metadata.publisher.isNotEmpty ||
           metadata.synopsis.isNotEmpty ||
           metadata.characters.isNotEmpty;
-      _showFeedback(found
-          ? 'Confira os dados encontrados antes de salvar.'
-          : 'Arquivo selecionado. Preencha a ficha e salve.');
+      _showFeedback(
+        found
+            ? 'Confira os dados encontrados antes de salvar.'
+            : 'Arquivo selecionado. Preencha a ficha e salve.',
+      );
     } on FormatException catch (error) {
       _showFeedback(error.message.toString(), error: true);
     } catch (_) {

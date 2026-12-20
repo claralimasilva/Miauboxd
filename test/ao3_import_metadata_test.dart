@@ -67,8 +67,7 @@ void main() {
     expect(
       metadata(
         export(
-          extra:
-              '<p>Posted originally on the Archive of Our Own at <a href="https://archiveofourown.org/works/123">X</a>.</p>',
+          extra: '<p>Posted originally on the Archive of Our Own at <a href="https://archiveofourown.org/works/123">X</a>.</p>',
         ),
       ),
       isNull,

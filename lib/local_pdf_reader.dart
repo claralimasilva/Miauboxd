@@ -18,7 +18,9 @@ Future<int> validateLocalPdf(Uint8List bytes) async {
   try {
     document = await PdfDocument.openData(bytes);
   } catch (_) {
-    throw const FormatException('Não foi possível abrir o PDF. Verifique se está protegido ou corrompido.');
+    throw const FormatException(
+      'Não foi possível abrir o PDF. Verifique se está protegido ou corrompido.',
+    );
   }
   try {
     if (document.isEncrypted) {
@@ -64,9 +66,11 @@ class _LocalPdfReadingPageState extends State<LocalPdfReadingPage> {
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onPause: () {
-      unawaited(widget.onBackground().catchError((Object _) {}));
-    });
+    _lifecycle = AppLifecycleListener(
+      onPause: () {
+        unawaited(widget.onBackground().catchError((Object _) {}));
+      },
+    );
   }
 
   @override
@@ -84,11 +88,11 @@ class _LocalPdfReadingPageState extends State<LocalPdfReadingPage> {
       params: PdfViewerParams(
         annotationRenderingMode: PdfAnnotationRenderingMode.none,
         maxImageBytesCachedOnMemory: 32 * 1024 * 1024,
-        calculateInitialPageNumber: (document, _) =>
-            document.pages.isEmpty
-                ? 1
-                : localPdfPageAt(widget.initialLocation)
-                    .clamp(1, document.pages.length).toInt(),
+        calculateInitialPageNumber: (document, _) => document.pages.isEmpty
+            ? 1
+            : localPdfPageAt(widget.initialLocation)
+                  .clamp(1, document.pages.length)
+                  .toInt(),
         onViewerReady: (document, _) {
           _total = document.pages.length;
           _page = _total == 0
@@ -96,15 +100,22 @@ class _LocalPdfReadingPageState extends State<LocalPdfReadingPage> {
               : localPdfPageAt(widget.initialLocation).clamp(1, _total).toInt();
         },
         onPageChanged: (pageNumber) {
-          if (pageNumber == null || _total == 0 ||
-              pageNumber == _page || pageNumber < 1 || pageNumber > _total) {
+          if (pageNumber == null ||
+              _total == 0 ||
+              pageNumber == _page ||
+              pageNumber < 1 ||
+              pageNumber > _total) {
             return;
           }
           _page = pageNumber;
-          unawaited(widget.onChange(
-            'pdf:$pageNumber',
-            (100 * pageNumber / _total).round(),
-          ).catchError((Object _) {}));
+          unawaited(
+            widget
+                .onChange(
+                  'pdf:$pageNumber',
+                  (100 * pageNumber / _total).round(),
+                )
+                .catchError((Object _) {}),
+          );
         },
         errorBannerBuilder: (_, _, _, _) => const Center(
           child: Text('Não foi possível ler este PDF neste dispositivo.'),

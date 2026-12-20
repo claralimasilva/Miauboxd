@@ -223,9 +223,8 @@ class AndroidSocialPush {
       final headers = await cloud.headers(expectedUser: user);
       final response = await client
           .post(
-            Uri.parse(
-              '$cloudUrl/rest/v1/miauboxd_android_push_devices',
-            ).replace(queryParameters: {'on_conflict': 'user_id,device_id'}),
+            Uri.parse('$cloudUrl/rest/v1/miauboxd_android_push_devices')
+                .replace(queryParameters: {'on_conflict': 'user_id,device_id'}),
             headers: {
               ...headers,
               'Prefer': 'resolution=merge-duplicates,return=minimal',

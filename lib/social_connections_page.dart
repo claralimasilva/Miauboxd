@@ -198,9 +198,8 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
       } else {
         setState(() => _people.removeWhere((row) => row.id == person.id));
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Relação atualizada.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Relação atualizada.')));
     } catch (error) {
       if (mounted) {
         setState(() {

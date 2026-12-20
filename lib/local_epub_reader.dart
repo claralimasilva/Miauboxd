@@ -74,7 +74,11 @@ class LocalReadingAttachment {
       await validateLocalPdf(bytes);
       if (!isActive()) return null;
       return LocalReadingAttachment._(
-        source.name, bytes, const LocalBookFileMetadata(), null, ownerRevision,
+        source.name,
+        bytes,
+        const LocalBookFileMetadata(),
+        null,
+        ownerRevision,
       );
     }
 
@@ -205,10 +209,12 @@ class EpubShelf {
       return null;
     }
     final pdf = isLocalPdfName(saved.filename);
-    final epub = pdf ? null : await compute(LocalEpub.parseAttachment, (
-      saved.filename,
-      saved.bytes,
-    ));
+    final epub = pdf
+        ? null
+        : await compute(LocalEpub.parseAttachment, (
+            saved.filename,
+            saved.bytes,
+          ));
     if (!context.mounted || await key(bookId, fresh: true) != storageKey) {
       return null;
     }
@@ -241,6 +247,7 @@ class EpubShelf {
       });
       return pending;
     }
+
     if (!context.mounted) return null;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -409,7 +416,8 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
   @override
   void didUpdateWidget(EpubDetailsActions oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.bookId != widget.bookId || oldWidget.fanfic != widget.fanfic) {
+    if (oldWidget.bookId != widget.bookId ||
+        oldWidget.fanfic != widget.fanfic) {
       _available = EpubShelf.pagination(widget.bookId);
       _ao3Link = widget.fanfic ? EpubShelf.fanficAo3Link(widget.bookId) : null;
     }
@@ -930,9 +938,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   }
 
   Widget _pageText(BuildContext context, _EpubPage page) {
-    final style = Theme.of(
-      context,
-    ).textTheme.bodyLarge?.copyWith(fontSize: _font, height: _spacing);
+    final style = Theme.of(context).textTheme.bodyLarge
+        ?.copyWith(fontSize: _font, height: _spacing);
     if (!_bookStyle || page.parts.isEmpty) {
       return SelectableText(page.text, style: style);
     }

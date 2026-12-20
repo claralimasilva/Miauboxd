@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'integration_http.dart';
@@ -54,9 +55,8 @@ class SocialReviews {
     Map<String, Object>? body,
   }) async {
     final headers = await cloud.headers(expectedUser: user);
-    final uri = Uri.parse(
-      '$cloudUrl/rest/v1/$path',
-    ).replace(queryParameters: query);
+    final uri = Uri.parse('$cloudUrl/rest/v1/$path')
+        .replace(queryParameters: query);
     final response = body == null
         ? await transport.get(uri, headers: headers)
         : await transport.post(uri, headers: headers, body: jsonEncode(body));
@@ -94,8 +94,7 @@ class SocialReviews {
       'miauboxd_social_reviews',
       expectedUser,
       query: {
-        'select':
-            'id,user_id,rating,review,emotion,spoiler_reported,work:miauboxd_social_works!inner(author:miauboxd_social_profiles!inner(username,display_name,avatar,photo_png))',
+        'select': 'id,user_id,rating,review,emotion,spoiler_reported,work:miauboxd_social_works!inner(author:miauboxd_social_profiles!inner(username,display_name,avatar,photo_png))',
         'kind': 'eq.${kind.index}',
         'catalog_id': 'eq.$catalog',
         'episode': 'eq.$episode',

@@ -19,196 +19,221 @@ class ProfileFaqSection {
 }
 
 const profileFaqSections = <ProfileFaqSection>[
-  ProfileFaqSection("home", "Início", "Progresso, obras em andamento e atalhos", [
-    ProfileFaqQuestion(
-      "O que aparece no Início?",
-      "Obras em andamento, próximos episódios e atalhos. Use o seletor de categorias e o botão de filtros para escolher os tipos de obra, favoritos e plataformas.",
-    ),
-    ProfileFaqQuestion(
-      "Como registro um filme ou episódio assistido?",
-      "Use a ação de progresso no card da obra e confirme o registro. Quando aparecer a avaliação, escolha as estrelas. O progresso e a atividade ficam salvos no Diário.",
-    ),
-    ProfileFaqQuestion(
-      "Como registro uma sessão de jogo ou marco um jogo como zerado?",
-      "Na ação de progresso, escolha Registrar sessão ou Zerei o jogo. Informe a duração se desejar. A sessão mantém o jogo em andamento; zerar marca a conclusão.",
-    ),
-    ProfileFaqQuestion(
-      "Como abro os detalhes ou as opções da obra?",
-      "Toque no card para abrir os detalhes. Pressione e segure a obra ou use seu menu de opções para editar, favoritar, compartilhar ou excluir.",
-    ),
-    ProfileFaqQuestion(
-      "Onde vejo lançamentos e lembretes?",
-      "Toque em Lançamentos no Início. Use o ícone de calendário para consultar as datas das obras acompanhadas e os lembretes.",
-    ),
-    ProfileFaqQuestion(
-      "Onde estão as atividades dos amigos e as notificações?",
-      "Use os atalhos de atividade dos amigos e do sino no cabeçalho do Início. As interações sociais exigem Conta Miau.",
-    ),
-    ProfileFaqQuestion(
-      "Como desfaço um registro acidental?",
-      "Use o ícone de seta curva (Desfazer) no aviso que aparece após registrar progresso. Se o aviso desaparecer, consulte o Diário e corrija o progresso nos detalhes da obra quando necessário.",
-    ),
-  ]),
-  ProfileFaqSection("discover", "Descobrir", "Catálogo, pesquisa, recomendações e streaming", [
-    ProfileFaqQuestion(
-      "Como procuro e adiciono uma obra nova?",
-      "Pesquise o título no Descobrir, selecione o tipo da obra, abra o resultado e escolha o status desejado. Confira se é a edição correta.",
-    ),
-    ProfileFaqQuestion(
-      "Como escolho Populares, Em alta, Lançamentos ou Para você?",
-      "Sem uma pesquisa em andamento, abra os filtros do Descobrir e escolha o modo. Para você ordena sugestões pelas suas preferências.",
-    ),
-    ProfileFaqQuestion(
-      "Como encontro obras dos streamings que assino?",
-      "Nos Ajustes do Descobrir, abra Meus streamings, selecione suas assinaturas e ative Nas minhas assinaturas. A disponibilidade depende da região e das fontes. Jogos não usam esse filtro.",
-    ),
-    ProfileFaqQuestion(
-      "Como oculto OVAs e especiais?",
-      "Ative Ocultar OVAs e especiais nos Ajustes do Descobrir.",
-    ),
-    ProfileFaqQuestion(
-      "Como funcionam as recomendações personalizadas?",
-      "Em Para você, o Aprendizado personalizado considera suas avaliações e preferências locais quando há histórico suficiente. Recalcular recomendações reconstrói a ordenação sem novas consultas ao catálogo.",
-    ),
-    ProfileFaqQuestion(
-      "O que é a busca adaptativa?",
-      "Ela aprende com os tipos de resultado que você abre. Você pode desligá-la ou usar Redefinir aprendizado da busca nos Ajustes do Descobrir.",
-    ),
-    ProfileFaqQuestion(
-      "Como encontro usuários e artistas?",
-      "Pesquise pelo nome ou @usuário e selecione Usuários ou Artistas. A busca de pessoas depende da visibilidade dos perfis e da Conta Miau.",
-    ),
-    ProfileFaqQuestion(
-      "Como oculto ou recupero uma recomendação?",
-      "Use a opção de ocultar nos resultados quando disponível. Gerencie obras bloqueadas em Ajustes > Catálogos e disponibilidade > Obras ocultas no Descobrir.",
-    ),
-    ProfileFaqQuestion(
-      "Por que faltam resultados, capas ou sinopses?",
-      "As fontes externas podem ter dados incompletos, limites de consultas ou falhas temporárias. Tente novamente com conexão e confira o diagnóstico do catálogo.",
-    ),
-  ]),
-  ProfileFaqSection("list", "Lista", "Quero assistir, Quero jogar, favoritos e coleções", [
-    ProfileFaqQuestion(
-      "Qual a diferença entre Quero assistir e Quero jogar?",
-      "A Lista reúne obras planejadas. Quero assistir agrupa filmes, séries e animes; Quero jogar reúne jogos. Escolha uma categoria para restringir as obras e toque em Ver todas para expandir a seção.",
-    ),
-    ProfileFaqQuestion(
-      "Como ordeno ou filtro minhas obras?",
-      "Use o botão de filtros ao lado do seletor. Há opções de ordenação por título, adições recentes, lançamento e avaliação, além de gênero, tipos e plataforma.",
-    ),
-    ProfileFaqQuestion(
-      "Como vejo apenas favoritos?",
-      "Ative Apenas favoritos nos filtros e escolha o grupo desejado. Para favoritar uma obra, use o menu de opções ou o coração nos detalhes.",
-    ),
-    ProfileFaqQuestion(
-      "Como vejo obras nas minhas assinaturas?",
-      "Configure Meus streamings no Descobrir. Na Lista, abra os filtros e ative Nas minhas assinaturas. O filtro usa somente disponibilidade regional recente já armazenada, sem consultar a biblioteca inteira. Abra Onde assistir nos detalhes de uma obra para atualizar suas informações e reaplique o filtro.",
-    ),
-    ProfileFaqQuestion(
-      "Como vejo jogos em promoção?",
-      "Ative Jogos em promoção nos filtros. O filtro usa descontos Steam já confirmados no cache válido, sem consultar preços automaticamente.",
-    ),
-    ProfileFaqQuestion(
-      "Como crio uma coleção?",
-      "Abra Minhas coleções > Nova coleção, dê um nome e escolha as obras. Também é possível usar Adicionar à coleção nos detalhes de uma obra.",
-    ),
-    ProfileFaqQuestion(
-      "Como organizo uma franquia ou coleção?",
-      "Edite a coleção, use Organizar como franquia e a ordem recomendada se desejar. Arraste as obras para reorganizar ou use Adicionar ou remover obras.",
-    ),
-    ProfileFaqQuestion(
-      "Como compartilho ou excluo uma coleção?",
-      "Abra a coleção e use a opção de compartilhamento para gerar sua imagem. Excluir uma coleção ou remover uma obra dela não equivale a excluir a obra da biblioteca.",
-    ),
-    ProfileFaqQuestion(
-      "Onde estão os artistas favoritos?",
-      "Abra Lista > Artistas favoritos. Você também pode consultar um artista na busca ou nas estatísticas e favoritar quando disponível.",
-    ),
-    ProfileFaqQuestion(
-      "Como seleciono e excluo várias obras?",
-      "Abra Selecionar obras, confira os itens e confirme a ação. Excluir da biblioteca remove registros locais; use apenas a remoção da coleção se quiser preservá-los.",
-    ),
-  ]),
-  ProfileFaqSection("diary", "Diário", "Histórico, datas, estatísticas, conquistas e metas", [
-    ProfileFaqQuestion(
-      "Como encontro minhas atividades antigas?",
-      "Abra Diário > Histórico. As atividades são agrupadas por data. Use filtros de categoria, período, gênero e avaliação; toque em Carregar mais atividades para continuar.",
-    ),
-    ProfileFaqQuestion(
-      "Como corrijo a data em que assisti ou joguei?",
-      "1. Abra Diário e selecione Histórico.\n2. Toque nos três pontinhos da atividade.\n3. Escolha Editar atividade e depois Corrigir data.\n4. Selecione a data verdadeira.\n\nA mudança é salva no Diário e mantém o episódio, a duração e o progresso da obra.",
-    ),
-    ProfileFaqQuestion(
-      "Posso corrigir a duração de uma atividade?",
-      "No Diário, abra os três pontinhos do registro e escolha Editar atividade > Registrar duração.",
-    ),
-    ProfileFaqQuestion(
-      "Excluir um registro altera meu progresso?",
-      "Não. Em Editar atividade > Excluir registro, a atividade sai do Diário e das estatísticas, mas o progresso da obra permanece.",
-    ),
-    ProfileFaqQuestion(
-      "Como vejo finalizadas, pausadas, abandonadas e favoritos?",
-      "Troque Histórico pelo grupo desejado no seletor do Diário. Não é um jogo reúne softwares classificados separadamente.",
-    ),
-    ProfileFaqQuestion(
-      "Como vejo estatísticas e retrospectivas?",
-      "Abra Minhas estatísticas. Escolha Mensal ou Anual, navegue pelos períodos e alterne entre Detalhada e Compacta. Use Compartilhar retrospectiva para gerar uma imagem.",
-    ),
-    ProfileFaqQuestion(
-      "Por que horas manuais e importadas são separadas?",
-      "As horas acumuladas da Steam e PlayStation não informam necessariamente a data de cada sessão. As estatísticas distinguem registros manuais, sincronizados e intervalos sem período preciso.",
-    ),
-    ProfileFaqQuestion(
-      "Onde vejo os artistas mais assistidos?",
-      "Abra Minhas estatísticas > Artistas mais assistidos. Filtre por período, tipo de obra e função.",
-    ),
-    ProfileFaqQuestion(
-      "Como funcionam conquistas e metas?",
-      "Abra Conquistas Miauboxd para consultar medalhas e metas pessoais. Escolha ou personalize uma sugestão de meta, acompanhe o progresso e compartilhe conclusões quando desejar.",
-    ),
-    ProfileFaqQuestion(
-      "O que é Patinhas do Ano?",
-      "É a campanha de retrospectiva e premiações do Miauboxd. Abra o atalho quando estiver disponível; as opções dependem da edição vigente.",
-    ),
-  ]),
-  ProfileFaqSection("profile", "Perfil", "Conta, amigos, privacidade e cartão pessoal", [
-    ProfileFaqQuestion(
-      "Como configuro meu perfil online?",
-      "Entre na Conta Miau e abra Configurar perfil online ou Editar perfil. Escolha username, nome de exibição, biografia e as opções de avatar ou foto.",
-    ),
-    ProfileFaqQuestion(
-      "Como sigo alguém ou vejo meus seguidores?",
-      "Pesquise pelo @usuário e abra o perfil para seguir. No seu Perfil, toque nos contadores de seguidores/seguindo ou em Amigos. Perfis que exigem aprovação podem gerar solicitações.",
-    ),
-    ProfileFaqQuestion(
-      "Onde vejo a atividade dos amigos?",
-      "Abra Perfil > Atividades ou o atalho no Início. A visualização depende das permissões de quem você segue.",
-    ),
-    ProfileFaqQuestion(
-      "Como controlo quem vê minhas obras e avaliações?",
-      "Abra Perfil > Ajustes > Privacidade social. Confira as opções de perfil, busca pelo username, biblioteca, progresso, avaliações e atividades. Alterar a privacidade não apaga dados locais.",
-    ),
-    ProfileFaqQuestion(
-      "Como escondo uma obra do perfil?",
-      "Abra Perfil > Ocultas e gerencie as obras que não deseja compartilhar. Isso não exclui a obra da biblioteca.",
-    ),
-    ProfileFaqQuestion(
-      "Como compartilho meu perfil ou cartão pessoal?",
-      "Use Compartilhar para enviar o link do perfil online. Abra Cartão do perfil para gerar a imagem do cartão.",
-    ),
-    ProfileFaqQuestion(
-      "Como sincronizo a biblioteca com meu perfil?",
-      "Abra Perfil > Ajustes > Privacidade social. Ative ou desative Sincronização social automática e toque em Salvar privacidade. Para atualizar manualmente, use Sincronizar agora nessa mesma tela. O backup pessoal da nuvem é separado.",
-    ),
-    ProfileFaqQuestion(
-      "Preciso de uma Conta Miau?",
-      "Não para manter uma biblioteca local. Backup na nuvem, comunidade e outras funções autenticadas exigem conta.",
-    ),
-    ProfileFaqQuestion(
-      "Onde encontro este guia?",
-      "Abra Perfil e toque no ícone de informação circular ao lado da engrenagem. O FAQ funciona offline, mesmo sem conta.",
-    ),
-  ]),
+  ProfileFaqSection(
+    "home",
+    "Início",
+    "Progresso, obras em andamento e atalhos",
+    [
+      ProfileFaqQuestion(
+        "O que aparece no Início?",
+        "Obras em andamento, próximos episódios e atalhos. Use o seletor de categorias e o botão de filtros para escolher os tipos de obra, favoritos e plataformas.",
+      ),
+      ProfileFaqQuestion(
+        "Como registro um filme ou episódio assistido?",
+        "Use a ação de progresso no card da obra e confirme o registro. Quando aparecer a avaliação, escolha as estrelas. O progresso e a atividade ficam salvos no Diário.",
+      ),
+      ProfileFaqQuestion(
+        "Como registro uma sessão de jogo ou marco um jogo como zerado?",
+        "Na ação de progresso, escolha Registrar sessão ou Zerei o jogo. Informe a duração se desejar. A sessão mantém o jogo em andamento; zerar marca a conclusão.",
+      ),
+      ProfileFaqQuestion(
+        "Como abro os detalhes ou as opções da obra?",
+        "Toque no card para abrir os detalhes. Pressione e segure a obra ou use seu menu de opções para editar, favoritar, compartilhar ou excluir.",
+      ),
+      ProfileFaqQuestion(
+        "Onde vejo lançamentos e lembretes?",
+        "Toque em Lançamentos no Início. Use o ícone de calendário para consultar as datas das obras acompanhadas e os lembretes.",
+      ),
+      ProfileFaqQuestion(
+        "Onde estão as atividades dos amigos e as notificações?",
+        "Use os atalhos de atividade dos amigos e do sino no cabeçalho do Início. As interações sociais exigem Conta Miau.",
+      ),
+      ProfileFaqQuestion(
+        "Como desfaço um registro acidental?",
+        "Use o ícone de seta curva (Desfazer) no aviso que aparece após registrar progresso. Se o aviso desaparecer, consulte o Diário e corrija o progresso nos detalhes da obra quando necessário.",
+      ),
+    ],
+  ),
+  ProfileFaqSection(
+    "discover",
+    "Descobrir",
+    "Catálogo, pesquisa, recomendações e streaming",
+    [
+      ProfileFaqQuestion(
+        "Como procuro e adiciono uma obra nova?",
+        "Pesquise o título no Descobrir, selecione o tipo da obra, abra o resultado e escolha o status desejado. Confira se é a edição correta.",
+      ),
+      ProfileFaqQuestion(
+        "Como escolho Populares, Em alta, Lançamentos ou Para você?",
+        "Sem uma pesquisa em andamento, abra os filtros do Descobrir e escolha o modo. Para você ordena sugestões pelas suas preferências.",
+      ),
+      ProfileFaqQuestion(
+        "Como encontro obras dos streamings que assino?",
+        "Nos Ajustes do Descobrir, abra Meus streamings, selecione suas assinaturas e ative Nas minhas assinaturas. A disponibilidade depende da região e das fontes. Jogos não usam esse filtro.",
+      ),
+      ProfileFaqQuestion(
+        "Como oculto OVAs e especiais?",
+        "Ative Ocultar OVAs e especiais nos Ajustes do Descobrir.",
+      ),
+      ProfileFaqQuestion(
+        "Como funcionam as recomendações personalizadas?",
+        "Em Para você, o Aprendizado personalizado considera suas avaliações e preferências locais quando há histórico suficiente. Recalcular recomendações reconstrói a ordenação sem novas consultas ao catálogo.",
+      ),
+      ProfileFaqQuestion(
+        "O que é a busca adaptativa?",
+        "Ela aprende com os tipos de resultado que você abre. Você pode desligá-la ou usar Redefinir aprendizado da busca nos Ajustes do Descobrir.",
+      ),
+      ProfileFaqQuestion(
+        "Como encontro usuários e artistas?",
+        "Pesquise pelo nome ou @usuário e selecione Usuários ou Artistas. A busca de pessoas depende da visibilidade dos perfis e da Conta Miau.",
+      ),
+      ProfileFaqQuestion(
+        "Como oculto ou recupero uma recomendação?",
+        "Use a opção de ocultar nos resultados quando disponível. Gerencie obras bloqueadas em Ajustes > Catálogos e disponibilidade > Obras ocultas no Descobrir.",
+      ),
+      ProfileFaqQuestion(
+        "Por que faltam resultados, capas ou sinopses?",
+        "As fontes externas podem ter dados incompletos, limites de consultas ou falhas temporárias. Tente novamente com conexão e confira o diagnóstico do catálogo.",
+      ),
+    ],
+  ),
+  ProfileFaqSection(
+    "list",
+    "Lista",
+    "Quero assistir, Quero jogar, favoritos e coleções",
+    [
+      ProfileFaqQuestion(
+        "Qual a diferença entre Quero assistir e Quero jogar?",
+        "A Lista reúne obras planejadas. Quero assistir agrupa filmes, séries e animes; Quero jogar reúne jogos. Escolha uma categoria para restringir as obras e toque em Ver todas para expandir a seção.",
+      ),
+      ProfileFaqQuestion(
+        "Como ordeno ou filtro minhas obras?",
+        "Use o botão de filtros ao lado do seletor. Há opções de ordenação por título, adições recentes, lançamento e avaliação, além de gênero, tipos e plataforma.",
+      ),
+      ProfileFaqQuestion(
+        "Como vejo apenas favoritos?",
+        "Ative Apenas favoritos nos filtros e escolha o grupo desejado. Para favoritar uma obra, use o menu de opções ou o coração nos detalhes.",
+      ),
+      ProfileFaqQuestion(
+        "Como vejo obras nas minhas assinaturas?",
+        "Configure Meus streamings no Descobrir. Na Lista, abra os filtros e ative Nas minhas assinaturas. O filtro usa somente disponibilidade regional recente já armazenada, sem consultar a biblioteca inteira. Abra Onde assistir nos detalhes de uma obra para atualizar suas informações e reaplique o filtro.",
+      ),
+      ProfileFaqQuestion(
+        "Como vejo jogos em promoção?",
+        "Ative Jogos em promoção nos filtros. O filtro usa descontos Steam já confirmados no cache válido, sem consultar preços automaticamente.",
+      ),
+      ProfileFaqQuestion(
+        "Como crio uma coleção?",
+        "Abra Minhas coleções > Nova coleção, dê um nome e escolha as obras. Também é possível usar Adicionar à coleção nos detalhes de uma obra.",
+      ),
+      ProfileFaqQuestion(
+        "Como organizo uma franquia ou coleção?",
+        "Edite a coleção, use Organizar como franquia e a ordem recomendada se desejar. Arraste as obras para reorganizar ou use Adicionar ou remover obras.",
+      ),
+      ProfileFaqQuestion(
+        "Como compartilho ou excluo uma coleção?",
+        "Abra a coleção e use a opção de compartilhamento para gerar sua imagem. Excluir uma coleção ou remover uma obra dela não equivale a excluir a obra da biblioteca.",
+      ),
+      ProfileFaqQuestion(
+        "Onde estão os artistas favoritos?",
+        "Abra Lista > Artistas favoritos. Você também pode consultar um artista na busca ou nas estatísticas e favoritar quando disponível.",
+      ),
+      ProfileFaqQuestion(
+        "Como seleciono e excluo várias obras?",
+        "Abra Selecionar obras, confira os itens e confirme a ação. Excluir da biblioteca remove registros locais; use apenas a remoção da coleção se quiser preservá-los.",
+      ),
+    ],
+  ),
+  ProfileFaqSection(
+    "diary",
+    "Diário",
+    "Histórico, datas, estatísticas, conquistas e metas",
+    [
+      ProfileFaqQuestion(
+        "Como encontro minhas atividades antigas?",
+        "Abra Diário > Histórico. As atividades são agrupadas por data. Use filtros de categoria, período, gênero e avaliação; toque em Carregar mais atividades para continuar.",
+      ),
+      ProfileFaqQuestion(
+        "Como corrijo a data em que assisti ou joguei?",
+        "1. Abra Diário e selecione Histórico.\n2. Toque nos três pontinhos da atividade.\n3. Escolha Editar atividade e depois Corrigir data.\n4. Selecione a data verdadeira.\n\nA mudança é salva no Diário e mantém o episódio, a duração e o progresso da obra.",
+      ),
+      ProfileFaqQuestion(
+        "Posso corrigir a duração de uma atividade?",
+        "No Diário, abra os três pontinhos do registro e escolha Editar atividade > Registrar duração.",
+      ),
+      ProfileFaqQuestion(
+        "Excluir um registro altera meu progresso?",
+        "Não. Em Editar atividade > Excluir registro, a atividade sai do Diário e das estatísticas, mas o progresso da obra permanece.",
+      ),
+      ProfileFaqQuestion(
+        "Como vejo finalizadas, pausadas, abandonadas e favoritos?",
+        "Troque Histórico pelo grupo desejado no seletor do Diário. Não é um jogo reúne softwares classificados separadamente.",
+      ),
+      ProfileFaqQuestion(
+        "Como vejo estatísticas e retrospectivas?",
+        "Abra Minhas estatísticas. Escolha Mensal ou Anual, navegue pelos períodos e alterne entre Detalhada e Compacta. Use Compartilhar retrospectiva para gerar uma imagem.",
+      ),
+      ProfileFaqQuestion(
+        "Por que horas manuais e importadas são separadas?",
+        "As horas acumuladas da Steam e PlayStation não informam necessariamente a data de cada sessão. As estatísticas distinguem registros manuais, sincronizados e intervalos sem período preciso.",
+      ),
+      ProfileFaqQuestion(
+        "Onde vejo os artistas mais assistidos?",
+        "Abra Minhas estatísticas > Artistas mais assistidos. Filtre por período, tipo de obra e função.",
+      ),
+      ProfileFaqQuestion(
+        "Como funcionam conquistas e metas?",
+        "Abra Conquistas Miauboxd para consultar medalhas e metas pessoais. Escolha ou personalize uma sugestão de meta, acompanhe o progresso e compartilhe conclusões quando desejar.",
+      ),
+      ProfileFaqQuestion(
+        "O que é Patinhas do Ano?",
+        "É a campanha de retrospectiva e premiações do Miauboxd. Abra o atalho quando estiver disponível; as opções dependem da edição vigente.",
+      ),
+    ],
+  ),
+  ProfileFaqSection(
+    "profile",
+    "Perfil",
+    "Conta, amigos, privacidade e cartão pessoal",
+    [
+      ProfileFaqQuestion(
+        "Como configuro meu perfil online?",
+        "Entre na Conta Miau e abra Configurar perfil online ou Editar perfil. Escolha username, nome de exibição, biografia e as opções de avatar ou foto.",
+      ),
+      ProfileFaqQuestion(
+        "Como sigo alguém ou vejo meus seguidores?",
+        "Pesquise pelo @usuário e abra o perfil para seguir. No seu Perfil, toque nos contadores de seguidores/seguindo ou em Amigos. Perfis que exigem aprovação podem gerar solicitações.",
+      ),
+      ProfileFaqQuestion(
+        "Onde vejo a atividade dos amigos?",
+        "Abra Perfil > Atividades ou o atalho no Início. A visualização depende das permissões de quem você segue.",
+      ),
+      ProfileFaqQuestion(
+        "Como controlo quem vê minhas obras e avaliações?",
+        "Abra Perfil > Ajustes > Privacidade social. Confira as opções de perfil, busca pelo username, biblioteca, progresso, avaliações e atividades. Alterar a privacidade não apaga dados locais.",
+      ),
+      ProfileFaqQuestion(
+        "Como escondo uma obra do perfil?",
+        "Abra Perfil > Ocultas e gerencie as obras que não deseja compartilhar. Isso não exclui a obra da biblioteca.",
+      ),
+      ProfileFaqQuestion(
+        "Como compartilho meu perfil ou cartão pessoal?",
+        "Use Compartilhar para enviar o link do perfil online. Abra Cartão do perfil para gerar a imagem do cartão.",
+      ),
+      ProfileFaqQuestion(
+        "Como sincronizo a biblioteca com meu perfil?",
+        "Abra Perfil > Ajustes > Privacidade social. Ative ou desative Sincronização social automática e toque em Salvar privacidade. Para atualizar manualmente, use Sincronizar agora nessa mesma tela. O backup pessoal da nuvem é separado.",
+      ),
+      ProfileFaqQuestion(
+        "Preciso de uma Conta Miau?",
+        "Não para manter uma biblioteca local. Backup na nuvem, comunidade e outras funções autenticadas exigem conta.",
+      ),
+      ProfileFaqQuestion(
+        "Onde encontro este guia?",
+        "Abra Perfil e toque no ícone de informação circular ao lado da engrenagem. O FAQ funciona offline, mesmo sem conta.",
+      ),
+    ],
+  ),
   ProfileFaqSection(
     "search",
     "Busca da biblioteca",
@@ -236,40 +261,45 @@ const profileFaqSections = <ProfileFaqSection>[
       ),
     ],
   ),
-  ProfileFaqSection("works", "Detalhes das obras", "Status, metadados, avaliações e opções", [
-    ProfileFaqQuestion(
-      "Como adiciono uma obra manualmente?",
-      "Use Nova obra, o botão de mais, e preencha os dados. Para obras do catálogo, prefira Descobrir para obter metadados automaticamente.",
-    ),
-    ProfileFaqQuestion(
-      "Como altero o status de uma obra?",
-      "Abra seus detalhes e toque em Status da obra. Escolha o status desejado e salve. Planejadas vão para a Lista, em andamento para o Início e os status encerrados ficam acessíveis pelo Diário.",
-    ),
-    ProfileFaqQuestion(
-      "Como edito título, sinopse ou progresso?",
-      "Abra a edição da obra. Os campos disponíveis dependem do tipo e da origem. Para atualizar dados de catálogo, use Atualizar metadados nas opções.",
-    ),
-    ProfileFaqQuestion(
-      "Como favorito, adiciono à coleção ou compartilho?",
-      "Use os botões de coração, mais para coleção e compartilhar junto à capa ou banner, quando disponíveis. Compartilhar card gera uma imagem da atividade; compartilhar link envia a referência da obra.",
-    ),
-    ProfileFaqQuestion(
-      "Como avalio ou escrevo uma resenha?",
-      "Nos detalhes, use as estrelas, emoções e resenha que estiverem disponíveis. Salve a avaliação e confira a privacidade antes de publicar na comunidade.",
-    ),
-    ProfileFaqQuestion(
-      "Como vejo elenco, créditos e informações externas?",
-      "Em obras identificadas pelo catálogo, consulte os créditos, duração, notas externas e links de origem quando disponíveis.",
-    ),
-    ProfileFaqQuestion(
-      "Como vejo onde assistir?",
-      "Nos detalhes de uma obra importada, consulte a disponibilidade de streaming quando oferecida. Confira a região em Ajustes. O Miauboxd não reproduz o conteúdo.",
-    ),
-    ProfileFaqQuestion(
-      "Como excluo uma obra?",
-      "Use Excluir obra nas opções e confira a confirmação. Excluir remove os registros locais. Para parar de acompanhar sem excluí-la, altere o status.",
-    ),
-  ]),
+  ProfileFaqSection(
+    "works",
+    "Detalhes das obras",
+    "Status, metadados, avaliações e opções",
+    [
+      ProfileFaqQuestion(
+        "Como adiciono uma obra manualmente?",
+        "Use Nova obra, o botão de mais, e preencha os dados. Para obras do catálogo, prefira Descobrir para obter metadados automaticamente.",
+      ),
+      ProfileFaqQuestion(
+        "Como altero o status de uma obra?",
+        "Abra seus detalhes e toque em Status da obra. Escolha o status desejado e salve. Planejadas vão para a Lista, em andamento para o Início e os status encerrados ficam acessíveis pelo Diário.",
+      ),
+      ProfileFaqQuestion(
+        "Como edito título, sinopse ou progresso?",
+        "Abra a edição da obra. Os campos disponíveis dependem do tipo e da origem. Para atualizar dados de catálogo, use Atualizar metadados nas opções.",
+      ),
+      ProfileFaqQuestion(
+        "Como favorito, adiciono à coleção ou compartilho?",
+        "Use os botões de coração, mais para coleção e compartilhar junto à capa ou banner, quando disponíveis. Compartilhar card gera uma imagem da atividade; compartilhar link envia a referência da obra.",
+      ),
+      ProfileFaqQuestion(
+        "Como avalio ou escrevo uma resenha?",
+        "Nos detalhes, use as estrelas, emoções e resenha que estiverem disponíveis. Salve a avaliação e confira a privacidade antes de publicar na comunidade.",
+      ),
+      ProfileFaqQuestion(
+        "Como vejo elenco, créditos e informações externas?",
+        "Em obras identificadas pelo catálogo, consulte os créditos, duração, notas externas e links de origem quando disponíveis.",
+      ),
+      ProfileFaqQuestion(
+        "Como vejo onde assistir?",
+        "Nos detalhes de uma obra importada, consulte a disponibilidade de streaming quando oferecida. Confira a região em Ajustes. O Miauboxd não reproduz o conteúdo.",
+      ),
+      ProfileFaqQuestion(
+        "Como excluo uma obra?",
+        "Use Excluir obra nas opções e confira a confirmação. Excluir remove os registros locais. Para parar de acompanhar sem excluí-la, altere o status.",
+      ),
+    ],
+  ),
   ProfileFaqSection(
     "episodes",
     "Séries, animes e episódios",
@@ -301,41 +331,46 @@ const profileFaqSections = <ProfileFaqSection>[
       ),
     ],
   ),
-  ProfileFaqSection("games", "Jogos e preços", "Sessões, plataformas, conquistas e ofertas", [
-    ProfileFaqQuestion(
-      "Como diferencio uma sessão de um jogo concluído?",
-      "Use Registrar sessão para registrar tempo jogado e continuar acompanhando; Zerei o jogo para concluir. Ajuste o progresso da história nos detalhes quando aplicável.",
-    ),
-    ProfileFaqQuestion(
-      "Como separo Steam e PlayStation?",
-      "Confira a plataforma e a identidade da obra ao importar ou associar jogos. Use os filtros de plataforma para localizar cada versão.",
-    ),
-    ProfileFaqQuestion(
-      "Como classifico um software que não é jogo?",
-      "Nos detalhes, selecione Não é um jogo em Status da obra.",
-    ),
-    ProfileFaqQuestion(
-      "Onde vejo conquistas, troféus e horas?",
-      "Use Conquistas e troféus nas opções de um jogo vinculado a uma integração compatível. Os dados dependem das permissões e sincronização da plataforma.",
-    ),
-    ProfileFaqQuestion(
-      "Como vejo estimativas de duração?",
-      "Nos detalhes do jogo, consulte a estimativa de duração quando o catálogo tiver dados. É uma referência, não uma previsão exata do seu tempo.",
-    ),
-    ProfileFaqQuestion(
-      "Como comparo preços de jogos?",
-      "Nos detalhes de jogos identificados pela Steam, procure Onde comprar • PC (Brasil). Quando disponível, mostra preços Steam pelo IsThereAnyDeal e outras ofertas pelo GG.deals em Ver mais. Confira a validade e a data de consulta.",
-    ),
-    ProfileFaqQuestion(
-      "Por que um jogo não tem preço?",
-      "A consulta exige identificação Steam exata, fonte disponível e saldo de consultas. Ofertas vencidas e cache desatualizado não confirmam promoções.",
-    ),
-    ProfileFaqQuestion(
-      "Como configuro alertas de preço?",
-      "Se a função estiver liberada na sua versão, abra as opções de um jogo em Quero jogar > Alertas de preço. Ative os avisos e defina um preço-alvo se desejar. Requer Conta Miau.",
-      priceFeature: true,
-    ),
-  ]),
+  ProfileFaqSection(
+    "games",
+    "Jogos e preços",
+    "Sessões, plataformas, conquistas e ofertas",
+    [
+      ProfileFaqQuestion(
+        "Como diferencio uma sessão de um jogo concluído?",
+        "Use Registrar sessão para registrar tempo jogado e continuar acompanhando; Zerei o jogo para concluir. Ajuste o progresso da história nos detalhes quando aplicável.",
+      ),
+      ProfileFaqQuestion(
+        "Como separo Steam e PlayStation?",
+        "Confira a plataforma e a identidade da obra ao importar ou associar jogos. Use os filtros de plataforma para localizar cada versão.",
+      ),
+      ProfileFaqQuestion(
+        "Como classifico um software que não é jogo?",
+        "Nos detalhes, selecione Não é um jogo em Status da obra.",
+      ),
+      ProfileFaqQuestion(
+        "Onde vejo conquistas, troféus e horas?",
+        "Use Conquistas e troféus nas opções de um jogo vinculado a uma integração compatível. Os dados dependem das permissões e sincronização da plataforma.",
+      ),
+      ProfileFaqQuestion(
+        "Como vejo estimativas de duração?",
+        "Nos detalhes do jogo, consulte a estimativa de duração quando o catálogo tiver dados. É uma referência, não uma previsão exata do seu tempo.",
+      ),
+      ProfileFaqQuestion(
+        "Como comparo preços de jogos?",
+        "Nos detalhes de jogos identificados pela Steam, procure Onde comprar • PC (Brasil). Quando disponível, mostra preços Steam pelo IsThereAnyDeal e outras ofertas pelo GG.deals em Ver mais. Confira a validade e a data de consulta.",
+      ),
+      ProfileFaqQuestion(
+        "Por que um jogo não tem preço?",
+        "A consulta exige identificação Steam exata, fonte disponível e saldo de consultas. Ofertas vencidas e cache desatualizado não confirmam promoções.",
+      ),
+      ProfileFaqQuestion(
+        "Como configuro alertas de preço?",
+        "Se a função estiver liberada na sua versão, abra as opções de um jogo em Quero jogar > Alertas de preço. Ative os avisos e defina um preço-alvo se desejar. Requer Conta Miau.",
+        priceFeature: true,
+      ),
+    ],
+  ),
   ProfileFaqSection(
     "community",
     "Comunidade e resenhas",
@@ -477,44 +512,49 @@ const profileFaqSections = <ProfileFaqSection>[
       ),
     ],
   ),
-  ProfileFaqSection("account", "Conta Miau e backups", "Login, nuvem, restauração e importação", [
-    ProfileFaqQuestion(
-      "Como crio uma conta ou entro?",
-      "Abra Perfil ou Ajustes > Conta Miau e backup. Escolha Continuar com Google ou entrar/criar conta com e-mail e siga a confirmação solicitada.",
-    ),
-    ProfileFaqQuestion(
-      "Qual a diferença entre backup e sincronização social?",
-      "O backup preserva os registros para recuperação. A sincronização social publica apenas os dados permitidos pela privacidade. Uma não substitui a outra.",
-    ),
-    ProfileFaqQuestion(
-      "Como faço backup na nuvem?",
-      "Entre na Conta Miau e use Enviar backup. Você pode ativar Backup automático. Confira a conta conectada e se o envio terminou.",
-    ),
-    ProfileFaqQuestion(
-      "Como recupero dados em outro dispositivo?",
-      "Entre na mesma conta e use Restaurar backup. Se houver dados nos dois aparelhos, confira Mesclar dispositivos e a prévia antes de confirmar.",
-    ),
-    ProfileFaqQuestion(
-      "Como exporto meus dados?",
-      "Em Conta Miau e backup, use Exportar backup ou Exportar CSV. O CSV não inclui credenciais. A inclusão de chaves no backup é opcional; guarde o arquivo em local seguro.",
-    ),
-    ProfileFaqQuestion(
-      "Como importo backup ou dados de outro serviço?",
-      "Use Importar backup ou Importar de outros serviços. Confira formatos, prévia e a opção de mesclar ou substituir.",
-    ),
-    ProfileFaqQuestion(
-      "Como saio da conta, excluo backup ou excluo a conta?",
-      "Use a opção correspondente em Conta Miau e nuvem. Excluir Conta Miau é diferente de excluir um backup e pode afetar a conta compartilhada. Leia a confirmação.",
-    ),
-    ProfileFaqQuestion(
-      "Como recupero dados se perder o celular?",
-      "Restaure a nuvem com a mesma conta ou importe o arquivo exportado. Dados que existiam somente no aparelho perdido podem não ser recuperáveis.",
-    ),
-    ProfileFaqQuestion(
-      "Como protejo meus dados e credenciais?",
-      "Confira Proteger dados deste aparelho em Conta Miau e nuvem. Não compartilhe senhas, códigos de confirmação ou credenciais de integração.",
-    ),
-  ]),
+  ProfileFaqSection(
+    "account",
+    "Conta Miau e backups",
+    "Login, nuvem, restauração e importação",
+    [
+      ProfileFaqQuestion(
+        "Como crio uma conta ou entro?",
+        "Abra Perfil ou Ajustes > Conta Miau e backup. Escolha Continuar com Google ou entrar/criar conta com e-mail e siga a confirmação solicitada.",
+      ),
+      ProfileFaqQuestion(
+        "Qual a diferença entre backup e sincronização social?",
+        "O backup preserva os registros para recuperação. A sincronização social publica apenas os dados permitidos pela privacidade. Uma não substitui a outra.",
+      ),
+      ProfileFaqQuestion(
+        "Como faço backup na nuvem?",
+        "Entre na Conta Miau e use Enviar backup. Você pode ativar Backup automático. Confira a conta conectada e se o envio terminou.",
+      ),
+      ProfileFaqQuestion(
+        "Como recupero dados em outro dispositivo?",
+        "Entre na mesma conta e use Restaurar backup. Se houver dados nos dois aparelhos, confira Mesclar dispositivos e a prévia antes de confirmar.",
+      ),
+      ProfileFaqQuestion(
+        "Como exporto meus dados?",
+        "Em Conta Miau e backup, use Exportar backup ou Exportar CSV. O CSV não inclui credenciais. A inclusão de chaves no backup é opcional; guarde o arquivo em local seguro.",
+      ),
+      ProfileFaqQuestion(
+        "Como importo backup ou dados de outro serviço?",
+        "Use Importar backup ou Importar de outros serviços. Confira formatos, prévia e a opção de mesclar ou substituir.",
+      ),
+      ProfileFaqQuestion(
+        "Como saio da conta, excluo backup ou excluo a conta?",
+        "Use a opção correspondente em Conta Miau e nuvem. Excluir Conta Miau é diferente de excluir um backup e pode afetar a conta compartilhada. Leia a confirmação.",
+      ),
+      ProfileFaqQuestion(
+        "Como recupero dados se perder o celular?",
+        "Restaure a nuvem com a mesma conta ou importe o arquivo exportado. Dados que existiam somente no aparelho perdido podem não ser recuperáveis.",
+      ),
+      ProfileFaqQuestion(
+        "Como protejo meus dados e credenciais?",
+        "Confira Proteger dados deste aparelho em Conta Miau e nuvem. Não compartilhe senhas, códigos de confirmação ou credenciais de integração.",
+      ),
+    ],
+  ),
   ProfileFaqSection(
     "integrations",
     "Catálogos e integrações",

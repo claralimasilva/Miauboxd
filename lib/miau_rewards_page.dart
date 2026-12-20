@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'dart:ui' as ui;
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'library.dart';
 import 'miau_rewards.dart';
 import 'share_image_file.dart';

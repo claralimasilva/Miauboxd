@@ -159,31 +159,27 @@ void main() {
     );
   });
 
-  test(
-    'rejects DRM, escaping paths, remote spine and external entity declarations',
-    () {
-      expect(() => LocalEpub.parse(epub(drm: true)), throwsFormatException);
-      expect(
-        () => LocalEpub.parse(epub(extra: '../fora')),
-        throwsFormatException,
-      );
-      expect(
-        () => LocalEpub.parse(epub(firstHref: '../../fora')),
-        throwsFormatException,
-      );
-      expect(
-        () =>
-            LocalEpub.parse(epub(firstHref: 'https://example.org/book.xhtml')),
-        throwsFormatException,
-      );
-      expect(
-        () => LocalEpub.parse(
-          epub(firstChapter: '<!ENTITY ee SYSTEM "file:///test">'),
-        ),
-        throwsFormatException,
-      );
-    },
-  );
+  test('rejects DRM, escaping paths, remote spine and external entity declarations', () {
+    expect(() => LocalEpub.parse(epub(drm: true)), throwsFormatException);
+    expect(
+      () => LocalEpub.parse(epub(extra: '../fora')),
+      throwsFormatException,
+    );
+    expect(
+      () => LocalEpub.parse(epub(firstHref: '../../fora')),
+      throwsFormatException,
+    );
+    expect(
+      () => LocalEpub.parse(epub(firstHref: 'https://example.org/book.xhtml')),
+      throwsFormatException,
+    );
+    expect(
+      () => LocalEpub.parse(
+        epub(firstChapter: '<!ENTITY ee SYSTEM "file:///test">'),
+      ),
+      throwsFormatException,
+    );
+  });
 
   test('rejects malformed files, oversized chapters and altered checksum', () {
     expect(() => LocalEpub.parse(Uint8List(22)), throwsFormatException);

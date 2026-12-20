@@ -112,9 +112,8 @@ class CommunityPosts {
     String? method,
   }) async {
     final headers = await cloud.headers(expectedUser: user);
-    final uri = Uri.parse(
-      '$cloudUrl/rest/v1/$table',
-    ).replace(queryParameters: query);
+    final uri = Uri.parse('$cloudUrl/rest/v1/$table')
+        .replace(queryParameters: query);
     final response = await (switch (method) {
       'PATCH' => transport.patch(uri, headers: headers, body: jsonEncode(body)),
       'DELETE' => transport.delete(uri, headers: headers),
@@ -308,13 +307,12 @@ class CommunityPosts {
     if (rows is! List || rows.length != 1) {
       throw const CloudFailure('Publicação indisponível.');
     }
-    return CommunityPost.fromJson(
-      Map<String, dynamic>.from(rows.single as Map),
-    ).withEvaluation(
-      rating: post.rating,
-      emotion: post.emotion,
-      available: post.evaluationAvailable,
-    );
+    return CommunityPost.fromJson(Map<String, dynamic>.from(rows.single as Map))
+        .withEvaluation(
+          rating: post.rating,
+          emotion: post.emotion,
+          available: post.evaluationAvailable,
+        );
   }
 
   Future<void> removePost(String id, {required String user}) async {

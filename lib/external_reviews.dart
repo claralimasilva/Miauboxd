@@ -1,6 +1,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'dart:convert';
 
 import 'catalog.dart';
@@ -300,15 +301,13 @@ class ExternalReviews {
         await attempt(() async {
           final access = await key('tmdb');
           if (access.isEmpty) return;
-          final row =
-              await catalog.get(
-                    Uri.https('api.themoviedb.org', '/3/$type/$tmdb', {
-                      'api_key': access,
-                      'language': 'pt-BR',
-                      'append_to_response': 'external_ids',
-                    }),
-                  )
-                  as Map;
+          final row = await catalog.get(
+            Uri.https('api.themoviedb.org', '/3/$type/$tmdb', {
+              'api_key': access,
+              'language': 'pt-BR',
+              'append_to_response': 'external_ids',
+            }),
+          ) as Map;
           add(
             'TMDB',
             row['vote_average'],
@@ -326,15 +325,13 @@ class ExternalReviews {
         await attempt(() async {
           final access = await key('tmdb');
           if (access.isEmpty) return;
-          final row =
-              await catalog.get(
-                    Uri.https('api.themoviedb.org', '/3/$type/$tmdb/reviews', {
-                      'api_key': access,
-                      'language': 'pt-BR',
-                      'page': '1',
-                    }),
-                  )
-                  as Map;
+          final row = await catalog.get(
+            Uri.https('api.themoviedb.org', '/3/$type/$tmdb/reviews', {
+              'api_key': access,
+              'language': 'pt-BR',
+              'page': '1',
+            }),
+          ) as Map;
           for (final review
               in (row['results'] as List? ?? []).whereType<Map>().take(5)) {
             final url = externalSourceUrl(review['url'], {
@@ -374,14 +371,9 @@ class ExternalReviews {
         await attempt(() async {
           final access = await key('omdb');
           if (access.isEmpty) return;
-          final row =
-              await catalog.get(
-                    Uri.https('www.omdbapi.com', '/', {
-                      'apikey': access,
-                      'i': imdbId,
-                    }),
-                  )
-                  as Map;
+          final row = await catalog.get(
+            Uri.https('www.omdbapi.com', '/', {'apikey': access, 'i': imdbId}),
+          ) as Map;
           if (row['Response'] == 'False') return;
           ratings.addAll(omdbReviewRatings(row));
         });
@@ -487,13 +479,9 @@ class ExternalReviews {
         await attempt(() async {
           final access = await key('rawg');
           if (access.isEmpty) return;
-          final row =
-              await catalog.get(
-                    Uri.https('api.rawg.io', '/api/games/$rawg', {
-                      'key': access,
-                    }),
-                  )
-                  as Map;
+          final row = await catalog.get(
+            Uri.https('api.rawg.io', '/api/games/$rawg', {'key': access}),
+          ) as Map;
           final slug = row['slug'];
           final url = slug is String && RegExp(r'^[a-z0-9-]+$').hasMatch(slug)
               ? 'https://rawg.io/games/$slug'
@@ -557,8 +545,7 @@ class ExternalReviews {
                 Uri.https('graphql.anilist.co', '/'),
                 headers: {'Content-Type': 'application/json'},
                 body: jsonEncode({
-                  'query':
-                      r'query($id:Int){Media(id:$id,type:ANIME){id averageScore}}',
+                  'query': r'query($id:Int){Media(id:$id,type:ANIME){id averageScore}}',
                   'variables': {'id': int.parse(ani)},
                 }),
               )

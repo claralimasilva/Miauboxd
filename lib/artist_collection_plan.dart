@@ -1,12 +1,11 @@
 import 'collections.dart';
 import 'library.dart';
 
-typedef ArtistCollectionSave =
-    Future<bool> Function(
-      List<MediaEntry> works,
-      String? collectionId,
-      String? newTitle,
-    );
+typedef ArtistCollectionSave = Future<bool> Function(
+  List<MediaEntry> works,
+  String? collectionId,
+  String? newTitle,
+);
 
 class ArtistCollectionPlan {
   const ArtistCollectionPlan(this.entries, this.collections, this.addedWorks);

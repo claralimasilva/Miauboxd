@@ -142,9 +142,9 @@ class MediaEntry {
     bool watched, {
     DateTime? at,
     int? minutes,
-  }) => _MediaEpisodeProgress(
-    this,
-  ).setEpisodeWatched(number, watched, at: at, minutes: minutes);
+  }) =>
+      _MediaEpisodeProgress(this)
+          .setEpisodeWatched(number, watched, at: at, minutes: minutes);
   void markEpisodes(Iterable<int> numbers) =>
       _MediaEpisodeProgress(this).markEpisodes(numbers);
   void unmarkEpisodes(Iterable<int> numbers) =>

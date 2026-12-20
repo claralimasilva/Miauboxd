@@ -79,8 +79,7 @@ class BookCatalog {
             },
             'limit': '20',
             'page': '$page',
-            'fields':
-                'key,title,author_name,cover_i,editions,editions.title,editions.language',
+            'fields': 'key,title,author_name,cover_i,editions,editions.title,editions.language',
           }),
         );
         if (data == null || data['docs'] is! List) {
@@ -106,9 +105,9 @@ class BookCatalog {
   Future<BookEdition?> details(String id, String isbn) async {
     final exact = _isbn(isbn.isEmpty ? id : isbn);
     final workId = _workKey(id.replaceFirst('openlibrary:', ''));
-    final googleId = RegExp(
-      r'^google:([A-Za-z0-9_-]{1,40})$',
-    ).firstMatch(id)?.group(1);
+    final googleId = RegExp(r'^google:([A-Za-z0-9_-]{1,40})$')
+        .firstMatch(id)
+        ?.group(1);
     if (exact.isEmpty && workId.isEmpty && googleId == null) return null;
     final results = await _cached('detail:$exact:$workId:$googleId', () async {
       var work = workId;
@@ -168,9 +167,10 @@ class BookCatalog {
         final row = await _json(Uri.https('openlibrary.org', '$work.json'));
         if (_text(row?['key']) == work) {
           final description = row?['description'];
-          final image = _list(
-            row?['covers'],
-          ).map(_pages).whereType<int>().firstOrNull;
+          final image = _list(row?['covers'])
+              .map(_pages)
+              .whereType<int>()
+              .firstOrNull;
           book = _detailsMerge(
             book,
             BookEdition(
@@ -282,8 +282,7 @@ class BookCatalog {
         'q': query,
         'limit': '20',
         'lang': 'pt',
-        'fields':
-            'key,title,author_name,cover_i,editions,editions.title,editions.language',
+        'fields': 'key,title,author_name,cover_i,editions,editions.title,editions.language',
       }),
     );
     final works = _list(open?['docs']).map(_openWork).whereType<BookEdition>();
@@ -495,9 +494,11 @@ class BookCatalog {
   };
   static String _join(Object? value) =>
       _list(value).map(_text).where((i) => i.isNotEmpty).join(', ');
-  static String _names(Object? value) => _list(
-    value,
-  ).map((v) => _text(_map(v)?['name'])).where((i) => i.isNotEmpty).join(', ');
+  static String _names(Object? value) =>
+      _list(value)
+          .map((v) => _text(_map(v)?['name']))
+          .where((i) => i.isNotEmpty)
+          .join(', ');
   static int? _pages(Object? value) {
     final number = int.tryParse(_text(value));
     return number != null && number > 0 ? number : null;

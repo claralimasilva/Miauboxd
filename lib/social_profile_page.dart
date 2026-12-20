@@ -194,8 +194,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
     } catch (_) {
       if (mounted) {
         setState(
-          () => _error =
-              'Não foi possível preparar a foto. Escolha uma imagem válida de até 8 MB.',
+          () => _error = 'Não foi possível preparar a foto. Escolha uma imagem válida de até 8 MB.',
         );
       }
     } finally {

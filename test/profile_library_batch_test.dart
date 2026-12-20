@@ -72,9 +72,8 @@ void main() {
     await _tap(tester, find.text('Favoritar'));
     await _tap(tester, find.text('Cancelar'));
     expect(
-      decodeLibrary(
-        prefs.getString('library_v1')!,
-      ).where((work) => work.favorite),
+      decodeLibrary(prefs.getString('library_v1')!)
+          .where((work) => work.favorite),
       isEmpty,
     );
     expect(find.text('2 selecionadas'), findsOneWidget);

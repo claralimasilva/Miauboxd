@@ -1,6 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+
 import 'catalog.dart';
 import 'library.dart';
 import 'miau_award_service.dart';
@@ -138,8 +139,7 @@ class _AwardSuggestionPageState extends State<AwardSuggestionPage> {
     } catch (_) {
       if (mounted) {
         setState(
-          () => message =
-              'Não foi possível enviar. Confira se o período de indicações está aberto e se ainda há vagas no seu limite.',
+          () => message = 'Não foi possível enviar. Confira se o período de indicações está aberto e se ainda há vagas no seu limite.',
         );
       }
     } finally {
