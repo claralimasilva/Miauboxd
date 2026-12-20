@@ -1,6 +1,14 @@
 # Novidades — Batch 60: Livros
 
-- Veja seus livros na retrospectiva e nos cards do Patinhas do Ano. A contagem de livros lidos usa conclusões registradas no período e não inclui fanfics privadas.
+- Livros agora têm prateleiras no Descobrir e busca por título, autor ou ISBN, com mais cobertura em português. Também aparecem na estante, na Lista, no Diário e em Perfil → Biblioteca → Lendo.
+- No Início, reordene, oculte ou recolha categorias separadamente e restaure o padrão quando quiser. Toque no card do livro para ver os detalhes, ou na capa com selo para retomar o arquivo. No Android, adicione o widget Lendo agora para ver a capa e o progresso quando disponíveis.
+- Anexe EPUB, HTML ou PDF e retome de onde parou. No EPUB e no HTML, personalize tema, tipo e tamanho de letra e espaçamento; o estilo do arquivo vem ligado por padrão e pode ser desligado. Os arquivos e a posição exata ficam no aparelho, fora do backup da Conta Miau.
+- Crie fichas de fanfics em uma seção privada. Ao anexar EPUB ou HTML, o app sugere dados só nos campos vazios e mostra Abrir no AO3 quando reconhece o link da obra. A ficha de PDF é preenchida manualmente.
+- Veja autoria, personagens, sinopse, capa e páginas quando houver dados da edição certa. Você pode editar os dados manuais da ficha e configurar um catálogo pessoal de livros.
+- Traga seus livros do Papel Amassado por CSV, inclusive pelo Compartilhar do Android, ou exporte a estante de livros de volta. Arquivos de leitura, posição exata, notas privadas e resenhas não entram no CSV exportado.
+- Livros entram em Conquistas, nas metas de leitura e na retrospectiva mensal e anual. O card do Patinhas do Ano conta livros concluídos no período sem expor fanfics privadas. As categorias de livros nas premiações aparecem quando habilitadas na edição.
+- Em Perfil → Ajustes → Catálogo e disponibilidade, configure e teste o KOSync. Nesta versão, ele ainda não sincroniza a posição de leitura.
+
 
 - Adicione livros manualmente e marque como Fanfic para guardá-los numa seção privada do Início, da Lista e do Diário.
 - No Início, toque no card do livro para ver os detalhes ou na capa com o selo para abrir o leitor.
