@@ -1,5 +1,7 @@
 # Novidades — Batch 60: Livros
 
+- A busca de filmes e séries aceita pequenas diferenças no título, como “de” no lugar de “do”, quando a busca original não encontra nada.
+
 - No Início, toque no card do livro para ver os detalhes ou na capa com o selo para abrir o leitor.
 
 - Livros têm Autoria no lugar de Elenco, com biografia quando confirmada no catálogo. A seção Personagens permite guardar sua própria lista de nomes.

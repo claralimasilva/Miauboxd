@@ -9,6 +9,7 @@ import 'library.dart';
 import 'book_catalog.dart';
 import 'shared_catalog.dart';
 import 'api_cache.dart';
+import 'search_intent_model.dart' show SearchIntentModel;
 
 typedef JsonMap = Map<String, dynamic>;
 
@@ -29,6 +30,61 @@ String preferredTitle(Object? localized, Object? original) {
 
 String score(Object? value, String source, int maximum) =>
     value is num && value > 0 ? '$source $value/$maximum' : '';
+
+// Ignore wording that rarely distinguishes titles in Portuguese and English.
+const _titleConnectors = {
+  'a', 'as', 'o', 'os', 'um', 'uma', 'uns', 'umas', 'e', 'de', 'da', 'das',
+  'do', 'dos', 'em', 'na', 'nas', 'no', 'nos', 'ao', 'aos', 'por', 'pra',
+  'para', 'com', 'the', 'of', 'and', 'in', 'on', 'to', 'for', 'an',
+};
+
+List<String> _titleWords(String value) => SearchIntentModel.normalize(value)
+    .split(' ')
+    .where((word) => word.isNotEmpty && !_titleConnectors.contains(word))
+    .toList();
+
+bool _oneTitleEdit(String first, String second) {
+  if (first.length < 5 || second.length < 5 ||
+      (first.length - second.length).abs() > 1) return false;
+  final a = first.length <= second.length ? first : second;
+  final b = first.length <= second.length ? second : first;
+  var i = 0;
+  var j = 0;
+  while (i < a.length && a[i] == b[j]) {
+    i++;
+    j++;
+  }
+  if (i == a.length) return a.length != b.length;
+  if (a.length == b.length) i++;
+  j++;
+  return a.substring(i) == b.substring(j);
+}
+
+List<MediaEntry> _rankLooseTitles(List<String> wanted, List<MediaEntry> rows) {
+  final matches = <(int, int, MediaEntry)>[];
+  for (final (index, row) in rows.indexed) {
+    final title = _titleWords(row.title);
+    final remaining = title.toList();
+    final missing = <String>[];
+    for (final word in wanted) {
+      if (!remaining.remove(word)) missing.add(word);
+    }
+    if (missing.length > 1 ||
+        (missing.isNotEmpty &&
+            !remaining.any((word) => _oneTitleEdit(missing.single, word)))) {
+      continue;
+    }
+    final score = (missing.isEmpty ? 12 : 0) +
+        (title.join(' ') == wanted.join(' ') ? 10 : 0) -
+        ((title.length - wanted.length).abs().clamp(0, 8).toInt());
+    matches.add((score, index, row));
+  }
+  matches.sort((a, b) {
+    final score = b.$1.compareTo(a.$1);
+    return score != 0 ? score : a.$2.compareTo(b.$2);
+  });
+  return matches.map((row) => row.$3).toList();
+}
 
 class Catalog {
   Catalog(this.client, {BookCatalog? books})
@@ -442,6 +498,18 @@ class Catalog {
           language: 'en-US',
         );
         if (international.isNotEmpty) return international;
+        // Only broaden a first-page miss. Use one extra query at most, and
+        // filter its results locally instead of showing unrelated works.
+        final words = _titleWords(q);
+        if (page == 1 && q.length <= 120 && words.length >= 3) {
+          final anchor = words.where((word) => word.length >= 4).firstOrNull;
+          if (anchor != null && anchor != q.toLowerCase()) {
+            final broad = await popular(kind, tmdb: tmdb, query: anchor);
+            final nearby = _rankLooseTitles(words, broad);
+            if (nearby.isNotEmpty) return nearby;
+          }
+        }
+
       } catch (_) {
         // Preserve the existing providers when TMDB is unavailable.
       }
