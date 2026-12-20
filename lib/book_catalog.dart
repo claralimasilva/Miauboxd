@@ -188,7 +188,7 @@ class BookCatalog {
           );
         }
       }
-      return [if (book != null) book];
+      return [?book];
     }, cacheEmpty: true);
     return results.firstOrNull;
   }
