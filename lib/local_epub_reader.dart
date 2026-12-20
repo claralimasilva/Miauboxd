@@ -259,8 +259,9 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
   }
 
   void _refresh() {
-    if (mounted)
+    if (mounted) {
       setState(() => _available = EpubShelf.pagination(widget.bookId));
+    }
   }
 
   @override
