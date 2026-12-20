@@ -123,7 +123,9 @@ class Catalog {
     try {
       return _bookEntries(await _bookCatalog.discover(chart, page: page));
     } on BookDiscoveryUnavailable {
-      throw const CatalogException('Catálogo de livros indisponível no momento.');
+      throw const CatalogException(
+        'Catálogo de livros indisponível no momento.',
+      );
     }
   }
 

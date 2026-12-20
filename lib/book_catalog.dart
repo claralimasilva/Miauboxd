@@ -58,7 +58,8 @@ class BookCatalog {
       final future = _discoveryQueue.then((_) async {
         final last = _lastDiscoveryRequest;
         if (last != null) {
-          final wait = const Duration(milliseconds: 1100) -
+          final wait =
+              const Duration(milliseconds: 1100) -
               DateTime.now().difference(last);
           if (wait > Duration.zero) await Future<void>.delayed(wait);
         }
