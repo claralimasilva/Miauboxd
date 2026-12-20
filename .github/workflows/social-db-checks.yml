@@ -111,3 +111,28 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/books_social_compat_test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_60_books_reading_activity.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/books_reading_activity_test.sql
+  books-backup-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-test-only
+          POSTGRES_DB: backup_compat
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: local-test-only
+      PGDATABASE: backup_compat
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test backup compatibility in an isolated database
+        run: psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/books_backup_compat_test.sql

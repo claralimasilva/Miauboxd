@@ -9,6 +9,44 @@ import 'package:miauboxd/library.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('missing books RPC never falls back to the legacy table', () async {
+    FlutterSecureStorage.setMockInitialValues({
+      MiauCloud.sessionKey: jsonEncode({
+        'user': {'id': 'user-1'},
+        'access_token': 'access',
+        'refresh_token': 'refresh',
+        'local_expiry': DateTime.now()
+            .add(const Duration(hours: 1))
+            .millisecondsSinceEpoch,
+      }),
+    });
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      expect(request.method, 'POST');
+      expect(request.url.path, '/rest/v1/rpc/miauboxd_books_backup_upload');
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      expect(body['expected_revision'], 2);
+      expect(validateCloudPayload(
+        Map<String, dynamic>.from(body['snapshot'] as Map),
+      ).single.kind, MediaKind.book);
+      return http.Response('{"code":"PGRST202"}', 404);
+    });
+    addTearDown(client.close);
+    await expectLater(
+      MiauCloud(client).upload(
+        cloudPayload([
+          MediaEntry(id: 'book-1', title: 'Livro', kind: MediaKind.book),
+        ], prefs),
+        expectedRevision: 2,
+      ),
+      throwsA(isA<CloudFailure>()),
+    );
+    expect(calls, 1);
+  });
+
   test(
     'signup OTP verifies email and persists the confirmed session',
     () async {
@@ -287,10 +325,11 @@ void main() {
         if (request.method == 'GET') return http.Response('[]', 200);
         expect(request.method, 'POST');
         final row = jsonDecode(request.body) as Map;
-        expect(row['user_id'], 'user-1');
+        expect(request.url.path, '/rest/v1/rpc/miauboxd_books_backup_upload');
+        expect(row['expected_revision'], isNull);
         expect(
           validateCloudPayload(
-            Map<String, dynamic>.from(row['payload'] as Map),
+            Map<String, dynamic>.from(row['snapshot'] as Map),
           ).single.title,
           'Local',
         );
@@ -530,7 +569,7 @@ void main() {
         }
         expect(request.method, 'POST');
         saved = Map<String, dynamic>.from(
-          (jsonDecode(request.body) as Map)['payload'] as Map,
+          (jsonDecode(request.body) as Map)['snapshot'] as Map,
         );
         return http.Response('[{"revision":1}]', 201);
       });
