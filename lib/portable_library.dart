@@ -41,6 +41,50 @@ String exportLibraryCsv(Iterable<MediaEntry> entries) {
   return rows.map((row) => row.map(_field).join(',')).join('\r\n');
 }
 
+/// Sheets accepted by Papel Amassado's "CSV compatível" importer.
+String exportPapelAmassadoCsv(Iterable<MediaEntry> entries) {
+  String safeText(String value) {
+    final text = value.trim();
+    return RegExp(r'^[=+@-]').hasMatch(text) ? "'$text" : text;
+  }
+
+  final isbnPattern = RegExp(r'^(?:[0-9]{13}|[0-9]{9}[0-9X])$');
+  String isbn(MediaEntry entry) {
+    for (final candidate in [
+      entry.bookIsbn,
+      if (entry.id.startsWith('isbn:')) entry.id.substring(5),
+    ]) {
+      final value = candidate.replaceAll(RegExp(r'[\s-]'), '').toUpperCase();
+      if (isbnPattern.hasMatch(value)) return value;
+    }
+    return '';
+  }
+
+  final rows = <List<String>>[
+    ['Título', 'Autor', 'ISBN', 'Status', 'Avaliação'],
+    for (final entry in entries)
+      if (entry.kind == MediaKind.book && entry.title.trim().isNotEmpty)
+        [
+          safeText(entry.title),
+          safeText(entry.bookAuthor),
+          isbn(entry),
+          switch (entry.status) {
+            MediaStatus.completed => 'lido',
+            MediaStatus.active => 'lendo',
+            MediaStatus.planned => 'quero ler',
+            MediaStatus.paused => 'pausado',
+            MediaStatus.dropped => 'abandonado',
+            MediaStatus.notGame => '',
+          },
+          if (entry.rating.isFinite && entry.rating > 0)
+            '${entry.rating.round().clamp(1, 5)}'
+          else
+            '',
+        ],
+  ];
+  return rows.map((row) => row.map(_field).join(',')).join('\r\n');
+}
+
 List<List<String>> parseImportCsv(String raw) {
   if (raw.startsWith('\uFEFF')) raw = raw.substring(1);
   final rows = <List<String>>[];
@@ -131,6 +175,7 @@ ImportPreview decodePapelAmassado(String raw) {
       'read' => MediaStatus.completed,
       'currently-reading' => MediaStatus.active,
       'abandoned' || 'dnf' => MediaStatus.dropped,
+      'paused' => MediaStatus.paused,
       _ => MediaStatus.planned,
     };
     final total = row.pages ?? 0;
@@ -150,11 +195,20 @@ ImportPreview decodePapelAmassado(String raw) {
         bookAuthor: row.author,
         bookPublisher: row.publisher,
         bookIsbn: row.isbn,
+        bookImportDetails: {
+          for (final field in row.details.entries)
+            if (field.value.length <=
+                (field.key == 'privateNotes' ? 16384 : 4096))
+              field.key: field.value,
+          if (row.spoiler) 'spoiler': 'true',
+        },
         releaseYear: year,
         rating: row.rating?.toDouble() ?? 0,
         review: row.review,
         privateReview: true,
         history: [
+          if (row.dateStarted != null)
+            ActivityRecord(row.dateStarted!, null, 'Leitura iniciada'),
           if (status == MediaStatus.completed && row.dateRead != null)
             ActivityRecord(row.dateRead!, null, 'Livro lido'),
         ],
@@ -400,7 +454,37 @@ PortableMerge mergePortableLibrary(
       // Only replace explicitly supported personal fields; retain integrations and metadata.
       data['status'] = incoming.status.name;
       if (incoming.rating > 0) data['rating'] = incoming.rating;
-      if (incoming.review.isNotEmpty) data['review'] = incoming.review;
+      if (incoming.review.isNotEmpty) {
+        data['review'] = incoming.review;
+        if (incoming.privateReview) data['privateReview'] = true;
+      }
+      if (local.kind == MediaKind.book && incoming.kind == MediaKind.book) {
+        if (incoming.bookImportDetails.isNotEmpty) {
+          data['bookImportDetails'] = {
+            ...local.bookImportDetails,
+            ...incoming.bookImportDetails,
+          };
+        }
+        if (local.bookAuthor.isEmpty && incoming.bookAuthor.isNotEmpty) {
+          data['bookAuthor'] = incoming.bookAuthor;
+        }
+        if (local.bookPublisher.isEmpty && incoming.bookPublisher.isNotEmpty) {
+          data['bookPublisher'] = incoming.bookPublisher;
+        }
+        if (local.bookIsbn.isEmpty && incoming.bookIsbn.isNotEmpty) {
+          data['bookIsbn'] = incoming.bookIsbn;
+        }
+        if (local.total == 0 &&
+            incoming.total > 0 &&
+            local.bookProgressPercent == null) {
+          data['total'] = incoming.total;
+        }
+        if (incoming.status == MediaStatus.completed) {
+          final total = data['total'] as int;
+          data['progress'] = total;
+          if (total == 0) data['bookPercent'] = 100;
+        }
+      }
       if (local.episodic &&
           (local.total == 0 || incoming.progress <= local.total) &&
           incoming.progress > local.progress) {

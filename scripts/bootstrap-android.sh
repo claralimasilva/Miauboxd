@@ -239,6 +239,7 @@ providers = {
     'WeeklyReleasesWidget': 'widget_week',
     'WorkProgressWidget': 'widget_progress',
     'GameAchievementsWidget': 'widget_achievements',
+    'ReadingNowWidget': 'widget_reading',
 }
 if 'android:name=".WidgetChoiceActivity"' not in text:
     text = text.replace('</application>', '<activity android:name=".WidgetChoiceActivity" android:exported="false" android:theme="@android:style/Theme.Material.Light.Dialog.Alert" />\n    </application>', 1)
@@ -325,3 +326,27 @@ if marker not in text:
     text = text[:activity_end] + block + text[activity_end:]
     path.write_text(text)
 PY_PROFILE
+
+# Receive a single CSV from Android Sharesheet. The input is validated in MainActivity.
+python3 - <<'PY_CSV_SHARE'
+from pathlib import Path
+path = Path('android/app/src/main/AndroidManifest.xml')
+text = path.read_text()
+marker = '<!-- Miauboxd incoming CSV -->'
+if marker not in text:
+    end = text.index('</activity>', text.index('android:name=".MainActivity"'))
+    block = '''
+            <!-- Miauboxd incoming CSV -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="text/comma-separated-values" />
+                <data android:mimeType="application/csv" />
+                <data android:mimeType="application/vnd.ms-excel" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        '''
+    path.write_text(text[:end] + block + text[end:])
+PY_CSV_SHARE

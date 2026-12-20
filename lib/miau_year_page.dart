@@ -50,7 +50,7 @@ class _MiauYearPageState extends State<MiauYearPage> {
 
   Map<String, String> readRewards() {
     try {
-      return MiauRewardStore(widget.prefs).read();
+      return MiauRewardStore(widget.prefs).readEligible(widget.entries);
     } catch (_) {
       return {};
     }

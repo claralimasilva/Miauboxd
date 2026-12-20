@@ -230,6 +230,28 @@ class _BackupPanelState extends State<BackupPanel> {
     }
   }
 
+  Future<void> exportPapelAmassado() async {
+    final date = DateTime.now().toLocal().toIso8601String().substring(0, 10);
+    final saved = await FilePicker.platform.saveFile(
+      dialogTitle: 'Exportar livros para o Papel Amassado',
+      fileName: 'miauboxd-livros-$date.csv',
+      type: FileType.custom,
+      allowedExtensions: ['csv'],
+      bytes: Uint8List.fromList(
+        utf8.encode(exportPapelAmassadoCsv(widget.entries)),
+      ),
+    );
+    if (saved != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'CSV salvo. No Papel Amassado, escolha + → Importar biblioteca → CSV compatível.',
+          ),
+        ),
+      );
+    }
+  }
+
   Future<void> importPortable() async {
     final choice = await showDialog<String>(
       context: context,
@@ -293,101 +315,14 @@ class _BackupPanelState extends State<BackupPanel> {
             letterboxdList: choice == 'watchlist' ? 'watchlist' : 'watched',
           );
     if (!mounted) return;
-    final estimate = mergePortableLibrary(
-      widget.entries,
-      preview.entries,
-      ConflictPolicy.keepLocal,
+    await showPortableImportPreview(
+      context,
+      preview: preview,
+      format: format,
+      zipped: zipped,
+      readEntries: () => widget.entries,
+      restore: widget.restore,
     );
-    if (!mounted) return;
-    var policy = ConflictPolicy.keepLocal;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
-          title: const Text('Prévia da importação'),
-          content: SizedBox(
-            width: 360,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${estimate.added} novas obras · ${estimate.duplicates} duplicatas/conflitos · ${preview.skipped} ignorados',
-                  ),
-                  if (zipped)
-                    const Text(
-                      'Filmes vistos, lista, diário, notas e resenhas são combinados. Apenas a resenha mais recente de cada filme é mantida; dados excluídos e listas personalizadas não são importados.',
-                    ),
-                  if (format == ImportFormat.papelAmassado)
-                    const Text(
-                      'As resenhas importadas ficam privadas. Notas privadas e arquivos dos livros não são importados.',
-                    ),
-                  if (format == ImportFormat.trakt)
-                    const Text(
-                      'Episódios individuais do Trakt não são convertidos sem mapeamento de temporada.',
-                    ),
-                  const SizedBox(height: 12),
-                  for (final entry in preview.entries.take(10))
-                    Text('• ${entry.title}'),
-                  if (preview.entries.length > 10)
-                    Text('E mais ${preview.entries.length - 10} registros'),
-                  const SizedBox(height: 12),
-                  DropdownButton<ConflictPolicy>(
-                    isExpanded: true,
-                    value: policy,
-                    items: const [
-                      DropdownMenuItem(
-                        value: ConflictPolicy.keepLocal,
-                        child: Text('Preservar dados atuais'),
-                      ),
-                      DropdownMenuItem(
-                        value: ConflictPolicy.preferImported,
-                        child: Text('Preferir dados importados'),
-                      ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) update(() => policy = value);
-                    },
-                  ),
-                  const Text(
-                    'Credenciais e integrações existentes não serão substituídas.',
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: preview.entries.isEmpty
-                  ? null
-                  : () => Navigator.pop(context, true),
-              child: const Text('Importar'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    final result = mergePortableLibrary(
-      widget.entries,
-      preview.entries,
-      policy,
-    );
-    if (!await widget.restore(result.entries)) {
-      throw StateError('Falha ao salvar');
-    }
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Importação concluída: ${result.added} novas obras.'),
-        ),
-      );
-    }
   }
 
   @override
@@ -420,6 +355,18 @@ class _BackupPanelState extends State<BackupPanel> {
           onTap: busy ? null : () => run(exportCsv),
         ),
         ListTile(
+          leading: const Icon(Icons.menu_book_outlined),
+          title: const Text('Exportar livros para o Papel Amassado'),
+          subtitle: const Text(
+            'CSV com títulos, autores, ISBN, status e avaliações',
+          ),
+          onTap:
+              busy ||
+                  !widget.entries.any((entry) => entry.kind == MediaKind.book)
+              ? null
+              : () => run(exportPapelAmassado),
+        ),
+        ListTile(
           leading: const Icon(Icons.import_export_rounded),
           title: const Text('Importar de outros serviços'),
           subtitle: const Text(
@@ -440,4 +387,129 @@ class _BackupPanelState extends State<BackupPanel> {
       ],
     ),
   );
+}
+
+Future<void> importSharedPapelAmassadoCsv(
+  BuildContext context, {
+  required Uint8List bytes,
+  required List<MediaEntry> Function() readEntries,
+  required Future<bool> Function(List<MediaEntry>) restore,
+}) async {
+  if (bytes.isEmpty || bytes.length > 10 * 1024 * 1024) {
+    throw const FormatException('Arquivo inválido.');
+  }
+  final preview = await foundation.compute(
+    (Uint8List data) => decodePapelAmassado(utf8.decode(data)),
+    bytes,
+  );
+  if (!context.mounted) return;
+  await showPortableImportPreview(
+    context,
+    preview: preview,
+    format: ImportFormat.papelAmassado,
+    readEntries: readEntries,
+    restore: restore,
+  );
+}
+
+Future<void> showPortableImportPreview(
+  BuildContext context, {
+  required ImportPreview preview,
+  required ImportFormat format,
+  bool zipped = false,
+  required List<MediaEntry> Function() readEntries,
+  required Future<bool> Function(List<MediaEntry>) restore,
+}) async {
+  if (!context.mounted) return;
+  final estimate = mergePortableLibrary(
+    readEntries(),
+    preview.entries,
+    ConflictPolicy.keepLocal,
+  );
+  if (!context.mounted) return;
+  var policy = ConflictPolicy.keepLocal;
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, update) => AlertDialog(
+        title: const Text('Prévia da importação'),
+        content: SizedBox(
+          width: 360,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${estimate.added} novas obras · ${estimate.duplicates} duplicatas/conflitos · ${preview.skipped} ignorados',
+                ),
+                if (zipped)
+                  const Text(
+                    'Filmes vistos, lista, diário, notas e resenhas são combinados. Apenas a resenha mais recente de cada filme é mantida; dados excluídos e listas personalizadas não são importados.',
+                  ),
+                if (format == ImportFormat.papelAmassado)
+                  const Text(
+                    'As resenhas importadas ficam privadas. Notas privadas e arquivos dos livros não são importados.',
+                  ),
+                if (format == ImportFormat.trakt)
+                  const Text(
+                    'Episódios individuais do Trakt não são convertidos sem mapeamento de temporada.',
+                  ),
+                const SizedBox(height: 12),
+                for (final entry in preview.entries.take(10))
+                  Text('• ${entry.title}'),
+                if (preview.entries.length > 10)
+                  Text('E mais ${preview.entries.length - 10} registros'),
+                const SizedBox(height: 12),
+                DropdownButton<ConflictPolicy>(
+                  isExpanded: true,
+                  value: policy,
+                  items: const [
+                    DropdownMenuItem(
+                      value: ConflictPolicy.keepLocal,
+                      child: Text('Preservar dados atuais'),
+                    ),
+                    DropdownMenuItem(
+                      value: ConflictPolicy.preferImported,
+                      child: Text('Preferir dados importados'),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) update(() => policy = value);
+                  },
+                ),
+                const Text(
+                  'Credenciais e integrações existentes não serão substituídas.',
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: preview.entries.isEmpty
+                ? null
+                : () => Navigator.pop(context, true),
+            child: const Text('Importar'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+  final result = mergePortableLibrary(readEntries(), preview.entries, policy);
+  if (!await restore(result.entries)) {
+    throw StateError('Falha ao salvar');
+  }
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Importação concluída: ${result.added} novas obras.'),
+      ),
+    );
+  }
 }

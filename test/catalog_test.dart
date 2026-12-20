@@ -5,6 +5,63 @@ import 'package:miauboxd/catalog.dart';
 import 'package:miauboxd/library.dart';
 
 void main() {
+  test(
+    'TMDB recovers the localized Sinbad title without unrelated matches',
+    () async {
+      final queries = <(String?, String?)>[];
+      final catalog = Catalog(
+        MockClient((request) async {
+          expect(request.url.path, '/3/search/movie');
+          final query = request.url.queryParameters['query'];
+          queries.add((query, request.url.queryParameters['language']));
+          if (query == 'sinbad') {
+            return http.Response(
+              '{"results":[{"id":1,"title":"Sinbad: A Lenda dos Sete Mares"},'
+              '{"id":2,"title":"Sinbad e o Olho do Tigre"},'
+              '{"id":3,"title":"Sinbad e o Olho da Águia"}]}',
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }
+          return http.Response('{"results":[]}', 200);
+        }),
+      );
+      final found = await catalog.search(
+        MediaKind.film,
+        'Sinbad e o olho de tigre',
+        tmdb: 'test',
+      );
+      expect(found.map((entry) => entry.id), ['tmdb:movie:2']);
+      expect(queries, [
+        ('Sinbad e o olho de tigre', 'pt-BR'),
+        ('Sinbad e o olho de tigre', 'en-US'),
+        ('sinbad', 'pt-BR'),
+      ]);
+    },
+  );
+
+  test('TMDB does not broaden when the original TV search succeeds', () async {
+    final catalog = Catalog(
+      MockClient((request) async {
+        expect(request.url.path, '/3/search/tv');
+        expect(request.url.queryParameters['query'], 'O Olho do Tigre');
+        expect(request.url.queryParameters['language'], 'pt-BR');
+        return http.Response(
+          '{"results":[{"id":7,"name":"O Olho do Tigre"}]}',
+          200,
+        );
+      }),
+    );
+    expect(
+      (await catalog.search(
+        MediaKind.series,
+        'O Olho do Tigre',
+        tmdb: 'test',
+      )).single.id,
+      'tmdb:tv:7',
+    );
+  });
+
   test('IMDb film runtime falls back to exact TMDB movie ID', () async {
     final catalog = Catalog(
       MockClient((request) async {

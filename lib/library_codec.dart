@@ -28,6 +28,8 @@ Map<String, Object?> _encodeMediaEntry(MediaEntry entry) => {
     'bookPublisher': entry.bookPublisher,
     'bookIsbn': entry.bookIsbn,
     'bookLanguage': entry.bookLanguage,
+    if (entry.bookImportDetails.isNotEmpty)
+      'bookImportDetails': entry.bookImportDetails,
     if (entry.total <= 0 && entry._bookPercent != null)
       'bookPercent': entry._bookPercent,
   },
@@ -90,6 +92,7 @@ MediaEntry _decodeMediaEntry(Map<String, dynamic> json) => MediaEntry(
   bookPublisher: json['bookPublisher'] as String? ?? '',
   bookIsbn: json['bookIsbn'] as String? ?? '',
   bookLanguage: json['bookLanguage'] as String? ?? '',
+  bookImportDetails: _decodeBookImportDetails(json['bookImportDetails']),
   bookPercent: json['bookPercent'] as int?,
   reminder: json['reminder'] == null
       ? null
@@ -133,3 +136,29 @@ MediaEntry _decodeMediaEntry(Map<String, dynamic> json) => MediaEntry(
       .map((record) => ActivityRecord.fromJson(record as Map<String, dynamic>))
       .toList(),
 );
+
+Map<String, String> _decodeBookImportDetails(Object? value) {
+  if (value is! Map) return const {};
+  const allowed = {
+    'sourceId',
+    'authorSort',
+    'averageRating',
+    'binding',
+    'originalYear',
+    'shelves',
+    'shelfPositions',
+    'originalStatus',
+    'privateNotes',
+    'readCount',
+    'ownedCopies',
+    'dateAdded',
+    'dateStarted',
+    'dateRead',
+    'spoiler',
+  };
+  return Map.unmodifiable({
+    for (final key in allowed)
+      if (value[key] case final String field)
+        if (field.length <= (key == 'privateNotes' ? 16384 : 4096)) key: field,
+  });
+}
