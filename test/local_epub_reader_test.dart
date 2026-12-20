@@ -35,7 +35,14 @@ void main() {
       await tester.tap(find.byTooltip('Aparência da leitura'));
       await tester.pumpAndSettle();
       expect(find.text('Sépia'), findsOneWidget);
-      expect(tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, 'Estilo do livro')).value, isTrue);
+      expect(
+        tester
+            .widget<SwitchListTile>(
+              find.widgetWithText(SwitchListTile, 'Estilo do livro'),
+            )
+            .value,
+        isTrue,
+      );
       await tester.tap(find.text('Estilo do livro'));
       await tester.pumpAndSettle();
       final prefs = await SharedPreferences.getInstance();
