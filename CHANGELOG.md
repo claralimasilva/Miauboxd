@@ -5,11 +5,17 @@
 - Ao anexar um EPUB ou HTML a uma fanfic, preencha os campos vazios com os dados encontrados no arquivo e revise antes de salvar.
 
 - Adicione livros manualmente e marque como Fanfic para guardá-los numa seção privada do Início, da Lista e do Diário.
+- No Início, toque no card do livro para ver os detalhes ou na capa com o selo para abrir o leitor.
 
 - Livros têm Autoria no lugar de Elenco, com biografia quando confirmada no catálogo. A seção Personagens permite guardar sua própria lista de nomes.
 
 - Anexe arquivos HTML salvos no aparelho (inclusive fanfics do AO3) e retome de onde parou. O leitor não abre links, scripts ou imagens externas, e o HTML não é enviado ao backup.
 - Personalize o leitor EPUB com temas claro, escuro e sépia, tamanho do texto e espaçamento. O modo Estilo do livro destaca títulos, citações, listas e blocos pré-formatados sem carregar scripts ou recursos externos.
+- Toque no título ou na setinha para recolher cada categoria do Início sem escondê-la dos Ajustes.
+
+- Desbloqueie medalhas ao concluir livros e crie metas de leitura em Conquistas.
+- Encontre os livros que está lendo em Perfil → Biblioteca → Lendo, separados de Assistindo / Jogando.
+- Livros podem ter indicações próprias no Patinhas do Ano quando habilitados na edição.
 - Livros na busca, na estante e no Diário, com edições por ISBN, avaliações, resenhas e cards.
 - Importe a estante do Papel Amassado por CSV, com prévia e resenhas privadas por padrão.
 - Livros agora têm vitrine no Descobrir: veja Populares, Em alta, publicações recentes e sugestões em Para você, sem precisar pesquisar primeiro.

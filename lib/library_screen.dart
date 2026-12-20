@@ -162,6 +162,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (_nominating ||
         edition == null ||
         id == null ||
+        (work.kind == MediaKind.book && !edition.booksEnabled) ||
         !edition.acceptsSuggestions(DateTime.now())) {
       return;
     }

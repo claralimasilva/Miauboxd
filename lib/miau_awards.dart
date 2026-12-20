@@ -13,6 +13,7 @@ enum AwardCategory {
   bestSeries(AwardPrize.gold, MediaKind.series, 'Melhor Série', 'best_series'),
   bestAnime(AwardPrize.gold, MediaKind.anime, 'Melhor Anime', 'best_anime'),
   bestGame(AwardPrize.gold, MediaKind.game, 'Melhor Jogo', 'best_game'),
+  bestBook(AwardPrize.gold, MediaKind.book, 'Melhor Livro', 'best_book'),
   worstFilm(AwardPrize.hairball, MediaKind.film, 'Pior Filme', 'worst_film'),
   worstSeries(
     AwardPrize.hairball,
@@ -21,7 +22,8 @@ enum AwardCategory {
     'worst_series',
   ),
   worstAnime(AwardPrize.hairball, MediaKind.anime, 'Pior Anime', 'worst_anime'),
-  worstGame(AwardPrize.hairball, MediaKind.game, 'Pior Jogo', 'worst_game');
+  worstGame(AwardPrize.hairball, MediaKind.game, 'Pior Jogo', 'worst_game'),
+  worstBook(AwardPrize.hairball, MediaKind.book, 'Pior Livro', 'worst_book');
 
   const AwardCategory(this.prize, this.kind, this.label, this.key);
   final AwardPrize prize;
@@ -68,6 +70,10 @@ class AwardNominee {
         .toList();
     if (ids.isEmpty) return null;
     const priorities = [
+      'isbn',
+      'openlibrary',
+      'google',
+      'applebooks',
       'tmdb',
       'mal',
       'anilist',
@@ -85,6 +91,10 @@ class AwardNominee {
     });
     final id = ids.first;
     final source = switch (id.split(':').first) {
+      'isbn' => 'ISBN',
+      'openlibrary' => 'Open Library',
+      'google' => 'Google Books',
+      'applebooks' => 'Apple Books',
       'tmdb' => 'TMDB',
       'imdb' => 'OMDb',
       'tvmaze' => 'TVMaze',
@@ -123,8 +133,10 @@ class AwardEdition {
     this.isOpen = false,
     this.nominationsOpen = false,
     this.hasResults = false,
+    this.booksEnabled = false,
   });
   final int year;
+  final bool booksEnabled;
   final List<AwardNominee> nominees;
   final String rules;
   final DateTime? opensAt, closesAt;
@@ -136,7 +148,7 @@ class AwardEdition {
   factory AwardEdition.fromJson(Map<String, dynamic> json) {
     final year = json['year'] as int;
     final rows = json['nominees'] as List;
-    if (rows.length > 1600) throw const FormatException('Invalid slate');
+    if (rows.length > 2000) throw const FormatException('Invalid slate');
     return AwardEdition(
       year: year,
       rules: json['rules'] as String,
@@ -144,6 +156,7 @@ class AwardEdition {
       closesAt: DateTime.parse(json['closes_at'] as String),
       isOpen: json['is_open'] == true,
       nominationsOpen: json['nominations_open'] == true,
+      booksEnabled: json['books_enabled'] == true,
       hasResults: json['has_results'] == true,
       nominees: [
         for (final row in rows)
@@ -184,14 +197,15 @@ class AwardEdition {
 
 /// Only identifiers accepted by the server's nomination guard.
 String? awardCatalogId(MediaEntry entry) {
-  if (entry.isSoftware || entry.kind == MediaKind.book) return null;
+  if (entry.isSoftware) return null;
   final pattern = switch (entry.kind) {
     MediaKind.film => r'^(tmdb:movie:[1-9][0-9]{0,11}|imdb:tt[0-9]+)$',
     MediaKind.series =>
       r'^(tmdb:tv:[1-9][0-9]{0,11}|tvmaze:[1-9][0-9]{0,11}|imdb:tt[0-9]+)$',
     MediaKind.anime => r'^(mal|anilist):[1-9][0-9]{0,11}$',
     MediaKind.game => r'^(rawg|steam|igdb):[1-9][0-9]{0,11}$',
-    MediaKind.book => r'(?!)',
+    MediaKind.book =>
+      r'^(isbn:(978|979)[0-9]{10}|openlibrary:/works/OL[0-9]{1,12}W|google:[A-Za-z0-9_-]{1,40}|applebooks:[1-9][0-9]{0,11})$',
   };
   final valid = RegExp(pattern);
   return [

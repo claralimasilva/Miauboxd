@@ -8,7 +8,9 @@ void main() {
       'year': 2027,
       'published_at': '2027-12-16T03:00:00Z',
       'categories': [
-        for (final category in AwardCategory.values)
+        for (final category in AwardCategory.values.where(
+          (c) => c != AwardCategory.bestBook && c != AwardCategory.worstBook,
+        ))
           {
             'category': category.key,
             'total': category == AwardCategory.bestFilm ? 2 : 0,

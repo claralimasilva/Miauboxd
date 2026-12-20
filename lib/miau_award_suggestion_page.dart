@@ -14,8 +14,10 @@ class AwardSuggestionPage extends StatefulWidget {
     required this.service,
     this.year = 2026,
     this.onOpenWork,
+    this.booksEnabled = false,
   });
   final int year;
+  final bool booksEnabled;
   final MiauAwardService service;
   final Future<void> Function(MediaEntry)? onOpenWork;
   @override
@@ -70,10 +72,9 @@ class _AwardSuggestionPageState extends State<AwardSuggestionPage> {
       final found = await catalog.search(category.kind, query.text.trim());
       if (mounted) {
         setState(() {
-          rows = uniqueCatalogWorks(found)
-              .where((e) => !e.isSoftware && catalogIdentifiers(e).isNotEmpty)
-              .take(20)
-              .toList();
+          rows = uniqueCatalogWorks(
+            found,
+          ).where((e) => awardCatalogId(e) != null).take(20).toList();
           if (rows.isEmpty) message = 'Nenhuma obra encontrada.';
         });
       }
@@ -92,9 +93,8 @@ class _AwardSuggestionPageState extends State<AwardSuggestionPage> {
   Future<void> submit(MediaEntry entry) async {
     final accountId = user;
     if (busy || accountId == null) return;
-    final ids = catalogIdentifiers(entry);
-    if (ids.isEmpty) return;
-    final id = ids.contains(entry.id) ? entry.id : ids.first;
+    final id = awardCatalogId(entry);
+    if (id == null) return;
     final selectedCategory = category;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -170,13 +170,14 @@ class _AwardSuggestionPageState extends State<AwardSuggestionPage> {
                 decoration: const InputDecoration(labelText: 'Categoria'),
                 items: [
                   for (final c in AwardCategory.values)
-                    DropdownMenuItem(
-                      value: c,
-                      child: Text(
-                        '${c.prize.label} · ${c.label}',
-                        overflow: TextOverflow.ellipsis,
+                    if (c.kind != MediaKind.book || widget.booksEnabled)
+                      DropdownMenuItem(
+                        value: c,
+                        child: Text(
+                          '${c.prize.label} · ${c.label}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
                 ],
                 onChanged: busy
                     ? null

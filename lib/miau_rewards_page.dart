@@ -25,6 +25,7 @@ class MiauMedal extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = switch (reward.metric) {
       RewardMetric.games || RewardMetric.playedHours => const Color(0xFFB9DAD2),
+      RewardMetric.books => const Color(0xFFFFE0B2),
       RewardMetric.platinum => const Color(0xFFD8DDED),
       RewardMetric.anime => const Color(0xFFE5D2FA),
       _ => const Color(0xFFFFD4E4),
@@ -39,7 +40,11 @@ class MiauMedal extends StatelessWidget {
           child: Align(
             alignment: const Alignment(0, .72),
             child: Icon(
-              unlocked ? Icons.star_rounded : Icons.lock_outline,
+              !unlocked
+                  ? Icons.lock_outline
+                  : reward.metric == RewardMetric.books
+                  ? Icons.menu_book_rounded
+                  : Icons.star_rounded,
               size: size * .21,
               color: const Color(0xFF805335),
             ),
