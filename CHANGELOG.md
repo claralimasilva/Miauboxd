@@ -5,7 +5,7 @@
 - Anexe EPUB, HTML ou PDF e retome de onde parou. No EPUB e no HTML, personalize tema, tipo e tamanho de letra e espaçamento; o estilo do arquivo vem ligado por padrão e pode ser desligado. Os arquivos e a posição exata ficam no aparelho, fora do backup da Conta Miau.
 - Crie fichas de fanfics em uma seção privada. Ao anexar EPUB ou HTML, o app sugere dados só nos campos vazios e mostra Abrir no AO3 quando reconhece o link da obra. A ficha de PDF é preenchida manualmente.
 - Veja autoria, personagens, sinopse, capa e páginas quando houver dados da edição certa. Você pode editar os dados manuais da ficha e configurar um catálogo pessoal de livros.
-- Traga seus livros do Papel Amassado por CSV, inclusive pelo Compartilhar do Android, ou exporte a estante de livros de volta. Arquivos de leitura, posição exata, notas privadas e resenhas não entram no CSV exportado.
+- Traga seus livros do Papel Amassado por CSV, inclusive pelo Compartilhar do Android, ou exporte a estante de livros de volta. Na importação, cadastro e datas de leitura ficam separados, livros abandonados mantêm o status e resenhas e notas ficam privadas. O CSV exportado não inclui arquivos, posição exata, notas privadas nem resenhas.
 - Livros entram em Conquistas, nas metas de leitura e na retrospectiva mensal e anual. O card do Patinhas do Ano conta livros concluídos no período sem expor fanfics privadas. As categorias de livros nas premiações aparecem quando habilitadas na edição. Ao desfazer uma ação, a conquista volta a ficar bloqueada se você não cumprir mais o requisito.
 - Em Perfil → Ajustes → Catálogo e disponibilidade, configure e teste o KOSync. Nesta versão, ele ainda não sincroniza a posição de leitura.
 
