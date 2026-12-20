@@ -8,6 +8,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'cloud_backup.dart';
@@ -116,6 +117,24 @@ class EpubShelf {
       return await store.contains(await key(bookId));
     } catch (_) {
       return false;
+    }
+  }
+
+  static Future<Uri?> fanficAo3Link(String bookId) async {
+    final scopeRevision = MiauCloud.localAccountRevision.value;
+    try {
+      final storageKey = await key(bookId, fresh: true);
+      if (scopeRevision != MiauCloud.localAccountRevision.value) return null;
+      final saved = await store.read(storageKey);
+      if (saved == null) return null;
+      final book = await compute(LocalEpub.parseAttachment, (
+        saved.filename,
+        saved.bytes,
+      ));
+      if (scopeRevision != MiauCloud.localAccountRevision.value) return null;
+      return book.metadata.ao3WorkUrl;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -238,7 +257,7 @@ class _EpubCoverBadgeState extends State<EpubCoverBadge> {
   @override
   void didUpdateWidget(EpubCoverBadge oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.bookId != widget.bookId) {
+    if (oldWidget.bookId != widget.bookId || oldWidget.fanfic != widget.fanfic) {
       _available = EpubShelf.contains(widget.bookId);
     }
   }
@@ -302,6 +321,7 @@ class EpubDetailsActions extends StatefulWidget {
     this.ensureSaved,
     this.onRead,
     this.onMetadata,
+    this.fanfic = false,
   });
 
   final String bookId;
@@ -310,6 +330,7 @@ class EpubDetailsActions extends StatefulWidget {
   final Future<bool> Function()? ensureSaved;
   final Future<void> Function(int percent)? onRead;
   final void Function(LocalBookFileMetadata)? onMetadata;
+  final bool fanfic;
 
   @override
   State<EpubDetailsActions> createState() => _EpubDetailsActionsState();
@@ -319,6 +340,9 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
   late Future<({bool hasFile, int? pages})> _available = EpubShelf.pagination(
     widget.bookId,
   );
+  late Future<Uri?>? _ao3Link = widget.fanfic
+      ? EpubShelf.fanficAo3Link(widget.bookId)
+      : null;
   bool _busy = false;
   String? _notice;
 
@@ -331,7 +355,10 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
 
   void _refresh() {
     if (mounted) {
-      setState(() => _available = EpubShelf.pagination(widget.bookId));
+      setState(() {
+        _available = EpubShelf.pagination(widget.bookId);
+        _ao3Link = widget.fanfic ? EpubShelf.fanficAo3Link(widget.bookId) : null;
+      });
     }
   }
 
@@ -340,6 +367,7 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.bookId != widget.bookId) {
       _available = EpubShelf.pagination(widget.bookId);
+      _ao3Link = widget.fanfic ? EpubShelf.fanficAo3Link(widget.bookId) : null;
     }
   }
 
@@ -470,8 +498,30 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
                         ? null
                         : () => _choose(replacing: hasFile),
                     icon: const Icon(Icons.attach_file_rounded),
-                    label: Text(hasFile ? 'Trocar arquivo' : 'Anexar EPUB ou HTML'),
+                    label: Text(hasFile ? 'Trocar arquivo' : 'Anexar arquivo'),
                   ),
+                  if (hasFile && widget.fanfic && _ao3Link != null)
+                    FutureBuilder<Uri?>(
+                      future: _ao3Link,
+                      builder: (context, snapshot) {
+                        final url = snapshot.connectionState == ConnectionState.done
+                            ? snapshot.data
+                            : null;
+                        return url == null
+                            ? const SizedBox.shrink()
+                            : TextButton.icon(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _run(() async {
+                                        if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
+                                          throw const FormatException('Não foi possível abrir o AO3.');
+                                        }
+                                      }),
+                                icon: const Icon(Icons.open_in_new_rounded),
+                                label: const Text('Abrir no AO3'),
+                              );
+                      },
+                    ),
                   if (hasFile)
                     IconButton(
                       tooltip: 'Remover arquivo deste dispositivo',

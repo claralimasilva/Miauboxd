@@ -15,6 +15,7 @@ class LocalBookFileMetadata {
     this.publisher = '',
     this.synopsis = '',
     this.characters = const [],
+    this.ao3WorkUrl,
   });
 
   final String title;
@@ -22,6 +23,7 @@ class LocalBookFileMetadata {
   final String publisher;
   final String synopsis;
   final List<String> characters;
+  final Uri? ao3WorkUrl;
 }
 
 String _metadataText(String? value, int max) {
@@ -97,6 +99,7 @@ class LocalEpub {
         4000,
       ),
       characters: ao3?.characters ?? const [],
+      ao3WorkUrl: ao3?.workUrl,
     );
     final content = doc.getElementById('chapters') ?? body;
     final chapter = _semanticChapter<dom.Node>(
@@ -174,6 +177,10 @@ class LocalEpub {
         }
         synopsis = _metadataText(fragment.text, 4000);
       }
+      final ao3Ids = <int>{
+        for (final item in [...fields('source'), ...fields('identifier')])
+          ?Ao3ImportMetadata.workIdFromUrl(item.innerText),
+      };
       final fileMetadata = LocalBookFileMetadata(
         title: _metadataText(fields('title').firstOrNull?.innerText, 300),
         author: _metadataText(fields('creator').take(12)
@@ -182,6 +189,9 @@ class LocalEpub {
             .join(', '), 240),
         publisher: _metadataText(fields('publisher').firstOrNull?.innerText, 240),
         synopsis: synopsis,
+        ao3WorkUrl: ao3Ids.length == 1
+            ? Uri.https('archiveofourown.org', '/works/${ao3Ids.single}')
+            : null,
       );
       final manifest = _elements(package, 'manifest').firstOrNull;
       final spine = _elements(package, 'spine').firstOrNull;

@@ -757,6 +757,7 @@ class _EntryDialogState extends State<EntryDialog> {
             ensureSaved: widget.onQuickAdd == null ? null : _saveBookForEpub,
             onRead: _onEpubRead,
             onMetadata: bookFanfic ? _useFanficMetadata : null,
+            fanfic: bookFanfic,
           ),
         if (book)
           PersonalBookCatalogActions(
@@ -1208,7 +1209,7 @@ class _EntryDialogState extends State<EntryDialog> {
                       OutlinedButton.icon(
                         icon: const Icon(Icons.attach_file_rounded),
                         label: Text(_newFanficAttachment == null
-                            ? 'Anexar EPUB ou HTML'
+                            ? 'Anexar arquivo'
                             : 'Trocar arquivo da fanfic'),
                         onPressed: _choosingFanficFile ? null : _pickNewFanficFile,
                       ),

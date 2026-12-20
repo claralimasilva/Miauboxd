@@ -21,6 +21,7 @@ String package([
   <metadata><dc:title>Café &amp; céu</dc:title>
     <dc:creator>Autora Teste</dc:creator>
     <dc:publisher>Editora de Teste</dc:publisher>
+    <dc:source>https://archiveofourown.org/works/42</dc:source>
     <dc:description>&lt;p&gt;Uma sinopse.&lt;/p&gt;&lt;script&gt;Não copiar&lt;/script&gt;</dc:description>
   </metadata>
   <manifest>
@@ -70,6 +71,7 @@ void main() {
     expect(metadata.author, 'Autora Teste');
     expect(metadata.publisher, 'Editora de Teste');
     expect(metadata.synopsis, 'Uma sinopse.');
+    expect(metadata.ao3WorkUrl?.path, '/works/42');
   });
 
   test('counts only declared numeric EPUB page-list destinations', () {

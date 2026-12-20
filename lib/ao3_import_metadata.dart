@@ -71,7 +71,7 @@ class Ao3ImportMetadata {
           p.querySelector('a[href="https://archiveofourown.org/"]') != null;
       if (!phrase.startsWith(sourcePhrase) && !officialMessage) continue;
       for (final link in p.querySelectorAll('a[href]')) {
-        final id = _id(link.attributes['href'] ?? '');
+        final id = workIdFromUrl(link.attributes['href'] ?? '');
         if (id != null) ids.add(id);
       }
     }
@@ -133,7 +133,7 @@ class Ao3ImportMetadata {
     );
   }
 
-  static int? _id(String raw) {
+  static int? workIdFromUrl(String raw) {
     if (raw.length > 400) return null;
     final uri = Uri.tryParse(raw.trim());
     if (uri == null ||
