@@ -746,7 +746,6 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
             readOwnEntries: () => widget.entries,
             batchOwner: widget.batchOwner,
 
-
             headerAction: Column(
               children: [
                 if (_user != null)
