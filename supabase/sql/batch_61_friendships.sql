@@ -7,6 +7,7 @@ create table public.miauboxd_friendships (
   requested_by uuid not null,
   requested_at timestamptz not null default clock_timestamp(),
   accepted_at timestamptz,
+  imported boolean not null default false,
   primary key (member_low,member_high),
   check (member_low<member_high),
   check (requested_by in (member_low,member_high)),
@@ -100,11 +101,11 @@ $$;
 revoke all on function public.miauboxd_friendship_inbox(integer) from public,anon,authenticated;
 grant execute on function public.miauboxd_friendship_inbox(integer) to authenticated;
 
--- Preserve only accepted reciprocal follows. One-way and pending relationships
--- remain untouched for legacy clients: no invitations, events or sends here.
-insert into public.miauboxd_friendships(member_low,member_high,requested_by,requested_at,accepted_at)
+-- Preserve accepted reciprocal follows as friendships. Existing single-direction
+-- relationships become pending inbox requests only; imported=true forbids push.
+insert into public.miauboxd_friendships(member_low,member_high,requested_by,requested_at,accepted_at,imported)
 select a.follower_id,a.followed_id,a.follower_id,
-  least(a.created_at,b.created_at),greatest(a.created_at,b.created_at)
+  least(a.created_at,b.created_at),greatest(a.created_at,b.created_at),true
 from public.miauboxd_social_follows a
 join public.miauboxd_social_follows b
   on b.follower_id=a.followed_id and b.followed_id=a.follower_id and b.accepted
@@ -114,6 +115,22 @@ where a.accepted and a.follower_id<a.followed_id
   and not exists(select 1 from public.miauboxd_social_blocks x
     where (x.blocker_id=a.follower_id and x.blocked_id=a.followed_id)
        or (x.blocker_id=a.followed_id and x.blocked_id=a.follower_id))
+on conflict(member_low,member_high) do nothing;
+
+-- A canonical unordered pair holds at most one pending request. If both
+-- directions exist but weren't both accepted, prefer the earliest request.
+insert into public.miauboxd_friendships(member_low,member_high,requested_by,requested_at,imported)
+select distinct on (least(f.follower_id,f.followed_id),greatest(f.follower_id,f.followed_id))
+  least(f.follower_id,f.followed_id),greatest(f.follower_id,f.followed_id),
+  f.follower_id,f.created_at,true
+from public.miauboxd_social_follows f
+join public.miauboxd_social_profiles p on p.user_id=f.follower_id and not p.moderated
+join public.miauboxd_social_profiles q on q.user_id=f.followed_id and not q.moderated
+where not exists(select 1 from public.miauboxd_social_blocks x
+    where (x.blocker_id=f.follower_id and x.blocked_id=f.followed_id)
+       or (x.blocker_id=f.followed_id and x.blocked_id=f.follower_id))
+order by least(f.follower_id,f.followed_id),greatest(f.follower_id,f.followed_id),
+         f.created_at,f.follower_id
 on conflict(member_low,member_high) do nothing;
 
 commit;

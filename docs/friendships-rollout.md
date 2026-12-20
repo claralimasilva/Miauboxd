@@ -6,16 +6,16 @@ A amizade é bilateral: só quem recebeu um pedido pode aceitá-lo. Desfazer a
 amizade vale para ambos. Bloquear encerra a amizade e não a restaura ao desbloquear.
 
 A migração preserva apenas os pares que já se seguiam nos dois sentidos com
-aceite. Vínculos unilaterais continuam disponíveis para compatibilidade de
-versões antigas, sem gerar pedidos novos. A interface nova não os trata como
-amizades. Não remover a estrutura legada antes de validar a transição.
+aceite. Vínculos unilaterais viram pedidos pendentes do seguidor para a pessoa
+seguida, na gaveta, sem push retroativo. A interface nova não os trata como
+amizades antes do aceite. Não remover a estrutura legada antes de validar a transição.
 
 ## Antes de disponibilizar
 
 - Conectar solicitações e a lista de amigos à API nova; tirar os controles de
   seguir da nova interface. Na gaveta: **Fulano quer ser seu amigo(a)**,
   com **Aceitar** e **Recusar**. Validar pedido, cancelamento, aceite, recusa,
-  O pedido também gera push apenas para o destinatário; tocar abre o pedido.
+  Um pedido novo (não importado) gera push apenas para o destinatário; tocar abre o pedido.
   Ocultar o nome na prévia da tela bloqueada, e descartar se já resolvido.
   remoção e bloqueio em duas contas.
 - Fazer a tela de atividades e suas consultas de detalhes reconhecerem a
@@ -27,7 +27,7 @@ amizades. Não remover a estrutura legada antes de validar a transição.
   atuais continuam separados.
 - Gerar entrega para todos os amigos elegíveis no servidor. Revalidar amizade,
   permissões e preferências ao coletar e ao entregar. Nunca disparar histórico,
-  convites de migração ou alertas durante a leitura de cada página. Para progresso
+  pushes de migração ou alertas durante a leitura de cada página. Para progresso
   de livro, usar o evento de saída do leitor depois que o percentual mudar.
 - Usar canal Android próprio de atividades, respeitando a opção do usuário;
   tocar no push abre o feed. Não incluir título, corpo, spoiler, percentual ou
