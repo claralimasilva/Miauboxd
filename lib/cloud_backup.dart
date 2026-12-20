@@ -541,13 +541,11 @@ class MiauCloud {
       );
   Future<CloudSnapshot?> fetch({String? expectedUser}) async {
     final h = await headers(expectedUser: expectedUser);
-    final response = await IntegrationHttp(
-      client,
-      const Duration(seconds: 25),
-    ).get(
-      Uri.parse('$cloudUrl/rest/v1/rpc/miauboxd_books_backup_fetch'),
-      headers: h,
-    );
+    final response = await IntegrationHttp(client, const Duration(seconds: 25))
+        .get(
+          Uri.parse('$cloudUrl/rest/v1/rpc/miauboxd_books_backup_fetch'),
+          headers: h,
+        );
     if (response.statusCode != 200) {
       throw CloudFailure(
         AppFailure.message(
@@ -571,17 +569,15 @@ class MiauCloud {
   }) async {
     validateCloudPayload(payload);
     final h = await headers(expectedUser: expectedUser);
-    final response = await IntegrationHttp(
-      client,
-      const Duration(seconds: 30),
-    ).post(
-      Uri.parse('$cloudUrl/rest/v1/rpc/miauboxd_books_backup_upload'),
-      headers: h,
-      body: jsonEncode({
-        'snapshot': payload,
-        'expected_revision': expectedRevision,
-      }),
-    );
+    final response = await IntegrationHttp(client, const Duration(seconds: 30))
+        .post(
+          Uri.parse('$cloudUrl/rest/v1/rpc/miauboxd_books_backup_upload'),
+          headers: h,
+          body: jsonEncode({
+            'snapshot': payload,
+            'expected_revision': expectedRevision,
+          }),
+        );
     if (response.statusCode == 409) {
       throw const CloudFailure(
         'Outro dispositivo alterou o backup. Consulte a nuvem novamente.',
