@@ -211,11 +211,7 @@ class SocialNotifications {
       'rpc/miauboxd_friendship_change',
       user,
       method: 'POST',
-      body: {
-        'p_other': other,
-        'p_action': action.name,
-        'p_request': requestId,
-      },
+      body: {'p_other': other, 'p_action': action.name, 'p_request': requestId},
     );
     if (result == 'rate_limited') {
       throw const CloudFailure('Muitos pedidos. Aguarde alguns minutos.');

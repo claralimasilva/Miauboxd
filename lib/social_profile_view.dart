@@ -1163,7 +1163,10 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
   }) {
     final enabled = !_changing && !refreshing;
     final (label, action) = switch (relation.$1) {
-      FriendshipState.none => ('Adicionar como amigo', FriendshipAction.request),
+      FriendshipState.none => (
+        'Adicionar como amigo',
+        FriendshipAction.request,
+      ),
       FriendshipState.sent => ('Cancelar pedido', FriendshipAction.cancel),
       FriendshipState.received => ('Aceitar', FriendshipAction.accept),
       FriendshipState.friends => ('Desfazer amizade', FriendshipAction.remove),
@@ -1329,8 +1332,8 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
                     ? 'Não foi possível atualizar a biblioteca.'
                     : !allowed
                     ? friendship == null
-                        ? 'Biblioteca privada. Disponível para seguidores aprovados.'
-                        : 'Biblioteca privada.'
+                          ? 'Biblioteca privada. Disponível para seguidores aprovados.'
+                          : 'Biblioteca privada.'
                     : person.shareLibrary == false
                     ? 'Este perfil não compartilha a biblioteca.'
                     : 'Nenhuma obra compartilhada ou acesso restrito.',
