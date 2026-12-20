@@ -177,7 +177,9 @@ CREATE TABLE epub_chunks (
       limit: 1,
     );
     final bytes = rows.singleOrNull?['chosen_cover'];
-    return bytes is Uint8List && bytes.isNotEmpty && bytes.length <= maxCoverBytes
+    return bytes is Uint8List &&
+            bytes.isNotEmpty &&
+            bytes.length <= maxCoverBytes
         ? bytes
         : null;
   }

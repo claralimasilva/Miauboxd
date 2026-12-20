@@ -69,7 +69,7 @@ void main() {
       final manifest = package().replaceFirst(
         '  </manifest>',
         '<item id="cover" href="$href" media-type="image/png" $property/>'
-        '</manifest>',
+            '</manifest>',
       );
       final archive = Archive()
         ..addFile(ArchiveFile.string('mimetype', 'application/epub+zip'))
