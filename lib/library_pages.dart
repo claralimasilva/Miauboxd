@@ -51,6 +51,9 @@ extension _LibraryPages on _LibraryScreenState {
     final homeKinds = tab == 0
         ? readHomeCategoryLayout(view.prefs).visible
         : MediaKind.values;
+    final homeCollapsed = tab == 0
+        ? readHomeCollapsedCategories(view.prefs)
+        : const <MediaKind>{};
     final favoriteCategory = favoriteCategories[tab] ?? 'Todos';
     final selectedKinds = favorites && tab != 3
         ? <MediaKind>{
@@ -799,11 +802,16 @@ extension _LibraryPages on _LibraryScreenState {
         for (final item in pinned) {
           builders.add(
             () => ListTile(
-              leading: smallPoster(item),
+              leading: item.kind == MediaKind.book
+                  ? LibraryCoverTapTarget(
+                      label: 'Ler ${item.title}',
+                      onTap: savingProgress ? null : () => openHomeBook(item),
+                      child: libraryEpubCover(item, smallPoster(item)),
+                    )
+                  : smallPoster(item),
               title: Text(item.title),
               trailing: const Icon(Icons.push_pin_rounded),
-              onTap: () =>
-                  item.kind == MediaKind.book ? openHomeBook(item) : edit(item),
+              onTap: savingProgress ? null : () => edit(item),
             ),
           );
         }
@@ -1008,9 +1016,33 @@ extension _LibraryPages on _LibraryScreenState {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            '${kinds[category.index]} (${group.length})',
-                            style: Theme.of(context).textTheme.titleMedium,
+                          child: HomeSectionCollapseButton(
+                            key: ValueKey('home-collapse-${category.name}'),
+                            title: kinds[category.index],
+                            count: group.length,
+                            collapsed: homeCollapsed.contains(category),
+                            onToggle: () async {
+                              final wasCollapsed = readHomeCollapsedCategories(
+                                view.prefs,
+                              ).contains(category);
+                              final saved = await setHomeCategoryCollapsed(
+                                view.prefs,
+                                category,
+                                !wasCollapsed,
+                              );
+                              if (!mounted) return;
+                              if (saved) {
+                                rebuild(() {});
+                              } else {
+                                ScaffoldMessenger.of(viewContext).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Não foi possível salvar esta seção.',
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
                           ),
                         ),
                         HomeSectionOrderButton(
@@ -1040,6 +1072,7 @@ extension _LibraryPages on _LibraryScreenState {
                     ),
                   ),
           );
+          if (homeCollapsed.contains(category)) continue;
           final regular = group.where((item) => !item.isFanfic).toList();
           final limit = categoryPreviewLimit(key, regular.length, preview);
           addEntries(regular.take(limit));

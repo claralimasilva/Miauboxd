@@ -63,13 +63,32 @@ void main() {
     expect(find.text('Confirmar voto?'), findsNothing);
   });
 
-  test('eight distinct categories and independent awards', () {
-    expect(AwardCategory.values.length, 8);
-    expect(AwardCategory.values.map((c) => c.key).toSet().length, 8);
+  test('ten distinct categories and independent awards', () {
+    expect(AwardCategory.values.length, 10);
+    expect(AwardCategory.values.map((c) => c.key).toSet().length, 10);
     for (final prize in AwardPrize.values) {
       final categories = AwardCategory.values.where((c) => c.prize == prize);
-      expect(categories.map((c) => c.kind).toSet().length, 4);
+      expect(categories.map((c) => c.kind).toSet().length, 5);
     }
+  });
+
+  test('book nominations keep a verified catalog ID', () {
+    final book = MediaEntry(
+      id: 'isbn:9786555657630',
+      title: 'Livro',
+      kind: MediaKind.book,
+    );
+    expect(awardCatalogId(book), 'isbn:9786555657630');
+    expect(
+      awardCatalogId(
+        MediaEntry(id: 'steam:9', title: 'Livro', kind: MediaKind.book),
+      ),
+      isNull,
+    );
+    expect(
+      awardCategoryFor(AwardPrize.gold, MediaKind.book),
+      AwardCategory.bestBook,
+    );
   });
 
   test('approved nominees from earlier years appear once per category', () {
