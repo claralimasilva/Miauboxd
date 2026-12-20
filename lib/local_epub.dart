@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:html/dom.dart' as dom;
+import 'package:html/parser.dart' as html;
 import 'package:xml/xml.dart';
 
 class LocalEpub {
@@ -10,6 +12,60 @@ class LocalEpub {
 
   final String title;
   final List<LocalEpubChapter> chapters;
+
+  static const maxHtmlBytes = 2 * 1024 * 1024;
+
+  static bool isHtmlFilename(String filename) {
+    final lower = filename.toLowerCase().trim();
+    return lower.endsWith('.html') || lower.endsWith('.htm');
+  }
+
+  static LocalEpub parseAttachment((String, Uint8List) file) =>
+      isHtmlFilename(file.$1) ? parseHtml(file.$2) : parse(file.$2);
+
+  static LocalEpub parseHtml(Uint8List bytes) {
+    if (bytes.isEmpty || bytes.length > maxHtmlBytes) {
+      throw const FormatException('Escolha um HTML de até 2 MiB.');
+    }
+    late final String source;
+    try {
+      source = utf8.decode(bytes);
+    } on FormatException {
+      throw const FormatException('Salve o arquivo HTML como UTF-8.');
+    }
+    // Don't accept arbitrary plain text or mislabelled binary attachments.
+    if (!RegExp(
+      r'<(?:!doctype\s+html|html|head|body|article|main|div|p|h[1-6]|section|blockquote|pre)(?=[\s/>])',
+      caseSensitive: false,
+    ).hasMatch(source) || source.contains('\u0000')) {
+      throw const FormatException('O arquivo não é um HTML válido.');
+    }
+    // The HTML5 parser creates an inert Dart tree, never a browser DOM.
+    final doc = html.parse(source);
+    final body = doc.body;
+    if (body == null) {
+      throw const FormatException('O HTML não tem texto legível.');
+    }
+    final title = _clean(doc.querySelector('title')?.text ?? '');
+    final content = doc.getElementById('chapters') ?? body;
+    final chapter = _semanticChapter<dom.Node>(
+      content,
+      title,
+      textOf: (node) => node is dom.Text ? node.data : null,
+      nameOf: (node) => node is dom.Element ? node.localName : null,
+      isHidden: (node) => node is dom.Element &&
+          (node.attributes.containsKey('hidden') ||
+              node.attributes['aria-hidden'] == 'true'),
+      childrenOf: (node) => node.nodes,
+    );
+    if (chapter == null) {
+      throw const FormatException('O HTML não tem texto legível.');
+    }
+    return LocalEpub._(
+      title.isNotEmpty ? title : (chapter.title.isEmpty ? 'Sem título' : chapter.title),
+      [chapter],
+    );
+  }
 
   static LocalEpub parse(Uint8List bytes) {
     try {
@@ -161,6 +217,28 @@ LocalEpubChapter? _chapter(Uint8List bytes) {
   final doc = _xml(bytes);
   final body = _elements(doc, 'body').firstOrNull;
   if (body == null) return null;
+  return _semanticChapter<XmlNode>(
+    body,
+    _clean(_elements(doc, 'title').firstOrNull?.innerText ?? ''),
+    textOf: (node) => switch (node) {
+      XmlText() => node.value,
+      XmlCDATA() => node.value,
+      _ => null,
+    },
+    nameOf: (node) => node is XmlElement ? node.name.local.toLowerCase() : null,
+    isHidden: (node) => node is XmlElement && node.getAttribute('hidden') != null,
+    childrenOf: (node) => node.children,
+  );
+}
+
+LocalEpubChapter? _semanticChapter<T>(
+  T body,
+  String documentTitle, {
+  required String? Function(T) textOf,
+  required String? Function(T) nameOf,
+  required bool Function(T) isHidden,
+  required List<T> Function(T) childrenOf,
+}) {
   final paragraphs = <String>[];
   final styles = <LocalEpubBlock>[];
   var blockStyle = LocalEpubBlock.prose;
@@ -187,6 +265,11 @@ LocalEpubChapter? _chapter(Uint8List bytes) {
     'video',
     'canvas',
     'noscript',
+    'head',
+    'form',
+    'button',
+    'select',
+    'textarea',
   };
   const blocks = {
     'p',
@@ -218,18 +301,17 @@ LocalEpubChapter? _chapter(Uint8List bytes) {
     'h5',
     'h6',
   };
-  final stack = <(XmlNode, bool, LocalEpubBlock)>[
+  final stack = <(T, bool, LocalEpubBlock)>[
     (body, false, LocalEpubBlock.prose),
   ];
   while (stack.isNotEmpty) {
     final (node, leaving, inherited) = stack.removeLast();
-    if (node is XmlText) {
-      buffer.write(node.value);
-    } else if (node is XmlCDATA) {
-      buffer.write(node.value);
-    } else if (node is XmlElement) {
-      final name = node.name.local.toLowerCase();
-      if (skipped.contains(name) || node.getAttribute('hidden') != null) {
+    final text = textOf(node);
+    final name = nameOf(node);
+    if (text != null) {
+      buffer.write(text);
+    } else if (name != null) {
+      if (skipped.contains(name) || isHidden(node)) {
         continue;
       }
       if (leaving) {
@@ -250,9 +332,10 @@ LocalEpubChapter? _chapter(Uint8List bytes) {
           _ => inherited,
         };
         blockStyle = style;
-        if (node.children.isNotEmpty) {
+        final children = childrenOf(node);
+        if (children.isNotEmpty) {
           stack.add((node, true, inherited));
-          for (final child in node.children.reversed) {
+          for (final child in children.reversed) {
             stack.add((child, false, style));
           }
         }
@@ -261,9 +344,6 @@ LocalEpubChapter? _chapter(Uint8List bytes) {
   }
   flush();
   if (paragraphs.isEmpty) return null;
-  final documentTitle = _clean(
-    _elements(doc, 'title').firstOrNull?.innerText ?? '',
-  );
   return LocalEpubChapter._(
     heading.isNotEmpty ? heading : documentTitle,
     paragraphs,
