@@ -29,9 +29,12 @@ void main() {
       expect(request.url.path, '/rest/v1/rpc/miauboxd_books_backup_upload');
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       expect(body['expected_revision'], 2);
-      expect(validateCloudPayload(
-        Map<String, dynamic>.from(body['snapshot'] as Map),
-      ).single.kind, MediaKind.book);
+      expect(
+        validateCloudPayload(
+          Map<String, dynamic>.from(body['snapshot'] as Map),
+        ).single.kind,
+        MediaKind.book,
+      );
       return http.Response('{"code":"PGRST202"}', 404);
     });
     addTearDown(client.close);
