@@ -39,3 +39,8 @@ amizades antes do aceite. Não remover a estrutura legada antes de validar a tra
 A base de amizades não altera o feed, não envia notificações nem configura
 produção. Interface, visibilidade das consultas e envio precisam entrar antes
 de este trabalho ser considerado pronto.
+
+O dispatcher de convites usa `MIAU_FRIEND_INVITE_PUSH_ENABLED`, desligado
+por padrão. Mantenha desligado até aplicar a migração de convites e validar
+a recepção Android, ações e a abertura segura do pedido. Validar com contas
+e tokens fictícios antes de considerar a habilitação.

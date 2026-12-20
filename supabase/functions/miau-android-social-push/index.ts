@@ -47,9 +47,21 @@ async function finish(job:Claim, result:string, token:string|null=null) {
 }
 async function deliver(job: Claim, creds: Credentials, access: string) {
   const targetRpc = env("MIAU_PRICE_ALERTS_ENABLED")==="true" ? "miauboxd_android_push_target_v2" : "miauboxd_android_push_target";
-  const targets = await rpc(targetRpc,{p_job:job.job_id,p_claim:job.claim_id}) as Target[];
-  if (targets.length!==1) { await finish(job,"failed"); return "cancelled"; }
+  const params={p_job:job.job_id,p_claim:job.claim_id};
+  const legacyTargets=await rpc(targetRpc,params) as Target[];
+  if(legacyTargets.length>1 || legacyTargets.some(target=>target.kind<0||target.kind>7)){
+    await finish(job,"failed");return "cancelled";
+  }
+  const inviteEnabled=env("MIAU_FRIEND_INVITE_PUSH_ENABLED")==="true";
+  const isInvite=legacyTargets.length===0&&inviteEnabled;
+  const targets=isInvite
+    ? await rpc("miauboxd_android_friend_invite_target",params) as Target[]
+    : legacyTargets;
+  if(targets.length!==1){await finish(job,"failed");return "cancelled";}
   const target=targets[0];
+  if(isInvite&&(target.kind!==8||!/^friend:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(target.event_key))){
+    await finish(job,"failed");return "cancelled";
+  }
   if(target.kind===7 && env("MIAU_PRICE_ALERTS_ENABLED")!=="true"){await finish(job,"failed");return "cancelled";}
   const expires=Math.min(Math.floor(Date.parse(target.expires_at)/1000),Math.floor(Date.now()/1000)+900);
   const ttl=expires-Math.floor(Date.now()/1000);
@@ -93,6 +105,10 @@ Deno.serve(async request=>{
     if(env("MIAU_PRICE_ALERTS_ENABLED")==="true"){
       // Never stop existing social notifications if the new collector is unavailable.
       try { await rpc("miauboxd_android_price_push_collect",{}); } catch { /* retry next scheduled dispatch */ }
+    }
+    if(env("MIAU_FRIEND_INVITE_PUSH_ENABLED")==="true"){
+      // Existing notification kinds can still dispatch before the friendship migration.
+      try { await rpc("miauboxd_android_friend_invite_collect",{}); } catch { /* retry next scheduled dispatch */ }
     }
     const jobs=await rpc("miauboxd_android_push_claim",{p_limit:10}) as Claim[];
     const counts:Record<string,number>={};
