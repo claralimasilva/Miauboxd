@@ -910,6 +910,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
     final exact = ids
         .where(
           (id) => const [
+            'isbn:',
+            'openlibrary:',
+            'google:',
             'tmdb:movie:',
             'tmdb:tv:',
             'imdb:',

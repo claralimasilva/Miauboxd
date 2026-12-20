@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import 'library.dart';
 import 'book_catalog.dart';
+import 'library_identity.dart';
 import 'shared_catalog.dart';
 import 'api_cache.dart';
 
@@ -862,7 +863,24 @@ class Catalog {
     String rawg = '',
     String tmdb = '',
   }) async {
-    if (entry.kind == MediaKind.book) return entry;
+    if (entry.kind == MediaKind.book) {
+      if (!missingWorkMetadata(entry)) return entry;
+      final ids = catalogIdentifiers(entry);
+      final id = ids.where((i) => i.startsWith('isbn:')).firstOrNull ??
+          ids.where((i) => i.startsWith('openlibrary:')).firstOrNull ??
+          ids.where((i) => i.startsWith('google:')).firstOrNull ?? entry.id;
+      final details = await _bookCatalog.details(id, entry.bookIsbn);
+      if (details == null) return entry;
+      return fillMissingWorkMetadata(entry, MediaEntry.fromJson({
+        ...entry.toJson(),
+        'poster': details.coverUrl,
+        'synopsis': cleanText(details.description),
+        'externalIds': [
+          ...entry.externalIds,
+          if (details.workKey.isNotEmpty) 'openlibrary:${details.workKey}',
+        ],
+      }));
+    }
     tmdb = catalogAccessKey(tmdb);
     rawg = catalogAccessKey(rawg);
     omdb = catalogAccessKey(omdb);
