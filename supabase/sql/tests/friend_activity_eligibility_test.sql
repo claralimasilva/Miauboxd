@@ -45,6 +45,35 @@ begin
      or public.miauboxd_friend_activity_eligible(event,'post',recipient) is not null then
     raise exception 'Unrelated destination or wrong source eligible';
   end if;
+  insert into public.miauboxd_android_push_devices(user_id,device_id,token,registered_at)
+  values (recipient,'20000000-0000-0000-0000-000000000001','synthetic-existing-device-token',now()-interval '1 minute'),
+         (recipient,'20000000-0000-0000-0000-000000000002','synthetic-late-registration-token',now()+interval '1 hour'),
+         (stranger,'20000000-0000-0000-0000-000000000003','synthetic-outside-friend-token',now()-interval '1 minute');
+  perform public.miauboxd_android_friend_activity_collect();
+  if not exists(select 1 from public.miauboxd_android_push_jobs
+     where kind=9 and notice_id=event and event_key like 'friend-activity:review:%' and user_id=recipient)
+     or exists(select 1 from public.miauboxd_android_push_jobs where kind=9 and
+       (user_id<>recipient or device_id<>'20000000-0000-0000-0000-000000000001')) then
+    raise exception 'New review must reach only the existing device of the accepted friend';
+  end if;
+  if public.miauboxd_android_friend_activity_collect()<>0 then
+    raise exception 'Repeated collection queued another copy';
+  end if;
+  if has_function_privilege('authenticated','public.miauboxd_android_friend_activity_collect()','EXECUTE')
+     or has_function_privilege('anon','public.miauboxd_android_friend_activity_target(bigint,uuid)','EXECUTE') then
+    raise exception 'Client can collect or read targets';
+  end if;
+  update public.miauboxd_android_push_jobs set state='sending',
+    claim_id='30000000-0000-0000-0000-000000000001',lease_until=now()+interval '3 minutes'
+    where kind=9 and notice_id=event and event_key like 'friend-activity:review:%';
+  if not exists(select 1 from public.miauboxd_android_push_jobs j
+      cross join lateral public.miauboxd_android_friend_activity_target(j.job_id,j.claim_id)
+      where j.kind=9 and j.notice_id=event)
+     or exists(select 1 from public.miauboxd_android_push_jobs j
+      cross join lateral public.miauboxd_android_friend_activity_target(j.job_id,'30000000-0000-0000-0000-000000000002')
+      where j.kind=9 and j.notice_id=event) then
+    raise exception 'Delivery did not enforce the exact lease';
+  end if;
 end $$;
 reset role;
 set local role authenticated;
@@ -57,6 +86,11 @@ do $$ begin
     and public.miauboxd_friend_activity_eligible(
          r.id,'review','00000000-0000-0000-0000-000000000002') is not null) then
     raise exception 'Opt-out did not remove eligibility';
+  end if;
+  if exists(select 1 from public.miauboxd_android_push_jobs j
+      cross join lateral public.miauboxd_android_friend_activity_target(j.job_id,j.claim_id)
+      where j.kind=9) then
+    raise exception 'Opt-out did not block a previously queued delivery';
   end if;
 end $$;
 rollback;
