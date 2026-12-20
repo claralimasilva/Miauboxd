@@ -122,6 +122,19 @@ MediaEntry fillMissingWorkMetadata(
     json['externalRating'] = candidate.externalRating;
   }
   if (entry.genres.isEmpty) json['genres'] = candidate.genres;
+  if (entry.kind == MediaKind.book) {
+    if (entry.bookAuthor.isEmpty) json['bookAuthor'] = candidate.bookAuthor;
+    if (entry.bookPublisher.isEmpty) json['bookPublisher'] = candidate.bookPublisher;
+    if (entry.bookIsbn.isEmpty) json['bookIsbn'] = candidate.bookIsbn;
+    if (entry.bookLanguage.isEmpty) json['bookLanguage'] = candidate.bookLanguage;
+    if (entry.total <= 0 && candidate.total > 0 && candidate.total >= entry.progress) {
+      if (entry._bookPercent case final percent?) {
+        json['progress'] = (candidate.total * percent) ~/ 100;
+      }
+      json['total'] = candidate.total;
+      json.remove('bookPercent');
+    }
+  }
   if (entry.runtimeMinutes == null || entry.runtimeMinutes! <= 0) {
     json['runtimeMinutes'] = candidate.runtimeMinutes;
   }
