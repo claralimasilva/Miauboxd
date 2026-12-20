@@ -1,6 +1,6 @@
 # Novidades — Batch 60: Livros
 
-- Exporte só os livros em CSV compatível com o Papel Amassado, sem incluir arquivos ou notas privadas.
+- Exporte só os livros em CSV compatível com o Papel Amassado, sem incluir arquivos ou notas privadas. A importação guarda resenhas e notas privadas, estantes de origem e datas quando o CSV informa cada uma.
 
 - Em Perfil → Ajustes → Catálogo e disponibilidade, configure e teste o servidor KOSync sem enviar livros ou progresso.
 

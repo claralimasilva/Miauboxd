@@ -1,5 +1,5 @@
 /// Local parser for the Goodreads-compatible Papel Amassado export.
-/// It never publishes reviews or imports private notes.
+/// This reader does not publish anything; review and note fields stay private.
 class PapelAmassadoCsv {
   static const _maxChars = 5 * 1024 * 1024;
   static const _maxDataRows = 20000;
@@ -31,6 +31,13 @@ class PapelAmassadoCsv {
       return index != null && index < row.length ? row[index].trim() : '';
     }
 
+    String first(List<String> row, List<String> keys) {
+      for (final key in keys) {
+        final field = value(row, key);
+        if (field.isNotEmpty) return field;
+      }
+      return '';
+    }
     final books = <PapelAmassadoBook>[];
     var total = 0;
     for (final row in all.skip(1)) {
@@ -49,18 +56,28 @@ class PapelAmassadoCsv {
       final isbn13 = _isbn(value(row, 'isbn13'));
       final rating = int.tryParse(value(row, 'my rating'));
       final shelf = value(row, 'exclusive shelf').toLowerCase();
+      final dateAdded = _date(value(row, 'date added'));
+      final dateRead = _date(first(row, ['date read', 'date finished', 'date completed']));
+      final started = _date(first(row, ['date started', 'date started reading', 'start date']));
+      final dateStarted = dateRead != null && started != null && started.isAfter(dateRead)
+          ? null
+          : started;
+      final authors = <String>{
+        if (author.isNotEmpty) author,
+        if (value(row, 'additional authors').isNotEmpty) value(row, 'additional authors'),
+      };
       books.add(
         PapelAmassadoBook(
           title: title,
-          author: author,
+          author: authors.join(', '),
           publisher: publisher,
           isbn: isbn13.isNotEmpty ? isbn13 : _isbn(value(row, 'isbn')),
           shelf: switch (shelf) {
-            'read' ||
-            'currently-reading' ||
-            'to-read' ||
+            'read' || 'currently-reading' || 'to-read' => shelf,
             'abandoned' ||
-            'dnf' => shelf,
+            'did-not-finish' ||
+            'dnf' => 'abandoned',
+            'paused' || 'on-hold' => 'paused',
             _ => '',
           },
           review: value(row, 'my review'),
@@ -69,8 +86,28 @@ class PapelAmassadoCsv {
               _positive(value(row, 'year published'), 9999) ??
               _positive(value(row, 'original publication year'), 9999),
           rating: rating != null && rating >= 1 && rating <= 5 ? rating : null,
-          dateRead: _date(value(row, 'date read')),
-          dateAdded: _date(value(row, 'date added')),
+          dateRead: dateRead,
+          dateAdded: dateAdded,
+          dateStarted: dateStarted,
+          details: {
+            if (dateAdded != null) 'dateAdded': _calendarDate(dateAdded),
+            if (dateStarted != null) 'dateStarted': _calendarDate(dateStarted),
+            if (dateRead != null) 'dateRead': _calendarDate(dateRead),
+            for (final (key, column) in const [
+              ('sourceId', 'book id'),
+              ('authorSort', 'author l-f'),
+              ('averageRating', 'average rating'),
+              ('binding', 'binding'),
+              ('originalYear', 'original publication year'),
+              ('shelves', 'bookshelves'),
+              ('shelfPositions', 'bookshelves with positions'),
+              ('originalStatus', 'exclusive shelf'),
+              ('privateNotes', 'private notes'),
+              ('readCount', 'read count'),
+              ('ownedCopies', 'owned copies'),
+            ])
+              if (value(row, column).isNotEmpty) key: value(row, column),
+          },
           spoiler: const {
             'true',
             'yes',
@@ -163,6 +200,9 @@ class PapelAmassadoCsv {
         : null;
   }
 
+  static String _calendarDate(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
   static String _isbn(String raw) {
     // Goodreads sometimes pads ISBNs with literal spreadsheet wrappers.
     final value = raw
@@ -174,7 +214,7 @@ class PapelAmassadoCsv {
           ? value
           : '';
     }
-    if (!RegExp(r'^\d{9}[\dX]$').hasMatch(value)) return '';
+    if (value == '0000000000' || !RegExp(r'^\d{9}[\dX]$').hasMatch(value)) return '';
     var weighted = 0;
     for (var i = 0; i < 10; i++) {
       weighted += (10 - i) * (value[i] == 'X' ? 10 : int.parse(value[i]));
@@ -213,6 +253,8 @@ class PapelAmassadoBook {
     required this.rating,
     required this.dateRead,
     required this.dateAdded,
+    this.dateStarted,
+    this.details = const {},
     required this.spoiler,
   });
 
@@ -227,6 +269,8 @@ class PapelAmassadoBook {
   final int? rating;
   final DateTime? dateRead;
   final DateTime? dateAdded;
+  final DateTime? dateStarted;
+  final Map<String, String> details;
   final bool spoiler;
   bool get reviewIsPrivate => true;
 }

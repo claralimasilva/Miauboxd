@@ -938,7 +938,44 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
       ],
     ];
+    final csvDetails = currentEntry?.bookImportDetails ?? const <String, String>{};
+    String importValue(String key) {
+      final value = csvDetails[key] ?? '';
+      if (!key.startsWith('date')) return value;
+      final date = DateTime.tryParse(value);
+      return date == null ? '' : MaterialLocalizations.of(context).formatCompactDate(date);
+    }
     final description = <Widget>[
+      if (book && csvDetails.isNotEmpty)
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: const Text('Dados importados do Papel Amassado'),
+          children: [
+            for (final (key, label) in const [
+              ('dateAdded', 'Adicionado à estante'),
+              ('dateStarted', 'Início da leitura'),
+              ('dateRead', 'Término registrado no arquivo'),
+              ('binding', 'Formato da edição'),
+              ('originalYear', 'Ano da primeira publicação'),
+              ('shelves', 'Estantes de origem'),
+              ('averageRating', 'Média de notas na origem'),
+              ('readCount', 'Leituras na origem'),
+              ('ownedCopies', 'Exemplares na origem'),
+              ('privateNotes', 'Notas privadas importadas'),
+            ])
+              if (importValue(key).isNotEmpty)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(label),
+                  subtitle: Text(importValue(key)),
+                ),
+            if (csvDetails['spoiler'] == 'true')
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('Resenha marcada com spoiler no arquivo'),
+              ),
+          ],
+        ),
       if (book && imported) ...[
         if (currentEntry!.bookAuthor.isNotEmpty) Text(currentEntry!.bookAuthor),
         Text(
@@ -1373,6 +1410,7 @@ class _EntryDialogState extends State<EntryDialog> {
                           : '',
                       bookIsbn: currentEntry?.bookIsbn ?? '',
                       bookLanguage: currentEntry?.bookLanguage ?? '',
+                      bookImportDetails: currentEntry?.bookImportDetails ?? const {},
                       bookPercent: percent,
                       rating: rating,
                       review: review.text,
