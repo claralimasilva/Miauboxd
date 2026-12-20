@@ -174,9 +174,7 @@ class SocialNotifications {
         body: {'p_offset': offset},
       );
       if (data is! List) throw const CloudFailure('Pedidos indisponíveis.');
-      return [
-        for (final row in data) FriendRequestNotice.fromJson(row as Map),
-      ];
+      return [for (final row in data) FriendRequestNotice.fromJson(row as Map)];
     } on CloudFailure catch (error) {
       if (error.code != '404') rethrow;
       return const [];

@@ -1465,13 +1465,15 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                         spacing: 8,
                         children: [
                           FilledButton(
-                            onPressed: _friendBusy || _resolvingFriends.isNotEmpty
+                            onPressed:
+                                _friendBusy || _resolvingFriends.isNotEmpty
                                 ? null
                                 : () => _resolveFriend(request, true),
                             child: const Text('Aceitar'),
                           ),
                           TextButton(
-                            onPressed: _friendBusy || _resolvingFriends.isNotEmpty
+                            onPressed:
+                                _friendBusy || _resolvingFriends.isNotEmpty
                                 ? null
                                 : () => _resolveFriend(request, false),
                             child: const Text('Recusar'),
