@@ -40,6 +40,9 @@ void main() {
     await tester.tap(find.text('Assistindo / Jogando'));
     await tester.pumpAndSettle();
     expect(find.text('Livros'), findsNothing);
+    await tester.tap(find.text('Assistindo / Jogando'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Lendo'));
     await tester.tap(find.text('Lendo'));
     await tester.pumpAndSettle();
     expect(find.text('Livros'), findsOneWidget);

@@ -41,7 +41,7 @@ set local role service_role;
 insert into public.miauboxd_award_publications(year) values(2199);
 reset role;
 set local role anon;
-do $begin
+do $fixture$begin
  if (select jsonb_array_length(categories) from public.miauboxd_award_publications where year=2199) is distinct from 8 then
    raise exception 'Legacy publication no longer compatible';
  end if;
@@ -49,5 +49,5 @@ do $begin
       from public.miauboxd_award_publications where year=2199) is distinct from true then
    raise exception 'Book vote is missing from publication';
  end if;
-end $;
+end $fixture$;
 rollback;
