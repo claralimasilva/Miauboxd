@@ -230,6 +230,24 @@ class _BackupPanelState extends State<BackupPanel> {
     }
   }
 
+  Future<void> exportPapelAmassado() async {
+    final date = DateTime.now().toLocal().toIso8601String().substring(0, 10);
+    final saved = await FilePicker.platform.saveFile(
+      dialogTitle: 'Exportar livros para o Papel Amassado',
+      fileName: 'miauboxd-livros-$date.csv',
+      type: FileType.custom,
+      allowedExtensions: ['csv'],
+      bytes: Uint8List.fromList(
+        utf8.encode(exportPapelAmassadoCsv(widget.entries)),
+      ),
+    );
+    if (saved != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('CSV salvo. No Papel Amassado, escolha + → Importar biblioteca → CSV compatível.')),
+      );
+    }
+  }
+
   Future<void> importPortable() async {
     final choice = await showDialog<String>(
       context: context,
@@ -331,6 +349,14 @@ class _BackupPanelState extends State<BackupPanel> {
           title: const Text('Exportar CSV'),
           subtitle: const Text('Biblioteca sem credenciais'),
           onTap: busy ? null : () => run(exportCsv),
+        ),
+        ListTile(
+          leading: const Icon(Icons.menu_book_outlined),
+          title: const Text('Exportar livros para o Papel Amassado'),
+          subtitle: const Text('CSV com títulos, autores, ISBN, status e avaliações'),
+          onTap: busy || !widget.entries.any((entry) => entry.kind == MediaKind.book)
+              ? null
+              : () => run(exportPapelAmassado),
         ),
         ListTile(
           leading: const Icon(Icons.import_export_rounded),

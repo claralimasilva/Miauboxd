@@ -5,6 +5,34 @@ import 'package:miauboxd/library.dart';
 import 'package:miauboxd/portable_library.dart';
 
 void main() {
+  test('Papel Amassado export excludes other works and private content', () {
+    final books = [
+      MediaEntry(
+        id: 'isbn:9786555657630',
+        title: 'Um livro, com "aspas"',
+        kind: MediaKind.book,
+        status: MediaStatus.active,
+        bookAuthor: 'Autora',
+        rating: 4.5,
+      )..review = 'Resenha confidencial',
+      MediaEntry(
+        id: 'catalog:missing-isbn',
+        title: '=Fórmula',
+        kind: MediaKind.book,
+        status: MediaStatus.dropped,
+      ),
+      MediaEntry(id: 'film', title: 'Filme privado', kind: MediaKind.film),
+    ];
+    final csv = exportPapelAmassadoCsv(books);
+    expect(parseImportCsv(csv), [
+      ['Título', 'Autor', 'ISBN', 'Status', 'Avaliação'],
+      ['Um livro, com "aspas"', 'Autora', '9786555657630', 'lendo', '5'],
+      ["'=Fórmula", '', '', 'abandonado', ''],
+    ]);
+    expect(csv, isNot(contains('Resenha confidencial')));
+    expect(csv, isNot(contains('Filme privado')));
+  });
+
   test('CSV rejects unbounded and inconsistent records before restore', () {
     final entry = MediaEntry(id: 'bad', title: 'Bad', kind: MediaKind.series);
     final invalid = entry.toJson()

@@ -41,6 +41,50 @@ String exportLibraryCsv(Iterable<MediaEntry> entries) {
   return rows.map((row) => row.map(_field).join(',')).join('\r\n');
 }
 
+/// Sheets accepted by Papel Amassado's "CSV compatível" importer.
+String exportPapelAmassadoCsv(Iterable<MediaEntry> entries) {
+  String safeText(String value) {
+    final text = value.trim();
+    return RegExp(r'^[=+@-]').hasMatch(text) ? "'$text" : text;
+  }
+
+  final isbnPattern = RegExp(r'^(?:[0-9]{13}|[0-9]{9}[0-9X])$');
+  String isbn(MediaEntry entry) {
+    for (final candidate in [
+      entry.bookIsbn,
+      if (entry.id.startsWith('isbn:')) entry.id.substring(5),
+    ]) {
+      final value = candidate.replaceAll(RegExp(r'[\s-]'), '').toUpperCase();
+      if (isbnPattern.hasMatch(value)) return value;
+    }
+    return '';
+  }
+
+  final rows = <List<String>>[
+    ['Título', 'Autor', 'ISBN', 'Status', 'Avaliação'],
+    for (final entry in entries)
+      if (entry.kind == MediaKind.book && entry.title.trim().isNotEmpty)
+        [
+          safeText(entry.title),
+          safeText(entry.bookAuthor),
+          isbn(entry),
+          switch (entry.status) {
+            MediaStatus.completed => 'lido',
+            MediaStatus.active => 'lendo',
+            MediaStatus.planned => 'quero ler',
+            MediaStatus.paused => 'pausado',
+            MediaStatus.dropped => 'abandonado',
+            MediaStatus.notGame => '',
+          },
+          if (entry.rating.isFinite && entry.rating > 0)
+            '${entry.rating.round().clamp(1, 5)}'
+          else
+            '',
+        ],
+  ];
+  return rows.map((row) => row.map(_field).join(',')).join('\r\n');
+}
+
 List<List<String>> parseImportCsv(String raw) {
   if (raw.startsWith('\uFEFF')) raw = raw.substring(1);
   final rows = <List<String>>[];

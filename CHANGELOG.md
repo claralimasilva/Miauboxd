@@ -1,5 +1,7 @@
 # Novidades — Batch 60: Livros
 
+- Exporte só os livros em CSV compatível com o Papel Amassado, sem incluir arquivos ou notas privadas.
+
 - Livros na busca, na estante e no Diário, com edições por ISBN, avaliações, resenhas e cards.
 - Importe a estante do Papel Amassado por CSV, com prévia e resenhas privadas por padrão.
 - No Android, compartilhe o CSV direto com o Miauboxd. O app abre a prévia sem precisar salvar o arquivo antes.
