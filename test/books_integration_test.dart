@@ -27,6 +27,13 @@ void main() {
       var requests = 0;
       final api = MockClient((request) async {
         requests++;
+        if (request.url.host == 'openlibrary.org') {
+          expect(request.url.queryParameters['sort'], 'readinglog');
+          return http.Response(
+            '{"docs":[{"key":"/works/OL42W","title":"Livro em destaque"}]}',
+            200,
+          );
+        }
         expect(request.url.host, 'www.googleapis.com');
         return http.Response.bytes(
           utf8.encode(
@@ -52,14 +59,16 @@ void main() {
         );
       });
       final catalog = Catalog(api, books: BookCatalog(api));
-      expect(await catalog.popular(MediaKind.book), isEmpty);
+      final popular = await catalog.popular(MediaKind.book);
+      expect(popular.single.title, 'Livro em destaque');
+      expect(popular.single.id, 'openlibrary:/works/OL42W');
       final results = await catalog.search(MediaKind.book, 'Um livro');
       final book = results.single;
       expect(book.id, 'isbn:9788545702870');
       expect(book.bookAuthor, 'Uma autora');
       expect(book.total, 240);
       expect(await catalog.details(book), same(book));
-      expect(requests, 1);
+      expect(requests, 2);
 
       final day = DateTime(2026, 12, 20);
       book.setBookProgress(60, at: day);
