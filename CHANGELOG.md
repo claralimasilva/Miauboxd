@@ -1,5 +1,7 @@
 # Novidades — Batch 60: Livros
 
+- No perfil, veja Em progresso, Quero começar e Concluído por categoria, com Lendo, Quero ler e Lido para livros.
+
 - Adicione livros manualmente e marque como Fanfic para guardá-los numa seção privada do Início, da Lista e do Diário.
 
 - No Início, toque no card do livro para ver os detalhes ou na capa com o selo para abrir o leitor.
