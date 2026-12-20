@@ -7,8 +7,12 @@ import 'package:miauboxd/ao3_import_metadata.dart';
 Ao3ImportMetadata? metadata(String source) =>
     Ao3ImportMetadata.tryParse(Uint8List.fromList(utf8.encode(source)));
 
-String export({String url = 'https://archiveofourown.org/works/42',
-  String byline = '<a rel="author">Orphan_Account</a>', String extra = ''}) => '''
+String export({
+  String url = 'https://archiveofourown.org/works/42',
+  String byline = '<a rel="author">Orphan_Account</a>',
+  String extra = '',
+}) =>
+    '''
 <!doctype html>
 <html><head><script>unsafe()</script></head><body>
 <div id="preface">
@@ -48,7 +52,10 @@ void main() {
   });
 
   test('does not infer identity from arbitrary or ambiguous links', () {
-    expect(metadata('<a href="https://archiveofourown.org/works/42">X</a>'), isNull);
+    expect(
+      metadata('<a href="https://archiveofourown.org/works/42">X</a>'),
+      isNull,
+    );
     for (final link in [
       'https://archiveofourown.org.example.org/works/42',
       'https://user@archiveofourown.org/works/42',
@@ -57,11 +64,25 @@ void main() {
     ]) {
       expect(metadata(export(url: link)), isNull);
     }
-    expect(metadata(export(extra: '<p>Posted originally on the Archive of Our Own at <a href="https://archiveofourown.org/works/123">X</a>.</p>')), isNull);
+    expect(
+      metadata(
+        export(
+          extra:
+              '<p>Posted originally on the Archive of Our Own at <a href="https://archiveofourown.org/works/123">X</a>.</p>',
+        ),
+      ),
+      isNull,
+    );
   });
 
   test('rejects malformed UTF-8 and oversized files', () {
-    expect(Ao3ImportMetadata.tryParse(Uint8List.fromList([0xC0, 0xFF])), isNull);
-    expect(Ao3ImportMetadata.tryParse(Uint8List(Ao3ImportMetadata.maxFileBytes + 1)), isNull);
+    expect(
+      Ao3ImportMetadata.tryParse(Uint8List.fromList([0xC0, 0xFF])),
+      isNull,
+    );
+    expect(
+      Ao3ImportMetadata.tryParse(Uint8List(Ao3ImportMetadata.maxFileBytes + 1)),
+      isNull,
+    );
   });
 }

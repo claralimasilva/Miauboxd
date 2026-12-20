@@ -66,7 +66,8 @@ class Ao3ImportMetadata {
       // The official export can prepend a disclaimer before the source line.
       // A relaxed match still requires the official homepage link in that
       // specific message paragraph, not anywhere in the work.
-      final officialMessage = p.classes.contains('message') &&
+      final officialMessage =
+          p.classes.contains('message') &&
           phrase.contains(sourcePhrase) &&
           p.querySelector('a[href="https://archiveofourown.org/"]') != null;
       if (!phrase.startsWith(sourcePhrase) && !officialMessage) continue;
@@ -80,12 +81,15 @@ class Ao3ImportMetadata {
     final byline = meta.querySelector('.byline') ?? meta.querySelector('h2');
     final summary = meta.querySelector('blockquote.userstuff');
     final linkedAuthors = _distinct(
-      (byline?.querySelectorAll('a[rel~="author"]') ?? const <Element>[])
-          .map((a) => a.text),
+      (byline?.querySelectorAll('a[rel~="author"]') ?? const <Element>[]).map(
+        (a) => a.text,
+      ),
       30,
     );
-    final plainAuthor = _clean(byline?.text, 240)
-        .replaceFirst(RegExp(r'^by +', caseSensitive: false), '');
+    final plainAuthor = _clean(
+      byline?.text,
+      240,
+    ).replaceFirst(RegExp(r'^by +', caseSensitive: false), '');
     final authors = linkedAuthors.isNotEmpty
         ? linkedAuthors
         : _distinct([plainAuthor], 30);
@@ -93,15 +97,15 @@ class Ao3ImportMetadata {
     String? term;
     for (final node in taxonomy.children) {
       if (node.localName == 'dt') {
-        term = _clean(node.text, 90).toLowerCase().replaceFirst(
-          RegExp(r':$'),
-          '',
-        );
+        term = _clean(
+          node.text,
+          90,
+        ).toLowerCase().replaceFirst(RegExp(r':$'), '');
       } else if (node.localName == 'dd' && term != null) {
         final links = node.querySelectorAll('a');
-        termValues.putIfAbsent(term, () => []).addAll(
-          links.isEmpty ? [node.text] : links.map((a) => a.text),
-        );
+        termValues
+            .putIfAbsent(term, () => [])
+            .addAll(links.isEmpty ? [node.text] : links.map((a) => a.text));
         term = null;
       }
     }
@@ -113,8 +117,7 @@ class Ao3ImportMetadata {
     return Ao3ImportMetadata(
       workId: ids.single,
       summary: _clean(
-        summary?.text ??
-            termValues['summary']?.firstOrNull,
+        summary?.text ?? termValues['summary']?.firstOrNull,
         4000,
       ),
       characters: values(['character', 'characters'], 30),
@@ -125,9 +128,11 @@ class Ao3ImportMetadata {
       ratings: values(['rating', 'ratings'], 8),
       warnings: values(['archive warning', 'archive warnings', 'warnings'], 20),
       chapterHeadings: _distinct(
-        doc.querySelectorAll(
-          '#chapters .chapter .meta h2, #chapters .chapter .meta h3',
-        ).map((element) => element.text),
+        doc
+            .querySelectorAll(
+              '#chapters .chapter .meta h2, #chapters .chapter .meta h3',
+            )
+            .map((element) => element.text),
         2000,
       ),
     );

@@ -250,7 +250,10 @@ class _EntryDialogState extends State<EntryDialog> {
       fill(bookAuthor, metadata.author);
       fill(bookPublisher, metadata.publisher);
       fill(synopsis, metadata.synopsis);
-      fill(bookCharacters, normalizeBookCharacters(metadata.characters).join('\n'));
+      fill(
+        bookCharacters,
+        normalizeBookCharacters(metadata.characters).join('\n'),
+      );
     });
   }
 
@@ -258,7 +261,9 @@ class _EntryDialogState extends State<EntryDialog> {
     if (_choosingFanficFile) return;
     setState(() => _choosingFanficFile = true);
     try {
-      final picked = await LocalReadingAttachment.pick(() => mounted && bookFanfic);
+      final picked = await LocalReadingAttachment.pick(
+        () => mounted && bookFanfic,
+      );
       if (picked == null || !mounted || !bookFanfic) return;
       setState(() {
         _newFanficAttachment = picked;
@@ -1204,14 +1209,19 @@ class _EntryDialogState extends State<EntryDialog> {
                               if (!value) _newFanficAttachment = null;
                             }),
                     ),
-                    if (bookFanfic && currentEntry == null &&
+                    if (bookFanfic &&
+                        currentEntry == null &&
                         widget.onNewFanficAttachment != null)
                       OutlinedButton.icon(
                         icon: const Icon(Icons.attach_file_rounded),
-                        label: Text(_newFanficAttachment == null
-                            ? 'Anexar arquivo'
-                            : 'Trocar arquivo da fanfic'),
-                        onPressed: _choosingFanficFile ? null : _pickNewFanficFile,
+                        label: Text(
+                          _newFanficAttachment == null
+                              ? 'Anexar arquivo'
+                              : 'Trocar arquivo da fanfic',
+                        ),
+                        onPressed: _choosingFanficFile
+                            ? null
+                            : _pickNewFanficFile,
                       ),
                     if (bookFanfic && _newFanficAttachment != null)
                       Text(_newFanficAttachment!.filename),
@@ -1387,7 +1397,8 @@ class _EntryDialogState extends State<EntryDialog> {
             minimumSize: const Size(48, 48),
             padding: const EdgeInsets.symmetric(horizontal: 16),
           ),
-          onPressed: (status == null && rating <= 0) || _adding || _choosingFanficFile
+          onPressed:
+              (status == null && rating <= 0) || _adding || _choosingFanficFile
               ? null
               : () async {
                   if (!form.currentState!.validate()) return;

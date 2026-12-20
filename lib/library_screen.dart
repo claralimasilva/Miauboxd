@@ -1302,8 +1302,12 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
       return;
     }
-    if (result == null || savingProgress ||
-        (newFanficFile != null && ownerAtOpen != MiauCloud.localAccountRevision.value)) return;
+    if (result == null ||
+        savingProgress ||
+        (newFanficFile != null &&
+            ownerAtOpen != MiauCloud.localAccountRevision.value)) {
+      return;
+    }
     final index = items.indexWhere((item) => item.id == result.id);
     if (index >= 0 &&
         (savedEntry == null ||
@@ -1338,9 +1342,15 @@ class _LibraryScreenState extends State<LibraryScreen>
       } catch (_) {
         // A storage failure must not undo the successfully saved ficha.
       }
-      if (!attached && mounted && ownerAtOpen == MiauCloud.localAccountRevision.value) {
+      if (!attached &&
+          mounted &&
+          ownerAtOpen == MiauCloud.localAccountRevision.value) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Ficha salva. Anexe o arquivo novamente nos detalhes.')),
+          const SnackBar(
+            content: Text(
+              'Ficha salva. Anexe o arquivo novamente nos detalhes.',
+            ),
+          ),
         );
       }
     }

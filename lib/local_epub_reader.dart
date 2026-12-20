@@ -17,8 +17,13 @@ import 'local_epub_store.dart';
 
 /// A picked file stays in memory until the work is saved.
 class LocalReadingAttachment {
-  LocalReadingAttachment._(this.filename, this._bytes, this.metadata,
-      this._pages, this._ownerRevision);
+  LocalReadingAttachment._(
+    this.filename,
+    this._bytes,
+    this.metadata,
+    this._pages,
+    this._ownerRevision,
+  );
 
   final String filename;
   final Uint8List _bytes;
@@ -28,8 +33,8 @@ class LocalReadingAttachment {
 
   static Future<LocalReadingAttachment?> pick(bool Function() stillOpen) async {
     final ownerRevision = MiauCloud.localAccountRevision.value;
-    bool isActive() => stillOpen() &&
-        ownerRevision == MiauCloud.localAccountRevision.value;
+    bool isActive() =>
+        stillOpen() && ownerRevision == MiauCloud.localAccountRevision.value;
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: const ['epub', 'html', 'htm'],
@@ -63,18 +68,30 @@ class LocalReadingAttachment {
       data.add(chunk);
     }
     final bytes = data.takeBytes();
-    final document = await compute(LocalEpub.parseAttachment, (source.name, bytes));
+    final document = await compute(LocalEpub.parseAttachment, (
+      source.name,
+      bytes,
+    ));
     if (!isActive()) return null;
-    return LocalReadingAttachment._(source.name, bytes, document.metadata,
-        document.numberedPages, ownerRevision);
+    return LocalReadingAttachment._(
+      source.name,
+      bytes,
+      document.metadata,
+      document.numberedPages,
+      ownerRevision,
+    );
   }
 
   Future<bool> save(String bookId) async {
     if (_ownerRevision != MiauCloud.localAccountRevision.value) return false;
     final storageKey = await EpubShelf.key(bookId, fresh: true);
     if (_ownerRevision != MiauCloud.localAccountRevision.value) return false;
-    await EpubShelf.store.save(storageKey, _bytes, filename: filename,
-      numberedPages: _pages ?? 0);
+    await EpubShelf.store.save(
+      storageKey,
+      _bytes,
+      filename: filename,
+      numberedPages: _pages ?? 0,
+    );
     EpubShelf.revision.value++;
     return true;
   }
@@ -153,7 +170,10 @@ class EpubShelf {
       }
       final saved = await store.read(storageKey);
       if (saved == null) return (hasFile: false, pages: null);
-      final epub = await compute(LocalEpub.parseAttachment, (saved.filename, saved.bytes));
+      final epub = await compute(LocalEpub.parseAttachment, (
+        saved.filename,
+        saved.bytes,
+      ));
       return (hasFile: true, pages: epub.numberedPages);
     } catch (_) {
       return (hasFile: hasFile, pages: null);
@@ -257,7 +277,8 @@ class _EpubCoverBadgeState extends State<EpubCoverBadge> {
   @override
   void didUpdateWidget(EpubCoverBadge oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.bookId != widget.bookId || oldWidget.fanfic != widget.fanfic) {
+    if (oldWidget.bookId != widget.bookId ||
+        oldWidget.fanfic != widget.fanfic) {
       _available = EpubShelf.contains(widget.bookId);
     }
   }
@@ -357,7 +378,9 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
     if (mounted) {
       setState(() {
         _available = EpubShelf.pagination(widget.bookId);
-        _ao3Link = widget.fanfic ? EpubShelf.fanficAo3Link(widget.bookId) : null;
+        _ao3Link = widget.fanfic
+            ? EpubShelf.fanficAo3Link(widget.bookId)
+            : null;
       });
     }
   }
@@ -504,7 +527,8 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
                     FutureBuilder<Uri?>(
                       future: _ao3Link,
                       builder: (context, snapshot) {
-                        final url = snapshot.connectionState == ConnectionState.done
+                        final url =
+                            snapshot.connectionState == ConnectionState.done
                             ? snapshot.data
                             : null;
                         return url == null
@@ -513,8 +537,13 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
                                 onPressed: _busy
                                     ? null
                                     : () => _run(() async {
-                                        if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
-                                          throw const FormatException('Não foi possível abrir o AO3.');
+                                        if (!await launchUrl(
+                                          url,
+                                          mode: LaunchMode.externalApplication,
+                                        )) {
+                                          throw const FormatException(
+                                            'Não foi possível abrir o AO3.',
+                                          );
                                         }
                                       }),
                                 icon: const Icon(Icons.open_in_new_rounded),
