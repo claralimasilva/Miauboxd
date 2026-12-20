@@ -109,8 +109,9 @@ class _KoSyncSettingsDialogState extends State<_KoSyncSettingsDialog> {
         },
       );
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => _message = 'Não foi possível salvar os ajustes.');
+      }
     } finally {
       client.close();
       if (mounted) setState(() => _busy = false);
@@ -131,8 +132,9 @@ class _KoSyncSettingsDialogState extends State<_KoSyncSettingsDialog> {
             'Conexão removida deste aparelho. Nada foi apagado do servidor.';
       });
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => _message = 'Não foi possível remover a conexão.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
