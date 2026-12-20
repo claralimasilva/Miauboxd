@@ -21,46 +21,55 @@ void main() {
     expect(await MiauRewardStore(prefs).unlock([film]), isEmpty);
     expect(MiauRewardStore(prefs).read(), contains('film1'));
   });
-  test('undoing a book removes its medal but keeps still eligible rewards', () async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    final store = MiauRewardStore(prefs);
-    final book = MediaEntry(
-      id: 'book',
-      title: 'Livro Teste',
-      kind: MediaKind.book,
-      status: MediaStatus.completed,
-    );
-    final second = MediaEntry(
-      id: 'second',
-      title: 'Outro Livro',
-      kind: MediaKind.book,
-      status: MediaStatus.completed,
-    );
-    final film = MediaEntry(
-      id: 'film',
-      title: 'Filme Teste',
-      kind: MediaKind.film,
-      status: MediaStatus.completed,
-    );
-    await store.unlock([book, second, film]);
-    final filmDate = store.read()['film1'];
-    final bookDate = store.read()['book1'];
-    book.status = MediaStatus.active;
-    expect(await store.unlock([book, second, film]), isEmpty);
-    expect(store.read()['book1'], bookDate);
-    second.status = MediaStatus.active;
-    expect(store.readEligible([book, second, film]), isNot(contains('book1')));
-    expect(await store.unlock([book, second, film]), isEmpty);
-    expect(store.read(), isNot(contains('book1')));
-    expect(store.read()['film1'], filmDate);
-    book.status = MediaStatus.completed;
-    expect((await store.unlock([book, second, film])).map((r) => r.id), ['book1']);
-  });
+  test(
+    'undoing a book removes its medal but keeps still eligible rewards',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final store = MiauRewardStore(prefs);
+      final book = MediaEntry(
+        id: 'book',
+        title: 'Livro Teste',
+        kind: MediaKind.book,
+        status: MediaStatus.completed,
+      );
+      final second = MediaEntry(
+        id: 'second',
+        title: 'Outro Livro',
+        kind: MediaKind.book,
+        status: MediaStatus.completed,
+      );
+      final film = MediaEntry(
+        id: 'film',
+        title: 'Filme Teste',
+        kind: MediaKind.film,
+        status: MediaStatus.completed,
+      );
+      await store.unlock([book, second, film]);
+      final filmDate = store.read()['film1'];
+      final bookDate = store.read()['book1'];
+      book.status = MediaStatus.active;
+      expect(await store.unlock([book, second, film]), isEmpty);
+      expect(store.read()['book1'], bookDate);
+      second.status = MediaStatus.active;
+      expect(
+        store.readEligible([book, second, film]),
+        isNot(contains('book1')),
+      );
+      expect(await store.unlock([book, second, film]), isEmpty);
+      expect(store.read(), isNot(contains('book1')));
+      expect(store.read()['film1'], filmDate);
+      book.status = MediaStatus.completed;
+      expect((await store.unlock([book, second, film])).map((r) => r.id), [
+        'book1',
+      ]);
+    },
+  );
 
   test('a goal relocks when its qualifying reading is removed', () async {
     SharedPreferences.setMockInitialValues({
-      miauGoalsKey: '[{"id":"goal","title":"Ler","metric":"books","target":1,"start":"2026-01-01","end":"2027-01-01","annual":true}]',
+      miauGoalsKey:
+          '[{"id":"goal","title":"Ler","metric":"books","target":1,"start":"2026-01-01","end":"2027-01-01","annual":true}]',
     });
     final prefs = await SharedPreferences.getInstance();
     final book = MediaEntry(
