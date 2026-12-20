@@ -262,8 +262,8 @@ class BookCatalog {
         .toList();
     if (isbn.isNotEmpty && parsed.isNotEmpty) return _rank(parsed);
     if (parsed.any((book) => _matches(book, query))) {
-      return _shortArticleTitle(query)
-          ? _withAppleBooks(parsed, query, query)
+      return _shortTitleSearch(query, parsed)
+          ? _withAppleBooks(parsed, query, query, international: true)
           : _rankSearch(parsed, query);
     }
 
@@ -294,34 +294,58 @@ class BookCatalog {
     );
     final works = _list(open?['docs']).map(_openWork).whereType<BookEdition>();
     final known = [...parsed, ...works];
-    if (!_shortArticleTitle(query) &&
-        known.any((book) => _matches(book, query))) {
+    final shortTitle = _shortTitleSearch(query, known);
+    if (!shortTitle && known.any((book) => _matches(book, query))) {
       return _rankSearch(known, query);
     }
-    return _withAppleBooks(known, query, providerQuery);
+    return _withAppleBooks(
+      known,
+      query,
+      providerQuery,
+      international: shortTitle,
+    );
   }
 
   Future<List<BookEdition>> _withAppleBooks(
     Iterable<BookEdition> known,
     String query,
-    String providerQuery,
-  ) async {
-    // The local Apple Books storefront can expose editions not
-    // indexed in the global catalogs. Only use factual metadata and its link.
-    final apple = await _json(
-      Uri.https('itunes.apple.com', '/search', {
-        'term': providerQuery,
-        'country': 'br',
-        'media': 'ebook',
-        'entity': 'ebook',
-        'limit': '12',
-      }),
-    );
-    final ebooks = _list(apple?['results'])
-        .map(_apple)
-        .whereType<BookEdition>()
-        .where((book) => _matches(book, query));
-    return _rankSearch([...known, ...ebooks], query);
+    String providerQuery, {
+    required bool international,
+  }) async {
+    Future<List<BookEdition>> storefront(String country) async {
+      final apple = await _json(
+        Uri.https('itunes.apple.com', '/search', {
+          'term': providerQuery,
+          'country': country,
+          'media': 'ebook',
+          'entity': 'ebook',
+          'limit': '12',
+        }),
+      );
+      return _list(apple?['results'])
+          .map(_apple)
+          .whereType<BookEdition>()
+          .where((book) => _matches(book, query))
+          .toList();
+    }
+
+    if (!international) {
+      return _rankSearch([...known, ...await storefront('br')], query);
+    }
+
+    // A regional catalog may contain a different exact-title edition. Check
+    // both stores concurrently and alternate their ranked results.
+    final [local, other] = await Future.wait([
+      storefront('br'),
+      storefront('us'),
+    ]);
+    return _rankSearch([
+      for (var i = 0; i < local.length || i < other.length; i++) ...[
+        if (i < local.length) local[i],
+        if (i < other.length) other[i],
+      ],
+      ...known,
+    ], query);
   }
 
   static List<String> _tokens(String text) {
@@ -355,12 +379,15 @@ class BookCatalog {
     return (title: match[1]!.trim(), author: match[2]!.trim());
   }
 
-  // For short titles, another work with the same name must not hide the
-  // editions found in the local storefront.
-  static bool _shortArticleTitle(String query) {
-    final words = _tokens(query);
-    return words.length == 2 &&
-        const {'a', 'as', 'o', 'os', 'the', 'an'}.contains(words.first);
+  static bool _shortTitleSearch(String query, Iterable<BookEdition> books) {
+    final terms = _tokens(query);
+    if (terms.length != 2) return false;
+    final title = terms.join(' ');
+    if (books.any((book) => _tokens(book.title).take(2).join(' ') == title)) {
+      return true;
+    }
+    // Keep a clear author-only search on its original path.
+    return !books.any((book) => _tokens(book.author).join(' ') == title);
   }
 
   static bool _matches(BookEdition book, String query) {

@@ -59,6 +59,9 @@ void main() {
               });
             case 'itunes.apple.com':
               expect(r.url.queryParameters['term'], 'The Extra');
+              if (r.url.queryParameters['country'] == 'us') {
+                return json({'results': []});
+              }
               expect(r.url.queryParameters['country'], 'br');
               return json({
                 'results': [
@@ -79,11 +82,51 @@ void main() {
       );
       final results = await catalog.search('The Extra');
       expect(results.map((book) => book.author), [
-        'Outra pessoa',
         'Annie Neugebauer',
+        'Outra pessoa',
       ]);
     },
   );
+
+  test('Open Wide by title finds Jessica Gross in another storefront', () async {
+    final countries = <String>{};
+    final catalog = BookCatalog(
+      MockClient((r) async {
+        switch (r.url.host) {
+          case 'www.googleapis.com':
+            return json({}, 429);
+          case 'openlibrary.org':
+            return json({'docs': []});
+          case 'itunes.apple.com':
+            expect(r.url.queryParameters['term'], 'Open Wide');
+            final country = r.url.queryParameters['country']!;
+            countries.add(country);
+            return json({
+              'results': [
+                {
+                  'kind': 'ebook',
+                  'trackId': country == 'us' ? 6741887492 : 1111,
+                  'trackName': 'Open Wide',
+                  'artistName':
+                      country == 'us' ? 'Jessica Gross' : 'Outra pessoa',
+                  'trackViewUrl':
+                      'https://books.apple.com/$country/book/open-wide/'
+                      'id${country == 'us' ? 6741887492 : 1111}',
+                },
+              ],
+            });
+          default:
+            throw StateError('Unexpected request');
+        }
+      }),
+    );
+    final results = await catalog.search('Open Wide');
+    expect(countries, {'br', 'us'});
+    expect(results.map((book) => book.author), [
+      'Outra pessoa',
+      'Jessica Gross',
+    ]);
+  });
 
   test('exact ISBN uses edition cover and linked work synopsis', () async {
     var calls = 0;
@@ -213,6 +256,7 @@ void main() {
       expect(calls, [
         'www.googleapis.com',
         'openlibrary.org',
+        'itunes.apple.com',
         'itunes.apple.com',
       ]);
     },
