@@ -4,6 +4,7 @@ begin;
 create table public.miauboxd_friendships (
   member_low uuid not null references public.miauboxd_social_profiles(user_id) on delete cascade,
   member_high uuid not null references public.miauboxd_social_profiles(user_id) on delete cascade,
+  request_id uuid not null unique default gen_random_uuid(),
   requested_by uuid not null,
   requested_at timestamptz not null default clock_timestamp(),
   accepted_at timestamptz,
@@ -23,7 +24,7 @@ using ((select auth.uid()) in (member_low,member_high)
   and not miauboxd_private.is_blocked(
     case when member_low=(select auth.uid()) then member_high else member_low end));
 
-create function public.miauboxd_friendship_change(p_other uuid,p_action text)
+create function public.miauboxd_friendship_change(p_other uuid,p_action text,p_request uuid default null)
 returns text language plpgsql security definer set search_path='' as $$
 declare
   actor uuid:=auth.uid();
@@ -32,11 +33,17 @@ declare
   pair public.miauboxd_friendships%rowtype;
 begin
   if actor is null or p_other is null or actor=p_other or p_action is null or
-    p_action not in ('request','accept','remove') then
+    p_action not in ('request','accept','decline','cancel','remove') then
     raise exception 'Invalid friendship action' using errcode='22023';
   end if;
   perform miauboxd_private.lock_pair(actor,p_other);
-  if p_action='remove' then
+  select * into pair from public.miauboxd_friendships where member_low=lo and member_high=hi;
+  if p_action in ('decline','cancel','remove') then
+    if pair.request_id is distinct from p_request or p_request is null then return 'stale'; end if;
+    if (p_action='remove' and pair.accepted_at is null)
+      or (p_action<>'remove' and pair.accepted_at is not null)
+      or (p_action='decline' and pair.requested_by=actor)
+      or (p_action='cancel' and pair.requested_by<>actor) then return 'stale'; end if;
     delete from public.miauboxd_friendships where member_low=lo and member_high=hi;
     return 'none';
   end if;
@@ -44,9 +51,9 @@ begin
     or not exists(select 1 from public.miauboxd_social_profiles where user_id=actor and not moderated) then
     raise exception 'Friendship unavailable' using errcode='42501';
   end if;
-  select * into pair from public.miauboxd_friendships where member_low=lo and member_high=hi;
   if p_action='accept' then
-    if not found or pair.requested_by=actor or not exists(
+    if pair.request_id is distinct from p_request or p_request is null then return 'stale'; end if;
+    if pair.requested_by=actor or not exists(
       select 1 from public.miauboxd_social_profiles where user_id=p_other and not moderated
     ) then
       raise exception 'Friendship unavailable' using errcode='42501';
@@ -55,7 +62,7 @@ begin
       where member_low=lo and member_high=hi and accepted_at is null;
     return 'friends';
   end if;
-  if found then
+  if pair.request_id is not null then
     if pair.accepted_at is not null then return 'friends'; end if;
     if pair.requested_by=actor then return 'sent'; end if;
     return 'received';
@@ -68,8 +75,8 @@ begin
     values(lo,hi,actor);
   return 'sent';
 end $$;
-revoke all on function public.miauboxd_friendship_change(uuid,text) from public,anon,authenticated;
-grant execute on function public.miauboxd_friendship_change(uuid,text) to authenticated;
+revoke all on function public.miauboxd_friendship_change(uuid,text,uuid) from public,anon,authenticated;
+grant execute on function public.miauboxd_friendship_change(uuid,text,uuid) to authenticated;
 
 create function miauboxd_private.remove_friendship_on_block()
 returns trigger language plpgsql security definer set search_path='' as $$
@@ -87,9 +94,9 @@ for each row execute function miauboxd_private.remove_friendship_on_block();
 -- The notification drawer may display a private requester's name only to
 -- the person they explicitly sent the pending request to.
 create function public.miauboxd_friendship_inbox(p_offset integer default 0)
-returns table(sender_id uuid,display_name text,requested_at timestamptz)
+returns table(request_id uuid,sender_id uuid,display_name text,requested_at timestamptz)
 language sql stable security definer set search_path='' as $$
-  select p.user_id,p.display_name,f.requested_at
+  select f.request_id,p.user_id,p.display_name,f.requested_at
   from public.miauboxd_friendships f
   join public.miauboxd_social_profiles p on p.user_id=f.requested_by and not p.moderated
   join public.miauboxd_social_profiles viewer on viewer.user_id=auth.uid() and not viewer.moderated
