@@ -36,9 +36,14 @@ amizades antes do aceite. Não remover a estrutura legada antes de validar a tra
   contas unilaterais, desativação de notificações, duplicatas e remoção ou
   bloqueio antes do envio. Validar em dois dispositivos com o app fechado.
 
-A base de amizades não altera o feed, não envia notificações nem configura
-produção. Interface, visibilidade das consultas e envio precisam entrar antes
-de este trabalho ser considerado pronto.
+A lista de Amigos já permite remoção bilateral com confirmação. O Android
+mostra Aceitar e Recusar para o convite, com um ticket local de uso único
+vinculado à conta, dispositivo, pedido e prazo. Um pedido antigo não reaproveita
+a ação para um vínculo diferente. Nada está habilitado em produção.
+
+O feed de atividades entre amigos, o envio dos cinco tipos de obra e a
+verificação em dois dispositivos ainda precisam estar concluídos antes de
+este trabalho ser considerado pronto.
 
 O dispatcher de convites usa `MIAU_FRIEND_INVITE_PUSH_ENABLED`, desligado
 por padrão. Mantenha desligado até aplicar a migração de convites e validar
