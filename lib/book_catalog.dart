@@ -386,6 +386,17 @@ class BookCatalog {
     final terms = _tokens(query);
     if (terms.length != 2) return false;
     final title = terms.join(' ');
+    // An exact and complete edition already satisfies the search without
+    // introducing two more calls. Incomplete or ambiguous results may not.
+    if (books.any(
+      (book) =>
+          _tokens(book.title).join(' ') == title &&
+          book.isbn.isNotEmpty &&
+          book.coverUrl.isNotEmpty &&
+          book.description.isNotEmpty,
+    )) {
+      return false;
+    }
     if (books.any((book) => _tokens(book.title).take(2).join(' ') == title)) {
       return true;
     }
@@ -480,7 +491,7 @@ class BookCatalog {
           .replaceAll(RegExp(r'<[^>]+>'), ' ')
           .replaceAll(RegExp(r'\s+'), ' ')
           .trim(),
-      sourceUrl: link.replace(query: '').toString(),
+      sourceUrl: link.toString().split(RegExp(r'[?#]')).first,
       publicationDate: _text(item?['releaseDate']).split('T').first,
       provider: 'Apple Books',
     );
@@ -496,7 +507,7 @@ class BookCatalog {
         !url.path.startsWith('/image/thumb/')) {
       return '';
     }
-    return url.replace(query: '', fragment: '').toString();
+    return url.toString().split(RegExp(r'[?#]')).first;
   }
 
   Future<Map<String, dynamic>?> _json(Uri uri) async {
