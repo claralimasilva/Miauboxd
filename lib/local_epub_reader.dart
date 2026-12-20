@@ -512,7 +512,10 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
         chosenCover = preview;
       }
     }
-    if (!mounted || widget.bookId != bookId) return;
+    // The owner can change while the cover confirmation is open. Recheck
+    // before creating a library entry, not just before writing the local file.
+    final stillInAccount = await EpubShelf.key(bookId, fresh: true) == storageKey;
+    if (!mounted || !stillInAccount || widget.bookId != bookId) return;
     if (!widget.saved && !(await widget.ensureSaved?.call() ?? false)) return;
     if (!mounted || await EpubShelf.key(bookId, fresh: true) != storageKey) {
       return;
