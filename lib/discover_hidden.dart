@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'library.dart';
 
 const discoverHiddenKey = 'discover_hidden_works_v1';

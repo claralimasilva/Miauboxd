@@ -1,6 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+
 import 'cloud_backup.dart';
 import 'library.dart';
 import 'social_connections.dart';
@@ -95,9 +96,8 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
         return;
       }
       final revision = SocialConnections.revision;
-      final events = await SocialLibrary(
-        _cloud,
-      ).feed(expectedUser: user, limit: 3);
+      final events = await SocialLibrary(_cloud)
+          .feed(expectedUser: user, limit: 3);
       if (!mounted || generation != _generation) return;
       setState(() {
         _events = events;

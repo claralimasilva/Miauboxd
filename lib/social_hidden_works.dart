@@ -21,9 +21,9 @@ class SocialHiddenWorks {
   static const _pageSize = 100;
   static final _keyPattern = RegExp(r'^[0-9a-f]{64}$');
 
-  Uri _uri(Map<String, String> query) => Uri.parse(
-    '$cloudUrl/rest/v1/miauboxd_social_hidden_works',
-  ).replace(queryParameters: query);
+  Uri _uri(Map<String, String> query) =>
+      Uri.parse('$cloudUrl/rest/v1/miauboxd_social_hidden_works')
+          .replace(queryParameters: query);
 
   void _check(http.Response response) {
     if (response.statusCode < 200 || response.statusCode >= 300) {

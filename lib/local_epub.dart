@@ -33,8 +33,12 @@ String _metadataText(String? value, int max) {
 }
 
 class LocalEpub {
-  LocalEpub._(this.title, List<LocalEpubChapter> chapters, this.numberedPages, this.metadata)
-    : chapters = List.unmodifiable(chapters);
+  LocalEpub._(
+    this.title,
+    List<LocalEpubChapter> chapters,
+    this.numberedPages,
+    this.metadata,
+  ) : chapters = List.unmodifiable(chapters);
 
   final String title;
   final int? numberedPages;
@@ -256,9 +260,10 @@ class LocalEpub {
       const dc = 'http://purl.org/dc/elements/1.1/';
       Iterable<XmlElement> fields(String name) =>
           metadata?.childElements.where(
-            (element) => element.name.local == name &&
-                element.name.namespaceUri == dc,
-          ) ?? const <XmlElement>[];
+            (element) =>
+                element.name.local == name && element.name.namespaceUri == dc,
+          ) ??
+          const <XmlElement>[];
       final description = fields('description').firstOrNull?.innerText;
       var synopsis = '';
       if (description != null && description.length <= 32000) {
@@ -276,11 +281,18 @@ class LocalEpub {
       };
       final fileMetadata = LocalBookFileMetadata(
         title: _metadataText(fields('title').firstOrNull?.innerText, 300),
-        author: _metadataText(fields('creator').take(12)
-            .map((item) => _metadataText(item.innerText, 240))
-            .where((name) => name.isNotEmpty)
-            .join(', '), 240),
-        publisher: _metadataText(fields('publisher').firstOrNull?.innerText, 240),
+        author: _metadataText(
+          fields('creator')
+              .take(12)
+              .map((item) => _metadataText(item.innerText, 240))
+              .where((name) => name.isNotEmpty)
+              .join(', '),
+          240,
+        ),
+        publisher: _metadataText(
+          fields('publisher').firstOrNull?.innerText,
+          240,
+        ),
         synopsis: synopsis,
         ao3WorkUrl: ao3Ids.length == 1
             ? Uri.https('archiveofourown.org', '/works/${ao3Ids.single}')

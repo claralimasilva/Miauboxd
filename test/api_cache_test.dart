@@ -339,9 +339,8 @@ void main() {
       clock: () => DateTime.utc(2031, 1, 1),
     );
     expect(
-      (await client.get(
-        Uri.parse('https://www.omdbapi.com/?i=tt456'),
-      )).statusCode,
+      (await client.get(Uri.parse('https://www.omdbapi.com/?i=tt456')))
+          .statusCode,
       429,
     );
   });

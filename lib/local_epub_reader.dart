@@ -194,7 +194,8 @@ class EpubShelf {
       hasFile = true;
       isHtml = LocalEpub.isHtmlFilename(info.filename);
       if (isHtml) return (hasFile: true, pages: null, isHtml: true);
-      if (isLocalPdfName(info.filename)) return (hasFile: true, pages: null, isHtml: false);
+      if (isLocalPdfName(info.filename))
+        return (hasFile: true, pages: null, isHtml: false);
       final recorded = info.numberedPages;
       if (recorded != null) {
         return (
@@ -226,10 +227,12 @@ class EpubShelf {
       return null;
     }
     final pdf = isLocalPdfName(saved.filename);
-    final epub = pdf ? null : await compute(LocalEpub.parseAttachment, (
-      saved.filename,
-      saved.bytes,
-    ));
+    final epub = pdf
+        ? null
+        : await compute(LocalEpub.parseAttachment, (
+            saved.filename,
+            saved.bytes,
+          ));
     if (!context.mounted || await key(bookId, fresh: true) != storageKey) {
       return null;
     }
@@ -262,6 +265,7 @@ class EpubShelf {
       });
       return pending;
     }
+
     if (!context.mounted) return null;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -425,7 +429,8 @@ class _EpubCoverBadgeState extends State<EpubCoverBadge> {
   @override
   void didUpdateWidget(EpubCoverBadge oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.bookId != widget.bookId || oldWidget.fanfic != widget.fanfic) {
+    if (oldWidget.bookId != widget.bookId ||
+        oldWidget.fanfic != widget.fanfic) {
       _available = EpubShelf.contains(widget.bookId);
     }
   }
@@ -507,7 +512,9 @@ class EpubDetailsActions extends StatefulWidget {
 class _EpubDetailsActionsState extends State<EpubDetailsActions> {
   late Future<({bool hasFile, int? pages, bool isHtml})> _available =
       EpubShelf.pagination(widget.bookId);
-  late Future<Uri?>? _ao3Link = widget.fanfic ? EpubShelf.fanficAo3Link(widget.bookId) : null;
+  late Future<Uri?>? _ao3Link = widget.fanfic
+      ? EpubShelf.fanficAo3Link(widget.bookId)
+      : null;
   bool _busy = false;
   String? _notice;
 
@@ -522,7 +529,9 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
     if (mounted) {
       setState(() {
         _available = EpubShelf.pagination(widget.bookId);
-        _ao3Link = widget.fanfic ? EpubShelf.fanficAo3Link(widget.bookId) : null;
+        _ao3Link = widget.fanfic
+            ? EpubShelf.fanficAo3Link(widget.bookId)
+            : null;
       });
     }
   }
@@ -530,7 +539,8 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
   @override
   void didUpdateWidget(EpubDetailsActions oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.bookId != widget.bookId || oldWidget.fanfic != widget.fanfic) {
+    if (oldWidget.bookId != widget.bookId ||
+        oldWidget.fanfic != widget.fanfic) {
       _available = EpubShelf.pagination(widget.bookId);
       _ao3Link = widget.fanfic ? EpubShelf.fanficAo3Link(widget.bookId) : null;
     }
@@ -631,7 +641,9 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
     final bytes = data.takeBytes();
     final pdf = isLocalPdfName(source.name);
     if (pdf) await validateLocalPdf(bytes);
-    final document = pdf ? null : await compute(LocalEpub.parseAttachment, (source.name, bytes));
+    final document = pdf
+        ? null
+        : await compute(LocalEpub.parseAttachment, (source.name, bytes));
     if (!mounted || widget.bookId != bookId) return;
     Uint8List? chosenCover;
     if (!isHtml && !pdf) {
@@ -663,8 +675,11 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
       numberedPages: document?.numberedPages ?? 0,
       cover: chosenCover,
     );
-    if (mounted && document != null && widget.bookId == bookId &&
-        await EpubShelf.key(bookId, fresh: true) == storageKey && mounted) {
+    if (mounted &&
+        document != null &&
+        widget.bookId == bookId &&
+        await EpubShelf.key(bookId, fresh: true) == storageKey &&
+        mounted) {
       widget.onMetadata?.call(document.metadata);
     }
     EpubShelf.revision.value++;

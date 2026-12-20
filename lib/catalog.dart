@@ -68,10 +68,11 @@ const _titleConnectors = {
   'an',
 };
 
-List<String> _titleWords(String value) => SearchIntentModel.normalize(value)
-    .split(' ')
-    .where((word) => word.isNotEmpty && !_titleConnectors.contains(word))
-    .toList();
+List<String> _titleWords(String value) =>
+    SearchIntentModel.normalize(value)
+        .split(' ')
+        .where((word) => word.isNotEmpty && !_titleConnectors.contains(word))
+        .toList();
 
 bool _oneTitleEdit(String first, String second) {
   if (first.length < 5 ||
@@ -238,18 +239,16 @@ class Catalog {
       }
       final now = DateTime.now();
       String date(DateTime value) => value.toIso8601String().split('T').first;
-      final data =
-          await get(
-                Uri.https('api.rawg.io', '/api/games', {
-                  'key': rawg,
-                  'page': '$page',
-                  'page_size': '15',
-                  'ordering': '-added',
-                  'dates':
-                      '${date(now.subtract(const Duration(days: 90)))},${date(now)}',
-                }),
-              )
-              as JsonMap;
+      final data = await get(
+        Uri.https('api.rawg.io', '/api/games', {
+          'key': rawg,
+          'page': '$page',
+          'page_size': '15',
+          'ordering': '-added',
+          'dates':
+              '${date(now.subtract(const Duration(days: 90)))},${date(now)}',
+        }),
+      ) as JsonMap;
       return (data['results'] as List)
           .whereType<JsonMap>()
           .map(
@@ -269,15 +268,13 @@ class Catalog {
       throw const CatalogException('Configure a chave TMDB nos Ajustes.');
     }
     final type = kind == MediaKind.film ? 'movie' : 'tv';
-    final data =
-        await get(
-              Uri.https('api.themoviedb.org', '/3/trending/$type/week', {
-                'api_key': tmdb,
-                'language': 'pt-BR',
-                'page': '$page',
-              }),
-            )
-            as JsonMap;
+    final data = await get(
+      Uri.https('api.themoviedb.org', '/3/trending/$type/week', {
+        'api_key': tmdb,
+        'language': 'pt-BR',
+        'page': '$page',
+      }),
+    ) as JsonMap;
     return (data['results'] as List)
         .whereType<JsonMap>()
         .where((row) => row['adult'] != true)
@@ -317,27 +314,23 @@ class Catalog {
     final end = DateTime(now.year, now.month, now.day);
     final start = end.subtract(const Duration(days: 90));
     String date(DateTime value) => value.toIso8601String().split('T').first;
-    final data =
-        await get(
-              Uri.https('api.themoviedb.org', '/3/discover/tv', {
-                'api_key': tmdb,
-                'language': 'pt-BR',
-                'page': '$page',
-                'include_adult': 'false',
-                'sort_by': 'popularity.desc',
-                if (returning) ...{
-                  'air_date.gte': date(start),
-                  'air_date.lte': date(end),
-                  'first_air_date.lte': date(
-                    start.subtract(const Duration(days: 1)),
-                  ),
-                } else ...{
-                  'first_air_date.gte': date(start),
-                  'first_air_date.lte': date(end),
-                },
-              }),
-            )
-            as JsonMap;
+    final data = await get(
+      Uri.https('api.themoviedb.org', '/3/discover/tv', {
+        'api_key': tmdb,
+        'language': 'pt-BR',
+        'page': '$page',
+        'include_adult': 'false',
+        'sort_by': 'popularity.desc',
+        if (returning) ...{
+          'air_date.gte': date(start),
+          'air_date.lte': date(end),
+          'first_air_date.lte': date(start.subtract(const Duration(days: 1))),
+        } else ...{
+          'first_air_date.gte': date(start),
+          'first_air_date.lte': date(end),
+        },
+      }),
+    ) as JsonMap;
     final rows = (data['results'] as List? ?? [])
         .whereType<JsonMap>()
         .where((row) => row['adult'] != true && row['id'] is int)
@@ -354,14 +347,12 @@ class Catalog {
       for (var i = 0; i < rows.length; i += 4) {
         final batch = await Future.wait(
           rows.skip(i).take(4).map((row) async {
-            final details =
-                await get(
-                      Uri.https('api.themoviedb.org', "/3/tv/${row['id']}", {
-                        'api_key': tmdb,
-                        'language': 'pt-BR',
-                      }),
-                    )
-                    as JsonMap;
+            final details = await get(
+              Uri.https('api.themoviedb.org', "/3/tv/${row['id']}", {
+                'api_key': tmdb,
+                'language': 'pt-BR',
+              }),
+            ) as JsonMap;
             final recentSeason = (details['seasons'] as List? ?? [])
                 .whereType<JsonMap>()
                 .any(
@@ -414,17 +405,15 @@ class Catalog {
       final endpoint = query.isNotEmpty
           ? '/3/search/$type'
           : '/3/$type/${recent ? (kind == MediaKind.film ? 'now_playing' : 'on_the_air') : 'popular'}';
-      final data =
-          await get(
-                Uri.https('api.themoviedb.org', endpoint, {
-                  'api_key': tmdb,
-                  'language': language,
-                  'page': '$page',
-                  if (query.isNotEmpty) 'query': query,
-                  'include_adult': 'false',
-                }),
-              )
-              as JsonMap;
+      final data = await get(
+        Uri.https('api.themoviedb.org', endpoint, {
+          'api_key': tmdb,
+          'language': language,
+          'page': '$page',
+          if (query.isNotEmpty) 'query': query,
+          'include_adult': 'false',
+        }),
+      ) as JsonMap;
       return (data['results'] as List)
           .cast<JsonMap>()
           .where((row) => row['adult'] != true)
@@ -471,19 +460,17 @@ class Catalog {
     if (query.isNotEmpty) return search(kind, query, rawg: rawg, page: page);
     final now = DateTime.now();
     String date(DateTime d) => d.toIso8601String().split('T').first;
-    final data =
-        await get(
-              Uri.https('api.rawg.io', '/api/games', {
-                'key': rawg,
-                'page': '$page',
-                'page_size': '15',
-                'ordering': recent ? '-released' : '-added',
-                if (recent)
-                  'dates':
-                      '${date(now.subtract(const Duration(days: 90)))},${date(now)}',
-              }),
-            )
-            as JsonMap;
+    final data = await get(
+      Uri.https('api.rawg.io', '/api/games', {
+        'key': rawg,
+        'page': '$page',
+        'page_size': '15',
+        'ordering': recent ? '-released' : '-added',
+        if (recent)
+          'dates':
+              '${date(now.subtract(const Duration(days: 90)))},${date(now)}',
+      }),
+    ) as JsonMap;
     return (data['results'] as List)
         .cast<JsonMap>()
         .map(
@@ -561,16 +548,14 @@ class Catalog {
         if (omdb.isEmpty) {
           throw const CatalogException('Configure a chave OMDb nos Ajustes.');
         }
-        final data =
-            await get(
-                  Uri.https('www.omdbapi.com', '/', {
-                    'apikey': omdb,
-                    's': q,
-                    'type': 'movie',
-                    'page': '$page',
-                  }),
-                )
-                as JsonMap;
+        final data = await get(
+          Uri.https('www.omdbapi.com', '/', {
+            'apikey': omdb,
+            's': q,
+            'type': 'movie',
+            'page': '$page',
+          }),
+        ) as JsonMap;
         if (data['Response'] == 'False') {
           if (data['Error'] == 'Movie not found!') return [];
           throw const CatalogException(
@@ -590,9 +575,9 @@ class Catalog {
         }).toList();
       case MediaKind.series:
         if (page > 1) return [];
-        final data =
-            await get(Uri.https('api.tvmaze.com', '/search/shows', {'q': q}))
-                as List;
+        final data = await get(
+          Uri.https('api.tvmaze.com', '/search/shows', {'q': q}),
+        ) as List;
         return data.cast<JsonMap>().map((row) {
           final show = row['show'] as JsonMap;
           final id = show['id'];
@@ -623,16 +608,14 @@ class Catalog {
         if (rawg.isEmpty) {
           throw const CatalogException('Configure a chave RAWG nos Ajustes.');
         }
-        final data =
-            await get(
-                  Uri.https('api.rawg.io', '/api/games', {
-                    'key': rawg,
-                    'search': q,
-                    'page': '$page',
-                    'page_size': '15',
-                  }),
-                )
-                as JsonMap;
+        final data = await get(
+          Uri.https('api.rawg.io', '/api/games', {
+            'key': rawg,
+            'search': q,
+            'page': '$page',
+            'page_size': '15',
+          }),
+        ) as JsonMap;
         return (data['results'] as List).cast<JsonMap>().map((row) {
           final id = row['id'];
           return MediaEntry(
@@ -663,19 +646,17 @@ class Catalog {
     String tmdb,
   ) async {
     try {
-      final matches =
-          await get(
-                Uri.https('www.wikidata.org', '/w/api.php', {
-                  'action': 'wbsearchentities',
-                  'search': query,
-                  'language': 'pt',
-                  'uselang': 'pt',
-                  'type': 'item',
-                  'limit': '5',
-                  'format': 'json',
-                }),
-              )
-              as JsonMap;
+      final matches = await get(
+        Uri.https('www.wikidata.org', '/w/api.php', {
+          'action': 'wbsearchentities',
+          'search': query,
+          'language': 'pt',
+          'uselang': 'pt',
+          'type': 'item',
+          'limit': '5',
+          'format': 'json',
+        }),
+      ) as JsonMap;
       final normalized = query.trim().toLowerCase();
       final ids = <String>[];
       for (final match in (matches['search'] as List).cast<JsonMap>()) {
@@ -688,16 +669,14 @@ class Catalog {
         }
       }
       if (ids.isEmpty) return [];
-      final entities =
-          await get(
-                Uri.https('www.wikidata.org', '/w/api.php', {
-                  'action': 'wbgetentities',
-                  'ids': ids.join('|'),
-                  'props': 'claims',
-                  'format': 'json',
-                }),
-              )
-              as JsonMap;
+      final entities = await get(
+        Uri.https('www.wikidata.org', '/w/api.php', {
+          'action': 'wbgetentities',
+          'ids': ids.join('|'),
+          'props': 'claims',
+          'format': 'json',
+        }),
+      ) as JsonMap;
       final entries = <String, MediaEntry>{};
       final type = kind == MediaKind.film ? 'movie' : 'tv';
       for (final entity in (entities['entities'] as JsonMap).values) {
@@ -706,15 +685,13 @@ class Catalog {
           final snak = claim['mainsnak'] as JsonMap?;
           final value = cleanText((snak?['datavalue'] as JsonMap?)?['value']);
           if (!RegExp(r'^tt[0-9]+$').hasMatch(value)) continue;
-          final data =
-              await get(
-                    Uri.https('api.themoviedb.org', '/3/find/$value', {
-                      'api_key': tmdb,
-                      'external_source': 'imdb_id',
-                      'language': 'pt-BR',
-                    }),
-                  )
-                  as JsonMap;
+          final data = await get(
+            Uri.https('api.themoviedb.org', '/3/find/$value', {
+              'api_key': tmdb,
+              'external_source': 'imdb_id',
+              'language': 'pt-BR',
+            }),
+          ) as JsonMap;
           for (final row
               in (data['${type}_results'] as List? ?? []).cast<JsonMap>()) {
             if (row['adult'] == true) continue;
@@ -761,18 +738,16 @@ class Catalog {
           : recent
           ? '/v4/seasons/now'
           : '/v4/top/anime';
-      final data =
-          await get(
-                Uri.https('api.jikan.moe', path, {
-                  'page': '$page',
-                  'limit': '15',
-                  'sfw': 'true',
-                  if (q.isNotEmpty) 'q': q,
-                  if (q.isEmpty && !recent)
-                    'filter': trending ? 'airing' : 'bypopularity',
-                }),
-              )
-              as JsonMap;
+      final data = await get(
+        Uri.https('api.jikan.moe', path, {
+          'page': '$page',
+          'limit': '15',
+          'sfw': 'true',
+          if (q.isNotEmpty) 'q': q,
+          if (q.isEmpty && !recent)
+            'filter': trending ? 'airing' : 'bypopularity',
+        }),
+      ) as JsonMap;
       return (data['data'] as List).cast<JsonMap>().map((row) {
         return MediaEntry(
           id: "mal:${row['mal_id']}",
@@ -889,47 +864,37 @@ class Catalog {
       try {
         String? id = movie?.split(':').last;
         if (id == null && imdb != null) {
-          final found =
-              await get(
-                    Uri.https(
-                      'api.themoviedb.org',
-                      '/3/find/${imdb.split(':').last}',
-                      {
-                        'api_key': tmdb,
-                        'external_source': 'imdb_id',
-                        'language': 'pt-BR',
-                      },
-                    ),
-                  )
-                  as JsonMap;
+          final found = await get(
+            Uri.https('api.themoviedb.org', '/3/find/${imdb.split(':').last}', {
+              'api_key': tmdb,
+              'external_source': 'imdb_id',
+              'language': 'pt-BR',
+            }),
+          ) as JsonMap;
           final movies = (found['movie_results'] as List? ?? []);
           if (movies.length == 1) {
             id = (movies.single as JsonMap)['id']?.toString();
           }
         }
         if (id != null) {
-          final row =
-              await get(
-                    Uri.https('api.themoviedb.org', '/3/movie/$id', {
-                      'api_key': tmdb,
-                      'language': 'en-US',
-                      'append_to_response': 'external_ids',
-                    }),
-                  )
-                  as JsonMap;
+          final row = await get(
+            Uri.https('api.themoviedb.org', '/3/movie/$id', {
+              'api_key': tmdb,
+              'language': 'en-US',
+              'append_to_response': 'external_ids',
+            }),
+          ) as JsonMap;
           final runtime = parseRuntime(row['runtime']);
           if (runtime != null) return runtime;
           final linked = row['imdb_id'];
           if (omdb.isNotEmpty && linked is String && linked.startsWith('tt')) {
-            final other =
-                await get(
-                      Uri.https('www.omdbapi.com', '/', {
-                        'apikey': omdb,
-                        'i': linked,
-                        'plot': 'short',
-                      }),
-                    )
-                    as JsonMap;
+            final other = await get(
+              Uri.https('www.omdbapi.com', '/', {
+                'apikey': omdb,
+                'i': linked,
+                'plot': 'short',
+              }),
+            ) as JsonMap;
             final fallback = parseRuntime(other['Runtime']);
             if (fallback != null) return fallback;
           }
@@ -940,15 +905,13 @@ class Catalog {
     }
     if (omdb.isNotEmpty && imdb != null) {
       try {
-        final row =
-            await get(
-                  Uri.https('www.omdbapi.com', '/', {
-                    'apikey': omdb,
-                    'i': imdb.split(':').last,
-                    'plot': 'short',
-                  }),
-                )
-                as JsonMap;
+        final row = await get(
+          Uri.https('www.omdbapi.com', '/', {
+            'apikey': omdb,
+            'i': imdb.split(':').last,
+            'plot': 'short',
+          }),
+        ) as JsonMap;
         return parseRuntime(row['Runtime']);
       } catch (_) {
         return null;
@@ -1045,22 +1008,20 @@ class Catalog {
         : [];
     if (entry.id.startsWith('tmdb:') && tmdb.isNotEmpty) {
       final type = entry.kind == MediaKind.film ? 'movie' : 'tv';
-      final row =
-          await get(
-                Uri.https('api.themoviedb.org', '/3/$type/$id', {
-                  'api_key': tmdb,
-                  'language': 'pt-BR',
-                  'append_to_response': 'external_ids',
-                }),
-              )
-              as JsonMap;
+      final row = await get(
+        Uri.https('api.themoviedb.org', '/3/$type/$id', {
+          'api_key': tmdb,
+          'language': 'pt-BR',
+          'append_to_response': 'external_ids',
+        }),
+      ) as JsonMap;
       tmdbPoster(row['poster_path']);
       title = preferredTitle(row['title'] ?? row['name'], title);
       total = row['number_of_episodes'] as int? ?? total;
       year = preferredTitle(
-        cleanText(
-          row['release_date'] ?? row['first_air_date'],
-        ).split('-').first,
+        cleanText(row['release_date'] ?? row['first_air_date'])
+            .split('-')
+            .first,
         year,
       );
       runtime = parseRuntime(row['runtime']) ?? runtime;
@@ -1072,15 +1033,13 @@ class Catalog {
       }
       if (omdb.isNotEmpty && imdb is String && imdb.startsWith('tt')) {
         try {
-          final other =
-              await get(
-                    Uri.https('www.omdbapi.com', '/', {
-                      'apikey': omdb,
-                      'i': imdb,
-                      'plot': 'full',
-                    }),
-                  )
-                  as JsonMap;
+          final other = await get(
+            Uri.https('www.omdbapi.com', '/', {
+              'apikey': omdb,
+              'i': imdb,
+              'plot': 'full',
+            }),
+          ) as JsonMap;
           final external = score(
             num.tryParse(cleanText(other['imdbRating'])),
             'IMDb',
@@ -1105,14 +1064,12 @@ class Catalog {
       if (localized.isNotEmpty) synopsis = localized;
       if (synopsis.isEmpty || genres.isEmpty || !validCatalogPoster(poster)) {
         try {
-          final fallback =
-              await get(
-                    Uri.https('api.themoviedb.org', '/3/$type/$id', {
-                      'api_key': tmdb,
-                      'language': 'en-US',
-                    }),
-                  )
-                  as JsonMap;
+          final fallback = await get(
+            Uri.https('api.themoviedb.org', '/3/$type/$id', {
+              'api_key': tmdb,
+              'language': 'en-US',
+            }),
+          ) as JsonMap;
           tmdbPoster(fallback['poster_path']);
           if (synopsis.isEmpty) synopsis = cleanText(fallback['overview']);
           if (genres.isEmpty) genres = names(fallback['genres']);
@@ -1125,15 +1082,13 @@ class Catalog {
         if (omdb.isEmpty) {
           throw const CatalogException('Configure a chave OMDb nos Ajustes.');
         }
-        final row =
-            await get(
-                  Uri.https('www.omdbapi.com', '/', {
-                    'apikey': omdb,
-                    'i': id,
-                    'plot': 'full',
-                  }),
-                )
-                as JsonMap;
+        final row = await get(
+          Uri.https('www.omdbapi.com', '/', {
+            'apikey': omdb,
+            'i': id,
+            'plot': 'full',
+          }),
+        ) as JsonMap;
         if (row['Response'] == 'False') {
           throw const CatalogException('Detalhes não disponíveis na OMDb.');
         }
@@ -1152,9 +1107,9 @@ class Catalog {
         // A film can still obtain its duration through its TMDB mapping.
       }
     } else if (entry.id.startsWith('rawg:')) {
-      final row =
-          await get(Uri.https('api.rawg.io', '/api/games/$id', {'key': rawg}))
-              as JsonMap;
+      final row = await get(
+        Uri.https('api.rawg.io', '/api/games/$id', {'key': rawg}),
+      ) as JsonMap;
       fillPoster(row['background_image']);
       synopsis = cleanText(row['description_raw']);
       year = preferredTitle(cleanText(row['released']).split('-').first, year);
@@ -1207,15 +1162,13 @@ class Catalog {
           externalIds.add('imdb:$imdb');
         }
         if (omdb.isNotEmpty && imdb is String && imdb.isNotEmpty) {
-          final row =
-              await get(
-                    Uri.https('www.omdbapi.com', '/', {
-                      'apikey': omdb,
-                      'i': imdb,
-                      'plot': 'full',
-                    }),
-                  )
-                  as JsonMap;
+          final row = await get(
+            Uri.https('www.omdbapi.com', '/', {
+              'apikey': omdb,
+              'i': imdb,
+              'plot': 'full',
+            }),
+          ) as JsonMap;
           final imdbRating = score(
             num.tryParse(cleanText(row['imdbRating'])),
             'IMDb',

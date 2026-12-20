@@ -74,12 +74,10 @@ void main() {
     final dir = await Directory.systemTemp.createTemp('miau-test-');
     addTearDown(() => dir.delete(recursive: true));
     final old = await File('${dir.path}/miauboxd-123.png').writeAsString('old');
-    final recent = await File(
-      '${dir.path}/miauboxd-retrospectiva-456.png',
-    ).writeAsString('recent');
-    final unrelated = await File(
-      '${dir.path}/personal.png',
-    ).writeAsString('keep');
+    final recent = await File('${dir.path}/miauboxd-retrospectiva-456.png')
+        .writeAsString('recent');
+    final unrelated = await File('${dir.path}/personal.png')
+        .writeAsString('keep');
     final now = DateTime.now();
     await old.setLastModified(now.subtract(const Duration(days: 3)));
     await unrelated.setLastModified(now.subtract(const Duration(days: 3)));

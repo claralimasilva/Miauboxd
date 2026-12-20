@@ -204,8 +204,7 @@ String? awardCatalogId(MediaEntry entry) {
       r'^(tmdb:tv:[1-9][0-9]{0,11}|tvmaze:[1-9][0-9]{0,11}|imdb:tt[0-9]+)$',
     MediaKind.anime => r'^(mal|anilist):[1-9][0-9]{0,11}$',
     MediaKind.game => r'^(rawg|steam|igdb):[1-9][0-9]{0,11}$',
-    MediaKind.book =>
-      r'^(isbn:(978|979)[0-9]{10}|openlibrary:/works/OL[0-9]{1,12}W|google:[A-Za-z0-9_-]{1,40}|applebooks:[1-9][0-9]{0,11})$',
+    MediaKind.book => r'^(isbn:(978|979)[0-9]{10}|openlibrary:/works/OL[0-9]{1,12}W|google:[A-Za-z0-9_-]{1,40}|applebooks:[1-9][0-9]{0,11})$',
   };
   final valid = RegExp(pattern);
   return [

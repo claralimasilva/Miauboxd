@@ -583,9 +583,8 @@ class _CatalogSettingsState extends State<CatalogSettings> {
         testing = null;
         statuses.remove(key);
       });
-      ScaffoldMessenger.of(
-        this.context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(this.context)
+          .showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -1485,9 +1484,9 @@ class _DiscoverPageState extends State<DiscoverPage>
     var favorites = <String>{};
     if (store != null) {
       try {
-        favorites = ArtistFavoriteStore(
-          prefs,
-        ).favorites.map((artist) => artist.id).toSet();
+        favorites = ArtistFavoriteStore(prefs).favorites
+            .map((artist) => artist.id)
+            .toSet();
       } catch (_) {
         /* Keep malformed data untouched. */
       }

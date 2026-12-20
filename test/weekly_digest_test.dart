@@ -46,9 +46,8 @@ void main() {
         );
       });
       addTearDown(client.close);
-      final status = await SocialNotifications(
-        MiauCloud(client),
-      ).inboxStatus('owner');
+      final status = await SocialNotifications(MiauCloud(client))
+          .inboxStatus('owner');
       expect(status.weeklyEnabled, isTrue);
       expect(status.socialEnabled, isFalse);
       expect(status.unread, isTrue);

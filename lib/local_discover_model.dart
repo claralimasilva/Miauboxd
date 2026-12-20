@@ -18,9 +18,9 @@ class LocalDiscoverModel {
 
   static double favoriteAffinity(MediaEntry entry, Set<String> favorites) {
     if (favorites.isEmpty) return 0;
-    final matches = ArtistFeatureCache.read(
-      entry,
-    ).intersection(favorites).length;
+    final matches = ArtistFeatureCache.read(entry)
+        .intersection(favorites)
+        .length;
     return matches == 0 ? 0 : math.min(.12, .08 + .02 * (matches - 1));
   }
 

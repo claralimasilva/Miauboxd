@@ -121,18 +121,16 @@ class LocalBookCss {
   }
 
   static double? _lineHeight(String value) {
-    final match = RegExp(
-      r'^([0-9]{1,3}(?:\.[0-9]{1,3})?)(em|%)?$',
-    ).firstMatch(value);
+    final match = RegExp(r'^([0-9]{1,3}(?:\.[0-9]{1,3})?)(em|%)?$')
+        .firstMatch(value);
     if (match == null) return null;
     final number = double.parse(match[1]!);
     return (match[2] == '%' ? number / 100 : number).clamp(1.2, 2.2).toDouble();
   }
 
   static double? _length(String value, double max) {
-    final match = RegExp(
-      r'^([0-9]{1,4}(?:\.[0-9]{1,3})?)(px|em|rem)?$',
-    ).firstMatch(value);
+    final match = RegExp(r'^([0-9]{1,4}(?:\.[0-9]{1,3})?)(px|em|rem)?$')
+        .firstMatch(value);
     if (match == null) return null;
     final number = double.parse(match[1]!);
     if (number != 0 && match[2] == null) return null;

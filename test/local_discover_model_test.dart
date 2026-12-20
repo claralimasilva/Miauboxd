@@ -48,21 +48,18 @@ void main() {
     },
   );
 
-  test(
-    'episode ratings supply bounded work-level evidence without marking completion',
-    () {
-      final e = MediaEntry(
-        id: 'show',
-        title: 'Series',
-        kind: MediaKind.series,
-        status: MediaStatus.active,
-        subRatings: {'episode:1': 4.5, 'episode:2': 5},
-      );
-      expect(LocalDiscoverModel.feedback(e), (1.0, .6));
-      e.rating = 1;
-      expect(LocalDiscoverModel.feedback(e), (0.0, 1.0));
-    },
-  );
+  test('episode ratings supply bounded work-level evidence without marking completion', () {
+    final e = MediaEntry(
+      id: 'show',
+      title: 'Series',
+      kind: MediaKind.series,
+      status: MediaStatus.active,
+      subRatings: {'episode:1': 4.5, 'episode:2': 5},
+    );
+    expect(LocalDiscoverModel.feedback(e), (1.0, .6));
+    e.rating = 1;
+    expect(LocalDiscoverModel.feedback(e), (0.0, 1.0));
+  });
 
   test(
     'held-out synthetic ranking: rejection is ranked below unknown content',
