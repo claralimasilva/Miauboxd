@@ -134,7 +134,8 @@ extension _LibraryCards on _LibraryScreenState {
                                       revealedId = null;
                                       return;
                                     }
-                                    final tag = 'library-cover:$heroScope:${item.id}';
+                                    final tag =
+                                        'library-cover:$heroScope:${item.id}';
                                     if (home && item.kind == MediaKind.book) {
                                       openHomeBook(item, tag);
                                     } else {
