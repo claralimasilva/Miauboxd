@@ -53,6 +53,28 @@ class EpubShelf {
     }
   }
 
+  // Older attachments did not store derived navigation metadata. Inspect them
+  // in an isolate only on their details page, never while building the shelf.
+  static Future<({bool hasFile, int? pages})> pagination(String bookId) async {
+    var hasFile = false;
+    try {
+      final storageKey = await key(bookId);
+      final info = await store.pagination(storageKey);
+      if (info == null) return (hasFile: false, pages: null);
+      hasFile = true;
+      final recorded = info.numberedPages;
+      if (recorded != null) {
+        return (hasFile: true, pages: recorded > 0 ? recorded : null);
+      }
+      final saved = await store.read(storageKey);
+      if (saved == null) return (hasFile: false, pages: null);
+      final epub = await compute(LocalEpub.parse, saved.bytes);
+      return (hasFile: true, pages: epub.numberedPages);
+    } catch (_) {
+      return (hasFile: hasFile, pages: null);
+    }
+  }
+
   static Future<EpubReadOutcome?> open(
     BuildContext context, {
     required String bookId,
@@ -223,7 +245,8 @@ class EpubDetailsActions extends StatefulWidget {
 }
 
 class _EpubDetailsActionsState extends State<EpubDetailsActions> {
-  late Future<bool> _available = EpubShelf.contains(widget.bookId);
+  late Future<({bool hasFile, int? pages})> _available =
+      EpubShelf.pagination(widget.bookId);
   bool _busy = false;
   String? _notice;
 
@@ -235,14 +258,14 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
   }
 
   void _refresh() {
-    if (mounted) setState(() => _available = EpubShelf.contains(widget.bookId));
+    if (mounted) setState(() => _available = EpubShelf.pagination(widget.bookId));
   }
 
   @override
   void didUpdateWidget(EpubDetailsActions oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.bookId != widget.bookId) {
-      _available = EpubShelf.contains(widget.bookId);
+      _available = EpubShelf.pagination(widget.bookId);
     }
   }
 
@@ -332,13 +355,18 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
       data.add(chunk);
     }
     final bytes = data.takeBytes();
-    await compute(LocalEpub.parse, bytes);
+    final document = await compute(LocalEpub.parse, bytes);
     if (!mounted || widget.bookId != bookId) return;
     if (!widget.saved && !(await widget.ensureSaved?.call() ?? false)) return;
     if (!mounted || await EpubShelf.key(bookId, fresh: true) != storageKey) {
       return;
     }
-    await EpubShelf.store.save(storageKey, bytes, filename: source.name);
+    await EpubShelf.store.save(
+      storageKey,
+      bytes,
+      filename: source.name,
+      numberedPages: document.numberedPages ?? 0,
+    );
     EpubShelf.revision.value++;
   });
 
@@ -370,12 +398,13 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
   });
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<bool>(
+  Widget build(BuildContext context) => FutureBuilder<({bool hasFile, int? pages})>(
     future: _available,
     builder: (context, snapshot) {
       final hasFile =
           snapshot.connectionState == ConnectionState.done &&
-          snapshot.data == true;
+          snapshot.data?.hasFile == true;
+      final pages = hasFile ? snapshot.data?.pages : null;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -405,6 +434,13 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
                 ),
             ],
           ),
+          if (hasFile)
+            Text(
+              pages == null
+                  ? 'EPUB sem páginas numeradas fixas.'
+                  : 'EPUB: $pages páginas numeradas.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           if (_busy) const LinearProgressIndicator(),
           Text(
             _notice ??
