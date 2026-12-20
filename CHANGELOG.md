@@ -4,7 +4,12 @@
 
 - Adicione livros manualmente e marque como Fanfic para guardá-los numa seção privada do Início, da Lista e do Diário.
 
+- Exporte só os livros em CSV compatível com o Papel Amassado, sem incluir arquivos ou notas privadas. A importação guarda resenhas e notas privadas, estantes de origem e datas quando o CSV informa cada uma.
+
+- No Android, compartilhe o CSV direto com o Miauboxd. O app abre a prévia sem precisar salvar o arquivo antes.
+
 - No Início, toque no card do livro para ver os detalhes ou na capa com o selo para abrir o leitor.
+- Adicione o widget Lendo agora à tela inicial do Android para ver o progresso e voltar ao livro com um toque.
 
 - Livros têm Autoria no lugar de Elenco, com biografia quando confirmada no catálogo. A seção Personagens permite guardar sua própria lista de nomes.
 
@@ -17,6 +22,7 @@
 - Encontre os livros que está lendo em Perfil → Biblioteca → Lendo, separados de Assistindo / Jogando.
 - Livros podem ter indicações próprias no Patinhas do Ano quando habilitados na edição.
 - Livros na busca, na estante e no Diário, com edições por ISBN, avaliações, resenhas e cards.
+- A busca de filmes e séries aceita pequenas diferenças no título, como “de” no lugar de “do”, quando a busca original não encontra nada.
 - Importe a estante do Papel Amassado por CSV, com prévia e resenhas privadas por padrão.
 - Livros agora têm vitrine no Descobrir: veja Populares, Em alta, publicações recentes e sugestões em Para você, sem precisar pesquisar primeiro.
 - A busca também consulta o catálogo brasileiro da Apple Books quando as outras fontes não encontram uma boa correspondência por título ou autor. Não é preciso saber o ISBN.
