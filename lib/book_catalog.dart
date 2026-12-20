@@ -77,7 +77,8 @@ class BookCatalog {
             },
             'limit': '20',
             'page': '$page',
-            'fields': 'key,title,author_name,cover_i',
+            'fields':
+                'key,title,author_name,cover_i,editions,editions.title,editions.language',
           }),
         );
         if (data == null || data['docs'] is! List) {
@@ -171,7 +172,8 @@ class BookCatalog {
         'q': query,
         'limit': '20',
         'lang': 'pt',
-        'fields': 'key,title,author_name,cover_i',
+        'fields':
+                'key,title,author_name,cover_i,editions,editions.title,editions.language',
       }),
     );
     final works = _list(open?['docs']).map(_openWork).whereType<BookEdition>();
@@ -351,7 +353,12 @@ class BookCatalog {
   // publication year or median page count from its aggregate search record.
   static BookEdition? _openWork(dynamic value) {
     final item = _map(value);
-    final title = _text(item?['title']);
+    final localized = _list(_map(item?['editions'])?['docs'])
+        .whereType<Map<String, dynamic>>()
+        .where((edition) => _list(edition['language']).contains('por'))
+        .map((edition) => _text(edition['title']))
+        .firstWhere((title) => title.isNotEmpty, orElse: () => '');
+    final title = localized.isEmpty ? _text(item?['title']) : localized;
     final key = _text(item?['key']);
     final id = key.startsWith('/') ? key : '/works/$key';
     if (title.isEmpty || !RegExp(r'^/works/OL\d+W$').hasMatch(id)) return null;

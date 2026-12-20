@@ -19,8 +19,13 @@ void main() {
             'docs': [
               {
                 'key': 'OL123W',
-                'title': 'Livro em destaque',
+                'title': 'Original title',
                 'author_name': ['Autora'],
+                'editions': {
+                  'docs': [
+                    {'title': 'Livro em destaque', 'language': ['por']},
+                  ],
+                },
               },
               {'key': '/works/OL123W', 'title': 'Livro repetido'},
               {'key': '/invalid', 'title': 'Registro inválido'},
@@ -40,6 +45,7 @@ void main() {
       expect(uris.single.queryParameters['sort'], 'readinglog');
       expect(uris.single.queryParameters['page'], '2');
       expect(results[0].single.kind, MediaKind.book);
+      expect(results[0].single.title, 'Livro em destaque');
       expect(
         results[0].single.sourceUrl,
         'https://openlibrary.org/works/OL123W',
