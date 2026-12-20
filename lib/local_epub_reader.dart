@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
@@ -43,6 +44,16 @@ class EpubShelf {
       return user == null ? 'guest' : 'account:$user';
     } finally {
       client.close();
+    }
+  }
+
+  static Future<Uint8List?> readCover(String bookId) async {
+    try {
+      final storageKey = await key(bookId);
+      final bytes = await store.readCover(storageKey);
+      return await key(bookId) == storageKey ? bytes : null;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -155,6 +166,111 @@ class EpubReadOutcome {
   final int percent;
 }
 
+/// An opted-in EPUB cover; the catalog cover remains the device-independent one.
+class EpubLocalCover extends StatefulWidget {
+  const EpubLocalCover({super.key, required this.bookId, required this.child});
+
+  final String? bookId;
+  final Widget child;
+
+  @override
+  State<EpubLocalCover> createState() => _EpubLocalCoverState();
+}
+
+class _EpubLocalCoverState extends State<EpubLocalCover> {
+  late Future<Uint8List?>? _art = _load();
+
+  Future<Uint8List?>? _load() {
+    final id = widget.bookId;
+    return id == null ? null : EpubShelf.readCover(id);
+  }
+
+  void _refresh() {
+    if (mounted) setState(() => _art = _load());
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    EpubShelf.revision.addListener(_refresh);
+    MiauCloud.localAccountRevision.addListener(_refresh);
+  }
+
+  @override
+  void didUpdateWidget(covariant EpubLocalCover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.bookId != oldWidget.bookId) _art = _load();
+  }
+
+  @override
+  void dispose() {
+    EpubShelf.revision.removeListener(_refresh);
+    MiauCloud.localAccountRevision.removeListener(_refresh);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
+    future: _art,
+    builder: (context, snapshot) {
+      final image = snapshot.connectionState == ConnectionState.done
+          ? snapshot.data
+          : null;
+      if (image == null) return widget.child;
+      return Stack(
+        children: [
+          widget.child,
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.memory(
+                  image,
+                  fit: BoxFit.cover,
+                  semanticLabel: 'Capa do EPUB',
+                  errorBuilder: (context, error, stack) =>
+                      const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+Future<Uint8List?> _bookCoverPreview(Uint8List original) async {
+  ui.ImmutableBuffer? buffer;
+  ui.ImageDescriptor? descriptor;
+  ui.Codec? codec;
+  ui.Image? image;
+  try {
+    buffer = await ui.ImmutableBuffer.fromUint8List(original);
+    descriptor = await ui.ImageDescriptor.encoded(buffer);
+    final width = descriptor.width;
+    final height = descriptor.height;
+    if (width <= 0 || height <= 0 || width * height > 16000000) return null;
+    codec = await descriptor.instantiateCodec(
+      targetWidth: width >= height && width > 420 ? 420 : null,
+      targetHeight: height > width && height > 420 ? 420 : null,
+    );
+    image = (await codec.getNextFrame()).image;
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    if (data == null || data.lengthInBytes > LocalEpubStore.maxCoverBytes) {
+      return null;
+    }
+    return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+  } catch (_) {
+    return null;
+  } finally {
+    image?.dispose();
+    codec?.dispose();
+    descriptor?.dispose();
+    buffer?.dispose();
+  }
+}
+
 /// A small local-availability badge, with no remote check or EPUB read.
 class EpubCoverBadge extends StatefulWidget {
   const EpubCoverBadge({super.key, required this.bookId, required this.child});
@@ -198,7 +314,7 @@ class _EpubCoverBadgeState extends State<EpubCoverBadge> {
   Widget build(BuildContext context) => Stack(
     alignment: Alignment.topRight,
     children: [
-      widget.child,
+      EpubLocalCover(bookId: widget.bookId, child: widget.child),
       Positioned(
         top: 3,
         right: 3,
@@ -382,6 +498,19 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
       bytes,
     ));
     if (!mounted || widget.bookId != bookId) return;
+    Uint8List? chosenCover;
+    if (!isHtml) {
+      final embedded = await compute(LocalEpub.readEmbeddedCover, bytes);
+      final preview = embedded == null ? null : await _bookCoverPreview(embedded);
+      if (!mounted || await EpubShelf.key(bookId, fresh: true) != storageKey) {
+        return;
+      }
+      if (!mounted) return;
+      if (preview != null && await _confirmEmbeddedCover(preview)) {
+        chosenCover = preview;
+      }
+    }
+    if (!mounted || widget.bookId != bookId) return;
     if (!widget.saved && !(await widget.ensureSaved?.call() ?? false)) return;
     if (!mounted || await EpubShelf.key(bookId, fresh: true) != storageKey) {
       return;
@@ -391,9 +520,42 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
       bytes,
       filename: source.name,
       numberedPages: document.numberedPages ?? 0,
+      cover: chosenCover,
     );
     EpubShelf.revision.value++;
   });
+
+  Future<bool> _confirmEmbeddedCover(Uint8List preview) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Usar a capa do EPUB?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image.memory(
+                preview,
+                height: 140,
+                fit: BoxFit.contain,
+                semanticLabel: 'Prévia da capa encontrada no EPUB',
+              ),
+              const SizedBox(height: 12),
+              const Text('A capa fica só neste dispositivo.'),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Só anexar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Usar capa'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
 
   Future<void> _read() => _run(() async {
     await EpubShelf.open(

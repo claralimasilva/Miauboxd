@@ -683,19 +683,10 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
         Center(
           key: const ValueKey('entry-details-poster'),
-          child: widget.heroTag == null
-              ? ExpandableWorkPoster(
-                  url: currentEntry!.poster,
-                  height: wide ? 220 : 200,
-                  kind: widget.kind,
-                  title: currentEntry!.title,
-                  onRepair: status == MediaStatus.notGame
-                      ? null
-                      : () => _matchMetadata(replaceBrokenPoster: true),
-                )
-              : Hero(
-                  tag: widget.heroTag!,
-                  child: ExpandableWorkPoster(
+          child: EpubLocalCover(
+            bookId: book ? currentEntry!.id : null,
+            child: widget.heroTag == null
+                ? ExpandableWorkPoster(
                     url: currentEntry!.poster,
                     height: wide ? 220 : 200,
                     kind: widget.kind,
@@ -703,8 +694,20 @@ class _EntryDialogState extends State<EntryDialog> {
                     onRepair: status == MediaStatus.notGame
                         ? null
                         : () => _matchMetadata(replaceBrokenPoster: true),
+                  )
+                : Hero(
+                    tag: widget.heroTag!,
+                    child: ExpandableWorkPoster(
+                      url: currentEntry!.poster,
+                      height: wide ? 220 : 200,
+                      kind: widget.kind,
+                      title: currentEntry!.title,
+                      onRepair: status == MediaStatus.notGame
+                          ? null
+                          : () => _matchMetadata(replaceBrokenPoster: true),
+                    ),
                   ),
-                ),
+          ),
         ),
         const SizedBox(height: 8),
         if (book)
