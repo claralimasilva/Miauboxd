@@ -34,10 +34,9 @@ class BookEdition {
 class BookCatalog {
   BookCatalog(
     this._client, {
-    Duration timeout = const Duration(seconds: 6),
-    Duration ttl = const Duration(minutes: 15),
-  }) : _timeout = timeout,
-       _ttl = ttl;
+    this._timeout = const Duration(seconds: 6),
+    this._ttl = const Duration(minutes: 15),
+  });
 
   final http.Client _client;
   final Duration _timeout;
