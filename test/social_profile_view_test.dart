@@ -252,6 +252,9 @@ void main() {
               200,
             );
           }
+          if (path.endsWith('/miauboxd_friendship_status')) {
+            return http.Response('{}', 404);
+          }
           if (path.endsWith('/miauboxd_social_follows')) {
             if (request.method == 'POST') {
               await followGate.future;
@@ -348,4 +351,77 @@ void main() {
       },
     );
   }
+
+  testWidgets('friendship buttons do not use legacy follows', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({
+      MiauCloud.sessionKey: jsonEncode({
+        'user': {'id': 'owner'},
+        'access_token': 'access',
+        'refresh_token': 'refresh',
+        'local_expiry': DateTime.now()
+            .add(const Duration(hours: 1))
+            .millisecondsSinceEpoch,
+      }),
+    });
+    var relationship = 'none';
+    final requests = <Map<String, dynamic>>[];
+    final client = MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/miauboxd_social_profiles')) {
+        return http.Response(
+          jsonEncode([
+            {
+              'user_id': 'peer',
+              'username': 'jessy',
+              'display_name': 'Jessy',
+              'avatar': 0,
+              'biography': '',
+              'is_private': true,
+              'share_library': true,
+            },
+          ]),
+          200,
+        );
+      }
+      if (path.endsWith('/miauboxd_friendship_status')) {
+        return http.Response(
+          jsonEncode([
+            if (relationship != 'none')
+              {'request_id': 'pair-id', 'relationship': relationship},
+          ]),
+          200,
+        );
+      }
+      if (path.endsWith('/miauboxd_friendship_change')) {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        requests.add(body);
+        relationship = body['p_action'] == 'request' ? 'sent' : 'none';
+        return http.Response(jsonEncode(relationship), 200);
+      }
+      throw StateError('Unexpected request: $path');
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VisitorSocialProfilePage(
+          profileId: 'peer',
+          expectedUser: 'owner',
+          clientFactory: () => client,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Biblioteca privada.'), findsOneWidget);
+    await tester.tap(find.text('Adicionar como amigo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pedido enviado'), findsOneWidget);
+    expect(find.text('Biblioteca privada.'), findsOneWidget);
+    await tester.tap(find.text('Cancelar pedido'));
+    await tester.pumpAndSettle();
+    expect(find.text('Adicionar como amigo'), findsOneWidget);
+    expect(requests, [
+      {'p_other': 'peer', 'p_action': 'request', 'p_request': null},
+      {'p_other': 'peer', 'p_action': 'cancel', 'p_request': 'pair-id'},
+    ]);
+    expect(tester.takeException(), isNull);
+  });
 }

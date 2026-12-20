@@ -3,6 +3,12 @@ import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'integration_http.dart';
 
+enum FriendshipState { none, sent, received, friends }
+
+enum FriendshipAction { request, cancel, accept, decline, remove }
+
+typedef FriendshipRelation = (FriendshipState state, String? requestId);
+
 class FriendRequestNotice {
   const FriendRequestNotice(this.id, this.sender, this.name, this.at);
 
@@ -160,6 +166,72 @@ class SocialNotifications {
     return response.body.isEmpty ? null : jsonDecode(response.body);
   }
 
+  // Null means the rollout migration is not installed; an empty row is not
+  // the same thing and must not fall back to legacy follows.
+  Future<FriendshipRelation?> friendship(String user, String other) async {
+    try {
+      final rows = await _request(
+        'rpc/miauboxd_friendship_status',
+        user,
+        method: 'POST',
+        body: {'p_other': other},
+      );
+      if (rows is List && rows.isEmpty) return (FriendshipState.none, null);
+      if (rows is List && rows.length == 1 && rows.single is Map) {
+        final row = rows.single as Map;
+        final requestId = row['request_id'];
+        final state = switch (row['relationship']) {
+          'sent' => FriendshipState.sent,
+          'received' => FriendshipState.received,
+          'friends' => FriendshipState.friends,
+          _ => null,
+        };
+        if (requestId is String && requestId.isNotEmpty && state != null) {
+          return (state, requestId);
+        }
+      }
+      throw const CloudFailure('Amizade indisponível.');
+    } on CloudFailure catch (error) {
+      if (error.code != '404') rethrow;
+      return null;
+    }
+  }
+
+  Future<void> changeFriendship(
+    String user,
+    String other,
+    FriendshipAction action,
+    String? requestId,
+  ) async {
+    if (action != FriendshipAction.request &&
+        (requestId == null || requestId.isEmpty)) {
+      throw const CloudFailure('Atualize o pedido de amizade.');
+    }
+    final result = await _request(
+      'rpc/miauboxd_friendship_change',
+      user,
+      method: 'POST',
+      body: {
+        'p_other': other,
+        'p_action': action.name,
+        'p_request': requestId,
+      },
+    );
+    if (result == 'rate_limited') {
+      throw const CloudFailure('Muitos pedidos. Aguarde alguns minutos.');
+    }
+    final valid = switch (action) {
+      FriendshipAction.request =>
+        result == 'sent' || result == 'received' || result == 'friends',
+      FriendshipAction.accept => result == 'friends',
+      _ => result == 'none',
+    };
+    // A stale response means another client changed the pair. Always reload.
+    if (!valid && result != 'stale') {
+      throw const CloudFailure('Não foi possível alterar a amizade.');
+    }
+  }
+
   static const friendRequestPageSize = 50;
 
   Future<List<FriendRequestNotice>> friendRequests(
@@ -185,21 +257,12 @@ class SocialNotifications {
     String user,
     FriendRequestNotice request, {
     required bool accept,
-  }) async {
-    final result = await _request(
-      'rpc/miauboxd_friendship_change',
-      user,
-      method: 'POST',
-      body: {
-        'p_other': request.sender,
-        'p_action': accept ? 'accept' : 'decline',
-        'p_request': request.id,
-      },
-    );
-    if (result != (accept ? 'friends' : 'none') && result != 'stale') {
-      throw const CloudFailure('Não foi possível resolver o pedido.');
-    }
-  }
+  }) => changeFriendship(
+    user,
+    request.sender,
+    accept ? FriendshipAction.accept : FriendshipAction.decline,
+    request.id,
+  );
 
   Future<SocialInboxStatus> inboxStatus(String user) async {
     try {

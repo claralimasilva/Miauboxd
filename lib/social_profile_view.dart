@@ -24,6 +24,7 @@ import 'social_hidden_works_page.dart';
 import 'social_library.dart';
 import 'social_remote_library.dart';
 import 'social_report_button.dart';
+import 'social_notifications.dart';
 import 'social_notifications_page.dart';
 import 'catalog_screen.dart';
 
@@ -923,12 +924,20 @@ class VisitorSocialProfilePage extends StatefulWidget {
       _VisitorSocialProfilePageState();
 }
 
+typedef _VisitorProfileData = (
+  SocialPerson?,
+  (int, int)?,
+  List<SharedWorkCount>,
+  bool?,
+  FriendshipRelation?,
+);
+
 class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
   late final _client = widget.clientFactory?.call() ?? http.Client();
   late final _connections = SocialConnections(MiauCloud(_client));
   late final _library = SocialLibrary(MiauCloud(_client));
-  late Future<(SocialPerson?, (int, int)?, List<SharedWorkCount>, bool?)>
-  _person = _load();
+  late Future<_VisitorProfileData> _person = _load();
+  late final _friendships = SocialNotifications(MiauCloud(_client));
   bool _changing = false;
   bool _relationshipUnknown = false;
   bool _libraryReadFailed = false;
@@ -936,8 +945,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
   DateTime? _loadedAt;
   int _loadedRevision = -1;
 
-  Future<(SocialPerson?, (int, int)?, List<SharedWorkCount>, bool?)>
-  _load() async {
+  Future<_VisitorProfileData> _load() async {
     _refreshing = true;
     try {
       return await _readProfile();
@@ -946,22 +954,28 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
     }
   }
 
-  Future<(SocialPerson?, (int, int)?, List<SharedWorkCount>, bool?)>
-  _readProfile() async {
+  Future<_VisitorProfileData> _readProfile() async {
     final revision = SocialConnections.revision;
     final person = await _connections.profile(
       widget.profileId,
       expectedUser: widget.expectedUser,
     );
-    if (person == null) return (null, null, <SharedWorkCount>[], null);
-    final statuses = await _connections.followingStatus([
-      person,
-    ], expectedUser: widget.expectedUser);
-    final status = statuses[person.id];
+    if (person == null) return (null, null, <SharedWorkCount>[], null, null);
+    final friendship = person.id == widget.expectedUser
+        ? null
+        : await _friendships.friendship(widget.expectedUser, person.id);
+    final statuses = friendship == null
+        ? await _connections.followingStatus([
+            person,
+          ], expectedUser: widget.expectedUser)
+        : const <String, bool>{};
+    final status = friendship == null
+        ? statuses[person.id]
+        : friendship.$1 == FriendshipState.friends;
     final allowed =
         person.id == widget.expectedUser || !person.isPrivate || status == true;
     final (counts, works) = await (
-      allowed
+      allowed && friendship == null
           ? _library.counts(widget.profileId, expectedUser: widget.expectedUser)
           : Future<(int, int)?>.value(null),
       allowed && person.shareLibrary != false
@@ -973,7 +987,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
     ).wait;
     _loadedAt = DateTime.now();
     _loadedRevision = revision;
-    return (person, counts, works, status);
+    return (person, counts, works, status, friendship);
   }
 
   void _refresh() {
@@ -1019,7 +1033,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
     bool? status,
   ) {
     setState(() {
-      _person = SynchronousFuture((person, counts, works, status));
+      _person = SynchronousFuture((person, counts, works, status, null));
     });
   }
 
@@ -1112,6 +1126,76 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
     }
   }
 
+  Future<void> _changeFriendship(
+    SocialPerson person,
+    FriendshipRelation relation,
+    FriendshipAction action,
+  ) async {
+    if (_changing || _refreshing) return;
+    setState(() => _changing = true);
+    try {
+      await _friendships.changeFriendship(
+        widget.expectedUser,
+        person.id,
+        action,
+        relation.$2,
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _changing = false;
+          _person = _load();
+        });
+      }
+    }
+  }
+
+  Widget _friendshipActions(
+    SocialPerson person,
+    FriendshipRelation relation, {
+    required bool refreshing,
+  }) {
+    final enabled = !_changing && !refreshing;
+    final (label, action) = switch (relation.$1) {
+      FriendshipState.none => ('Adicionar como amigo', FriendshipAction.request),
+      FriendshipState.sent => ('Cancelar pedido', FriendshipAction.cancel),
+      FriendshipState.received => ('Aceitar', FriendshipAction.accept),
+      FriendshipState.friends => ('Desfazer amizade', FriendshipAction.remove),
+    };
+    return Wrap(
+      spacing: 8,
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (relation.$1 == FriendshipState.sent) const Text('Pedido enviado'),
+        if (relation.$1 == FriendshipState.friends) const Text('Amigos'),
+        FilledButton(
+          onPressed: enabled
+              ? () => _changeFriendship(person, relation, action)
+              : null,
+          child: Text(label),
+        ),
+        if (relation.$1 == FriendshipState.received)
+          OutlinedButton(
+            onPressed: enabled
+                ? () => _changeFriendship(
+                    person,
+                    relation,
+                    FriendshipAction.decline,
+                  )
+                : null,
+            child: const Text('Recusar'),
+          ),
+      ],
+    );
+  }
+
   @override
   void dispose() {
     _client.close();
@@ -1121,7 +1205,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Perfil')),
-    body: FutureBuilder<(SocialPerson?, (int, int)?, List<SharedWorkCount>, bool?)>(
+    body: FutureBuilder<_VisitorProfileData>(
       future: _person,
       builder: (context, snapshot) {
         final refreshing = snapshot.connectionState != ConnectionState.done;
@@ -1149,6 +1233,7 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
         }
         final works = snapshot.data!.$3;
         final status = snapshot.data!.$4;
+        final friendship = snapshot.data!.$5;
         final allowed =
             person.id == widget.expectedUser ||
             !person.isPrivate ||
@@ -1185,7 +1270,13 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
                 counts: snapshot.data?.$2,
                 headerAction: Column(
                   children: [
-                    if (person.id != widget.expectedUser)
+                    if (person.id != widget.expectedUser && friendship != null)
+                      _friendshipActions(
+                        person,
+                        friendship,
+                        refreshing: refreshing,
+                      )
+                    else if (person.id != widget.expectedUser)
                       FilledButton(
                         onPressed: _changing || refreshing
                             ? null
@@ -1237,7 +1328,9 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
                     : _libraryReadFailed
                     ? 'Não foi possível atualizar a biblioteca.'
                     : !allowed
-                    ? 'Biblioteca privada. Disponível para seguidores aprovados.'
+                    ? friendship == null
+                        ? 'Biblioteca privada. Disponível para seguidores aprovados.'
+                        : 'Biblioteca privada.'
                     : person.shareLibrary == false
                     ? 'Este perfil não compartilha a biblioteca.'
                     : 'Nenhuma obra compartilhada ou acesso restrito.',
