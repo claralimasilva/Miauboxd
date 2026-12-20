@@ -47,18 +47,21 @@ end $$;
 reset role;
 
 -- Preferences and resolution are rechecked after claiming, not only at collection.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
 update public.miauboxd_social_profiles set notify_social=false
 where user_id='00000000-0000-0000-0000-000000000002';
+reset role;
 do $$ begin
   if exists(select 1 from public.miauboxd_android_push_jobs j
       cross join lateral public.miauboxd_android_friend_invite_target(j.job_id,j.claim_id)) then
     raise exception 'Disabled notifications still deliver';
   end if;
 end $$;
-update public.miauboxd_social_profiles set notify_social=true
-where user_id='00000000-0000-0000-0000-000000000002';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
+update public.miauboxd_social_profiles set notify_social=true
+where user_id='00000000-0000-0000-0000-000000000002';
 select public.miauboxd_friendship_change(
   '00000000-0000-0000-0000-000000000001','accept',
   (select request_id from public.miauboxd_friendship_status('00000000-0000-0000-0000-000000000001')));
