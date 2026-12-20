@@ -9,6 +9,82 @@ void main() {
   http.Response json(Object value, [int status = 200]) =>
       http.Response.bytes(utf8.encode(jsonEncode(value)), status);
 
+  test('finds The Extra with a natural-language author connector', () async {
+    final calls = <String>[];
+    final catalog = BookCatalog(
+      MockClient((r) async {
+        calls.add(r.url.host);
+        if (r.url.host == 'www.googleapis.com') return json({}, 429);
+        expect(r.url.host, 'openlibrary.org');
+        expect(r.url.queryParameters['q'], 'The Extra Annie Neugebauer');
+        return json({
+          'docs': [
+            {
+              'key': '/works/OL12W',
+              'title': 'The Other',
+              'author_name': ['Annie Neugebauer'],
+            },
+            {
+              'key': '/works/OL45706261W',
+              'title': 'The Extra',
+              'author_name': ['Annie Neugebauer'],
+            },
+          ],
+        });
+      }),
+    );
+    final results = await catalog.search('The Extra da Annie Neugebauer');
+    expect(results.first.title, 'The Extra');
+    expect(results.first.author, 'Annie Neugebauer');
+    expect(calls, ['www.googleapis.com', 'openlibrary.org']);
+  });
+
+  test(
+    'a short title keeps other editions from hiding the Apple match',
+    () async {
+      final catalog = BookCatalog(
+        MockClient((r) async {
+          switch (r.url.host) {
+            case 'www.googleapis.com':
+              return json({}, 429);
+            case 'openlibrary.org':
+              return json({
+                'docs': [
+                  {
+                    'key': '/works/OL50W',
+                    'title': 'The Extra',
+                    'author_name': ['Outra pessoa'],
+                  },
+                ],
+              });
+            case 'itunes.apple.com':
+              expect(r.url.queryParameters['term'], 'The Extra');
+              expect(r.url.queryParameters['country'], 'br');
+              return json({
+                'results': [
+                  {
+                    'kind': 'ebook',
+                    'trackId': 6758211019,
+                    'trackName': 'The Extra',
+                    'artistName': 'Annie Neugebauer',
+                    'trackViewUrl':
+                        'https://books.apple.com/br/book/the-extra/id6758211019',
+                  },
+                ],
+              });
+            default:
+              throw StateError('Unexpected request');
+          }
+        }),
+      );
+      final results = await catalog.search('The Extra');
+      expect(results.map((book) => book.author), [
+        'Outra pessoa',
+        'Annie Neugebauer',
+      ]);
+    },
+  );
+
   test('exact ISBN uses edition cover and linked work synopsis', () async {
     var calls = 0;
     final api = BookCatalog(
@@ -116,6 +192,7 @@ void main() {
         MockClient((r) async {
           calls.add(r.url.host);
           if (r.url.host == 'www.googleapis.com') return json({}, 429);
+          if (r.url.host == 'itunes.apple.com') return json({'results': []});
           return json({
             'docs': [
               {
@@ -133,7 +210,11 @@ void main() {
       expect(result.id, 'openlibrary:/works/OL1W');
       expect(result.isbn, isEmpty);
       expect(result.pageCount, isNull);
-      expect(calls, ['www.googleapis.com', 'openlibrary.org']);
+      expect(calls, [
+        'www.googleapis.com',
+        'openlibrary.org',
+        'itunes.apple.com',
+      ]);
     },
   );
 }

@@ -262,7 +262,9 @@ class BookCatalog {
         .toList();
     if (isbn.isNotEmpty && parsed.isNotEmpty) return _rank(parsed);
     if (parsed.any((book) => _matches(book, query))) {
-      return _rankSearch(parsed, query);
+      return _shortArticleTitle(query)
+          ? _withAppleBooks(parsed, query, query)
+          : _rankSearch(parsed, query);
     }
 
     if (isbn.isNotEmpty) {
@@ -277,9 +279,13 @@ class BookCatalog {
       return book == null ? [] : [book];
     }
 
+    final qualified = _authorQualifiedTitle(query);
+    final providerQuery = qualified == null
+        ? query
+        : '${qualified.title} ${qualified.author}';
     final open = await _json(
       Uri.https('openlibrary.org', '/search.json', {
-        'q': query,
+        'q': providerQuery,
         'limit': '20',
         'lang': 'pt',
         'fields':
@@ -288,15 +294,23 @@ class BookCatalog {
     );
     final works = _list(open?['docs']).map(_openWork).whereType<BookEdition>();
     final known = [...parsed, ...works];
-    if (known.any((book) => _matches(book, query))) {
+    if (!_shortArticleTitle(query) &&
+        known.any((book) => _matches(book, query))) {
       return _rankSearch(known, query);
     }
+    return _withAppleBooks(known, query, providerQuery);
+  }
 
-    // The local Apple Books storefront can expose translated titles not
+  Future<List<BookEdition>> _withAppleBooks(
+    Iterable<BookEdition> known,
+    String query,
+    String providerQuery,
+  ) async {
+    // The local Apple Books storefront can expose editions not
     // indexed in the global catalogs. Only use factual metadata and its link.
     final apple = await _json(
       Uri.https('itunes.apple.com', '/search', {
-        'term': query,
+        'term': providerQuery,
         'country': 'br',
         'media': 'ebook',
         'entity': 'ebook',
@@ -329,10 +343,36 @@ class BookCatalog {
         .toList();
   }
 
+  static final _authorConnector = RegExp(
+    r"^(.+)\s+(?:da|das|de|do|dos|por|by)\s+([\p{L}][\p{L}'.’-]*(?:\s+[\p{L}][\p{L}'.’-]*){1,4})$",
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  static ({String title, String author})? _authorQualifiedTitle(String query) {
+    final match = _authorConnector.firstMatch(query);
+    if (match == null) return null;
+    return (title: match[1]!.trim(), author: match[2]!.trim());
+  }
+
+  // For short titles, another work with the same name must not hide the
+  // editions found in the local storefront.
+  static bool _shortArticleTitle(String query) {
+    final words = _tokens(query);
+    return words.length == 2 &&
+        const {'a', 'as', 'o', 'os', 'the', 'an'}.contains(words.first);
+  }
+
   static bool _matches(BookEdition book, String query) {
     final terms = _tokens(query);
     final metadata = _tokens('${book.title} ${book.author}').toSet();
-    return terms.isNotEmpty && terms.every(metadata.contains);
+    if (terms.isNotEmpty && terms.every(metadata.contains)) return true;
+
+    final qualified = _authorQualifiedTitle(query);
+    if (qualified == null) return false;
+    final author = _tokens(book.author).toSet();
+    return _tokens(qualified.title).join(' ') == _tokens(book.title).join(' ') &&
+        _tokens(qualified.author).every(author.contains);
   }
 
   static List<BookEdition> _rankSearch(
