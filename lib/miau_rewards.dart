@@ -143,7 +143,7 @@ class MiauRewardStore {
     return {
       for (final reward in miauRewards)
         if (progress[reward.metric]! >= reward.target)
-          if (previous[reward.id] case final stamp?) reward.id: stamp,
+          reward.id: ?previous[reward.id],
     };
   }
 
