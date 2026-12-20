@@ -797,11 +797,16 @@ extension _LibraryPages on _LibraryScreenState {
         for (final item in pinned) {
           builders.add(
             () => ListTile(
-              leading: smallPoster(item),
+              leading: item.kind == MediaKind.book
+                  ? LibraryCoverTapTarget(
+                      label: 'Ler ${item.title}',
+                      onTap: savingProgress ? null : () => openHomeBook(item),
+                      child: libraryEpubCover(item, smallPoster(item)),
+                    )
+                  : smallPoster(item),
               title: Text(item.title),
               trailing: const Icon(Icons.push_pin_rounded),
-              onTap: () =>
-                  item.kind == MediaKind.book ? openHomeBook(item) : edit(item),
+              onTap: savingProgress ? null : () => edit(item),
             ),
           );
         }

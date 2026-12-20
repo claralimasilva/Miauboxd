@@ -99,11 +99,6 @@ extension _LibraryCards on _LibraryScreenState {
                       : () {
                           if (revealed) {
                             revealedId = null;
-                          } else if (home && item.kind == MediaKind.book) {
-                            openHomeBook(
-                              item,
-                              'library-cover:$heroScope:${item.id}',
-                            );
                           } else if (home &&
                               item.episodic &&
                               item.status == MediaStatus.active) {
@@ -128,37 +123,36 @@ extension _LibraryCards on _LibraryScreenState {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Semantics(
+                          LibraryCoverTapTarget(
                             label: home && item.kind == MediaKind.book
-                                ? 'Abrir ${item.title}'
+                                ? 'Ler ${item.title}'
                                 : 'Abrir detalhes de ${item.title}',
-                            button: true,
-                            enabled: !savingProgress,
-                            child: InkWell(
-                              onTap: savingProgress
-                                  ? null
-                                  : () {
-                                      final tag =
-                                          'library-cover:$heroScope:${item.id}';
-                                      if (home && item.kind == MediaKind.book) {
-                                        openHomeBook(item, tag);
-                                      } else {
-                                        edit(item, null, tag);
-                                      }
-                                    },
-                              child: HeroMode(
-                                enabled:
-                                    heroScope == tab &&
-                                    !MediaQuery.disableAnimationsOf(context),
-                                child: Hero(
-                                  tag: 'library-cover:$heroScope:${item.id}',
-                                  child: libraryEpubCover(
-                                    item,
-                                    MediaPoster(
-                                      url: item.poster,
-                                      height: 100,
-                                      kind: item.kind,
-                                    ),
+                            onTap: savingProgress
+                                ? null
+                                : () {
+                                    if (revealed) {
+                                      revealedId = null;
+                                      return;
+                                    }
+                                    final tag = 'library-cover:$heroScope:${item.id}';
+                                    if (home && item.kind == MediaKind.book) {
+                                      openHomeBook(item, tag);
+                                    } else {
+                                      edit(item, null, tag);
+                                    }
+                                  },
+                            child: HeroMode(
+                              enabled:
+                                  heroScope == tab &&
+                                  !MediaQuery.disableAnimationsOf(context),
+                              child: Hero(
+                                tag: 'library-cover:$heroScope:${item.id}',
+                                child: libraryEpubCover(
+                                  item,
+                                  MediaPoster(
+                                    url: item.poster,
+                                    height: 100,
+                                    kind: item.kind,
                                   ),
                                 ),
                               ),
