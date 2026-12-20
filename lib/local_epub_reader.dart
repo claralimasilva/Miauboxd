@@ -452,7 +452,7 @@ class _EpubPage {
   const _EpubPage(this.chapter, this.text, [this.parts = const []]);
   final int chapter;
   final String text;
-  final List<(String, LocalEpubBlock)> parts;
+  final List<(String, LocalEpubBlock, Map<String, Object>)> parts;
 }
 
 List<_EpubPage> _paginate(LocalEpub book) {
@@ -460,7 +460,7 @@ List<_EpubPage> _paginate(LocalEpub book) {
   const target = 2000;
   for (final (index, chapter) in book.chapters.indexed) {
     var buffer = StringBuffer();
-    var parts = <(String, LocalEpubBlock)>[];
+    var parts = <(String, LocalEpubBlock, Map<String, Object>)>[];
     void flush() {
       if (buffer.isNotEmpty) {
         pages.add(_EpubPage(index, buffer.toString().trim(), parts));
@@ -469,12 +469,12 @@ List<_EpubPage> _paginate(LocalEpub book) {
       parts = [];
     }
 
-    void append(String text, LocalEpubBlock style) {
+    void append(String text, LocalEpubBlock style, Map<String, Object> css) {
       if (text.isEmpty) return;
       if (buffer.length + text.length + 2 > target) flush();
       if (buffer.isNotEmpty) buffer.write('\n\n');
       buffer.write(text);
-      parts.add((text, style));
+      parts.add((text, style, css));
     }
 
     for (final (paragraphIndex, paragraph) in chapter.paragraphs.indexed) {
@@ -491,6 +491,7 @@ List<_EpubPage> _paginate(LocalEpub book) {
         append(
           String.fromCharCodes(runes.getRange(offset, end)),
           chapter.blocks[paragraphIndex],
+          chapter.css[paragraphIndex],
         );
         offset = end;
       }
@@ -510,7 +511,10 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   double _font = 18;
   double _spacing = 1.65;
   String _appearance = 'app';
-  bool _bookStyle = false;
+  bool _bookStyle = true;
+  bool _fileColors = true;
+  bool _spacingOverride = false;
+  String _family = 'auto';
   bool _appearanceTouched = false;
 
   Future<void> _loadAppearance() async {
@@ -532,7 +536,14 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         if (spacing is num) {
           _spacing = spacing.toDouble().clamp(1.2, 2.2).toDouble();
         }
-        _bookStyle = value['bookStyle'] == true;
+        _bookStyle = value['bookStyle'] != false;
+        _fileColors = value['fileColors'] != false;
+        _spacingOverride = value['spacingOverride'] == true ||
+            (value['spacingOverride'] == null && _spacing != 1.65);
+        final family = value['family'];
+        if (family is String && const {'auto', 'serif', 'sans-serif', 'monospace'}.contains(family)) {
+          _family = family;
+        }
       });
     } catch (_) {
       // A broken local preference must not prevent reading.
@@ -550,6 +561,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
           'font': _font,
           'spacing': _spacing,
           'bookStyle': _bookStyle,
+          'fileColors': _fileColors,
+          'spacingOverride': _spacingOverride,
+          'family': _family,
         }),
       );
     } catch (_) {
@@ -602,10 +616,31 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Estilo do livro'),
                   subtitle: const Text(
-                    'Destaca títulos, citações, listas e blocos pré-formatados.',
+                    'Usa a formatação compatível do arquivo. Desative para ler no estilo do app.',
                   ),
                   value: _bookStyle,
                   onChanged: (value) => change(() => _bookStyle = value),
+                ),
+                if (_bookStyle)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Cores do arquivo'),
+                    subtitle: const Text('Disponíveis no modo claro quando o contraste é suficiente.'),
+                    value: _fileColors,
+                    onChanged: (value) => change(() => _fileColors = value),
+                  ),
+                DropdownButton<String>(
+                  isExpanded: true,
+                  value: _family,
+                  items: const [
+                    DropdownMenuItem(value: 'auto', child: Text('Fonte automática')),
+                    DropdownMenuItem(value: 'serif', child: Text('Com serifa')),
+                    DropdownMenuItem(value: 'sans-serif', child: Text('Sem serifa')),
+                    DropdownMenuItem(value: 'monospace', child: Text('Monoespaçada')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) change(() => _family = value);
+                  },
                 ),
                 Text('Tamanho do texto: ${_font.round()}'),
                 Slider(
@@ -621,8 +656,19 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                   min: 1.2,
                   max: 2.2,
                   divisions: 20,
-                  onChanged: (value) => change(() => _spacing = value),
+                  onChanged: (value) => change(() {
+                    _spacing = value;
+                    _spacingOverride = true;
+                  }),
                 ),
+                if (_spacingOverride)
+                  TextButton(
+                    onPressed: () => change(() {
+                      _spacing = 1.65;
+                      _spacingOverride = false;
+                    }),
+                    child: const Text('Restaurar espaçamento automático'),
+                  ),
               ],
             ),
           ),
@@ -761,37 +807,92 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   }
 
   Widget _pageText(BuildContext context, _EpubPage page) {
-    final style = Theme.of(
-      context,
-    ).textTheme.bodyLarge?.copyWith(fontSize: _font, height: _spacing);
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodyLarge?.copyWith(
+      fontSize: _font,
+      height: _spacing,
+      fontFamily: _family == 'auto' ? null : _family,
+    );
     if (!_bookStyle || page.parts.isEmpty) {
       return SelectableText(page.text, style: style);
     }
-    return SelectableText.rich(
-      TextSpan(
+    final allowColors = _fileColors &&
+        theme.brightness == Brightness.light &&
+        _appearance != 'sepia' &&
+        !MediaQuery.highContrastOf(context);
+    return SelectionArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final (index, part) in page.parts.indexed)
-            TextSpan(
-              text:
-                  '${index == 0 ? '' : '\n\n'}${part.$2 == LocalEpubBlock.listItem ? '• ' : ''}${part.$1}',
-              style: switch (part.$2) {
-                LocalEpubBlock.heading => TextStyle(
-                  fontSize: _font * 1.25,
-                  fontWeight: FontWeight.bold,
-                ),
-                LocalEpubBlock.quotation => const TextStyle(
-                  fontStyle: FontStyle.italic,
-                ),
-                LocalEpubBlock.verse => const TextStyle(
-                  fontFamily: 'monospace',
-                ),
-                _ => null,
-              },
-            ),
+          for (final (text, role, css) in page.parts)
+            _styledBlock(text, role, css, style, theme.colorScheme, allowColors),
         ],
       ),
-      style: style,
     );
+  }
+
+  Widget _styledBlock(
+    String text,
+    LocalEpubBlock role,
+    Map<String, Object> css,
+    TextStyle? style,
+    ColorScheme scheme,
+    bool allowColors,
+  ) {
+    final ink = css['color'] as int?;
+    final paper = css['background-color'] as int?;
+    final baseInk = style?.color ?? scheme.onSurface;
+    final candidateInk = ink == null ? baseInk : Color(ink);
+    final candidatePaper = paper == null ? scheme.surface : Color(paper);
+    final honorsColor = allowColors &&
+        (ink != null || paper != null) &&
+        _readable(candidateInk, candidatePaper);
+    final alignment = switch (css['text-align']) {
+      'left' => TextAlign.left,
+      'right' => TextAlign.right,
+      'center' => TextAlign.center,
+      'justify' => TextAlign.justify,
+      'end' => TextAlign.end,
+      _ => TextAlign.start,
+    };
+    final indent = (css['text-indent'] as num?)?.toDouble() ?? 0;
+    final textStyle = style?.copyWith(
+      color: honorsColor ? candidateInk : null,
+      fontSize: role == LocalEpubBlock.heading ? _font * 1.25 : _font,
+      fontWeight: role == LocalEpubBlock.heading ? FontWeight.bold : null,
+      fontStyle: role == LocalEpubBlock.quotation ? FontStyle.italic : null,
+      fontFamily: _family == 'auto'
+          ? (css['font-family'] as String?) ??
+              (role == LocalEpubBlock.verse ? 'monospace' : null)
+          : _family,
+      height: _spacingOverride
+          ? _spacing
+          : (css['line-height'] as num?)?.toDouble() ?? _spacing,
+    );
+    double margin(String edge, [double fallback = 0]) =>
+        (css['margin-$edge'] as num?)?.toDouble() ?? fallback;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        margin('left') + indent,
+        margin('top'),
+        margin('right'),
+        margin('bottom', _font * 0.8),
+      ),
+      child: ColoredBox(
+        color: honorsColor && paper != null ? candidatePaper : Colors.transparent,
+        child: Text(
+          role == LocalEpubBlock.listItem ? '• $text' : text,
+          style: textStyle,
+          textAlign: alignment,
+        ),
+      ),
+    );
+  }
+
+  static bool _readable(Color ink, Color paper) {
+    final a = ink.computeLuminance();
+    final b = paper.computeLuminance();
+    return (a >= b ? (a + 0.05) / (b + 0.05) : (b + 0.05) / (a + 0.05)) >= 4.5;
   }
 
   Widget _reader(BuildContext context) {
