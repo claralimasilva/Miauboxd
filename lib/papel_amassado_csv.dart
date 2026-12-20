@@ -219,8 +219,9 @@ class PapelAmassadoCsv {
           ? value
           : '';
     }
-    if (value == '0000000000' || !RegExp(r'^\d{9}[\dX]$').hasMatch(value))
+    if (value == '0000000000' || !RegExp(r'^\d{9}[\dX]$').hasMatch(value)) {
       return '';
+    }
     var weighted = 0;
     for (var i = 0; i < 10; i++) {
       weighted += (10 - i) * (value[i] == 'X' ? 10 : int.parse(value[i]));
