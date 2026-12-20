@@ -24,6 +24,16 @@ using ((select auth.uid()) in (member_low,member_high)
   and not miauboxd_private.is_blocked(
     case when member_low=(select auth.uid()) then member_high else member_low end));
 
+-- Count only newly sent requests, even if the sender later cancels them.
+-- One private row per sender; account deletion clears the counter.
+create table miauboxd_private.friendship_request_budget (
+  sender uuid primary key references public.miauboxd_social_profiles(user_id) on delete cascade,
+  started_at timestamptz not null,
+  sent integer not null check (sent between 1 and 10)
+);
+alter table miauboxd_private.friendship_request_budget enable row level security;
+revoke all on miauboxd_private.friendship_request_budget from public,anon,authenticated;
+
 create function public.miauboxd_friendship_change(p_other uuid,p_action text,p_request uuid default null)
 returns text language plpgsql security definer set search_path='' as $$
 declare
@@ -31,6 +41,8 @@ declare
   lo uuid:=least(actor,p_other);
   hi uuid:=greatest(actor,p_other);
   pair public.miauboxd_friendships%rowtype;
+  requested_now timestamptz;
+  budget_rows integer;
 begin
   if actor is null or p_other is null or actor=p_other or p_action is null or
     p_action not in ('request','accept','decline','cancel','remove') then
@@ -71,6 +83,17 @@ begin
     where user_id=p_other and not moderated and (not is_private or discoverable)) then
     raise exception 'Friendship unavailable' using errcode='42501';
   end if;
+  requested_now:=clock_timestamp();
+  insert into miauboxd_private.friendship_request_budget as budget(sender,started_at,sent)
+    values(actor,requested_now,1)
+  on conflict(sender) do update set
+    started_at=case when budget.started_at<=excluded.started_at-interval '10 minutes'
+      then excluded.started_at else budget.started_at end,
+    sent=case when budget.started_at<=excluded.started_at-interval '10 minutes'
+      then 1 else budget.sent+1 end
+  where budget.started_at<=excluded.started_at-interval '10 minutes' or budget.sent<10;
+  get diagnostics budget_rows=row_count;
+  if budget_rows=0 then return 'rate_limited'; end if;
   insert into public.miauboxd_friendships(member_low,member_high,requested_by)
     values(lo,hi,actor);
   return 'sent';

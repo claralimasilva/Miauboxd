@@ -42,5 +42,29 @@ begin
   insert into public.miauboxd_social_blocks(blocked_id) values(a);
   delete from public.miauboxd_social_blocks where blocked_id=a;
   if exists(select from public.miauboxd_friendships) then raise exception 'Unblock restored friendship'; end if;
-end $$;
+  -- Account A has sent two requests. Eight further sends exhaust its budget.
+  perform set_config('request.jwt.claim.sub',a::text,true);
+  for n in 1..8 loop
+    if public.miauboxd_friendship_change(c,'request') <> 'sent' then
+      raise exception 'Budget unexpectedly blocked a legitimate request';
+    end if;
+    select request_id into current_request from public.miauboxd_friendships where member_high=c;
+    if public.miauboxd_friendship_change(c,'request') <> 'sent' then
+      raise exception 'Pending request was not idempotent';
+    end if;
+    if public.miauboxd_friendship_change(c,'cancel',current_request) <> 'none' then
+      raise exception 'Budget blocked cancellation';
+    end if;
+  end loop;
+  if public.miauboxd_friendship_change(c,'request') <> 'rate_limited' then
+    raise exception 'Repeated send after cancellation escaped budget';
+  end if;
+  if exists(select from public.miauboxd_friendship_inbox()) then
+    raise exception 'Throttled request created a pending notification';
+  end if;
+  perform set_config('request.jwt.claim.sub',b::text,true);
+  if public.miauboxd_friendship_change(c,'request') <> 'sent' then
+    raise exception 'Budget leaked across senders';
+  end if;
+end $;
 rollback;
