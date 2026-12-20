@@ -519,6 +519,57 @@ class _EntryDialogState extends State<EntryDialog> {
     }
   }
 
+  Future<bool> _saveBookForEpub() async {
+    final entry = currentEntry;
+    final save = widget.onQuickAdd;
+    if (isSaved) return true;
+    if (!book || entry == null || save == null || _adding) return false;
+    final next = MediaEntry.fromJson(entry.toJson())
+      ..status = status ?? MediaStatus.planned
+      ..favorite = favorite;
+    setState(() => _adding = true);
+    try {
+      if (!await save(next) || !mounted) return false;
+      setState(() {
+        _addedHere = true;
+        currentEntry = next;
+        status = next.status;
+      });
+      return true;
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
+  }
+
+  Future<void> _onEpubRead(int percent) async {
+    final entry = currentEntry;
+    if (entry == null || !isSaved || widget.onSavePosterAction == null) return;
+    if ((entry.bookProgressPercent ?? 0) == percent) return;
+    final next = MediaEntry.fromJson(entry.toJson())
+      ..setBookProgressPercent(percent);
+    if ((next.bookProgressPercent ?? 0) == (entry.bookProgressPercent ?? 0)) {
+      return;
+    }
+    next.history.add(
+      ActivityRecord(
+        DateTime.now(),
+        null,
+        next.status == MediaStatus.completed &&
+                entry.status != MediaStatus.completed
+            ? 'Livro lido'
+            : 'Progresso de leitura atualizado',
+      ),
+    );
+    if (!await _savePosterChange(next) || !mounted) return;
+    setState(() {
+      status = next.status;
+      progress.text = '${next.progress}';
+      bookPercent.text = next.total > 0
+          ? ''
+          : '${next.bookProgressPercent ?? 0}';
+    });
+  }
+
   Future<void> openEpisodes() async {
     final entry = currentEntry;
     final prefs = widget.prefs;
@@ -603,6 +654,8 @@ class _EntryDialogState extends State<EntryDialog> {
                 true &&
             widget.onNominate != null &&
             status != MediaStatus.notGame &&
+            (currentEntry!.kind != MediaKind.book ||
+                widget.nominationEdition?.booksEnabled == true) &&
             awardCatalogId(currentEntry!) != null &&
             (int.tryParse(currentEntry!.releaseYear) ?? 0) <=
                 widget.nominationEdition!.year)
@@ -650,6 +703,20 @@ class _EntryDialogState extends State<EntryDialog> {
                 ),
         ),
         const SizedBox(height: 8),
+        if (book)
+          EpubDetailsActions(
+            key: ValueKey('epub-actions:${currentEntry!.id}'),
+            bookId: currentEntry!.id,
+            title: currentEntry!.title,
+            saved: isSaved,
+            ensureSaved: widget.onQuickAdd == null ? null : _saveBookForEpub,
+            onRead: _onEpubRead,
+          ),
+        if (book)
+          PersonalBookCatalogActions(
+            prefs: widget.prefs,
+            title: currentEntry!.title,
+          ),
         LayoutBuilder(
           builder: (context, constraints) {
             final count =
@@ -1325,7 +1392,7 @@ class _EntryDialogState extends State<EntryDialog> {
                             null,
                             finishedBook
                                 ? 'Livro lido'
-                                : 'Progresso de leitura',
+                                : 'Progresso de leitura atualizado',
                           ),
                         if (markCompletion && !episodic && !book)
                           ActivityRecord(

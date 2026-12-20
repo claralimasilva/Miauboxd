@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'integration_http.dart';
@@ -670,7 +671,7 @@ class SocialNotifications {
       isActivity ? 'miauboxd_social_activity' : 'miauboxd_social_reviews',
       user,
       query: {
-        'select': 'user_id,episode,work:miauboxd_social_works(title)',
+        'select': 'user_id,episode,work:miauboxd_social_works(title,kind)',
         'id': 'eq.$root',
         'limit': '1',
       },
@@ -698,7 +699,7 @@ class SocialNotifications {
     final title = work is Map ? work['title'] as String? : null;
     final episode = row['episode'] as int?;
     if (title == null) return null;
-    return episode != null && episode > 0
+    return episode != null && episode > 0 && work is Map && work['kind'] != 4
         ? '$title · episódio $episode'
         : title;
   }

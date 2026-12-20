@@ -30,6 +30,7 @@ import 'catalog_screen.dart';
 
 const _sections = <(String, MediaStatus?, IconData)>[
   ('Assistindo / Jogando', MediaStatus.active, Icons.play_circle_outline),
+  ('Lendo', MediaStatus.active, Icons.menu_book_outlined),
   ('Quero assistir / jogar', MediaStatus.planned, Icons.bookmark_border),
   ('Concluído / Zerado', MediaStatus.completed, Icons.check_circle_outline),
   ('Pausado', MediaStatus.paused, Icons.pause_circle_outline),
@@ -37,6 +38,17 @@ const _sections = <(String, MediaStatus?, IconData)>[
   ('Não é um jogo', MediaStatus.notGame, Icons.apps_rounded),
   ('Favoritos', null, Icons.favorite_border),
 ];
+
+bool _matchesProfileSection(
+  MediaEntry entry,
+  (String, MediaStatus?, IconData) section,
+) {
+  final (title, status, _) = section;
+  if (status == null) return entry.favorite;
+  if (entry.status != status) return false;
+  return status != MediaStatus.active ||
+      (entry.kind == MediaKind.book) == (title == 'Lendo');
+}
 
 String _kindLabel(MediaKind kind) => switch (kind) {
   MediaKind.series => 'Séries',
@@ -144,11 +156,7 @@ class SocialProfileView extends StatelessWidget {
             title: section.$1,
             icon: section.$3,
             entries: entries!
-                .where(
-                  (entry) => section.$2 == null
-                      ? entry.favorite
-                      : entry.status == section.$2,
-                )
+                .where((entry) => _matchesProfileSection(entry, section))
                 .toList(growable: false),
             onOpen: onOpen,
             onBatchWorks: onBatchWorks,
@@ -156,11 +164,7 @@ class SocialProfileView extends StatelessWidget {
             readOwnEntries: readOwnEntries == null
                 ? null
                 : () => readOwnEntries!()
-                      .where(
-                        (entry) => section.$2 == null
-                            ? entry.favorite
-                            : entry.status == section.$2,
-                      )
+                      .where((entry) => _matchesProfileSection(entry, section))
                       .toList(growable: false),
           ),
     ],
@@ -282,6 +286,12 @@ class _ProfileStatusTile extends StatelessWidget {
   final List<MediaEntry> Function()? readOwnEntries;
   final String? Function()? batchOwner;
 
+  bool _includesKind(MediaKind kind) => switch (title) {
+    'Lendo' => kind == MediaKind.book,
+    'Assistindo / Jogando' => kind != MediaKind.book,
+    _ => true,
+  };
+
   @override
   Widget build(BuildContext context) => Card(
     child: ExpansionTile(
@@ -290,7 +300,7 @@ class _ProfileStatusTile extends StatelessWidget {
       title: Text(title),
       trailing: Text('${entries.length}'),
       children: [
-        for (final kind in MediaKind.values)
+        for (final kind in MediaKind.values.where(_includesKind))
           Builder(
             builder: (context) {
               final works = entries.where((e) => e.kind == kind).toList();

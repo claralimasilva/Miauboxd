@@ -48,6 +48,12 @@ extension _LibraryPages on _LibraryScreenState {
     final favorites = tab == 3
         ? diaryMode == 'favorites'
         : favoriteTabs.contains(tab);
+    final homeKinds = tab == 0
+        ? readHomeCategoryLayout(view.prefs).visible
+        : MediaKind.values;
+    final homeCollapsed = tab == 0
+        ? readHomeCollapsedCategories(view.prefs)
+        : const <MediaKind>{};
     final favoriteCategory = favoriteCategories[tab] ?? 'Todos';
     final selectedKinds = favorites && tab != 3
         ? <MediaKind>{
@@ -69,6 +75,7 @@ extension _LibraryPages on _LibraryScreenState {
               favoriteCategory == 'Episódios'))
         for (final item in libraryIndex.episodeFavorites)
           if (item.episodic &&
+              (tab != 0 || homeKinds.contains(item.kind)) &&
               (tab != 3 ||
                   ((selectedKinds.isEmpty ||
                           selectedKinds.contains(item.kind)) &&
@@ -157,6 +164,7 @@ extension _LibraryPages on _LibraryScreenState {
         subscriptions.length == wishlistStreamingSubscriptions.length &&
         subscriptions.containsAll(wishlistStreamingSubscriptions);
     final visible = candidates.where((item) {
+      if (tab == 0 && !homeKinds.contains(item.kind)) return false;
       if (tab == 2 && !favorites) {
         if (wishlistGenre != null && !item.genres.contains(wishlistGenre)) {
           return false;
@@ -377,14 +385,14 @@ extension _LibraryPages on _LibraryScreenState {
                           : selectedKind.index + 1,
                       options: {
                         0: 'Todas as obras',
-                        for (final value in MediaKind.values)
+                        for (final value in homeKinds)
                           value.index + 1: kinds[value.index],
                         if (selectedKinds.length > 1)
                           -1: '${selectedKinds.length} categorias',
                       },
                       icons: {
                         0: Icons.apps_rounded,
-                        for (final value in MediaKind.values)
+                        for (final value in homeKinds)
                           value.index + 1: mediaKindIcon(value),
                         -1: Icons.category_outlined,
                       },
@@ -474,7 +482,7 @@ extension _LibraryPages on _LibraryScreenState {
                                   selected: draftKinds.isEmpty,
                                   onSelected: (_) => update(draftKinds.clear),
                                 ),
-                                for (final value in MediaKind.values)
+                                for (final value in homeKinds)
                                   FilterChip(
                                     label: Text(kinds[value.index]),
                                     avatar: Icon(
@@ -717,7 +725,12 @@ extension _LibraryPages on _LibraryScreenState {
               ),
             ),
         ],
-        if (visible.isEmpty &&
+        if (tab == 0 && homeKinds.isEmpty)
+          const ListTile(
+            title: Text('Nenhuma categoria visível no Início'),
+            subtitle: Text('Mostre categorias nos ajustes do Início.'),
+          )
+        else if (visible.isEmpty &&
             favoriteEpisodes.isEmpty &&
             (tab != 3 || historyCount == 0))
           MiauEmptyLibrary(kind: selectedKind, tab: tab, favorites: favorites),
@@ -777,7 +790,10 @@ extension _LibraryPages on _LibraryScreenState {
 
     if (tab == 0) {
       final pinned = items
-          .where((item) => pinnedIds.contains(item.id))
+          .where(
+            (item) =>
+                pinnedIds.contains(item.id) && homeKinds.contains(item.kind),
+          )
           .toList();
       if (pinned.isNotEmpty) {
         builders.add(() => sectionHeading('Fixados', pinned.length));
@@ -787,7 +803,8 @@ extension _LibraryPages on _LibraryScreenState {
               leading: smallPoster(item),
               title: Text(item.title),
               trailing: const Icon(Icons.push_pin_rounded),
-              onTap: () => edit(item),
+              onTap: () =>
+                  item.kind == MediaKind.book ? openHomeBook(item) : edit(item),
             ),
           );
         }
@@ -945,7 +962,7 @@ extension _LibraryPages on _LibraryScreenState {
       }
     } else if (tab != 4) {
       if (selectedKind == null || tab == 0) {
-        for (final category in MediaKind.values) {
+        for (final category in homeKinds) {
           final source = visible
               .where((item) => item.kind == category)
               .toList();
@@ -961,9 +978,33 @@ extension _LibraryPages on _LibraryScreenState {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            '${kinds[category.index]} (${group.length})',
-                            style: Theme.of(context).textTheme.titleMedium,
+                          child: HomeSectionCollapseButton(
+                            key: ValueKey('home-collapse-${category.name}'),
+                            title: kinds[category.index],
+                            count: group.length,
+                            collapsed: homeCollapsed.contains(category),
+                            onToggle: () async {
+                              final wasCollapsed = readHomeCollapsedCategories(
+                                view.prefs,
+                              ).contains(category);
+                              final saved = await setHomeCategoryCollapsed(
+                                view.prefs,
+                                category,
+                                !wasCollapsed,
+                              );
+                              if (!mounted) return;
+                              if (saved) {
+                                rebuild(() {});
+                              } else {
+                                ScaffoldMessenger.of(viewContext).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Não foi possível salvar esta seção.',
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
                           ),
                         ),
                         HomeSectionOrderButton(
@@ -993,6 +1034,7 @@ extension _LibraryPages on _LibraryScreenState {
                     ),
                   ),
           );
+          if (homeCollapsed.contains(category)) continue;
           final limit = categoryPreviewLimit(key, group.length, preview);
           addEntries(group.take(limit));
           if (preview && group.length > 5) {
@@ -1028,10 +1070,13 @@ extension _LibraryPages on _LibraryScreenState {
                 fit: StackFit.expand,
                 children: [
                   Center(
-                    child: MediaPoster(
-                      url: item.poster,
-                      height: constraints.maxHeight,
-                      kind: item.kind,
+                    child: libraryEpubCover(
+                      item,
+                      MediaPoster(
+                        url: item.poster,
+                        height: constraints.maxHeight,
+                        kind: item.kind,
+                      ),
                     ),
                   ),
                   if (item.favorite)

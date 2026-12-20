@@ -252,10 +252,10 @@ class RemoteLibrarySections extends StatelessWidget {
   final List<SharedWorkCount> counts;
   final SocialOpenWork? onOpen;
   final Future<void> Function()? onReturn;
-  int _count(MediaStatus? status, [MediaKind? kind]) => counts
+  int _count(MediaStatus? status, MediaKind kind) => counts
       .where(
         (row) =>
-            (kind == null || row.kind == kind) &&
+            row.kind == kind &&
             (status == null ? row.favorite : row.status == status),
       )
       .fold(0, (n, row) => n + row.total);
@@ -264,55 +264,72 @@ class RemoteLibrarySections extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      for (final status in const [
-        MediaStatus.active,
-        MediaStatus.planned,
-        MediaStatus.completed,
-        MediaStatus.paused,
-        MediaStatus.dropped,
-        null,
+      for (final (status, reading) in const <(MediaStatus?, bool)>[
+        (MediaStatus.active, false),
+        (MediaStatus.active, true),
+        (MediaStatus.planned, false),
+        (MediaStatus.completed, false),
+        (MediaStatus.paused, false),
+        (MediaStatus.dropped, false),
+        (null, false),
       ])
-        Card(
-          child: ExpansionTile(
-            key: PageStorageKey('remote-status-${status?.name ?? 'favorites'}'),
-            leading: Icon(switch (status) {
-              MediaStatus.active => Icons.play_circle_outline,
-              MediaStatus.planned => Icons.bookmark_border,
-              MediaStatus.completed => Icons.check_circle_outline,
-              MediaStatus.paused => Icons.pause_circle_outline,
-              MediaStatus.dropped => Icons.cancel_outlined,
-              MediaStatus.notGame => Icons.apps_rounded,
-              null => Icons.favorite_border,
-            }),
-            title: Text(profileLibraryStatus(status)),
-            trailing: Text('${_count(status)}'),
-            children: [
-              for (final kind in MediaKind.values)
-                ListTile(
-                  title: Text(sharedKind(kind)),
-                  subtitle: Text('${_count(status, kind)} obras'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () async {
-                    await Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => SharedWorksPage(
-                          owner: owner,
-                          user: user,
-                          status: status,
-                          kind: kind,
-                          knownEmpty: _count(status, kind) == 0,
-                          onOpen: onOpen,
-                        ),
-                      ),
-                    );
-                    if (context.mounted) await onReturn?.call();
-                  },
-                ),
-            ],
-          ),
-        ),
+        _section(context, status, reading),
     ],
   );
+
+  Widget _section(BuildContext context, MediaStatus? status, bool reading) {
+    final kinds = [
+      for (final kind in MediaKind.values)
+        if (status != MediaStatus.active || (kind == MediaKind.book) == reading)
+          kind,
+    ];
+    return Card(
+      child: ExpansionTile(
+        key: PageStorageKey(
+          reading
+              ? 'remote-status-reading'
+              : 'remote-status-${status?.name ?? 'favorites'}',
+        ),
+        leading: Icon(switch (status) {
+          MediaStatus.active =>
+            reading ? Icons.menu_book_outlined : Icons.play_circle_outline,
+          MediaStatus.planned => Icons.bookmark_border,
+          MediaStatus.completed => Icons.check_circle_outline,
+          MediaStatus.paused => Icons.pause_circle_outline,
+          MediaStatus.dropped => Icons.cancel_outlined,
+          MediaStatus.notGame => Icons.apps_rounded,
+          null => Icons.favorite_border,
+        }),
+        title: Text(reading ? 'Lendo' : profileLibraryStatus(status)),
+        trailing: Text(
+          '${kinds.fold<int>(0, (total, kind) => total + _count(status, kind))}',
+        ),
+        children: [
+          for (final kind in kinds)
+            ListTile(
+              title: Text(sharedKind(kind)),
+              subtitle: Text('${_count(status, kind)} obras'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () async {
+                await Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => SharedWorksPage(
+                      owner: owner,
+                      user: user,
+                      status: status,
+                      kind: kind,
+                      knownEmpty: _count(status, kind) == 0,
+                      onOpen: onOpen,
+                    ),
+                  ),
+                );
+                if (context.mounted) await onReturn?.call();
+              },
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class SharedWorksPage extends StatefulWidget {
@@ -415,7 +432,9 @@ class _SharedWorksPageState extends State<SharedWorksPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(
-        '${profileLibraryStatus(widget.status)} · ${sharedKind(widget.kind)}',
+        widget.status == MediaStatus.active && widget.kind == MediaKind.book
+            ? 'Lendo · Livros'
+            : '${profileLibraryStatus(widget.status)} · ${sharedKind(widget.kind)}',
       ),
     ),
     body: RefreshIndicator(
@@ -919,13 +938,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                     photoPng: event.photoPng,
                   ),
                   title: Text('@${event.username}'),
-                  subtitle: Text(
-                    event.isRating
-                        ? 'Avaliou ${event.work.title}'
-                        : event.episode == null
-                        ? '${sharedStatus(event.work.status)} · ${event.work.title}'
-                        : 'Assistiu ao episódio ${event.episode} · ${event.work.title}',
-                  ),
+                  subtitle: Text(event.activityLabel),
                   trailing: _own && !event.isRating
                       ? IconButton(
                           tooltip: 'Remover atividade',
@@ -1051,4 +1064,23 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
       ),
     ),
   );
+}
+
+extension on SocialActivity {
+  String get activityLabel {
+    if (isRating) return 'Avaliou ${work.title}';
+    if (work.kind == MediaKind.book) {
+      if (bookProgressUpdate) {
+        return 'Marcou uma atualização de leitura · ${work.title}';
+      }
+      if (work.status == MediaStatus.completed) {
+        return 'Leu um livro · ${work.title}';
+      }
+      if (work.status == MediaStatus.active) {
+        return 'Está lendo um livro · ${work.title}';
+      }
+    }
+    if (episode != null) return 'Assistiu ao episódio $episode · ${work.title}';
+    return '${sharedStatus(work.status)} · ${work.title}';
+  }
 }

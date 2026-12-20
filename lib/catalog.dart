@@ -93,6 +93,42 @@ class Catalog {
     }
   }
 
+  static List<MediaEntry> _bookEntries(List<BookEdition> books) => books
+      .map(
+        (book) => MediaEntry(
+          id: book.id,
+          title: book.title,
+          kind: MediaKind.book,
+          bookAuthor: book.author,
+          bookPublisher: book.publisher,
+          bookIsbn: book.isbn,
+          bookLanguage: book.language,
+          synopsis: cleanText(book.description),
+          total: book.pageCount ?? 0,
+          poster: book.coverUrl,
+          source: book.provider,
+          sourceUrl: book.sourceUrl.isNotEmpty
+              ? book.sourceUrl
+              : book.isbn.isNotEmpty
+              ? 'https://openlibrary.org/isbn/${book.isbn}'
+              : book.id.startsWith('openlibrary:/works/')
+              ? 'https://openlibrary.org${book.id.substring('openlibrary:'.length)}'
+              : '',
+          releaseYear: book.publicationDate.split('-').first,
+        ),
+      )
+      .toList();
+
+  Future<List<MediaEntry>> _discoverBooks(BookDiscovery chart, int page) async {
+    try {
+      return _bookEntries(await _bookCatalog.discover(chart, page: page));
+    } on BookDiscoveryUnavailable {
+      throw const CatalogException(
+        'Catálogo de livros indisponível no momento.',
+      );
+    }
+  }
+
   Future<List<MediaEntry>> trending(
     MediaKind kind, {
     String tmdb = '',
@@ -101,7 +137,9 @@ class Catalog {
   }) async {
     tmdb = catalogAccessKey(tmdb);
     rawg = catalogAccessKey(rawg);
-    if (kind == MediaKind.book) return [];
+    if (kind == MediaKind.book) {
+      return _discoverBooks(BookDiscovery.trending, page);
+    }
     if (kind == MediaKind.anime) return animeCatalog('', page, trending: true);
     if (kind == MediaKind.game) {
       // RAWG has no weekly trending chart: use popular games released recently.
@@ -325,7 +363,13 @@ class Catalog {
           })
           .toList();
     }
-    if (kind == MediaKind.book) return search(kind, query, page: page);
+    if (kind == MediaKind.book) {
+      if (query.trim().isNotEmpty) return search(kind, query, page: page);
+      return _discoverBooks(
+        recent ? BookDiscovery.recent : BookDiscovery.popular,
+        page,
+      );
+    }
     if (kind == MediaKind.anime) {
       if (query.isNotEmpty) return search(kind, query, page: page);
       return animeCatalog('', page, recent: recent);
@@ -411,27 +455,7 @@ class Catalog {
     switch (kind) {
       case MediaKind.book:
         if (page != 1) return [];
-        return (await _bookCatalog.search(q))
-            .map(
-              (book) => MediaEntry(
-                id: book.id,
-                title: book.title,
-                kind: kind,
-                bookAuthor: book.author,
-                bookPublisher: book.publisher,
-                bookIsbn: book.isbn,
-                bookLanguage: book.language,
-                synopsis: cleanText(book.description),
-                total: book.pageCount ?? 0,
-                poster: book.coverUrl,
-                source: book.provider,
-                sourceUrl: book.isbn.isEmpty
-                    ? ''
-                    : 'https://openlibrary.org/isbn/${book.isbn}',
-                releaseYear: book.publicationDate.split('-').first,
-              ),
-            )
-            .toList();
+        return _bookEntries(await _bookCatalog.search(q));
       case MediaKind.film:
         if (omdb.isEmpty) {
           throw const CatalogException('Configure a chave OMDb nos Ajustes.');

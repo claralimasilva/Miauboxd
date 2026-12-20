@@ -162,6 +162,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (_nominating ||
         edition == null ||
         id == null ||
+        (work.kind == MediaKind.book && !edition.booksEnabled) ||
         !edition.acceptsSuggestions(DateTime.now())) {
       return;
     }
@@ -1118,6 +1119,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       _nestedArtistWorks.remove(target.id);
     }
   }
+
+  bool _openingEpub = false;
 
   Future<void> edit([
     MediaEntry? entry,

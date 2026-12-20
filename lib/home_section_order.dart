@@ -1,10 +1,167 @@
-// ignore: deprecated_member_use
+// ignore_for_file: deprecated_member_use
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'game_completion.dart';
 import 'library.dart';
 import 'library_query.dart';
+
+const homeCategoryLayoutKey = 'home_category_layout_v1';
+
+/// A stable ordering persisted by enum name. Unknown/duplicate categories are
+/// ignored; new categories appear at the end without editing saved settings.
+class HomeCategoryLayout {
+  HomeCategoryLayout({
+    Iterable<MediaKind> order = const [],
+    Iterable<MediaKind> hidden = const [],
+  }) : order = List.unmodifiable({...order, ...MediaKind.values}),
+       hidden = Set.unmodifiable(hidden);
+
+  final List<MediaKind> order;
+  final Set<MediaKind> hidden;
+
+  List<MediaKind> get visible =>
+      order.where((kind) => !hidden.contains(kind)).toList(growable: false);
+
+  bool get isDefault =>
+      hidden.isEmpty && order.indexed.every((pair) => pair.$1 == pair.$2.index);
+
+  HomeCategoryLayout move(MediaKind kind, int direction) {
+    final at = order.indexOf(kind);
+    final to = at + direction;
+    if (at < 0 || to < 0 || to >= order.length) return this;
+    final next = order.toList()..removeAt(at);
+    next.insert(to, kind);
+    return HomeCategoryLayout(order: next, hidden: hidden);
+  }
+
+  HomeCategoryLayout setVisible(MediaKind kind, bool visible) {
+    final next = hidden.toSet();
+    if (visible) {
+      next.remove(kind);
+    } else {
+      next.add(kind);
+    }
+    return HomeCategoryLayout(order: order, hidden: next);
+  }
+}
+
+HomeCategoryLayout readHomeCategoryLayout(SharedPreferences prefs) {
+  try {
+    final raw = prefs.getString(homeCategoryLayoutKey);
+    if (raw == null) return HomeCategoryLayout();
+    final data = jsonDecode(raw);
+    if (data is! Map<String, dynamic>) return HomeCategoryLayout();
+    Iterable<MediaKind> readKinds(Object? value) sync* {
+      if (value is! List) return;
+      for (final name in value.whereType<String>()) {
+        final kind = MediaKind.values
+            .where((kind) => kind.name == name)
+            .firstOrNull;
+        if (kind != null) yield kind;
+      }
+    }
+
+    return HomeCategoryLayout(
+      order: readKinds(data['order']),
+      hidden: readKinds(data['hidden']),
+    );
+  } on FormatException {
+    return HomeCategoryLayout();
+  } on TypeError {
+    return HomeCategoryLayout();
+  }
+}
+
+Future<bool> saveHomeCategoryLayout(
+  SharedPreferences prefs,
+  HomeCategoryLayout layout,
+) {
+  if (layout.isDefault) return prefs.remove(homeCategoryLayoutKey);
+  return prefs.setString(
+    homeCategoryLayoutKey,
+    jsonEncode({
+      'order': layout.order.map((kind) => kind.name).toList(),
+      'hidden': [
+        for (final kind in layout.order)
+          if (layout.hidden.contains(kind)) kind.name,
+      ],
+    }),
+  );
+}
+
+const homeCollapsedCategoriesKey = 'home_collapsed_categories_v1';
+
+Set<MediaKind> readHomeCollapsedCategories(SharedPreferences prefs) {
+  try {
+    final names = prefs.getStringList(homeCollapsedCategoriesKey) ?? const [];
+    return {
+      for (final kind in MediaKind.values)
+        if (names.contains(kind.name)) kind,
+    };
+  } on TypeError {
+    return {};
+  }
+}
+
+Future<bool> setHomeCategoryCollapsed(
+  SharedPreferences prefs,
+  MediaKind category,
+  bool collapsed,
+) {
+  final next = readHomeCollapsedCategories(prefs);
+  if (collapsed) {
+    next.add(category);
+  } else {
+    next.remove(category);
+  }
+  if (next.isEmpty) return prefs.remove(homeCollapsedCategoriesKey);
+  return prefs.setStringList(homeCollapsedCategoriesKey, [
+    for (final kind in MediaKind.values)
+      if (next.contains(kind)) kind.name,
+  ]);
+}
+
+class HomeSectionCollapseButton extends StatelessWidget {
+  const HomeSectionCollapseButton({
+    super.key,
+    required this.title,
+    required this.count,
+    required this.collapsed,
+    required this.onToggle,
+  });
+
+  final String title;
+  final int count;
+  final bool collapsed;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: collapsed ? 'Expandir $title' : 'Recolher $title',
+    child: InkWell(
+      onTap: onToggle,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          children: [
+            Flexible(
+              child: Text(
+                '$title ($count)',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(collapsed ? Icons.expand_more : Icons.expand_less),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
 enum HomeOrder {
   original,

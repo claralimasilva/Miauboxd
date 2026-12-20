@@ -24,6 +24,13 @@ def git(*args):
     return subprocess.check_output(["git", *args], text=True).strip()
 
 
+def render_notes(tag, notes):
+    title = f"## Novidades da versão {tag.removeprefix('v')}"
+    if not notes:
+        return f"{title}\n\nAs notas desta versão não foram publicadas."
+    return f"{title}\n\n" + "\n".join(notes)
+
+
 def main():
     current_tag = sys.argv[1]
     current = Path("CHANGELOG.md").read_text(encoding="utf-8")
@@ -33,8 +40,7 @@ def main():
         None,
     )
     notes = new_notes(git("show", f"{previous}:CHANGELOG.md"), current) if previous else []
-    print(f"## Novidades da versão {current_tag.removeprefix('v')}\n")
-    print("\n".join(notes) if notes else "- Melhorias e correções nesta atualização.")
+    print(render_notes(current_tag, notes))
 
 
 if __name__ == "__main__":

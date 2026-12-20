@@ -12,7 +12,10 @@ extension _LibraryCards on _LibraryScreenState {
         padding: const EdgeInsets.all(10),
         child: Column(
           children: [
-            MediaPoster(url: item.poster, height: 150, kind: item.kind),
+            libraryEpubCover(
+              item,
+              MediaPoster(url: item.poster, height: 150, kind: item.kind),
+            ),
             const SizedBox(height: 8),
             SizedBox(
               height: 44,
@@ -96,6 +99,11 @@ extension _LibraryCards on _LibraryScreenState {
                       : () {
                           if (revealed) {
                             revealedId = null;
+                          } else if (home && item.kind == MediaKind.book) {
+                            openHomeBook(
+                              item,
+                              'library-cover:$heroScope:${item.id}',
+                            );
                           } else if (home &&
                               item.episodic &&
                               item.status == MediaStatus.active) {
@@ -121,27 +129,36 @@ extension _LibraryCards on _LibraryScreenState {
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           Semantics(
-                            label: 'Abrir detalhes de ${item.title}',
+                            label: home && item.kind == MediaKind.book
+                                ? 'Abrir ${item.title}'
+                                : 'Abrir detalhes de ${item.title}',
                             button: true,
                             enabled: !savingProgress,
                             child: InkWell(
                               onTap: savingProgress
                                   ? null
-                                  : () => edit(
-                                      item,
-                                      null,
-                                      'library-cover:$heroScope:${item.id}',
-                                    ),
+                                  : () {
+                                      final tag =
+                                          'library-cover:$heroScope:${item.id}';
+                                      if (home && item.kind == MediaKind.book) {
+                                        openHomeBook(item, tag);
+                                      } else {
+                                        edit(item, null, tag);
+                                      }
+                                    },
                               child: HeroMode(
                                 enabled:
                                     heroScope == tab &&
                                     !MediaQuery.disableAnimationsOf(context),
                                 child: Hero(
                                   tag: 'library-cover:$heroScope:${item.id}',
-                                  child: MediaPoster(
-                                    url: item.poster,
-                                    height: 100,
-                                    kind: item.kind,
+                                  child: libraryEpubCover(
+                                    item,
+                                    MediaPoster(
+                                      url: item.poster,
+                                      height: 100,
+                                      kind: item.kind,
+                                    ),
                                   ),
                                 ),
                               ),
