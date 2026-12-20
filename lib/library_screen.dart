@@ -346,7 +346,6 @@ class _LibraryScreenState extends State<LibraryScreen>
           ),
         );
       }
-      received = true;
       return true;
     } finally {
       _sharedCsvBusy = false;
