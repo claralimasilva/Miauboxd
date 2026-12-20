@@ -35,9 +35,10 @@ class LocalEpub {
     }
     // Don't accept arbitrary plain text or mislabelled binary attachments.
     if (!RegExp(
-      r'<(?:!doctype\s+html|html|head|body|article|main|div|p|h[1-6]|section|blockquote|pre)(?=[\s/>])',
-      caseSensitive: false,
-    ).hasMatch(source) || source.contains('\u0000')) {
+          r'<(?:!doctype\s+html|html|head|body|article|main|div|p|h[1-6]|section|blockquote|pre)(?=[\s/>])',
+          caseSensitive: false,
+        ).hasMatch(source) ||
+        source.contains('\u0000')) {
       throw const FormatException('O arquivo não é um HTML válido.');
     }
     // The HTML5 parser creates an inert Dart tree, never a browser DOM.
@@ -53,7 +54,8 @@ class LocalEpub {
       title,
       textOf: (node) => node is dom.Text ? node.data : null,
       nameOf: (node) => node is dom.Element ? node.localName : null,
-      isHidden: (node) => node is dom.Element &&
+      isHidden: (node) =>
+          node is dom.Element &&
           (node.attributes.containsKey('hidden') ||
               node.attributes['aria-hidden'] == 'true'),
       childrenOf: (node) => node.nodes,
@@ -62,7 +64,9 @@ class LocalEpub {
       throw const FormatException('O HTML não tem texto legível.');
     }
     return LocalEpub._(
-      title.isNotEmpty ? title : (chapter.title.isEmpty ? 'Sem título' : chapter.title),
+      title.isNotEmpty
+          ? title
+          : (chapter.title.isEmpty ? 'Sem título' : chapter.title),
       [chapter],
     );
   }
@@ -226,7 +230,8 @@ LocalEpubChapter? _chapter(Uint8List bytes) {
       _ => null,
     },
     nameOf: (node) => node is XmlElement ? node.name.local.toLowerCase() : null,
-    isHidden: (node) => node is XmlElement && node.getAttribute('hidden') != null,
+    isHidden: (node) =>
+        node is XmlElement && node.getAttribute('hidden') != null,
     childrenOf: (node) => node.children,
   );
 }
@@ -325,7 +330,12 @@ LocalEpubChapter? _semanticChapter<T>(
       } else {
         if (blocks.contains(name)) flush();
         final style = switch (name) {
-          'h1' || 'h2' || 'h3' || 'h4' || 'h5' || 'h6' => LocalEpubBlock.heading,
+          'h1' ||
+          'h2' ||
+          'h3' ||
+          'h4' ||
+          'h5' ||
+          'h6' => LocalEpubBlock.heading,
           'blockquote' => LocalEpubBlock.quotation,
           'li' => LocalEpubBlock.listItem,
           'pre' => LocalEpubBlock.verse,

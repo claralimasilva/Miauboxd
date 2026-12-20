@@ -182,7 +182,9 @@ CREATE TABLE epub_chunks (
     final limit = isHtml ? LocalEpub.maxHtmlBytes : maxFileBytes;
     if (size <= 0 || size > limit) {
       throw FormatException(
-        isHtml ? 'Escolha um HTML de até 2 MiB.' : 'Escolha um EPUB de até 32 MiB.',
+        isHtml
+            ? 'Escolha um HTML de até 2 MiB.'
+            : 'Escolha um EPUB de até 32 MiB.',
       );
     }
   }

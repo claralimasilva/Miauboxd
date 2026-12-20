@@ -8,7 +8,9 @@ Uint8List encoded(String html) => Uint8List.fromList(utf8.encode(html));
 
 void main() {
   test('reads a local AO3-style download without executing markup', () {
-    final book = LocalEpub.parseAttachment(('a.HTM', encoded('''
+    final book = LocalEpub.parseAttachment((
+      'a.HTM',
+      encoded('''
 <!doctype html><title>Conto &amp; companhia</title>
 <div>Índice externo ao capítulo</div>
 <div id=chapters>
@@ -19,7 +21,8 @@ void main() {
   <img src="https://example.com/pixel" onerror="segredo-evento">
   <style>segredo-estilo</style><span hidden>segredo-hidden</span>
   <a href="https://example.com/other">Só o texto do link</a>
-</div>''')));
+</div>'''),
+    ));
     expect(book.title, 'Conto & companhia');
     final chapter = book.chapters.single;
     expect(chapter.paragraphs, [
@@ -31,11 +34,14 @@ void main() {
       'Segundo item',
       'Só o texto do link',
     ]);
-    expect(chapter.blocks, containsAll([
-      LocalEpubBlock.heading,
-      LocalEpubBlock.quotation,
-      LocalEpubBlock.listItem,
-    ]));
+    expect(
+      chapter.blocks,
+      containsAll([
+        LocalEpubBlock.heading,
+        LocalEpubBlock.quotation,
+        LocalEpubBlock.listItem,
+      ]),
+    );
   });
 
   test('rejects oversized, invalid UTF-8, and unreadable HTML', () {
@@ -45,7 +51,10 @@ void main() {
       encoded('just text'),
       encoded('<html><script>unreadable</script></html>'),
     ]) {
-      expect(() => LocalEpub.parseAttachment(('a.html', bytes)), throwsFormatException);
+      expect(
+        () => LocalEpub.parseAttachment(('a.html', bytes)),
+        throwsFormatException,
+      );
     }
   });
 }
