@@ -1,5 +1,7 @@
 # Novidades — Batch 60: Livros
 
+- Ao desfazer uma leitura ou outra atividade, a medalha ou meta volta a ficar bloqueada se você não cumprir mais o requisito.
+
 - Adicione livros manualmente e marque como Fanfic para guardá-los numa seção privada do Início, da Lista e do Diário.
 
 - No Início, toque no card do livro para ver os detalhes ou na capa com o selo para abrir o leitor.
