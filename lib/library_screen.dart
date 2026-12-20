@@ -491,6 +491,26 @@ class _LibraryScreenState extends State<LibraryScreen>
       final cloud = MiauCloud(client);
       await cloud.readSession();
       if (!mounted || cloud.userId == null) return;
+      final action = await androidServices.invokeMapMethod<String, String>(
+        'consumeSocialFriendAction',
+      );
+      if (!mounted) return;
+      final choice = action?['action'];
+      final request = action?['request'];
+      if (action?['owner'] == cloud.userId &&
+          request != null && (choice == 'accept' || choice == 'decline')) {
+        try {
+          await SocialNotifications(cloud).resolvePushFriendRequest(
+            cloud.userId!, request, accept: choice == 'accept',
+          );
+        } catch (_) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Não foi possível responder. Confira o pedido na gaveta.')),
+            );
+          }
+        }
+      }
       final feed = await androidServices.invokeMethod<bool>(
         'consumeSocialFeed',
       );

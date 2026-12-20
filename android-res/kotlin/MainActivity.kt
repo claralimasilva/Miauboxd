@@ -26,6 +26,7 @@ class MainActivity : FlutterActivity() {
     private var pendingProfileHandle: String? = null
     private var pendingWorkLink: String? = null
     private var pendingSocialInbox = false
+    private var pendingSocialFriendAction: Map<String, String>? = null
     private var pendingSocialFeed = false
     private var pendingPricePromotions = false
 
@@ -74,7 +75,9 @@ class MainActivity : FlutterActivity() {
         captureOAuthCallback(intent)
         captureProfileLink(intent)
         setIntent(intent)
-        if (intent.action == SocialPush.OPEN) {
+        if (intent.action == SocialPush.OPEN || intent.action == SocialPush.FRIEND_ACTION) {
+            pendingSocialFriendAction = SocialPush.consumeFriendAction(this, intent)
+            if (intent.action == SocialPush.FRIEND_ACTION) intent.data = null
             pendingSocialInbox = true
             pendingSocialFeed = intent.getBooleanExtra("socialFeed", false)
             pendingPricePromotions = intent.getBooleanExtra("pricePromotions", false)
@@ -92,7 +95,9 @@ class MainActivity : FlutterActivity() {
         captureOAuthCallback(intent)
         captureProfileLink(intent)
         pendingReleaseEntry = intent?.getStringExtra("releaseEntryId")
-        pendingSocialInbox = intent?.action == SocialPush.OPEN
+        pendingSocialInbox = intent?.action == SocialPush.OPEN || intent?.action == SocialPush.FRIEND_ACTION
+        pendingSocialFriendAction = SocialPush.consumeFriendAction(this, intent)
+        if (intent?.action == SocialPush.FRIEND_ACTION) intent?.data = null
         pendingSocialFeed = pendingSocialInbox && intent?.getBooleanExtra("socialFeed", false) == true
         pendingPricePromotions = pendingSocialInbox && intent?.getBooleanExtra("pricePromotions", false) == true
         releaseChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/app")
@@ -159,10 +164,14 @@ class MainActivity : FlutterActivity() {
                             pendingSocialFeed = false
                             intent?.removeExtra("socialFeed")
                         }
+                        "consumeSocialFriendAction" -> {
+                            result.success(pendingSocialFriendAction)
+                            pendingSocialFriendAction = null
+                        }
                         "consumeSocialInbox" -> {
                             result.success(pendingSocialInbox)
                             pendingSocialInbox = false
-                            if (intent?.action == SocialPush.OPEN) intent?.action = null
+                            if (intent?.action == SocialPush.OPEN || intent?.action == SocialPush.FRIEND_ACTION) intent?.action = null
                         }
                         "scheduleWorkReminders" -> {
                             WorkReminderAlarms.replace(this, call.argument<String>("json") ?: "[]", call.argument<Boolean>("force") ?: false)

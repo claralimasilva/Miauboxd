@@ -21,6 +21,9 @@ import java.util.UUID
 /** Data-only FCM: verify the local account before showing a generic notice. */
 object SocialPush {
     const val OPEN = "com.clara.miauboxd.OPEN_SOCIAL_INBOX"
+    const val FRIEND_ACTION = "com.clara.miauboxd.SOCIAL_FRIEND_ACTION"
+    private const val TICKET_PREFIX = "friend_action:"
+    private val uuid = Regex("^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$")
     const val CHANNEL = "miauboxd_social_v1"
     private fun prefs(c: Context) = c.getSharedPreferences("miau_social_push", Context.MODE_PRIVATE)
     private fun manager(c: Context) = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -34,6 +37,7 @@ object SocialPush {
 
     private val categories = linkedMapOf(
         "followers" to "Seguidores e solicitações",
+        "friends" to "Pedidos de amizade",
         "likes" to "Curtidas",
         "replies" to "Respostas",
         "mentions" to "Menções",
@@ -48,6 +52,7 @@ object SocialPush {
         "5" -> "mentions"
         "6" -> "weekly"
         "7" -> "promotions"
+        "8" -> "friends"
         else -> null
     }
     private fun ensureChannel(c: Context) {
@@ -108,7 +113,10 @@ object SocialPush {
     fun clear(c: Context) {
         // Reject already queued messages immediately, even when offline.
         val hadRegistration = prefs(c).contains("device") || prefs(c).contains("owner")
-        check(prefs(c).edit().remove("owner").remove("device").remove("seen").commit())
+        val local = prefs(c)
+        val edit = local.edit().remove("owner").remove("device").remove("seen")
+        for (key in local.all.keys) if (key.startsWith(TICKET_PREFIX)) edit.remove(key)
+        check(edit.commit())
         if (Build.VERSION.SDK_INT >= 23) {
             for (notice in manager(c).activeNotifications) {
                 if (notice.tag?.startsWith("social:") == true) manager(c).cancel(notice.tag, notice.id)
@@ -119,6 +127,56 @@ object SocialPush {
             messaging.isAutoInitEnabled = false
             messaging.deleteToken()
         }
+    }
+
+    /** An exported Activity may receive arbitrary intents. Only a one-use ticket
+     * issued by this process for the currently bound account and device can act. */
+    @Synchronized
+    fun consumeFriendAction(c: Context, intent: Intent?): Map<String, String>? {
+        if (intent?.action != FRIEND_ACTION) return null
+        val uri = intent.data ?: return null
+        if (uri.scheme != "miauboxd" || uri.host != "friend-action" ||
+            uri.query != null || uri.fragment != null || uri.pathSegments.size != 1) return null
+        val token = uri.pathSegments.single()
+        if (!uuid.matches(token)) return null
+        val local = prefs(c)
+        val key = TICKET_PREFIX + token
+        val parts = local.getString(key, null)?.split('|') ?: return null
+        if (!local.edit().remove(key).commit() || parts.size != 5) return null
+        val (owner, device, request, action, expiry) = parts
+        val lock = c.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+        if ((Build.VERSION.SDK_INT >= 22 && lock?.isDeviceLocked == true) ||
+            owner != local.getString("owner", null) ||
+            device != local.getString("device", null) ||
+            !uuid.matches(request) ||
+            action !in setOf("accept", "decline") ||
+            (expiry.toLongOrNull() ?: 0) <= System.currentTimeMillis() / 1000) return null
+        manager(c).cancel("social:friend:" + request, 7306)
+        return mapOf("owner" to owner, "request" to request, "action" to action)
+    }
+
+    private fun friendAction(c: Context, owner: String, device: String, request: String,
+        action: String, expiry: Long, label: String): Notification.Action? {
+        if (Build.VERSION.SDK_INT < 23) return null
+        val local = prefs(c)
+        val now = System.currentTimeMillis() / 1000
+        val editor = local.edit()
+        val tickets = local.all.entries.filter { it.key.startsWith(TICKET_PREFIX) }
+        for (entry in tickets) {
+            val keyExpiry = (entry.value as? String)?.substringAfterLast('|')?.toLongOrNull() ?: 0
+            if (keyExpiry <= now || tickets.size >= 120) editor.remove(entry.key)
+        }
+        val token = UUID.randomUUID().toString()
+        if (!editor.putString(TICKET_PREFIX + token, listOf(owner, device, request, action, expiry).joinToString("|")).commit()) return null
+        val pending = PendingIntent.getActivity(c, 7311, Intent(c, MainActivity::class.java)
+            .setAction(FRIEND_ACTION)
+            .setData(Uri.parse("miauboxd://friend-action/" + token))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT)
+        val builder = Notification.Action.Builder(
+            android.graphics.drawable.Icon.createWithResource(c, R.drawable.ic_notification), label, pending)
+        if (Build.VERSION.SDK_INT >= 31) builder.setAuthenticationRequired(true)
+        return builder.build()
     }
 
     @Synchronized
@@ -154,7 +212,14 @@ object SocialPush {
             "5" -> "Você recebeu uma menção."
             "6" -> "Tem novidades de quem você segue. Veja as atividades."
             "7" -> "Há uma novidade de preço na sua lista Quero jogar. Confira no Miauboxd."
+            "8" -> "Você recebeu um pedido de amizade."
             else -> return
+        }
+        if (data["kind"] == "8") {
+            val request = event.removePrefix("friend:")
+            if (!event.startsWith("friend:") || !uuid.matches(request)) return
+            friendAction(c, owner, device, request, "accept", expiration, "Aceitar")?.let { builder.addAction(it) }
+            friendAction(c, owner, device, request, "decline", expiration, "Recusar")?.let { builder.addAction(it) }
         }
         val weekly = data["kind"] == "6"
         val promotion = data["kind"] == "7"
