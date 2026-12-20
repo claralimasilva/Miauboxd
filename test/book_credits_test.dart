@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -31,8 +33,8 @@ void main() {
             );
           }
           expect(request.url.path, '/authors/OL456A.json');
-          return http.Response(
-            '{"key":"/authors/OL456A","name":"Autora Fictícia","bio":{"value":"<b>Biografia</b>."}}',
+          return http.Response.bytes(
+        utf8.encode('{"key":"/authors/OL456A","name":"Autora Fictícia","bio":{"value":"<b>Biografia</b>."}}'),
             200,
           );
         }),
