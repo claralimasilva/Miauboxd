@@ -16,6 +16,7 @@ enum RewardMetric {
   playedHours,
   platinum,
   activeDays,
+  books,
 }
 
 const rewardLabels = {
@@ -23,6 +24,7 @@ const rewardLabels = {
   RewardMetric.series: 'Séries concluídas',
   RewardMetric.anime: 'Animes concluídos',
   RewardMetric.games: 'Jogos zerados',
+  RewardMetric.books: 'Livros lidos',
   RewardMetric.works: 'Obras concluídas',
   RewardMetric.watchedHours: 'Horas assistidas',
   RewardMetric.playedHours: 'Horas jogadas (manual)',
@@ -43,6 +45,9 @@ const miauRewards = [
   MiauReward('series1', 'Maratona de sofá', RewardMetric.series, 1),
   MiauReward('anime1', 'Miau otaku', RewardMetric.anime, 1),
   MiauReward('game1', 'Patinha gamer', RewardMetric.games, 1),
+  MiauReward('book1', 'Miau leitor', RewardMetric.books, 1),
+  MiauReward('book10', 'Bigodes entre páginas', RewardMetric.books, 10),
+  MiauReward('book25', 'Patinhas de biblioteca', RewardMetric.books, 25),
   MiauReward('works10', 'Colecionador de histórias', RewardMetric.works, 10),
   MiauReward('works50', 'Biblioteca de bigodes', RewardMetric.works, 50),
   MiauReward('works100', 'Lenda Miauboxd', RewardMetric.works, 100),
@@ -91,9 +96,9 @@ Map<RewardMetric, int> rewardProgress(
         MediaKind.series => RewardMetric.series,
         MediaKind.anime => RewardMetric.anime,
         MediaKind.game => RewardMetric.games,
-        MediaKind.book => null,
+        MediaKind.book => RewardMetric.books,
       };
-      if (metric != null) result[metric] = result[metric]! + 1;
+      result[metric] = result[metric]! + 1;
       result[RewardMetric.works] = result[RewardMetric.works]! + 1;
     }
     if (from == null &&
@@ -112,7 +117,7 @@ Map<RewardMetric, int> rewardProgress(
       if (minutes <= 0) continue;
       if (entry.kind == MediaKind.game) {
         played += minutes;
-      } else {
+      } else if (entry.kind != MediaKind.book) {
         watched += minutes;
       }
     }
@@ -210,6 +215,7 @@ const annualGoalPresets = [
   MiauGoalPreset('Maratonista de séries', RewardMetric.series, 12),
   MiauGoalPreset('Ano otaku', RewardMetric.anime, 12),
   MiauGoalPreset('Ano gamer', RewardMetric.games, 10),
+  MiauGoalPreset('Ano entre páginas', RewardMetric.books, 12),
   MiauGoalPreset('100 horas de histórias', RewardMetric.watchedHours, 100),
   MiauGoalPreset('Um ano de aventuras', RewardMetric.works, 30),
 ];
@@ -219,6 +225,7 @@ const personalChallengePresets = [
   MiauGoalPreset('Quinzena de séries', RewardMetric.series, 1, days: 14),
   MiauGoalPreset('Maratona otaku', RewardMetric.anime, 2, days: 30),
   MiauGoalPreset('Zerando a lista', RewardMetric.games, 2, days: 30),
+  MiauGoalPreset('Um mês entre páginas', RewardMetric.books, 1, days: 30),
   MiauGoalPreset('Sete dias de diversão', RewardMetric.activeDays, 7, days: 14),
   MiauGoalPreset('Controle nas patas', RewardMetric.playedHours, 10, days: 30),
 ];
