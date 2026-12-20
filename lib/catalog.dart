@@ -863,7 +863,7 @@ class Catalog {
     String tmdb = '',
   }) async {
     if (entry.kind == MediaKind.book) {
-      if (!missingWorkMetadata(entry)) return entry;
+      if (!missingWorkMetadata(entry) && entry.total > 0) return entry;
       final ids = {...catalogIdentifiers(entry), entry.id, ...entry.externalIds};
       final id = ids.where((i) => i.startsWith('isbn:')).firstOrNull ??
           ids.where((i) => i.startsWith('openlibrary:')).firstOrNull ??
@@ -879,10 +879,15 @@ class Catalog {
           if (details.workKey.isNotEmpty) 'openlibrary:${details.workKey}',
         ],
       }));
-      if (details.workKey.isEmpty) return enriched;
+      final pages = details.pageCount;
+      if (details.workKey.isEmpty && (pages == null || pages <= 0 || entry.total > 0)) return enriched;
       return MediaEntry.fromJson({
         ...enriched.toJson(),
-        'externalIds': {...enriched.externalIds, 'openlibrary:${details.workKey}'}.toList(),
+        if (entry.total <= 0 && pages != null && pages > 0 && pages <= 1000000)
+          'total': pages,
+        'externalIds': {...enriched.externalIds,
+          if (details.workKey.isNotEmpty) 'openlibrary:${details.workKey}',
+        }.toList(),
       });
     }
     tmdb = catalogAccessKey(tmdb);

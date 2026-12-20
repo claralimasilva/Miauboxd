@@ -116,7 +116,7 @@ class BookCatalog {
             {'q': 'isbn:$exact', 'maxResults': '8'}));
         book = _list(google?['items']).map(_google).whereType<BookEdition>()
             .where((volume) => volume.isbn == exact).firstOrNull;
-        if (book == null || book.coverUrl.isEmpty || book.description.isEmpty) {
+        if (book == null || book.coverUrl.isEmpty || book.description.isEmpty || book.pageCount == null) {
           final open = await _json(Uri.https('openlibrary.org', '/api/books',
               {'bibkeys': 'ISBN:$exact', 'jscmd': 'data', 'format': 'json'}));
           final row = _map(open?['ISBN:$exact']);
@@ -169,6 +169,7 @@ class BookCatalog {
       workKey: first.workKey.isEmpty ? second.workKey : first.workKey,
       coverUrl: first.coverUrl.isEmpty ? second.coverUrl : first.coverUrl,
       description: first.description.isEmpty ? second.description : first.description,
+      pageCount: first.pageCount ?? second.pageCount,
     );
   }
 
