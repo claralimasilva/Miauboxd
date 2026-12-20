@@ -12,7 +12,7 @@ declare
   r1 uuid := '10000000-0000-0000-0000-000000000001';
   r2 uuid := '10000000-0000-0000-0000-000000000002';
   book jsonb := jsonb_build_object('work_key',k,'kind',4,'status',1,'favorite',false,'title','Synthetic book','catalog_id',cid,'platform',0);
-  review jsonb := jsonb_build_object('work_key',k,'kind',4,'catalog_id',cid,'episode',0,'rating',9,'review','First review');
+  review_payload jsonb := jsonb_build_object('work_key',k,'kind',4,'catalog_id',cid,'episode',0,'rating',9,'review','First review');
   works jsonb;
 begin
   select jsonb_agg(jsonb_build_object(
@@ -20,13 +20,13 @@ begin
     'title','Existing media ' || x,'catalog_id','test:existing:' || x,'platform',0))
   into works from generate_series(0,3) x;
   works := works || jsonb_build_array(book);
-  perform public.miauboxd_social_sync_v5('00000000-0000-0000-0000-000000000000',r1,now()-interval '1 second',works,'[]',jsonb_build_array(review));
+  perform public.miauboxd_social_sync_v5('00000000-0000-0000-0000-000000000000',r1,now()-interval '1 second',works,'[]',jsonb_build_array(review_payload));
   if (select count(*) from public.miauboxd_social_works)<>5 then raise exception 'Five media kinds not stored'; end if;
   if (select average_rating from public.miauboxd_social_review_summary(4::smallint,cid,0)) is distinct from 4.5 then
     raise exception 'Book review or aggregate missing';
   end if;
-  perform public.miauboxd_social_sync_v5(r1,r2,now(),works,'[]',jsonb_build_array(review || '{"review":"Edited review"}'));
-  if not exists(select from public.miauboxd_social_reviews where kind=4 and review='Edited review') then raise exception 'Owner edit missing'; end if;
+  perform public.miauboxd_social_sync_v5(r1,r2,now(),works,'[]',jsonb_build_array(review_payload || '{"review":"Edited review"}'));
+  if not exists(select from public.miauboxd_social_reviews r where r.kind=4 and r.review='Edited review') then raise exception 'Owner edit missing'; end if;
   insert into public.miauboxd_community_posts(work_key,kind,catalog_id,body) values(k,4,cid,'Book post');
   begin
     insert into public.miauboxd_community_posts(work_key,kind,catalog_id,episode,body) values(k,4,cid,1,'Episode is unsupported');
