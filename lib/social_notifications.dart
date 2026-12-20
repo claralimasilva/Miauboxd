@@ -247,6 +247,7 @@ class SocialNotifications {
           username: row['username'] as String,
           name: row['display_name'] as String,
           accepted: true,
+          friendshipRequestId: row['request_id'] as String?,
         ),
     ];
   }

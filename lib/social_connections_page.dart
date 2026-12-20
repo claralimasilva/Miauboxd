@@ -159,12 +159,16 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
 
   Future<void> _act(String action, SocialPerson person) async {
     if (_busy) return;
-    if (action == 'block') {
+    final remove = action == 'remove';
+    if (remove && person.friendshipRequestId == null) return;
+    if (action == 'block' || remove) {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Bloquear perfil?'),
-          content: const Text('As relações nos dois sentidos serão removidas.'),
+          title: Text(remove ? 'Remover amizade?' : 'Bloquear perfil?'),
+          content: Text(remove
+              ? 'Vocês deixarão de ser amigos no Miauboxd.'
+              : 'As relações nos dois sentidos serão removidas.'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -172,7 +176,7 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Bloquear'),
+              child: Text(remove ? 'Remover' : 'Bloquear'),
             ),
           ],
         ),
@@ -195,6 +199,10 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
               accept: action == 'accept',
             );
           }
+        case 'remove':
+          await _friendships.changeFriendship(
+            _user, person.id, FriendshipAction.remove, person.friendshipRequestId,
+          );
         case 'block':
           await _connections.block(person.id, expectedUser: _user);
         case 'unblock':
@@ -206,7 +214,9 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
       if (!mounted || action == 'accept' || action == 'decline') return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('Relação atualizada.')));
+      ).showSnackBar(SnackBar(content: Text(remove && _people.any((p) => p.id == person.id)
+          ? 'A lista mudou. Confira a amizade atual antes de remover.'
+          : 'Relação atualizada.')));
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -321,7 +331,12 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
               child: const Text('Tentar novamente'),
             ),
           if (!_busy && _searched && _people.isEmpty && _error == null)
-            const Text('Nenhum perfil encontrado.'),
+            Text(switch (_mode) {
+              _Mode.friends => 'Você ainda não tem amigos por aqui.',
+              _Mode.requests => 'Nenhum pedido de amizade pendente.',
+              _Mode.blocked => 'Nenhum perfil bloqueado.',
+              _Mode.search => 'Nenhum perfil encontrado.',
+            }),
           for (final person in _people)
             Card(
               key: ValueKey(person.id),
@@ -376,8 +391,13 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                       )
                     : PopupMenuButton<String>(
                         enabled: !_busy,
+                        tooltip: 'Opções de amizade',
                         onSelected: (action) => _act(action, person),
                         itemBuilder: (_) => [
+                          if (_mode == _Mode.friends && person.friendshipRequestId != null)
+                            const PopupMenuItem(
+                              value: 'remove', child: Text('Remover amizade'),
+                            ),
                           if (_mode == _Mode.blocked)
                             const PopupMenuItem(
                               value: 'unblock',

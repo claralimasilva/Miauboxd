@@ -24,6 +24,7 @@ void main() {
       }),
     });
     var pending = true;
+    var friends = true;
     final requests = <String>[];
     final client = MockClient((request) async {
       final entry = request.url.pathSegments.last;
@@ -32,7 +33,7 @@ void main() {
         case 'miauboxd_my_friends':
           expect(jsonDecode(request.body), {'p_offset': 0});
           return http.Response(
-            '[{"friend_id":"friend","username":"miau","display_name":"Miau"}]',
+            friends ? '[{"friend_id":"friend","username":"miau","display_name":"Miau","request_id":"pair-1"}]' : '[]',
             200,
           );
         case 'miauboxd_friendship_inbox':
@@ -49,6 +50,12 @@ void main() {
             200,
           );
         case 'miauboxd_friendship_change':
+          final body = jsonDecode(request.body) as Map;
+          if (body['p_action'] == 'remove') {
+            expect(body, {'p_other': 'friend', 'p_action': 'remove', 'p_request': 'pair-1'});
+            friends = false;
+            return http.Response('"none"', 200);
+          }
           expect(jsonDecode(request.body), {
             'p_other': 'other',
             'p_action': 'decline',
@@ -73,6 +80,20 @@ void main() {
     expect(find.text('Seguidores'), findsNothing);
     expect(find.text('Seguindo'), findsNothing);
     expect(find.textContaining('Nuvem'), findsNothing);
+    await tester.tap(find.byTooltip('Opções de amizade'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remover amizade'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(requests, ['miauboxd_my_friends']);
+    await tester.tap(find.byTooltip('Opções de amizade'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remover amizade'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remover'));
+    await tester.pumpAndSettle();
+    expect(find.text('Miau'), findsNothing);
     await tester.tap(find.text('Pedidos'));
     await tester.pumpAndSettle();
     expect(find.text('Nuvem quer ser seu amigo(a)'), findsOneWidget);
@@ -81,6 +102,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Nuvem'), findsNothing);
     expect(requests, [
+      'miauboxd_my_friends',
+      'miauboxd_friendship_change',
       'miauboxd_my_friends',
       'miauboxd_friendship_inbox',
       'miauboxd_friendship_change',
