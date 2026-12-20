@@ -1,0 +1,61 @@
+{
+  "edition": 2026,
+  "category": "best_book",
+  "status": "proposal",
+  "candidates": [
+    {
+      "title": "Meridiana",
+      "author": "Eliana Alves Cruz",
+      "award": "Prêmio Jabuti 2026 · Romance Literário",
+      "isbn": "9788535940138",
+      "awardUrl": "https://www.premiojabuti.com.br/jabuti/premiados-por-edicao/premiacao/?ano=2026&categoria=dbd81e28-225e-ea11-a811-000d3a887300&eixo=f8c0350e-5be5-ee11-a203-002248e09de9",
+      "editionUrl": "https://www.companhiadasletras.com.br/9788535940138-meridiana---vencedor-jabuti-2026/p",
+      "origin": "award"
+    },
+    {
+      "title": "Cartografia para caminhos incertos",
+      "author": "Ian Fraser",
+      "award": "Prêmio Jabuti 2026 · Romance de Entretenimento",
+      "isbn": "9788551013274",
+      "awardUrl": "https://www.cbl.org.br/en/2026/11/premio-jabuti-2026-reune-cinco-vencedores-para-conversa-e-autografos-no-centro-cultural-fiesp/",
+      "editionUrl": "https://loja.intrinseca.com.br/cartografia-para-caminhos-incertos/",
+      "origin": "award"
+    },
+    {
+      "title": "The End of Everything",
+      "author": "M. John Harrison",
+      "award": "Booker Prize 2026",
+      "isbn": "9781800812956",
+      "awardUrl": "https://thebookerprizes.com/media-centre/press-releases/the-end-of-everything-by-m-john-harrison-wins-the-booker-prize-2026",
+      "editionUrl": "https://serpentstail.com/work/the-end-of-everything/",
+      "origin": "award"
+    },
+    {
+      "title": "Yesteryear",
+      "author": "Caro Claire Burke",
+      "award": "Goodreads Choice Awards 2026 · Ficção",
+      "isbn": "9780593804216",
+      "awardUrl": "https://www.goodreads.com/choiceawards/readers-favorite-fiction-books-2026",
+      "editionUrl": "https://www.penguinrandomhouse.com/books/780686/yesteryear-a-gma-book-club-pick-by-caro-claire-burke/9780593804216/",
+      "origin": "award"
+    },
+    {
+      "title": "The Night We Met",
+      "author": "Abby Jimenez",
+      "award": "Goodreads Choice Awards 2026 · Romance",
+      "isbn": "9781538759233",
+      "awardUrl": "https://www.goodreads.com/choiceawards/best-books-2026",
+      "editionUrl": "https://www.hachettebookgroup.com/titles/abby-jimenez/the-night-we-met/9781538759233/",
+      "origin": "award"
+    },
+    {
+      "title": "The Midnight Train",
+      "author": "Matt Haig",
+      "award": "Goodreads Choice Awards 2026 · Fantasia",
+      "isbn": "9780593833377",
+      "awardUrl": "https://www.goodreads.com/choiceawards/best-books-2026",
+      "editionUrl": "https://www.penguinrandomhouse.com/books/763185/the-midnight-train-by-matt-haig/",
+      "origin": "award"
+    }
+  ]
+}
