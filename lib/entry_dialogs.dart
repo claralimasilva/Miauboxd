@@ -654,6 +654,8 @@ class _EntryDialogState extends State<EntryDialog> {
                 true &&
             widget.onNominate != null &&
             status != MediaStatus.notGame &&
+            (currentEntry!.kind != MediaKind.book ||
+                widget.nominationEdition?.booksEnabled == true) &&
             awardCatalogId(currentEntry!) != null &&
             (int.tryParse(currentEntry!.releaseYear) ?? 0) <=
                 widget.nominationEdition!.year)

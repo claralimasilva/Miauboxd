@@ -144,6 +144,7 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                             builder: (_) => AwardSuggestionPage(
                               service: service,
                               year: edition!.year,
+                              booksEnabled: edition!.booksEnabled,
                               onOpenWork: widget.onOpenWork,
                             ),
                           ),
@@ -179,7 +180,10 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                                   children: [
                                     for (final category
                                         in AwardCategory.values.where(
-                                          (category) => category.prize == prize,
+                                          (category) =>
+                                              category.prize == prize &&
+                                              (category.kind != MediaKind.book ||
+                                                  edition?.booksEnabled == true),
                                         ))
                                       SizedBox(
                                         width: (constraints.maxWidth - 8) / 2,
@@ -551,7 +555,7 @@ class AwardRulesPage extends StatelessWidget {
               ListTile(
                 title: Text('Obras elegíveis'),
                 subtitle: Text(
-                  'Filmes, séries, animes e jogos de qualquer ano, já lançados e identificados pelo catálogo. '
+                  'Filmes, séries, animes, jogos e livros de qualquer ano, já lançados e identificados pelo catálogo. '
                   'O Oscar 2026 serve de referência inicial para Melhor Filme.',
                 ),
               ),
