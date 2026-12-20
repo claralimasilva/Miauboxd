@@ -42,6 +42,7 @@ String _kindLabel(MediaKind kind) => switch (kind) {
   MediaKind.film => 'Filmes',
   MediaKind.anime => 'Animes',
   MediaKind.game => 'Jogos',
+  MediaKind.book => 'Livros',
 };
 
 typedef ProfileBatchWorks =

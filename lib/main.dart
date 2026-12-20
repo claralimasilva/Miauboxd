@@ -4,9 +4,12 @@ import 'dart:async';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
 import 'miau_action_feedback.dart';
+
 import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_localizations/flutter_localizations.dart';
+
 import 'cloud_backup.dart';
 import 'miau_oauth_browser.dart';
 import 'web_share_navigation.dart';
@@ -15,6 +18,7 @@ import 'adaptive_library_sidebar.dart';
 import 'database_bootstrap.dart';
 import 'web_startup_status.dart';
 import 'integration_credential_backup.dart';
+
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:share_plus/share_plus.dart';
@@ -48,7 +52,9 @@ import 'steam.dart';
 import 'playstation.dart';
 import 'psn_session.dart';
 import 'playstation_page.dart';
+
 import 'package:http/http.dart' as http;
+
 import 'app_updater.dart';
 import 'release_calendar.dart';
 import 'work_reminders.dart';
@@ -461,8 +467,18 @@ class _MiauboxdAppState extends State<MiauboxdApp> {
   );
 }
 
-const kinds = ['Séries', 'Filmes', 'Animes', 'Jogos'];
+const kinds = ['Séries', 'Filmes', 'Animes', 'Jogos', 'Livros'];
 String statusLabel(MediaKind kind, MediaStatus status) {
+  if (kind == MediaKind.book) {
+    return switch (status) {
+      MediaStatus.planned => 'Quero ler',
+      MediaStatus.active => 'Lendo',
+      MediaStatus.completed => 'Lido',
+      MediaStatus.paused => 'Pausado',
+      MediaStatus.dropped => 'Abandonei',
+      MediaStatus.notGame => 'Quero ler',
+    };
+  }
   final game = kind == MediaKind.game;
   return switch (status) {
     MediaStatus.planned => game ? 'Quero jogar' : 'Quero assistir',

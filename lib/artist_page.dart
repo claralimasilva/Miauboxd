@@ -30,6 +30,7 @@ String artistWorkCategory(MediaKind kind) => switch (kind) {
   MediaKind.series => 'Séries',
   MediaKind.anime => 'Animes',
   MediaKind.game => 'Jogos',
+  MediaKind.book => 'Livros',
 };
 
 class ArtistPage extends StatefulWidget {

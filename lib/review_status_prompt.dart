@@ -20,12 +20,17 @@ Future<ReviewStatusChoice?> askReviewStatus(
 }) {
   final game = kind == MediaKind.game;
   final film = kind == MediaKind.film;
+  final book = kind == MediaKind.book;
   return showDialog<ReviewStatusChoice>(
     context: context,
     builder: (context) => AlertDialog(
       title: const Text('Atualizar status da obra?'),
       content: Text(
-        '${game ? 'Você ainda não marcou esta obra como jogada.' : 'Você ainda não marcou esta obra como assistida.'} '
+        '${game
+            ? 'Você ainda não marcou esta obra como jogada.'
+            : book
+            ? 'Você ainda não marcou este livro como lido.'
+            : 'Você ainda não marcou esta obra como assistida.'} '
         'Deseja atualizar o status antes de ${posting ? 'publicar' : 'salvar a avaliação'}?'
         '${noStatus ? ' Se mantiver sem marcar, a obra ficará na lista de desejos.' : ''}',
       ),
@@ -37,11 +42,23 @@ Future<ReviewStatusChoice?> askReviewStatus(
         if (!film)
           TextButton(
             onPressed: () => Navigator.pop(context, ReviewStatusChoice.started),
-            child: Text(game ? 'Já comecei a jogar' : 'Já comecei a assistir'),
+            child: Text(
+              game
+                  ? 'Já comecei a jogar'
+                  : book
+                  ? 'Já comecei a ler'
+                  : 'Já comecei a assistir',
+            ),
           ),
         FilledButton(
           onPressed: () => Navigator.pop(context, ReviewStatusChoice.completed),
-          child: Text(game ? 'Marcar como zerado' : 'Marcar como assistido'),
+          child: Text(
+            game
+                ? 'Marcar como zerado'
+                : book
+                ? 'Marcar como lido'
+                : 'Marcar como assistido',
+          ),
         ),
       ],
     ),

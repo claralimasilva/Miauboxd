@@ -1,10 +1,12 @@
 import 'app_failure.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
 import 'library.dart';
+import 'book_catalog.dart';
 import 'shared_catalog.dart';
 import 'api_cache.dart';
 
@@ -29,8 +31,11 @@ String score(Object? value, String source, int maximum) =>
     value is num && value > 0 ? '$source $value/$maximum' : '';
 
 class Catalog {
-  Catalog(this.client);
+  Catalog(this.client, {BookCatalog? books})
+    : _bookCatalog = books ?? _publicBooks;
   final http.Client client;
+  static final _publicBooks = BookCatalog(http.Client());
+  final BookCatalog _bookCatalog;
 
   Future<dynamic> get(Uri uri) async {
     try {
@@ -96,6 +101,7 @@ class Catalog {
   }) async {
     tmdb = catalogAccessKey(tmdb);
     rawg = catalogAccessKey(rawg);
+    if (kind == MediaKind.book) return [];
     if (kind == MediaKind.anime) return animeCatalog('', page, trending: true);
     if (kind == MediaKind.game) {
       // RAWG has no weekly trending chart: use popular games released recently.
@@ -319,6 +325,7 @@ class Catalog {
           })
           .toList();
     }
+    if (kind == MediaKind.book) return search(kind, query, page: page);
     if (kind == MediaKind.anime) {
       if (query.isNotEmpty) return search(kind, query, page: page);
       return animeCatalog('', page, recent: recent);
@@ -402,6 +409,29 @@ class Catalog {
       if (aliases.isNotEmpty) return aliases;
     }
     switch (kind) {
+      case MediaKind.book:
+        if (page != 1) return [];
+        return (await _bookCatalog.search(q))
+            .map(
+              (book) => MediaEntry(
+                id: book.id,
+                title: book.title,
+                kind: kind,
+                bookAuthor: book.author,
+                bookPublisher: book.publisher,
+                bookIsbn: book.isbn,
+                bookLanguage: book.language,
+                synopsis: cleanText(book.description),
+                total: book.pageCount ?? 0,
+                poster: book.coverUrl,
+                source: book.provider,
+                sourceUrl: book.isbn.isEmpty
+                    ? ''
+                    : 'https://openlibrary.org/isbn/${book.isbn}',
+                releaseYear: book.publicationDate.split('-').first,
+              ),
+            )
+            .toList();
       case MediaKind.film:
         if (omdb.isEmpty) {
           throw const CatalogException('Configure a chave OMDb nos Ajustes.');
@@ -808,6 +838,7 @@ class Catalog {
     String rawg = '',
     String tmdb = '',
   }) async {
+    if (entry.kind == MediaKind.book) return entry;
     tmdb = catalogAccessKey(tmdb);
     rawg = catalogAccessKey(rawg);
     omdb = catalogAccessKey(omdb);

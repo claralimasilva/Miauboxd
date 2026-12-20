@@ -1,7 +1,10 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
 import 'miau_action_feedback.dart';
+
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'discover_hidden.dart';
 import 'library.dart';
 
@@ -114,6 +117,7 @@ class HiddenDiscoverPage extends StatelessWidget {
                 MediaKind.series => 'Série',
                 MediaKind.anime => 'Anime',
                 MediaKind.game => 'Jogo',
+                MediaKind.book => 'Livro',
               }),
               trailing: IconButton(
                 tooltip: 'Desbloquear ${row.title}',

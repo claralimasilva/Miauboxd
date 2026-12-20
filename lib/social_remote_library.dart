@@ -41,6 +41,7 @@ String sharedKind(MediaKind kind) => switch (kind) {
   MediaKind.film => 'Filmes',
   MediaKind.anime => 'Animes',
   MediaKind.game => 'Jogos',
+  MediaKind.book => 'Livros',
 };
 
 /// Resolve only a verified catalog identity, using the existing local cache.
@@ -543,6 +544,7 @@ IconData mediaKindIconForFeed(MediaKind kind) => switch (kind) {
   MediaKind.film => Icons.movie_outlined,
   MediaKind.anime => Icons.animation_rounded,
   MediaKind.game => Icons.sports_esports_outlined,
+  MediaKind.book => Icons.menu_book_outlined,
 };
 
 class SocialFeedPage extends StatefulWidget {

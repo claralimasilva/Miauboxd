@@ -117,6 +117,7 @@ IconData mediaKindIcon(MediaKind kind) => switch (kind) {
   MediaKind.film => Icons.movie_outlined,
   MediaKind.anime => Icons.auto_awesome_rounded,
   MediaKind.game => Icons.sports_esports_outlined,
+  MediaKind.book => Icons.menu_book_outlined,
 };
 
 String formatRuntime(int minutes) => minutes < 60

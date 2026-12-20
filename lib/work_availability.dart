@@ -1,4 +1,5 @@
 import 'app_failure.dart';
+
 import 'dart:convert';
 
 // ignore: deprecated_member_use
@@ -62,6 +63,7 @@ class WorkAvailability {
     String rawg = '',
     String country = 'BR',
   }) async {
+    if (entry.kind == MediaKind.book) return const [];
     tmdb = catalogAccessKey(tmdb);
     rawg = catalogAccessKey(rawg);
     final catalog = Catalog(client);
