@@ -47,7 +47,7 @@ Map<String, Object>? _readingWidgetBook(Iterable<MediaEntry> items) {
     'title': book.title,
     'author': book.bookAuthor,
     'image': book.poster,
-    if (percent != null) 'percent': percent,
+    'percent': ?percent,
     if (book.total > 0)
       'detail': '${book.progress.clamp(0, book.total)} de ${book.total} páginas'
     else if (percent != null)
@@ -75,7 +75,7 @@ Map<String, Object> homeWidgetSnapshot(
   final reading = _readingWidgetBook(items);
   return {
     'theme': theme,
-    if (reading != null) 'reading': reading,
+    'reading': ?reading,
     'episode': [
       for (final item in active)
         {
