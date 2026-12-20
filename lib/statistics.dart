@@ -4,7 +4,7 @@ class LibraryStatistics {
   LibraryStatistics(Iterable<MediaEntry> entries, this.year, {this.month}) {
     final seen = <String>{};
     for (final entry in entries) {
-      if (entry.isSoftware) continue;
+      if (entry.isSoftware || entry.isFanfic) continue;
       var included = false;
       for (final record in entry.history) {
         final date = record.at.toLocal();
@@ -33,9 +33,13 @@ class LibraryStatistics {
     DateTime date,
     Set<String> seen,
   ) {
+    if (entry.isFanfic) return false;
     final key =
         '${entry.id}|${record.at.toUtc().toIso8601String()}|${record.episode}|${record.label}';
     if (!seen.add(key)) return false;
+    if (entry.kind == MediaKind.book && record.label == 'Livro lido') {
+      _completedBooks.add(entry.id);
+    }
     activities++;
     byKind[entry.kind] = byKind[entry.kind]! + 1;
     final bucket = month == null ? date.month : date.day;
@@ -45,6 +49,8 @@ class LibraryStatistics {
       timedActivities++;
       if (entry.kind == MediaKind.game) {
         playedMinutes += record.minutes!;
+      } else if (entry.kind == MediaKind.book) {
+        readingMinutes += record.minutes!;
       } else {
         watchedMinutes += record.minutes!;
       }
@@ -89,6 +95,11 @@ class LibraryStatistics {
   int episodes = 0;
   int watchedMinutes = 0;
   int playedMinutes = 0;
+  int readingMinutes = 0;
+  final _completedBooks = <String>{};
+  int get completedBooks => _completedBooks.length;
+  String get completedBooksLabel =>
+      completedBooks == 1 ? '1 livro lido' : '$completedBooks livros lidos';
   int syncedPlayedMinutes = 0;
   int unallocatedMinutes = 0;
   final syncedByPlatform = <String, int>{};
@@ -152,6 +163,7 @@ class StatisticsCache {
              title: entry.title,
              kind: entry.kind,
              status: entry.status,
+             bookFanfic: entry.isFanfic,
              rating: entry.rating,
              history: historyPositions == null
                  ? entry.history
@@ -177,7 +189,7 @@ class StatisticsCache {
         periods.putIfAbsent(month, () => LibraryStatistics._empty(year, month));
     Set<String> keys(int? month) => seen.putIfAbsent(month, () => <String>{});
     for (final entry in entries) {
-      if (entry.isSoftware) continue;
+      if (entry.isSoftware || entry.isFanfic) continue;
       final included = <int?>{};
       for (final record in entry.history) {
         final date = record.at.toLocal();

@@ -139,7 +139,7 @@ class MiauYear {
         at.isBefore(cutoff) || (inclusive && at.isAtSameMomentAs(cutoff));
     return [
       for (final entry in entries)
-        if (!entry.isSoftware)
+        if (!entry.isSoftware && !entry.isFanfic)
           MediaEntry(
             id: entry.id,
             title: entry.title,
@@ -164,7 +164,7 @@ class MiauYear {
     final current = now.toLocal().year;
     final years = <int>{current};
     for (final entry in entries) {
-      if (entry.isSoftware) continue;
+      if (entry.isSoftware || entry.isFanfic) continue;
       for (final at in [
         ...entry.history.map((r) => r.at),
         ...entry.playtimeSnapshots.map((r) => r.at),

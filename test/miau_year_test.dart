@@ -3,8 +3,49 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/artist_catalog.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/miau_year.dart';
+import 'package:miauboxd/statistics.dart';
 
 void main() {
+  test('counts dated book completions once and excludes private fanfics', () {
+    final completed = ActivityRecord(DateTime(2026, 11, 3), null, 'Livro lido');
+    final book = MediaEntry(
+      id: 'book',
+      title: 'Livro teste',
+      kind: MediaKind.book,
+      history: [completed, completed,
+        ActivityRecord(DateTime(2026, 11, 8), null, 'Progresso de leitura', minutes: 25),
+      ],
+    );
+    final inProgress = MediaEntry(
+      id: 'in-progress',
+      title: 'Em andamento',
+      kind: MediaKind.book,
+      status: MediaStatus.completed,
+      history: [ActivityRecord(DateTime(2026, 11, 4), null, 'Progresso de leitura')],
+    );
+    final fanfic = MediaEntry(
+      id: 'private',
+      title: 'Segredo fictício',
+      kind: MediaKind.book,
+      bookFanfic: true,
+      rating: 5,
+      favorite: true,
+      history: [completed],
+    );
+    final entries = [book, inProgress, fanfic];
+    final data = MiauYear(entries, 2026, now: DateTime(2027));
+    expect(data.worksByKind[MediaKind.book], 2);
+    expect(data.stats.completedBooks, 1);
+    expect(data.stats.completedBooksLabel, '1 livro lido');
+    expect(data.stats.readingMinutes, 25);
+    expect(data.stats.watchedMinutes, 0);
+    expect(data.favorites, isEmpty);
+    expect(data.topRated, isEmpty);
+    final november = StatisticsCache(entries).forPeriod(2026, month: 11);
+    expect(november.totalWorks, 2);
+    expect(november.completedBooks, 1);
+  });
+
   test('partial edition excludes future dates and compares same dates', () {
     final item = MediaEntry(
       id: 'movie',

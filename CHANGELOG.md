@@ -1,5 +1,7 @@
 # Novidades — Batch 60: Livros
 
+- Veja seus livros na retrospectiva e nos cards do Patinhas do Ano. A contagem de livros lidos usa conclusões registradas no período e não inclui fanfics privadas.
+
 - Adicione livros manualmente e marque como Fanfic para guardá-los numa seção privada do Início, da Lista e do Diário.
 - No Início, toque no card do livro para ver os detalhes ou na capa com o selo para abrir o leitor.
 
