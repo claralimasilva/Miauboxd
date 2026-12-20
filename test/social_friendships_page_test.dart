@@ -34,7 +34,9 @@ void main() {
         case 'miauboxd_my_friends':
           expect(jsonDecode(request.body), {'p_offset': 0});
           return http.Response(
-            friends ? '[{"friend_id":"friend","username":"miau","display_name":"Miau","request_id":"pair-1"}]' : '[]',
+            friends
+                ? '[{"friend_id":"friend","username":"miau","display_name":"Miau","request_id":"pair-1"}]'
+                : '[]',
             200,
           );
         case 'miauboxd_friendship_inbox':
@@ -53,7 +55,11 @@ void main() {
         case 'miauboxd_friendship_change':
           final body = jsonDecode(request.body) as Map;
           if (body['p_action'] == 'remove') {
-            expect(body, {'p_other': 'friend', 'p_action': 'remove', 'p_request': 'pair-1'});
+            expect(body, {
+              'p_other': 'friend',
+              'p_action': 'remove',
+              'p_request': 'pair-1',
+            });
             friends = false;
             return http.Response('"none"', 200);
           }
@@ -119,7 +125,9 @@ void main() {
         'user': {'id': 'owner'},
         'access_token': 'access',
         'refresh_token': 'refresh',
-        'local_expiry': DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch,
+        'local_expiry': DateTime.now()
+            .add(const Duration(hours: 1))
+            .millisecondsSinceEpoch,
       }),
     });
     const requestId = '01234567-1234-4321-1234-0123456789ab';
@@ -133,9 +141,12 @@ void main() {
           'accepted_at': 'is.null',
           'limit': '1',
         });
-        return http.Response(jsonEncode([
-          if (sender != null) {'requested_by': sender},
-        ]), 200);
+        return http.Response(
+          jsonEncode([
+            if (sender != null) {'requested_by': sender},
+          ]),
+          200,
+        );
       }
       expect(request.url.pathSegments.last, 'miauboxd_friendship_change');
       actions.add(jsonDecode(request.body) as Map);

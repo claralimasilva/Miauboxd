@@ -499,15 +499,22 @@ class _LibraryScreenState extends State<LibraryScreen>
       final choice = action?['action'];
       final request = action?['request'];
       if (action?['owner'] == cloud.userId &&
-          request != null && (choice == 'accept' || choice == 'decline')) {
+          request != null &&
+          (choice == 'accept' || choice == 'decline')) {
         try {
           await SocialNotifications(cloud).resolvePushFriendRequest(
-            cloud.userId!, request, accept: choice == 'accept',
+            cloud.userId!,
+            request,
+            accept: choice == 'accept',
           );
         } catch (_) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Não foi possível responder. Confira o pedido na gaveta.')),
+              const SnackBar(
+                content: Text(
+                  'Não foi possível responder. Confira o pedido na gaveta.',
+                ),
+              ),
             );
           }
         }

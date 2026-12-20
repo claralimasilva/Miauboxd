@@ -280,7 +280,9 @@ class SocialNotifications {
     String requestId, {
     required bool accept,
   }) async {
-    final requestFormat = RegExp(r'^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$');
+    final requestFormat = RegExp(
+      r'^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$',
+    );
     if (!requestFormat.hasMatch(requestId)) return;
     final rows = await _request(
       'miauboxd_friendships',
@@ -296,7 +298,8 @@ class SocialNotifications {
     final actor = (rows.single as Map)['requested_by'];
     if (actor is! String || actor.isEmpty || actor == user) return;
     await changeFriendship(
-      user, actor,
+      user,
+      actor,
       accept ? FriendshipAction.accept : FriendshipAction.decline,
       requestId,
     );

@@ -166,9 +166,11 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
         context: context,
         builder: (context) => AlertDialog(
           title: Text(remove ? 'Remover amizade?' : 'Bloquear perfil?'),
-          content: Text(remove
-              ? 'Vocês deixarão de ser amigos no Miauboxd.'
-              : 'As relações nos dois sentidos serão removidas.'),
+          content: Text(
+            remove
+                ? 'Vocês deixarão de ser amigos no Miauboxd.'
+                : 'As relações nos dois sentidos serão removidas.',
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -201,7 +203,10 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
           }
         case 'remove':
           await _friendships.changeFriendship(
-            _user, person.id, FriendshipAction.remove, person.friendshipRequestId,
+            _user,
+            person.id,
+            FriendshipAction.remove,
+            person.friendshipRequestId,
           );
         case 'block':
           await _connections.block(person.id, expectedUser: _user);
@@ -212,11 +217,15 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
       setState(() => _busy = false);
       await _load();
       if (!mounted || action == 'accept' || action == 'decline') return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(remove && _people.any((p) => p.id == person.id)
-          ? 'A lista mudou. Confira a amizade atual antes de remover.'
-          : 'Relação atualizada.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            remove && _people.any((p) => p.id == person.id)
+                ? 'A lista mudou. Confira a amizade atual antes de remover.'
+                : 'Relação atualizada.',
+          ),
+        ),
+      );
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -394,9 +403,11 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                         tooltip: 'Opções de amizade',
                         onSelected: (action) => _act(action, person),
                         itemBuilder: (_) => [
-                          if (_mode == _Mode.friends && person.friendshipRequestId != null)
+                          if (_mode == _Mode.friends &&
+                              person.friendshipRequestId != null)
                             const PopupMenuItem(
-                              value: 'remove', child: Text('Remover amizade'),
+                              value: 'remove',
+                              child: Text('Remover amizade'),
                             ),
                           if (_mode == _Mode.blocked)
                             const PopupMenuItem(
