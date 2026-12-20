@@ -33,9 +33,39 @@ String score(Object? value, String source, int maximum) =>
 
 // Ignore wording that rarely distinguishes titles in Portuguese and English.
 const _titleConnectors = {
-  'a', 'as', 'o', 'os', 'um', 'uma', 'uns', 'umas', 'e', 'de', 'da', 'das',
-  'do', 'dos', 'em', 'na', 'nas', 'no', 'nos', 'ao', 'aos', 'por', 'pra',
-  'para', 'com', 'the', 'of', 'and', 'in', 'on', 'to', 'for', 'an',
+  'a',
+  'as',
+  'o',
+  'os',
+  'um',
+  'uma',
+  'uns',
+  'umas',
+  'e',
+  'de',
+  'da',
+  'das',
+  'do',
+  'dos',
+  'em',
+  'na',
+  'nas',
+  'no',
+  'nos',
+  'ao',
+  'aos',
+  'por',
+  'pra',
+  'para',
+  'com',
+  'the',
+  'of',
+  'and',
+  'in',
+  'on',
+  'to',
+  'for',
+  'an',
 };
 
 List<String> _titleWords(String value) => SearchIntentModel.normalize(value)
@@ -44,8 +74,11 @@ List<String> _titleWords(String value) => SearchIntentModel.normalize(value)
     .toList();
 
 bool _oneTitleEdit(String first, String second) {
-  if (first.length < 5 || second.length < 5 ||
-      (first.length - second.length).abs() > 1) return false;
+  if (first.length < 5 ||
+      second.length < 5 ||
+      (first.length - second.length).abs() > 1) {
+    return false;
+  }
   final a = first.length <= second.length ? first : second;
   final b = first.length <= second.length ? second : first;
   var i = 0;
@@ -74,7 +107,8 @@ List<MediaEntry> _rankLooseTitles(List<String> wanted, List<MediaEntry> rows) {
             !remaining.any((word) => _oneTitleEdit(missing.single, word)))) {
       continue;
     }
-    final score = (missing.isEmpty ? 12 : 0) +
+    final score =
+        (missing.isEmpty ? 12 : 0) +
         (title.join(' ') == wanted.join(' ') ? 10 : 0) -
         ((title.length - wanted.length).abs().clamp(0, 8).toInt());
     matches.add((score, index, row));
@@ -509,7 +543,6 @@ class Catalog {
             if (nearby.isNotEmpty) return nearby;
           }
         }
-
       } catch (_) {
         // Preserve the existing providers when TMDB is unavailable.
       }
