@@ -48,6 +48,9 @@ extension _LibraryPages on _LibraryScreenState {
     final favorites = tab == 3
         ? diaryMode == 'favorites'
         : favoriteTabs.contains(tab);
+    final homeKinds = tab == 0
+        ? readHomeCategoryLayout(view.prefs).visible
+        : MediaKind.values;
     final favoriteCategory = favoriteCategories[tab] ?? 'Todos';
     final selectedKinds = favorites && tab != 3
         ? <MediaKind>{
@@ -69,6 +72,7 @@ extension _LibraryPages on _LibraryScreenState {
               favoriteCategory == 'Episódios'))
         for (final item in libraryIndex.episodeFavorites)
           if (item.episodic &&
+              (tab != 0 || homeKinds.contains(item.kind)) &&
               (tab != 3 ||
                   ((selectedKinds.isEmpty ||
                           selectedKinds.contains(item.kind)) &&
@@ -157,6 +161,7 @@ extension _LibraryPages on _LibraryScreenState {
         subscriptions.length == wishlistStreamingSubscriptions.length &&
         subscriptions.containsAll(wishlistStreamingSubscriptions);
     final visible = candidates.where((item) {
+      if (tab == 0 && !homeKinds.contains(item.kind)) return false;
       if (tab == 2 && !favorites) {
         if (wishlistGenre != null && !item.genres.contains(wishlistGenre)) {
           return false;
@@ -377,14 +382,14 @@ extension _LibraryPages on _LibraryScreenState {
                           : selectedKind.index + 1,
                       options: {
                         0: 'Todas as obras',
-                        for (final value in MediaKind.values)
+                        for (final value in homeKinds)
                           value.index + 1: kinds[value.index],
                         if (selectedKinds.length > 1)
                           -1: '${selectedKinds.length} categorias',
                       },
                       icons: {
                         0: Icons.apps_rounded,
-                        for (final value in MediaKind.values)
+                        for (final value in homeKinds)
                           value.index + 1: mediaKindIcon(value),
                         -1: Icons.category_outlined,
                       },
@@ -474,7 +479,7 @@ extension _LibraryPages on _LibraryScreenState {
                                   selected: draftKinds.isEmpty,
                                   onSelected: (_) => update(draftKinds.clear),
                                 ),
-                                for (final value in MediaKind.values)
+                                for (final value in homeKinds)
                                   FilterChip(
                                     label: Text(kinds[value.index]),
                                     avatar: Icon(
@@ -717,7 +722,12 @@ extension _LibraryPages on _LibraryScreenState {
               ),
             ),
         ],
-        if (visible.isEmpty &&
+        if (tab == 0 && homeKinds.isEmpty)
+          const ListTile(
+            title: Text('Nenhuma categoria visível no Início'),
+            subtitle: Text('Mostre categorias nos ajustes do Início.'),
+          )
+        else if (visible.isEmpty &&
             favoriteEpisodes.isEmpty &&
             (tab != 3 || historyCount == 0))
           MiauEmptyLibrary(kind: selectedKind, tab: tab, favorites: favorites),
@@ -777,7 +787,9 @@ extension _LibraryPages on _LibraryScreenState {
 
     if (tab == 0) {
       final pinned = items
-          .where((item) => pinnedIds.contains(item.id))
+          .where(
+            (item) => pinnedIds.contains(item.id) && homeKinds.contains(item.kind),
+          )
           .toList();
       if (pinned.isNotEmpty) {
         builders.add(() => sectionHeading('Fixados', pinned.length));
@@ -945,7 +957,7 @@ extension _LibraryPages on _LibraryScreenState {
       }
     } else if (tab != 4) {
       if (selectedKind == null || tab == 0) {
-        for (final category in MediaKind.values) {
+        for (final category in homeKinds) {
           final source = visible
               .where((item) => item.kind == category)
               .toList();

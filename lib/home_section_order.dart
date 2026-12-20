@@ -1,10 +1,95 @@
 // ignore: deprecated_member_use
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'game_completion.dart';
 import 'library.dart';
 import 'library_query.dart';
+
+const homeCategoryLayoutKey = 'home_category_layout_v1';
+
+/// A stable ordering persisted by enum name. Unknown/duplicate categories are
+/// ignored; new categories appear at the end without editing saved settings.
+class HomeCategoryLayout {
+  HomeCategoryLayout({
+    Iterable<MediaKind> order = const [],
+    Iterable<MediaKind> hidden = const [],
+  }) : order = List.unmodifiable({...order, ...MediaKind.values}),
+       hidden = Set.unmodifiable(hidden);
+
+  final List<MediaKind> order;
+  final Set<MediaKind> hidden;
+
+  List<MediaKind> get visible =>
+      order.where((kind) => !hidden.contains(kind)).toList(growable: false);
+
+  bool get isDefault =>
+      hidden.isEmpty &&
+      order.indexed.every((pair) => pair.$1 == pair.$2.index);
+
+  HomeCategoryLayout move(MediaKind kind, int direction) {
+    final at = order.indexOf(kind);
+    final to = at + direction;
+    if (at < 0 || to < 0 || to >= order.length) return this;
+    final next = order.toList()..removeAt(at);
+    next.insert(to, kind);
+    return HomeCategoryLayout(order: next, hidden: hidden);
+  }
+
+  HomeCategoryLayout setVisible(MediaKind kind, bool visible) {
+    final next = hidden.toSet();
+    if (visible) {
+      next.remove(kind);
+    } else {
+      next.add(kind);
+    }
+    return HomeCategoryLayout(order: order, hidden: next);
+  }
+}
+
+HomeCategoryLayout readHomeCategoryLayout(SharedPreferences prefs) {
+  try {
+    final raw = prefs.getString(homeCategoryLayoutKey);
+    if (raw == null) return HomeCategoryLayout();
+    final data = jsonDecode(raw);
+    if (data is! Map<String, dynamic>) return HomeCategoryLayout();
+    Iterable<MediaKind> readKinds(Object? value) sync* {
+      if (value is! List) return;
+      for (final name in value.whereType<String>()) {
+        final kind = MediaKind.values.where((kind) => kind.name == name).firstOrNull;
+        if (kind != null) yield kind;
+      }
+    }
+
+    return HomeCategoryLayout(
+      order: readKinds(data['order']),
+      hidden: readKinds(data['hidden']),
+    );
+  } on FormatException {
+    return HomeCategoryLayout();
+  } on TypeError {
+    return HomeCategoryLayout();
+  }
+}
+
+Future<bool> saveHomeCategoryLayout(
+  SharedPreferences prefs,
+  HomeCategoryLayout layout,
+) {
+  if (layout.isDefault) return prefs.remove(homeCategoryLayoutKey);
+  return prefs.setString(
+    homeCategoryLayoutKey,
+    jsonEncode({
+      'order': layout.order.map((kind) => kind.name).toList(),
+      'hidden': [
+        for (final kind in layout.order)
+          if (layout.hidden.contains(kind)) kind.name,
+      ],
+    }),
+  );
+}
 
 enum HomeOrder {
   original,

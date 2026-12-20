@@ -155,7 +155,23 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       return [
         const _SettingsHeading('Notificações e lembretes'),
         ...section('settings-notifications'),
-        const _SettingsHeading('Ordenação do Início'),
+        const _SettingsHeading('Categorias no Início'),
+        _HomeCategorySettings(
+          key: const ValueKey('home-category-settings'),
+          saved: readHomeCategoryLayout(prefs),
+          names: {for (final kind in MediaKind.values) kind: kinds[kind.index]},
+          onSave: (layout) async {
+            if (!await saveHomeCategoryLayout(prefs, layout) || !mounted) {
+              return false;
+            }
+            rebuild(() {
+              filtersFor(0).removeAll(layout.hidden);
+              resetCategoryPreviews(0);
+            });
+            return true;
+          },
+        ),
+        const _SettingsHeading('Ordenação dentro das categorias'),
         for (final kind in MediaKind.values) ordering(kind),
         const _SettingsHeading('Experiência'),
         ...section('settings-experience'),
@@ -831,4 +847,124 @@ class _MetadataReviewPageState extends State<_MetadataReviewPage> {
       ),
     );
   }
+}
+
+class _HomeCategorySettings extends StatefulWidget {
+  const _HomeCategorySettings({
+    super.key,
+    required this.saved,
+    required this.names,
+    required this.onSave,
+  });
+
+  final HomeCategoryLayout saved;
+  final Map<MediaKind, String> names;
+  final Future<bool> Function(HomeCategoryLayout) onSave;
+
+  @override
+  State<_HomeCategorySettings> createState() => _HomeCategorySettingsState();
+}
+
+class _HomeCategorySettingsState extends State<_HomeCategorySettings> {
+  late HomeCategoryLayout draft = widget.saved;
+  bool saving = false;
+
+  bool get changed =>
+      draft.order.indexed.any((pair) => pair.$2 != widget.saved.order[pair.$1]) ||
+      draft.hidden.length != widget.saved.hidden.length ||
+      !draft.hidden.containsAll(widget.saved.hidden);
+
+  @override
+  void didUpdateWidget(covariant _HomeCategorySettings oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final savedChanged =
+        oldWidget.saved.order.indexed.any(
+          (pair) => pair.$2 != widget.saved.order[pair.$1],
+        ) ||
+        oldWidget.saved.hidden.length != widget.saved.hidden.length ||
+        !oldWidget.saved.hidden.containsAll(widget.saved.hidden);
+    if (savedChanged) draft = widget.saved;
+  }
+
+  Future<void> _save() async {
+    setState(() => saving = true);
+    var ok = false;
+    try {
+      ok = await widget.onSave(draft);
+    } catch (_) {
+      // Keep the pending layout so the person can retry.
+    }
+    if (!mounted) return;
+    setState(() => saving = false);
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Não foi possível salvar as categorias.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const Padding(
+        padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
+        child: Text('A ordem e a visibilidade só mudam no Início.'),
+      ),
+      for (final (index, kind) in draft.order.indexed)
+        ListTile(
+          key: ValueKey('home-category-${kind.name}'),
+          title: Text(widget.names[kind]!),
+          leading: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: 'Subir ${widget.names[kind]}',
+                icon: const Icon(Icons.keyboard_arrow_up_rounded),
+                onPressed: saving || index == 0
+                    ? null
+                    : () => setState(() => draft = draft.move(kind, -1)),
+              ),
+              IconButton(
+                tooltip: 'Descer ${widget.names[kind]}',
+                icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                onPressed: saving || index == draft.order.length - 1
+                    ? null
+                    : () => setState(() => draft = draft.move(kind, 1)),
+              ),
+            ],
+          ),
+          trailing: Tooltip(
+            message: 'Mostrar ${widget.names[kind]} no Início',
+            child: Switch(
+              value: !draft.hidden.contains(kind),
+              onChanged: saving
+                  ? null
+                  : (value) =>
+                        setState(() => draft = draft.setVisible(kind, value)),
+            ),
+          ),
+        ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.end,
+          children: [
+            TextButton(
+              onPressed: saving || draft.isDefault
+                  ? null
+                  : () => setState(() => draft = HomeCategoryLayout()),
+              child: const Text('Restaurar padrão'),
+            ),
+            FilledButton(
+              onPressed: saving || !changed ? null : _save,
+              child: const Text('Salvar categorias'),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 }
