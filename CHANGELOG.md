@@ -1,5 +1,7 @@
 # Novidades — Batch 60: Livros
 
+- Em Perfil → Ajustes → Catálogo e disponibilidade, configure e teste o servidor KOSync sem enviar livros ou progresso.
+
 - Toque no título ou na setinha para recolher cada categoria do Início sem escondê-la dos Ajustes.
 
 - Desbloqueie medalhas ao concluir livros e crie metas de leitura em Conquistas.
