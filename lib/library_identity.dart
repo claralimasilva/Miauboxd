@@ -25,7 +25,7 @@ String? _bookCatalogId(String raw) {
       checksum += (char == 'X' ? 10 : int.parse(char)) * (10 - index);
     }
     if (checksum % 11 != 0) return null;
-    digits = '978' + digits.substring(0, 9);
+    digits = '978${digits.substring(0, 9)}';
     final score = Iterable<int>.generate(12)
         .fold(0, (sum, i) => sum + int.parse(digits[i]) * (i.isEven ? 1 : 3));
     digits += ((10 - score % 10) % 10).toString();
@@ -41,8 +41,9 @@ Set<String> catalogIdentifiers(MediaEntry entry) => {
     for (final raw in [entry.id, 'isbn:${entry.bookIsbn}', ...entry.externalIds])
       ?_bookCatalogId(raw),
   } else ...{
-  for (final raw in [entry.id, ...entry.externalIds]) ?_catalogId(raw),
-  if (entry.steamAppId case final id? when id > 0) 'steam:$id',
+    for (final raw in [entry.id, ...entry.externalIds]) ?_catalogId(raw),
+    if (entry.steamAppId case final id? when id > 0) 'steam:$id',
+  },
 };
 
 bool _steamWork(MediaEntry entry) =>
