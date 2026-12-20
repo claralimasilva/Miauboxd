@@ -31,21 +31,7 @@ begin
   when 'series' then new.catalog_id ~ '^(tmdb:tv:[1-9][0-9]{0,11}|tvmaze:[1-9][0-9]{0,11}|imdb:tt[0-9]+)$'
   when 'anime' then new.catalog_id ~ '^(mal|anilist):[1-9][0-9]{0,11}$'
   when 'game' then new.catalog_id ~ '^(rawg|steam|igdb):[1-9][0-9]{0,11}$'
-  when 'book' then new.catalog_id ~ '^(isbn:(978|979)[0-9]{10}|openlibrary:/works/OL[0-9]{1,12}W|google:[A-Za-z0-9_-]{1,40}|applebooks:[1-9][0-9]{0,11}) then raise exception 'Invalid catalog identity' using errcode='22023'; end if;
- if exists(select 1 from public.miauboxd_award_suggestions s where s.year=new.year and s.category_key=new.category_key and s.user_id=new.user_id and s.catalog_id=new.catalog_id) then
-   return null;
- end if;
- if exists(select 1 from public.miauboxd_award_work_aliases a join public.miauboxd_award_nominees n
- on n.work_id=a.work_id and n.year=a.year where a.year=new.year and a.catalog_id=new.catalog_id and n.category_key=new.category_key and n.moderation='approved') then
-   return null;
- end if;
- select count(*) into n from public.miauboxd_award_suggestions s where s.year=new.year and s.category_key=new.category_key and s.user_id=new.user_id;
- if n>=3 then raise exception 'Nomination limit reached' using errcode='22023'; end if;
- new.created_at:=clock_timestamp(); new.moderation:='pending';
- return new;
-end $suggestion$;
-revoke all on function miauboxd_award_private.guard_suggestion() from public,anon,authenticated,service_role;
-
+  when 'book' then new.catalog_id ~ '^(isbn:(978|979)[0-9]{10}|openlibrary:/works/OL[0-9]{1,12}W|google:[A-Za-z0-9_-]{1,40}|applebooks:[1-9][0-9]{0,11})$'
   else false end) then raise exception 'Invalid catalog identity' using errcode='22023'; end if;
  if exists(select 1 from public.miauboxd_award_suggestions s where s.year=new.year and s.category_key=new.category_key and s.user_id=new.user_id and s.catalog_id=new.catalog_id) then
    return null;
@@ -60,7 +46,6 @@ revoke all on function miauboxd_award_private.guard_suggestion() from public,ano
  return new;
 end $suggestion$;
 revoke all on function miauboxd_award_private.guard_suggestion() from public,anon,authenticated,service_role;
-
 
 -- Legacy clients cannot decode new category keys.
 do $legacy$
