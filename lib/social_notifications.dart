@@ -274,217 +274,14 @@ class SocialNotifications {
     }
   }
 
-  /// The Android bridge passes a local one-use ticket, never an actor ID.
-  /// Look up the current request with the signed-in account's RLS before acting.
+  /// Resolve only an incoming request still visible to this account.
   Future<void> resolvePushFriendRequest(
     String user,
     String requestId, {
     required bool accept,
   }) async {
-    if (!RegExp(r'^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}
-    String user,
-    FriendRequestNotice request, {
-    required bool accept,
-  }) => changeFriendship(
-    user,
-    request.sender,
-    accept ? FriendshipAction.accept : FriendshipAction.decline,
-    request.id,
-  );
-
-  Future<SocialInboxStatus> inboxStatus(String user) async {
-    try {
-      final row = await _request(
-        'rpc/miauboxd_inbox_status',
-        user,
-        method: 'POST',
-        body: {'p_offset': DateTime.now().timeZoneOffset.inMinutes},
-      );
-      if (row is! Map) throw const CloudFailure('Perfil indisponível.');
-      return SocialInboxStatus(
-        socialEnabled: row['social_enabled'] == true,
-        unread: row['unread'] == true,
-        weeklyEnabled: row['weekly_enabled'] == true,
-        digest: row['digest'] is Map
-            ? WeeklyDigestNotice.fromJson(row['digest'] as Map)
-            : null,
-      );
-    } on CloudFailure catch (error) {
-      if (error.code != '404') rethrow;
-      // Existing installations remain usable during the staged DB deployment.
-      return SocialInboxStatus(
-        socialEnabled: await enabled(user),
-        unread: await unread(user),
-      );
-    }
-  }
-
-  Future<void> setWeekly(String user, bool value) async {
-    await _request(
-      'rpc/miauboxd_weekly_digest_preference',
-      user,
-      method: 'POST',
-      body: {
-        'p_enabled': value,
-        'p_offset': DateTime.now().timeZoneOffset.inMinutes,
-      },
-    );
-  }
-
-  Future<void> markDigest(String user, {String? id}) async {
-    await _request(
-      'rpc/miauboxd_weekly_digest_read',
-      user,
-      method: 'POST',
-      body: {'p_id': id},
-    );
-  }
-
-  Future<bool> enabled(String user) async {
-    final rows = await _request(
-      'miauboxd_social_profiles',
-      user,
-      query: {'select': 'notify_social', 'user_id': 'eq.$user', 'limit': '1'},
-    );
-    if (rows is! List || rows.length != 1) {
-      throw const CloudFailure('Perfil indisponível.');
-    }
-    return rows.single['notify_social'] as bool;
-  }
-
-  Future<void> setEnabled(String user, bool value) async {
-    final rows = await _request(
-      'miauboxd_social_profiles',
-      user,
-      method: 'PATCH',
-      query: {'user_id': 'eq.$user'},
-      body: {'notify_social': value},
-    );
-    if (rows is! List || rows.length != 1) {
-      throw const CloudFailure('Perfil indisponível.');
-    }
-  }
-
-  Future<bool> unread(String user) async {
-    final rows = await _request(
-      table,
-      user,
-      query: {
-        'select': 'id',
-        'recipient': 'eq.$user',
-        'seen': 'eq.false',
-        'limit': '1',
-      },
-    );
-    return rows is List && rows.isNotEmpty;
-  }
-
-  Future<List<SocialNotice>> list(String user, {int offset = 0}) async {
-    final rows = await _request(
-      table,
-      user,
-      query: {
-        'select':
-            'id,actor,kind,seen,created_at,review_id,activity_id,review_reply,activity_reply,post_id,post_reply,sender:miauboxd_social_profiles!miauboxd_social_notifications_actor_fkey(username,avatar,photo_png)',
-        'recipient': 'eq.$user',
-        'order': 'created_at.desc,id.desc',
-        'limit': '$pageSize',
-        'offset': '$offset',
-      },
-    );
-    if (rows is! List || rows.length > pageSize) {
-      throw const FormatException('Notificações inválidas.');
-    }
-    return rows.map((row) => SocialNotice.fromJson(row as Map)).toList();
-  }
-
-  Future<void> mark(String user, String id) async {
-    await _request(
-      table,
-      user,
-      method: 'PATCH',
-      query: {'id': 'eq.$id', 'recipient': 'eq.$user'},
-      body: {'seen': true},
-    );
-  }
-
-  Future<void> markAll(String user) async {
-    await _request(
-      'rpc/miauboxd_social_mark_notices_read',
-      user,
-      method: 'POST',
-      body: {},
-    );
-  }
-
-  Future<bool> visible(String user, SocialNotice notice) async {
-    final rows = await _request(
-      table,
-      user,
-      query: {
-        'select': 'id',
-        'recipient': 'eq.$user',
-        'id': 'eq.${notice.id}',
-        'limit': '1',
-      },
-    );
-    return rows is List && rows.length == 1;
-  }
-
-  Future<SocialNoticeTarget?> target(String user, SocialNotice notice) async {
-    final visible = await _request(
-      table,
-      user,
-      query: {
-        'select': 'id',
-        'recipient': 'eq.$user',
-        'id': 'eq.${notice.id}',
-        'limit': '1',
-      },
-    );
-    if (visible is! List || visible.length != 1) return null;
-    final root = notice.review ?? notice.activity;
-    if (root == null) return null;
-    final isActivity = notice.activity != null;
-    final rows = await _request(
-      isActivity ? 'miauboxd_social_activity' : 'miauboxd_social_reviews',
-      user,
-      query: {
-        'select': 'user_id,episode,work:miauboxd_social_works(title)',
-        'id': 'eq.$root',
-        'limit': '1',
-      },
-    );
-    if (rows is! List || rows.length != 1) return null;
-    final author = rows.single['user_id'] as String;
-    final people = await _request(
-      'miauboxd_social_profiles',
-      user,
-      query: {'select': 'username', 'user_id': 'eq.$author', 'limit': '1'},
-    );
-    if (people is! List || people.length != 1) return null;
-    return SocialNoticeTarget(
-      root,
-      author,
-      people.single['username'] as String,
-      isActivity,
-      notice.reply,
-      _contextLabel(rows.single as Map),
-    );
-  }
-
-  String? _contextLabel(Map row) {
-    final work = row['work'];
-    final title = work is Map ? work['title'] as String? : null;
-    final episode = row['episode'] as int?;
-    if (title == null) return null;
-    return episode != null && episode > 0
-        ? '$title · episódio $episode'
-        : title;
-  }
-}
-)
-        .hasMatch(requestId)) return;
+    final requestFormat = RegExp(r'^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$');
+    if (!requestFormat.hasMatch(requestId)) return;
     final rows = await _request(
       'miauboxd_friendships',
       user,
@@ -498,8 +295,11 @@ class SocialNotifications {
     if (rows is! List || rows.length != 1 || rows.single is! Map) return;
     final actor = (rows.single as Map)['requested_by'];
     if (actor is! String || actor.isEmpty || actor == user) return;
-    await changeFriendship(user, actor,
-        accept ? FriendshipAction.accept : FriendshipAction.decline, requestId);
+    await changeFriendship(
+      user, actor,
+      accept ? FriendshipAction.accept : FriendshipAction.decline,
+      requestId,
+    );
   }
 
   Future<void> resolveFriendRequest(
