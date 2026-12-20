@@ -92,6 +92,74 @@ Future<bool> saveHomeCategoryLayout(
   );
 }
 
+const homeCollapsedCategoriesKey = 'home_collapsed_categories_v1';
+
+Set<MediaKind> readHomeCollapsedCategories(SharedPreferences prefs) {
+  try {
+    final names = prefs.getStringList(homeCollapsedCategoriesKey) ?? const [];
+    return {for (final kind in MediaKind.values) if (names.contains(kind.name)) kind};
+  } on TypeError {
+    return {};
+  }
+}
+
+Future<bool> setHomeCategoryCollapsed(
+  SharedPreferences prefs,
+  MediaKind category,
+  bool collapsed,
+) {
+  final next = readHomeCollapsedCategories(prefs);
+  if (collapsed) {
+    next.add(category);
+  } else {
+    next.remove(category);
+  }
+  if (next.isEmpty) return prefs.remove(homeCollapsedCategoriesKey);
+  return prefs.setStringList(homeCollapsedCategoriesKey, [
+    for (final kind in MediaKind.values)
+      if (next.contains(kind)) kind.name,
+  ]);
+}
+
+class HomeSectionCollapseButton extends StatelessWidget {
+  const HomeSectionCollapseButton({
+    super.key,
+    required this.title,
+    required this.count,
+    required this.collapsed,
+    required this.onToggle,
+  });
+
+  final String title;
+  final int count;
+  final bool collapsed;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: collapsed ? 'Expandir $title' : 'Recolher $title',
+    child: InkWell(
+      onTap: onToggle,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          children: [
+            Flexible(
+              child: Text(
+                '$title ($count)',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(collapsed ? Icons.expand_more : Icons.expand_less),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 enum HomeOrder {
   original,
   recent,

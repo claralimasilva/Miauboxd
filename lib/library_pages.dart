@@ -51,6 +51,9 @@ extension _LibraryPages on _LibraryScreenState {
     final homeKinds = tab == 0
         ? readHomeCategoryLayout(view.prefs).visible
         : MediaKind.values;
+    final homeCollapsed = tab == 0
+        ? readHomeCollapsedCategories(view.prefs)
+        : const <MediaKind>{};
     final favoriteCategory = favoriteCategories[tab] ?? 'Todos';
     final selectedKinds = favorites && tab != 3
         ? <MediaKind>{
@@ -975,9 +978,31 @@ extension _LibraryPages on _LibraryScreenState {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            '${kinds[category.index]} (${group.length})',
-                            style: Theme.of(context).textTheme.titleMedium,
+                          child: HomeSectionCollapseButton(
+                            key: ValueKey('home-collapse-${category.name}'),
+                            title: kinds[category.index],
+                            count: group.length,
+                            collapsed: homeCollapsed.contains(category),
+                            onToggle: () async {
+                              final wasCollapsed = readHomeCollapsedCategories(
+                                view.prefs,
+                              ).contains(category);
+                              final saved = await setHomeCategoryCollapsed(
+                                view.prefs,
+                                category,
+                                !wasCollapsed,
+                              );
+                              if (!mounted) return;
+                              if (saved) {
+                                rebuild(() {});
+                              } else {
+                                ScaffoldMessenger.of(viewContext).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Não foi possível salvar esta seção.'),
+                                  ),
+                                );
+                              }
+                            },
                           ),
                         ),
                         HomeSectionOrderButton(
@@ -1007,6 +1032,7 @@ extension _LibraryPages on _LibraryScreenState {
                     ),
                   ),
           );
+          if (homeCollapsed.contains(category)) continue;
           final limit = categoryPreviewLimit(key, group.length, preview);
           addEntries(group.take(limit));
           if (preview && group.length > 5) {

@@ -1,5 +1,7 @@
 # Novidades — Batch 60: Livros
 
+- Toque no título ou na setinha para recolher cada categoria do Início sem escondê-la dos Ajustes.
+
 - Desbloqueie medalhas ao concluir livros e crie metas de leitura em Conquistas.
 - Encontre os livros que está lendo em Perfil → Biblioteca → Lendo, separados de Assistindo / Jogando.
 - Livros podem ter indicações próprias no Patinhas do Ano quando habilitados na edição.
