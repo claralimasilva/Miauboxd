@@ -3,6 +3,7 @@
 - Livros na busca, na estante e no Diário, com edições por ISBN, avaliações, resenhas e cards.
 - Importe a estante do Papel Amassado por CSV, com prévia e resenhas privadas por padrão.
 - Anexe um EPUB sem DRM nos detalhes. Um selo na capa indica arquivo local; toque na obra no Início para retomar a leitura. O arquivo EPUB não entra no backup da Conta Miau.
+- Nos Ajustes de Descobrir, adicione seu catálogo pessoal de livros e abra a busca nos detalhes da obra. O endereço fica só no aparelho.
 - Em Ajustes do Início, reorganize ou oculte categorias e restaure a ordem padrão. Isso não remove obras da estante.
 - Atividades dos amigos incluem livros lidos, leituras em andamento e atualizações de leitura ao fechar o livro ou sair do app após mudar o progresso, quando a pessoa permite compartilhar. Não gera push ao virar páginas.
 
