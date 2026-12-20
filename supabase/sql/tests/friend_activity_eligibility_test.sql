@@ -1,0 +1,62 @@
+begin;
+set local role authenticated;
+select set_config('request.headers','{"x-client-info":"miauboxd-books-v1"}',true);
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+insert into public.miauboxd_social_profiles(username,display_name,is_private,discoverable)
+values('act_push_a','Act A',false,true);
+update public.miauboxd_social_profiles set share_library=true,share_reviews=true,share_activity=true
+where user_id=auth.uid();
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
+insert into public.miauboxd_social_profiles(username,display_name,is_private,discoverable,notify_social)
+values('act_push_b','Act B',false,true,true);
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',true);
+insert into public.miauboxd_social_profiles(username,display_name,is_private,discoverable,notify_social)
+values('act_push_c','Act C',false,true,true);
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+select public.miauboxd_friendship_change('00000000-0000-0000-0000-000000000002','request');
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
+select public.miauboxd_friendship_change(
+  '00000000-0000-0000-0000-000000000001','accept',
+  (select request_id from public.miauboxd_friendship_status('00000000-0000-0000-0000-000000000001')));
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+select public.miauboxd_social_sync_v5(
+ '00000000-0000-0000-0000-000000000000','10000000-0000-0000-0000-000000000001',now(),
+ jsonb_build_array(jsonb_build_object('work_key',repeat('c',64),'kind',4,'status',1,
+ 'favorite',false,'title','Livro fictício','catalog_id','isbn:9786555657630','platform',0)),
+ '[]',jsonb_build_array(jsonb_build_object('work_key',repeat('c',64),'kind',4,
+ 'catalog_id','isbn:9786555657630','episode',0,'rating',8,'review','Resenha fictícia')));
+reset role;
+set local role service_role;
+do $$ declare
+  recipient constant uuid:='00000000-0000-0000-0000-000000000002';
+  stranger constant uuid:='00000000-0000-0000-0000-000000000003';
+  event uuid;
+begin
+  if has_function_privilege('anon','public.miauboxd_friend_activity_eligible(uuid,text,uuid)','EXECUTE')
+     or has_function_privilege('authenticated','public.miauboxd_friend_activity_eligible(uuid,text,uuid)','EXECUTE') then
+    raise exception 'Client can check push delivery eligibility';
+  end if;
+  select id into event from public.miauboxd_social_reviews where work_key=repeat('c',64);
+  if event is null then raise exception 'Missing fixture publication'; end if;
+  if public.miauboxd_friend_activity_eligible(event,'review',recipient) is null then
+    raise exception 'Accepted opted-in friend did not receive eligible new review';
+  end if;
+  if public.miauboxd_friend_activity_eligible(event,'review',stranger) is not null
+     or public.miauboxd_friend_activity_eligible(event,'post',recipient) is not null then
+    raise exception 'Unrelated destination or wrong source eligible';
+  end if;
+end $$;
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
+update public.miauboxd_social_profiles set notify_social=false where user_id=auth.uid();
+reset role;
+set local role service_role;
+do $$ begin
+  if exists(select 1 from public.miauboxd_social_reviews r where r.work_key=repeat('c',64)
+    and public.miauboxd_friend_activity_eligible(
+         r.id,'review','00000000-0000-0000-0000-000000000002') is not null) then
+    raise exception 'Opt-out did not remove eligibility';
+  end if;
+end $$;
+rollback;

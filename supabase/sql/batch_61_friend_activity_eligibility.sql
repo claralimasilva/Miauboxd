@@ -1,0 +1,74 @@
+-- Staging only: shared eligibility for future push collection and delivery.
+-- Does not create jobs, expose notification content, or enable dispatch.
+begin;
+grant select(user_id,share_library,share_activity,share_progress,share_reviews,notify_social,moderated,is_private)
+  on public.miauboxd_social_profiles to service_role;
+grant select(user_id,work_key,kind,catalog_id) on public.miauboxd_social_works to service_role;
+grant select(user_id,work_key) on public.miauboxd_social_hidden_works to service_role;
+grant select(id,user_id,work_key,happened_at,episode,moderated) on public.miauboxd_social_activity to service_role;
+grant select(id,author_id,work_key,kind,catalog_id,created_at,moderated,is_private)
+  on public.miauboxd_community_posts to service_role;
+grant select(id,user_id,work_key,kind,catalog_id,published_at,moderated,review,rating,emotion)
+  on public.miauboxd_social_reviews to service_role;
+
+-- No historic replay. For the first staged pass, private profiles remain
+-- ineligible until the new friendship and legacy follow RLS are aligned.
+create table miauboxd_private.friend_activity_push_floor (
+  singleton boolean primary key check (singleton),
+  active_after timestamptz not null
+);
+insert into miauboxd_private.friend_activity_push_floor(singleton,active_after)
+values(true,clock_timestamp());
+revoke all on miauboxd_private.friend_activity_push_floor from public,anon,authenticated;
+grant select on miauboxd_private.friend_activity_push_floor to service_role;
+
+create function public.miauboxd_friend_activity_eligible(
+  event_id uuid, event_source text, destination uuid
+) returns timestamptz
+language sql stable security invoker set search_path='' as $$
+  with event as (
+    select a.user_id as actor,a.work_key,a.happened_at as at,
+           a.episode is not null as needs_progress,null::smallint as kind,null::text as catalog
+      from public.miauboxd_social_activity a
+      where event_source='activity' and a.id=event_id and not a.moderated
+    union all
+    select p.author_id,p.work_key,p.created_at,false,p.kind,p.catalog_id
+      from public.miauboxd_community_posts p
+      where event_source='post' and p.id=event_id and not p.moderated and not p.is_private
+    union all
+    select r.user_id,r.work_key,r.published_at,false,r.kind,r.catalog_id
+      from public.miauboxd_social_reviews r
+      where event_source='review' and r.id=event_id and not r.moderated
+        and (btrim(r.review)<>'' or r.rating is not null or r.emotion is not null)
+  )
+  select e.at from event e
+  join public.miauboxd_friendships f
+    on f.member_low=least(e.actor,destination)
+    and f.member_high=greatest(e.actor,destination)
+    and f.accepted_at is not null and f.accepted_at<=e.at
+  join public.miauboxd_social_profiles actor on actor.user_id=e.actor
+  join public.miauboxd_social_profiles recipient on recipient.user_id=destination
+  join public.miauboxd_social_works w on w.user_id=e.actor and w.work_key=e.work_key
+  cross join miauboxd_private.friend_activity_push_floor floor
+  where e.actor<>destination and floor.singleton and e.at>floor.active_after
+    and e.at>now()-interval '15 minutes' and e.at<=statement_timestamp()
+    and w.kind between 0 and 4
+    and (e.kind is null or (e.kind=w.kind and e.catalog=w.catalog_id))
+    and not actor.moderated and not actor.is_private and actor.share_library and actor.share_activity
+    and (not e.needs_progress or actor.share_progress)
+    and (event_source='activity' or actor.share_reviews)
+    and not recipient.moderated and recipient.notify_social
+    and not exists (
+      select 1 from public.miauboxd_social_hidden_works h
+      where h.user_id=e.actor and h.work_key=e.work_key
+    )
+    and not exists (
+      select 1 from public.miauboxd_social_blocks b
+      where (b.blocker_id=e.actor and b.blocked_id=destination)
+         or (b.blocker_id=destination and b.blocked_id=e.actor)
+    );
+$$;
+revoke all on function public.miauboxd_friend_activity_eligible(uuid,text,uuid)
+  from public,anon,authenticated;
+grant execute on function public.miauboxd_friend_activity_eligible(uuid,text,uuid) to service_role;
+commit;
