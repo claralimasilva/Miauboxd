@@ -8,9 +8,10 @@ import 'library.dart';
 import 'social_avatar.dart';
 import 'social_connections.dart';
 import 'social_profile_view.dart';
+import 'social_notifications.dart';
 import 'social_remote_library.dart';
 
-enum _Mode { search, following, followers, requests, sentRequests, blocked }
+enum _Mode { friends, search, requests, blocked }
 
 class SocialConnectionsPage extends StatefulWidget {
   const SocialConnectionsPage({
@@ -21,8 +22,10 @@ class SocialConnectionsPage extends StatefulWidget {
     this.initialList,
     this.initialQuery = '',
     this.library = const [],
+    this.clientFactory,
   });
   final bool openRequests;
+  final http.Client Function()? clientFactory;
   final List<MediaEntry> library;
   final SocialConnectionList? initialList;
   final String initialQuery;
@@ -36,18 +39,20 @@ class SocialConnectionsPage extends StatefulWidget {
 }
 
 class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
-  final _client = http.Client();
+  late final _client = widget.clientFactory?.call() ?? http.Client();
   final _query = TextEditingController();
   final _feedCache = SocialFeedCache();
   late final _cloud = MiauCloud(_client);
   late final _connections = SocialConnections(_cloud);
   final _people = <SocialPerson>[];
-  final _following = <String, bool>{};
-  late _Mode _mode = widget.openRequests
-      ? _Mode.requests
-      : widget.initialList == null
-      ? _Mode.search
-      : _Mode.values.byName(widget.initialList!.name);
+  late final _friendships = SocialNotifications(_cloud);
+  final _requests = <String, FriendRequestNotice>{};
+  int _offset = 0;
+  late _Mode _mode = switch ((widget.openRequests, widget.initialList)) {
+    (true, _) || (_, SocialConnectionList.requests) => _Mode.requests,
+    (_, SocialConnectionList.blocked) => _Mode.blocked,
+    _ => widget.initialQuery.isNotEmpty ? _Mode.search : _Mode.friends,
+  };
   bool _busy = false;
   bool _more = false;
   bool _searched = false;
@@ -96,36 +101,46 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
       _error = null;
     });
     try {
-      final List<SocialPerson> result;
-      var statuses = <String, bool>{};
-      if (_mode == _Mode.search) {
-        result = await _connections.search(
+      final offset = append ? _offset : 0;
+      final requests = _mode == _Mode.requests
+          ? await _friendships.friendRequests(_user, offset: offset)
+          : const <FriendRequestNotice>[];
+      final result = switch (_mode) {
+        _Mode.friends => await _friendships.friends(_user, offset: offset),
+        _Mode.search => await _connections.search(
           _query.text,
           expectedUser: _user,
           after: append && _people.isNotEmpty ? _people.last.username : null,
-        );
-        statuses = await _connections.followingStatus(
-          result,
-          expectedUser: _user,
-        );
-      } else {
-        final kind = SocialConnectionList.values.byName(_mode.name);
-        result = await _connections.list(
-          kind,
+        ),
+        _Mode.requests => [
+          for (final request in requests)
+            SocialPerson(id: request.sender, username: '', name: request.name),
+        ],
+        _Mode.blocked => await _connections.list(
+          SocialConnectionList.blocked,
           expectedUser: _user,
           after: append && _people.isNotEmpty ? _people.last.id : null,
-        );
-      }
+        ),
+      };
       if (!mounted) return;
+      final pageSize = switch (_mode) {
+        _Mode.friends => SocialNotifications.friendPageSize,
+        _Mode.requests => SocialNotifications.friendRequestPageSize,
+        _ => SocialConnections.pageSize,
+      };
       setState(() {
         if (!append) {
           _people.clear();
-          _following.clear();
+          _requests.clear();
         }
-        _following.addAll(statuses);
-        _people.addAll(result);
+        for (final request in requests) {
+          _requests[request.sender] = request;
+        }
+        final known = _people.map((person) => person.id).toSet();
+        _people.addAll(result.where((person) => known.add(person.id)));
+        _offset = offset + result.length;
         _searched = true;
-        _more = result.length == SocialConnections.pageSize;
+        _more = result.length == pageSize && _offset <= 5000;
       });
     } catch (error) {
       if (!mounted) return;
@@ -170,34 +185,25 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
     });
     try {
       switch (action) {
-        case 'follow':
-          await _connections.follow(person.id, expectedUser: _user);
         case 'accept':
-          await _connections.accept(person.id, expectedUser: _user);
-        case 'remove':
-          await _connections.remove(
-            person.id,
-            expectedUser: _user,
-            incoming: _mode == _Mode.followers || _mode == _Mode.requests,
-          );
+        case 'decline':
+          final request = _requests[person.id];
+          if (request != null) {
+            await _friendships.resolveFriendRequest(
+              _user,
+              request,
+              accept: action == 'accept',
+            );
+          }
         case 'block':
           await _connections.block(person.id, expectedUser: _user);
         case 'unblock':
           await _connections.unblock(person.id, expectedUser: _user);
       }
       if (!mounted) return;
-      if (_mode == _Mode.search) {
-        final statuses = await _connections.followingStatusForIds([
-          person.id,
-        ], expectedUser: _user);
-        if (!mounted) return;
-        setState(() {
-          _following.remove(person.id);
-          _following.addAll(statuses);
-        });
-      } else {
-        setState(() => _people.removeWhere((row) => row.id == person.id));
-      }
+      setState(() => _busy = false);
+      await _load();
+      if (!mounted || action == 'accept' || action == 'decline') return;
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Relação atualizada.')));
@@ -216,10 +222,8 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
 
   String _label(_Mode mode) => switch (mode) {
     _Mode.search => 'Buscar',
-    _Mode.following => 'Seguindo',
-    _Mode.followers => 'Seguidores',
-    _Mode.requests => 'Recebidas',
-    _Mode.sentRequests => 'Enviadas',
+    _Mode.friends => 'Amigos',
+    _Mode.requests => 'Pedidos',
     _Mode.blocked => 'Bloqueados',
   };
 
@@ -269,7 +273,8 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                           setState(() {
                             _mode = mode;
                             _people.clear();
-                            _following.clear();
+                            _requests.clear();
+                            _offset = 0;
                             _searched = false;
                             _more = false;
                             _error = null;
@@ -288,7 +293,8 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
               textInputAction: TextInputAction.search,
               onChanged: (_) => setState(() {
                 _people.clear();
-                _following.clear();
+                _requests.clear();
+                _offset = 0;
                 _searched = false;
                 _more = false;
               }),
@@ -324,7 +330,11 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                   index: person.avatar,
                   photoPng: person.photoPng,
                 ),
-                title: Text(person.name),
+                title: Text(
+                  _mode == _Mode.requests
+                      ? '${person.name} quer ser seu amigo(a)'
+                      : person.name,
+                ),
                 onTap:
                     _busy || _mode == _Mode.blocked || person.username.isEmpty
                     ? null
@@ -343,57 +353,31 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                 subtitle: Text(
                   [
                     if (person.username.isNotEmpty) '@${person.username}',
-                    if (_mode == _Mode.sentRequests) 'Aguardando aprovação',
                     if (person.biography.isNotEmpty) person.biography,
                   ].join('\n'),
                 ),
-                trailing: _mode == _Mode.search
-                    ? TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () => _act(
-                                _following.containsKey(person.id)
-                                    ? 'remove'
-                                    : 'follow',
-                                person,
-                              ),
-                        child: Text(
-                          _following[person.id] == true
-                              ? 'Seguindo'
-                              : _following[person.id] == false
-                              ? 'Solicitado'
-                              : person.isPrivate
-                              ? 'Solicitar'
-                              : 'Seguir',
-                        ),
+                trailing: _mode == _Mode.requests
+                    ? Wrap(
+                        spacing: 4,
+                        children: [
+                          TextButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _act('accept', person),
+                            child: const Text('Aceitar'),
+                          ),
+                          TextButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _act('decline', person),
+                            child: const Text('Recusar'),
+                          ),
+                        ],
                       )
                     : PopupMenuButton<String>(
                         enabled: !_busy,
                         onSelected: (action) => _act(action, person),
                         itemBuilder: (_) => [
-                          if (_mode == _Mode.search)
-                            const PopupMenuItem(
-                              value: 'follow',
-                              child: Text('Seguir'),
-                            ),
-                          if (_mode == _Mode.requests)
-                            const PopupMenuItem(
-                              value: 'accept',
-                              child: Text('Aceitar'),
-                            ),
-                          if (_mode != _Mode.search && _mode != _Mode.blocked)
-                            PopupMenuItem(
-                              value: 'remove',
-                              child: Text(
-                                _mode == _Mode.requests
-                                    ? 'Recusar'
-                                    : _mode == _Mode.sentRequests
-                                    ? 'Cancelar solicitação'
-                                    : _mode == _Mode.following
-                                    ? 'Deixar de seguir'
-                                    : 'Remover seguidor',
-                              ),
-                            ),
                           if (_mode == _Mode.blocked)
                             const PopupMenuItem(
                               value: 'unblock',

@@ -534,7 +534,6 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
   final _feedCache = SocialFeedCache();
   final _hiddenCache = HiddenWorksCache();
   SocialProfileDraft? _profile;
-  (int, int)? _counts;
   String? _user;
   String? _error;
   bool _busy = false;
@@ -605,7 +604,6 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
         setState(() {
           _user = user;
           _profile = null;
-          _counts = null;
           _lastLoaded = null;
           _loadedConnectionRevision = null;
           _error = null;
@@ -621,7 +619,6 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
       if (user == null) {
         setState(() {
           _profile = null;
-          _counts = null;
           _error = null;
           _lastLoaded = DateTime.now();
           _loadedConnectionRevision = SocialConnections.revision;
@@ -634,15 +631,11 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
       });
       final connectionRevision = SocialConnections.revision;
       final profile = await SocialProfiles(cloud).read(expectedUser: user);
-      final counts = profile == null
-          ? null
-          : await SocialLibrary(cloud).counts(user, expectedUser: user);
       if (!mounted || generation != _generation) return;
       await cloud.requireAccount(expectedUser: user);
       if (!mounted || generation != _generation) return;
       setState(() {
         _profile = profile;
-        _counts = counts;
         _lastLoaded = DateTime.now();
         _loadedConnectionRevision = connectionRevision;
       });
@@ -663,7 +656,6 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
           _hiddenCache.clear();
           _user = null;
           _profile = null;
-          _counts = null;
           _lastLoaded = null;
           _loadedConnectionRevision = null;
         }
@@ -675,22 +667,6 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
         setState(() => _busy = false);
       }
     }
-  }
-
-  Future<void> _openConnections(SocialConnectionList kind) async {
-    final user = _user;
-    if (user == null) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => SocialConnectionsPage(
-          expectedUser: user,
-          initialList: kind,
-          onOpen: widget.onOpen,
-          library: widget.entries,
-        ),
-      ),
-    );
-    if (mounted && widget.active) await _load(force: false);
   }
 
   Future<void> _editProfile() async {
@@ -764,13 +740,13 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
             biography: profile?.biography ?? '',
             avatar: profile?.avatar ?? 0,
             photoPng: profile?.photoPng,
-            counts: _counts,
+
             entries: widget.entries,
             onBatchWorks: widget.onBatchWorks,
             readOwnEntries: () => widget.entries,
             batchOwner: widget.batchOwner,
-            onFollowers: () => _openConnections(SocialConnectionList.followers),
-            onFollowing: () => _openConnections(SocialConnectionList.following),
+
+
             headerAction: Column(
               children: [
                 if (_user != null)

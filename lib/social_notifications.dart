@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'integration_http.dart';
+import 'social_connections.dart';
 
 enum FriendshipState { none, sent, received, friends }
 
@@ -226,6 +227,28 @@ class SocialNotifications {
     if (!valid && result != 'stale') {
       throw const CloudFailure('Não foi possível alterar a amizade.');
     }
+    SocialConnections.revision++;
+  }
+
+  static const friendPageSize = 50;
+
+  Future<List<SocialPerson>> friends(String user, {int offset = 0}) async {
+    final data = await _request(
+      'rpc/miauboxd_my_friends',
+      user,
+      method: 'POST',
+      body: {'p_offset': offset},
+    );
+    if (data is! List) throw const CloudFailure('Amigos indisponíveis.');
+    return [
+      for (final row in data)
+        SocialPerson(
+          id: row['friend_id'] as String,
+          username: row['username'] as String,
+          name: row['display_name'] as String,
+          accepted: true,
+        ),
+    ];
   }
 
   static const friendRequestPageSize = 50;
