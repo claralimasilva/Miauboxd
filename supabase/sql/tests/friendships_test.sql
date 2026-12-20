@@ -1,5 +1,6 @@
 begin;
 set local role authenticated;
+select set_config('request.headers','{"x-client-info":"miauboxd-books-v1"}',true);
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 insert into public.miauboxd_social_profiles(username,display_name,is_private,discoverable)
 values('friends_1','Friend 1',false,true);
@@ -25,6 +26,9 @@ do $$ declare a constant uuid:='00000000-0000-0000-0000-000000000001';
   old_request uuid;
   current_request uuid;
 begin
+  if has_function_privilege('anon','public.miauboxd_friend_feed_v1(boolean,integer,integer,uuid,text)','execute') then
+    raise exception 'Anonymous friendship feed allowed';
+  end if;
   if public.miauboxd_friendship_change(b,'request') <> 'sent' then raise exception 'No request'; end if;
   if exists(select from public.miauboxd_friendships where accepted_at is not null) then raise exception 'Public profile auto-accepted'; end if;
   if exists(select from public.miauboxd_friendship_inbox()) then raise exception 'Sender sees own request in inbox'; end if;
