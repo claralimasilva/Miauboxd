@@ -64,4 +64,37 @@ void main() {
     expect(changes, [50, 100]);
     expect(find.text('Abrir'), findsOneWidget);
   });
+  testWidgets('navigation and background checkpoint are separate signals', (
+    tester,
+  ) async {
+    int? current;
+    final checkpoints = <int>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EpubReadingPage(
+          title: 'Livro',
+          book: LocalEpub.parse(epub()),
+          initialLocation: null,
+          onChange: (_, percent) async => current = percent,
+          onBackground: () async {
+            final percent = current;
+            if (percent != null &&
+                (checkpoints.isEmpty || checkpoints.last != percent)) {
+              checkpoints.add(percent);
+            }
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Próxima página'));
+    await tester.pumpAndSettle();
+    expect(current, 50);
+    expect(checkpoints, isEmpty);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await tester.pump();
+    expect(checkpoints, [50]);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+  });
 }

@@ -544,9 +544,22 @@ class _EntryDialogState extends State<EntryDialog> {
   Future<void> _onEpubRead(int percent) async {
     final entry = currentEntry;
     if (entry == null || !isSaved || widget.onSavePosterAction == null) return;
+    if ((entry.bookProgressPercent ?? 0) == percent) return;
     final next = MediaEntry.fromJson(entry.toJson())
-      ..setBookProgressPercent(percent, at: DateTime.now());
-    if (encodeLibrary([entry]) == encodeLibrary([next])) return;
+      ..setBookProgressPercent(percent);
+    if ((next.bookProgressPercent ?? 0) == (entry.bookProgressPercent ?? 0)) {
+      return;
+    }
+    next.history.add(
+      ActivityRecord(
+        DateTime.now(),
+        null,
+        next.status == MediaStatus.completed &&
+                entry.status != MediaStatus.completed
+            ? 'Livro lido'
+            : 'Progresso de leitura atualizado',
+      ),
+    );
     if (!await _savePosterChange(next) || !mounted) return;
     setState(() {
       status = next.status;

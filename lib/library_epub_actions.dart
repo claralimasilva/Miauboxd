@@ -15,26 +15,12 @@ extension _LibraryEpubActions on _LibraryScreenState {
         return;
       }
       if (!mounted) return;
-      final result = await EpubShelf.open(
+      await EpubShelf.open(
         context,
         bookId: item.id,
         title: item.title,
+        onCheckpoint: (percent) => _saveEpubCheckpoint(item.id, percent),
       );
-      if (result == null || !mounted || savingProgress) return;
-      final index = items.indexWhere((entry) => entry.id == item.id);
-      if (index < 0) return;
-      final previous = items[index];
-      final next = MediaEntry.fromJson(previous.toJson())
-        ..setBookProgressPercent(result.percent, at: DateTime.now());
-      if (encodeLibrary([previous]) == encodeLibrary([next])) return;
-      rebuild(() => savingProgress = true);
-      try {
-        if (await writeEntry(index, next) && mounted) {
-          rebuild(() => items[index] = next);
-        }
-      } finally {
-        if (mounted) rebuild(() => savingProgress = false);
-      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -47,6 +33,38 @@ extension _LibraryEpubActions on _LibraryScreenState {
       }
     } finally {
       _openingEpub = false;
+    }
+  }
+
+  Future<void> _saveEpubCheckpoint(String id, int percent) async {
+    if (!mounted || savingProgress) return;
+    final index = items.indexWhere((entry) => entry.id == id);
+    if (index < 0) return;
+    final previous = items[index];
+    if ((previous.bookProgressPercent ?? 0) == percent) return;
+    final next = MediaEntry.fromJson(previous.toJson())
+      ..setBookProgressPercent(percent);
+    if ((next.bookProgressPercent ?? 0) ==
+        (previous.bookProgressPercent ?? 0)) {
+      return;
+    }
+    next.history.add(
+      ActivityRecord(
+        DateTime.now(),
+        null,
+        next.status == MediaStatus.completed &&
+                previous.status != MediaStatus.completed
+            ? 'Livro lido'
+            : 'Progresso de leitura atualizado',
+      ),
+    );
+    rebuild(() => savingProgress = true);
+    try {
+      if (await writeEntry(index, next) && mounted) {
+        rebuild(() => items[index] = next);
+      }
+    } finally {
+      if (mounted) rebuild(() => savingProgress = false);
     }
   }
 }

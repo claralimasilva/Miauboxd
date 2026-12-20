@@ -57,6 +57,7 @@ class EpubShelf {
     BuildContext context, {
     required String bookId,
     required String title,
+    Future<void> Function(int percent)? onCheckpoint,
   }) async {
     final storageKey = await key(bookId, fresh: true);
     final saved = await store.read(storageKey);
@@ -71,6 +72,25 @@ class EpubShelf {
     }
     EpubReadOutcome? outcome;
     Future<void> pending = Future.value();
+    Future<void> checkpointChain = Future.value();
+    int? lastCheckpoint;
+    Future<void> checkpoint() {
+      checkpointChain = checkpointChain.catchError((Object _) {}).then((
+        _,
+      ) async {
+        await pending;
+        final recorded = outcome?.percent;
+        if (recorded == null ||
+            recorded == lastCheckpoint ||
+            await key(bookId, fresh: true) != storageKey) {
+          return;
+        }
+        await onCheckpoint?.call(recorded);
+        lastCheckpoint = recorded;
+      });
+      return checkpointChain;
+    }
+
     if (!context.mounted) return null;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -78,6 +98,7 @@ class EpubShelf {
           title: title,
           book: epub,
           initialLocation: saved.location,
+          onBackground: checkpoint,
           onChange: (location, percent) {
             pending = pending.catchError((Object _) {}).then((_) async {
               if (await key(bookId, fresh: true) != storageKey) return;
@@ -89,7 +110,7 @@ class EpubShelf {
         ),
       ),
     );
-    await pending;
+    await checkpoint();
     return outcome;
   }
 }
@@ -322,12 +343,12 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
   });
 
   Future<void> _read() => _run(() async {
-    final value = await EpubShelf.open(
+    await EpubShelf.open(
       context,
       bookId: widget.bookId,
       title: widget.title,
+      onCheckpoint: widget.onRead,
     );
-    if (mounted && value != null) await widget.onRead?.call(value.percent);
   });
 
   Future<void> _remove() => _run(() async {
@@ -403,12 +424,14 @@ class EpubReadingPage extends StatefulWidget {
     required this.book,
     required this.initialLocation,
     required this.onChange,
+    this.onBackground,
   });
 
   final String title;
   final LocalEpub book;
   final String? initialLocation;
   final Future<void> Function(String location, int? percent) onChange;
+  final Future<void> Function()? onBackground;
 
   @override
   State<EpubReadingPage> createState() => _EpubReadingPageState();
@@ -459,7 +482,8 @@ List<_EpubPage> _paginate(LocalEpub book) {
   return pages.isEmpty ? [const _EpubPage(0, '')] : pages;
 }
 
-class _EpubReadingPageState extends State<EpubReadingPage> {
+class _EpubReadingPageState extends State<EpubReadingPage>
+    with WidgetsBindingObserver {
   late final List<_EpubPage> _pages = _paginate(widget.book);
   late int _page = _start();
   late final PageController _controller = PageController(initialPage: _page);
@@ -467,6 +491,23 @@ class _EpubReadingPageState extends State<EpubReadingPage> {
   double _font = 18;
   bool _saving = false;
   bool _saveError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final checkpoint = widget.onBackground;
+    if (checkpoint == null ||
+        (state != AppLifecycleState.hidden &&
+            state != AppLifecycleState.paused)) {
+      return;
+    }
+    unawaited(checkpoint().catchError((Object _) {}));
+  }
 
   int _start() {
     final value = widget.initialLocation ?? '';
@@ -535,6 +576,7 @@ class _EpubReadingPageState extends State<EpubReadingPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
     super.dispose();
   }
