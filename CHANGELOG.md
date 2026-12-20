@@ -1,8 +1,8 @@
 # Novidades — Batch 60: Livros
 
-- Ao anexar um EPUB com capa interna, veja a prévia e escolha se quer usá-la neste dispositivo.
+- Ao desfazer uma leitura ou outra atividade, a medalha ou meta volta a ficar bloqueada se você não cumprir mais o requisito.
 
-- Anexe arquivos HTML salvos no aparelho (inclusive fanfics do AO3) e retome de onde parou. O leitor não abre links, scripts ou imagens externas, e o HTML não é enviado ao backup.
+- Adicione livros manualmente e marque como Fanfic para guardá-los numa seção privada do Início, da Lista e do Diário.
 
 - No Início, toque no card do livro para ver os detalhes ou na capa com o selo para abrir o leitor.
 
@@ -21,9 +21,11 @@
 - Livros agora têm vitrine no Descobrir: veja Populares, Em alta, publicações recentes e sugestões em Para você, sem precisar pesquisar primeiro.
 - A busca também consulta o catálogo brasileiro da Apple Books quando as outras fontes não encontram uma boa correspondência por título ou autor. Não é preciso saber o ISBN.
 - Leia seus EPUBs sem DRM no Miauboxd: adicione o arquivo nos detalhes do livro e toque na capa com o selo no Início para retomar de onde parou.
+- Ao anexar um EPUB com capa interna, veja a prévia e escolha se quer usá-la neste dispositivo.
 - Escolha quais categorias aparecem no Início. Vá a Início → Ajustes do Início → Categorias no Início para mudar a ordem, ocultar categorias ou restaurar o padrão. Isso não apaga obras da estante.
 - Ao fechar um livro ou sair do app depois de avançar na leitura, a atividade pode aparecer no feed de quem acompanha você se o compartilhamento estiver ligado. Não há push a cada página.
 - EPUBs e posições exatas de leitura ficam no aparelho e não entram no backup da Conta Miau.
+- Anexe arquivos HTML salvos no aparelho (inclusive fanfics do AO3) e retome de onde parou. O leitor não abre links, scripts ou imagens externas, e o HTML não é enviado ao backup.
 - Nos Ajustes de Descobrir, adicione seu catálogo pessoal de livros e abra a busca nos detalhes da obra. O endereço fica só no aparelho.
 
 # Novidades — Batch 59
