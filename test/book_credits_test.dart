@@ -32,7 +32,9 @@ void main() {
         }
         expect(request.url.path, '/authors/OL456A.json');
         return http.Response.bytes(
-          utf8.encode('{"key":"/authors/OL456A","name":"Autora Fictícia","bio":{"value":"<b>Biografia</b>."}}'),
+          utf8.encode(
+            '{"key":"/authors/OL456A","name":"Autora Fictícia","bio":{"value":"<b>Biografia</b>."}}',
+          ),
           200,
         );
       }),
