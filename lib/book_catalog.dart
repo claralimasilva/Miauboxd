@@ -371,7 +371,8 @@ class BookCatalog {
     final qualified = _authorQualifiedTitle(query);
     if (qualified == null) return false;
     final author = _tokens(book.author).toSet();
-    return _tokens(qualified.title).join(' ') == _tokens(book.title).join(' ') &&
+    return _tokens(qualified.title).join(' ') ==
+            _tokens(book.title).join(' ') &&
         _tokens(qualified.author).every(author.contains);
   }
 
