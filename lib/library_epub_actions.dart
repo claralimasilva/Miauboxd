@@ -76,3 +76,24 @@ extension _LibraryEpubActions on _LibraryScreenState {
     }
   }
 }
+
+class LibraryCoverTapTarget extends StatelessWidget {
+  const LibraryCoverTapTarget({
+    super.key,
+    required this.label,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String label;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: label,
+    button: true,
+    enabled: onTap != null,
+    child: InkWell(onTap: onTap, child: child),
+  );
+}

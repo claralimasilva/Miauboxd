@@ -16,6 +16,7 @@ class BookEdition {
     this.description = '',
     this.publicationDate = '',
     this.pageCount,
+    this.workKey = '',
   });
 
   final String id;
@@ -30,6 +31,7 @@ class BookEdition {
   final String publicationDate;
   final String provider;
   final int? pageCount;
+  final String workKey;
 }
 
 enum BookDiscovery { popular, trending, recent }
@@ -99,6 +101,114 @@ class BookCatalog {
     final isbn = _isbn(value);
     final key = isbn.isEmpty ? 'search:${value.toLowerCase()}' : 'isbn:$isbn';
     return _cached(key, () => _search(value, isbn));
+  }
+
+  Future<BookEdition?> details(String id, String isbn) async {
+    final exact = _isbn(isbn.isEmpty ? id : isbn);
+    final workId = _workKey(id.replaceFirst('openlibrary:', ''));
+    final googleId = RegExp(
+      r'^google:([A-Za-z0-9_-]{1,40})$',
+    ).firstMatch(id)?.group(1);
+    if (exact.isEmpty && workId.isEmpty && googleId == null) return null;
+    final results = await _cached('detail:$exact:$workId:$googleId', () async {
+      var work = workId;
+      BookEdition? book;
+      if (exact.isNotEmpty) {
+        final google = await _json(
+          Uri.https('www.googleapis.com', '/books/v1/volumes', {
+            'q': 'isbn:$exact',
+            'maxResults': '8',
+          }),
+        );
+        book = _list(google?['items'])
+            .map(_google)
+            .whereType<BookEdition>()
+            .where((volume) => volume.isbn == exact)
+            .firstOrNull;
+        if (book == null ||
+            book.coverUrl.isEmpty ||
+            book.description.isEmpty ||
+            book.pageCount == null) {
+          final open = await _json(
+            Uri.https('openlibrary.org', '/api/books', {
+              'bibkeys': 'ISBN:$exact',
+              'jscmd': 'data',
+              'format': 'json',
+            }),
+          );
+          final row = _map(open?['ISBN:$exact']);
+          final fallback = _openEdition(row, exact);
+          if (fallback != null) book = _detailsMerge(book, fallback);
+          final key = _text(row?['key']);
+          if (RegExp(r'^/books/OL\d{1,12}M$').hasMatch(key)) {
+            final edition = await _json(
+              Uri.https('openlibrary.org', '$key.json'),
+            );
+            final numbers = [
+              ..._list(edition?['isbn_13']),
+              ..._list(edition?['isbn_10']),
+            ];
+            if (_text(edition?['key']) == key &&
+                numbers.any((n) => _isbn(_text(n)) == exact)) {
+              final works = _list(edition?['works'])
+                  .map((row) => _workKey(_text(_map(row)?['key'])))
+                  .where((id) => id.isNotEmpty)
+                  .toSet();
+              if (works.length == 1) work = works.single;
+            }
+          }
+        }
+      } else if (googleId != null) {
+        final google = await _json(
+          Uri.https('www.googleapis.com', '/books/v1/volumes/$googleId'),
+        );
+        if (_text(google?['id']) == googleId) book = _google(google);
+      }
+      if (work.isNotEmpty) {
+        final row = await _json(Uri.https('openlibrary.org', '$work.json'));
+        if (_text(row?['key']) == work) {
+          final description = row?['description'];
+          final image = _list(
+            row?['covers'],
+          ).map(_pages).whereType<int>().firstOrNull;
+          book = _detailsMerge(
+            book,
+            BookEdition(
+              id: 'openlibrary:$work',
+              title: _text(row?['title']),
+              provider: 'Open Library',
+              workKey: work,
+              description: _text(
+                description is Map ? description['value'] : description,
+              ),
+              coverUrl: exact.isNotEmpty || image == null
+                  ? ''
+                  : 'https://covers.openlibrary.org/b/id/$image-M.jpg?default=false',
+            ),
+          );
+        }
+      }
+      return [?book];
+    }, cacheEmpty: true);
+    return results.firstOrNull;
+  }
+
+  static String _workKey(String value) =>
+      RegExp(r'^/works/OL\d{1,12}W$').hasMatch(value) ? value : '';
+
+  static BookEdition _detailsMerge(BookEdition? first, BookEdition second) {
+    if (first == null) return second;
+    return BookEdition(
+      id: first.id,
+      title: first.title,
+      provider: first.provider,
+      workKey: first.workKey.isEmpty ? second.workKey : first.workKey,
+      coverUrl: first.coverUrl.isEmpty ? second.coverUrl : first.coverUrl,
+      description: first.description.isEmpty
+          ? second.description
+          : first.description,
+      pageCount: first.pageCount ?? second.pageCount,
+    );
   }
 
   Future<List<BookEdition>> _cached(
