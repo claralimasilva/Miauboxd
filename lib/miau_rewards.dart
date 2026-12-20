@@ -137,22 +137,31 @@ class MiauRewardStore {
     return raw == null ? {} : Map<String, String>.from(jsonDecode(raw) as Map);
   }
 
+  Map<String, String> readEligible(Iterable<MediaEntry> entries) {
+    final previous = read();
+    final progress = rewardProgress(entries);
+    return {
+      for (final reward in miauRewards)
+        if (progress[reward.metric]! >= reward.target)
+          reward.id: ?previous[reward.id],
+    };
+  }
+
   Future<List<MiauReward>> unlock(Iterable<MediaEntry> entries) async {
     final previous = read();
     final progress = rewardProgress(entries);
-    final fresh = miauRewards
-        .where(
-          (reward) =>
-              !previous.containsKey(reward.id) &&
-              progress[reward.metric]! >= reward.target,
-        )
+    final eligible = miauRewards
+        .where((reward) => progress[reward.metric]! >= reward.target)
         .toList();
-    if (fresh.isEmpty) return [];
+    final fresh = eligible
+        .where((reward) => !previous.containsKey(reward.id))
+        .toList();
+    if (fresh.isEmpty && eligible.length == previous.length) return [];
     final now = DateTime.now().toUtc().toIso8601String();
-    for (final reward in fresh) {
-      previous[reward.id] = now;
-    }
-    if (!await prefs.setString(key, jsonEncode(previous))) return [];
+    final updated = {
+      for (final reward in eligible) reward.id: previous[reward.id] ?? now,
+    };
+    if (!await prefs.setString(key, jsonEncode(updated))) return [];
     return fresh;
   }
 }
@@ -238,17 +247,13 @@ Future<List<MiauGoal>> unlockMiauGoals(
   Iterable<MediaEntry> entries,
 ) async {
   final previous = completedMiauGoalIds(prefs);
-  final fresh = readMiauGoals(prefs)
-      .where(
-        (goal) =>
-            !previous.contains(goal.id) &&
-            goal.progress(entries) >= goal.target,
-      )
-      .toList();
-  if (fresh.isEmpty) return [];
+  final eligible = readMiauGoals(
+    prefs,
+  ).where((goal) => goal.progress(entries) >= goal.target).toList();
+  final fresh = eligible.where((goal) => !previous.contains(goal.id)).toList();
+  if (fresh.isEmpty && eligible.length == previous.length) return [];
   if (!await prefs.setStringList(miauCompletedGoalsKey, [
-    ...previous,
-    ...fresh.map((goal) => goal.id),
+    ...eligible.map((goal) => goal.id),
   ])) {
     return [];
   }

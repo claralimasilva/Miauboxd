@@ -1,10 +1,11 @@
 # Novidades — Batch 60: Livros
 
-- Adicione o widget Lendo agora à tela inicial do Android para ver o progresso e voltar ao livro com um toque.
+- Ao desfazer uma leitura ou outra atividade, a medalha ou meta volta a ficar bloqueada se você não cumprir mais o requisito.
 
 - Adicione livros manualmente e marque como Fanfic para guardá-los numa seção privada do Início, da Lista e do Diário.
 
 - No Início, toque no card do livro para ver os detalhes ou na capa com o selo para abrir o leitor.
+- Adicione o widget Lendo agora à tela inicial do Android para ver o progresso e voltar ao livro com um toque.
 
 - Livros têm Autoria no lugar de Elenco, com biografia quando confirmada no catálogo. A seção Personagens permite guardar sua própria lista de nomes.
 
