@@ -1,5 +1,7 @@
 import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'library.dart';
 import 'diary_insights.dart';
 import 'game_completion.dart';
@@ -80,7 +82,8 @@ Map<RewardMetric, int> rewardProgress(
               (record) => entry.episodic
                   ? entry.total > 0 && record.episode == entry.total
                   : record.label == 'Filme assistido' ||
-                        record.label == 'Jogo concluído',
+                        record.label == 'Jogo concluído' ||
+                        record.label == 'Livro lido',
             ));
     if (completed) {
       final metric = switch (entry.kind) {
@@ -88,8 +91,9 @@ Map<RewardMetric, int> rewardProgress(
         MediaKind.series => RewardMetric.series,
         MediaKind.anime => RewardMetric.anime,
         MediaKind.game => RewardMetric.games,
+        MediaKind.book => null,
       };
-      result[metric] = result[metric]! + 1;
+      if (metric != null) result[metric] = result[metric]! + 1;
       result[RewardMetric.works] = result[RewardMetric.works]! + 1;
     }
     if (from == null &&

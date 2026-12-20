@@ -214,6 +214,7 @@ class _BulkDeletePageState extends State<BulkDeletePage> {
                             MediaKind.film => 'Filme',
                             MediaKind.anime => 'Anime',
                             MediaKind.game => 'Jogo',
+                            MediaKind.book => 'Livro',
                           }),
                           onChanged: (value) => setState(() {
                             if (value == true) {

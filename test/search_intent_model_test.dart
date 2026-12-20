@@ -6,7 +6,15 @@ void main() {
   test('cold start uses available text evidence without hiding categories', () {
     final model = SearchIntentModel();
     expect(model.rank('Obra', relevance: {2: 2}).first, 2);
-    expect(model.rank('Obra', relevance: {2: 2}).toSet(), {1, 2, 3, 4, 5, 6});
+    expect(model.rank('Obra', relevance: {2: 2}).toSet(), {
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+    });
   });
 
   test(
@@ -14,7 +22,7 @@ void main() {
     () {
       final model = SearchIntentModel();
       model.rank('Jessy').clear();
-      expect(model.rank('Jessy'), [1, 2, 3, 4, 5, 6]);
+      expect(model.rank('Jessy'), [1, 2, 3, 4, 5, 6, 7]);
       for (var i = 0; i < 12; i++) {
         model.observe('Jessy', 6);
       }
@@ -35,7 +43,7 @@ void main() {
       expect(a.read().rank('Jessy').first, 6);
       expect(identical(a.read(), a.read()), isTrue);
       await b.reset();
-      expect(a.read().rank('Jessy'), [1, 2, 3, 4, 5, 6]);
+      expect(a.read().rank('Jessy'), [1, 2, 3, 4, 5, 6, 7]);
     },
   );
 
@@ -43,7 +51,7 @@ void main() {
     'cold start preserves all categories and explicit handles prioritize users',
     () {
       final model = SearchIntentModel();
-      expect(model.rank('Jessy'), [1, 2, 3, 4, 5, 6]);
+      expect(model.rank('Jessy'), [1, 2, 3, 4, 5, 6, 7]);
       expect(model.rank('@Jessy').first, 5);
     },
   );
@@ -59,12 +67,12 @@ void main() {
       expect(model.rank('JESSY').first, 6);
       expect(model.rank('Clára').first, 5);
       expect(model.rank('Jess').first, 6);
-      expect(model.rank('Unknown'), [1, 2, 3, 4, 5, 6]);
+      expect(model.rank('Unknown'), [1, 2, 3, 4, 5, 6, 7]);
       for (var i = 0; i < 200; i++) {
         model.observe('Jessy', 5);
       }
       expect(model.rank('Jessy').first, 5);
-      expect(model.rank('Jessy').toSet(), {1, 2, 3, 4, 5, 6});
+      expect(model.rank('Jessy').toSet(), {1, 2, 3, 4, 5, 6, 7});
     },
   );
 
@@ -78,7 +86,15 @@ void main() {
       final encoded = model.encode();
       expect(encoded.contains('Jessy'), isFalse);
       expect(SearchIntentModel.decode(encoded).rank('Jessy').first, 6);
-      expect(SearchIntentModel.decode('bad').rank('Jessy'), [1, 2, 3, 4, 5, 6]);
+      expect(SearchIntentModel.decode('bad').rank('Jessy'), [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+      ]);
       expect(encoded.length, lessThan(300000));
     },
   );
@@ -99,7 +115,7 @@ void main() {
     await a.observe('Jessy', 5);
     expect(a.read().encode(), old);
     await a.reset();
-    expect(a.read().rank('Jessy'), [1, 2, 3, 4, 5, 6]);
+    expect(a.read().rank('Jessy'), [1, 2, 3, 4, 5, 6, 7]);
     expect(b.read().rank('Jessy').first, 5);
   });
 }

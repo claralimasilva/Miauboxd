@@ -8,7 +8,7 @@ part 'library_episode_progress.dart';
 part 'library_activity.dart';
 part 'library_identity.dart';
 
-enum MediaKind { series, film, anime, game }
+enum MediaKind { series, film, anime, game, book }
 
 enum MediaStatus { planned, active, completed, paused, dropped, notGame }
 
@@ -32,6 +32,11 @@ class MediaEntry {
     this.externalIds = const [],
     this.releaseYear = '',
     this.runtimeMinutes,
+    this.bookAuthor = '',
+    this.bookPublisher = '',
+    this.bookIsbn = '',
+    this.bookLanguage = '',
+    int? bookPercent,
     this.reminder,
     this.genres = const [],
     this.platforms = const [],
@@ -52,7 +57,11 @@ class MediaEntry {
     Map<String, double>? subRatings,
     Map<String, String>? subReviews,
     Map<String, String>? subEmotions,
-  }) : playStation = {...?playStation},
+  }) : _bookPercent =
+           bookPercent != null && bookPercent >= 0 && bookPercent <= 100
+           ? bookPercent
+           : null,
+       playStation = {...?playStation},
        history = [...?history],
        playtimeSnapshots = [...?playtimeSnapshots],
        favoriteEpisodes = {...?favoriteEpisodes},
@@ -61,7 +70,11 @@ class MediaEntry {
        subReviews = {...?subReviews},
        subEmotions = {...?subEmotions},
        watchedEpisodes = Set<int>.of(
-         watchedEpisodes ?? {for (var i = 1; i <= progress; i++) i},
+         watchedEpisodes ??
+             {
+               if (kind != MediaKind.book)
+                 for (var i = 1; i <= progress; i++) i,
+             },
        );
 
   final String id;
@@ -75,6 +88,11 @@ class MediaEntry {
   final List<String> externalIds;
   final String releaseYear;
   final int? runtimeMinutes;
+  final String bookAuthor;
+  final String bookPublisher;
+  final String bookIsbn;
+  final String bookLanguage;
+  int? _bookPercent;
   final WorkReminder? reminder;
   final List<String> genres;
   final List<String> platforms;
@@ -127,6 +145,55 @@ class MediaEntry {
   void unmarkEpisodes(Iterable<int> numbers) =>
       _MediaEpisodeProgress(this).unmarkEpisodes(numbers);
   void startRewatch() => _MediaEpisodeProgress(this).startRewatch();
+
+  int? get bookProgressPercent => kind != MediaKind.book
+      ? null
+      : total > 0
+      ? ((progress * 100) ~/ total).clamp(0, 100).toInt()
+      : _bookPercent;
+
+  /// Update reading without creating fake episode records.
+  void setBookProgress(int pages, {DateTime? at}) {
+    if (kind != MediaKind.book) return;
+    final value = total > 0
+        ? pages.clamp(0, total).toInt()
+        : (pages < 0 ? 0 : pages);
+    if (progress == value && _bookPercent == null) return;
+    progress = value;
+    _bookPercent = null;
+    _setReadingStatus(value > 0, total > 0 && value == total, at);
+  }
+
+  void setBookProgressPercent(int percent, {DateTime? at}) {
+    if (kind != MediaKind.book) return;
+    final value = percent.clamp(0, 100);
+    if (total > 0) {
+      final pages = (total * value) ~/ 100;
+      setBookProgress(pages, at: at);
+      return;
+    }
+    if (_bookPercent == value) return;
+    _bookPercent = value;
+    _setReadingStatus(value > 0, value == 100, at);
+  }
+
+  void _setReadingStatus(bool started, bool completed, DateTime? at) {
+    final wasCompleted = status == MediaStatus.completed;
+    status = completed
+        ? MediaStatus.completed
+        : started
+        ? MediaStatus.active
+        : MediaStatus.planned;
+    if (started && at != null) {
+      history.add(
+        ActivityRecord(
+          at,
+          null,
+          completed && !wasCompleted ? 'Livro lido' : 'Progresso de leitura',
+        ),
+      );
+    }
+  }
 
   void advance() => _MediaActivity(this).advance();
   void recordActivity(DateTime at, {bool gameSession = false}) =>

@@ -160,12 +160,15 @@ class HomeSectionOrderButton extends StatelessWidget {
     tooltip: wishlist
         ? (kind == MediaKind.game
               ? 'Ordenar Quero jogar'
+              : kind == MediaKind.book
+              ? 'Ordenar Quero ler'
               : 'Ordenar Quero assistir')
         : 'Ordenar ${switch (kind) {
             MediaKind.series => 'séries',
             MediaKind.film => 'filmes',
             MediaKind.anime => 'animes',
             MediaKind.game => 'jogos',
+            MediaKind.book => 'livros',
           }}',
     icon: Icon(
       value == HomeOrder.original

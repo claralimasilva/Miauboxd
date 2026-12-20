@@ -12,6 +12,7 @@ String? emptyLibraryArtwork(MediaKind? kind, {bool favorites = false}) =>
         MediaKind.film => 'assets/empty_films.png',
         MediaKind.anime => 'assets/empty_anime.png',
         MediaKind.game => 'assets/empty_games.png',
+        MediaKind.book => null,
         null => null,
       };
 
@@ -37,6 +38,7 @@ class MiauEmptyLibrary extends StatelessWidget {
             MediaKind.film => Icons.movie_outlined,
             MediaKind.anime => Icons.auto_awesome_outlined,
             MediaKind.game => Icons.sports_esports_outlined,
+            MediaKind.book => Icons.menu_book_outlined,
             null => Icons.video_library_outlined,
           };
     final category = switch (kind) {
@@ -44,6 +46,7 @@ class MiauEmptyLibrary extends StatelessWidget {
       MediaKind.film => 'filmes',
       MediaKind.anime => 'animes',
       MediaKind.game => 'jogos',
+      MediaKind.book => 'livros',
       null => 'obras',
     };
     final artwork = emptyLibraryArtwork(kind, favorites: favorites);

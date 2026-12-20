@@ -184,6 +184,17 @@ class _EntryDialogState extends State<EntryDialog> {
   late final progress = TextEditingController(
     text: '${currentEntry?.progress ?? 0}',
   );
+  late final bookAuthor = TextEditingController(text: currentEntry?.bookAuthor);
+  late final bookPublisher = TextEditingController(
+    text: currentEntry?.bookPublisher,
+  );
+  late final bookPercent = TextEditingController(
+    text:
+        (currentEntry?.total == 0
+            ? currentEntry?.bookProgressPercent?.toString()
+            : null) ??
+        '',
+  );
   late final review = TextEditingController(text: currentEntry?.review);
   late final storyPercent = TextEditingController(
     text: currentEntry?.gameStoryPercent?.toString() ?? '',
@@ -201,6 +212,8 @@ class _EntryDialogState extends State<EntryDialog> {
   late bool favorite = currentEntry?.favorite ?? false;
   final form = GlobalKey<FormState>();
   bool get imported => currentEntry?.source.isNotEmpty ?? false;
+
+  bool get book => widget.kind == MediaKind.book;
 
   bool get episodic =>
       widget.kind == MediaKind.series || widget.kind == MediaKind.anime;
@@ -287,6 +300,10 @@ class _EntryDialogState extends State<EntryDialog> {
     setState(() {
       currentEntry = next;
       synopsis.text = next.synopsis;
+      if (book && next.total > 0) {
+        total.text = '${next.total}';
+        progress.text = '${next.progress}';
+      }
       if (original == null &&
           episodic &&
           (int.tryParse(total.text) ?? 0) == 0 &&
@@ -567,6 +584,9 @@ class _EntryDialogState extends State<EntryDialog> {
     total.dispose();
     progress.dispose();
     review.dispose();
+    bookAuthor.dispose();
+    bookPublisher.dispose();
+    bookPercent.dispose();
     storyPercent.dispose();
     super.dispose();
   }
@@ -852,6 +872,28 @@ class _EntryDialogState extends State<EntryDialog> {
       ],
     ];
     final description = <Widget>[
+      if (book && imported) ...[
+        if (currentEntry!.bookAuthor.isNotEmpty) Text(currentEntry!.bookAuthor),
+        Text(
+          [
+            if (currentEntry!.bookPublisher.isNotEmpty)
+              currentEntry!.bookPublisher,
+            if (currentEntry!.releaseYear.isNotEmpty) currentEntry!.releaseYear,
+            if (currentEntry!.bookIsbn.isNotEmpty)
+              'ISBN ${currentEntry!.bookIsbn}',
+          ].join(' · '),
+        ),
+      ],
+      if (book && !imported) ...[
+        TextField(
+          controller: bookAuthor,
+          decoration: const InputDecoration(labelText: 'Autor(a)'),
+        ),
+        TextField(
+          controller: bookPublisher,
+          decoration: const InputDecoration(labelText: 'Editora'),
+        ),
+      ],
       if (imported) ...[
         const SizedBox(height: 8),
         Text('Sinopse', style: Theme.of(context).textTheme.titleMedium),
@@ -973,6 +1015,7 @@ class _EntryDialogState extends State<EntryDialog> {
                       appId: steamPriceAppId(currentEntry!)!,
                     )
                   else if (currentEntry != null &&
+                      !book &&
                       (imported || isOnlineCatalogEntry(currentEntry!)))
                     WorkAvailabilityPanel(
                       key: ValueKey((
@@ -1029,6 +1072,54 @@ class _EntryDialogState extends State<EntryDialog> {
                         label: const Text('Temporadas e episódios'),
                       ),
                     ),
+                  ],
+                  if (book) ...[
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: total,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Total de páginas da edição',
+                        helperText: '0 = não sei o total',
+                      ),
+                      onChanged: (_) => setState(() {}),
+                      validator: (value) =>
+                          (int.tryParse(value ?? '') ?? -1) < 0
+                          ? 'Total inválido'
+                          : null,
+                    ),
+                    if ((int.tryParse(total.text) ?? 0) == 0)
+                      TextFormField(
+                        controller: bookPercent,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Progresso de leitura (%)',
+                        ),
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return null;
+                          }
+                          final percent = int.tryParse(value);
+                          return percent == null || percent < 0 || percent > 100
+                              ? 'Informe um valor de 0 a 100'
+                              : null;
+                        },
+                      )
+                    else
+                      TextFormField(
+                        controller: progress,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Páginas lidas',
+                        ),
+                        validator: (value) {
+                          final count = int.tryParse(value ?? '') ?? -1;
+                          final limit = int.tryParse(total.text) ?? 0;
+                          return count < 0 || count > limit
+                              ? 'Progresso inválido'
+                              : null;
+                        },
+                      ),
                   ],
                   if (episodic && !imported) ...[
                     const SizedBox(height: 12),
@@ -1177,6 +1268,20 @@ class _EntryDialogState extends State<EntryDialog> {
                   if (status == MediaStatus.completed && count > 0) {
                     watched = count;
                   }
+                  final percent = book && count == 0
+                      ? (status == MediaStatus.completed
+                            ? 100
+                            : int.tryParse(bookPercent.text.trim()))
+                      : null;
+                  final changedReading =
+                      book &&
+                      (watched != (currentEntry?.progress ?? 0) ||
+                          (count == 0 &&
+                              percent != currentEntry?.bookProgressPercent));
+                  final finishedBook =
+                      book &&
+                      status == MediaStatus.completed &&
+                      currentEntry?.status != MediaStatus.completed;
                   Navigator.pop(
                     context,
                     MediaEntry(
@@ -1188,7 +1293,20 @@ class _EntryDialogState extends State<EntryDialog> {
                       synopsis: synopsis.text,
                       status: status!,
                       total: count,
-                      progress: watched,
+                      progress: book && count == 0 ? 0 : watched,
+                      bookAuthor: book
+                          ? (imported
+                                ? currentEntry!.bookAuthor
+                                : bookAuthor.text.trim())
+                          : '',
+                      bookPublisher: book
+                          ? (imported
+                                ? currentEntry!.bookPublisher
+                                : bookPublisher.text.trim())
+                          : '',
+                      bookIsbn: currentEntry?.bookIsbn ?? '',
+                      bookLanguage: currentEntry?.bookLanguage ?? '',
+                      bookPercent: percent,
                       rating: rating,
                       review: review.text,
                       privateReview: privateReview,
@@ -1201,7 +1319,15 @@ class _EntryDialogState extends State<EntryDialog> {
                       externalIds: currentEntry?.externalIds ?? const [],
                       history: [
                         ...?currentEntry?.history,
-                        if (markCompletion && !episodic)
+                        if (finishedBook || changedReading)
+                          ActivityRecord(
+                            DateTime.now(),
+                            null,
+                            finishedBook
+                                ? 'Livro lido'
+                                : 'Progresso de leitura',
+                          ),
+                        if (markCompletion && !episodic && !book)
                           ActivityRecord(
                             DateTime.now(),
                             null,

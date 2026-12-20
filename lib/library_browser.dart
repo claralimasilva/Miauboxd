@@ -80,7 +80,7 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
   List<int> get intentOrder =>
       intentStore?.enabled == true && query.trim().isNotEmpty
       ? intentStore!.read().rank(query)
-      : [1, 2, 3, 4, 5, 6];
+      : [1, 2, 3, 4, 7, 5, 6];
 
   @override
   void initState() {
@@ -223,7 +223,9 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
       toggle(item.id);
       return;
     }
-    if (query.trim().isNotEmpty) await learnIntent(item.kind.index + 1, query);
+    if (query.trim().isNotEmpty) {
+      await learnIntent(workSearchCategory(item.kind), query);
+    }
     if (!mounted) return;
     await widget.onOpen(item);
     if (mounted) setState(() {});
@@ -264,7 +266,9 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
     final visible = queryLibrary(
       searchCategory > 0 && !externalOnly
           ? entries
-                .where((item) => item.kind.index == searchCategory - 1)
+                .where(
+                  (item) => item.kind == searchCategoryWork(searchCategory),
+                )
                 .toList()
           : entries,
       query: query,
