@@ -1,5 +1,6 @@
 # Novidades — Batch 60: Livros
 
+- Personalize o leitor EPUB com temas claro, escuro e sépia, tamanho do texto e espaçamento. O modo Estilo do livro destaca títulos, citações, listas e blocos pré-formatados sem carregar scripts ou recursos externos.
 - Em Perfil → Ajustes → Catálogo e disponibilidade, configure e teste o servidor KOSync sem enviar livros ou progresso.
 
 - Toque no título ou na setinha para recolher cada categoria do Início sem escondê-la dos Ajustes.
