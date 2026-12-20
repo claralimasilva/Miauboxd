@@ -135,8 +135,8 @@ List<Map<String, Object>> socialProjection(
   return [for (final key in keys) rows[key]!.toJson()];
 }
 
-/// Share aggregate counts only. A recent explicitly logged, still-watched
-/// episode may be used as a feed candidate. No history or comments are uploaded.
+/// Share aggregate episode counts and explicit recent activity candidates only.
+/// For books, an explicit update sends its timestamp but never the page or percent.
 List<Map<String, Object>> socialProgressProjection(
   Iterable<MediaEntry> entries,
   Set<String> hidden, {
@@ -149,9 +149,31 @@ List<Map<String, Object>> socialProgressProjection(
   final rows = <String, Map<String, Object>>{};
   for (final entry in entries) {
     final key = socialWorkKey(entry);
-    if (!entry.episodic || hidden.contains(key) || entry.title.trim().isEmpty) {
+    if (hidden.contains(key) || entry.title.trim().isEmpty) continue;
+    if (entry.kind == MediaKind.book) {
+      if (!includeActivity || entry.status != MediaStatus.active) continue;
+      DateTime? latestUpdate;
+      for (final event in entry.history) {
+        if (event.episode != null ||
+            event.label != 'Progresso de leitura atualizado' ||
+            event.at.isBefore(oldest) ||
+            event.at.isAfter(newest)) {
+          continue;
+        }
+        if (latestUpdate == null || event.at.isAfter(latestUpdate)) {
+          latestUpdate = event.at;
+        }
+      }
+      if (latestUpdate != null) {
+        rows[key] = {
+          'work_key': key,
+          'book_update': true,
+          'event_at': latestUpdate.toUtc().toIso8601String(),
+        };
+      }
       continue;
     }
+    if (!entry.episodic) continue;
     ActivityRecord? latest;
     if (includeActivity) {
       for (final event in entry.history) {
@@ -200,6 +222,7 @@ class SocialActivity {
     this.work,
     this.at, {
     this.episode,
+    this.bookProgressUpdate = false,
     this.id = '',
     this.eventType = 'activity',
     this.spoilerReported = false,
@@ -217,7 +240,8 @@ class SocialActivity {
     row['happened_at'] == null
         ? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true)
         : DateTime.parse(row['happened_at'] as String),
-    episode: row['episode'] as int?,
+    episode: _isBookProgress(row) ? null : row['episode'] as int?,
+    bookProgressUpdate: _isBookProgress(row),
     id: row['id'] as String,
     eventType: row['event_type'] as String? ?? 'activity',
     spoilerReported: row['spoiler_reported'] == true,
@@ -242,6 +266,13 @@ class SocialActivity {
   final SharedWork work;
   final DateTime at;
   final int? episode;
+  final bool bookProgressUpdate;
+
+  // Reserved on kind 4 activity rows; never an actual chapter/episode.
+  static bool _isBookProgress(Map row) =>
+      (row['work'] as Map)['kind'] == MediaKind.book.index &&
+      (row['event_type'] == null || row['event_type'] == 'activity') &&
+      row['episode'] == 100000;
 }
 
 bool feedReviewNeedsSpoiler(
@@ -463,9 +494,8 @@ class SocialLibrary {
     Map<String, Object>? body,
   }) async {
     final headers = await cloud.headers(expectedUser: user);
-    final uri = Uri.parse(
-      '$cloudUrl/rest/v1/$path',
-    ).replace(queryParameters: query);
+    final uri = Uri.parse('$cloudUrl/rest/v1/$path')
+        .replace(queryParameters: query);
     final response = body == null
         ? await transport.get(uri, headers: headers)
         : await transport.post(uri, headers: headers, body: jsonEncode(body));
@@ -672,9 +702,8 @@ class SocialLibrary {
           'A biblioteca mudou durante a sincronização. Tente novamente.',
         );
       }
-      final profile = await SocialProfiles(
-        cloud,
-      ).read(expectedUser: expectedUser);
+      final profile = await SocialProfiles(cloud)
+          .read(expectedUser: expectedUser);
       if (profile?.shareLibrary != true) {
         if (prefs.getString(autoOwnerKey) == expectedUser) {
           await prefs.remove(autoOwnerKey);
@@ -697,9 +726,8 @@ class SocialLibrary {
           await prefs.remove(pending);
         }
       }
-      final hidden = await SocialHiddenWorks(
-        cloud,
-      ).read(expectedUser: expectedUser);
+      final hidden = await SocialHiddenWorks(cloud)
+          .read(expectedUser: expectedUser);
       final works = socialProjection(snapshot, hidden);
       if (works.length > 5000) {
         throw const CloudFailure('Limite social de 5.000 obras excedido.');
@@ -740,9 +768,8 @@ class SocialLibrary {
       if (remote is! String) {
         throw const FormatException('Revisão social inválida.');
       }
-      var cursor = SocialSyncCursor.decode(
-        prefs.getString(key),
-      ).acknowledge(remote);
+      var cursor = SocialSyncCursor.decode(prefs.getString(key))
+          .acknowledge(remote);
       if (!force &&
           cursor.digest == digest &&
           cursor.pendingId == null &&

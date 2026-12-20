@@ -232,9 +232,8 @@ Future<void> openSharedWork(
   } catch (error) {
     if (context.mounted) {
       onAccessLost?.call();
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
     }
   }
 }
@@ -701,9 +700,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
         builder: (context) => AlertDialog(
           title: const Text('Atenção: spoilers'),
           content: Text(
-            event.spoilerReported
-                ? 'Esta resenha foi relatada como spoiler.'
-                : 'Você ainda não marcou esta obra ou episódio como assistido ou concluído. A resenha pode conter spoilers.',
+            event.spoilerReported ? 'Esta resenha foi relatada como spoiler.' : 'Você ainda não marcou esta obra ou episódio como assistido ou concluído. A resenha pode conter spoilers.',
           ),
           actions: [
             TextButton(
@@ -782,9 +779,8 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
       );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -919,13 +915,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                     photoPng: event.photoPng,
                   ),
                   title: Text('@${event.username}'),
-                  subtitle: Text(
-                    event.isRating
-                        ? 'Avaliou ${event.work.title}'
-                        : event.episode == null
-                        ? '${sharedStatus(event.work.status)} · ${event.work.title}'
-                        : 'Assistiu ao episódio ${event.episode} · ${event.work.title}',
-                  ),
+                  subtitle: Text(event.activityLabel),
                   trailing: _own && !event.isRating
                       ? IconButton(
                           tooltip: 'Remover atividade',
@@ -948,15 +938,14 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                                     }
                                   } catch (error) {
                                     if (context.mounted) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            AppFailure.describe(error),
-                                          ),
-                                        ),
-                                      );
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                AppFailure.describe(error),
+                                              ),
+                                            ),
+                                          );
                                     }
                                   } finally {
                                     if (mounted) setState(() => _busy = false);
@@ -1051,4 +1040,23 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
       ),
     ),
   );
+}
+
+extension on SocialActivity {
+  String get activityLabel {
+    if (isRating) return 'Avaliou ${work.title}';
+    if (work.kind == MediaKind.book) {
+      if (bookProgressUpdate) {
+        return 'Marcou uma atualização de leitura · ${work.title}';
+      }
+      if (work.status == MediaStatus.completed) {
+        return 'Leu um livro · ${work.title}';
+      }
+      if (work.status == MediaStatus.active) {
+        return 'Está lendo um livro · ${work.title}';
+      }
+    }
+    if (episode != null) return 'Assistiu ao episódio $episode · ${work.title}';
+    return '${sharedStatus(work.status)} · ${work.title}';
+  }
 }
