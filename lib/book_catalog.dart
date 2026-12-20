@@ -1,0 +1,275 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+class BookEdition {
+  const BookEdition({
+    required this.id,
+    required this.title,
+    required this.provider,
+    this.author = '',
+    this.publisher = '',
+    this.language = '',
+    this.isbn = '',
+    this.coverUrl = '',
+    this.description = '',
+    this.publicationDate = '',
+    this.pageCount,
+  });
+
+  final String id;
+  final String title;
+  final String author;
+  final String publisher;
+  final String language;
+  final String isbn;
+  final String coverUrl;
+  final String description;
+  final String publicationDate;
+  final String provider;
+  final int? pageCount;
+}
+
+/// Public metadata only. Call on a submitted search, not on every keystroke.
+class BookCatalog {
+  BookCatalog(
+    this._client, {
+    Duration timeout = const Duration(seconds: 6),
+    Duration ttl = const Duration(minutes: 15),
+  }) : _timeout = timeout,
+       _ttl = ttl;
+
+  final http.Client _client;
+  final Duration _timeout;
+  final Duration _ttl;
+  final _cache = <String, (DateTime, List<BookEdition>)>{};
+  final _pending = <String, Future<List<BookEdition>>>{};
+
+  Future<List<BookEdition>> search(String query) {
+    final value = query.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (value.isEmpty || value.length > 160) return Future.value(const []);
+    final isbn = _isbn(value);
+    final key = isbn.isEmpty ? value.toLowerCase() : 'isbn:$isbn';
+    final cached = _cache[key];
+    if (cached != null && DateTime.now().isBefore(cached.$1)) {
+      return Future.value(cached.$2);
+    }
+    return _pending.putIfAbsent(key, () async {
+      try {
+        final books = List<BookEdition>.unmodifiable(await _search(value, isbn));
+        if (books.isNotEmpty) {
+          _cache.remove(key);
+          if (_cache.length >= 40) _cache.remove(_cache.keys.first);
+          _cache[key] = (DateTime.now().add(_ttl), books);
+        }
+        return books;
+      } finally {
+        _pending.remove(key);
+      }
+    });
+  }
+
+  Future<List<BookEdition>> _search(String query, String isbn) async {
+    final brazilian = isbn.startsWith('97865') ||
+        isbn.startsWith('97885') ||
+        isbn.startsWith('97965');
+    if (brazilian) {
+      final result = await _json(Uri.https('brasilapi.com.br', '/api/isbn/v1/$isbn'));
+      final book = _brazil(result, isbn);
+      if (book != null) return [book];
+    }
+
+    final google = await _json(
+      Uri.https('www.googleapis.com', '/books/v1/volumes', {
+        'q': isbn.isEmpty ? query : 'isbn:$isbn',
+        'maxResults': '20',
+        'printType': 'books',
+      }),
+    );
+    final parsed = _list(google?['items'])
+        .map(_google)
+        .whereType<BookEdition>()
+        .where((item) => isbn.isEmpty || item.isbn == isbn)
+        .toList();
+    if (parsed.isNotEmpty) return _rank(parsed);
+
+    if (isbn.isNotEmpty) {
+      final open = await _json(
+        Uri.https('openlibrary.org', '/api/books', {
+          'bibkeys': 'ISBN:$isbn',
+          'jscmd': 'data',
+          'format': 'json',
+        }),
+      );
+      final book = _openEdition(_map(open?['ISBN:$isbn']), isbn);
+      return book == null ? [] : [book];
+    }
+
+    final open = await _json(
+      Uri.https('openlibrary.org', '/search.json', {
+        'q': query,
+        'limit': '20',
+        'lang': 'pt',
+        'fields': 'key,title,author_name,cover_i',
+      }),
+    );
+    return _rank(_list(open?['docs']).map(_openWork).whereType<BookEdition>());
+  }
+
+  Future<Map<String, dynamic>?> _json(Uri uri) async {
+    try {
+      final request = http.Request('GET', uri)..followRedirects = false;
+      request.headers['Accept'] = 'application/json';
+      final response = await _client.send(request).timeout(_timeout);
+      final body = await response.stream.bytesToString(utf8).timeout(_timeout);
+      return response.statusCode == 200 ? _map(jsonDecode(body)) : null;
+    } on Exception {
+      return null;
+    }
+  }
+
+  static List<BookEdition> _rank(Iterable<BookEdition> books) {
+    final distinct = <String, BookEdition>{};
+    final list = books.toList();
+    for (final b in [
+      ...list.where((b) => b.language.toLowerCase().startsWith('pt')),
+      ...list.where((b) => !b.language.toLowerCase().startsWith('pt')),
+    ]) {
+      distinct.putIfAbsent(b.id, () => b);
+    }
+    return distinct.values.toList();
+  }
+
+  static BookEdition? _google(dynamic value) {
+    final item = _map(value);
+    final info = _map(item?['volumeInfo']);
+    final title = _text(info?['title']);
+    final id = _text(item?['id']);
+    if (title.isEmpty || id.isEmpty) return null;
+    final isbn = _list(info?['industryIdentifiers'])
+        .whereType<Map>()
+        .where((i) => i['type'] == 'ISBN_13' || i['type'] == 'ISBN_10')
+        .map((i) => _isbn(_text(i['identifier'])))
+        .firstWhere((i) => i.isNotEmpty, orElse: () => '');
+    final images = _map(info?['imageLinks']);
+    return BookEdition(
+      id: isbn.isEmpty ? 'google:$id' : 'isbn:$isbn',
+      title: title,
+      author: _join(info?['authors']),
+      publisher: _text(info?['publisher']),
+      language: _text(info?['language']),
+      isbn: isbn,
+      coverUrl: _image(images?['thumbnail'] ?? images?['smallThumbnail']),
+      description: _text(info?['description']),
+      publicationDate: _text(info?['publishedDate']),
+      pageCount: _pages(info?['pageCount']),
+      provider: 'Google Books',
+    );
+  }
+
+  static BookEdition? _brazil(Map<String, dynamic>? item, String isbn) {
+    final title = _text(item?['title']);
+    if (title.isEmpty || _isbn(_text(item?['isbn'])) != isbn) return null;
+    return BookEdition(
+      id: 'isbn:$isbn',
+      title: title,
+      author: _join(item?['authors']),
+      publisher: _text(item?['publisher']),
+      isbn: isbn,
+      coverUrl: _image(item?['cover_url']),
+      description: _text(item?['synopsis']),
+      publicationDate: _text(item?['year']),
+      pageCount: _pages(item?['page_count']),
+      provider: 'BrasilAPI',
+    );
+  }
+
+  static BookEdition? _openEdition(Map<String, dynamic>? item, String isbn) {
+    final title = _text(item?['title']);
+    if (title.isEmpty) return null;
+    final cover = _map(item?['cover']);
+    return BookEdition(
+      id: 'isbn:$isbn',
+      title: title,
+      author: _names(item?['authors']),
+      publisher: _names(item?['publishers']),
+      isbn: isbn,
+      coverUrl: _image(cover?['medium'] ?? cover?['small']),
+      publicationDate: _text(item?['publish_date']),
+      pageCount: _pages(item?['number_of_pages']),
+      provider: 'Open Library',
+    );
+  }
+
+  // A work result is not a specific edition. Do not assign arbitrary ISBN,
+  // publication year or median page count from its aggregate search record.
+  static BookEdition? _openWork(dynamic value) {
+    final item = _map(value);
+    final title = _text(item?['title']);
+    final id = _text(item?['key']);
+    if (title.isEmpty || !RegExp(r'^/works/OL\d+W$').hasMatch(id)) return null;
+    final cover = _pages(item?['cover_i']);
+    return BookEdition(
+      id: 'openlibrary:$id',
+      title: title,
+      author: _join(item?['author_name']),
+      coverUrl: cover == null ? '' : 'https://covers.openlibrary.org/b/id/$cover-M.jpg',
+      provider: 'Open Library',
+    );
+  }
+
+  static Map<String, dynamic>? _map(Object? value) =>
+      value is Map<String, dynamic> ? value : null;
+  static List<dynamic> _list(Object? value) =>
+      value is List<dynamic> ? value : const [];
+  static String _text(Object? value) => switch (value) {
+    final String text => text.replaceAll(RegExp(r'<[^>]*>'), '').trim(),
+    final num numeric => numeric.toString(),
+    _ => '',
+  };
+  static String _join(Object? value) =>
+      _list(value).map(_text).where((i) => i.isNotEmpty).join(', ');
+  static String _names(Object? value) =>
+      _list(value).map((v) => _text(_map(v)?['name'])).where((i) => i.isNotEmpty).join(', ');
+  static int? _pages(Object? value) {
+    final number = int.tryParse(_text(value));
+    return number != null && number > 0 ? number : null;
+  }
+
+  static String _image(Object? value) {
+    final uri = Uri.tryParse(_text(value));
+    return uri != null &&
+            (uri.scheme == 'https' || uri.scheme == 'http') &&
+            uri.hasAuthority &&
+            uri.userInfo.isEmpty
+        ? uri.replace(scheme: 'https').toString()
+        : '';
+  }
+
+  static String _isbn(String input) {
+    final value = input
+        .trim()
+        .replaceFirst(RegExp(r'^isbn(?:-1[03])?\s*:?\s*', caseSensitive: false), '')
+        .replaceAll(RegExp(r'[-\s]'), '')
+        .toUpperCase();
+    if (RegExp(r'^\d{9}[\dX]$').hasMatch(value)) {
+      var sum = 0;
+      for (var i = 0; i < 10; i++) {
+        sum += (10 - i) * (value[i] == 'X' ? 10 : int.parse(value[i]));
+      }
+      if (sum % 11 != 0) return '';
+      final prefix = '978${value.substring(0, 9)}';
+      return '$prefix${_checkDigit(prefix)}';
+    }
+    if (!RegExp(r'^97[89]\d{10}$').hasMatch(value)) return '';
+    return _checkDigit(value.substring(0, 12)) == int.parse(value[12]) ? value : '';
+  }
+
+  static int _checkDigit(String prefix) {
+    var sum = 0;
+    for (var i = 0; i < 12; i++) {
+      sum += int.parse(prefix[i]) * (i.isEven ? 1 : 3);
+    }
+    return (10 - sum % 10) % 10;
+  }
+}
