@@ -86,6 +86,44 @@ void main() {
     );
   });
 
+  test('book activity projects only the latest explicit save time', () {
+    final now = DateTime.utc(2026, 12, 20);
+    final saved = now.subtract(const Duration(minutes: 1));
+    final book = MediaEntry(
+      id: 'isbn:9780140449136',
+      title: 'Synthetic book',
+      kind: MediaKind.book,
+      status: MediaStatus.active,
+      history: [
+        ActivityRecord(saved, null, 'Progresso de leitura atualizado'),
+        ActivityRecord(now, null, 'Progresso de leitura'),
+      ],
+    );
+    expect(
+      socialProgressProjection([book], {}, includeActivity: true, now: now),
+      [
+        {
+          'work_key': socialWorkKey(book),
+          'book_update': true,
+          'event_at': saved.toIso8601String(),
+        },
+      ],
+    );
+    expect(
+      socialProgressProjection([book], {}, includeActivity: false, now: now),
+      isEmpty,
+    );
+    expect(
+      socialProgressProjection(
+        [book],
+        {socialWorkKey(book)},
+        includeActivity: true,
+        now: now,
+      ),
+      isEmpty,
+    );
+  });
+
   test('sync cursor survives restart and acknowledges a lost response', () {
     final initial = const SocialSyncCursor().prepare(
       SocialSyncCursor.zero,

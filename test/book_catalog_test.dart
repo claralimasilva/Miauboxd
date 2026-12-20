@@ -96,6 +96,7 @@ Map<String, Object> _item(String id, String lang, String isbn) => {
   'id': id,
   'volumeInfo': {
     'title': 'Obra',
+    'authors': ['Jane Austen'],
     'language': lang,
     'industryIdentifiers': [
       {'type': 'ISBN_13', 'identifier': isbn},

@@ -6,7 +6,10 @@ extension _LibraryDiary on _LibraryScreenState {
     height: 56,
     child: ClipRRect(
       borderRadius: BorderRadius.circular(8),
-      child: MediaPoster(url: item.poster, height: 56, kind: item.kind),
+      child: libraryEpubCover(
+        item,
+        MediaPoster(url: item.poster, height: 56, kind: item.kind),
+      ),
     ),
   );
 

@@ -109,6 +109,8 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/books_social_kind_test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_60_books_social_compat.sql
           psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/books_social_compat_test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/batch_60_books_reading_activity.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/sql/tests/books_reading_activity_test.sql
   books-backup-db:
     runs-on: ubuntu-latest
     timeout-minutes: 8
