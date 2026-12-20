@@ -510,7 +510,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   double _font = 18;
   double _spacing = 1.65;
   String _appearance = 'app';
-  bool _bookStyle = false;
+  bool _bookStyle = true;
   bool _appearanceTouched = false;
 
   Future<void> _loadAppearance() async {
@@ -532,7 +532,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         if (spacing is num) {
           _spacing = spacing.toDouble().clamp(1.2, 2.2).toDouble();
         }
-        _bookStyle = value['bookStyle'] == true;
+        _bookStyle = value['bookStyle'] != false;
       });
     } catch (_) {
       // A broken local preference must not prevent reading.

@@ -6,6 +6,50 @@ import 'package:miauboxd/home_section_order.dart';
 import 'package:miauboxd/library.dart';
 
 void main() {
+  test('each Home category can collapse independently of visibility', () async {
+    SharedPreferences.setMockInitialValues({
+      homeCollapsedCategoriesKey: ['unknown', 'game', 'game'],
+    });
+    final prefs = await SharedPreferences.getInstance();
+    expect(readHomeCollapsedCategories(prefs), {MediaKind.game});
+    expect(await setHomeCategoryCollapsed(prefs, MediaKind.book, true), isTrue);
+    expect(readHomeCollapsedCategories(prefs), {
+      MediaKind.game,
+      MediaKind.book,
+    });
+    expect(
+      await setHomeCategoryCollapsed(prefs, MediaKind.game, false),
+      isTrue,
+    );
+    await prefs.reload();
+    expect(readHomeCollapsedCategories(prefs), {MediaKind.book});
+    expect(
+      readHomeCategoryLayout(prefs).visible,
+      containsAll(MediaKind.values),
+    );
+  });
+
+  testWidgets('collapsed Home header still shows category and count', (
+    tester,
+  ) async {
+    var tapped = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeSectionCollapseButton(
+            title: 'Jogos',
+            count: 26,
+            collapsed: true,
+            onToggle: () => tapped++,
+          ),
+        ),
+      ),
+    );
+    expect(find.byTooltip('Expandir Jogos'), findsOneWidget);
+    await tester.tap(find.text('Jogos (26)'));
+    expect(tapped, 1);
+  });
+
   test(
     'activity order uses actual last play and leaves unknown dates last',
     () {
