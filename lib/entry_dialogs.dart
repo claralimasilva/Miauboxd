@@ -804,21 +804,22 @@ class _EntryDialogState extends State<EntryDialog> {
                           selectedIcon: const Icon(Icons.favorite_rounded),
                           onPressed: _adding ? null : _toggleFavorite,
                         ),
-                        if (!bookFanfic) CommunityReviewButton(
-                          entry: currentEntry!,
-                          iconOnly: true,
-                          iconStyle: posterActionStyle,
-                          beforePublish: _confirmPublicationStatus,
-                          onEditReview:
-                              isSaved && widget.onSavePosterAction != null
-                              ? _editCommunityReview
-                              : null,
-                          readEntry: () => currentEntry,
-                          onSaveReview: widget.onSavePosterAction == null
-                              ? null
-                              : _saveOwnReview,
-                          onMissingWork: widget.onMissingCommunityWork,
-                        ),
+                        if (!bookFanfic)
+                          CommunityReviewButton(
+                            entry: currentEntry!,
+                            iconOnly: true,
+                            iconStyle: posterActionStyle,
+                            beforePublish: _confirmPublicationStatus,
+                            onEditReview:
+                                isSaved && widget.onSavePosterAction != null
+                                ? _editCommunityReview
+                                : null,
+                            readEntry: () => currentEntry,
+                            onSaveReview: widget.onSavePosterAction == null
+                                ? null
+                                : _saveOwnReview,
+                            onMissingWork: widget.onMissingCommunityWork,
+                          ),
                         if (widget.prefs != null)
                           WorkReminderTile(
                             reminder: reminder,
@@ -987,7 +988,8 @@ class _EntryDialogState extends State<EntryDialog> {
           decoration: const InputDecoration(labelText: 'Sinopse'),
         ),
       ],
-      if (!bookFanfic && status != MediaStatus.notGame &&
+      if (!bookFanfic &&
+          status != MediaStatus.notGame &&
           (currentEntry == null ||
               missingWorkMetadata(currentEntry!) ||
               currentEntry!.source.isEmpty)) ...[
@@ -1148,9 +1150,13 @@ class _EntryDialogState extends State<EntryDialog> {
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Fanfic'),
-                      subtitle: const Text('Estante privada. Não aparece no perfil público nem no feed.'),
+                      subtitle: const Text(
+                        'Estante privada. Não aparece no perfil público nem no feed.',
+                      ),
                       value: bookFanfic,
-                      onChanged: _adding ? null : (value) => setState(() => bookFanfic = value),
+                      onChanged: _adding
+                          ? null
+                          : (value) => setState(() => bookFanfic = value),
                     ),
                     TextFormField(
                       controller: total,

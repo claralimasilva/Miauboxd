@@ -855,7 +855,9 @@ extension _LibraryPages on _LibraryScreenState {
           '3:timeline',
           activity.where((event) => !event.item.isFanfic).toList(),
         );
-        final fanficEvents = activity.where((event) => event.item.isFanfic).toList();
+        final fanficEvents = activity
+            .where((event) => event.item.isFanfic)
+            .toList();
         if (fanficEvents.isNotEmpty) {
           builders.add(() => sectionHeading('Fanfics', fanficEvents.length));
           addDiaryTimeline('3:fanfic-timeline', fanficEvents);
@@ -892,7 +894,9 @@ extension _LibraryPages on _LibraryScreenState {
         (
           '2:read',
           'Quero ler',
-          visible.where((item) => item.kind == MediaKind.book && !item.isFanfic).toList(),
+          visible
+              .where((item) => item.kind == MediaKind.book && !item.isFanfic)
+              .toList(),
         ),
         (
           '2:fanfic',
@@ -1046,10 +1050,16 @@ extension _LibraryPages on _LibraryScreenState {
           if (fanfics.isNotEmpty) {
             final fanficKey = '$tab:works:fanfic';
             builders.add(() => sectionHeading('Fanfics', fanfics.length));
-            final shown = categoryPreviewLimit(fanficKey, fanfics.length, preview);
+            final shown = categoryPreviewLimit(
+              fanficKey,
+              fanfics.length,
+              preview,
+            );
             addEntries(fanfics.take(shown));
             if (preview && fanfics.length > 5) {
-              builders.add(() => categoryPreviewButton(fanficKey, fanfics.length));
+              builders.add(
+                () => categoryPreviewButton(fanficKey, fanfics.length),
+              );
             }
           }
         }

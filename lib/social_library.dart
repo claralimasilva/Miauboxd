@@ -149,7 +149,8 @@ List<Map<String, Object>> socialProgressProjection(
   final rows = <String, Map<String, Object>>{};
   for (final entry in entries) {
     final key = socialWorkKey(entry);
-    if (entry.isFanfic || hidden.contains(key) || entry.title.trim().isEmpty) continue;
+    if (entry.isFanfic || hidden.contains(key) || entry.title.trim().isEmpty)
+      continue;
     if (entry.kind == MediaKind.book) {
       if (!includeActivity || entry.status != MediaStatus.active) continue;
       DateTime? latestUpdate;
