@@ -1033,6 +1033,8 @@ class _LibraryScreenState extends State<LibraryScreen>
   String? socialConsentCheckedUser;
   int socialFailures = 0;
   bool rewardsBusy = false;
+  ({List<MediaEntry> entries, bool announce, int ownerRevision})?
+      pendingRewardCheck;
 
   bool _openingEntry = false;
   final _nestedArtistWorks = <String>{};

@@ -1,5 +1,7 @@
 # Novidades — Batch 60: Livros
 
+- Ao desfazer uma leitura ou outra atividade, a medalha ou meta volta a ficar bloqueada se você não cumprir mais o requisito.
+
 - Em Perfil → Ajustes → Catálogo e disponibilidade, configure e teste o servidor KOSync sem enviar livros ou progresso.
 
 - Toque no título ou na setinha para recolher cada categoria do Início sem escondê-la dos Ajustes.
