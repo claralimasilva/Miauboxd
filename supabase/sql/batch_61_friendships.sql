@@ -1,0 +1,119 @@
+begin;
+
+-- One row per unordered pair: requesting is not accepting, even for public profiles.
+create table public.miauboxd_friendships (
+  member_low uuid not null references public.miauboxd_social_profiles(user_id) on delete cascade,
+  member_high uuid not null references public.miauboxd_social_profiles(user_id) on delete cascade,
+  requested_by uuid not null,
+  requested_at timestamptz not null default clock_timestamp(),
+  accepted_at timestamptz,
+  primary key (member_low,member_high),
+  check (member_low<member_high),
+  check (requested_by in (member_low,member_high)),
+  check (accepted_at is null or accepted_at>=requested_at)
+);
+create index miauboxd_friendships_high on public.miauboxd_friendships(member_high,member_low);
+alter table public.miauboxd_friendships enable row level security;
+revoke all on public.miauboxd_friendships from public,anon,authenticated;
+grant select on public.miauboxd_friendships to authenticated;
+grant select on public.miauboxd_friendships to service_role;
+create policy friendship_members on public.miauboxd_friendships for select to authenticated
+using ((select auth.uid()) in (member_low,member_high)
+  and not miauboxd_private.is_blocked(
+    case when member_low=(select auth.uid()) then member_high else member_low end));
+
+create function public.miauboxd_friendship_change(p_other uuid,p_action text)
+returns text language plpgsql security definer set search_path='' as $$
+declare
+  actor uuid:=auth.uid();
+  lo uuid:=least(actor,p_other);
+  hi uuid:=greatest(actor,p_other);
+  pair public.miauboxd_friendships%rowtype;
+begin
+  if actor is null or p_other is null or actor=p_other or p_action is null or
+    p_action not in ('request','accept','remove') then
+    raise exception 'Invalid friendship action' using errcode='22023';
+  end if;
+  perform miauboxd_private.lock_pair(actor,p_other);
+  if p_action='remove' then
+    delete from public.miauboxd_friendships where member_low=lo and member_high=hi;
+    return 'none';
+  end if;
+  if miauboxd_private.is_blocked(p_other)
+    or not exists(select 1 from public.miauboxd_social_profiles where user_id=actor and not moderated) then
+    raise exception 'Friendship unavailable' using errcode='42501';
+  end if;
+  select * into pair from public.miauboxd_friendships where member_low=lo and member_high=hi;
+  if p_action='accept' then
+    if not found or pair.requested_by=actor or not exists(
+      select 1 from public.miauboxd_social_profiles where user_id=p_other and not moderated
+    ) then
+      raise exception 'Friendship unavailable' using errcode='42501';
+    end if;
+    update public.miauboxd_friendships set accepted_at=clock_timestamp()
+      where member_low=lo and member_high=hi and accepted_at is null;
+    return 'friends';
+  end if;
+  if found then
+    if pair.accepted_at is not null then return 'friends'; end if;
+    if pair.requested_by=actor then return 'sent'; end if;
+    return 'received';
+  end if;
+  if not exists(select 1 from public.miauboxd_social_profiles
+    where user_id=p_other and not moderated and (not is_private or discoverable)) then
+    raise exception 'Friendship unavailable' using errcode='42501';
+  end if;
+  insert into public.miauboxd_friendships(member_low,member_high,requested_by)
+    values(lo,hi,actor);
+  return 'sent';
+end $$;
+revoke all on function public.miauboxd_friendship_change(uuid,text) from public,anon,authenticated;
+grant execute on function public.miauboxd_friendship_change(uuid,text) to authenticated;
+
+create function miauboxd_private.remove_friendship_on_block()
+returns trigger language plpgsql security definer set search_path='' as $$
+begin
+  perform miauboxd_private.lock_pair(new.blocker_id,new.blocked_id);
+  delete from public.miauboxd_friendships
+    where member_low=least(new.blocker_id,new.blocked_id)
+      and member_high=greatest(new.blocker_id,new.blocked_id);
+  return new;
+end $$;
+revoke all on function miauboxd_private.remove_friendship_on_block() from public,anon,authenticated;
+create trigger miauboxd_remove_friendship_on_block after insert on public.miauboxd_social_blocks
+for each row execute function miauboxd_private.remove_friendship_on_block();
+
+-- The notification drawer may display a private requester's name only to
+-- the person they explicitly sent the pending request to.
+create function public.miauboxd_friendship_inbox(p_offset integer default 0)
+returns table(sender_id uuid,display_name text,requested_at timestamptz)
+language sql stable security definer set search_path='' as $$
+  select p.user_id,p.display_name,f.requested_at
+  from public.miauboxd_friendships f
+  join public.miauboxd_social_profiles p on p.user_id=f.requested_by and not p.moderated
+  join public.miauboxd_social_profiles viewer on viewer.user_id=auth.uid() and not viewer.moderated
+  where viewer.user_id in (f.member_low,f.member_high) and viewer.user_id<>f.requested_by
+    and f.accepted_at is null and not miauboxd_private.is_blocked(f.requested_by)
+  order by f.requested_at desc,p.user_id
+  offset greatest(0,coalesce(p_offset,0)) limit 50
+$$;
+revoke all on function public.miauboxd_friendship_inbox(integer) from public,anon,authenticated;
+grant execute on function public.miauboxd_friendship_inbox(integer) to authenticated;
+
+-- Preserve only accepted reciprocal follows. One-way and pending relationships
+-- remain untouched for legacy clients: no invitations, events or sends here.
+insert into public.miauboxd_friendships(member_low,member_high,requested_by,requested_at,accepted_at)
+select a.follower_id,a.followed_id,a.follower_id,
+  least(a.created_at,b.created_at),greatest(a.created_at,b.created_at)
+from public.miauboxd_social_follows a
+join public.miauboxd_social_follows b
+  on b.follower_id=a.followed_id and b.followed_id=a.follower_id and b.accepted
+join public.miauboxd_social_profiles p on p.user_id=a.follower_id and not p.moderated
+join public.miauboxd_social_profiles q on q.user_id=a.followed_id and not q.moderated
+where a.accepted and a.follower_id<a.followed_id
+  and not exists(select 1 from public.miauboxd_social_blocks x
+    where (x.blocker_id=a.follower_id and x.blocked_id=a.followed_id)
+       or (x.blocker_id=a.followed_id and x.blocked_id=a.follower_id))
+on conflict(member_low,member_high) do nothing;
+
+commit;
