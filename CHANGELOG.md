@@ -6,7 +6,7 @@
 - Crie fichas de fanfics em uma seção privada. Ao anexar EPUB ou HTML, o app sugere dados só nos campos vazios e mostra Abrir no AO3 quando reconhece o link da obra. A ficha de PDF é preenchida manualmente.
 - Veja autoria, personagens, sinopse, capa e páginas quando houver dados da edição certa. Você pode editar os dados manuais da ficha e configurar um catálogo pessoal de livros.
 - Traga seus livros do Papel Amassado por CSV, inclusive pelo Compartilhar do Android, ou exporte a estante de livros de volta. Arquivos de leitura, posição exata, notas privadas e resenhas não entram no CSV exportado.
-- Livros entram em Conquistas, nas metas de leitura e na retrospectiva mensal e anual. O card do Patinhas do Ano conta livros concluídos no período sem expor fanfics privadas. As categorias de livros nas premiações aparecem quando habilitadas na edição.
+- Livros entram em Conquistas, nas metas de leitura e na retrospectiva mensal e anual. O card do Patinhas do Ano conta livros concluídos no período sem expor fanfics privadas. As categorias de livros nas premiações aparecem quando habilitadas na edição. Ao desfazer uma ação, a conquista volta a ficar bloqueada se você não cumprir mais o requisito.
 - Em Perfil → Ajustes → Catálogo e disponibilidade, configure e teste o KOSync. Nesta versão, ele ainda não sincroniza a posição de leitura.
 
 
