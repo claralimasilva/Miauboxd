@@ -59,6 +59,7 @@ begin
   if public.miauboxd_friendship_change(c,'request') <> 'rate_limited' then
     raise exception 'Repeated send after cancellation escaped budget';
   end if;
+  perform set_config('request.jwt.claim.sub',c::text,true);
   if exists(select from public.miauboxd_friendship_inbox()) then
     raise exception 'Throttled request created a pending notification';
   end if;
@@ -66,5 +67,5 @@ begin
   if public.miauboxd_friendship_change(c,'request') <> 'sent' then
     raise exception 'Budget leaked across senders';
   end if;
-end $;
+end $$;
 rollback;
