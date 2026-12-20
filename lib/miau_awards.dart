@@ -184,13 +184,14 @@ class AwardEdition {
 
 /// Only identifiers accepted by the server's nomination guard.
 String? awardCatalogId(MediaEntry entry) {
-  if (entry.isSoftware) return null;
+  if (entry.isSoftware || entry.kind == MediaKind.book) return null;
   final pattern = switch (entry.kind) {
     MediaKind.film => r'^(tmdb:movie:[1-9][0-9]{0,11}|imdb:tt[0-9]+)$',
     MediaKind.series =>
       r'^(tmdb:tv:[1-9][0-9]{0,11}|tvmaze:[1-9][0-9]{0,11}|imdb:tt[0-9]+)$',
     MediaKind.anime => r'^(mal|anilist):[1-9][0-9]{0,11}$',
     MediaKind.game => r'^(rawg|steam|igdb):[1-9][0-9]{0,11}$',
+    MediaKind.book => r'(?!)',
   };
   final valid = RegExp(pattern);
   return [

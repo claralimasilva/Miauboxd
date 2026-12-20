@@ -4,12 +4,13 @@ import 'dart:math' as math;
 import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
+
 import 'cloud_backup.dart';
 
 /// Category intent, not a relevance score for individual works.
-/// Stable category IDs match the search tabs (1–4 works, 5 people, 6 artists).
+/// Stable category IDs match the search tabs (1–4 original works, 5 people, 6 artists, 7 books).
 class SearchIntentModel {
-  static const categories = [1, 2, 3, 4, 5, 6];
+  static const categories = [1, 2, 3, 4, 5, 6, 7];
   static const maxEvents = 240;
   static const maxTokens = 12;
   final List<(int, List<String>)> _events = [];
@@ -50,9 +51,10 @@ class SearchIntentModel {
   }
 
   static List<String> tokens(String query) {
-    final words = normalize(
-      query,
-    ).split(' ').where((w) => w.length >= 2).take(6);
+    final words = normalize(query)
+        .split(' ')
+        .where((w) => w.length >= 2)
+        .take(6);
     return {
           for (final word in words) ...[
             'w:${word.substring(0, math.min(40, word.length))}',
@@ -74,7 +76,7 @@ class SearchIntentModel {
   }
 
   List<int> rank(String query, {Map<int, double> relevance = const {}}) {
-    if (query.trim().startsWith('@')) return [5, 1, 2, 3, 4, 6];
+    if (query.trim().startsWith('@')) return [5, 1, 2, 3, 4, 6, 7];
     final cacheKey = jsonEncode([
       normalize(query),
       for (final category in categories) relevance[category] ?? 0,

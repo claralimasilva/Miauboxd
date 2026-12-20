@@ -125,7 +125,11 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       return ListTile(
         title: Text(
           wishlist
-              ? (game ? 'Quero jogar' : 'Quero assistir')
+              ? (game
+                    ? 'Quero jogar'
+                    : kind == MediaKind.book
+                    ? 'Quero ler'
+                    : 'Quero assistir')
               : kinds[kind.index],
         ),
         subtitle: Text(

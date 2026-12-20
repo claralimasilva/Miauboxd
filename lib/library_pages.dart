@@ -92,6 +92,8 @@ extension _LibraryPages on _LibraryScreenState {
           ? 'Lista'
           : game
           ? 'Quero jogar'
+          : selectedKind == MediaKind.book
+          ? 'Quero ler'
           : 'Quero assistir',
       'Meu diário',
       'Perfil',
@@ -837,18 +839,32 @@ extension _LibraryPages on _LibraryScreenState {
         (
           '2:watch',
           'Quero assistir',
-          visible.where((item) => item.kind != MediaKind.game).toList(),
+          visible
+              .where(
+                (item) =>
+                    item.kind != MediaKind.game && item.kind != MediaKind.book,
+              )
+              .toList(),
         ),
         (
           '2:play',
           'Quero jogar',
           visible.where((item) => item.kind == MediaKind.game).toList(),
         ),
+        (
+          '2:read',
+          'Quero ler',
+          visible.where((item) => item.kind == MediaKind.book).toList(),
+        ),
       ];
       for (final (key, title, source) in groups) {
         if (source.isEmpty) continue;
         final isGame = key == '2:play';
-        final kind = isGame ? MediaKind.game : MediaKind.series;
+        final kind = isGame
+            ? MediaKind.game
+            : key == '2:read'
+            ? MediaKind.book
+            : MediaKind.series;
         final order = readWishlistOrder(view.prefs, isGame);
         final group = sortHomeEntries(source, order);
         final width = MediaQuery.sizeOf(context).width;

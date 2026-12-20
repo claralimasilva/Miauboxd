@@ -30,6 +30,7 @@ String artistWorkCategory(MediaKind kind) => switch (kind) {
   MediaKind.series => 'Séries',
   MediaKind.anime => 'Animes',
   MediaKind.game => 'Jogos',
+  MediaKind.book => 'Livros',
 };
 
 class ArtistPage extends StatefulWidget {
@@ -90,9 +91,8 @@ class _ArtistPageState extends State<ArtistPage> {
           prefs,
           isCancelled: () => !mounted,
         );
-        result = await ArtistFilmography(
-          client!,
-        ).load(widget.artist, tmdb: key, page: next);
+        result = await ArtistFilmography(client!)
+            .load(widget.artist, tmdb: key, page: next);
         partial = client!.usedStaleData;
       }
       if (!mounted) return;

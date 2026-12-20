@@ -1,4 +1,5 @@
 import 'app_failure.dart';
+
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -11,7 +12,9 @@ import 'catalog_screen.dart';
 import 'library_backup.dart';
 import 'portable_library.dart';
 import 'letterboxd_zip.dart';
+
 import 'package:flutter/foundation.dart' as foundation;
+
 import 'cloud_backup_panel.dart';
 
 class BackupPanel extends StatefulWidget {
@@ -100,9 +103,8 @@ class _BackupPanelState extends State<BackupPanel> {
       ),
     );
     if (file != null && mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Backup exportado.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Backup exportado.')));
     }
   }
 
@@ -221,9 +223,8 @@ class _BackupPanelState extends State<BackupPanel> {
       bytes: Uint8List.fromList(utf8.encode(exportLibraryCsv(widget.entries))),
     );
     if (saved != null && mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('CSV exportado.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('CSV exportado.')));
     }
   }
 
@@ -235,6 +236,7 @@ class _BackupPanelState extends State<BackupPanel> {
         children: [
           for (final option in const {
             'miauboxdCsv': 'Miauboxd CSV',
+            'papelAmassado': 'Papel Amassado — estante de livros CSV',
             'letterboxd':
                 'Letterboxd — filmes vistos, avaliações ou diário CSV',
             'watchlist': 'Letterboxd — lista para assistir CSV',
@@ -278,6 +280,11 @@ class _BackupPanelState extends State<BackupPanel> {
     }
     final preview = zipped
         ? await foundation.compute(decodeLetterboxdZip, file.bytes!)
+        : format == ImportFormat.papelAmassado
+        ? await foundation.compute(
+            decodePapelAmassado,
+            utf8.decode(file.bytes!),
+          )
         : decodePortableLibrary(
             utf8.decode(file.bytes!),
             format,
@@ -309,6 +316,10 @@ class _BackupPanelState extends State<BackupPanel> {
                   if (zipped)
                     const Text(
                       'Filmes vistos, lista, diário, notas e resenhas são combinados. Apenas a resenha mais recente de cada filme é mantida; dados excluídos e listas personalizadas não são importados.',
+                    ),
+                  if (format == ImportFormat.papelAmassado)
+                    const Text(
+                      'As resenhas importadas ficam privadas. Notas privadas e arquivos dos livros não são importados.',
                     ),
                   if (format == ImportFormat.trakt)
                     const Text(
@@ -410,7 +421,7 @@ class _BackupPanelState extends State<BackupPanel> {
           leading: const Icon(Icons.import_export_rounded),
           title: const Text('Importar de outros serviços'),
           subtitle: const Text(
-            'Letterboxd CSV/ZIP, Trakt, MyAnimeList ou Miauboxd CSV',
+            'Papel Amassado, Letterboxd CSV/ZIP, Trakt, MyAnimeList ou Miauboxd CSV',
           ),
           onTap: busy ? null : () => run(importPortable),
         ),

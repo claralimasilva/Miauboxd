@@ -33,6 +33,7 @@ bool validWorkLinkId(MediaKind kind, String id) {
     MediaKind.film => r'^(tmdb:movie:[0-9]{1,12}|imdb:tt[0-9]{1,12})$',
     MediaKind.anime => r'^(mal|anilist):[0-9]{1,12}$',
     MediaKind.game => r'^rawg:[0-9]{1,12}$',
+    MediaKind.book => r'^isbn:97[89][0-9]{10}$',
   };
   return RegExp(pattern).hasMatch(id);
 }

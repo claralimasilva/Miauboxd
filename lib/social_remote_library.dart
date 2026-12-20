@@ -41,6 +41,7 @@ String sharedKind(MediaKind kind) => switch (kind) {
   MediaKind.film => 'Filmes',
   MediaKind.anime => 'Animes',
   MediaKind.game => 'Jogos',
+  MediaKind.book => 'Livros',
 };
 
 /// Resolve only a verified catalog identity, using the existing local cache.
@@ -231,9 +232,8 @@ Future<void> openSharedWork(
   } catch (error) {
     if (context.mounted) {
       onAccessLost?.call();
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
     }
   }
 }
@@ -543,6 +543,7 @@ IconData mediaKindIconForFeed(MediaKind kind) => switch (kind) {
   MediaKind.film => Icons.movie_outlined,
   MediaKind.anime => Icons.animation_rounded,
   MediaKind.game => Icons.sports_esports_outlined,
+  MediaKind.book => Icons.menu_book_outlined,
 };
 
 class SocialFeedPage extends StatefulWidget {
@@ -699,9 +700,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
         builder: (context) => AlertDialog(
           title: const Text('Atenção: spoilers'),
           content: Text(
-            event.spoilerReported
-                ? 'Esta resenha foi relatada como spoiler.'
-                : 'Você ainda não marcou esta obra ou episódio como assistido ou concluído. A resenha pode conter spoilers.',
+            event.spoilerReported ? 'Esta resenha foi relatada como spoiler.' : 'Você ainda não marcou esta obra ou episódio como assistido ou concluído. A resenha pode conter spoilers.',
           ),
           actions: [
             TextButton(
@@ -780,9 +779,8 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
       );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -946,15 +944,14 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                                     }
                                   } catch (error) {
                                     if (context.mounted) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            AppFailure.describe(error),
-                                          ),
-                                        ),
-                                      );
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                AppFailure.describe(error),
+                                              ),
+                                            ),
+                                          );
                                     }
                                   } finally {
                                     if (mounted) setState(() => _busy = false);

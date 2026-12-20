@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import 'app_failure.dart';
 import 'cloud_backup.dart';
+import 'library.dart';
 import 'social_avatar.dart';
 import 'social_connections.dart';
 import 'social_profile_view.dart';
@@ -17,9 +18,18 @@ const searchCategories = [
   'Jogos',
   'Usuários',
   'Artistas',
+  'Livros',
 ];
 const usersSearchCategory = 5;
 const artistsSearchCategory = 6;
+const booksSearchCategory = 7;
+
+int workSearchCategory(MediaKind kind) =>
+    kind == MediaKind.book ? booksSearchCategory : kind.index + 1;
+
+MediaKind? searchCategoryWork(int category) => category == booksSearchCategory
+    ? MediaKind.book
+    : (category >= 1 && category <= 4 ? MediaKind.values[category - 1] : null);
 
 int searchCategoryForQuery(String query, int current) =>
     query.trim().startsWith('@') ? usersSearchCategory : current;
@@ -163,7 +173,7 @@ class SearchCategoryBar extends StatelessWidget {
         child: MiauCategorySelect<int>(
           selected: selected,
           options: {
-            for (final i in <int>{0, ...?order, 1, 2, 3, 4, 5, 6})
+            for (final i in <int>{0, ...?order, 1, 2, 3, 4, 7, 5, 6})
               if (i >= 0 && i < searchCategories.length) i: searchCategories[i],
           },
           icons: const {
@@ -174,6 +184,7 @@ class SearchCategoryBar extends StatelessWidget {
             4: Icons.sports_esports_outlined,
             5: Icons.people_outline_rounded,
             6: Icons.person_outline_rounded,
+            7: Icons.menu_book_outlined,
           },
           onChanged: onChanged,
         ),

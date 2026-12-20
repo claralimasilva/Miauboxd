@@ -117,6 +117,7 @@ IconData mediaKindIcon(MediaKind kind) => switch (kind) {
   MediaKind.film => Icons.movie_outlined,
   MediaKind.anime => Icons.auto_awesome_rounded,
   MediaKind.game => Icons.sports_esports_outlined,
+  MediaKind.book => Icons.menu_book_outlined,
 };
 
 String formatRuntime(int minutes) => minutes < 60
@@ -167,9 +168,8 @@ class GameSourceLabels extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
               child: Text(
                 label,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: colors.onSecondaryContainer,
-                ),
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(color: colors.onSecondaryContainer),
               ),
             ),
           ),

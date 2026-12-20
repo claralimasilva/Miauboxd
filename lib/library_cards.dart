@@ -157,9 +157,9 @@ extension _LibraryCards on _LibraryScreenState {
                                   item.title,
                                   maxLines: 3,
                                   overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.titleMedium,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium,
                                 ),
                                 if (!home)
                                   Text(
@@ -214,6 +214,13 @@ extension _LibraryCards on _LibraryScreenState {
                                       }
                                     },
                                   ),
+                                if (item.kind == MediaKind.book &&
+                                    item.bookProgressPercent != null)
+                                  Text(
+                                    item.total > 0
+                                        ? '${item.progress}/${item.total} páginas'
+                                        : '${item.bookProgressPercent}% lido',
+                                  ),
                                 if (item.episodic && item.total > 0) ...[
                                   const SizedBox(height: 3),
                                   Row(
@@ -245,9 +252,9 @@ extension _LibraryCards on _LibraryScreenState {
                                       const SizedBox(width: 6),
                                       Text(
                                         '${item.progress}/${item.total}',
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.labelSmall,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall,
                                       ),
                                     ],
                                   ),
@@ -359,9 +366,9 @@ extension _LibraryCards on _LibraryScreenState {
                                         'Estreia: ${releaseCountdown(release.at, now)}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.labelSmall,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall,
                                       );
                                     },
                                   ),

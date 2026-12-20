@@ -1,8 +1,10 @@
 import 'dart:convert';
+
 import 'library.dart';
 import 'library_backup.dart';
+import 'papel_amassado_csv.dart';
 
-enum ImportFormat { miauboxdCsv, letterboxd, trakt, myAnimeList }
+enum ImportFormat { miauboxdCsv, letterboxd, trakt, myAnimeList, papelAmassado }
 
 enum ConflictPolicy { keepLocal, preferImported }
 
@@ -121,6 +123,47 @@ class ImportPreview {
   final int skipped;
 }
 
+ImportPreview decodePapelAmassado(String raw) {
+  final file = PapelAmassadoCsv.parse(raw);
+  final entries = <MediaEntry>[];
+  for (final row in file.books) {
+    final status = switch (row.shelf) {
+      'read' => MediaStatus.completed,
+      'currently-reading' => MediaStatus.active,
+      'abandoned' || 'dnf' => MediaStatus.dropped,
+      _ => MediaStatus.planned,
+    };
+    final total = row.pages ?? 0;
+    final year = row.publishedYear?.toString() ?? '';
+    final id = row.isbn.isEmpty
+        ? 'import:papelAmassado:book:${Uri.encodeComponent([row.title, row.author, row.publisher, year, '$total'].map(_normalized).join('|'))}'
+        : 'isbn:${row.isbn}';
+    entries.add(
+      MediaEntry(
+        id: id,
+        title: row.title,
+        kind: MediaKind.book,
+        status: status,
+        total: total,
+        progress: status == MediaStatus.completed ? total : 0,
+        bookPercent: status == MediaStatus.completed && total == 0 ? 100 : null,
+        bookAuthor: row.author,
+        bookPublisher: row.publisher,
+        bookIsbn: row.isbn,
+        releaseYear: year,
+        rating: row.rating?.toDouble() ?? 0,
+        review: row.review,
+        privateReview: true,
+        history: [
+          if (status == MediaStatus.completed && row.dateRead != null)
+            ActivityRecord(row.dateRead!, null, 'Livro lido'),
+        ],
+      ),
+    );
+  }
+  return ImportPreview(entries, file.skippedRows);
+}
+
 ImportPreview decodePortableLibrary(
   String raw,
   ImportFormat format, {
@@ -129,6 +172,7 @@ ImportPreview decodePortableLibrary(
   if (raw.length > 10 * 1024 * 1024) {
     throw const FormatException('Arquivo muito grande.');
   }
+  if (format == ImportFormat.papelAmassado) return decodePapelAmassado(raw);
   final entries = <MediaEntry>[];
   var skipped = 0;
   if (format == ImportFormat.myAnimeList) {

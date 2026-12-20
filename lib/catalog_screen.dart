@@ -1,16 +1,23 @@
 import 'app_failure.dart';
 import 'adaptive_library_sidebar.dart';
+
 import 'dart:async';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'loading_skeleton.dart';
+
 import 'package:cached_network_image/cached_network_image.dart';
+
 import 'dart:convert';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'api_cache.dart';
 import 'api_diagnostics.dart';
 
@@ -39,6 +46,9 @@ bool isOnlineCatalogEntry(MediaEntry entry) => const [
   'tmdb:',
   'mal:',
   'anilist:',
+  'isbn:',
+  'google:',
+  'openlibrary:',
 ].any(entry.id.startsWith);
 
 /// Gap between cards on Descobrir, shared with the work editor actions.
@@ -140,6 +150,7 @@ class MediaPoster extends StatelessWidget {
         child: Icon(
           switch (kind) {
             MediaKind.game => Icons.sports_esports_outlined,
+            MediaKind.book => Icons.menu_book_outlined,
             MediaKind.series => Icons.tv_rounded,
             MediaKind.anime => Icons.auto_awesome_rounded,
             _ => Icons.movie_outlined,
@@ -572,9 +583,8 @@ class _CatalogSettingsState extends State<CatalogSettings> {
         testing = null;
         statuses.remove(key);
       });
-      ScaffoldMessenger.of(
-        this.context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(this.context)
+          .showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -1194,6 +1204,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
               ),
               subtitle: Text(
                 [
+                  if (entry.kind == MediaKind.book) ...[
+                    entry.bookAuthor,
+                    entry.bookPublisher,
+                    if (entry.total > 0) '${entry.total} páginas',
+                  ],
                   entry.releaseYear,
                   entry.source,
                   if (widget.matchMode) ...entry.platforms.take(3),
@@ -1212,27 +1227,28 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   : () => select(entry),
             ),
           ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            TextButton(
-              onPressed: busy || _igdbResults || page <= 1
-                  ? null
-                  : () => search(page - 1),
-              child: const Text('Anterior'),
-            ),
-            TextButton(
-              onPressed:
-                  busy ||
-                      _igdbResults ||
-                      results.isEmpty ||
-                      (widget.matchMode && page >= 3)
-                  ? null
-                  : () => search(page + 1),
-              child: const Text('Próxima'),
-            ),
-          ],
-        ),
+        if (widget.kind != MediaKind.book)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              TextButton(
+                onPressed: busy || _igdbResults || page <= 1
+                    ? null
+                    : () => search(page - 1),
+                child: const Text('Anterior'),
+              ),
+              TextButton(
+                onPressed:
+                    busy ||
+                        _igdbResults ||
+                        results.isEmpty ||
+                        (widget.matchMode && page >= 3)
+                    ? null
+                    : () => search(page + 1),
+                child: const Text('Próxima'),
+              ),
+            ],
+          ),
       ],
     ),
   );
@@ -1288,7 +1304,9 @@ class DiscoverPosterCard extends StatelessWidget {
               right: 8,
               bottom: 8,
               child: Text(
-                entry.title,
+                entry.kind == MediaKind.book && entry.bookAuthor.isNotEmpty
+                    ? '${entry.title} · ${entry.bookAuthor}'
+                    : entry.title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
@@ -1372,18 +1390,18 @@ class _DiscoverPageState extends State<DiscoverPage>
   SearchIntentStore? intentStore;
   List<int> get intentOrder {
     if (submitted.isEmpty || intentStore?.enabled != true) {
-      return [1, 2, 3, 4, 5, 6];
+      return [1, 2, 3, 4, 7, 5, 6];
     }
     final term = SearchIntentModel.normalize(submitted);
     final relevance = <int, double>{};
     for (final kind in MediaKind.values) {
       final entries = cache[_chartKey(kind, 'popular', null, submitted)] ?? [];
       if (entries.any((e) => SearchIntentModel.normalize(e.title) == term)) {
-        relevance[kind.index + 1] = 2;
+        relevance[workSearchCategory(kind)] = 2;
       } else if (entries.any(
         (e) => SearchIntentModel.normalize(e.title).startsWith(term),
       )) {
-        relevance[kind.index + 1] = 1;
+        relevance[workSearchCategory(kind)] = 1;
       }
     }
     return intentStore!.read().rank(submitted, relevance: relevance);
@@ -1401,7 +1419,7 @@ class _DiscoverPageState extends State<DiscoverPage>
       ? artistsSearchCategory
       : usersOnly
       ? usersSearchCategory
-      : (category == null ? 0 : category!.index + 1);
+      : (category == null ? 0 : workSearchCategory(category!));
   String mode = 'popular';
   bool hideSpecials = false;
   bool advancedFilters = false;
@@ -1458,9 +1476,9 @@ class _DiscoverPageState extends State<DiscoverPage>
     var favorites = <String>{};
     if (store != null) {
       try {
-        favorites = ArtistFavoriteStore(
-          prefs,
-        ).favorites.map((artist) => artist.id).toSet();
+        favorites = ArtistFavoriteStore(prefs).favorites
+            .map((artist) => artist.id)
+            .toSet();
       } catch (_) {
         /* Keep malformed data untouched. */
       }
@@ -1566,6 +1584,7 @@ class _DiscoverPageState extends State<DiscoverPage>
             .where(
               (entry) =>
                   entry.kind != MediaKind.game &&
+                  entry.kind != MediaKind.book &&
                   (submitted.isNotEmpty || !isDiscoverHidden(entry, _hidden)) &&
                   (category == null || entry.kind == category),
             )
@@ -1679,6 +1698,8 @@ class _DiscoverPageState extends State<DiscoverPage>
   // Keep the general tab's existing mode and cache keys. Individual tabs
   // expose the separate charts rather than mixing premiere and popularity.
   List<String> _charts(MediaKind kind, MediaKind? selected, String search) {
+    if (kind == MediaKind.book)
+      return search.isEmpty ? const [] : const ['popular'];
     if (search.isNotEmpty) return ['popular'];
     if (selected != null) {
       return [
@@ -1907,7 +1928,7 @@ class _DiscoverPageState extends State<DiscoverPage>
       artistsOnly = index == artistsSearchCategory;
       category = index == 0 || usersOnly || artistsOnly
           ? null
-          : MediaKind.values[index - 1];
+          : searchCategoryWork(index)!;
       submitted = value.startsWith('@') && !usersOnly ? '' : value;
       if (value.startsWith('@') && !usersOnly) query.clear();
       page = 1;
@@ -1922,7 +1943,8 @@ class _DiscoverPageState extends State<DiscoverPage>
     _openingWork = true;
     final term = submitted;
     try {
-      if (term.isNotEmpty) await learnIntent(entry.kind.index + 1, term);
+      if (term.isNotEmpty)
+        await learnIntent(workSearchCategory(entry.kind), term);
       if (!widget.deferDetails && isOnlineCatalogEntry(entry)) {
         try {
           entry = await (await catalogFuture).details(
@@ -1951,6 +1973,7 @@ class _DiscoverPageState extends State<DiscoverPage>
               (!hideSpecials || !isAnimeSpecial(entry)) &&
               (!onlySubscriptions ||
                   entry.kind == MediaKind.game ||
+                  entry.kind == MediaKind.book ||
                   confirmedOffers[entry.id] == true),
         )
         .toList();
@@ -1988,7 +2011,7 @@ class _DiscoverPageState extends State<DiscoverPage>
       children: [
         const SizedBox(height: 16),
         Text(
-          '${searchCategories[kind.index + 1]} — $label',
+          '${searchCategories[workSearchCategory(kind)]} — $label',
           style: Theme.of(context).textTheme.titleMedium,
         ),
         if (errors.containsKey(key))
@@ -2218,7 +2241,8 @@ class _DiscoverPageState extends State<DiscoverPage>
                           },
                         ),
                       ),
-                    if (category != MediaKind.game)
+                    if (category != MediaKind.game &&
+                        category != MediaKind.book)
                       SwitchListTile(
                         dense: true,
                         title: const Text('Nas minhas assinaturas'),
@@ -2288,7 +2312,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                 else if (index == artistsSearchCategory)
                   artistResults(preview: true)
                 else
-                  section(MediaKind.values[index - 1], 'popular')
+                  section(searchCategoryWork(index)!, 'popular')
             else
               for (final kind
                   in category == null ? MediaKind.values : [category!])
@@ -2298,15 +2322,21 @@ class _DiscoverPageState extends State<DiscoverPage>
                       submitted.isNotEmpty ||
                       chart == 'recent')
                     section(kind, chart),
-            TextButton(
-              onPressed: busy
-                  ? null
-                  : () {
-                      page++;
-                      load(append: true);
-                    },
-              child: const Text('Carregar mais'),
-            ),
+            if (category == MediaKind.book && submitted.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('Pesquise um livro pelo título, autor ou ISBN.'),
+              ),
+            if (category != MediaKind.book)
+              TextButton(
+                onPressed: busy
+                    ? null
+                    : () {
+                        page++;
+                        load(append: true);
+                      },
+                child: const Text('Carregar mais'),
+              ),
             const Text(
               'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb e TVmaze. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
             ),

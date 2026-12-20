@@ -19,6 +19,7 @@ String socialCatalogId(MediaEntry entry) {
     MediaKind.film => ['tmdb:movie:', 'imdb:', 'trakt:movie:'],
     MediaKind.anime => ['mal:', 'anilist:'],
     MediaKind.game => ['rawg:', 'steam:'],
+    MediaKind.book => ['isbn:'],
   };
   for (final prefix in priorities) {
     final id = ids.where((id) => id.startsWith(prefix)).firstOrNull;

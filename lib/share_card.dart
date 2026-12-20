@@ -18,6 +18,15 @@ String shareActivityLabel(MediaEntry entry, ActivityRecord? record) {
     }
     return record.label;
   }
+  if (entry.kind == MediaKind.book) {
+    return switch (entry.status) {
+      MediaStatus.completed => 'Livro lido',
+      MediaStatus.active => 'Lendo',
+      MediaStatus.paused => 'Pausado',
+      MediaStatus.dropped => 'Abandonei',
+      _ => 'Quero ler',
+    };
+  }
   if (entry.isSoftware) return 'Não é um jogo';
   if (entry.status == MediaStatus.paused) return 'Pausado';
   if (entry.status == MediaStatus.dropped) return 'Abandonado';
@@ -80,6 +89,7 @@ String shareCategory(MediaKind kind) => switch (kind) {
   MediaKind.film => 'Filme',
   MediaKind.anime => 'Anime',
   MediaKind.game => 'Jogo',
+  MediaKind.book => 'Livro',
 };
 
 Future<void> openShareCard(

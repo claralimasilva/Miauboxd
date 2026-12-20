@@ -121,6 +121,13 @@ extension _LibraryDiary on _LibraryScreenState {
                         Text(
                           '${item.progress}/${item.total == 0 ? '?' : item.total} episódios',
                         ),
+                      if (item.kind == MediaKind.book &&
+                          item.bookProgressPercent != null)
+                        Text(
+                          item.total > 0
+                              ? '${item.progress}/${item.total} páginas'
+                              : '${item.bookProgressPercent}% lido',
+                        ),
                       if (item.rating > 0)
                         RatingStars(rating: item.rating, size: 14),
                       if (!item.episodic && item.rating == 0)

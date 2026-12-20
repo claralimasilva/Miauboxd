@@ -14,9 +14,43 @@ String? _catalogId(String raw) {
   return '${match.group(1)}:$number';
 }
 
+String? _bookCatalogId(String raw) {
+  final value = raw.trim();
+  if (!value.toLowerCase().startsWith('isbn:')) return null;
+  var digits = value
+      .substring(5)
+      .replaceAll(RegExp(r'[\s-]'), '')
+      .toUpperCase();
+  if (RegExp(r'^\d{9}[\dX]$').hasMatch(digits)) {
+    var checksum = 0;
+    for (var index = 0; index < 10; index++) {
+      final char = digits[index];
+      checksum += (char == 'X' ? 10 : int.parse(char)) * (10 - index);
+    }
+    if (checksum % 11 != 0) return null;
+    digits = '978${digits.substring(0, 9)}';
+    final score = Iterable<int>.generate(12)
+        .fold(0, (sum, i) => sum + int.parse(digits[i]) * (i.isEven ? 1 : 3));
+    digits += ((10 - score % 10) % 10).toString();
+  }
+  if (!RegExp(r'^97[89]\d{10}$').hasMatch(digits)) return null;
+  final score = Iterable<int>.generate(13)
+      .fold(0, (sum, i) => sum + int.parse(digits[i]) * (i.isEven ? 1 : 3));
+  return score % 10 == 0 ? 'isbn:$digits' : null;
+}
+
 Set<String> catalogIdentifiers(MediaEntry entry) => {
-  for (final raw in [entry.id, ...entry.externalIds]) ?_catalogId(raw),
-  if (entry.steamAppId case final id? when id > 0) 'steam:$id',
+  if (entry.kind == MediaKind.book) ...{
+    for (final raw in [
+      entry.id,
+      'isbn:${entry.bookIsbn}',
+      ...entry.externalIds,
+    ])
+      ?_bookCatalogId(raw),
+  } else ...{
+    for (final raw in [entry.id, ...entry.externalIds]) ?_catalogId(raw),
+    if (entry.steamAppId case final id? when id > 0) 'steam:$id',
+  },
 };
 
 bool _steamWork(MediaEntry entry) =>
