@@ -2,6 +2,13 @@
 
 - Exporte só os livros em CSV compatível com o Papel Amassado, sem incluir arquivos ou notas privadas.
 
+- Em Perfil → Ajustes → Catálogo e disponibilidade, configure e teste o servidor KOSync sem enviar livros ou progresso.
+
+- Toque no título ou na setinha para recolher cada categoria do Início sem escondê-la dos Ajustes.
+
+- Desbloqueie medalhas ao concluir livros e crie metas de leitura em Conquistas.
+- Encontre os livros que está lendo em Perfil → Biblioteca → Lendo, separados de Assistindo / Jogando.
+- Livros podem ter indicações próprias no Patinhas do Ano quando habilitados na edição.
 - Livros na busca, na estante e no Diário, com edições por ISBN, avaliações, resenhas e cards.
 - Importe a estante do Papel Amassado por CSV, com prévia e resenhas privadas por padrão.
 - No Android, compartilhe o CSV direto com o Miauboxd. O app abre a prévia sem precisar salvar o arquivo antes.
