@@ -1229,8 +1229,8 @@ class _EntryDialogState extends State<EntryDialog> {
                         icon: const Icon(Icons.attach_file_rounded),
                         label: Text(
                           _newFanficAttachment == null
-                              ? 'Anexar arquivo'
-                              : 'Trocar arquivo da fanfic',
+                              ? 'Anexar ebook'
+                              : 'Trocar ebook da fanfic',
                         ),
                         onPressed: _choosingFanficFile
                             ? null
