@@ -1,5 +1,6 @@
 # Novidades — Batch 60: Livros
 
+- Adicione o widget Lendo agora à tela inicial do Android para ver o progresso e voltar ao livro com um toque.
 - Toque no título ou na setinha para recolher cada categoria do Início sem escondê-la dos Ajustes.
 
 - Desbloqueie medalhas ao concluir livros e crie metas de leitura em Conquistas.

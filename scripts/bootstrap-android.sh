@@ -239,6 +239,7 @@ providers = {
     'WeeklyReleasesWidget': 'widget_week',
     'WorkProgressWidget': 'widget_progress',
     'GameAchievementsWidget': 'widget_achievements',
+    'ReadingNowWidget': 'widget_reading',
 }
 if 'android:name=".WidgetChoiceActivity"' not in text:
     text = text.replace('</application>', '<activity android:name=".WidgetChoiceActivity" android:exported="false" android:theme="@android:style/Theme.Material.Light.Dialog.Alert" />\n    </application>', 1)

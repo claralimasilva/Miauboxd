@@ -6,7 +6,11 @@ extension _LibraryEpubActions on _LibraryScreenState {
       ? child
       : EpubCoverBadge(bookId: item.id, child: child);
 
-  Future<void> openHomeBook(MediaEntry item, [String? heroTag]) async {
+  Future<void> openHomeBook(
+    MediaEntry item, [
+    String? heroTag,
+    bool fallbackToDetails = false,
+  ]) async {
     if (!mounted || savingProgress || _openingEntry || _openingEpub) return;
     _openingEpub = true;
     try {
@@ -22,6 +26,10 @@ extension _LibraryEpubActions on _LibraryScreenState {
         onCheckpoint: (percent) => _saveEpubCheckpoint(item.id, percent),
       );
     } catch (_) {
+      if (mounted && fallbackToDetails) {
+        await edit(item, null, heroTag);
+        return;
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
