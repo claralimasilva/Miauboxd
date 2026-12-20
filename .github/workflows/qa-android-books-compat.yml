@@ -1,0 +1,47 @@
+name: Isolated Android books backup compatibility
+on:
+  push:
+    branches: [qa/books-android-compat]
+permissions:
+  contents: read
+concurrency:
+  group: isolated-android-books-compat
+  cancel-in-progress: true
+jobs:
+  two-android-checkouts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Enable hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-miau-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run new → old → new with loopback-only API
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash scripts/qa/run_android_backup_compat.sh
+      - name: Read disposable API logs
+        if: failure()
+        run: |
+          docker logs --tail 30 box-pg || true
+          docker logs --tail 30 box-postgrest || true
