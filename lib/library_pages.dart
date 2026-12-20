@@ -63,6 +63,7 @@ extension _LibraryPages on _LibraryScreenState {
               MediaKind.anime,
             ],
             if (favoriteCategory == 'Jogos') MediaKind.game,
+            if (favoriteCategory == 'Livros') MediaKind.book,
           }
         : filtersFor(tab);
     final selectedKind = selectedKinds.length == 1
@@ -373,6 +374,7 @@ extension _LibraryPages on _LibraryScreenState {
                         'Filmes': 'Filmes',
                         'Séries': 'Séries e animes',
                         'Jogos': 'Jogos',
+                        'Livros': 'Livros',
                       },
                       onChanged: (value) =>
                           rebuild(() => favoriteCategories[tab] = value),
@@ -815,45 +817,69 @@ extension _LibraryPages on _LibraryScreenState {
         }
       }
     }
+    void addDiaryTimeline(String key, List<LibraryActivity> events) {
+      final limit = categoryPreviewLimits[key] ?? 30;
+      DateTime? previousDay;
+      for (final event in events.take(limit)) {
+        final date = event.record.at.toLocal();
+        final day = DateTime(date.year, date.month, date.day);
+        if (day != previousDay) {
+          builders.add(
+            () => Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 4),
+              child: Text(
+                MaterialLocalizations.of(context).formatFullDate(day),
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+            ),
+          );
+          previousDay = day;
+        }
+        builders.add(() => activityCard(event.item, event.record));
+      }
+      if (events.length > limit) {
+        builders.add(
+          () => TextButton(
+            onPressed: () =>
+                rebuild(() => categoryPreviewLimits[key] = limit + 30),
+            child: const Text('Carregar mais atividades'),
+          ),
+        );
+      }
+    }
+
+    void addDiaryWork(MediaEntry item) {
+      builders.add(
+        () => KeyedSubtree(
+          key: ValueKey('diary-${item.id}'),
+          child: compactDiaryEntry(item),
+        ),
+      );
+    }
+
     if (tab == 3) {
       if (diaryMode == 'history') {
-        const key = '3:timeline';
-        final limit = categoryPreviewLimits[key] ?? 30;
-        DateTime? previousDay;
-        for (final event in activity.take(limit)) {
-          final date = event.record.at.toLocal();
-          final day = DateTime(date.year, date.month, date.day);
-          if (day != previousDay) {
-            builders.add(
-              () => Padding(
-                padding: const EdgeInsets.only(top: 12, bottom: 4),
-                child: Text(
-                  MaterialLocalizations.of(context).formatFullDate(day),
-                  style: Theme.of(context).textTheme.labelLarge,
-                ),
-              ),
-            );
-            previousDay = day;
-          }
-          builders.add(() => activityCard(event.item, event.record));
-        }
-        if (activity.length > limit) {
-          builders.add(
-            () => TextButton(
-              onPressed: () =>
-                  rebuild(() => categoryPreviewLimits[key] = limit + 30),
-              child: const Text('Carregar mais atividades'),
-            ),
-          );
+        addDiaryTimeline(
+          '3:timeline',
+          activity.where((event) => !event.item.isFanfic).toList(),
+        );
+        final fanficEvents = activity
+            .where((event) => event.item.isFanfic)
+            .toList();
+        if (fanficEvents.isNotEmpty) {
+          builders.add(() => sectionHeading('Fanfics', fanficEvents.length));
+          addDiaryTimeline('3:fanfic-timeline', fanficEvents);
         }
       } else {
-        for (final item in visible) {
-          builders.add(
-            () => KeyedSubtree(
-              key: ValueKey('diary-${item.id}'),
-              child: compactDiaryEntry(item),
-            ),
-          );
+        for (final item in visible.where((item) => !item.isFanfic)) {
+          addDiaryWork(item);
+        }
+        final fanfics = visible.where((item) => item.isFanfic).toList();
+        if (fanfics.isNotEmpty) {
+          builders.add(() => sectionHeading('Fanfics', fanfics.length));
+          for (final item in fanfics) {
+            addDiaryWork(item);
+          }
         }
       }
     } else if (tab == 2 && !favorites) {
@@ -876,7 +902,14 @@ extension _LibraryPages on _LibraryScreenState {
         (
           '2:read',
           'Quero ler',
-          visible.where((item) => item.kind == MediaKind.book).toList(),
+          visible
+              .where((item) => item.kind == MediaKind.book && !item.isFanfic)
+              .toList(),
+        ),
+        (
+          '2:fanfic',
+          'Fanfics',
+          visible.where((item) => item.isFanfic).toList(),
         ),
       ];
       for (final (key, title, source) in groups) {
@@ -884,7 +917,7 @@ extension _LibraryPages on _LibraryScreenState {
         final isGame = key == '2:play';
         final kind = isGame
             ? MediaKind.game
-            : key == '2:read'
+            : key == '2:read' || key == '2:fanfic'
             ? MediaKind.book
             : MediaKind.series;
         final order = readWishlistOrder(view.prefs, isGame);
@@ -966,7 +999,7 @@ extension _LibraryPages on _LibraryScreenState {
         }
       }
     } else if (tab != 4) {
-      if (selectedKind == null || tab == 0) {
+      if (selectedKind == null || tab == 0 || selectedKind == MediaKind.book) {
         for (final category in homeKinds) {
           final source = visible
               .where((item) => item.kind == category)
@@ -1040,10 +1073,27 @@ extension _LibraryPages on _LibraryScreenState {
                   ),
           );
           if (homeCollapsed.contains(category)) continue;
-          final limit = categoryPreviewLimit(key, group.length, preview);
-          addEntries(group.take(limit));
-          if (preview && group.length > 5) {
-            builders.add(() => categoryPreviewButton(key, group.length));
+          final regular = group.where((item) => !item.isFanfic).toList();
+          final limit = categoryPreviewLimit(key, regular.length, preview);
+          addEntries(regular.take(limit));
+          if (preview && regular.length > 5) {
+            builders.add(() => categoryPreviewButton(key, regular.length));
+          }
+          final fanfics = group.where((item) => item.isFanfic).toList();
+          if (fanfics.isNotEmpty) {
+            final fanficKey = '$tab:works:fanfic';
+            builders.add(() => sectionHeading('Fanfics', fanfics.length));
+            final shown = categoryPreviewLimit(
+              fanficKey,
+              fanfics.length,
+              preview,
+            );
+            addEntries(fanfics.take(shown));
+            if (preview && fanfics.length > 5) {
+              builders.add(
+                () => categoryPreviewButton(fanficKey, fanfics.length),
+              );
+            }
           }
         }
       } else {
