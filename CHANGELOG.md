@@ -2,6 +2,8 @@
 
 - Anexe arquivos HTML salvos no aparelho (inclusive fanfics do AO3) e retome de onde parou. O leitor não abre links, scripts ou imagens externas, e o HTML não é enviado ao backup.
 
+- Adicione livros manualmente e marque como Fanfic para guardá-los numa seção privada do Início, da Lista e do Diário.
+
 - No Início, toque no card do livro para ver os detalhes ou na capa com o selo para abrir o leitor.
 
 - Livros têm Autoria no lugar de Elenco, com biografia quando confirmada no catálogo. A seção Personagens permite guardar sua própria lista de nomes.

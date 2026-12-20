@@ -152,6 +152,7 @@ extension _LibraryWorkActions on _LibraryScreenState {
   Future<void> addOnline() async {
     if (savingProgress) return;
     final selected = singleCategory(tab);
+    var customBook = false;
     final category =
         selected ??
         await showDialog<MediaKind>(
@@ -159,6 +160,13 @@ extension _LibraryWorkActions on _LibraryScreenState {
           builder: (context) => SimpleDialog(
             title: const Text('Categoria da obra'),
             children: [
+              SimpleDialogOption(
+                onPressed: () {
+                  customBook = true;
+                  Navigator.pop(context, MediaKind.book);
+                },
+                child: const Text('Adicionar livro manualmente'),
+              ),
               for (final value in MediaKind.values)
                 SimpleDialogOption(
                   onPressed: () => Navigator.pop(context, value),
@@ -168,6 +176,10 @@ extension _LibraryWorkActions on _LibraryScreenState {
           ),
         );
     if (category == null || !mounted) return;
+    if (customBook) {
+      await edit(null, MediaKind.book);
+      return;
+    }
     var custom = false;
     final result = await Navigator.of(context).push<MediaEntry>(
       MaterialPageRoute(
