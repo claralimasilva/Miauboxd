@@ -270,7 +270,15 @@ class _EntryDialogState extends State<EntryDialog> {
         status ??= MediaStatus.planned;
       });
       _useFanficMetadata(picked.metadata);
-      _showFeedback('Confira os dados encontrados antes de salvar.');
+      final metadata = picked.metadata;
+      final found = metadata.title.isNotEmpty ||
+          metadata.author.isNotEmpty ||
+          metadata.publisher.isNotEmpty ||
+          metadata.synopsis.isNotEmpty ||
+          metadata.characters.isNotEmpty;
+      _showFeedback(found
+          ? 'Confira os dados encontrados antes de salvar.'
+          : 'Arquivo selecionado. Preencha a ficha e salve.');
     } on FormatException catch (error) {
       _showFeedback(error.message.toString(), error: true);
     } catch (_) {

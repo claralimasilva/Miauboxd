@@ -1,5 +1,7 @@
 # Novidades — Batch 60: Livros
 
+- Anexe e leia PDFs no aparelho, com retomada na última página. Os PDFs não entram no backup Miau.
+
 - Ao anexar um EPUB ou HTML a uma fanfic, preencha os campos vazios com os dados encontrados no arquivo e revise antes de salvar.
 
 - Adicione livros manualmente e marque como Fanfic para guardá-los numa seção privada do Início, da Lista e do Diário.

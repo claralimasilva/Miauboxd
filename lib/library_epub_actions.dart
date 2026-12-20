@@ -26,7 +26,7 @@ extension _LibraryEpubActions on _LibraryScreenState {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'O EPUB não abriu. Veja o arquivo nos detalhes do livro.',
+              'O arquivo não abriu. Veja o arquivo nos detalhes do livro.',
             ),
           ),
         );

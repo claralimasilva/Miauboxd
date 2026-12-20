@@ -14,6 +14,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'cloud_backup.dart';
 import 'local_epub.dart';
 import 'local_epub_store.dart';
+import 'local_pdf_format.dart';
+import 'local_pdf_reader.dart';
 
 /// A picked file stays in memory until the work is saved.
 class LocalReadingAttachment {
@@ -37,7 +39,7 @@ class LocalReadingAttachment {
         stillOpen() && ownerRevision == MiauCloud.localAccountRevision.value;
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: const ['epub', 'html', 'htm'],
+      allowedExtensions: const ['epub', 'html', 'htm', 'pdf'],
       withData: false,
       withReadStream: true,
     );
@@ -49,7 +51,7 @@ class LocalReadingAttachment {
         : LocalEpubStore.maxFileBytes;
     final sizeMessage = isHtml
         ? 'Escolha um HTML de até 2 MiB.'
-        : 'Escolha um EPUB de até 32 MiB.';
+        : 'Escolha um EPUB ou PDF de até 32 MiB.';
     if (source.size <= 0 || source.size > maxBytes) {
       throw FormatException(sizeMessage);
     }
@@ -68,6 +70,14 @@ class LocalReadingAttachment {
       data.add(chunk);
     }
     final bytes = data.takeBytes();
+    if (isLocalPdfName(source.name)) {
+      await validateLocalPdf(bytes);
+      if (!isActive()) return null;
+      return LocalReadingAttachment._(
+        source.name, bytes, const LocalBookFileMetadata(), null, ownerRevision,
+      );
+    }
+
     final document = await compute(LocalEpub.parseAttachment, (
       source.name,
       bytes,
@@ -143,7 +153,7 @@ class EpubShelf {
       final storageKey = await key(bookId, fresh: true);
       if (scopeRevision != MiauCloud.localAccountRevision.value) return null;
       final saved = await store.read(storageKey);
-      if (saved == null) return null;
+      if (saved == null || isLocalPdfName(saved.filename)) return null;
       final book = await compute(LocalEpub.parseAttachment, (
         saved.filename,
         saved.bytes,
@@ -170,6 +180,7 @@ class EpubShelf {
       }
       final saved = await store.read(storageKey);
       if (saved == null) return (hasFile: false, pages: null);
+      if (isLocalPdfName(saved.filename)) return (hasFile: true, pages: null);
       final epub = await compute(LocalEpub.parseAttachment, (
         saved.filename,
         saved.bytes,
@@ -193,7 +204,8 @@ class EpubShelf {
         await key(bookId, fresh: true) != storageKey) {
       return null;
     }
-    final epub = await compute(LocalEpub.parseAttachment, (
+    final pdf = isLocalPdfName(saved.filename);
+    final epub = pdf ? null : await compute(LocalEpub.parseAttachment, (
       saved.filename,
       saved.bytes,
     ));
@@ -221,23 +233,33 @@ class EpubShelf {
       return checkpointChain;
     }
 
+    Future<void> remember(String location, int? percent) {
+      pending = pending.catchError((Object _) {}).then((_) async {
+        if (await key(bookId, fresh: true) != storageKey) return;
+        await store.updateLocation(storageKey, location);
+        if (percent != null) outcome = EpubReadOutcome(percent);
+      });
+      return pending;
+    }
     if (!context.mounted) return null;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => EpubReadingPage(
-          title: title,
-          book: epub,
-          initialLocation: saved.location,
-          onBackground: checkpoint,
-          onChange: (location, percent) {
-            pending = pending.catchError((Object _) {}).then((_) async {
-              if (await key(bookId, fresh: true) != storageKey) return;
-              await store.updateLocation(storageKey, location);
-              if (percent != null) outcome = EpubReadOutcome(percent);
-            });
-            return pending;
-          },
-        ),
+        builder: (_) => epub == null
+            ? LocalPdfReadingPage(
+                title: title,
+                bytes: saved.bytes,
+                sourceId: sha256.convert(saved.bytes).toString(),
+                initialLocation: saved.location,
+                onBackground: checkpoint,
+                onChange: remember,
+              )
+            : EpubReadingPage(
+                title: title,
+                book: epub,
+                initialLocation: saved.location,
+                onBackground: checkpoint,
+                onChange: remember,
+              ),
       ),
     );
     await checkpoint();
