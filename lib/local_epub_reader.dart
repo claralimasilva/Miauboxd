@@ -538,10 +538,17 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         }
         _bookStyle = value['bookStyle'] != false;
         _fileColors = value['fileColors'] != false;
-        _spacingOverride = value['spacingOverride'] == true ||
+        _spacingOverride =
+            value['spacingOverride'] == true ||
             (value['spacingOverride'] == null && _spacing != 1.65);
         final family = value['family'];
-        if (family is String && const {'auto', 'serif', 'sans-serif', 'monospace'}.contains(family)) {
+        if (family is String &&
+            const {
+              'auto',
+              'serif',
+              'sans-serif',
+              'monospace',
+            }.contains(family)) {
           _family = family;
         }
       });
@@ -625,7 +632,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Cores do arquivo'),
-                    subtitle: const Text('Disponíveis no modo claro quando o contraste é suficiente.'),
+                    subtitle: const Text(
+                      'Disponíveis no modo claro quando o contraste é suficiente.',
+                    ),
                     value: _fileColors,
                     onChanged: (value) => change(() => _fileColors = value),
                   ),
@@ -633,10 +642,19 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                   isExpanded: true,
                   value: _family,
                   items: const [
-                    DropdownMenuItem(value: 'auto', child: Text('Fonte automática')),
+                    DropdownMenuItem(
+                      value: 'auto',
+                      child: Text('Fonte automática'),
+                    ),
                     DropdownMenuItem(value: 'serif', child: Text('Com serifa')),
-                    DropdownMenuItem(value: 'sans-serif', child: Text('Sem serifa')),
-                    DropdownMenuItem(value: 'monospace', child: Text('Monoespaçada')),
+                    DropdownMenuItem(
+                      value: 'sans-serif',
+                      child: Text('Sem serifa'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'monospace',
+                      child: Text('Monoespaçada'),
+                    ),
                   ],
                   onChanged: (value) {
                     if (value != null) change(() => _family = value);
@@ -816,7 +834,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     if (!_bookStyle || page.parts.isEmpty) {
       return SelectableText(page.text, style: style);
     }
-    final allowColors = _fileColors &&
+    final allowColors =
+        _fileColors &&
         theme.brightness == Brightness.light &&
         _appearance != 'sepia' &&
         !MediaQuery.highContrastOf(context);
@@ -825,7 +844,14 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final (text, role, css) in page.parts)
-            _styledBlock(text, role, css, style, theme.colorScheme, allowColors),
+            _styledBlock(
+              text,
+              role,
+              css,
+              style,
+              theme.colorScheme,
+              allowColors,
+            ),
         ],
       ),
     );
@@ -844,7 +870,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     final baseInk = style?.color ?? scheme.onSurface;
     final candidateInk = ink == null ? baseInk : Color(ink);
     final candidatePaper = paper == null ? scheme.surface : Color(paper);
-    final honorsColor = allowColors &&
+    final honorsColor =
+        allowColors &&
         (ink != null || paper != null) &&
         _readable(candidateInk, candidatePaper);
     final alignment = switch (css['text-align']) {
@@ -863,7 +890,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       fontStyle: role == LocalEpubBlock.quotation ? FontStyle.italic : null,
       fontFamily: _family == 'auto'
           ? (css['font-family'] as String?) ??
-              (role == LocalEpubBlock.verse ? 'monospace' : null)
+                (role == LocalEpubBlock.verse ? 'monospace' : null)
           : _family,
       height: _spacingOverride
           ? _spacing
@@ -879,7 +906,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         margin('bottom', _font * 0.8),
       ),
       child: ColoredBox(
-        color: honorsColor && paper != null ? candidatePaper : Colors.transparent,
+        color: honorsColor && paper != null
+            ? candidatePaper
+            : Colors.transparent,
         child: Text(
           role == LocalEpubBlock.listItem ? '• $text' : text,
           style: textStyle,

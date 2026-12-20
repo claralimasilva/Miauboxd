@@ -52,9 +52,16 @@ class LocalEpub {
     final title = _clean(doc.querySelector('title')?.text ?? '');
     final content = doc.getElementById('chapters') ?? body;
     final rules = _styleRules(doc.querySelectorAll('style').map((e) => e.text));
-    Map<String, Object> elementStyle(dom.Element element, Map<String, Object> inherited) =>
-        LocalBookCss.resolve(rules, element.localName ?? '',
-          element.attributes['class'], element.attributes['style'], inherited);
+    Map<String, Object> elementStyle(
+      dom.Element element,
+      Map<String, Object> inherited,
+    ) => LocalBookCss.resolve(
+      rules,
+      element.localName ?? '',
+      element.attributes['class'],
+      element.attributes['style'],
+      inherited,
+    );
     final rootStyle = doc.documentElement == null
         ? const <String, Object>{}
         : elementStyle(doc.documentElement!, const {});
@@ -72,9 +79,8 @@ class LocalEpub {
               node.attributes['aria-hidden'] == 'true'),
       childrenOf: (node) => node.nodes,
       inheritedCss: inherited,
-      resolveCss: (node, inherited) => node is dom.Element
-          ? elementStyle(node, inherited)
-          : inherited,
+      resolveCss: (node, inherited) =>
+          node is dom.Element ? elementStyle(node, inherited) : inherited,
     );
     if (chapter == null) {
       throw const FormatException('O HTML não tem texto legível.');
@@ -150,17 +156,22 @@ class LocalEpub {
           if (!path.toLowerCase().endsWith('.css')) return null;
           if (styleCache.containsKey(path)) return styleCache[path];
           final size = zip.entries[path]?.$3;
-          if (size == null || size == 0 ||
-              size > LocalBookCss.maxSheetBytes || size > remainingCss) {
+          if (size == null ||
+              size == 0 ||
+              size > LocalBookCss.maxSheetBytes ||
+              size > remainingCss) {
             return null;
           }
           remainingCss -= size;
-          return styleCache[path] = utf8.decode(zip.read(path, optionalStyle: true));
+          return styleCache[path] = utf8.decode(
+            zip.read(path, optionalStyle: true),
+          );
         } catch (_) {
           // Missing or unusable style never prevents reading the book.
           return null;
         }
       }
+
       for (final ref in order) {
         final entry = indexed[ref.getAttribute('idref')];
         if (entry == null) _invalid();
@@ -293,9 +304,16 @@ LocalEpubChapter? _chapter(
     }
   }
   final rules = _styleRules(sheets);
-  Map<String, Object> elementStyle(XmlElement element, Map<String, Object> inherited) =>
-      LocalBookCss.resolve(rules, element.name.local.toLowerCase(),
-        element.getAttribute('class'), element.getAttribute('style'), inherited);
+  Map<String, Object> elementStyle(
+    XmlElement element,
+    Map<String, Object> inherited,
+  ) => LocalBookCss.resolve(
+    rules,
+    element.name.local.toLowerCase(),
+    element.getAttribute('class'),
+    element.getAttribute('style'),
+    inherited,
+  );
   return _semanticChapter<XmlNode>(
     body,
     _clean(_elements(doc, 'title').firstOrNull?.innerText ?? ''),
@@ -309,9 +327,8 @@ LocalEpubChapter? _chapter(
         node is XmlElement && node.getAttribute('hidden') != null,
     childrenOf: (node) => node.children,
     inheritedCss: elementStyle(doc.rootElement, const {}),
-    resolveCss: (node, inherited) => node is XmlElement
-        ? elementStyle(node, inherited)
-        : inherited,
+    resolveCss: (node, inherited) =>
+        node is XmlElement ? elementStyle(node, inherited) : inherited,
   );
 }
 
@@ -337,7 +354,9 @@ LocalEpubChapter? _semanticChapter<T>(
     if (line.isNotEmpty) {
       paragraphs.add(line);
       styles.add(blockStyle);
-      documentStyles.add(blockCss.isEmpty ? const {} : Map.unmodifiable(blockCss));
+      documentStyles.add(
+        blockCss.isEmpty ? const {} : Map.unmodifiable(blockCss),
+      );
     }
     buffer = StringBuffer();
   }

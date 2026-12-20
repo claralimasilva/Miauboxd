@@ -90,14 +90,23 @@ class LocalBookCss {
       if (raw.length > 120) continue;
       final value = switch (key) {
         'color' || 'background-color' => _color(raw),
-        'font-family' => raw
-            .split(',')
-            .map((part) => part.trim())
-            .where(const {'serif', 'sans-serif', 'monospace'}.contains)
-            .firstOrNull,
-        'text-align' => const {
-            'left', 'right', 'center', 'justify', 'start', 'end',
-          }.contains(raw) ? raw : null,
+        'font-family' =>
+          raw
+              .split(',')
+              .map((part) => part.trim())
+              .where(const {'serif', 'sans-serif', 'monospace'}.contains)
+              .firstOrNull,
+        'text-align' =>
+          const {
+                'left',
+                'right',
+                'center',
+                'justify',
+                'start',
+                'end',
+              }.contains(raw)
+              ? raw
+              : null,
         'line-height' => _lineHeight(raw),
         'text-indent' => _length(raw, 36),
         'margin-top' ||
@@ -112,16 +121,18 @@ class LocalBookCss {
   }
 
   static double? _lineHeight(String value) {
-    final match = RegExp(r'^([0-9]{1,3}(?:\.[0-9]{1,3})?)(em|%)?$')
-        .firstMatch(value);
+    final match = RegExp(
+      r'^([0-9]{1,3}(?:\.[0-9]{1,3})?)(em|%)?$',
+    ).firstMatch(value);
     if (match == null) return null;
     final number = double.parse(match[1]!);
     return (match[2] == '%' ? number / 100 : number).clamp(1.2, 2.2).toDouble();
   }
 
   static double? _length(String value, double max) {
-    final match = RegExp(r'^([0-9]{1,4}(?:\.[0-9]{1,3})?)(px|em|rem)?$')
-        .firstMatch(value);
+    final match = RegExp(
+      r'^([0-9]{1,4}(?:\.[0-9]{1,3})?)(px|em|rem)?$',
+    ).firstMatch(value);
     if (match == null) return null;
     final number = double.parse(match[1]!);
     if (number != 0 && match[2] == null) return null;

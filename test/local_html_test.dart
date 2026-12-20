@@ -7,8 +7,11 @@ import 'package:miauboxd/local_epub.dart';
 Uint8List encoded(String html) => Uint8List.fromList(utf8.encode(html));
 
 void main() {
-  test('allowlists formatting from local markup without using external CSS', () {
-    final chapter = LocalEpub.parseHtml(encoded('''
+  test(
+    'allowlists formatting from local markup without using external CSS',
+    () {
+      final chapter = LocalEpub.parseHtml(
+        encoded('''
       <html><head><style>
         @import url(https://example.invalid/external.css);
         @font-face { font-family: remote; src: url(https://example.invalid/font); }
@@ -19,16 +22,18 @@ void main() {
       </style></head><body>
         <p class="note" style="font-family: Remote, serif; line-height: 900%; color: expression(foo);">Fanfic</p>
       </body></html>
-    ''')).chapters.single;
-    expect(chapter.paragraphs, ['Fanfic']);
-    expect(chapter.css.single, {
-      'background-color': 0xFFEEEEEE,
-      'text-align': 'right',
-      'color': 0xFF123456,
-      'font-family': 'serif',
-      'line-height': 2.2,
-    });
-  });
+    '''),
+      ).chapters.single;
+      expect(chapter.paragraphs, ['Fanfic']);
+      expect(chapter.css.single, {
+        'background-color': 0xFFEEEEEE,
+        'text-align': 'right',
+        'color': 0xFF123456,
+        'font-family': 'serif',
+        'line-height': 2.2,
+      });
+    },
+  );
 
   test('reads a local AO3-style download without executing markup', () {
     final book = LocalEpub.parseAttachment((

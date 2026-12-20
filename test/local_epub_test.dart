@@ -57,9 +57,10 @@ Uint8List epub({
 
 void main() {
   test('reads only local bundled CSS and safe inline values', () {
-    final book = LocalEpub.parse(epub(
-      stylesheet: 'body { font-family: serif; } .colored { color: #204; }',
-      firstChapter: '''
+    final book = LocalEpub.parse(
+      epub(
+        stylesheet: 'body { font-family: serif; } .colored { color: #204; }',
+        firstChapter: '''
         <html><head>
           <link rel="stylesheet" href="../styles/page.css"/>
           <link rel="stylesheet" href="https://example.invalid/book.css"/>
@@ -68,7 +69,8 @@ void main() {
           <p class="colored" style="text-align: center; margin-left: 999px; background-image: url(bad)">Texto</p>
         </body></html>
       ''',
-    ));
+      ),
+    );
     expect(book.chapters.first.css.single, {
       'font-family': 'serif',
       'color': 0xFF220044,
