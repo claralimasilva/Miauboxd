@@ -48,7 +48,14 @@ class LocalEpubStore {
     return factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
+        onUpgrade: (database, oldVersion, _) async {
+          if (oldVersion < 2) {
+            await database.execute(
+              'ALTER TABLE epub_documents ADD COLUMN numbered_pages INTEGER',
+            );
+          }
+        },
         onConfigure: (database) async {
           await database.execute('PRAGMA foreign_keys = ON');
         },
@@ -58,7 +65,8 @@ CREATE TABLE epub_documents (
   id TEXT PRIMARY KEY NOT NULL,
   filename TEXT NOT NULL,
   byte_count INTEGER NOT NULL CHECK (byte_count > 0 AND byte_count <= $maxFileBytes),
-  location TEXT
+  location TEXT,
+  numbered_pages INTEGER
 )
 ''');
           await database.execute('''
@@ -123,6 +131,20 @@ CREATE TABLE epub_chunks (
     return rows.isNotEmpty;
   }
 
+  /// Null means no attachment; a null value in the record is legacy metadata.
+  Future<({int? numberedPages, bool exists})?> pagination(String bookId) async {
+    final rows = await (await _open()).query(
+      'epub_documents',
+      columns: ['numbered_pages'],
+      where: 'id = ?',
+      whereArgs: [_key(bookId)],
+      limit: 1,
+    );
+    return rows.isEmpty
+        ? null
+        : (numberedPages: rows.single['numbered_pages'] as int?, exists: true);
+  }
+
   Future<LocalEpubDocument?> read(String bookId) async {
     final id = _key(bookId);
     return (await _open()).transaction((txn) async {
@@ -173,6 +195,7 @@ CREATE TABLE epub_chunks (
     String bookId,
     Uint8List bytes, {
     required String filename,
+    int? numberedPages,
   }) async {
     final id = _key(bookId);
     if (bytes.length > maxFileBytes) {
@@ -196,6 +219,8 @@ CREATE TABLE epub_chunks (
         'id': id,
         'filename': _safeFilename(filename),
         'byte_count': data.length,
+        if (numberedPages != null)
+          'numbered_pages': numberedPages.clamp(0, 20000),
       });
       for (
         var position = 0, sequence = 0;

@@ -22,6 +22,8 @@ Map<String, Object?> _encodeMediaEntry(MediaEntry entry) => {
   'runtimeMinutes': entry.runtimeMinutes,
   if (entry.kind == MediaKind.book) ...{
     'bookAuthor': entry.bookAuthor,
+    if (entry.bookCharacters.isNotEmpty)
+      'bookCharacters': normalizeBookCharacters(entry.bookCharacters),
     'bookPublisher': entry.bookPublisher,
     'bookIsbn': entry.bookIsbn,
     'bookLanguage': entry.bookLanguage,
@@ -82,6 +84,9 @@ MediaEntry _decodeMediaEntry(Map<String, dynamic> json) => MediaEntry(
   releaseYear: json['releaseYear'] as String? ?? '',
   runtimeMinutes: json['runtimeMinutes'] as int?,
   bookAuthor: json['bookAuthor'] as String? ?? '',
+  bookCharacters: normalizeBookCharacters(
+    json['bookCharacters'] is List ? json['bookCharacters'] as List : const [],
+  ),
   bookPublisher: json['bookPublisher'] as String? ?? '',
   bookIsbn: json['bookIsbn'] as String? ?? '',
   bookLanguage: json['bookLanguage'] as String? ?? '',

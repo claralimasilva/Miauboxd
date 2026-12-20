@@ -33,6 +33,7 @@ class MediaEntry {
     this.releaseYear = '',
     this.runtimeMinutes,
     this.bookAuthor = '',
+    this.bookCharacters = const [],
     this.bookPublisher = '',
     this.bookIsbn = '',
     this.bookLanguage = '',
@@ -90,6 +91,7 @@ class MediaEntry {
   final String releaseYear;
   final int? runtimeMinutes;
   final String bookAuthor;
+  final List<String> bookCharacters;
   final String bookPublisher;
   final String bookIsbn;
   final String bookLanguage;
@@ -213,3 +215,18 @@ String encodeLibrary(List<MediaEntry> items) =>
 List<MediaEntry> decodeLibrary(String raw) => (jsonDecode(raw) as List<dynamic>)
     .map((item) => MediaEntry.fromJson(item as Map<String, dynamic>))
     .toList();
+
+List<String> normalizeBookCharacters(Iterable<Object?> values) {
+  final seen = <String>{};
+  final result = <String>[];
+  for (final raw in values) {
+    if (raw is! String) continue;
+    final name = raw.trim();
+    if (name.isEmpty || name.length > 80 || !seen.add(name.toLowerCase())) {
+      continue;
+    }
+    result.add(name);
+    if (result.length == 30) break;
+  }
+  return List.unmodifiable(result);
+}
