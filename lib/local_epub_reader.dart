@@ -529,8 +529,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         final font = value['font'];
         final spacing = value['spacing'];
         if (font is num) _font = font.toDouble().clamp(14.0, 34.0).toDouble();
-        if (spacing is num)
+        if (spacing is num) {
           _spacing = spacing.toDouble().clamp(1.2, 2.2).toDouble();
+        }
         _bookStyle = value['bookStyle'] == true;
       });
     } catch (_) {
