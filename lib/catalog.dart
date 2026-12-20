@@ -880,11 +880,16 @@ class Catalog {
         ],
       }));
       final pages = details.pageCount;
-      if (details.workKey.isEmpty && (pages == null || pages <= 0 || entry.total > 0)) return enriched;
+      final newTotal = entry.total <= 0 && pages != null && pages > 0 && pages <= 1000000 ? pages : null;
+      if (details.workKey.isEmpty && newTotal == null) return enriched;
       return MediaEntry.fromJson({
         ...enriched.toJson(),
-        if (entry.total <= 0 && pages != null && pages > 0 && pages <= 1000000)
-          'total': pages,
+        if (newTotal != null) ...{
+          'total': newTotal,
+          'progress': entry.bookProgressPercent != null
+              ? (newTotal * entry.bookProgressPercent! + 99) ~/ 100
+              : entry.progress.clamp(0, newTotal).toInt(),
+        },
         'externalIds': {...enriched.externalIds,
           if (details.workKey.isNotEmpty) 'openlibrary:${details.workKey}',
         }.toList(),
