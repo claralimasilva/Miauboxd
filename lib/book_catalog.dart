@@ -236,11 +236,9 @@ class BookCatalog {
   };
   static String _join(Object? value) =>
       _list(value).map(_text).where((i) => i.isNotEmpty).join(', ');
-  static String _names(Object? value) =>
-      _list(value)
-          .map((v) => _text(_map(v)?['name']))
-          .where((i) => i.isNotEmpty)
-          .join(', ');
+  static String _names(Object? value) => _list(
+    value,
+  ).map((v) => _text(_map(v)?['name'])).where((i) => i.isNotEmpty).join(', ');
   static int? _pages(Object? value) {
     final number = int.tryParse(_text(value));
     return number != null && number > 0 ? number : null;

@@ -223,8 +223,9 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
       toggle(item.id);
       return;
     }
-    if (query.trim().isNotEmpty)
+    if (query.trim().isNotEmpty) {
       await learnIntent(workSearchCategory(item.kind), query);
+    }
     if (!mounted) return;
     await widget.onOpen(item);
     if (mounted) setState(() {});
@@ -582,9 +583,9 @@ class _LibraryBrowserPageState extends State<_LibraryBrowserPage> {
                                     const SizedBox(height: 12),
                                     Text(
                                       'Obras',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleLarge,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleLarge,
                                     ),
                                     if (visible.isEmpty)
                                       const Text('Nenhuma obra encontrada.'),

@@ -82,12 +82,15 @@ class WorkAvailability {
       }
       final raw = ids.where((id) => id.startsWith('rawg:')).firstOrNull;
       if (raw != null && rawg.isNotEmpty) {
-        final data = await catalog.get(
-          Uri.https('api.rawg.io', '/api/games/${raw.split(':').last}/stores', {
-            'key': rawg,
-            'page_size': '20',
-          }),
-        ) as JsonMap;
+        final data =
+            await catalog.get(
+                  Uri.https(
+                    'api.rawg.io',
+                    '/api/games/${raw.split(':').last}/stores',
+                    {'key': rawg, 'page_size': '20'},
+                  ),
+                )
+                as JsonMap;
         for (final row
             in (data['results'] as List? ?? []).whereType<JsonMap>()) {
           // Prefer product links over generic store links. Preserve distinct
@@ -128,14 +131,16 @@ class WorkAvailability {
                 .firstOrNull;
             String? matchId = exact?.split(':').last;
             if (matchId == null) {
-              final search = await catalog.get(
-                Uri.https('api.themoviedb.org', '/3/search/$type', {
-                  'api_key': tmdb,
-                  'query': entry.title,
-                  'language': 'en-US',
-                  'include_adult': 'false',
-                }),
-              ) as JsonMap;
+              final search =
+                  await catalog.get(
+                        Uri.https('api.themoviedb.org', '/3/search/$type', {
+                          'api_key': tmdb,
+                          'query': entry.title,
+                          'language': 'en-US',
+                          'include_adult': 'false',
+                        }),
+                      )
+                      as JsonMap;
               final matches = (search['results'] as List? ?? [])
                   .whereType<JsonMap>()
                   .where((row) => animeAvailabilityMatch(entry, row))
@@ -234,21 +239,26 @@ class WorkAvailability {
     if (id == null) {
       final imdb = ids.where((id) => id.startsWith('imdb:')).firstOrNull;
       if (imdb == null) return [];
-      final data = await catalog.get(
-        Uri.https('api.themoviedb.org', '/3/find/${imdb.split(':').last}', {
-          'api_key': tmdb,
-          'external_source': 'imdb_id',
-        }),
-      ) as JsonMap;
+      final data =
+          await catalog.get(
+                Uri.https(
+                  'api.themoviedb.org',
+                  '/3/find/${imdb.split(':').last}',
+                  {'api_key': tmdb, 'external_source': 'imdb_id'},
+                ),
+              )
+              as JsonMap;
       final rows = data['${type}_results'] as List? ?? [];
       if (rows.length != 1) return [];
       id = '${(rows.single as JsonMap)['id']}';
     }
-    final data = await catalog.get(
-      Uri.https('api.themoviedb.org', '/3/$type/$id/watch/providers', {
-        'api_key': tmdb,
-      }),
-    ) as JsonMap;
+    final data =
+        await catalog.get(
+              Uri.https('api.themoviedb.org', '/3/$type/$id/watch/providers', {
+                'api_key': tmdb,
+              }),
+            )
+            as JsonMap;
     final region = (data['results'] as JsonMap?)?[country] as JsonMap?;
     if (region == null) return [];
     final link = cleanText(region['link']);
@@ -305,8 +315,9 @@ Future<Map<String, DateTime>> cachedWishlistSubscriptions(
         isCancelled: isCancelled,
       );
       try {
-        final offers = await WorkAvailability(transport)
-            .load(entry, tmdb: 'local-cache-only', country: country);
+        final offers = await WorkAvailability(
+          transport,
+        ).load(entry, tmdb: 'local-cache-only', country: country);
         final expiry = transport.earliestCacheExpiry;
         if (expiry != null &&
             expiry.isAfter(DateTime.now()) &&
@@ -776,8 +787,8 @@ bool animeAvailabilityMatch(MediaEntry entry, JsonMap row) {
     return false;
   }
   if (!(row['genre_ids'] as List? ?? []).contains(16)) return false;
-  final year = cleanText(row['first_air_date'] ?? row['release_date'])
-      .split('-')
-      .first;
+  final year = cleanText(
+    row['first_air_date'] ?? row['release_date'],
+  ).split('-').first;
   return entry.releaseYear.isNotEmpty && year == entry.releaseYear;
 }

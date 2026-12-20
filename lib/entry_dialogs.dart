@@ -1096,8 +1096,9 @@ class _EntryDialogState extends State<EntryDialog> {
                           labelText: 'Progresso de leitura (%)',
                         ),
                         validator: (value) {
-                          if (value == null || value.trim().isEmpty)
+                          if (value == null || value.trim().isEmpty) {
                             return null;
+                          }
                           final percent = int.tryParse(value);
                           return percent == null || percent < 0 || percent > 100
                               ? 'Informe um valor de 0 a 100'

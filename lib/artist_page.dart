@@ -91,8 +91,9 @@ class _ArtistPageState extends State<ArtistPage> {
           prefs,
           isCancelled: () => !mounted,
         );
-        result = await ArtistFilmography(client!)
-            .load(widget.artist, tmdb: key, page: next);
+        result = await ArtistFilmography(
+          client!,
+        ).load(widget.artist, tmdb: key, page: next);
         partial = client!.usedStaleData;
       }
       if (!mounted) return;

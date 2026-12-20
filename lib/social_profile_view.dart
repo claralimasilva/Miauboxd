@@ -45,10 +45,11 @@ String _kindLabel(MediaKind kind) => switch (kind) {
   MediaKind.book => 'Livros',
 };
 
-typedef ProfileBatchWorks = Future<bool> Function(
-  Map<String, String> expected,
-  BulkWorkSelection selection,
-);
+typedef ProfileBatchWorks =
+    Future<bool> Function(
+      Map<String, String> expected,
+      BulkWorkSelection selection,
+    );
 
 /// Identical header and library grouping for owner and visitor. The caller
 /// supplies only entries authorized for that audience, never a private backup.
@@ -189,15 +190,16 @@ class _ProfileShortcut extends StatelessWidget {
             CircleAvatar(
               radius: 24,
               backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
-              foregroundColor: Theme.of(context)
-                  .colorScheme
-                  .onSecondaryContainer,
+              foregroundColor: Theme.of(
+                context,
+              ).colorScheme.onSecondaryContainer,
               child: icon,
             ),
             const SizedBox(height: 5),
             DefaultTextStyle(
-              style: Theme.of(context).textTheme.labelSmall!
-                  .copyWith(fontSize: 12),
+              style: Theme.of(
+                context,
+              ).textTheme.labelSmall!.copyWith(fontSize: 12),
               textAlign: TextAlign.center,
               child: SizedBox(
                 width: double.infinity,
@@ -1101,8 +1103,9 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
             _libraryReadFailed = true;
           });
         }
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
       }
     } finally {
       if (mounted) setState(() => _changing = false);
@@ -1118,134 +1121,131 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Perfil')),
-    body:
-        FutureBuilder<
-          (SocialPerson?, (int, int)?, List<SharedWorkCount>, bool?)
-        >(
-          future: _person,
-          builder: (context, snapshot) {
-            final refreshing = snapshot.connectionState != ConnectionState.done;
-            if (refreshing && !snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final person = snapshot.data?.$1;
-            if (snapshot.hasError || person == null) {
-              return RefreshIndicator(
-                onRefresh: _refreshFromGesture,
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(16),
+    body: FutureBuilder<(SocialPerson?, (int, int)?, List<SharedWorkCount>, bool?)>(
+      future: _person,
+      builder: (context, snapshot) {
+        final refreshing = snapshot.connectionState != ConnectionState.done;
+        if (refreshing && !snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final person = snapshot.data?.$1;
+        if (snapshot.hasError || person == null) {
+          return RefreshIndicator(
+            onRefresh: _refreshFromGesture,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              children: [
+                const Center(child: Text('Perfil indisponível.')),
+                Center(
+                  child: TextButton(
+                    onPressed: _refresh,
+                    child: const Text('Tentar novamente'),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+        final works = snapshot.data!.$3;
+        final status = snapshot.data!.$4;
+        final allowed =
+            person.id == widget.expectedUser ||
+            !person.isPrivate ||
+            status == true;
+        final showLibrary =
+            allowed &&
+            !_relationshipUnknown &&
+            !_libraryReadFailed &&
+            (!refreshing || !person.isPrivate) &&
+            person.shareLibrary != false &&
+            (person.shareLibrary == true || works.isNotEmpty);
+        return RefreshIndicator(
+          onRefresh: _refreshFromGesture,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (refreshing) const LinearProgressIndicator(),
+              if (person.id != widget.expectedUser)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: SocialReportButton(
+                    user: widget.expectedUser,
+                    target: person.id,
+                    scope: 4,
+                  ),
+                ),
+              SocialProfileView(
+                name: person.name,
+                username: person.username,
+                biography: person.biography,
+                avatar: person.avatar,
+                photoPng: refreshing ? null : person.photoPng,
+                counts: snapshot.data?.$2,
+                headerAction: Column(
                   children: [
-                    const Center(child: Text('Perfil indisponível.')),
-                    Center(
-                      child: TextButton(
-                        onPressed: _refresh,
-                        child: const Text('Tentar novamente'),
+                    if (person.id != widget.expectedUser)
+                      FilledButton(
+                        onPressed: _changing || refreshing
+                            ? null
+                            : _relationshipUnknown
+                            ? _refresh
+                            : () => _toggleFollow(
+                                person,
+                                snapshot.data!.$2,
+                                snapshot.data!.$3,
+                                snapshot.data!.$4,
+                              ),
+                        child: Text(
+                          _relationshipUnknown
+                              ? 'Atualizar relação'
+                              : snapshot.data?.$4 == true
+                              ? 'Seguindo'
+                              : snapshot.data?.$4 == false
+                              ? 'Solicitado'
+                              : person.isPrivate
+                              ? 'Solicitar para seguir'
+                              : 'Seguir',
+                        ),
                       ),
-                    ),
+                    if (normalizeProfileHandle(person.username) != null)
+                      OutlinedButton.icon(
+                        onPressed: () => SharePlus.instance.share(
+                          ShareParams(
+                            text: profileShareMessage(person.username),
+                          ),
+                        ),
+                        icon: const Icon(Icons.share_outlined),
+                        label: const Text('Compartilhar perfil'),
+                      ),
                   ],
                 ),
-              );
-            }
-            final works = snapshot.data!.$3;
-            final status = snapshot.data!.$4;
-            final allowed =
-                person.id == widget.expectedUser ||
-                !person.isPrivate ||
-                status == true;
-            final showLibrary =
-                allowed &&
-                !_relationshipUnknown &&
-                !_libraryReadFailed &&
-                (!refreshing || !person.isPrivate) &&
-                person.shareLibrary != false &&
-                (person.shareLibrary == true || works.isNotEmpty);
-            return RefreshIndicator(
-              onRefresh: _refreshFromGesture,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
-                children: [
-                  if (refreshing) const LinearProgressIndicator(),
-                  if (person.id != widget.expectedUser)
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: SocialReportButton(
+                remoteLibrary: showLibrary
+                    ? RemoteLibrarySections(
+                        owner: widget.profileId,
                         user: widget.expectedUser,
-                        target: person.id,
-                        scope: 4,
-                      ),
-                    ),
-                  SocialProfileView(
-                    name: person.name,
-                    username: person.username,
-                    biography: person.biography,
-                    avatar: person.avatar,
-                    photoPng: refreshing ? null : person.photoPng,
-                    counts: snapshot.data?.$2,
-                    headerAction: Column(
-                      children: [
-                        if (person.id != widget.expectedUser)
-                          FilledButton(
-                            onPressed: _changing || refreshing
-                                ? null
-                                : _relationshipUnknown
-                                ? _refresh
-                                : () => _toggleFollow(
-                                    person,
-                                    snapshot.data!.$2,
-                                    snapshot.data!.$3,
-                                    snapshot.data!.$4,
-                                  ),
-                            child: Text(
-                              _relationshipUnknown
-                                  ? 'Atualizar relação'
-                                  : snapshot.data?.$4 == true
-                                  ? 'Seguindo'
-                                  : snapshot.data?.$4 == false
-                                  ? 'Solicitado'
-                                  : person.isPrivate
-                                  ? 'Solicitar para seguir'
-                                  : 'Seguir',
-                            ),
-                          ),
-                        if (normalizeProfileHandle(person.username) != null)
-                          OutlinedButton.icon(
-                            onPressed: () => SharePlus.instance.share(
-                              ShareParams(
-                                text: profileShareMessage(person.username),
-                              ),
-                            ),
-                            icon: const Icon(Icons.share_outlined),
-                            label: const Text('Compartilhar perfil'),
-                          ),
-                      ],
-                    ),
-                    remoteLibrary: showLibrary
-                        ? RemoteLibrarySections(
-                            owner: widget.profileId,
-                            user: widget.expectedUser,
-                            counts: works,
-                            onOpen: widget.onOpen,
-                            onReturn: () async {
-                              if (mounted && !_changing) _refreshIfStale();
-                            },
-                          )
-                        : null,
-                    unavailableMessage: refreshing
-                        ? 'Atualizando biblioteca…'
-                        : _libraryReadFailed
-                        ? 'Não foi possível atualizar a biblioteca.'
-                        : !allowed
-                        ? 'Biblioteca privada. Disponível para seguidores aprovados.'
-                        : person.shareLibrary == false
-                        ? 'Este perfil não compartilha a biblioteca.'
-                        : 'Nenhuma obra compartilhada ou acesso restrito.',
-                  ),
-                ],
+                        counts: works,
+                        onOpen: widget.onOpen,
+                        onReturn: () async {
+                          if (mounted && !_changing) _refreshIfStale();
+                        },
+                      )
+                    : null,
+                unavailableMessage: refreshing
+                    ? 'Atualizando biblioteca…'
+                    : _libraryReadFailed
+                    ? 'Não foi possível atualizar a biblioteca.'
+                    : !allowed
+                    ? 'Biblioteca privada. Disponível para seguidores aprovados.'
+                    : person.shareLibrary == false
+                    ? 'Este perfil não compartilha a biblioteca.'
+                    : 'Nenhuma obra compartilhada ou acesso restrito.',
               ),
-            );
-          },
-        ),
+            ],
+          ),
+        );
+      },
+    ),
   );
 }

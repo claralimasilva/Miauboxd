@@ -583,8 +583,9 @@ class _CatalogSettingsState extends State<CatalogSettings> {
         testing = null;
         statuses.remove(key);
       });
-      ScaffoldMessenger.of(this.context)
-          .showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(
+        this.context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -1476,9 +1477,9 @@ class _DiscoverPageState extends State<DiscoverPage>
     var favorites = <String>{};
     if (store != null) {
       try {
-        favorites = ArtistFavoriteStore(prefs).favorites
-            .map((artist) => artist.id)
-            .toSet();
+        favorites = ArtistFavoriteStore(
+          prefs,
+        ).favorites.map((artist) => artist.id).toSet();
       } catch (_) {
         /* Keep malformed data untouched. */
       }
@@ -1698,8 +1699,9 @@ class _DiscoverPageState extends State<DiscoverPage>
   // Keep the general tab's existing mode and cache keys. Individual tabs
   // expose the separate charts rather than mixing premiere and popularity.
   List<String> _charts(MediaKind kind, MediaKind? selected, String search) {
-    if (kind == MediaKind.book)
+    if (kind == MediaKind.book) {
       return search.isEmpty ? const [] : const ['popular'];
+    }
     if (search.isNotEmpty) return ['popular'];
     if (selected != null) {
       return [
@@ -1943,8 +1945,9 @@ class _DiscoverPageState extends State<DiscoverPage>
     _openingWork = true;
     final term = submitted;
     try {
-      if (term.isNotEmpty)
+      if (term.isNotEmpty) {
         await learnIntent(workSearchCategory(entry.kind), term);
+      }
       if (!widget.deferDetails && isOnlineCatalogEntry(entry)) {
         try {
           entry = await (await catalogFuture).details(

@@ -29,13 +29,15 @@ String? _bookCatalogId(String raw) {
     }
     if (checksum % 11 != 0) return null;
     digits = '978${digits.substring(0, 9)}';
-    final score = Iterable<int>.generate(12)
-        .fold(0, (sum, i) => sum + int.parse(digits[i]) * (i.isEven ? 1 : 3));
+    final score = Iterable<int>.generate(
+      12,
+    ).fold(0, (sum, i) => sum + int.parse(digits[i]) * (i.isEven ? 1 : 3));
     digits += ((10 - score % 10) % 10).toString();
   }
   if (!RegExp(r'^97[89]\d{10}$').hasMatch(digits)) return null;
-  final score = Iterable<int>.generate(13)
-      .fold(0, (sum, i) => sum + int.parse(digits[i]) * (i.isEven ? 1 : 3));
+  final score = Iterable<int>.generate(
+    13,
+  ).fold(0, (sum, i) => sum + int.parse(digits[i]) * (i.isEven ? 1 : 3));
   return score % 10 == 0 ? 'isbn:$digits' : null;
 }
 

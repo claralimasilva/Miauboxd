@@ -103,8 +103,9 @@ class _BackupPanelState extends State<BackupPanel> {
       ),
     );
     if (file != null && mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Backup exportado.')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Backup exportado.')));
     }
   }
 
@@ -223,8 +224,9 @@ class _BackupPanelState extends State<BackupPanel> {
       bytes: Uint8List.fromList(utf8.encode(exportLibraryCsv(widget.entries))),
     );
     if (saved != null && mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('CSV exportado.')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('CSV exportado.')));
     }
   }
 

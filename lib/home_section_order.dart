@@ -74,9 +74,9 @@ List<HomeOrder> wishlistOrders(MediaKind kind) => [
 
 HomeOrder readWishlistOrder(SharedPreferences prefs, bool game) {
   final value = prefs.getString(wishlistOrderKey(game));
-  return wishlistOrders(game ? MediaKind.game : MediaKind.series)
-          .where((order) => order.name == value)
-          .firstOrNull ??
+  return wishlistOrders(
+        game ? MediaKind.game : MediaKind.series,
+      ).where((order) => order.name == value).firstOrNull ??
       HomeOrder.original;
 }
 
