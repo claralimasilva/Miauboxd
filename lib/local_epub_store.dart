@@ -51,7 +51,9 @@ class LocalEpubStore {
         version: 2,
         onUpgrade: (database, oldVersion, _) async {
           if (oldVersion < 2) {
-            await database.execute('ALTER TABLE epub_documents ADD COLUMN numbered_pages INTEGER');
+            await database.execute(
+              'ALTER TABLE epub_documents ADD COLUMN numbered_pages INTEGER',
+            );
           }
         },
         onConfigure: (database) async {

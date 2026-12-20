@@ -138,7 +138,10 @@ int? _numberedPages(
     final navParent = navPath.substring(0, navPath.lastIndexOf('/') + 1);
     final lists = _elements(_xml(zip.read(navPath)), 'nav').where(
       (nav) =>
-          (nav.getAttribute('type', namespaceUri: 'http://www.idpf.org/2007/ops') ??
+          (nav.getAttribute(
+                    'type',
+                    namespaceUri: 'http://www.idpf.org/2007/ops',
+                  ) ??
                   '')
               .split(RegExp(r'\s+'))
               .contains('page-list'),
@@ -150,8 +153,11 @@ int? _numberedPages(
       final label = link.innerText.trim();
       if (!RegExp(r'^[1-9][0-9]{0,4}$').hasMatch(label)) {
         // Roman numerals for introductory leaves do not change the total.
-        if (page == 0 && RegExp(r'^[ivxlcdm]{1,12}$', caseSensitive: false)
-            .hasMatch(label)) {
+        if (page == 0 &&
+            RegExp(
+              r'^[ivxlcdm]{1,12}$',
+              caseSensitive: false,
+            ).hasMatch(label)) {
           continue;
         }
         return null;
@@ -163,7 +169,8 @@ int? _numberedPages(
       final path = _resolve(navParent, parts.first);
       final fragment = parts.length == 2 ? Uri.decodeComponent(parts.last) : '';
       if (!linearPaths.contains(path) ||
-          !_safe(fragment) || fragment.length > 256 ||
+          !_safe(fragment) ||
+          fragment.length > 256 ||
           !targets.add((path, fragment))) {
         return null;
       }

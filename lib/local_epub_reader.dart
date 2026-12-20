@@ -245,8 +245,9 @@ class EpubDetailsActions extends StatefulWidget {
 }
 
 class _EpubDetailsActionsState extends State<EpubDetailsActions> {
-  late Future<({bool hasFile, int? pages})> _available =
-      EpubShelf.pagination(widget.bookId);
+  late Future<({bool hasFile, int? pages})> _available = EpubShelf.pagination(
+    widget.bookId,
+  );
   bool _busy = false;
   String? _notice;
 
@@ -258,7 +259,8 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
   }
 
   void _refresh() {
-    if (mounted) setState(() => _available = EpubShelf.pagination(widget.bookId));
+    if (mounted)
+      setState(() => _available = EpubShelf.pagination(widget.bookId));
   }
 
   @override
@@ -398,59 +400,60 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
   });
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<({bool hasFile, int? pages})>(
-    future: _available,
-    builder: (context, snapshot) {
-      final hasFile =
-          snapshot.connectionState == ConnectionState.done &&
-          snapshot.data?.hasFile == true;
-      final pages = hasFile ? snapshot.data?.pages : null;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
+  Widget build(BuildContext context) =>
+      FutureBuilder<({bool hasFile, int? pages})>(
+        future: _available,
+        builder: (context, snapshot) {
+          final hasFile =
+              snapshot.connectionState == ConnectionState.done &&
+              snapshot.data?.hasFile == true;
+          final pages = hasFile ? snapshot.data?.pages : null;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (hasFile)
-                FilledButton.tonalIcon(
-                  onPressed: _busy ? null : _read,
-                  icon: const Icon(Icons.menu_book_rounded),
-                  label: const Text('Ler EPUB'),
-                ),
-              OutlinedButton.icon(
-                onPressed:
-                    _busy || (!widget.saved && widget.ensureSaved == null)
-                    ? null
-                    : () => _choose(replacing: hasFile),
-                icon: const Icon(Icons.attach_file_rounded),
-                label: Text(hasFile ? 'Trocar EPUB' : 'Anexar EPUB'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  if (hasFile)
+                    FilledButton.tonalIcon(
+                      onPressed: _busy ? null : _read,
+                      icon: const Icon(Icons.menu_book_rounded),
+                      label: const Text('Ler EPUB'),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed:
+                        _busy || (!widget.saved && widget.ensureSaved == null)
+                        ? null
+                        : () => _choose(replacing: hasFile),
+                    icon: const Icon(Icons.attach_file_rounded),
+                    label: Text(hasFile ? 'Trocar EPUB' : 'Anexar EPUB'),
+                  ),
+                  if (hasFile)
+                    IconButton(
+                      tooltip: 'Remover EPUB deste dispositivo',
+                      onPressed: _busy ? null : _remove,
+                      icon: const Icon(Icons.delete_outline_rounded),
+                    ),
+                ],
               ),
               if (hasFile)
-                IconButton(
-                  tooltip: 'Remover EPUB deste dispositivo',
-                  onPressed: _busy ? null : _remove,
-                  icon: const Icon(Icons.delete_outline_rounded),
+                Text(
+                  pages == null
+                      ? 'EPUB sem páginas numeradas fixas.'
+                      : 'EPUB: $pages páginas numeradas.',
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
+              if (_busy) const LinearProgressIndicator(),
+              Text(
+                _notice ??
+                    'Arquivo só neste dispositivo. Não entra no backup Miau.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ],
-          ),
-          if (hasFile)
-            Text(
-              pages == null
-                  ? 'EPUB sem páginas numeradas fixas.'
-                  : 'EPUB: $pages páginas numeradas.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          if (_busy) const LinearProgressIndicator(),
-          Text(
-            _notice ??
-                'Arquivo só neste dispositivo. Não entra no backup Miau.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
+          );
+        },
       );
-    },
-  );
 }
 
 class EpubReadingPage extends StatefulWidget {

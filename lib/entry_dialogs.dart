@@ -1379,7 +1379,9 @@ class _EntryDialogState extends State<EntryDialog> {
                                 : bookPublisher.text.trim())
                           : '',
                       bookCharacters: book
-                          ? normalizeBookCharacters(bookCharacters.text.split('\n'))
+                          ? normalizeBookCharacters(
+                              bookCharacters.text.split('\n'),
+                            )
                           : const [],
                       bookIsbn: currentEntry?.bookIsbn ?? '',
                       bookLanguage: currentEntry?.bookLanguage ?? '',

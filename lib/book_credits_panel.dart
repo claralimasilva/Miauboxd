@@ -82,7 +82,9 @@ class BookAuthorCatalog {
   static String _text(Object? data, int limit) {
     if (data is! String) return '';
     final cleaned = data.replaceAll(RegExp(r'<[^>]*>'), '').trim();
-    return cleaned.length <= limit ? cleaned : '${cleaned.substring(0, limit)}…';
+    return cleaned.length <= limit
+        ? cleaned
+        : '${cleaned.substring(0, limit)}…';
   }
 
   Future<Map<String, dynamic>?> _json(String path) async {
@@ -109,7 +111,11 @@ class BookAuthorCatalog {
 }
 
 class BookCreditsPanel extends StatefulWidget {
-  const BookCreditsPanel({super.key, required this.entry, required this.characters});
+  const BookCreditsPanel({
+    super.key,
+    required this.entry,
+    required this.characters,
+  });
 
   final MediaEntry? entry;
   final TextEditingController characters;
@@ -133,7 +139,9 @@ class _BookCreditsPanelState extends State<BookCreditsPanel> {
             tilePadding: EdgeInsets.zero,
             leading: const Icon(Icons.edit_note_rounded),
             title: const Text('Autoria'),
-            subtitle: Text(entry.bookAuthor.isEmpty ? 'Não informada' : entry.bookAuthor),
+            subtitle: Text(
+              entry.bookAuthor.isEmpty ? 'Não informada' : entry.bookAuthor,
+            ),
             onExpansionChanged: (expanded) {
               if (expanded && _credit == null) {
                 setState(() => _credit = _authors.load(entry));
@@ -156,7 +164,10 @@ class _BookCreditsPanelState extends State<BookCreditsPanel> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(credit.name, style: Theme.of(context).textTheme.titleSmall),
+                      Text(
+                        credit.name,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
                       if (credit.bio.isNotEmpty) SelectableText(credit.bio),
                       TextButton(
                         onPressed: () async => launchUrl(

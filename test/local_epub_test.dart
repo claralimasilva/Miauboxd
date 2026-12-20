@@ -11,7 +11,10 @@ const container = '''
 </container>
 ''';
 
-String package([String firstHref = 'text/caf%C3%A9.xhtml', bool hasNav = false]) =>
+String package([
+  String firstHref = 'text/caf%C3%A9.xhtml',
+  bool hasNav = false,
+]) =>
     '''
 <package xmlns="http://www.idpf.org/2007/opf"
     xmlns:dc="http://purl.org/dc/elements/1.1/">
@@ -40,7 +43,9 @@ Uint8List epub({
   final a = Archive()
     ..addFile(ArchiveFile.string('mimetype', 'application/epub+zip'))
     ..addFile(ArchiveFile.string('META-INF/container.xml', container))
-    ..addFile(ArchiveFile.string('OPS/package.opf', package(firstHref, nav != null)))
+    ..addFile(
+      ArchiveFile.string('OPS/package.opf', package(firstHref, nav != null)),
+    )
     ..addFile(
       ArchiveFile.string(
         'OPS/text/second.xhtml',
@@ -56,7 +61,8 @@ Uint8List epub({
 
 void main() {
   test('counts only declared numeric EPUB page-list destinations', () {
-    String nav(String links) => '''
+    String nav(String links) =>
+        '''
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
 <body><nav epub:type="page-list"><ol>$links</ol></nav></body></html>
 ''';
@@ -66,15 +72,31 @@ void main() {
     expect(LocalEpub.parse(epub()).numberedPages, isNull);
     expect(LocalEpub.parse(epub(nav: nav(second))).numberedPages, isNull);
     expect(
-      LocalEpub.parse(epub(nav: nav(first + second.replaceFirst(
-        'text/second.xhtml#two', 'https://example.invalid/book#two',
-      )))).numberedPages,
+      LocalEpub.parse(
+        epub(
+          nav: nav(
+            first +
+                second.replaceFirst(
+                  'text/second.xhtml#two',
+                  'https://example.invalid/book#two',
+                ),
+          ),
+        ),
+      ).numberedPages,
       isNull,
     );
     expect(
-      LocalEpub.parse(epub(nav: nav(first + second.replaceFirst(
-        'text/second.xhtml#two', 'text/caf%C3%A9.xhtml#one',
-      )))).numberedPages,
+      LocalEpub.parse(
+        epub(
+          nav: nav(
+            first +
+                second.replaceFirst(
+                  'text/second.xhtml#two',
+                  'text/caf%C3%A9.xhtml#one',
+                ),
+          ),
+        ),
+      ).numberedPages,
       isNull,
     );
   });

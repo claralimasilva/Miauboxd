@@ -864,23 +864,35 @@ class Catalog {
   }) async {
     if (entry.kind == MediaKind.book) {
       if (!missingWorkMetadata(entry) && entry.total > 0) return entry;
-      final ids = {...catalogIdentifiers(entry), entry.id, ...entry.externalIds};
-      final id = ids.where((i) => i.startsWith('isbn:')).firstOrNull ??
+      final ids = {
+        ...catalogIdentifiers(entry),
+        entry.id,
+        ...entry.externalIds,
+      };
+      final id =
+          ids.where((i) => i.startsWith('isbn:')).firstOrNull ??
           ids.where((i) => i.startsWith('openlibrary:')).firstOrNull ??
-          ids.where((i) => i.startsWith('google:')).firstOrNull ?? entry.id;
+          ids.where((i) => i.startsWith('google:')).firstOrNull ??
+          entry.id;
       final details = await _bookCatalog.details(id, entry.bookIsbn);
       if (details == null) return entry;
-      final enriched = fillMissingWorkMetadata(entry, MediaEntry.fromJson({
-        ...entry.toJson(),
-        'poster': details.coverUrl,
-        'synopsis': cleanText(details.description),
-        'externalIds': [
-          ...entry.externalIds,
-          if (details.workKey.isNotEmpty) 'openlibrary:${details.workKey}',
-        ],
-      }));
+      final enriched = fillMissingWorkMetadata(
+        entry,
+        MediaEntry.fromJson({
+          ...entry.toJson(),
+          'poster': details.coverUrl,
+          'synopsis': cleanText(details.description),
+          'externalIds': [
+            ...entry.externalIds,
+            if (details.workKey.isNotEmpty) 'openlibrary:${details.workKey}',
+          ],
+        }),
+      );
       final pages = details.pageCount;
-      final newTotal = entry.total <= 0 && pages != null && pages > 0 && pages <= 1000000 ? pages : null;
+      final newTotal =
+          entry.total <= 0 && pages != null && pages > 0 && pages <= 1000000
+          ? pages
+          : null;
       if (details.workKey.isEmpty && newTotal == null) return enriched;
       return MediaEntry.fromJson({
         ...enriched.toJson(),
@@ -890,7 +902,8 @@ class Catalog {
               ? (newTotal * entry.bookProgressPercent! + 99) ~/ 100
               : entry.progress.clamp(0, newTotal).toInt(),
         },
-        'externalIds': {...enriched.externalIds,
+        'externalIds': {
+          ...enriched.externalIds,
           if (details.workKey.isNotEmpty) 'openlibrary:${details.workKey}',
         }.toList(),
       });
