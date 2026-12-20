@@ -519,7 +519,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         final font = value['font'];
         final spacing = value['spacing'];
         if (font is num) _font = font.toDouble().clamp(14.0, 34.0).toDouble();
-        if (spacing is num) _spacing = spacing.toDouble().clamp(1.2, 2.2).toDouble();
+        if (spacing is num)
+          _spacing = spacing.toDouble().clamp(1.2, 2.2).toDouble();
         _bookStyle = value['bookStyle'] == true;
       });
     } catch (_) {
@@ -531,12 +532,15 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!mounted) return;
-      await prefs.setString(_appearanceKey, jsonEncode({
-        'appearance': _appearance,
-        'font': _font,
-        'spacing': _spacing,
-        'bookStyle': _bookStyle,
-      }));
+      await prefs.setString(
+        _appearanceKey,
+        jsonEncode({
+          'appearance': _appearance,
+          'font': _font,
+          'spacing': _spacing,
+          'bookStyle': _bookStyle,
+        }),
+      );
     } catch (_) {
       // Reading continues with the current session's appearance.
     }
@@ -566,7 +570,10 @@ class _EpubReadingPageState extends State<EpubReadingPage>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Aparência da leitura', style: Theme.of(context).textTheme.titleLarge),
+                Text(
+                  'Aparência da leitura',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
                 DropdownButton<String>(
                   isExpanded: true,
                   value: _appearance,
@@ -583,7 +590,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Estilo do livro'),
-                  subtitle: const Text('Destaca títulos, citações, listas e blocos pré-formatados.'),
+                  subtitle: const Text(
+                    'Destaca títulos, citações, listas e blocos pré-formatados.',
+                  ),
                   value: _bookStyle,
                   onChanged: (value) => change(() => _bookStyle = value),
                 ),
@@ -707,9 +716,21 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   Widget build(BuildContext context) {
     final current = Theme.of(context);
     final palette = switch (_appearance) {
-      'dark' => (Brightness.dark, const Color(0xFF151419), const Color(0xFFF3EEF5)),
-      'light' => (Brightness.light, const Color(0xFFFFFBFE), const Color(0xFF241A22)),
-      'sepia' => (Brightness.light, const Color(0xFFF5E8CB), const Color(0xFF392B21)),
+      'dark' => (
+        Brightness.dark,
+        const Color(0xFF151419),
+        const Color(0xFFF3EEF5),
+      ),
+      'light' => (
+        Brightness.light,
+        const Color(0xFFFFFBFE),
+        const Color(0xFF241A22),
+      ),
+      'sepia' => (
+        Brightness.light,
+        const Color(0xFFF5E8CB),
+        const Color(0xFF392B21),
+      ),
       _ => null,
     };
     if (palette == null) return _reader(context);
@@ -722,14 +743,16 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       ).copyWith(surface: surface, onSurface: foreground),
       scaffoldBackgroundColor: surface,
     );
-    return Theme(data: theme, child: Builder(builder: _reader));
+    return Theme(
+      data: theme,
+      child: Builder(builder: _reader),
+    );
   }
 
   Widget _pageText(BuildContext context, _EpubPage page) {
-    final style = Theme.of(context).textTheme.bodyLarge?.copyWith(
-      fontSize: _font,
-      height: _spacing,
-    );
+    final style = Theme.of(
+      context,
+    ).textTheme.bodyLarge?.copyWith(fontSize: _font, height: _spacing);
     if (!_bookStyle || page.parts.isEmpty) {
       return SelectableText(page.text, style: style);
     }
@@ -738,11 +761,19 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         children: [
           for (final (index, part) in page.parts.indexed)
             TextSpan(
-              text: '${index == 0 ? '' : '\n\n'}${part.$2 == LocalEpubBlock.listItem ? '• ' : ''}${part.$1}',
+              text:
+                  '${index == 0 ? '' : '\n\n'}${part.$2 == LocalEpubBlock.listItem ? '• ' : ''}${part.$1}',
               style: switch (part.$2) {
-                LocalEpubBlock.heading => TextStyle(fontSize: _font * 1.25, fontWeight: FontWeight.bold),
-                LocalEpubBlock.quotation => const TextStyle(fontStyle: FontStyle.italic),
-                LocalEpubBlock.verse => const TextStyle(fontFamily: 'monospace'),
+                LocalEpubBlock.heading => TextStyle(
+                  fontSize: _font * 1.25,
+                  fontWeight: FontWeight.bold,
+                ),
+                LocalEpubBlock.quotation => const TextStyle(
+                  fontStyle: FontStyle.italic,
+                ),
+                LocalEpubBlock.verse => const TextStyle(
+                  fontFamily: 'monospace',
+                ),
                 _ => null,
               },
             ),

@@ -243,7 +243,12 @@ LocalEpubChapter? _chapter(Uint8List bytes) {
       } else {
         if (blocks.contains(name)) flush();
         final style = switch (name) {
-          'h1' || 'h2' || 'h3' || 'h4' || 'h5' || 'h6' => LocalEpubBlock.heading,
+          'h1' ||
+          'h2' ||
+          'h3' ||
+          'h4' ||
+          'h5' ||
+          'h6' => LocalEpubBlock.heading,
           'blockquote' => LocalEpubBlock.quotation,
           'li' => LocalEpubBlock.listItem,
           'pre' => LocalEpubBlock.verse,

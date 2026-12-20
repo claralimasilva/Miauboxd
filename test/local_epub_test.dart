@@ -53,7 +53,9 @@ Uint8List epub({
 
 void main() {
   test('keeps only semantic formatting for readable blocks', () {
-    final book = LocalEpub.parse(epub(firstChapter: '''
+    final book = LocalEpub.parse(
+      epub(
+        firstChapter: '''
       <html><body>
         <h1>Começo</h1>
         <blockquote><p>Uma citação</p></blockquote>
@@ -62,7 +64,9 @@ void main() {
         <p>Prosa</p>
         <style>@import url(https://example.invalid/)</style>
       </body></html>
-    '''));
+    ''',
+      ),
+    );
     expect(book.chapters.first.blocks, [
       LocalEpubBlock.heading,
       LocalEpubBlock.quotation,
