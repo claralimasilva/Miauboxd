@@ -565,6 +565,7 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final checkOpening = _notificationOpening.onLifecycle(state);
     if (state != AppLifecycleState.resumed) socialTimer?.cancel();
     if (state == AppLifecycleState.resumed) {
       _updatePatinhasSeason();
@@ -586,14 +587,65 @@ class _LibraryScreenState extends State<LibraryScreen>
       syncSteamOnOpen();
       syncPlayStationOnOpen();
       unawaited(AndroidSocialPush.sync());
-      unawaited(_openDestinationsAndCampaign());
+      unawaited(
+        _openDestinationsAndCampaign().then((_) async {
+          if (checkOpening) await _requestOpeningNotificationPermission();
+        }),
+      );
     }
   }
 
-  // Ask only on a normal startup, never on every resume or tab change.
-  // A refusal is respected; a deliberate opt-out in the center is permanent
-  // until the user explicitly enables it again.
+  final _notificationOpening = NotificationOpeningGate();
   bool _startupNoticePromptBusy = false;
+
+  Future<void> _requestOpeningNotificationPermission() async {
+    if (!mounted ||
+        !isAndroidNative ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        !_notificationOpening.beginPrompt()) {
+      return;
+    }
+    try {
+      final status = await androidServices.invokeMethod<String>(
+        'notificationPermissionPromptState',
+      );
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      if (status == 'request') {
+        await androidServices.invokeMethod<bool>('requestNotifications');
+      } else if (status == 'settings') {
+        final open = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Notificações desativadas'),
+            content: const Text(
+              'Se quiser receber avisos do Miauboxd, você pode ativar as notificações nos Ajustes do Android.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Agora não'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Abrir ajustes'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || open != true) return;
+        _notificationOpening.openingSettings();
+        try {
+          await AndroidSocialPush.openSettings();
+        } catch (_) {
+          _notificationOpening.settingsFailed();
+        }
+      }
+    } catch (_) {
+      // An unavailable Android bridge must not interrupt opening the app.
+    } finally {
+      _notificationOpening.endPrompt();
+    }
+  }
 
   Future<void> _requestStartupNotifications() async {
     if (!mounted || !isAndroidNative || _startupNoticePromptBusy) return;
@@ -603,16 +655,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       final local = await AndroidSocialPush.state();
       if (!mounted || local.isEmpty) return;
       final prefs = widget.prefs;
-      const permissionKey = 'notification_permission_prompt_at_v1';
-      final last = prefs.getInt(permissionKey);
-      final now = DateTime.now().millisecondsSinceEpoch;
-      if ((prefs.getBool('notifications_enabled') ?? true) &&
-          local['allowed'] != true &&
-          (last == null ||
-              now - last >= const Duration(days: 7).inMilliseconds)) {
-        await prefs.setInt(permissionKey, now);
-        await androidServices.invokeMethod<bool>('requestNotifications');
-      }
+      await _requestOpeningNotificationPermission();
       if (!mounted) return;
       final cloud = MiauCloud(client);
       await cloud.readSession();

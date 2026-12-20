@@ -123,6 +123,7 @@ class MainActivity : FlutterActivity() {
                             val path = call.argument<String>("path")
                             result.success(path != null && verifyApk(path))
                         }
+                        "notificationPermissionPromptState" -> result.success(notificationPermissionPromptState())
                         "requestNotifications" -> {
                             if (Build.VERSION.SDK_INT >= 33 &&
                                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -201,10 +202,30 @@ class MainActivity : FlutterActivity() {
         return Build.VERSION.SDK_INT < 24 || manager.areNotificationsEnabled()
     }
 
+    private fun notificationPermissionPromptState(): String {
+        if (notificationsAllowed()) return "allowed"
+        if (Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            return "settings"
+        }
+        val denied = getPreferences(Context.MODE_PRIVATE).getBoolean("notificationPermissionDenied", false)
+        return if (!denied || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+            "request"
+        } else {
+            "settings"
+        }
+    }
+
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
         if (code == 7302) {
-            permissionResult?.success(results.firstOrNull() == PackageManager.PERMISSION_GRANTED && notificationsAllowed())
+            val decision = results.firstOrNull()
+            if (decision != null) {
+                getPreferences(Context.MODE_PRIVATE).edit()
+                    .putBoolean("notificationPermissionDenied", decision != PackageManager.PERMISSION_GRANTED)
+                    .apply()
+            }
+            permissionResult?.success(decision == PackageManager.PERMISSION_GRANTED && notificationsAllowed())
             permissionResult = null
         }
     }
