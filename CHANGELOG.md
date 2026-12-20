@@ -4,6 +4,10 @@
 
 - Adicione livros manualmente e marque como Fanfic para guardá-los numa seção privada do Início, da Lista e do Diário.
 
+- Exporte só os livros em CSV compatível com o Papel Amassado, sem incluir arquivos ou notas privadas. A importação guarda resenhas e notas privadas, estantes de origem e datas quando o CSV informa cada uma.
+
+- No Android, compartilhe o CSV direto com o Miauboxd. O app abre a prévia sem precisar salvar o arquivo antes.
+
 - No Início, toque no card do livro para ver os detalhes ou na capa com o selo para abrir o leitor.
 
 - Livros têm Autoria no lugar de Elenco, com biografia quando confirmada no catálogo. A seção Personagens permite guardar sua própria lista de nomes.

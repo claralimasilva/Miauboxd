@@ -307,9 +307,60 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
+  bool _sharedCsvBusy = false;
+  bool _sharedCsvQueued = false;
+
+  Future<bool> _openSharedCsv() async {
+    if (!mounted || !isAndroidNative) return false;
+    if (_sharedCsvBusy) {
+      _sharedCsvQueued = true;
+      return true;
+    }
+    _sharedCsvBusy = true;
+    final owner = view.prefs.getString(cloudLocalOwnerKey);
+    try {
+      final bytes = await androidServices.invokeMethod<Uint8List>(
+        'consumeSharedCsv',
+      );
+      if (!mounted || bytes == null) return false;
+      await importSharedPapelAmassadoCsv(
+        context,
+        bytes: bytes,
+        readEntries: () => items,
+        restore: (entries) async {
+          if (!mounted || owner != view.prefs.getString(cloudLocalOwnerKey)) {
+            return false;
+          }
+          return restoreAccountLibrary(entries);
+        },
+      );
+      return true;
+    } on MissingPluginException {
+      return false;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Não foi possível importar. Compartilhe um CSV válido do Papel Amassado, de até 10 MB.',
+            ),
+          ),
+        );
+      }
+      return true;
+    } finally {
+      _sharedCsvBusy = false;
+      if (_sharedCsvQueued && mounted) {
+        _sharedCsvQueued = false;
+        unawaited(_openSharedCsv());
+      }
+    }
+  }
+
   // Wait for the existing startup/deep-link handlers, not a fixed delay.
   // A normal home entry shows the campaign; a pushed destination wins.
   Future<void> _openDestinationsAndCampaign() async {
+    if (await _openSharedCsv()) return;
     await Future.wait<void>([
       openReleaseNotification(),
       openSocialPushInbox(),
@@ -992,6 +1043,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           if (call.method == 'socialInboxOpened') await openSocialPushInbox();
           if (call.method == 'profileOpened') await openSharedProfile();
           if (call.method == 'workOpened') await openSharedWorkLink();
+          if (call.method == 'sharedCsvOpened') await _openSharedCsv();
         });
       }
       if (items.length != original.length) {
