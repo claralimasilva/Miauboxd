@@ -255,18 +255,15 @@ class RemoteLibrarySections extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      for (final status in const [
+      for (final status in const <MediaStatus?>[
         MediaStatus.active,
         MediaStatus.completed,
         MediaStatus.planned,
+        MediaStatus.paused,
+        MediaStatus.dropped,
+        null,
       ])
         _section(context, status),
-      ProfileMoreFilters(
-        children: [
-          for (final status in const [MediaStatus.paused, MediaStatus.dropped, null])
-            _section(context, status),
-        ],
-      ),
     ],
   );
 
