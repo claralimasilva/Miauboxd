@@ -247,8 +247,9 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
         next,
         evaluateRewards: false,
         reconcileRewards: false,
-      ))
+      )) {
         return false;
+      }
       await restoreCloudExtras(payload, view.prefs);
       if (!mounted) return false;
       rebuild(() {
@@ -279,8 +280,9 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       while (mounted && pendingRewardCheck != null) {
         final next = pendingRewardCheck!;
         pendingRewardCheck = null;
-        if (next.ownerRevision != MiauCloud.localAccountRevision.value)
+        if (next.ownerRevision != MiauCloud.localAccountRevision.value) {
           continue;
+        }
         try {
           final unlocked = await MiauRewardStore(
             view.prefs,
@@ -293,12 +295,14 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
             view.prefs,
             next.entries,
           );
-          if (!next.announce || (unlocked.isEmpty && completedGoals.isEmpty))
+          if (!next.announce || (unlocked.isEmpty && completedGoals.isEmpty)) {
             continue;
+          }
           WidgetsBinding.instance.addPostFrameCallback((_) async {
             if (!mounted ||
-                next.ownerRevision != MiauCloud.localAccountRevision.value)
+                next.ownerRevision != MiauCloud.localAccountRevision.value) {
               return;
+            }
             final progress = rewardProgress(items);
             final stillEligible = unlocked
                 .where((reward) => progress[reward.metric]! >= reward.target)
@@ -307,8 +311,9 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
               await showMiauRewardPopup(context, stillEligible);
             }
             if (!mounted ||
-                next.ownerRevision != MiauCloud.localAccountRevision.value)
+                next.ownerRevision != MiauCloud.localAccountRevision.value) {
               return;
+            }
             final stillCompleted = completedGoals
                 .where((goal) => goal.progress(items) >= goal.target)
                 .toList();
