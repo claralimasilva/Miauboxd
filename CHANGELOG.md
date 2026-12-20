@@ -2,6 +2,14 @@
 
 - Anexe arquivos HTML salvos no aparelho (inclusive fanfics do AO3) e retome de onde parou. O leitor não abre links, scripts ou imagens externas, e o HTML não é enviado ao backup.
 - EPUB e HTML abrem com o Estilo do livro. O leitor aproveita fontes genéricas, cores legíveis, alinhamento, recuos e espaçamento compatíveis. Em Aparência da leitura, desligue o estilo ou personalize fonte, tamanho, espaçamento e modo claro, escuro ou sépia.
+- Personalize o leitor EPUB com temas claro, escuro e sépia, tamanho do texto e espaçamento. O modo Estilo do livro destaca títulos, citações, listas e blocos pré-formatados sem carregar scripts ou recursos externos.
+- Em Perfil → Ajustes → Catálogo e disponibilidade, configure e teste o servidor KOSync sem enviar livros ou progresso.
+
+- Toque no título ou na setinha para recolher cada categoria do Início sem escondê-la dos Ajustes.
+
+- Desbloqueie medalhas ao concluir livros e crie metas de leitura em Conquistas.
+- Encontre os livros que está lendo em Perfil → Biblioteca → Lendo, separados de Assistindo / Jogando.
+- Livros podem ter indicações próprias no Patinhas do Ano quando habilitados na edição.
 - Livros na busca, na estante e no Diário, com edições por ISBN, avaliações, resenhas e cards.
 - Importe a estante do Papel Amassado por CSV, com prévia e resenhas privadas por padrão.
 - Livros agora têm vitrine no Descobrir: veja Populares, Em alta, publicações recentes e sugestões em Para você, sem precisar pesquisar primeiro.
