@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:miauboxd/cloud_backup.dart';
 import 'package:miauboxd/social_connections_page.dart';
+import 'package:miauboxd/social_notifications.dart';
 
 void main() {
   testWidgets('only accepted friends are listed; requests use exact IDs', (
@@ -110,5 +111,46 @@ void main() {
       'miauboxd_friendship_inbox',
     ]);
     expect(tester.takeException(), isNull);
+  });
+
+  test('push resolves only the exact current incoming request', () async {
+    FlutterSecureStorage.setMockInitialValues({
+      MiauCloud.sessionKey: jsonEncode({
+        'user': {'id': 'owner'},
+        'access_token': 'access',
+        'refresh_token': 'refresh',
+        'local_expiry': DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch,
+      }),
+    });
+    const requestId = '01234567-1234-4321-1234-0123456789ab';
+    final actions = <Map>[];
+    String? sender;
+    final client = MockClient((request) async {
+      if (request.url.pathSegments.last == 'miauboxd_friendships') {
+        expect(request.url.queryParameters, {
+          'select': 'requested_by',
+          'request_id': 'eq.$requestId',
+          'accepted_at': 'is.null',
+          'limit': '1',
+        });
+        return http.Response(jsonEncode([
+          if (sender != null) {'requested_by': sender},
+        ]), 200);
+      }
+      expect(request.url.pathSegments.last, 'miauboxd_friendship_change');
+      actions.add(jsonDecode(request.body) as Map);
+      return http.Response('"friends"', 200);
+    });
+    final service = SocialNotifications(MiauCloud(client));
+    await service.resolvePushFriendRequest('owner', 'invalid', accept: true);
+    await service.resolvePushFriendRequest('owner', requestId, accept: true);
+    sender = 'owner';
+    await service.resolvePushFriendRequest('owner', requestId, accept: true);
+    expect(actions, isEmpty);
+    sender = 'other';
+    await service.resolvePushFriendRequest('owner', requestId, accept: true);
+    expect(actions, [
+      {'p_other': 'other', 'p_action': 'accept', 'p_request': requestId},
+    ]);
   });
 }
