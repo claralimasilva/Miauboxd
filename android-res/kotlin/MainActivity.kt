@@ -27,6 +27,7 @@ class MainActivity : FlutterActivity() {
     private var permissionResult: MethodChannel.Result? = null
     private var releaseChannel: MethodChannel? = null
     private var pendingReleaseEntry: String? = null
+    private var pendingReadingWidgetEntry: String? = null
     private var pendingOAuthCallback: String? = null
     private var pendingProfileHandle: String? = null
     private var pendingWorkLink: String? = null
@@ -152,6 +153,8 @@ class MainActivity : FlutterActivity() {
         if (pendingWorkLink != null) releaseChannel?.invokeMethod("workOpened", null)
         pendingReleaseEntry = intent.getStringExtra("releaseEntryId")
         releaseChannel?.invokeMethod("releaseOpened", pendingReleaseEntry)
+        pendingReadingWidgetEntry = intent.getStringExtra("readingWidgetEntryId")
+        if (pendingReadingWidgetEntry != null) releaseChannel?.invokeMethod("readingWidgetOpened", null)
     }
     private val notificationChannel = "miauboxd_reminders_v1"
 
@@ -161,6 +164,7 @@ class MainActivity : FlutterActivity() {
         captureProfileLink(intent)
         captureCsvShare(intent)
         pendingReleaseEntry = intent?.getStringExtra("releaseEntryId")
+        pendingReadingWidgetEntry = intent?.getStringExtra("readingWidgetEntryId")
         pendingSocialInbox = intent?.action == SocialPush.OPEN
         pendingSocialFeed = pendingSocialInbox && intent?.getBooleanExtra("socialFeed", false) == true
         pendingPricePromotions = pendingSocialInbox && intent?.getBooleanExtra("pricePromotions", false) == true
@@ -252,6 +256,11 @@ class MainActivity : FlutterActivity() {
                         "consumeProfileHandle" -> {
                             result.success(pendingProfileHandle)
                             pendingProfileHandle = null
+                        }
+                        "consumeReadingWidgetEntry" -> {
+                            result.success(pendingReadingWidgetEntry)
+                            pendingReadingWidgetEntry = null
+                            intent?.removeExtra("readingWidgetEntryId")
                         }
                         "consumeReleaseEntry" -> {
                             result.success(pendingReleaseEntry)

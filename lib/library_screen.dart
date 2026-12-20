@@ -363,6 +363,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (await _openSharedCsv()) return;
     await Future.wait<void>([
       openReleaseNotification(),
+      openReadingWidget(),
       openSocialPushInbox(),
       openSharedProfile(),
       openSharedWorkLink(),
@@ -590,6 +591,24 @@ class _LibraryScreenState extends State<LibraryScreen>
     } finally {
       client.close();
       _openingSocialInbox = false;
+    }
+  }
+
+  Future<void> openReadingWidget() async {
+    if (!isAndroidNative || !mounted) return;
+    try {
+      final id = await androidServices.invokeMethod<String>(
+        'consumeReadingWidgetEntry',
+      );
+      if (!mounted || id == null) return;
+      for (final item in items) {
+        if (item.id == id && canShowBookInHomeWidget(item)) {
+          await openHomeBook(item, null, true);
+          break;
+        }
+      }
+    } catch (_) {
+      // A stale launcher shortcut is safe to ignore.
     }
   }
 
@@ -1040,6 +1059,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       if (isAndroidNative) {
         androidServices.setMethodCallHandler((call) async {
           if (call.method == 'releaseOpened') await openReleaseNotification();
+          if (call.method == 'readingWidgetOpened') await openReadingWidget();
           if (call.method == 'socialInboxOpened') await openSocialPushInbox();
           if (call.method == 'profileOpened') await openSharedProfile();
           if (call.method == 'workOpened') await openSharedWorkLink();

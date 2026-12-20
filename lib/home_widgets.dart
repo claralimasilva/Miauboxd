@@ -13,6 +13,50 @@ import 'releases.dart';
 
 const homeWidgetThemeKey = 'home_widget_theme';
 
+/// The reading widget lives on the launcher, so keep private reading off it.
+bool canShowBookInHomeWidget(MediaEntry item) =>
+    item.kind == MediaKind.book &&
+    item.status == MediaStatus.active &&
+    !item.privateReview &&
+    item.toJson()['bookFanfic'] != true;
+
+int _mostRecentBookActivity(MediaEntry book) {
+  var latest = 0;
+  for (final event in book.history) {
+    final time = event.at.millisecondsSinceEpoch;
+    if (time > latest) latest = time;
+  }
+  return latest;
+}
+
+Map<String, Object>? _readingWidgetBook(Iterable<MediaEntry> items) {
+  MediaEntry? selected;
+  var latest = -1;
+  for (final book in items.where(canShowBookInHomeWidget)) {
+    final activity = _mostRecentBookActivity(book);
+    if (activity > latest) {
+      selected = book;
+      latest = activity;
+    }
+  }
+  final book = selected;
+  if (book == null) return null;
+  final percent = book.bookProgressPercent;
+  return {
+    'id': book.id,
+    'title': book.title,
+    'author': book.bookAuthor,
+    'image': book.poster,
+    'percent': ?percent,
+    if (book.total > 0)
+      'detail': '${book.progress.clamp(0, book.total)} de ${book.total} páginas'
+    else if (percent != null)
+      'detail': '$percent%'
+    else
+      'detail': 'Progresso não registrado',
+  };
+}
+
 Map<String, Object> homeWidgetSnapshot(
   Iterable<MediaEntry> entries,
   Iterable<EpisodeRelease> releases, {
@@ -28,8 +72,10 @@ Map<String, Object> homeWidgetSnapshot(
   final ordered =
       releases.where((row) => activeIds.contains(row.entryId)).toList()
         ..sort((a, b) => a.at.compareTo(b.at));
+  final reading = _readingWidgetBook(items);
   return {
     'theme': theme,
+    'reading': ?reading,
     'episode': [
       for (final item in active)
         {
