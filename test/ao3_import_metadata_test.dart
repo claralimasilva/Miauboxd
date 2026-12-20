@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/ao3_import_metadata.dart';
+import 'package:miauboxd/local_epub.dart';
 
 Ao3ImportMetadata? metadata(String source) =>
     Ao3ImportMetadata.tryParse(Uint8List.fromList(utf8.encode(source)));
@@ -31,6 +32,17 @@ $extra
 ''';
 
 void main() {
+  test('exposes verified file metadata through the reader attachment parser', () {
+    final bytes = Uint8List.fromList(utf8.encode(export()));
+    final book = LocalEpub.parseAttachment(('fanfic.html', bytes));
+    expect(book.metadata.title, 'Uma & Outra');
+    expect(book.metadata.author, 'Orphan_Account');
+    expect(book.metadata.synopsis, 'Sinopse fictícia.');
+    expect(book.metadata.ao3WorkUrl.toString(),
+        'https://archiveofourown.org/works/42');
+    expect(book.chapters.single.paragraphs.join(' '), contains('other work'));
+  });
+
   test('extracts prefatory AO3 identity and bounded structured metadata', () {
     final result = metadata(export())!;
     expect(result.workId, 42);
