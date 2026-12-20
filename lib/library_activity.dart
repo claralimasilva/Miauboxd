@@ -3,7 +3,10 @@ part of 'library.dart';
 extension _MediaActivity on MediaEntry {
   void advance() {
     if (status == MediaStatus.completed || isSoftware) return;
-    if (episodic) {
+    if (kind == MediaKind.book) {
+      setBookProgressPercent(100);
+      status = MediaStatus.completed;
+    } else if (episodic) {
       setEpisodeWatched(nextUnwatched, true);
     } else {
       status = MediaStatus.completed;
@@ -20,7 +23,9 @@ extension _MediaActivity on MediaEntry {
       return;
     }
     if (status == MediaStatus.completed) {
-      if (kind == MediaKind.film) {
+      if (kind == MediaKind.book) {
+        history.add(ActivityRecord(at, null, 'Livro relido'));
+      } else if (kind == MediaKind.film) {
         history.add(ActivityRecord(at, null, 'Filme reassistido'));
       }
       return;
@@ -33,7 +38,11 @@ extension _MediaActivity on MediaEntry {
         ActivityRecord(
           at,
           null,
-          kind == MediaKind.game ? 'Jogo concluído' : 'Filme assistido',
+          switch (kind) {
+            MediaKind.book => 'Livro lido',
+            MediaKind.game => 'Jogo concluído',
+            _ => 'Filme assistido',
+          },
         ),
       );
     }

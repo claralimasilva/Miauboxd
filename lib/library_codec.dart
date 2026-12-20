@@ -20,6 +20,14 @@ Map<String, Object?> _encodeMediaEntry(MediaEntry entry) => {
   'externalIds': entry.externalIds,
   'releaseYear': entry.releaseYear,
   'runtimeMinutes': entry.runtimeMinutes,
+  if (entry.kind == MediaKind.book) ...{
+    'bookAuthor': entry.bookAuthor,
+    'bookPublisher': entry.bookPublisher,
+    'bookIsbn': entry.bookIsbn,
+    'bookLanguage': entry.bookLanguage,
+    if (entry.total <= 0 && entry._bookPercent != null)
+      'bookPercent': entry._bookPercent,
+  },
   if (entry.reminder != null) 'reminder': entry.reminder!.toJson(),
   'genres': entry.genres,
   'platforms': entry.platforms,
@@ -71,6 +79,11 @@ MediaEntry _decodeMediaEntry(Map<String, dynamic> json) => MediaEntry(
       .toList(),
   releaseYear: json['releaseYear'] as String? ?? '',
   runtimeMinutes: json['runtimeMinutes'] as int?,
+  bookAuthor: json['bookAuthor'] as String? ?? '',
+  bookPublisher: json['bookPublisher'] as String? ?? '',
+  bookIsbn: json['bookIsbn'] as String? ?? '',
+  bookLanguage: json['bookLanguage'] as String? ?? '',
+  bookPercent: json['bookPercent'] as int?,
   reminder: json['reminder'] == null
       ? null
       : WorkReminder.fromJson(json['reminder'] as Map<String, dynamic>),
