@@ -133,14 +133,25 @@ MediaEntry _decodeMediaEntry(Map<String, dynamic> json) => MediaEntry(
 Map<String, String> _decodeBookImportDetails(Object? value) {
   if (value is! Map) return const {};
   const allowed = {
-    'sourceId', 'authorSort', 'averageRating', 'binding', 'originalYear',
-    'shelves', 'shelfPositions', 'originalStatus', 'privateNotes',
-    'readCount', 'ownedCopies', 'dateAdded', 'dateStarted', 'dateRead', 'spoiler',
+    'sourceId',
+    'authorSort',
+    'averageRating',
+    'binding',
+    'originalYear',
+    'shelves',
+    'shelfPositions',
+    'originalStatus',
+    'privateNotes',
+    'readCount',
+    'ownedCopies',
+    'dateAdded',
+    'dateStarted',
+    'dateRead',
+    'spoiler',
   };
   return Map.unmodifiable({
     for (final key in allowed)
       if (value[key] case final String field)
-        if (field.length <= (key == 'privateNotes' ? 16384 : 4096))
-          key: field,
+        if (field.length <= (key == 'privateNotes' ? 16384 : 4096)) key: field,
   });
 }

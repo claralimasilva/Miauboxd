@@ -938,13 +938,17 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
       ],
     ];
-    final csvDetails = currentEntry?.bookImportDetails ?? const <String, String>{};
+    final csvDetails =
+        currentEntry?.bookImportDetails ?? const <String, String>{};
     String importValue(String key) {
       final value = csvDetails[key] ?? '';
       if (!key.startsWith('date')) return value;
       final date = DateTime.tryParse(value);
-      return date == null ? '' : MaterialLocalizations.of(context).formatCompactDate(date);
+      return date == null
+          ? ''
+          : MaterialLocalizations.of(context).formatCompactDate(date);
     }
+
     final description = <Widget>[
       if (book && csvDetails.isNotEmpty)
         ExpansionTile(
@@ -1410,7 +1414,8 @@ class _EntryDialogState extends State<EntryDialog> {
                           : '',
                       bookIsbn: currentEntry?.bookIsbn ?? '',
                       bookLanguage: currentEntry?.bookLanguage ?? '',
-                      bookImportDetails: currentEntry?.bookImportDetails ?? const {},
+                      bookImportDetails:
+                          currentEntry?.bookImportDetails ?? const {},
                       bookPercent: percent,
                       rating: rating,
                       review: review.text,

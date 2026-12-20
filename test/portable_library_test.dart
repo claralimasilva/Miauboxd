@@ -5,46 +5,60 @@ import 'package:miauboxd/library.dart';
 import 'package:miauboxd/portable_library.dart';
 
 void main() {
-  test('Papel CSV separates date added from reading and preserves dropped status', () {
-    const fixture = 'Title,Author,ISBN,My Rating,Date Read,Date Added,Date Started,'
-        'Bookshelves,Exclusive Shelf,Binding,Number of Pages,My Review,Spoiler,'
-        'Private Notes,Read Count,Owned Copies\n'
-        'Livro A,Autora,0000000000,4,2026/07/03,2026/06/01,2026/07/01,'
-        'ficção,read,Kindle Edition,240,Resenha fictícia,true,Nota fictícia,1,0\n'
-        'Livro B,Autor,0000000000,0,,2026/07/05,,,did-not-finish,,100,,,,0,0\n'
-        'Livro C,Autor,,0,,2026/08/05,,,currently-reading,,100,,,,0,0\n';
-    final rows = decodePapelAmassado(fixture).entries;
-    expect(rows.length, 3);
-    expect(rows[0].history.map((event) => event.label), ['Leitura iniciada', 'Livro lido']);
-    expect(rows[0].history.last.at, DateTime(2026, 7, 3));
-    expect(rows[0].history.first.at, DateTime(2026, 7, 1));
-    expect(rows[0].bookImportDetails['dateAdded'], '2026-06-01');
-    expect(rows[0].bookImportDetails['binding'], 'Kindle Edition');
-    expect(rows[0].bookImportDetails['spoiler'], 'true');
-    expect(rows[0].bookImportDetails['privateNotes'], 'Nota fictícia');
-    expect(rows[0].review, 'Resenha fictícia');
-    expect(rows[0].privateReview, isTrue);
-    expect(rows[0].bookIsbn, isEmpty);
-    expect(rows[1].status, MediaStatus.dropped);
-    expect(rows[1].history, isEmpty);
-    expect(rows[2].status, MediaStatus.active);
-    expect(rows[2].history, isEmpty);
-    expect(rows[0].id, isNot(rows[1].id));
-    expect(MediaEntry.fromJson(rows[0].toJson()).bookImportDetails,
-        rows[0].bookImportDetails);
-    final local = MediaEntry(
-      id: rows[0].id,
-      title: rows[0].title,
-      kind: MediaKind.book,
-      review: 'Resenha pública antiga',
-    );
-    final merged = mergePortableLibrary(
-      [local], [rows[0]], ConflictPolicy.preferImported
-    );
-    expect(merged.entries.single.review, 'Resenha fictícia');
-    expect(merged.entries.single.privateReview, isTrue);
-    expect(merged.entries.single.bookImportDetails['dateAdded'], '2026-06-01');
-  });
+  test(
+    'Papel CSV separates date added from reading and preserves dropped status',
+    () {
+      const fixture =
+          'Title,Author,ISBN,My Rating,Date Read,Date Added,Date Started,'
+          'Bookshelves,Exclusive Shelf,Binding,Number of Pages,My Review,Spoiler,'
+          'Private Notes,Read Count,Owned Copies\n'
+          'Livro A,Autora,0000000000,4,2026/07/03,2026/06/01,2026/07/01,'
+          'ficção,read,Kindle Edition,240,Resenha fictícia,true,Nota fictícia,1,0\n'
+          'Livro B,Autor,0000000000,0,,2026/07/05,,,did-not-finish,,100,,,,0,0\n'
+          'Livro C,Autor,,0,,2026/08/05,,,currently-reading,,100,,,,0,0\n';
+      final rows = decodePapelAmassado(fixture).entries;
+      expect(rows.length, 3);
+      expect(rows[0].history.map((event) => event.label), [
+        'Leitura iniciada',
+        'Livro lido',
+      ]);
+      expect(rows[0].history.last.at, DateTime(2026, 7, 3));
+      expect(rows[0].history.first.at, DateTime(2026, 7, 1));
+      expect(rows[0].bookImportDetails['dateAdded'], '2026-06-01');
+      expect(rows[0].bookImportDetails['binding'], 'Kindle Edition');
+      expect(rows[0].bookImportDetails['spoiler'], 'true');
+      expect(rows[0].bookImportDetails['privateNotes'], 'Nota fictícia');
+      expect(rows[0].review, 'Resenha fictícia');
+      expect(rows[0].privateReview, isTrue);
+      expect(rows[0].bookIsbn, isEmpty);
+      expect(rows[1].status, MediaStatus.dropped);
+      expect(rows[1].history, isEmpty);
+      expect(rows[2].status, MediaStatus.active);
+      expect(rows[2].history, isEmpty);
+      expect(rows[0].id, isNot(rows[1].id));
+      expect(
+        MediaEntry.fromJson(rows[0].toJson()).bookImportDetails,
+        rows[0].bookImportDetails,
+      );
+      final local = MediaEntry(
+        id: rows[0].id,
+        title: rows[0].title,
+        kind: MediaKind.book,
+        review: 'Resenha pública antiga',
+      );
+      final merged = mergePortableLibrary(
+        [local],
+        [rows[0]],
+        ConflictPolicy.preferImported,
+      );
+      expect(merged.entries.single.review, 'Resenha fictícia');
+      expect(merged.entries.single.privateReview, isTrue);
+      expect(
+        merged.entries.single.bookImportDetails['dateAdded'],
+        '2026-06-01',
+      );
+    },
+  );
 
   test('Papel Amassado export excludes other works and private content', () {
     final books = [

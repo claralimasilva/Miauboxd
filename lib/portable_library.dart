@@ -197,7 +197,8 @@ ImportPreview decodePapelAmassado(String raw) {
         bookIsbn: row.isbn,
         bookImportDetails: {
           for (final field in row.details.entries)
-            if (field.value.length <= (field.key == 'privateNotes' ? 16384 : 4096))
+            if (field.value.length <=
+                (field.key == 'privateNotes' ? 16384 : 4096))
               field.key: field.value,
           if (row.spoiler) 'spoiler': 'true',
         },
@@ -473,7 +474,9 @@ PortableMerge mergePortableLibrary(
         if (local.bookIsbn.isEmpty && incoming.bookIsbn.isNotEmpty) {
           data['bookIsbn'] = incoming.bookIsbn;
         }
-        if (local.total == 0 && incoming.total > 0 && local.bookProgressPercent == null) {
+        if (local.total == 0 &&
+            incoming.total > 0 &&
+            local.bookProgressPercent == null) {
           data['total'] = incoming.total;
         }
         if (incoming.status == MediaStatus.completed) {

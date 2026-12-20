@@ -38,6 +38,7 @@ class PapelAmassadoCsv {
       }
       return '';
     }
+
     final books = <PapelAmassadoBook>[];
     var total = 0;
     for (final row in all.skip(1)) {
@@ -57,14 +58,20 @@ class PapelAmassadoCsv {
       final rating = int.tryParse(value(row, 'my rating'));
       final shelf = value(row, 'exclusive shelf').toLowerCase();
       final dateAdded = _date(value(row, 'date added'));
-      final dateRead = _date(first(row, ['date read', 'date finished', 'date completed']));
-      final started = _date(first(row, ['date started', 'date started reading', 'start date']));
-      final dateStarted = dateRead != null && started != null && started.isAfter(dateRead)
+      final dateRead = _date(
+        first(row, ['date read', 'date finished', 'date completed']),
+      );
+      final started = _date(
+        first(row, ['date started', 'date started reading', 'start date']),
+      );
+      final dateStarted =
+          dateRead != null && started != null && started.isAfter(dateRead)
           ? null
           : started;
       final authors = <String>{
         if (author.isNotEmpty) author,
-        if (value(row, 'additional authors').isNotEmpty) value(row, 'additional authors'),
+        if (value(row, 'additional authors').isNotEmpty)
+          value(row, 'additional authors'),
       };
       books.add(
         PapelAmassadoBook(
@@ -74,9 +81,7 @@ class PapelAmassadoCsv {
           isbn: isbn13.isNotEmpty ? isbn13 : _isbn(value(row, 'isbn')),
           shelf: switch (shelf) {
             'read' || 'currently-reading' || 'to-read' => shelf,
-            'abandoned' ||
-            'did-not-finish' ||
-            'dnf' => 'abandoned',
+            'abandoned' || 'did-not-finish' || 'dnf' => 'abandoned',
             'paused' || 'on-hold' => 'paused',
             _ => '',
           },
@@ -214,7 +219,8 @@ class PapelAmassadoCsv {
           ? value
           : '';
     }
-    if (value == '0000000000' || !RegExp(r'^\d{9}[\dX]$').hasMatch(value)) return '';
+    if (value == '0000000000' || !RegExp(r'^\d{9}[\dX]$').hasMatch(value))
+      return '';
     var weighted = 0;
     for (var i = 0; i < 10; i++) {
       weighted += (10 - i) * (value[i] == 'X' ? 10 : int.parse(value[i]));
