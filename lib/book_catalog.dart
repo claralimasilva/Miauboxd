@@ -173,7 +173,7 @@ class BookCatalog {
         'limit': '20',
         'lang': 'pt',
         'fields':
-                'key,title,author_name,cover_i,editions,editions.title,editions.language',
+            'key,title,author_name,cover_i,editions,editions.title,editions.language',
       }),
     );
     final works = _list(open?['docs']).map(_openWork).whereType<BookEdition>();

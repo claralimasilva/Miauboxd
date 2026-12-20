@@ -23,7 +23,10 @@ void main() {
                 'author_name': ['Autora'],
                 'editions': {
                   'docs': [
-                    {'title': 'Livro em destaque', 'language': ['por']},
+                    {
+                      'title': 'Livro em destaque',
+                      'language': ['por'],
+                    },
                   ],
                 },
               },
