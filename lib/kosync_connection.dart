@@ -4,7 +4,12 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
-enum KoSyncConnectionResult { ok, invalidCredentials, incompatible, unavailable }
+enum KoSyncConnectionResult {
+  ok,
+  invalidCredentials,
+  incompatible,
+  unavailable,
+}
 
 Uri? normalizeKoSyncServer(String input) {
   final raw = input.trim();
@@ -16,7 +21,9 @@ Uri? normalizeKoSyncServer(String input) {
       uri.userInfo.isNotEmpty ||
       uri.hasQuery ||
       uri.hasFragment ||
-      uri.pathSegments.any((p) => p == '.' || p == '..' || p.contains('/') || p.contains('\\'))) {
+      uri.pathSegments.any(
+        (p) => p == '.' || p == '..' || p.contains('/') || p.contains('\\'),
+      )) {
     return null;
   }
   final path = uri.path.replaceFirst(RegExp(r'/+$'), '');
@@ -34,13 +41,16 @@ class KoSyncCredentials {
   final String user;
   final String key;
 
-  factory KoSyncCredentials.fromPassword(Uri server, String user, String password) =>
-      KoSyncCredentials(
-        server: server,
-        user: user,
-        // The KOReader wire protocol uses this derived key as the credential.
-        key: md5.convert(utf8.encode(password)).toString(),
-      );
+  factory KoSyncCredentials.fromPassword(
+    Uri server,
+    String user,
+    String password,
+  ) => KoSyncCredentials(
+    server: server,
+    user: user,
+    // The KOReader wire protocol uses this derived key as the credential.
+    key: md5.convert(utf8.encode(password)).toString(),
+  );
 
   Map<String, String> get headers => {
     'Accept': 'application/vnd.koreader.v1+json',
@@ -67,10 +77,14 @@ class KoSyncConnection {
       final request = http.Request('GET', normalized.resolve('users/auth'))
         ..followRedirects = false
         ..headers.addAll(credentials.headers);
-      final response = await client.send(request).timeout(const Duration(seconds: 10));
+      final response = await client
+          .send(request)
+          .timeout(const Duration(seconds: 10));
       if (response.statusCode == 200) {
         final bytes = <int>[];
-        await for (final chunk in response.stream.timeout(const Duration(seconds: 10))) {
+        await for (final chunk in response.stream.timeout(
+          const Duration(seconds: 10),
+        )) {
           if (bytes.length + chunk.length > 4096) {
             return KoSyncConnectionResult.incompatible;
           }
@@ -78,7 +92,8 @@ class KoSyncConnection {
         }
         try {
           final payload = jsonDecode(utf8.decode(bytes));
-          return payload is Map<String, dynamic> && payload['authorized'] == 'OK'
+          return payload is Map<String, dynamic> &&
+                  payload['authorized'] == 'OK'
               ? KoSyncConnectionResult.ok
               : KoSyncConnectionResult.incompatible;
         } on FormatException {
@@ -99,8 +114,10 @@ class KoSyncConnection {
 
 /// This key is deliberately not in the integration-credential backup allowlist.
 class KoSyncLocalSettings {
-  KoSyncLocalSettings(String scope, {this.storage = const FlutterSecureStorage()})
-      : _key = 'kosync_local_v1:${Uri.encodeComponent(scope)}';
+  KoSyncLocalSettings(
+    String scope, {
+    this.storage = const FlutterSecureStorage(),
+  }) : _key = 'kosync_local_v1:${Uri.encodeComponent(scope)}';
 
   final FlutterSecureStorage storage;
   final String _key;
@@ -114,8 +131,12 @@ class KoSyncLocalSettings {
       final server = normalizeKoSyncServer(value['server'] as String? ?? '');
       final user = value['user'];
       final key = value['key'];
-      if (server == null || user is! String || key is! String ||
-          !RegExp(r'^[a-f0-9]{32}$').hasMatch(key)) return null;
+      if (server == null ||
+          user is! String ||
+          key is! String ||
+          !RegExp(r'^[a-f0-9]{32}$').hasMatch(key)) {
+        return null;
+      }
       return KoSyncCredentials(server: server, user: user, key: key);
     } on FormatException {
       return null;

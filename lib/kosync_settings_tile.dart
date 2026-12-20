@@ -54,10 +54,12 @@ class _KoSyncSettingsDialogState extends State<_KoSyncSettingsDialog> {
       _user.text = config?.user ?? '';
       setState(() => _busy = false);
     } catch (_) {
-      if (mounted) setState(() {
-        _busy = false;
-        _message = 'Não foi possível ler os ajustes neste aparelho.';
-      });
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _message = 'Não foi possível ler os ajustes neste aparelho.';
+        });
+      }
     }
   }
 
@@ -65,7 +67,9 @@ class _KoSyncSettingsDialogState extends State<_KoSyncSettingsDialog> {
     final server = normalizeKoSyncServer(_server.text);
     final user = _user.text.trim();
     if (server == null || user.isEmpty) {
-      setState(() => _message = 'Informe o endereço HTTPS do servidor e o usuário.');
+      setState(
+        () => _message = 'Informe o endereço HTTPS do servidor e o usuário.',
+      );
       return;
     }
     final previous = _saved;
@@ -92,14 +96,21 @@ class _KoSyncSettingsDialogState extends State<_KoSyncSettingsDialog> {
         _saved = config;
         _password.clear();
       }
-      setState(() => _message = switch (result) {
-        KoSyncConnectionResult.ok => 'O servidor aceitou a conexão. Ajustes salvos neste aparelho.',
-        KoSyncConnectionResult.invalidCredentials => 'O servidor recusou o usuário ou a senha.',
-        KoSyncConnectionResult.incompatible => 'Endereço incorreto ou servidor incompatível. Use o endereço HTTPS final, sem redirecionamento.',
-        KoSyncConnectionResult.unavailable => 'Não foi possível alcançar o servidor. Na web, ele precisa aceitar conexões do Miauboxd (CORS).',
-      });
+      setState(
+        () => _message = switch (result) {
+          KoSyncConnectionResult.ok =>
+            'O servidor aceitou a conexão. Ajustes salvos neste aparelho.',
+          KoSyncConnectionResult.invalidCredentials =>
+            'O servidor recusou o usuário ou a senha.',
+          KoSyncConnectionResult.incompatible =>
+            'Endereço incorreto ou servidor incompatível. Use o endereço HTTPS final, sem redirecionamento.',
+          KoSyncConnectionResult.unavailable =>
+            'Não foi possível alcançar o servidor. Na web, ele precisa aceitar conexões do Miauboxd (CORS).',
+        },
+      );
     } catch (_) {
-      if (mounted) setState(() => _message = 'Não foi possível salvar os ajustes.');
+      if (mounted)
+        setState(() => _message = 'Não foi possível salvar os ajustes.');
     } finally {
       client.close();
       if (mounted) setState(() => _busy = false);
@@ -116,10 +127,12 @@ class _KoSyncSettingsDialogState extends State<_KoSyncSettingsDialog> {
       _password.clear();
       setState(() {
         _saved = null;
-        _message = 'Conexão removida deste aparelho. Nada foi apagado do servidor.';
+        _message =
+            'Conexão removida deste aparelho. Nada foi apagado do servidor.';
       });
     } catch (_) {
-      if (mounted) setState(() => _message = 'Não foi possível remover a conexão.');
+      if (mounted)
+        setState(() => _message = 'Não foi possível remover a conexão.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -141,7 +154,9 @@ class _KoSyncSettingsDialogState extends State<_KoSyncSettingsDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Use o mesmo servidor e login do seu leitor. Este teste não envia livros nem altera o progresso.'),
+          const Text(
+            'Use o mesmo servidor e login do seu leitor. Este teste não envia livros nem altera o progresso.',
+          ),
           const SizedBox(height: 8),
           TextField(
             controller: _server,
@@ -162,7 +177,11 @@ class _KoSyncSettingsDialogState extends State<_KoSyncSettingsDialog> {
             obscureText: true,
             enableSuggestions: false,
             autocorrect: false,
-            decoration: InputDecoration(labelText: _saved == null ? 'Senha KOSync' : 'Senha (deixe vazia para manter)'),
+            decoration: InputDecoration(
+              labelText: _saved == null
+                  ? 'Senha KOSync'
+                  : 'Senha (deixe vazia para manter)',
+            ),
           ),
           const SizedBox(height: 8),
           if (_busy) const LinearProgressIndicator(),

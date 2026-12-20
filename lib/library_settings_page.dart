@@ -181,11 +181,12 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       return [
         const _SettingsHeading('Catálogo e disponibilidade'),
         ...section('settings-catalog').where(
-          (tile) => tile is! KoSyncSettingsTile &&
+          (tile) =>
+              tile is! KoSyncSettingsTile &&
               (tile is! ListTile ||
-              (tile.title is! Text ||
-                  (tile.title as Text).data != 'Completar capas e sinopses')),
-
+                  (tile.title is! Text ||
+                      (tile.title as Text).data !=
+                          'Completar capas e sinopses')),
         ),
         const _SettingsHeading('Livros'),
         PersonalBookCatalogSettings(prefs: prefs),
