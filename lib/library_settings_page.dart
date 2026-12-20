@@ -186,6 +186,8 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               (tile.title is! Text ||
                   (tile.title as Text).data != 'Completar capas e sinopses'),
         ),
+        const _SettingsHeading('Livros'),
+        PersonalBookCatalogSettings(prefs: prefs),
         const _SettingsHeading('Busca e recomendações'),
         SwitchListTile(
           title: const Text('Ocultar OVAs e especiais'),

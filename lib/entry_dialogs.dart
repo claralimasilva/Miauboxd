@@ -710,6 +710,11 @@ class _EntryDialogState extends State<EntryDialog> {
             ensureSaved: widget.onQuickAdd == null ? null : _saveBookForEpub,
             onRead: _onEpubRead,
           ),
+        if (book)
+          PersonalBookCatalogActions(
+            prefs: widget.prefs,
+            title: currentEntry!.title,
+          ),
         LayoutBuilder(
           builder: (context, constraints) {
             final count =

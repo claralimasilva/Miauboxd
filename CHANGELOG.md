@@ -8,6 +8,7 @@
 - Escolha quais categorias aparecem no Início. Vá a Início → Ajustes do Início → Categorias no Início para mudar a ordem, ocultar categorias ou restaurar o padrão. Isso não apaga obras da estante.
 - Ao fechar um livro ou sair do app depois de avançar na leitura, a atividade pode aparecer no feed de quem acompanha você se o compartilhamento estiver ligado. Não há push a cada página.
 - EPUBs e posições exatas de leitura ficam no aparelho e não entram no backup da Conta Miau.
+- Nos Ajustes de Descobrir, adicione seu catálogo pessoal de livros e abra a busca nos detalhes da obra. O endereço fica só no aparelho.
 
 # Novidades — Batch 59
 

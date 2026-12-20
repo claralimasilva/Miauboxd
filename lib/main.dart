@@ -27,6 +27,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
 import 'local_epub_reader.dart';
+import 'personal_book_catalog.dart';
 import 'miau_rewards.dart';
 import 'miau_rewards_page.dart';
 import 'game_completion.dart';
