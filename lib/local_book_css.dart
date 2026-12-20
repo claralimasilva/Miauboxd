@@ -153,7 +153,7 @@ class LocalBookCss {
       'purple': 0xFF800080,
     };
     if (RegExp(r'^#[0-9a-f]{6}$').hasMatch(value)) {
-      return int.parse('ff' + value.substring(1), radix: 16);
+      return int.parse('ff${value.substring(1)}', radix: 16);
     }
     if (RegExp(r'^#[0-9a-f]{3}$').hasMatch(value)) {
       final expanded = value.substring(1).split('').map((c) => '$c$c').join();
