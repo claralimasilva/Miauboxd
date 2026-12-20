@@ -327,7 +327,7 @@ class _EpubCoverBadgeState extends State<EpubCoverBadge> {
             }
             final colors = Theme.of(context).colorScheme;
             return Tooltip(
-              message: 'Tem arquivo de leitura neste dispositivo',
+              message: 'Tem ebook neste dispositivo',
               child: IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -454,7 +454,7 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
     if (!mounted) return;
     if (replacing &&
         !await _confirm(
-          'Trocar arquivo?',
+          'Trocar ebook?',
           'A posição salva neste arquivo volta ao início.',
           'Trocar',
         )) {
@@ -571,7 +571,7 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
     final storageKey = await EpubShelf.key(bookId, fresh: true);
     if (!mounted ||
         !await _confirm(
-          'Remover arquivo?',
+          'Remover ebook?',
           'A obra continua na estante. Só a cópia local do arquivo e a posição neste arquivo serão removidas.',
           'Remover',
         )) {
@@ -604,7 +604,7 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
                     FilledButton.tonalIcon(
                       onPressed: _busy ? null : _read,
                       icon: const Icon(Icons.menu_book_rounded),
-                      label: const Text('Ler arquivo'),
+                      label: const Text('Ler ebook'),
                     ),
                   OutlinedButton.icon(
                     onPressed:
@@ -613,12 +613,12 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
                         : () => _choose(replacing: hasFile),
                     icon: const Icon(Icons.attach_file_rounded),
                     label: Text(
-                      hasFile ? 'Trocar arquivo' : 'Anexar EPUB ou HTML',
+                      hasFile ? 'Trocar ebook' : 'Anexar ebook',
                     ),
                   ),
                   if (hasFile)
                     IconButton(
-                      tooltip: 'Remover arquivo deste dispositivo',
+                      tooltip: 'Remover ebook deste dispositivo',
                       onPressed: _busy ? null : _remove,
                       icon: const Icon(Icons.delete_outline_rounded),
                     ),

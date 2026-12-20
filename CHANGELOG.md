@@ -1,5 +1,7 @@
 # Novidades — Batch 60: Livros
 
+- Ao anexar um EPUB com capa interna, veja a prévia e escolha se quer usá-la neste dispositivo.
+
 - Anexe arquivos HTML salvos no aparelho (inclusive fanfics do AO3) e retome de onde parou. O leitor não abre links, scripts ou imagens externas, e o HTML não é enviado ao backup.
 
 - No Início, toque no card do livro para ver os detalhes ou na capa com o selo para abrir o leitor.
