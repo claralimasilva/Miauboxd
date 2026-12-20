@@ -1,9 +1,15 @@
 # Novidades — Batch 60: Livros
 
 - Adicione livros manualmente e marque como Fanfic para guardá-los numa seção privada do Início, da Lista e do Diário.
+- No Início, toque no card do livro para ver os detalhes ou na capa com o selo para abrir o leitor.
 
 - Livros têm Autoria no lugar de Elenco, com biografia quando confirmada no catálogo. A seção Personagens permite guardar sua própria lista de nomes.
 
+- Toque no título ou na setinha para recolher cada categoria do Início sem escondê-la dos Ajustes.
+
+- Desbloqueie medalhas ao concluir livros e crie metas de leitura em Conquistas.
+- Encontre os livros que está lendo em Perfil → Biblioteca → Lendo, separados de Assistindo / Jogando.
+- Livros podem ter indicações próprias no Patinhas do Ano quando habilitados na edição.
 - Livros na busca, na estante e no Diário, com edições por ISBN, avaliações, resenhas e cards.
 - Importe a estante do Papel Amassado por CSV, com prévia e resenhas privadas por padrão.
 - Livros agora têm vitrine no Descobrir: veja Populares, Em alta, publicações recentes e sugestões em Para você, sem precisar pesquisar primeiro.

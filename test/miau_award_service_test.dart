@@ -41,7 +41,7 @@ void main() {
       var requests = 0;
       final client = MockClient((request) async {
         requests++;
-        expect(request.url.path, endsWith('/rpc/miauboxd_award_current_v2'));
+        expect(request.url.path, endsWith('/rpc/miauboxd_award_current_v3'));
         return http.Response(
           jsonEncode({
             'year': 2027,
