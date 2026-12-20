@@ -11,12 +11,16 @@ const container = '''
 </container>
 ''';
 
-String package([String firstHref = 'text/caf%C3%A9.xhtml']) =>
+String package([
+  String firstHref = 'text/caf%C3%A9.xhtml',
+  bool hasNav = false,
+]) =>
     '''
 <package xmlns="http://www.idpf.org/2007/opf"
     xmlns:dc="http://purl.org/dc/elements/1.1/">
   <metadata><dc:title>Café &amp; céu</dc:title></metadata>
   <manifest>
+    ${hasNav ? '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>' : ''}
     <item id="first" href="$firstHref" media-type="application/xhtml+xml"/>
     <item id="second" href="text/second.xhtml" media-type="application/xhtml+xml"/>
   </manifest>
@@ -26,6 +30,7 @@ String package([String firstHref = 'text/caf%C3%A9.xhtml']) =>
 
 Uint8List epub({
   bool drm = false,
+  String? nav,
   String firstHref = 'text/caf%C3%A9.xhtml',
   String extra = '',
   String firstChapter = '''
@@ -38,7 +43,9 @@ Uint8List epub({
   final a = Archive()
     ..addFile(ArchiveFile.string('mimetype', 'application/epub+zip'))
     ..addFile(ArchiveFile.string('META-INF/container.xml', container))
-    ..addFile(ArchiveFile.string('OPS/package.opf', package(firstHref)))
+    ..addFile(
+      ArchiveFile.string('OPS/package.opf', package(firstHref, nav != null)),
+    )
     ..addFile(
       ArchiveFile.string(
         'OPS/text/second.xhtml',
@@ -46,12 +53,54 @@ Uint8List epub({
       ),
     )
     ..addFile(ArchiveFile.string('OPS/text/café.xhtml', firstChapter));
+  if (nav != null) a.addFile(ArchiveFile.string('OPS/nav.xhtml', nav));
   if (drm) a.addFile(ArchiveFile.string('META-INF/encryption.xml', '<x/>'));
   if (extra.isNotEmpty) a.addFile(ArchiveFile.string(extra, 'extra'));
   return Uint8List.fromList(ZipEncoder().encode(a));
 }
 
 void main() {
+  test('counts only declared numeric EPUB page-list destinations', () {
+    String nav(String links) =>
+        '''
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<body><nav epub:type="page-list"><ol>$links</ol></nav></body></html>
+''';
+    const first = '<li><a href="text/caf%C3%A9.xhtml#one">1</a></li>';
+    const second = '<li><a href="text/second.xhtml#two">2</a></li>';
+    expect(LocalEpub.parse(epub(nav: nav(first + second))).numberedPages, 2);
+    expect(LocalEpub.parse(epub()).numberedPages, isNull);
+    expect(LocalEpub.parse(epub(nav: nav(second))).numberedPages, isNull);
+    expect(
+      LocalEpub.parse(
+        epub(
+          nav: nav(
+            first +
+                second.replaceFirst(
+                  'text/second.xhtml#two',
+                  'https://example.invalid/book#two',
+                ),
+          ),
+        ),
+      ).numberedPages,
+      isNull,
+    );
+    expect(
+      LocalEpub.parse(
+        epub(
+          nav: nav(
+            first +
+                second.replaceFirst(
+                  'text/second.xhtml#two',
+                  'text/caf%C3%A9.xhtml#one',
+                ),
+          ),
+        ),
+      ).numberedPages,
+      isNull,
+    );
+  });
+
   test('keeps only semantic formatting for readable blocks', () {
     final book = LocalEpub.parse(
       epub(

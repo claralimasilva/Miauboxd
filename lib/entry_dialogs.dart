@@ -185,6 +185,9 @@ class _EntryDialogState extends State<EntryDialog> {
     text: '${currentEntry?.progress ?? 0}',
   );
   late final bookAuthor = TextEditingController(text: currentEntry?.bookAuthor);
+  late final bookCharacters = TextEditingController(
+    text: currentEntry?.bookCharacters.join('\n'),
+  );
   late final bookPublisher = TextEditingController(
     text: currentEntry?.bookPublisher,
   );
@@ -208,6 +211,7 @@ class _EntryDialogState extends State<EntryDialog> {
   late MediaStatus? status = isSaved ? currentEntry?.status : null;
   late double rating = currentEntry?.rating ?? 0;
   late bool privateReview = currentEntry?.privateReview ?? false;
+  late bool bookFanfic = currentEntry?.isFanfic ?? false;
   late WorkReminder? reminder = currentEntry?.reminder;
   late bool favorite = currentEntry?.favorite ?? false;
   final form = GlobalKey<FormState>();
@@ -238,7 +242,7 @@ class _EntryDialogState extends State<EntryDialog> {
       );
       return;
     }
-    if (_adding || status == MediaStatus.notGame) {
+    if (_adding || status == MediaStatus.notGame || bookFanfic) {
       return;
     }
     final original = currentEntry;
@@ -636,6 +640,7 @@ class _EntryDialogState extends State<EntryDialog> {
     progress.dispose();
     review.dispose();
     bookAuthor.dispose();
+    bookCharacters.dispose();
     bookPublisher.dispose();
     bookPercent.dispose();
     storyPercent.dispose();
@@ -654,6 +659,7 @@ class _EntryDialogState extends State<EntryDialog> {
                 true &&
             widget.onNominate != null &&
             status != MediaStatus.notGame &&
+            !bookFanfic &&
             (currentEntry!.kind != MediaKind.book ||
                 widget.nominationEdition?.booksEnabled == true) &&
             awardCatalogId(currentEntry!) != null &&
@@ -800,21 +806,22 @@ class _EntryDialogState extends State<EntryDialog> {
                           selectedIcon: const Icon(Icons.favorite_rounded),
                           onPressed: _adding ? null : _toggleFavorite,
                         ),
-                        CommunityReviewButton(
-                          entry: currentEntry!,
-                          iconOnly: true,
-                          iconStyle: posterActionStyle,
-                          beforePublish: _confirmPublicationStatus,
-                          onEditReview:
-                              isSaved && widget.onSavePosterAction != null
-                              ? _editCommunityReview
-                              : null,
-                          readEntry: () => currentEntry,
-                          onSaveReview: widget.onSavePosterAction == null
-                              ? null
-                              : _saveOwnReview,
-                          onMissingWork: widget.onMissingCommunityWork,
-                        ),
+                        if (!bookFanfic)
+                          CommunityReviewButton(
+                            entry: currentEntry!,
+                            iconOnly: true,
+                            iconStyle: posterActionStyle,
+                            beforePublish: _confirmPublicationStatus,
+                            onEditReview:
+                                isSaved && widget.onSavePosterAction != null
+                                ? _editCommunityReview
+                                : null,
+                            readEntry: () => currentEntry,
+                            onSaveReview: widget.onSavePosterAction == null
+                                ? null
+                                : _saveOwnReview,
+                            onMissingWork: widget.onMissingCommunityWork,
+                          ),
                         if (widget.prefs != null)
                           WorkReminderTile(
                             reminder: reminder,
@@ -938,9 +945,49 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
       ],
     ];
+    final csvDetails =
+        currentEntry?.bookImportDetails ?? const <String, String>{};
+    String importValue(String key) {
+      final value = csvDetails[key] ?? '';
+      if (!key.startsWith('date')) return value;
+      final date = DateTime.tryParse(value);
+      return date == null
+          ? ''
+          : MaterialLocalizations.of(context).formatCompactDate(date);
+    }
+
     final description = <Widget>[
+      if (book && csvDetails.isNotEmpty)
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: const Text('Dados importados do Papel Amassado'),
+          children: [
+            for (final (key, label) in const [
+              ('dateAdded', 'Adicionado à estante'),
+              ('dateStarted', 'Início da leitura'),
+              ('dateRead', 'Término registrado no arquivo'),
+              ('binding', 'Formato da edição'),
+              ('originalYear', 'Ano da primeira publicação'),
+              ('shelves', 'Estantes de origem'),
+              ('averageRating', 'Média de notas na origem'),
+              ('readCount', 'Leituras na origem'),
+              ('ownedCopies', 'Exemplares na origem'),
+              ('privateNotes', 'Notas privadas importadas'),
+            ])
+              if (importValue(key).isNotEmpty)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(label),
+                  subtitle: Text(importValue(key)),
+                ),
+            if (csvDetails['spoiler'] == 'true')
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('Resenha marcada com spoiler no arquivo'),
+              ),
+          ],
+        ),
       if (book && imported) ...[
-        if (currentEntry!.bookAuthor.isNotEmpty) Text(currentEntry!.bookAuthor),
         Text(
           [
             if (currentEntry!.bookPublisher.isNotEmpty)
@@ -984,7 +1031,8 @@ class _EntryDialogState extends State<EntryDialog> {
           decoration: const InputDecoration(labelText: 'Sinopse'),
         ),
       ],
-      if (status != MediaStatus.notGame &&
+      if (!bookFanfic &&
+          status != MediaStatus.notGame &&
           (currentEntry == null ||
               missingWorkMetadata(currentEntry!) ||
               currentEntry!.source.isEmpty)) ...[
@@ -1142,6 +1190,17 @@ class _EntryDialogState extends State<EntryDialog> {
                   ],
                   if (book) ...[
                     const SizedBox(height: 12),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Fanfic'),
+                      subtitle: const Text(
+                        'Estante privada. Não aparece no perfil público nem no feed.',
+                      ),
+                      value: bookFanfic,
+                      onChanged: _adding
+                          ? null
+                          : (value) => setState(() => bookFanfic = value),
+                    ),
                     TextFormField(
                       controller: total,
                       keyboardType: TextInputType.number,
@@ -1264,7 +1323,13 @@ class _EntryDialogState extends State<EntryDialog> {
                         children: [SelectableText(review.text)],
                       ),
                   ],
-                  if (currentEntry != null &&
+                  if (book) ...[
+                    BookCreditsPanel(
+                      key: ValueKey('book-credits:${currentEntry?.id}'),
+                      entry: currentEntry,
+                      characters: bookCharacters,
+                    ),
+                  ] else if (currentEntry != null &&
                       imported &&
                       widget.kind != MediaKind.game)
                     WorkCreditsPanel(
@@ -1371,12 +1436,20 @@ class _EntryDialogState extends State<EntryDialog> {
                                 ? currentEntry!.bookPublisher
                                 : bookPublisher.text.trim())
                           : '',
+                      bookCharacters: book
+                          ? normalizeBookCharacters(
+                              bookCharacters.text.split('\n'),
+                            )
+                          : const [],
+                      bookFanfic: book && bookFanfic,
                       bookIsbn: currentEntry?.bookIsbn ?? '',
                       bookLanguage: currentEntry?.bookLanguage ?? '',
+                      bookImportDetails:
+                          currentEntry?.bookImportDetails ?? const {},
                       bookPercent: percent,
                       rating: rating,
                       review: review.text,
-                      privateReview: privateReview,
+                      privateReview: bookFanfic || privateReview,
                       privateEpisodeReviews:
                           currentEntry?.privateEpisodeReviews,
                       poster: currentEntry?.poster ?? '',

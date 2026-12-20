@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.ContentResolver
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
@@ -13,15 +14,20 @@ import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
+import android.os.Process
+import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.ByteArrayOutputStream
 
 class MainActivity : FlutterActivity() {
     private var permissionResult: MethodChannel.Result? = null
     private var releaseChannel: MethodChannel? = null
     private var pendingReleaseEntry: String? = null
+    private var pendingReadingWidgetEntry: String? = null
     private var pendingOAuthCallback: String? = null
     private var pendingProfileHandle: String? = null
     private var pendingWorkLink: String? = null
@@ -29,6 +35,7 @@ class MainActivity : FlutterActivity() {
     private var pendingSocialFriendAction: Map<String, String>? = null
     private var pendingSocialFeed = false
     private var pendingPricePromotions = false
+    private var pendingCsv: Pair<Uri?, Boolean>? = null
 
     private fun captureProfileLink(incoming: Intent?) {
         val uri = incoming?.data ?: return
@@ -70,10 +77,72 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun captureCsvShare(incoming: Intent?) {
+        if (incoming == null || incoming.action != Intent.ACTION_SEND) return
+        val clip = incoming.clipData
+        val stream = try {
+            if (Build.VERSION.SDK_INT >= 33) incoming.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            else incoming.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        } catch (_: Exception) { null }
+        val clipped = if (clip?.itemCount == 1) clip.getItemAt(0).uri else null
+        val uri = stream ?: clipped
+        val agreed = (clip?.itemCount ?: 0) <= 1 && (stream == null || clipped == null || stream == clipped)
+        val content = uri?.takeIf {
+            agreed && it.scheme == ContentResolver.SCHEME_CONTENT &&
+                !it.authority.isNullOrEmpty() && it.authority != packageName &&
+                !it.authority.orEmpty().startsWith("$packageName.") &&
+                runCatching { checkUriPermission(it, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION) }.getOrNull() == PERMISSION_GRANTED
+        }
+        val declaredCsv = incoming.type?.lowercase() in setOf(
+            "text/csv", "text/comma-separated-values", "application/csv"
+        )
+        // Consume the intent once; do not retain grants or copy to shared storage.
+        incoming.action = null
+        incoming.removeExtra(Intent.EXTRA_STREAM)
+        incoming.removeExtra(Intent.EXTRA_TEXT)
+        incoming.clipData = null
+        pendingCsv = content to declaredCsv
+        releaseChannel?.invokeMethod("sharedCsvOpened", null)
+    }
+
+    private fun readSharedCsv(result: MethodChannel.Result) {
+        val pending = pendingCsv
+        pendingCsv = null
+        if (pending == null) { result.success(null); return }
+        val (uri, declaredCsv) = pending
+        if (uri == null) { result.error("CSV_INVALID", "Arquivo CSV indisponível.", null); return }
+        Thread {
+            try {
+                val limit = 10 * 1024 * 1024
+                val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { if (it.moveToFirst()) it.getString(0) else null }
+                if (name?.endsWith(".csv", ignoreCase = true) != true && !(name.isNullOrBlank() && declaredCsv)) {
+                    error("Not a CSV")
+                }
+                val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(8192)
+                    while (true) {
+                        val count = input.read(buf)
+                        if (count < 0) break
+                        if (out.size() + count > limit) error("CSV exceeds limit")
+                        out.write(buf, 0, count)
+                    }
+                    out.toByteArray()
+                } ?: error("CSV stream unavailable")
+                runOnUiThread { result.success(bytes) }
+            } catch (_: Exception) {
+                runOnUiThread { result.error("CSV_INVALID", "Não foi possível ler o CSV compartilhado.", null) }
+            }
+        }.start()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         captureOAuthCallback(intent)
         captureProfileLink(intent)
+        captureCsvShare(intent)
         setIntent(intent)
         if (intent.action == SocialPush.OPEN || intent.action == SocialPush.FRIEND_ACTION) {
             pendingSocialFriendAction = SocialPush.consumeFriendAction(this, intent)
@@ -87,6 +156,8 @@ class MainActivity : FlutterActivity() {
         if (pendingWorkLink != null) releaseChannel?.invokeMethod("workOpened", null)
         pendingReleaseEntry = intent.getStringExtra("releaseEntryId")
         releaseChannel?.invokeMethod("releaseOpened", pendingReleaseEntry)
+        pendingReadingWidgetEntry = intent.getStringExtra("readingWidgetEntryId")
+        if (pendingReadingWidgetEntry != null) releaseChannel?.invokeMethod("readingWidgetOpened", null)
     }
     private val notificationChannel = "miauboxd_reminders_v1"
 
@@ -94,7 +165,9 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(engine)
         captureOAuthCallback(intent)
         captureProfileLink(intent)
+        captureCsvShare(intent)
         pendingReleaseEntry = intent?.getStringExtra("releaseEntryId")
+        pendingReadingWidgetEntry = intent?.getStringExtra("readingWidgetEntryId")
         pendingSocialInbox = intent?.action == SocialPush.OPEN || intent?.action == SocialPush.FRIEND_ACTION
         pendingSocialFriendAction = SocialPush.consumeFriendAction(this, intent)
         if (intent?.action == SocialPush.FRIEND_ACTION) intent?.data = null
@@ -185,6 +258,7 @@ class MainActivity : FlutterActivity() {
                             result.success(pendingOAuthCallback)
                             pendingOAuthCallback = null
                         }
+                        "consumeSharedCsv" -> readSharedCsv(result)
                         "consumeWorkLink" -> {
                             result.success(pendingWorkLink)
                             pendingWorkLink = null
@@ -192,6 +266,11 @@ class MainActivity : FlutterActivity() {
                         "consumeProfileHandle" -> {
                             result.success(pendingProfileHandle)
                             pendingProfileHandle = null
+                        }
+                        "consumeReadingWidgetEntry" -> {
+                            result.success(pendingReadingWidgetEntry)
+                            pendingReadingWidgetEntry = null
+                            intent?.removeExtra("readingWidgetEntryId")
                         }
                         "consumeReleaseEntry" -> {
                             result.success(pendingReleaseEntry)

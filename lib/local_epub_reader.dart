@@ -54,6 +54,37 @@ class EpubShelf {
     }
   }
 
+  // Older attachments did not store derived navigation metadata. Inspect them
+  // in an isolate only on their details page, never while building the shelf.
+  static Future<({bool hasFile, int? pages, bool isHtml})> pagination(
+    String bookId,
+  ) async {
+    var hasFile = false;
+    var isHtml = false;
+    try {
+      final storageKey = await key(bookId);
+      final info = await store.pagination(storageKey);
+      if (info == null) return (hasFile: false, pages: null, isHtml: false);
+      hasFile = true;
+      isHtml = LocalEpub.isHtmlFilename(info.filename);
+      if (isHtml) return (hasFile: true, pages: null, isHtml: true);
+      final recorded = info.numberedPages;
+      if (recorded != null) {
+        return (
+          hasFile: true,
+          pages: recorded > 0 ? recorded : null,
+          isHtml: false,
+        );
+      }
+      final saved = await store.read(storageKey);
+      if (saved == null) return (hasFile: false, pages: null, isHtml: false);
+      final epub = await compute(LocalEpub.parse, saved.bytes);
+      return (hasFile: true, pages: epub.numberedPages, isHtml: false);
+    } catch (_) {
+      return (hasFile: hasFile, pages: null, isHtml: isHtml);
+    }
+  }
+
   static Future<EpubReadOutcome?> open(
     BuildContext context, {
     required String bookId,
@@ -67,7 +98,10 @@ class EpubShelf {
         await key(bookId, fresh: true) != storageKey) {
       return null;
     }
-    final epub = await compute(LocalEpub.parse, saved.bytes);
+    final epub = await compute(LocalEpub.parseAttachment, (
+      saved.filename,
+      saved.bytes,
+    ));
     if (!context.mounted || await key(bookId, fresh: true) != storageKey) {
       return null;
     }
@@ -177,7 +211,7 @@ class _EpubCoverBadgeState extends State<EpubCoverBadge> {
             }
             final colors = Theme.of(context).colorScheme;
             return Tooltip(
-              message: 'Tem EPUB neste dispositivo',
+              message: 'Tem ebook neste dispositivo',
               child: IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -224,7 +258,8 @@ class EpubDetailsActions extends StatefulWidget {
 }
 
 class _EpubDetailsActionsState extends State<EpubDetailsActions> {
-  late Future<bool> _available = EpubShelf.contains(widget.bookId);
+  late Future<({bool hasFile, int? pages, bool isHtml})> _available =
+      EpubShelf.pagination(widget.bookId);
   bool _busy = false;
   String? _notice;
 
@@ -236,14 +271,16 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
   }
 
   void _refresh() {
-    if (mounted) setState(() => _available = EpubShelf.contains(widget.bookId));
+    if (mounted) {
+      setState(() => _available = EpubShelf.pagination(widget.bookId));
+    }
   }
 
   @override
   void didUpdateWidget(EpubDetailsActions oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.bookId != widget.bookId) {
-      _available = EpubShelf.contains(widget.bookId);
+      _available = EpubShelf.pagination(widget.bookId);
     }
   }
 
@@ -267,7 +304,7 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
     } catch (_) {
       if (mounted) {
         setState(
-          () => _notice = 'Não foi possível acessar o EPUB neste aparelho.',
+          () => _notice = 'Não foi possível acessar o arquivo neste aparelho.',
         );
       }
     } finally {
@@ -301,7 +338,7 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
     if (!mounted) return;
     if (replacing &&
         !await _confirm(
-          'Trocar EPUB?',
+          'Trocar ebook?',
           'A posição salva neste arquivo volta ao início.',
           'Trocar',
         )) {
@@ -309,14 +346,21 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
     }
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: const ['epub'],
+      allowedExtensions: const ['epub', 'html', 'htm'],
       withData: false,
       withReadStream: true,
     );
     final source = result?.files.single;
     if (source == null || !mounted) return;
-    if (source.size <= 0 || source.size > LocalEpubStore.maxFileBytes) {
-      throw const FormatException('Escolha um EPUB de até 32 MB.');
+    final isHtml = LocalEpub.isHtmlFilename(source.name);
+    final maxBytes = isHtml
+        ? LocalEpub.maxHtmlBytes
+        : LocalEpubStore.maxFileBytes;
+    final sizeMessage = isHtml
+        ? 'Escolha um HTML de até 2 MiB.'
+        : 'Escolha um EPUB de até 32 MiB.';
+    if (source.size <= 0 || source.size > maxBytes) {
+      throw FormatException(sizeMessage);
     }
     final stream = source.readStream;
     if (stream == null) {
@@ -327,19 +371,27 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
     final data = BytesBuilder(copy: false);
     await for (final chunk in stream) {
       if (!mounted) return;
-      if (data.length + chunk.length > LocalEpubStore.maxFileBytes) {
-        throw const FormatException('O EPUB deve ter até 32 MB.');
+      if (data.length + chunk.length > maxBytes) {
+        throw FormatException(sizeMessage);
       }
       data.add(chunk);
     }
     final bytes = data.takeBytes();
-    await compute(LocalEpub.parse, bytes);
+    final document = await compute(LocalEpub.parseAttachment, (
+      source.name,
+      bytes,
+    ));
     if (!mounted || widget.bookId != bookId) return;
     if (!widget.saved && !(await widget.ensureSaved?.call() ?? false)) return;
     if (!mounted || await EpubShelf.key(bookId, fresh: true) != storageKey) {
       return;
     }
-    await EpubShelf.store.save(storageKey, bytes, filename: source.name);
+    await EpubShelf.store.save(
+      storageKey,
+      bytes,
+      filename: source.name,
+      numberedPages: document.numberedPages ?? 0,
+    );
     EpubShelf.revision.value++;
   });
 
@@ -357,8 +409,8 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
     final storageKey = await EpubShelf.key(bookId, fresh: true);
     if (!mounted ||
         !await _confirm(
-          'Remover EPUB?',
-          'A obra continua na estante. Só a cópia local do EPUB e a posição neste arquivo serão removidas.',
+          'Remover ebook?',
+          'A obra continua na estante. Só a cópia local do arquivo e a posição neste arquivo serão removidas.',
           'Remover',
         )) {
       return;
@@ -371,51 +423,60 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
   });
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<bool>(
-    future: _available,
-    builder: (context, snapshot) {
-      final hasFile =
-          snapshot.connectionState == ConnectionState.done &&
-          snapshot.data == true;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
+  Widget build(BuildContext context) =>
+      FutureBuilder<({bool hasFile, int? pages, bool isHtml})>(
+        future: _available,
+        builder: (context, snapshot) {
+          final hasFile =
+              snapshot.connectionState == ConnectionState.done &&
+              snapshot.data?.hasFile == true;
+          final pages = hasFile ? snapshot.data?.pages : null;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (hasFile)
-                FilledButton.tonalIcon(
-                  onPressed: _busy ? null : _read,
-                  icon: const Icon(Icons.menu_book_rounded),
-                  label: const Text('Ler EPUB'),
-                ),
-              OutlinedButton.icon(
-                onPressed:
-                    _busy || (!widget.saved && widget.ensureSaved == null)
-                    ? null
-                    : () => _choose(replacing: hasFile),
-                icon: const Icon(Icons.attach_file_rounded),
-                label: Text(hasFile ? 'Trocar EPUB' : 'Anexar EPUB'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  if (hasFile)
+                    FilledButton.tonalIcon(
+                      onPressed: _busy ? null : _read,
+                      icon: const Icon(Icons.menu_book_rounded),
+                      label: const Text('Ler ebook'),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed:
+                        _busy || (!widget.saved && widget.ensureSaved == null)
+                        ? null
+                        : () => _choose(replacing: hasFile),
+                    icon: const Icon(Icons.attach_file_rounded),
+                    label: Text(hasFile ? 'Trocar ebook' : 'Anexar ebook'),
+                  ),
+                  if (hasFile)
+                    IconButton(
+                      tooltip: 'Remover ebook deste dispositivo',
+                      onPressed: _busy ? null : _remove,
+                      icon: const Icon(Icons.delete_outline_rounded),
+                    ),
+                ],
               ),
-              if (hasFile)
-                IconButton(
-                  tooltip: 'Remover EPUB deste dispositivo',
-                  onPressed: _busy ? null : _remove,
-                  icon: const Icon(Icons.delete_outline_rounded),
+              if (hasFile && snapshot.data?.isHtml == false)
+                Text(
+                  pages == null
+                      ? 'EPUB sem páginas numeradas fixas.'
+                      : 'EPUB: $pages páginas numeradas.',
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
+              if (_busy) const LinearProgressIndicator(),
+              Text(
+                _notice ??
+                    'Arquivo só neste dispositivo. Não entra no backup Miau.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ],
-          ),
-          if (_busy) const LinearProgressIndicator(),
-          Text(
-            _notice ??
-                'Arquivo só neste dispositivo. Não entra no backup Miau.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
+          );
+        },
       );
-    },
-  );
 }
 
 class EpubReadingPage extends StatefulWidget {

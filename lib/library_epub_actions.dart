@@ -6,7 +6,11 @@ extension _LibraryEpubActions on _LibraryScreenState {
       ? child
       : EpubCoverBadge(bookId: item.id, child: child);
 
-  Future<void> openHomeBook(MediaEntry item, [String? heroTag]) async {
+  Future<void> openHomeBook(
+    MediaEntry item, [
+    String? heroTag,
+    bool fallbackToDetails = false,
+  ]) async {
     if (!mounted || savingProgress || _openingEntry || _openingEpub) return;
     _openingEpub = true;
     try {
@@ -22,6 +26,10 @@ extension _LibraryEpubActions on _LibraryScreenState {
         onCheckpoint: (percent) => _saveEpubCheckpoint(item.id, percent),
       );
     } catch (_) {
+      if (mounted && fallbackToDetails) {
+        await edit(item, null, heroTag);
+        return;
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -67,4 +75,25 @@ extension _LibraryEpubActions on _LibraryScreenState {
       if (mounted) rebuild(() => savingProgress = false);
     }
   }
+}
+
+class LibraryCoverTapTarget extends StatelessWidget {
+  const LibraryCoverTapTarget({
+    super.key,
+    required this.label,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String label;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: label,
+    button: true,
+    enabled: onTap != null,
+    child: InkWell(onTap: onTap, child: child),
+  );
 }

@@ -15,9 +15,9 @@ Future<void> _tap(WidgetTester tester, Finder thing) async {
 }
 
 Future<void> _works(WidgetTester tester) async {
-  await _tap(tester, find.text('Assistindo / Jogando'));
+  await _tap(tester, find.text('Em progresso'));
   await _tap(tester, find.widgetWithText(ListTile, 'Jogos'));
-  expect(find.text('Assistindo / Jogando · Jogos'), findsOneWidget);
+  expect(find.text('Jogando · Jogos'), findsOneWidget);
 }
 
 void main() {
@@ -87,7 +87,7 @@ void main() {
       'dos',
     ]);
     expect(saved.first.rating, 4);
-    expect(find.text('Assistindo / Jogando · Jogos'), findsOneWidget);
+    expect(find.text('Jogando · Jogos'), findsOneWidget);
 
     await _tap(tester, find.byTooltip('Selecionar obras'));
     await _tap(tester, find.byKey(const ValueKey('profile-batch-dos')));

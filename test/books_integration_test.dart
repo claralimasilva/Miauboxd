@@ -47,6 +47,10 @@ void main() {
                     'publisher': 'Uma editora',
                     'language': 'pt',
                     'pageCount': 240,
+                    'description': 'Sinopse conhecida',
+                    'imageLinks': {
+                      'thumbnail': 'https://example.invalid/capa.jpg',
+                    },
                     'industryIdentifiers': [
                       {'type': 'ISBN_13', 'identifier': '9788545702870'},
                     ],

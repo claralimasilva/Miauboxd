@@ -1,14 +1,28 @@
 # Novidades — Batch 60: Livros
 
+- Ao desfazer uma leitura ou outra atividade, a medalha ou meta volta a ficar bloqueada se você não cumprir mais o requisito.
+
+- Adicione livros manualmente e marque como Fanfic para guardá-los numa seção privada do Início, da Lista e do Diário.
+
+- Exporte só os livros em CSV compatível com o Papel Amassado, sem incluir arquivos ou notas privadas. A importação guarda resenhas e notas privadas, estantes de origem e datas quando o CSV informa cada uma.
+
+- No Android, compartilhe o CSV direto com o Miauboxd. O app abre a prévia sem precisar salvar o arquivo antes.
+
+- No Início, toque no card do livro para ver os detalhes ou na capa com o selo para abrir o leitor.
+- Adicione o widget Lendo agora à tela inicial do Android para ver o progresso e voltar ao livro com um toque.
+
+- Livros têm Autoria no lugar de Elenco, com biografia quando confirmada no catálogo. A seção Personagens permite guardar sua própria lista de nomes.
+
 - Personalize o leitor EPUB com temas claro, escuro e sépia, tamanho do texto e espaçamento. O modo Estilo do livro destaca títulos, citações, listas e blocos pré-formatados sem carregar scripts ou recursos externos.
 - Em Perfil → Ajustes → Catálogo e disponibilidade, configure e teste o servidor KOSync sem enviar livros ou progresso.
 
 - Toque no título ou na setinha para recolher cada categoria do Início sem escondê-la dos Ajustes.
 
 - Desbloqueie medalhas ao concluir livros e crie metas de leitura em Conquistas.
-- Encontre os livros que está lendo em Perfil → Biblioteca → Lendo, separados de Assistindo / Jogando.
+- No perfil, veja Em progresso, Concluído e Quero começar por categoria, com Lendo, Quero ler e Lido para livros.
 - Livros podem ter indicações próprias no Patinhas do Ano quando habilitados na edição.
 - Livros na busca, na estante e no Diário, com edições por ISBN, avaliações, resenhas e cards.
+- A busca de filmes e séries aceita pequenas diferenças no título, como “de” no lugar de “do”, quando a busca original não encontra nada.
 - Importe a estante do Papel Amassado por CSV, com prévia e resenhas privadas por padrão.
 - Livros agora têm vitrine no Descobrir: veja Populares, Em alta, publicações recentes e sugestões em Para você, sem precisar pesquisar primeiro.
 - A busca também consulta o catálogo brasileiro da Apple Books quando as outras fontes não encontram uma boa correspondência por título ou autor. Não é preciso saber o ISBN.
@@ -16,6 +30,7 @@
 - Escolha quais categorias aparecem no Início. Vá a Início → Ajustes do Início → Categorias no Início para mudar a ordem, ocultar categorias ou restaurar o padrão. Isso não apaga obras da estante.
 - Ao fechar um livro ou sair do app depois de avançar na leitura, a atividade pode aparecer no feed de quem acompanha você se o compartilhamento estiver ligado. Não há push a cada página.
 - EPUBs e posições exatas de leitura ficam no aparelho e não entram no backup da Conta Miau.
+- Anexe arquivos HTML salvos no aparelho (inclusive fanfics do AO3) e retome de onde parou. O leitor não abre links, scripts ou imagens externas, e o HTML não é enviado ao backup.
 - Nos Ajustes de Descobrir, adicione seu catálogo pessoal de livros e abra a busca nos detalhes da obra. O endereço fica só no aparelho.
 
 # Novidades — Batch 59

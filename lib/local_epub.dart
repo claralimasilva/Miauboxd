@@ -2,14 +2,76 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:html/dom.dart' as dom;
+import 'package:html/parser.dart' as html;
 import 'package:xml/xml.dart';
 
 class LocalEpub {
-  LocalEpub._(this.title, List<LocalEpubChapter> chapters)
+  LocalEpub._(this.title, List<LocalEpubChapter> chapters, this.numberedPages)
     : chapters = List.unmodifiable(chapters);
 
   final String title;
+  final int? numberedPages;
   final List<LocalEpubChapter> chapters;
+
+  static const maxHtmlBytes = 2 * 1024 * 1024;
+
+  static bool isHtmlFilename(String filename) {
+    final lower = filename.toLowerCase().trim();
+    return lower.endsWith('.html') || lower.endsWith('.htm');
+  }
+
+  static LocalEpub parseAttachment((String, Uint8List) file) =>
+      isHtmlFilename(file.$1) ? parseHtml(file.$2) : parse(file.$2);
+
+  static LocalEpub parseHtml(Uint8List bytes) {
+    if (bytes.isEmpty || bytes.length > maxHtmlBytes) {
+      throw const FormatException('Escolha um HTML de até 2 MiB.');
+    }
+    late final String source;
+    try {
+      source = utf8.decode(bytes);
+    } on FormatException {
+      throw const FormatException('Salve o arquivo HTML como UTF-8.');
+    }
+    // Don't accept arbitrary plain text or mislabelled binary attachments.
+    if (!RegExp(
+          r'<(?:!doctype\s+html|html|head|body|article|main|div|p|h[1-6]|section|blockquote|pre)(?=[\s/>])',
+          caseSensitive: false,
+        ).hasMatch(source) ||
+        source.contains('\u0000')) {
+      throw const FormatException('O arquivo não é um HTML válido.');
+    }
+    // The HTML5 parser creates an inert Dart tree, never a browser DOM.
+    final doc = html.parse(source);
+    final body = doc.body;
+    if (body == null) {
+      throw const FormatException('O HTML não tem texto legível.');
+    }
+    final title = _clean(doc.querySelector('title')?.text ?? '');
+    final content = doc.getElementById('chapters') ?? body;
+    final chapter = _semanticChapter<dom.Node>(
+      content,
+      title,
+      textOf: (node) => node is dom.Text ? node.data : null,
+      nameOf: (node) => node is dom.Element ? node.localName : null,
+      isHidden: (node) =>
+          node is dom.Element &&
+          (node.attributes.containsKey('hidden') ||
+              node.attributes['aria-hidden'] == 'true'),
+      childrenOf: (node) => node.nodes,
+    );
+    if (chapter == null) {
+      throw const FormatException('O HTML não tem texto legível.');
+    }
+    return LocalEpub._(
+      title.isNotEmpty
+          ? title
+          : (chapter.title.isEmpty ? 'Sem título' : chapter.title),
+      [chapter],
+      null,
+    );
+  }
 
   static LocalEpub parse(Uint8List bytes) {
     try {
@@ -61,6 +123,7 @@ class LocalEpub {
         );
       }
       final chapters = <LocalEpubChapter>[];
+      final linearPaths = <String>{};
       final prior = <String, LocalEpubChapter?>{};
       final parent = packagePath.contains('/')
           ? packagePath.substring(0, packagePath.lastIndexOf('/') + 1)
@@ -76,14 +139,21 @@ class LocalEpub {
         }
         final path = _resolve(parent, entry.getAttribute('href') ?? '');
         final chapter = prior.putIfAbsent(path, () => _chapter(zip.read(path)));
-        if (chapter != null) chapters.add(chapter);
+        if (chapter != null) {
+          chapters.add(chapter);
+          if (ref.getAttribute('linear') != 'no') linearPaths.add(path);
+        }
       }
       if (chapters.isEmpty) {
         throw const FormatException(
           'O EPUB não tem capítulos de texto legíveis.',
         );
       }
-      return LocalEpub._(title.isEmpty ? 'Sem título' : title, chapters);
+      return LocalEpub._(
+        title.isEmpty ? 'Sem título' : title,
+        chapters,
+        _numberedPages(zip, parent, indexed.values, linearPaths),
+      );
     } on _InvalidEpub {
       throw const FormatException(
         'O EPUB está corrompido ou tem um formato não suportado.',
@@ -104,6 +174,72 @@ class LocalEpub {
     } on Exception {
       throw const FormatException('Não foi possível abrir este EPUB.');
     }
+  }
+}
+
+/// Count only an explicit, complete 1..N sequence of unique spine targets.
+int? _numberedPages(
+  _EpubZip zip,
+  String parent,
+  Iterable<XmlElement> entries,
+  Set<String> linearPaths,
+) {
+  try {
+    final navItems = entries.where(
+      (item) => (item.getAttribute('properties') ?? '')
+          .split(RegExp(r'\s+'))
+          .contains('nav'),
+    );
+    if (navItems.length != 1) return null;
+    final navItem = navItems.single;
+    if (navItem.getAttribute('media-type') != 'application/xhtml+xml') {
+      return null;
+    }
+    final navPath = _resolve(parent, navItem.getAttribute('href') ?? '');
+    final navParent = navPath.substring(0, navPath.lastIndexOf('/') + 1);
+    final lists = _elements(_xml(zip.read(navPath)), 'nav').where(
+      (nav) =>
+          (nav.getAttribute(
+                    'type',
+                    namespaceUri: 'http://www.idpf.org/2007/ops',
+                  ) ??
+                  '')
+              .split(RegExp(r'\s+'))
+              .contains('page-list'),
+    );
+    if (lists.length != 1) return null;
+    final targets = <(String, String)>{};
+    var page = 0;
+    for (final link in _elements(lists.single, 'a')) {
+      final label = link.innerText.trim();
+      if (!RegExp(r'^[1-9][0-9]{0,4}$').hasMatch(label)) {
+        // Roman numerals for introductory leaves do not change the total.
+        if (page == 0 &&
+            RegExp(
+              r'^[ivxlcdm]{1,12}$',
+              caseSensitive: false,
+            ).hasMatch(label)) {
+          continue;
+        }
+        return null;
+      }
+      if (page >= 20000 || int.parse(label) != ++page) return null;
+      final href = link.getAttribute('href') ?? '';
+      final parts = href.split('#');
+      if (parts.length > 2) return null;
+      final path = _resolve(navParent, parts.first);
+      final fragment = parts.length == 2 ? Uri.decodeComponent(parts.last) : '';
+      if (!linearPaths.contains(path) ||
+          !_safe(fragment) ||
+          fragment.length > 256 ||
+          !targets.add((path, fragment))) {
+        return null;
+      }
+    }
+    return page == 0 ? null : page;
+  } on Exception {
+    // Optional navigation data must not make an otherwise readable EPUB fail.
+    return null;
   }
 }
 
@@ -161,6 +297,29 @@ LocalEpubChapter? _chapter(Uint8List bytes) {
   final doc = _xml(bytes);
   final body = _elements(doc, 'body').firstOrNull;
   if (body == null) return null;
+  return _semanticChapter<XmlNode>(
+    body,
+    _clean(_elements(doc, 'title').firstOrNull?.innerText ?? ''),
+    textOf: (node) => switch (node) {
+      XmlText() => node.value,
+      XmlCDATA() => node.value,
+      _ => null,
+    },
+    nameOf: (node) => node is XmlElement ? node.name.local.toLowerCase() : null,
+    isHidden: (node) =>
+        node is XmlElement && node.getAttribute('hidden') != null,
+    childrenOf: (node) => node.children,
+  );
+}
+
+LocalEpubChapter? _semanticChapter<T>(
+  T body,
+  String documentTitle, {
+  required String? Function(T) textOf,
+  required String? Function(T) nameOf,
+  required bool Function(T) isHidden,
+  required List<T> Function(T) childrenOf,
+}) {
   final paragraphs = <String>[];
   final styles = <LocalEpubBlock>[];
   var blockStyle = LocalEpubBlock.prose;
@@ -187,6 +346,11 @@ LocalEpubChapter? _chapter(Uint8List bytes) {
     'video',
     'canvas',
     'noscript',
+    'head',
+    'form',
+    'button',
+    'select',
+    'textarea',
   };
   const blocks = {
     'p',
@@ -218,18 +382,17 @@ LocalEpubChapter? _chapter(Uint8List bytes) {
     'h5',
     'h6',
   };
-  final stack = <(XmlNode, bool, LocalEpubBlock)>[
+  final stack = <(T, bool, LocalEpubBlock)>[
     (body, false, LocalEpubBlock.prose),
   ];
   while (stack.isNotEmpty) {
     final (node, leaving, inherited) = stack.removeLast();
-    if (node is XmlText) {
-      buffer.write(node.value);
-    } else if (node is XmlCDATA) {
-      buffer.write(node.value);
-    } else if (node is XmlElement) {
-      final name = node.name.local.toLowerCase();
-      if (skipped.contains(name) || node.getAttribute('hidden') != null) {
+    final text = textOf(node);
+    final name = nameOf(node);
+    if (text != null) {
+      buffer.write(text);
+    } else if (name != null) {
+      if (skipped.contains(name) || isHidden(node)) {
         continue;
       }
       if (leaving) {
@@ -255,9 +418,10 @@ LocalEpubChapter? _chapter(Uint8List bytes) {
           _ => inherited,
         };
         blockStyle = style;
-        if (node.children.isNotEmpty) {
+        final children = childrenOf(node);
+        if (children.isNotEmpty) {
           stack.add((node, true, inherited));
-          for (final child in node.children.reversed) {
+          for (final child in children.reversed) {
             stack.add((child, false, style));
           }
         }
@@ -266,9 +430,6 @@ LocalEpubChapter? _chapter(Uint8List bytes) {
   }
   flush();
   if (paragraphs.isEmpty) return null;
-  final documentTitle = _clean(
-    _elements(doc, 'title').firstOrNull?.innerText ?? '',
-  );
   return LocalEpubChapter._(
     heading.isNotEmpty ? heading : documentTitle,
     paragraphs,

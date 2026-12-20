@@ -127,7 +127,7 @@ List<Map<String, Object>> socialProjection(
   final rows = <String, SharedWork>{};
   for (final entry in entries) {
     // Keep software in private backups without publishing unsupported game statuses.
-    if (entry.isSoftware) continue;
+    if (entry.isSoftware || entry.isFanfic) continue;
     final row = SharedWork.fromEntry(entry);
     if (!hidden.contains(row.key) && row.title.isNotEmpty) rows[row.key] = row;
   }
@@ -149,7 +149,9 @@ List<Map<String, Object>> socialProgressProjection(
   final rows = <String, Map<String, Object>>{};
   for (final entry in entries) {
     final key = socialWorkKey(entry);
-    if (hidden.contains(key) || entry.title.trim().isEmpty) continue;
+    if (entry.isFanfic || hidden.contains(key) || entry.title.trim().isEmpty) {
+      continue;
+    }
     if (entry.kind == MediaKind.book) {
       if (!includeActivity || entry.status != MediaStatus.active) continue;
       DateTime? latestUpdate;

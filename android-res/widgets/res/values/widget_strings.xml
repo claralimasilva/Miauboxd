@@ -3,4 +3,6 @@
 <string name="widget_week">Lançamentos da semana</string>
 <string name="widget_progress">Progresso das obras</string>
 <string name="widget_achievements">Conquistas de jogos</string>
+<string name="widget_reading">Lendo agora</string>
+<string name="widget_reading_empty">Nenhum livro em leitura</string>
 </resources>
