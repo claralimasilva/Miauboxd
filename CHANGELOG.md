@@ -1,6 +1,6 @@
 # Novidades — Batch 60: Livros
 
-- No perfil, veja Em progresso, Quero começar e Concluído por categoria, com Lendo, Quero ler e Lido para livros.
+- Ao desfazer uma leitura ou outra atividade, a medalha ou meta volta a ficar bloqueada se você não cumprir mais o requisito.
 
 - Adicione livros manualmente e marque como Fanfic para guardá-los numa seção privada do Início, da Lista e do Diário.
 
@@ -14,7 +14,7 @@
 - Toque no título ou na setinha para recolher cada categoria do Início sem escondê-la dos Ajustes.
 
 - Desbloqueie medalhas ao concluir livros e crie metas de leitura em Conquistas.
-- Encontre os livros que está lendo em Perfil → Biblioteca → Lendo, separados de Assistindo / Jogando.
+- No perfil, veja Em progresso, Concluído e Quero começar por categoria, com Lendo, Quero ler e Lido para livros.
 - Livros podem ter indicações próprias no Patinhas do Ano quando habilitados na edição.
 - Livros na busca, na estante e no Diário, com edições por ISBN, avaliações, resenhas e cards.
 - Importe a estante do Papel Amassado por CSV, com prévia e resenhas privadas por padrão.

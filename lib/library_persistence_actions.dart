@@ -243,13 +243,20 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     final next = validateCloudPayload(payload);
     rebuild(() => savingProgress = true);
     try {
-      if (!await writeLibrary(next)) return false;
+      if (!await writeLibrary(
+        next,
+        evaluateRewards: false,
+        reconcileRewards: false,
+      )) {
+        return false;
+      }
       await restoreCloudExtras(payload, view.prefs);
       if (!mounted) return false;
       rebuild(() {
         items.clear();
         items.addAll(next);
       });
+      await checkMiauRewards(next, announce: false);
       await calendar.schedule(items);
       return true;
     } finally {
@@ -257,22 +264,67 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     }
   }
 
-  Future<void> checkMiauRewards(List<MediaEntry> entries) async {
-    if (rewardsBusy || !mounted) return;
+  Future<void> checkMiauRewards(
+    List<MediaEntry> entries, {
+    bool announce = true,
+  }) async {
+    if (!mounted) return;
+    pendingRewardCheck = (
+      entries: List.of(entries),
+      announce: announce,
+      ownerRevision: MiauCloud.localAccountRevision.value,
+    );
+    if (rewardsBusy) return;
     rewardsBusy = true;
     try {
-      final unlocked = await MiauRewardStore(view.prefs).unlock(entries);
-      final completedGoals = await unlockMiauGoals(view.prefs, entries);
-      if (!mounted || (unlocked.isEmpty && completedGoals.isEmpty)) return;
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        if (!mounted) return;
-        if (unlocked.isNotEmpty) await showMiauRewardPopup(context, unlocked);
-        if (mounted && completedGoals.isNotEmpty) {
-          await showMiauGoalPopup(context, completedGoals);
+      while (mounted && pendingRewardCheck != null) {
+        final next = pendingRewardCheck!;
+        pendingRewardCheck = null;
+        if (next.ownerRevision != MiauCloud.localAccountRevision.value) {
+          continue;
         }
-      });
-    } catch (_) {
-      // Rewards must not interfere with library persistence.
+        try {
+          final unlocked = await MiauRewardStore(
+            view.prefs,
+          ).unlock(next.entries);
+          if (!mounted ||
+              next.ownerRevision != MiauCloud.localAccountRevision.value) {
+            continue;
+          }
+          final completedGoals = await unlockMiauGoals(
+            view.prefs,
+            next.entries,
+          );
+          if (!next.announce || (unlocked.isEmpty && completedGoals.isEmpty)) {
+            continue;
+          }
+          WidgetsBinding.instance.addPostFrameCallback((_) async {
+            if (!mounted ||
+                next.ownerRevision != MiauCloud.localAccountRevision.value) {
+              return;
+            }
+            final progress = rewardProgress(items);
+            final stillEligible = unlocked
+                .where((reward) => progress[reward.metric]! >= reward.target)
+                .toList();
+            if (stillEligible.isNotEmpty) {
+              await showMiauRewardPopup(context, stillEligible);
+            }
+            if (!mounted ||
+                next.ownerRevision != MiauCloud.localAccountRevision.value) {
+              return;
+            }
+            final stillCompleted = completedGoals
+                .where((goal) => goal.progress(items) >= goal.target)
+                .toList();
+            if (stillCompleted.isNotEmpty) {
+              await showMiauGoalPopup(context, stillCompleted);
+            }
+          });
+        } catch (_) {
+          // Rewards must not interfere with library persistence.
+        }
+      }
     } finally {
       rewardsBusy = false;
     }
@@ -281,6 +333,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
   Future<bool> writeLibrary(
     List<MediaEntry> next, {
     bool evaluateRewards = true,
+    bool reconcileRewards = true,
   }) async {
     final watchBefore = priceAlertsEnabled ? plannedSteamIds(items) : <int>{};
     final ok = await repository.save(next);
@@ -316,7 +369,9 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
       await calendar.syncInbox(next);
       await publishHomeWidgets(next, calendar.releases, view.prefs);
       if (mounted) {
-        if (evaluateRewards) unawaited(checkMiauRewards(next));
+        if (reconcileRewards) {
+          unawaited(checkMiauRewards(next, announce: evaluateRewards));
+        }
         scheduleCloudBackup();
         scheduleSocialSync();
       }
