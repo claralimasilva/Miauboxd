@@ -1,9 +1,13 @@
 # Novidades — Batch 60: Livros
 
 - Adicione livros manualmente e marque como Fanfic para guardá-los numa seção privada do Início, da Lista e do Diário.
+
 - No Início, toque no card do livro para ver os detalhes ou na capa com o selo para abrir o leitor.
 
 - Livros têm Autoria no lugar de Elenco, com biografia quando confirmada no catálogo. A seção Personagens permite guardar sua própria lista de nomes.
+
+- Personalize o leitor EPUB com temas claro, escuro e sépia, tamanho do texto e espaçamento. O modo Estilo do livro destaca títulos, citações, listas e blocos pré-formatados sem carregar scripts ou recursos externos.
+- Em Perfil → Ajustes → Catálogo e disponibilidade, configure e teste o servidor KOSync sem enviar livros ou progresso.
 
 - Toque no título ou na setinha para recolher cada categoria do Início sem escondê-la dos Ajustes.
 
