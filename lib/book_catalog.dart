@@ -395,9 +395,7 @@ class BookCatalog {
 
   static bool _needsCover(String query, Iterable<BookEdition> books) {
     final title = _tokens(query).join(' ');
-    final exact = books.where(
-      (book) => _tokens(book.title).join(' ') == title,
-    );
+    final exact = books.where((book) => _tokens(book.title).join(' ') == title);
     return exact.isNotEmpty && exact.every((book) => book.coverUrl.isEmpty);
   }
 
@@ -424,10 +422,12 @@ class BookCatalog {
     return [
       ...matches.where(
         (book) =>
-            _tokens(book.title).join(' ') == keywords && book.coverUrl.isNotEmpty,
+            _tokens(book.title).join(' ') == keywords &&
+            book.coverUrl.isNotEmpty,
       ),
       ...matches.where(
-        (book) => _tokens(book.title).join(' ') == keywords && book.coverUrl.isEmpty,
+        (book) =>
+            _tokens(book.title).join(' ') == keywords && book.coverUrl.isEmpty,
       ),
       ...matches.where((book) => _tokens(book.title).join(' ') != keywords),
       ...ranked.where((book) => !_matches(book, query)),
@@ -448,7 +448,8 @@ class BookCatalog {
       if (previous == null) {
         byWork[key] = results.length;
         results.add(book);
-      } else if (results[previous].coverUrl.isEmpty && book.coverUrl.isNotEmpty) {
+      } else if (results[previous].coverUrl.isEmpty &&
+          book.coverUrl.isNotEmpty) {
         results[previous] = book;
       }
     }

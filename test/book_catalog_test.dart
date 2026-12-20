@@ -132,60 +132,63 @@ void main() {
     },
   );
 
-  test('Apple results collapse regional IDs, keeping the covered edition', () async {
-    Map<String, Object> apple(
-      int id,
-      String title,
-      String author, [
-      String artwork = '',
-    ]) => {
-      'kind': 'ebook',
-      'trackId': id,
-      'trackName': title,
-      'artistName': author,
-      'trackViewUrl': 'https://books.apple.com/br/book/sample/id$id',
-      'artworkUrl100': artwork,
-      'description': '<p>Sinopse de teste.</p>',
-    };
-    const title = 'Find Me Where It Ends';
-    final api = BookCatalog(
-      MockClient((r) async {
-        switch (r.url.host) {
-          case 'www.googleapis.com':
-            return json({}, 429);
-          case 'openlibrary.org':
-            return json({'docs': []});
-          case 'itunes.apple.com':
-            return json({
-              'results': [
-                apple(
-                  6758952748,
-                  title,
-                  'Cassandra Khaw',
-                  'https://mzstatic.invalid/image/thumb/wrong.jpg',
-                ),
-                apple(
-                  6762310150,
-                  title,
-                  'Cassandra Khaw',
-                  'https://is1-ssl.mzstatic.com/image/thumb/cover.jpg',
-                ),
-                apple(303, title, 'Outra autora'),
-              ],
-            });
-          default:
-            throw StateError('Unexpected request');
-        }
-      }),
-    );
-    final results = await api.search(title);
-    expect(results.map((book) => book.id), [
-      'applebooks:6762310150',
-      'applebooks:303',
-    ]);
-    expect(results.first.coverUrl, endsWith('/cover.jpg'));
-    expect(results.first.description, 'Sinopse de teste.');
-  });
+  test(
+    'Apple results collapse regional IDs, keeping the covered edition',
+    () async {
+      Map<String, Object> apple(
+        int id,
+        String title,
+        String author, [
+        String artwork = '',
+      ]) => {
+        'kind': 'ebook',
+        'trackId': id,
+        'trackName': title,
+        'artistName': author,
+        'trackViewUrl': 'https://books.apple.com/br/book/sample/id$id',
+        'artworkUrl100': artwork,
+        'description': '<p>Sinopse de teste.</p>',
+      };
+      const title = 'Find Me Where It Ends';
+      final api = BookCatalog(
+        MockClient((r) async {
+          switch (r.url.host) {
+            case 'www.googleapis.com':
+              return json({}, 429);
+            case 'openlibrary.org':
+              return json({'docs': []});
+            case 'itunes.apple.com':
+              return json({
+                'results': [
+                  apple(
+                    6758952748,
+                    title,
+                    'Cassandra Khaw',
+                    'https://mzstatic.invalid/image/thumb/wrong.jpg',
+                  ),
+                  apple(
+                    6762310150,
+                    title,
+                    'Cassandra Khaw',
+                    'https://is1-ssl.mzstatic.com/image/thumb/cover.jpg',
+                  ),
+                  apple(303, title, 'Outra autora'),
+                ],
+              });
+            default:
+              throw StateError('Unexpected request');
+          }
+        }),
+      );
+      final results = await api.search(title);
+      expect(results.map((book) => book.id), [
+        'applebooks:6762310150',
+        'applebooks:303',
+      ]);
+      expect(results.first.coverUrl, endsWith('/cover.jpg'));
+      expect(results.first.description, 'Sinopse de teste.');
+    },
+  );
 
   test('exact ISBN uses edition cover and linked work synopsis', () async {
     var calls = 0;
