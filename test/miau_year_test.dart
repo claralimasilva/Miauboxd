@@ -12,8 +12,15 @@ void main() {
       id: 'book',
       title: 'Livro teste',
       kind: MediaKind.book,
-      history: [completed, completed,
-        ActivityRecord(DateTime(2026, 11, 8), null, 'Progresso de leitura', minutes: 25),
+      history: [
+        completed,
+        completed,
+        ActivityRecord(
+          DateTime(2026, 11, 8),
+          null,
+          'Progresso de leitura',
+          minutes: 25,
+        ),
       ],
     );
     final inProgress = MediaEntry(
@@ -21,7 +28,9 @@ void main() {
       title: 'Em andamento',
       kind: MediaKind.book,
       status: MediaStatus.completed,
-      history: [ActivityRecord(DateTime(2026, 11, 4), null, 'Progresso de leitura')],
+      history: [
+        ActivityRecord(DateTime(2026, 11, 4), null, 'Progresso de leitura'),
+      ],
     );
     final fanfic = MediaEntry(
       id: 'private',

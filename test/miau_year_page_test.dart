@@ -17,12 +17,14 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: MiauYearPage(
-          entries: [MediaEntry(
-            id: 'test-book',
-            title: 'Leitura fictícia',
-            kind: MediaKind.book,
-            history: [ActivityRecord(recordDate, null, 'Livro lido')],
-          )],
+          entries: [
+            MediaEntry(
+              id: 'test-book',
+              title: 'Leitura fictícia',
+              kind: MediaKind.book,
+              history: [ActivityRecord(recordDate, null, 'Livro lido')],
+            ),
+          ],
           prefs: prefs,
         ),
       ),

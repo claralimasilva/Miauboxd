@@ -506,7 +506,10 @@ class RetrospectiveCard extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             if (stats.readingMinutes > 0)
-              Text('Lendo: ${durationLabel(stats.readingMinutes)}', textAlign: TextAlign.center),
+              Text(
+                'Lendo: ${durationLabel(stats.readingMinutes)}',
+                textAlign: TextAlign.center,
+              ),
             if (stats.unknownDuration > 0)
               Text(
                 '${stats.unknownDuration} atividades sem duração',
