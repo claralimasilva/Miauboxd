@@ -71,10 +71,9 @@ class _AwardSuggestionPageState extends State<AwardSuggestionPage> {
       final found = await catalog.search(category.kind, query.text.trim());
       if (mounted) {
         setState(() {
-          rows = uniqueCatalogWorks(found)
-              .where((e) => awardCatalogId(e) != null)
-              .take(20)
-              .toList();
+          rows = uniqueCatalogWorks(
+            found,
+          ).where((e) => awardCatalogId(e) != null).take(20).toList();
           if (rows.isEmpty) message = 'Nenhuma obra encontrada.';
         });
       }
@@ -172,13 +171,13 @@ class _AwardSuggestionPageState extends State<AwardSuggestionPage> {
                 items: [
                   for (final c in AwardCategory.values)
                     if (c.kind != MediaKind.book || widget.booksEnabled)
-                    DropdownMenuItem(
-                      value: c,
-                      child: Text(
-                        '${c.prize.label} · ${c.label}',
-                        overflow: TextOverflow.ellipsis,
+                      DropdownMenuItem(
+                        value: c,
+                        child: Text(
+                          '${c.prize.label} · ${c.label}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
                 ],
                 onChanged: busy
                     ? null

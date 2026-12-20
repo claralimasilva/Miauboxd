@@ -80,10 +80,15 @@ void main() {
     );
     expect(awardCatalogId(book), 'isbn:9786555657630');
     expect(
-      awardCatalogId(MediaEntry(id: 'steam:9', title: 'Livro', kind: MediaKind.book)),
+      awardCatalogId(
+        MediaEntry(id: 'steam:9', title: 'Livro', kind: MediaKind.book),
+      ),
       isNull,
     );
-    expect(awardCategoryFor(AwardPrize.gold, MediaKind.book), AwardCategory.bestBook);
+    expect(
+      awardCategoryFor(AwardPrize.gold, MediaKind.book),
+      AwardCategory.bestBook,
+    );
   });
 
   test('approved nominees from earlier years appear once per category', () {

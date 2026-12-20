@@ -56,8 +56,7 @@ class AwardPublishedResults {
     final categories = rows
         .map((r) => AwardCategoryResult.fromJson(r as Map<String, dynamic>))
         .toList();
-    if (categories.map((c) => c.category).toSet().length !=
-        rows.length) {
+    if (categories.map((c) => c.category).toSet().length != rows.length) {
       throw const FormatException('Duplicate category');
     }
     return AwardPublishedResults(

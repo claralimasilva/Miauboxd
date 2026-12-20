@@ -110,11 +110,7 @@ class MiauAwardService {
   Future<AwardPublishedResults?> results(int year) async {
     Future<http.Response> fetch(String columns) => transport.get(
       uri('miauboxd_award_publications').replace(
-        queryParameters: {
-          'select': columns,
-          'year': 'eq.$year',
-          'limit': '1',
-        },
+        queryParameters: {'select': columns, 'year': 'eq.$year', 'limit': '1'},
       ),
       headers: {'apikey': cloudKey},
     );

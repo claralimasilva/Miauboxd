@@ -284,44 +284,51 @@ class RemoteLibrarySections extends StatelessWidget {
           kind,
     ];
     return Card(
-          child: ExpansionTile(
-            key: PageStorageKey(reading ? 'remote-status-reading' : 'remote-status-${status?.name ?? 'favorites'}'),
-            leading: Icon(switch (status) {
-              MediaStatus.active => reading ? Icons.menu_book_outlined : Icons.play_circle_outline,
-              MediaStatus.planned => Icons.bookmark_border,
-              MediaStatus.completed => Icons.check_circle_outline,
-              MediaStatus.paused => Icons.pause_circle_outline,
-              MediaStatus.dropped => Icons.cancel_outlined,
-              MediaStatus.notGame => Icons.apps_rounded,
-              null => Icons.favorite_border,
-            }),
-            title: Text(reading ? 'Lendo' : profileLibraryStatus(status)),
-            trailing: Text('${kinds.fold<int>(0, (total, kind) => total + _count(status, kind))}'),
-            children: [
-              for (final kind in kinds)
-                ListTile(
-                  title: Text(sharedKind(kind)),
-                  subtitle: Text('${_count(status, kind)} obras'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () async {
-                    await Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => SharedWorksPage(
-                          owner: owner,
-                          user: user,
-                          status: status,
-                          kind: kind,
-                          knownEmpty: _count(status, kind) == 0,
-                          onOpen: onOpen,
-                        ),
-                      ),
-                    );
-                    if (context.mounted) await onReturn?.call();
-                  },
-                ),
-            ],
-          ),
-        );
+      child: ExpansionTile(
+        key: PageStorageKey(
+          reading
+              ? 'remote-status-reading'
+              : 'remote-status-${status?.name ?? 'favorites'}',
+        ),
+        leading: Icon(switch (status) {
+          MediaStatus.active =>
+            reading ? Icons.menu_book_outlined : Icons.play_circle_outline,
+          MediaStatus.planned => Icons.bookmark_border,
+          MediaStatus.completed => Icons.check_circle_outline,
+          MediaStatus.paused => Icons.pause_circle_outline,
+          MediaStatus.dropped => Icons.cancel_outlined,
+          MediaStatus.notGame => Icons.apps_rounded,
+          null => Icons.favorite_border,
+        }),
+        title: Text(reading ? 'Lendo' : profileLibraryStatus(status)),
+        trailing: Text(
+          '${kinds.fold<int>(0, (total, kind) => total + _count(status, kind))}',
+        ),
+        children: [
+          for (final kind in kinds)
+            ListTile(
+              title: Text(sharedKind(kind)),
+              subtitle: Text('${_count(status, kind)} obras'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () async {
+                await Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => SharedWorksPage(
+                      owner: owner,
+                      user: user,
+                      status: status,
+                      kind: kind,
+                      knownEmpty: _count(status, kind) == 0,
+                      onOpen: onOpen,
+                    ),
+                  ),
+                );
+                if (context.mounted) await onReturn?.call();
+              },
+            ),
+        ],
+      ),
+    );
   }
 }
 

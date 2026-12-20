@@ -182,8 +182,10 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                                         in AwardCategory.values.where(
                                           (category) =>
                                               category.prize == prize &&
-                                              (category.kind != MediaKind.book ||
-                                                  edition?.booksEnabled == true),
+                                              (category.kind !=
+                                                      MediaKind.book ||
+                                                  edition?.booksEnabled ==
+                                                      true),
                                         ))
                                       SizedBox(
                                         width: (constraints.maxWidth - 8) / 2,
