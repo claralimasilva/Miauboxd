@@ -26,6 +26,7 @@ import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'local_epub_reader.dart';
 import 'miau_rewards.dart';
 import 'miau_rewards_page.dart';
 import 'game_completion.dart';
@@ -120,6 +121,7 @@ part 'library_work_actions.dart';
 part 'library_activity_actions.dart';
 part 'library_episode_actions.dart';
 part 'library_cards.dart';
+part 'library_epub_actions.dart';
 part 'library_pages.dart';
 part 'library_settings_page.dart';
 part 'library_browser.dart';

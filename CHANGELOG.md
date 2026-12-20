@@ -1,3 +1,10 @@
+# Novidades — Batch 60: Livros
+
+- Livros na busca, na estante e no Diário, com edições por ISBN, avaliações, resenhas e cards.
+- Importe a estante do Papel Amassado por CSV, com prévia e resenhas privadas por padrão.
+- Anexe um EPUB sem DRM nos detalhes. Um selo na capa indica arquivo local; toque na obra no Início para retomar a leitura. O arquivo EPUB não entra no backup da Conta Miau.
+- Em Ajustes do Início, reorganize ou oculte categorias e restaure a ordem padrão. Isso não remove obras da estante.
+
 # Novidades — Batch 59
 
 - Premiações com categorias em duas colunas, abertura dos detalhes das obras indicadas e botão de voto separado.

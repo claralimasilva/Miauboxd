@@ -1056,6 +1056,8 @@ class _LibraryScreenState extends State<LibraryScreen>
     }
   }
 
+  bool _openingEpub = false;
+
   Future<void> edit([
     MediaEntry? entry,
     MediaKind? customKind,

@@ -1,0 +1,393 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:xml/xml.dart';
+
+class LocalEpub {
+  LocalEpub._(this.title, List<LocalEpubChapter> chapters)
+    : chapters = List.unmodifiable(chapters);
+
+  final String title;
+  final List<LocalEpubChapter> chapters;
+
+  static LocalEpub parse(Uint8List bytes) {
+    try {
+      final zip = _EpubZip(bytes);
+      if (ascii.decode(zip.read('mimetype')) != 'application/epub+zip') {
+        throw const FormatException('O arquivo não é um EPUB válido.');
+      }
+      if (zip.entries.containsKey('META-INF/rights.xml') ||
+          zip.entries.containsKey('META-INF/encryption.xml')) {
+        throw const FormatException(
+          'Este EPUB usa proteção ou criptografia não suportada.',
+        );
+      }
+      final container = _xml(zip.read('META-INF/container.xml'));
+      final rootfiles = _elements(container, 'rootfile')
+          .where(
+            (node) =>
+                node.getAttribute('media-type') ==
+                'application/oebps-package+xml',
+          )
+          .toList();
+      if (rootfiles.isEmpty) _invalid();
+      final packagePath = _resolve(
+        '',
+        rootfiles.first.getAttribute('full-path') ?? '',
+      );
+      final book = _xml(zip.read(packagePath));
+      final package = book.rootElement;
+      if (package.name.local != 'package') _invalid();
+      final metadata = _elements(package, 'metadata').firstOrNull;
+      final title = _clean(
+        metadata == null
+            ? ''
+            : _elements(metadata, 'title').firstOrNull?.innerText ?? '',
+      );
+      final manifest = _elements(package, 'manifest').firstOrNull;
+      final spine = _elements(package, 'spine').firstOrNull;
+      if (manifest == null || spine == null) _invalid();
+      final indexed = <String, XmlElement>{};
+      for (final item in _elements(manifest, 'item')) {
+        final id = item.getAttribute('id') ?? '';
+        if (id.isEmpty || indexed.containsKey(id)) _invalid();
+        indexed[id] = item;
+      }
+      final order = _elements(spine, 'itemref').toList();
+      if (order.length > 400) {
+        throw const FormatException(
+          'O EPUB tem capítulos demais para este leitor.',
+        );
+      }
+      final chapters = <LocalEpubChapter>[];
+      final prior = <String, LocalEpubChapter?>{};
+      final parent = packagePath.contains('/')
+          ? packagePath.substring(0, packagePath.lastIndexOf('/') + 1)
+          : '';
+      for (final ref in order) {
+        final entry = indexed[ref.getAttribute('idref')];
+        if (entry == null) _invalid();
+        if (entry.getAttribute('media-type') != 'application/xhtml+xml') {
+          if (ref.getAttribute('linear') == 'no') continue;
+          throw const FormatException(
+            'Este EPUB tem capítulos em formato não suportado.',
+          );
+        }
+        final path = _resolve(parent, entry.getAttribute('href') ?? '');
+        final chapter = prior.putIfAbsent(path, () => _chapter(zip.read(path)));
+        if (chapter != null) chapters.add(chapter);
+      }
+      if (chapters.isEmpty) {
+        throw const FormatException(
+          'O EPUB não tem capítulos de texto legíveis.',
+        );
+      }
+      return LocalEpub._(title.isEmpty ? 'Sem título' : title, chapters);
+    } on _InvalidEpub {
+      throw const FormatException(
+        'O EPUB está corrompido ou tem um formato não suportado.',
+      );
+    } on FormatException catch (e) {
+      if (const {
+        'O arquivo não é um EPUB válido.',
+        'Este EPUB usa proteção ou criptografia não suportada.',
+        'O EPUB tem capítulos demais para este leitor.',
+        'Este EPUB tem capítulos em formato não suportado.',
+        'O EPUB não tem capítulos de texto legíveis.',
+      }.contains(e.message)) {
+        rethrow;
+      }
+      throw const FormatException(
+        'O EPUB contém texto ou metadados inválidos.',
+      );
+    } on Exception {
+      throw const FormatException('Não foi possível abrir este EPUB.');
+    }
+  }
+}
+
+class LocalEpubChapter {
+  LocalEpubChapter._(this.title, List<String> paragraphs)
+    : paragraphs = List.unmodifiable(paragraphs);
+
+  final String title;
+  final List<String> paragraphs;
+}
+
+Iterable<XmlElement> _elements(XmlNode node, String local) => node.descendants
+    .whereType<XmlElement>()
+    .where((e) => e.name.local == local);
+
+XmlDocument _xml(Uint8List bytes) {
+  var text = utf8.decode(bytes);
+  if (text.startsWith('\uFEFF')) text = text.substring(1);
+  // XML parser is used only on local text. Prohibit entity declarations and
+  // internal DTD subsets; tolerate a conventional doctype without loading it.
+  if (RegExp(r'<!ENTITY\b', caseSensitive: false).hasMatch(text)) _invalid();
+  final doctypes = RegExp(r'<!DOCTYPE[^>]*>', caseSensitive: false);
+  if (doctypes.allMatches(text).any((m) => m[0]!.contains('['))) _invalid();
+  text = text.replaceAll(doctypes, '');
+  const named = {
+    'nbsp': '&#160;',
+    'mdash': '&#8212;',
+    'ndash': '&#8211;',
+    'hellip': '&#8230;',
+    'ldquo': '&#8220;',
+    'rdquo': '&#8221;',
+    'lsquo': '&#8216;',
+    'rsquo': '&#8217;',
+    'copy': '&#169;',
+  };
+  return XmlDocument.parse(
+    text.replaceAllMapped(
+      RegExp(r'&([a-zA-Z]+);'),
+      (m) => named[m[1]] ?? m[0]!,
+    ),
+  );
+}
+
+String _clean(String value) =>
+    value.replaceAll(RegExp(r'[\s\u00a0]+'), ' ').trim();
+
+LocalEpubChapter? _chapter(Uint8List bytes) {
+  final doc = _xml(bytes);
+  final body = _elements(doc, 'body').firstOrNull;
+  if (body == null) return null;
+  final paragraphs = <String>[];
+  var heading = '';
+  var buffer = StringBuffer();
+  void flush() {
+    final line = _clean(buffer.toString());
+    if (line.isNotEmpty) paragraphs.add(line);
+    buffer = StringBuffer();
+  }
+
+  const skipped = {
+    'script',
+    'style',
+    'iframe',
+    'object',
+    'svg',
+    'math',
+    'template',
+    'audio',
+    'video',
+    'canvas',
+    'noscript',
+  };
+  const blocks = {
+    'p',
+    'div',
+    'section',
+    'article',
+    'header',
+    'footer',
+    'blockquote',
+    'pre',
+    'ol',
+    'ul',
+    'li',
+    'dl',
+    'dt',
+    'dd',
+    'figure',
+    'figcaption',
+    'table',
+    'tr',
+    'td',
+    'th',
+    'br',
+    'hr',
+    'h1',
+    'h2',
+    'h3',
+    'h4',
+    'h5',
+    'h6',
+  };
+  final stack = <(XmlNode, bool)>[(body, false)];
+  while (stack.isNotEmpty) {
+    final (node, leaving) = stack.removeLast();
+    if (node is XmlText) {
+      buffer.write(node.value);
+    } else if (node is XmlCDATA) {
+      buffer.write(node.value);
+    } else if (node is XmlElement) {
+      final name = node.name.local.toLowerCase();
+      if (skipped.contains(name) || node.getAttribute('hidden') != null) {
+        continue;
+      }
+      if (leaving) {
+        if (blocks.contains(name)) {
+          if (heading.isEmpty && RegExp(r'^h[1-6]$').hasMatch(name)) {
+            heading = _clean(buffer.toString());
+          }
+          flush();
+        }
+      } else {
+        if (blocks.contains(name)) flush();
+        if (node.children.isNotEmpty) {
+          stack.add((node, true));
+          for (final child in node.children.reversed) {
+            stack.add((child, false));
+          }
+        }
+      }
+    }
+  }
+  flush();
+  if (paragraphs.isEmpty) return null;
+  final documentTitle = _clean(
+    _elements(doc, 'title').firstOrNull?.innerText ?? '',
+  );
+  return LocalEpubChapter._(
+    heading.isNotEmpty ? heading : documentTitle,
+    paragraphs,
+  );
+}
+
+class _InvalidEpub implements Exception {
+  const _InvalidEpub();
+}
+
+Never _invalid() => throw const _InvalidEpub();
+
+String _resolve(String parent, String href) {
+  if (href.isEmpty || href.contains('?') || href.contains('#')) _invalid();
+  final decoded = Uri.decodeComponent(href);
+  if (decoded.startsWith('/') || !_safe(decoded)) _invalid();
+  final parts = parent.split('/').where((s) => s.isNotEmpty).toList();
+  for (final part in decoded.split('/')) {
+    if (part == '.') continue;
+    if (part == '..') {
+      if (parts.isEmpty) _invalid();
+      parts.removeLast();
+    } else {
+      if (part.isEmpty) _invalid();
+      parts.add(part);
+    }
+  }
+  if (parts.isEmpty) _invalid();
+  return parts.join('/');
+}
+
+bool _safe(String path) => !path.contains(RegExp(r'[:\\\x00-\x1f\x7f]'));
+
+/// In-memory ZIP reader. Validates directory/header claims before inflating,
+/// bounds actual output and checks CRC, never extracts to the filesystem.
+class _EpubZip {
+  _EpubZip(this.bytes) : data = ByteData.sublistView(bytes) {
+    if (bytes.length < 22 || bytes.length > 32 * 1024 * 1024) _invalid();
+    var eocd = -1;
+    final min = (bytes.length - 65557).clamp(0, bytes.length).toInt();
+    for (var cursor = bytes.length - 22; cursor >= min; cursor--) {
+      if (_u32(cursor) == 0x06054b50 &&
+          cursor + 22 + _u16(cursor + 20) == bytes.length) {
+        eocd = cursor;
+        break;
+      }
+    }
+    if (eocd < 0 || _u16(eocd + 4) != 0 || _u16(eocd + 6) != 0) _invalid();
+    final count = _u16(eocd + 10);
+    if (count == 0 || count > 2500 || count != _u16(eocd + 8)) _invalid();
+    final central = _u32(eocd + 16);
+    if (central + _u32(eocd + 12) != eocd) _invalid();
+    var cursor = central;
+    var total = 0;
+    final spans = <(int, int)>[];
+    for (var i = 0; i < count; i++) {
+      if (cursor + 46 > eocd || _u32(cursor) != 0x02014b50) _invalid();
+      final flags = _u16(cursor + 8);
+      final method = _u16(cursor + 10);
+      if (flags & 0x2041 != 0) {
+        throw const FormatException(
+          'Este EPUB usa proteção ou criptografia não suportada.',
+        );
+      }
+      if ((method != 0 && method != 8) || _u16(cursor + 34) != 0) _invalid();
+      final crc = _u32(cursor + 16);
+      final compressed = _u32(cursor + 20);
+      final size = _u32(cursor + 24);
+      total += size;
+      if (total > 120 * 1024 * 1024 || (method == 0 && size != compressed)) {
+        _invalid();
+      }
+      final nameLen = _u16(cursor + 28);
+      final end = cursor + 46 + nameLen + _u16(cursor + 30) + _u16(cursor + 32);
+      if (nameLen == 0 || nameLen > 1024 || end > eocd) _invalid();
+      final offset = _u32(cursor + 42);
+      final name = utf8.decode(
+        bytes.sublist(cursor + 46, cursor + 46 + nameLen),
+      );
+      final clean = name.endsWith('/')
+          ? name.substring(0, name.length - 1)
+          : name;
+      if (!_safe(clean) ||
+          clean.split('/').any((p) => p.isEmpty || p == '.' || p == '..') ||
+          entries.containsKey(clean)) {
+        _invalid();
+      }
+      final mode = _u32(cursor + 38) >> 16;
+      if (mode & 0xf000 == 0xa000) _invalid();
+      if (offset + 30 > central || _u32(offset) != 0x04034b50) _invalid();
+      if (_u16(offset + 6) != flags ||
+          _u16(offset + 8) != method ||
+          _u16(offset + 26) != nameLen) {
+        _invalid();
+      }
+      final start = offset + 30 + nameLen + _u16(offset + 28);
+      if (start + compressed > central ||
+          utf8.decode(bytes.sublist(offset + 30, offset + 30 + nameLen)) !=
+              name) {
+        _invalid();
+      }
+      spans.add((offset, start + compressed));
+      entries[clean] = (
+        start,
+        compressed,
+        size,
+        method,
+        crc,
+        name.endsWith('/'),
+      );
+      cursor = end;
+    }
+    if (cursor != eocd) _invalid();
+    spans.sort((a, b) => a.$1.compareTo(b.$1));
+    for (var i = 1; i < spans.length; i++) {
+      if (spans[i].$1 < spans[i - 1].$2) _invalid();
+    }
+  }
+
+  final Uint8List bytes;
+  final ByteData data;
+  final entries = <String, (int, int, int, int, int, bool)>{};
+  var _readSize = 0;
+  int _u16(int p) => data.getUint16(p, Endian.little);
+  int _u32(int p) => data.getUint32(p, Endian.little);
+
+  Uint8List read(String name) {
+    final item = entries[name];
+    if (item == null) _invalid();
+    final (start, compressed, size, method, crc, directory) = item;
+    _readSize += size;
+    if (directory ||
+        size == 0 ||
+        size > 2 * 1024 * 1024 ||
+        _readSize > 18 * 1024 * 1024) {
+      _invalid();
+    }
+    final content = Uint8List.sublistView(bytes, start, start + compressed);
+    final output = method == 0
+        ? content
+        : const ZLibDecoder().decodeBytes(
+            content,
+            raw: true,
+            verify: true,
+            maxOutputSize: size,
+          );
+    if (output.length != size || getCrc32(output) != crc) _invalid();
+    return output;
+  }
+}

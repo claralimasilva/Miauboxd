@@ -1,0 +1,67 @@
+// ignore_for_file: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:miauboxd/local_epub.dart';
+import 'package:miauboxd/local_epub_reader.dart';
+import 'local_epub_test.dart' show epub;
+
+void main() {
+  testWidgets('resumes saved text without overwriting progress on open', (
+    tester,
+  ) async {
+    final changes = <(String, int?)>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EpubReadingPage(
+          title: 'Livro de teste',
+          book: LocalEpub.parse(epub()),
+          initialLocation: 'epub-v1:1',
+          onChange: (location, percent) async =>
+              changes.add((location, percent)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Trecho 2 de 2'), findsOneWidget);
+    expect(changes, isEmpty);
+    await tester.tap(find.byTooltip('Página anterior'));
+    await tester.pumpAndSettle();
+    expect(find.text('Trecho 1 de 2'), findsOneWidget);
+    expect(changes.single, ('epub-v1:0', 0));
+  });
+
+  testWidgets('does not mark book completed just by opening the last section', (
+    tester,
+  ) async {
+    final changes = <int?>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => EpubReadingPage(
+                  title: 'Livro',
+                  book: LocalEpub.parse(epub()),
+                  initialLocation: null,
+                  onChange: (_, percent) async => changes.add(percent),
+                ),
+              ),
+            ),
+            child: const Text('Abrir'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Próxima página'));
+    await tester.pumpAndSettle();
+    expect(changes, [50]);
+    await tester.tap(find.text('Concluir leitura'));
+    await tester.pumpAndSettle();
+    expect(changes, [50, 100]);
+    expect(find.text('Abrir'), findsOneWidget);
+  });
+}

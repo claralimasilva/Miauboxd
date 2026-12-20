@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'integration_http.dart';
 import 'integration_credential_backup.dart';
 import 'package:crypto/crypto.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show ValueNotifier, kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -255,6 +255,7 @@ class MiauCloud {
   final http.Client client;
   final FlutterSecureStorage secure;
   static const sessionKey = 'miauboxd_cloud_session_v1';
+  static final localAccountRevision = ValueNotifier<int>(0);
   Map<String, dynamic>? session;
   String? get userId => (session?['user'] as Map?)?['id'] as String?;
   String? get email => (session?['user'] as Map?)?['email'] as String?;
@@ -309,8 +310,10 @@ class MiauCloud {
     data['local_expiry'] =
         DateTime.now().millisecondsSinceEpoch + seconds * 1000;
     await cancelOAuth();
+    final previousUser = userId;
     await secure.write(key: sessionKey, value: jsonEncode(data));
     session = data;
+    if (previousUser != userId) localAccountRevision.value++;
   }
 
   static void _requireWebAccount() {
@@ -451,6 +454,7 @@ class MiauCloud {
     await cancelOAuth();
     await secure.delete(key: sessionKey);
     session = null;
+    localAccountRevision.value++;
   }
 
   // Multiple catalog, profile and backup clients can need a refresh at once.
