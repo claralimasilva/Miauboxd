@@ -387,7 +387,8 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
   @override
   void didUpdateWidget(EpubDetailsActions oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.bookId != widget.bookId || oldWidget.fanfic != widget.fanfic) {
+    if (oldWidget.bookId != widget.bookId ||
+        oldWidget.fanfic != widget.fanfic) {
       _available = EpubShelf.pagination(widget.bookId);
       _ao3Link = widget.fanfic ? EpubShelf.fanficAo3Link(widget.bookId) : null;
     }
