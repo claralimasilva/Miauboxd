@@ -1,6 +1,7 @@
 -- Run in local development only after all normal schema and auth fixtures.
 begin;
 set local role authenticated;
+select set_config('request.headers','{"x-client-info":"miauboxd-books-v1"}',true);
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 insert into public.miauboxd_social_profiles(username,display_name) values('alpha','Alpha');
 update public.miauboxd_social_profiles set is_private=false,share_library=true,share_progress=true,share_activity=true;

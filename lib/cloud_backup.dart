@@ -527,6 +527,7 @@ class MiauCloud {
       'Authorization': 'Bearer ${session!['access_token']}',
       'Content-Type': 'application/json',
       'Prefer': 'return=representation',
+      'X-Client-Info': 'miauboxd-books-v1',
     };
   }
 
