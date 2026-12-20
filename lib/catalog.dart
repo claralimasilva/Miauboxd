@@ -7,7 +7,6 @@ import 'package:http/http.dart' as http;
 
 import 'library.dart';
 import 'book_catalog.dart';
-import 'library_identity.dart';
 import 'shared_catalog.dart';
 import 'api_cache.dart';
 
