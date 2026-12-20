@@ -49,10 +49,16 @@ void main() {
     );
     await tester.tap(find.text('Meu catálogo de livros'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField), 'http://192.168.1.10:8743/');
+    await tester.enterText(
+      find.byType(TextFormField),
+      'http://192.168.1.10:8743/',
+    );
     await tester.tap(find.text('Salvar'));
     await tester.pumpAndSettle();
-    expect(prefs.getString(personalBookCatalogKey), 'http://192.168.1.10:8743/');
+    expect(
+      prefs.getString(personalBookCatalogKey),
+      'http://192.168.1.10:8743/',
+    );
 
     await tester.pumpWidget(
       MaterialApp(
