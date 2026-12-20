@@ -40,7 +40,8 @@ List<Map<String, Object?>> socialReviewProjection(
   for (final entry in sorted) {
     final workKey = socialWorkKey(entry);
     final catalog = socialCatalogId(entry);
-    if (hidden.contains(workKey) ||
+    if (entry.isFanfic ||
+        hidden.contains(workKey) ||
         catalog.isEmpty ||
         entry.title.trim().isEmpty) {
       continue;
