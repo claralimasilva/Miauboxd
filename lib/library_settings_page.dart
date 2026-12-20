@@ -181,10 +181,11 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       return [
         const _SettingsHeading('Catálogo e disponibilidade'),
         ...section('settings-catalog').where(
-          (tile) =>
-              tile is! ListTile ||
+          (tile) => tile is! KoSyncSettingsTile &&
+              (tile is! ListTile ||
               (tile.title is! Text ||
-                  (tile.title as Text).data != 'Completar capas e sinopses'),
+                  (tile.title as Text).data != 'Completar capas e sinopses')),
+
         ),
         const _SettingsHeading('Livros'),
         PersonalBookCatalogSettings(prefs: prefs),
@@ -539,6 +540,10 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         children: [
           AvailabilityCountryTile(prefs: view.prefs),
           StreamingPreferencesTile(prefs: view.prefs),
+          KoSyncSettingsTile(
+            key: ValueKey(view.prefs.getString(cloudLocalOwnerKey) ?? 'device'),
+            scope: view.prefs.getString(cloudLocalOwnerKey) ?? 'device',
+          ),
           ListTile(
             leading: const Icon(Icons.image_search_outlined),
             title: const Text('Completar capas e sinopses'),
