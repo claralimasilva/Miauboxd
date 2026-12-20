@@ -18,7 +18,11 @@ String package([
     '''
 <package xmlns="http://www.idpf.org/2007/opf"
     xmlns:dc="http://purl.org/dc/elements/1.1/">
-  <metadata><dc:title>Café &amp; céu</dc:title></metadata>
+  <metadata><dc:title>Café &amp; céu</dc:title>
+    <dc:creator>Autora Teste</dc:creator>
+    <dc:publisher>Editora de Teste</dc:publisher>
+    <dc:description>&lt;p&gt;Uma sinopse.&lt;/p&gt;&lt;script&gt;Não copiar&lt;/script&gt;</dc:description>
+  </metadata>
   <manifest>
     ${hasNav ? '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>' : ''}
     <item id="first" href="$firstHref" media-type="application/xhtml+xml"/>
@@ -60,6 +64,14 @@ Uint8List epub({
 }
 
 void main() {
+  test('reads standard EPUB ficha fields without scripts or markup', () {
+    final metadata = LocalEpub.parse(epub()).metadata;
+    expect(metadata.title, 'Café & céu');
+    expect(metadata.author, 'Autora Teste');
+    expect(metadata.publisher, 'Editora de Teste');
+    expect(metadata.synopsis, 'Uma sinopse.');
+  });
+
   test('counts only declared numeric EPUB page-list destinations', () {
     String nav(String links) =>
         '''
@@ -99,6 +111,31 @@ void main() {
       ).numberedPages,
       isNull,
     );
+  });
+
+  test('keeps only semantic formatting for readable blocks', () {
+    final book = LocalEpub.parse(
+      epub(
+        firstChapter: '''
+      <html><body>
+        <h1>Começo</h1>
+        <blockquote><p>Uma citação</p></blockquote>
+        <ul><li>Um item</li></ul>
+        <pre>Trecho pré-formatado</pre>
+        <p>Prosa</p>
+        <style>@import url(https://example.invalid/)</style>
+      </body></html>
+    ''',
+      ),
+    );
+    expect(book.chapters.first.blocks, [
+      LocalEpubBlock.heading,
+      LocalEpubBlock.quotation,
+      LocalEpubBlock.listItem,
+      LocalEpubBlock.verse,
+      LocalEpubBlock.prose,
+    ]);
+    expect(book.chapters.first.paragraphs.last, 'Prosa');
   });
 
   test('spine order, UTF-8, readable XHTML and no active content', () {

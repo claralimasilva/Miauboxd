@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'local_epub.dart';
 import 'local_epub_store_native.dart'
     if (dart.library.js_interop) 'local_epub_store_web.dart'
     as platform;
@@ -112,10 +113,18 @@ CREATE TABLE epub_chunks (
           )
           .take(180),
     ).trim();
-    if (safe.isEmpty || !safe.toLowerCase().endsWith('.epub')) {
-      return 'Livro.epub';
-    }
-    return safe;
+    final lower = base.toLowerCase().trim();
+    final extension = lower.endsWith('.epub')
+        ? '.epub'
+        : lower.endsWith('.html')
+        ? '.html'
+        : lower.endsWith('.htm')
+        ? '.htm'
+        : throw const FormatException('Escolha um EPUB ou HTML.');
+    return safe.length > extension.length &&
+            safe.toLowerCase().endsWith(extension)
+        ? safe
+        : 'Livro$extension';
   }
 
   /// An attachment badge can check the header row without loading any bytes.
@@ -157,9 +166,8 @@ CREATE TABLE epub_chunks (
       if (rows.isEmpty) return null;
       final row = rows.single;
       final size = row['byte_count'] as int;
-      if (size <= 0 || size > maxFileBytes) {
-        throw const FormatException('Tamanho de EPUB inválido.');
-      }
+      final filename = row['filename'] as String;
+      _validateSize(size, filename);
       final bytes = Uint8List(size);
       for (
         var position = 0, sequence = 0;
@@ -176,19 +184,31 @@ CREATE TABLE epub_chunks (
         final data = chunk.singleOrNull?['data'];
         final end = (position + _chunkBytes).clamp(0, size).toInt();
         if (data is! Uint8List || data.length != end - position) {
-          throw const FormatException('EPUB local incompleto.');
+          throw const FormatException('Arquivo de leitura local incompleto.');
         }
         bytes.setRange(position, end, data);
       }
-      if (!_zipHeader(bytes)) {
+      if (!LocalEpub.isHtmlFilename(filename) && !_zipHeader(bytes)) {
         throw const FormatException('EPUB local inválido.');
       }
       return LocalEpubDocument(
         bytes: bytes,
-        filename: row['filename'] as String,
+        filename: filename,
         location: row['location'] as String?,
       );
     });
+  }
+
+  static void _validateSize(int size, String filename) {
+    final isHtml = LocalEpub.isHtmlFilename(filename);
+    final limit = isHtml ? LocalEpub.maxHtmlBytes : maxFileBytes;
+    if (size <= 0 || size > limit) {
+      throw FormatException(
+        isHtml
+            ? 'Escolha um HTML de até 2 MiB.'
+            : 'Escolha um EPUB de até 32 MiB.',
+      );
+    }
   }
 
   Future<void> save(
@@ -198,10 +218,11 @@ CREATE TABLE epub_chunks (
     int? numberedPages,
   }) async {
     final id = _key(bookId);
-    if (bytes.length > maxFileBytes) {
-      throw const FormatException('O limite por EPUB é 32 MiB.');
+    final safeFilename = _safeFilename(filename);
+    _validateSize(bytes.length, safeFilename);
+    if (!LocalEpub.isHtmlFilename(safeFilename) && !_zipHeader(bytes)) {
+      throw const FormatException('EPUB inválido.');
     }
-    if (!_zipHeader(bytes)) throw const FormatException('EPUB inválido.');
     // Capture caller-owned data before any asynchronous write.
     final data = Uint8List.fromList(bytes);
     await (await _open()).transaction((txn) async {
@@ -217,7 +238,7 @@ CREATE TABLE epub_chunks (
       await txn.delete('epub_documents', where: 'id = ?', whereArgs: [id]);
       await txn.insert('epub_documents', {
         'id': id,
-        'filename': _safeFilename(filename),
+        'filename': safeFilename,
         'byte_count': data.length,
         if (numberedPages != null)
           'numbered_pages': numberedPages.clamp(0, 20000),
