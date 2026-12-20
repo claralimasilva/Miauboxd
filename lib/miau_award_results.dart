@@ -1,8 +1,10 @@
 import 'dart:ui' as ui;
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:share_plus/share_plus.dart';
+
 import 'miau_award_result_model.dart';
 import 'miau_award_service.dart';
 import 'miau_awards.dart';

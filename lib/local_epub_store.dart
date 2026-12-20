@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'local_epub.dart';
+import 'local_pdf_format.dart';
 import 'local_epub_store_native.dart'
     if (dart.library.js_interop) 'local_epub_store_web.dart'
     as platform;
@@ -127,7 +128,9 @@ CREATE TABLE epub_chunks (
         ? '.html'
         : lower.endsWith('.htm')
         ? '.htm'
-        : throw const FormatException('Escolha um EPUB ou HTML.');
+        : lower.endsWith('.pdf')
+        ? '.pdf'
+        : throw const FormatException('Escolha um EPUB, HTML ou PDF.');
     return safe.length > extension.length &&
             safe.toLowerCase().endsWith(extension)
         ? safe
@@ -218,9 +221,7 @@ CREATE TABLE epub_chunks (
         }
         bytes.setRange(position, end, data);
       }
-      if (!LocalEpub.isHtmlFilename(filename) && !_zipHeader(bytes)) {
-        throw const FormatException('EPUB local inválido.');
-      }
+      _validateHeader(bytes, filename);
       return LocalEpubDocument(
         bytes: bytes,
         filename: filename,
@@ -236,8 +237,19 @@ CREATE TABLE epub_chunks (
       throw FormatException(
         isHtml
             ? 'Escolha um HTML de até 2 MiB.'
-            : 'Escolha um EPUB de até 32 MiB.',
+            : 'Escolha um EPUB ou PDF de até 32 MiB.',
       );
+    }
+  }
+
+  static void _validateHeader(Uint8List bytes, String filename) {
+    if (LocalEpub.isHtmlFilename(filename)) return;
+    if (isLocalPdfName(filename)) {
+      if (!hasLocalPdfHeader(bytes)) {
+        throw const FormatException('PDF local inválido.');
+      }
+    } else if (!_zipHeader(bytes)) {
+      throw const FormatException('EPUB local inválido.');
     }
   }
 
@@ -251,9 +263,7 @@ CREATE TABLE epub_chunks (
     final id = _key(bookId);
     final safeFilename = _safeFilename(filename);
     _validateSize(bytes.length, safeFilename);
-    if (!LocalEpub.isHtmlFilename(safeFilename) && !_zipHeader(bytes)) {
-      throw const FormatException('EPUB inválido.');
-    }
+    _validateHeader(bytes, safeFilename);
     // Capture caller-owned data before any asynchronous write.
     final data = Uint8List.fromList(bytes);
     if (cover != null &&

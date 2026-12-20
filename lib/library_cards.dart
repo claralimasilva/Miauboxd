@@ -169,9 +169,9 @@ extension _LibraryCards on _LibraryScreenState {
                                   item.title,
                                   maxLines: 3,
                                   overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.titleMedium,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium,
                                 ),
                                 if (!home)
                                   Text(
@@ -264,9 +264,9 @@ extension _LibraryCards on _LibraryScreenState {
                                       const SizedBox(width: 6),
                                       Text(
                                         '${item.progress}/${item.total}',
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.labelSmall,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall,
                                       ),
                                     ],
                                   ),
@@ -378,9 +378,9 @@ extension _LibraryCards on _LibraryScreenState {
                                         'Estreia: ${releaseCountdown(release.at, now)}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.labelSmall,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall,
                                       );
                                     },
                                   ),

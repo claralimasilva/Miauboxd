@@ -305,9 +305,9 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
                                         Text(row.name),
                                         Text(
                                           '@${row.username}',
-                                          style: Theme.of(
-                                            context,
-                                          ).textTheme.bodySmall,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall,
                                         ),
                                       ],
                                     ),
@@ -377,9 +377,9 @@ class _SocialReviewThreadDialogState extends State<SocialReviewThreadDialog> {
                                 child: Text(
                                   '@${row.recipientHandle}',
                                   style: TextStyle(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.primary,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .primary,
                                   ),
                                 ),
                               ),

@@ -1,4 +1,5 @@
 import 'app_failure.dart';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;

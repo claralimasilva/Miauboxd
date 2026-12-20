@@ -1,4 +1,5 @@
 import 'app_failure.dart';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -355,8 +356,7 @@ class _SteamPageState extends State<SteamPage> {
                       steamId.clear();
                       games.clear();
                       selected.clear();
-                      message =
-                          'Credenciais removidas. Dados importados preservados.';
+                      message = 'Credenciais removidas. Dados importados preservados.';
                     });
                   },
             child: const Text('Desconectar Steam'),

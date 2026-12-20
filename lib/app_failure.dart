@@ -56,8 +56,7 @@ class AppFailure implements Exception {
       'Não foi possível conectar. Verifique sua internet e tente novamente.',
     FailureKind.timeout => 'A consulta demorou demais. Tente novamente.',
     FailureKind.credentials => 'Verifique a chave da API nos Ajustes.',
-    FailureKind.authentication =>
-      'Não foi possível autenticar. Confira os dados da conta e tente novamente.',
+    FailureKind.authentication => 'Não foi possível autenticar. Confira os dados da conta e tente novamente.',
     FailureKind.forbidden =>
       'Acesso não autorizado. Confira as permissões e credenciais.',
     FailureKind.rateLimited =>

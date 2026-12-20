@@ -102,10 +102,8 @@ class _KoSyncSettingsDialogState extends State<_KoSyncSettingsDialog> {
             'O servidor aceitou a conexão. Ajustes salvos neste aparelho.',
           KoSyncConnectionResult.invalidCredentials =>
             'O servidor recusou o usuário ou a senha.',
-          KoSyncConnectionResult.incompatible =>
-            'Endereço incorreto ou servidor incompatível. Use o endereço HTTPS final, sem redirecionamento.',
-          KoSyncConnectionResult.unavailable =>
-            'Não foi possível alcançar o servidor. Na web, ele precisa aceitar conexões do Miauboxd (CORS).',
+          KoSyncConnectionResult.incompatible => 'Endereço incorreto ou servidor incompatível. Use o endereço HTTPS final, sem redirecionamento.',
+          KoSyncConnectionResult.unavailable => 'Não foi possível alcançar o servidor. Na web, ele precisa aceitar conexões do Miauboxd (CORS).',
         },
       );
     } catch (_) {

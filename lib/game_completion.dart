@@ -20,9 +20,8 @@ int? gameAchievementPercent(MediaEntry entry) {
 }
 
 double? achievementRarity(String detail) {
-  final match = RegExp(
-    r'Raridade: ([0-9]+(?:[.,][0-9]+)?)%',
-  ).firstMatch(detail);
+  final match = RegExp(r'Raridade: ([0-9]+(?:[.,][0-9]+)?)%')
+      .firstMatch(detail);
   if (match == null) return null;
   final value = double.tryParse(match[1]!.replaceAll(',', '.'));
   return value != null && value >= 0 && value <= 100 ? value : null;

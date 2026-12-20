@@ -164,9 +164,8 @@ void main() {
         200,
       );
     });
-    final result = await Catalog(
-      client,
-    ).search(MediaKind.film, 'Film', omdb: 'test');
+    final result = await Catalog(client)
+        .search(MediaKind.film, 'Film', omdb: 'test');
     expect(result.single.id, 'imdb:tt123');
     expect(result.single.poster, '');
   });

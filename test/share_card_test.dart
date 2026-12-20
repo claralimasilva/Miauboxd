@@ -123,42 +123,39 @@ void main() {
     }
   });
 
-  test(
-    'activity date uses explicit record or latest matching episode, never share time',
-    () {
-      final old = ActivityRecord(
-        DateTime(2026, 12, 1),
-        1,
-        'Episódio 1 assistido',
-      );
-      final newer = ActivityRecord(
-        DateTime(2026, 12, 11),
-        1,
-        'Episódio 1 reassistido',
-      );
-      final other = ActivityRecord(
-        DateTime(2026, 12, 15),
-        2,
-        'Episódio 2 assistido',
-      );
-      final series = MediaEntry(
-        id: 'series',
-        title: 'Série',
-        kind: MediaKind.series,
-        history: [other, newer, old],
-      );
-      expect(shareActivityDate(series, old), DateTime(2026, 12, 1));
-      expect(
-        shareActivityDate(series, null, episodeNumber: 1),
-        DateTime(2026, 12, 11),
-      );
-      expect(shareActivityDate(series, null, episodeNumber: 3), isNull);
-      expect(shareActivityDate(series, null), DateTime(2026, 12, 15));
-      final game = MediaEntry(id: 'game', title: 'Jogo', kind: MediaKind.game);
-      expect(shareActivityDate(game, null), isNull);
-      expect(shareDateLabel(DateTime(2026, 1, 2)), '02/01/2026');
-    },
-  );
+  test('activity date uses explicit record or latest matching episode, never share time', () {
+    final old = ActivityRecord(
+      DateTime(2026, 12, 1),
+      1,
+      'Episódio 1 assistido',
+    );
+    final newer = ActivityRecord(
+      DateTime(2026, 12, 11),
+      1,
+      'Episódio 1 reassistido',
+    );
+    final other = ActivityRecord(
+      DateTime(2026, 12, 15),
+      2,
+      'Episódio 2 assistido',
+    );
+    final series = MediaEntry(
+      id: 'series',
+      title: 'Série',
+      kind: MediaKind.series,
+      history: [other, newer, old],
+    );
+    expect(shareActivityDate(series, old), DateTime(2026, 12, 1));
+    expect(
+      shareActivityDate(series, null, episodeNumber: 1),
+      DateTime(2026, 12, 11),
+    );
+    expect(shareActivityDate(series, null, episodeNumber: 3), isNull);
+    expect(shareActivityDate(series, null), DateTime(2026, 12, 15));
+    final game = MediaEntry(id: 'game', title: 'Jogo', kind: MediaKind.game);
+    expect(shareActivityDate(game, null), isNull);
+    expect(shareDateLabel(DateTime(2026, 1, 2)), '02/01/2026');
+  });
 
   testWidgets('activity date is optional in both image formats', (
     tester,

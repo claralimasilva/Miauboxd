@@ -196,8 +196,8 @@ class _MiauAwardsPageState extends State<MiauAwardsPage> {
                                               vertical: 12,
                                             ),
                                           ),
-                                          onPressed: () =>
-                                              Navigator.of(context).push<void>(
+                                          onPressed: () => Navigator.of(context)
+                                              .push<void>(
                                                 MaterialPageRoute(
                                                   builder: (_) =>
                                                       AwardCategoryPage(
@@ -385,9 +385,8 @@ class _AwardCategoryPageState extends State<AwardCategoryPage> {
       );
       if (mounted) setState(() => receipt = saved);
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Escolha registrada.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Escolha registrada.')));
       }
     } catch (_) {
       if (mounted) {
@@ -450,9 +449,7 @@ class _AwardCategoryPageState extends State<AwardCategoryPage> {
               const Text('Entre na Conta Miau pelo Perfil para votar.'),
             if (receipt != null)
               Text(
-                receipt!.workId == null
-                    ? 'Recibo: abstenção registrada.'
-                    : 'Recibo: voto registrado. A escolha aparece marcada abaixo.',
+                receipt!.workId == null ? 'Recibo: abstenção registrada.' : 'Recibo: voto registrado. A escolha aparece marcada abaixo.',
               ),
             if (rows.isEmpty)
               const Text(

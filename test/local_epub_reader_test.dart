@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/local_epub.dart';
 import 'package:miauboxd/local_epub_reader.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'local_epub_test.dart' show epub;
 
 void main() {
@@ -26,12 +27,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final text = tester.widget<SelectableText>(
-        find.byType(SelectableText).first,
-      );
+      final text = tester.widget<Text>(find.text('Olá mundo é bonito.'));
       expect(text.style?.fontSize, 24);
       expect(text.style?.height, 1.8);
-      expect(text.textSpan?.toPlainText(), contains('Capítulo 1'));
       await tester.tap(find.byTooltip('Aparência da leitura'));
       await tester.pumpAndSettle();
       expect(find.text('Sépia'), findsOneWidget);

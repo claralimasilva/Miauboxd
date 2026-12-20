@@ -168,9 +168,8 @@ class GameSourceLabels extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
               child: Text(
                 label,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: colors.onSecondaryContainer,
-                ),
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(color: colors.onSecondaryContainer),
               ),
             ),
           ),

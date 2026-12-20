@@ -35,9 +35,8 @@ void main() {
     });
     final prefs = await SharedPreferences.getInstance();
     await expectLater(
-      BenchmarkHistory(
-        prefs,
-      ).append({'version': '1.0.2', 'date': '2026-12-02T10:00:00'}),
+      BenchmarkHistory(prefs)
+          .append({'version': '1.0.2', 'date': '2026-12-02T10:00:00'}),
       throwsFormatException,
     );
     expect(prefs.getString(BenchmarkHistory.historyKey), 'invalid');

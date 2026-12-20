@@ -97,18 +97,16 @@ class PriceAlerts {
   }
 
   Future<PriceWatch> read(String user, int appId) async {
-    final rows =
-        await _request(
-              watches,
-              user,
-              method: 'GET',
-              query: {
-                'select': 'enabled,target_cents',
-                'app_id': 'eq.$appId',
-                'limit': '1',
-              },
-            )
-            as List;
+    final rows = await _request(
+      watches,
+      user,
+      method: 'GET',
+      query: {
+        'select': 'enabled,target_cents',
+        'app_id': 'eq.$appId',
+        'limit': '1',
+      },
+    ) as List;
     if (rows.isEmpty) return const PriceWatch(enabled: false);
     final row = rows.single as Map;
     return PriceWatch(
@@ -124,19 +122,14 @@ class PriceAlerts {
             (watch.targetCents! < 0 || watch.targetCents! > 999999999))) {
       throw const FormatException('Preferência inválida.');
     }
-    final updated =
-        await _request(
-              watches,
-              user,
-              method: 'PATCH',
-              query: {'app_id': 'eq.$appId', 'select': 'app_id'},
-              prefer: 'return=representation',
-              body: {
-                'enabled': watch.enabled,
-                'target_cents': watch.targetCents,
-              },
-            )
-            as List;
+    final updated = await _request(
+      watches,
+      user,
+      method: 'PATCH',
+      query: {'app_id': 'eq.$appId', 'select': 'app_id'},
+      prefer: 'return=representation',
+      body: {'enabled': watch.enabled, 'target_cents': watch.targetCents},
+    ) as List;
     if (updated.isEmpty) {
       await _request(
         watches,
@@ -175,19 +168,16 @@ class PriceAlerts {
   }
 
   Future<List<PriceNotice>> inbox(String user) async {
-    final rows =
-        await _request(
-              notices,
-              user,
-              method: 'GET',
-              query: {
-                'select':
-                    'id,app_id,price_cents,regular_cents,discount,created_at,expires_at,seen',
-                'order': 'created_at.desc,id.desc',
-                'limit': '100',
-              },
-            )
-            as List;
+    final rows = await _request(
+      notices,
+      user,
+      method: 'GET',
+      query: {
+        'select': 'id,app_id,price_cents,regular_cents,discount,created_at,expires_at,seen',
+        'order': 'created_at.desc,id.desc',
+        'limit': '100',
+      },
+    ) as List;
     return rows.map((row) => PriceNotice.fromJson(row as Map)).toList();
   }
 
@@ -373,8 +363,7 @@ class _PriceWatchSheetState extends State<_PriceWatchSheet> {
     } catch (_) {
       if (mounted) {
         setState(
-          () => _error =
-              'Entre na Conta Miau e confira sua conexão para configurar alertas.',
+          () => _error = 'Entre na Conta Miau e confira sua conexão para configurar alertas.',
         );
       }
     } finally {

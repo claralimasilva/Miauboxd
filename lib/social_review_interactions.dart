@@ -74,9 +74,8 @@ class SocialReviewInteractions {
     bool allowMissingRpc = false,
   }) async {
     final headers = await cloud.headers(expectedUser: user);
-    final uri = Uri.parse(
-      '$cloudUrl/rest/v1/$path',
-    ).replace(queryParameters: query);
+    final uri = Uri.parse('$cloudUrl/rest/v1/$path')
+        .replace(queryParameters: query);
     final response = await (switch (method) {
       'POST' => transport.post(uri, headers: headers, body: jsonEncode(body)),
       'PATCH' => transport.patch(uri, headers: headers, body: jsonEncode(body)),

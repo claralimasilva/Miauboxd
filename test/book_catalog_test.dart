@@ -39,54 +39,51 @@ void main() {
     expect(calls, ['www.googleapis.com', 'openlibrary.org']);
   });
 
-  test(
-    'a short title keeps other editions from hiding the Apple match',
-    () async {
-      final catalog = BookCatalog(
-        MockClient((r) async {
-          switch (r.url.host) {
-            case 'www.googleapis.com':
-              return json({}, 429);
-            case 'openlibrary.org':
-              return json({
-                'docs': [
-                  {
-                    'key': '/works/OL50W',
-                    'title': 'The Extra',
-                    'author_name': ['Outra pessoa'],
-                  },
-                ],
-              });
-            case 'itunes.apple.com':
-              expect(r.url.queryParameters['term'], 'The Extra');
-              if (r.url.queryParameters['country'] == 'us') {
-                return json({'results': []});
-              }
-              expect(r.url.queryParameters['country'], 'br');
-              return json({
-                'results': [
-                  {
-                    'kind': 'ebook',
-                    'trackId': 6758211019,
-                    'trackName': 'The Extra',
-                    'artistName': 'Annie Neugebauer',
-                    'trackViewUrl':
-                        'https://books.apple.com/br/book/the-extra/id6758211019',
-                  },
-                ],
-              });
-            default:
-              throw StateError('Unexpected request');
-          }
-        }),
-      );
-      final results = await catalog.search('The Extra');
-      expect(results.map((book) => book.author), [
-        'Annie Neugebauer',
-        'Outra pessoa',
-      ]);
-    },
-  );
+  test('a short title keeps other editions from hiding the Apple match', () async {
+    final catalog = BookCatalog(
+      MockClient((r) async {
+        switch (r.url.host) {
+          case 'www.googleapis.com':
+            return json({}, 429);
+          case 'openlibrary.org':
+            return json({
+              'docs': [
+                {
+                  'key': '/works/OL50W',
+                  'title': 'The Extra',
+                  'author_name': ['Outra pessoa'],
+                },
+              ],
+            });
+          case 'itunes.apple.com':
+            expect(r.url.queryParameters['term'], 'The Extra');
+            if (r.url.queryParameters['country'] == 'us') {
+              return json({'results': []});
+            }
+            expect(r.url.queryParameters['country'], 'br');
+            return json({
+              'results': [
+                {
+                  'kind': 'ebook',
+                  'trackId': 6758211019,
+                  'trackName': 'The Extra',
+                  'artistName': 'Annie Neugebauer',
+                  'trackViewUrl':
+                      'https://books.apple.com/br/book/the-extra/id6758211019',
+                },
+              ],
+            });
+          default:
+            throw StateError('Unexpected request');
+        }
+      }),
+    );
+    final results = await catalog.search('The Extra');
+    expect(results.map((book) => book.author), [
+      'Annie Neugebauer',
+      'Outra pessoa',
+    ]);
+  });
 
   test(
     'Open Wide by title finds Jessica Gross in another storefront',

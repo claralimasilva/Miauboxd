@@ -51,32 +51,29 @@ void main() {
     },
   );
 
-  test(
-    'unchanged local version avoids network scheduling; new changes and withdrawal retry',
-    () async {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(cloudLocalOwnerKey, 'owner');
-      await SocialLibrary.applyAutoConsent(prefs, 'owner', profile(true));
-      await SocialLocalVersion.initialize(prefs, []);
-      expect(SocialLibrary.needsAutomaticSync(prefs, 'owner'), isTrue);
-      final version = SocialLocalVersion.read(prefs)!;
-      await prefs.setString(
-        SocialLibrary.syncedLocalKey('owner'),
-        version.digest,
-      );
-      expect(SocialLibrary.needsAutomaticSync(prefs, 'owner'), isFalse);
-      await prefs.setBool(
-        SocialLibrary.privateWithdrawalPendingKey('owner'),
-        true,
-      );
-      expect(SocialLibrary.needsAutomaticSync(prefs, 'owner'), isTrue);
-      await prefs.remove(SocialLibrary.privateWithdrawalPendingKey('owner'));
-      await SocialLocalVersion.record(prefs, [
-        MediaEntry(id: 'manual', title: 'Film', kind: MediaKind.film),
-      ]);
-      expect(SocialLibrary.needsAutomaticSync(prefs, 'owner'), isTrue);
-      await prefs.setBool(cloudResetPendingKey, true);
-      expect(SocialLibrary.needsAutomaticSync(prefs, 'owner'), isFalse);
-    },
-  );
+  test('unchanged local version avoids network scheduling; new changes and withdrawal retry', () async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(cloudLocalOwnerKey, 'owner');
+    await SocialLibrary.applyAutoConsent(prefs, 'owner', profile(true));
+    await SocialLocalVersion.initialize(prefs, []);
+    expect(SocialLibrary.needsAutomaticSync(prefs, 'owner'), isTrue);
+    final version = SocialLocalVersion.read(prefs)!;
+    await prefs.setString(
+      SocialLibrary.syncedLocalKey('owner'),
+      version.digest,
+    );
+    expect(SocialLibrary.needsAutomaticSync(prefs, 'owner'), isFalse);
+    await prefs.setBool(
+      SocialLibrary.privateWithdrawalPendingKey('owner'),
+      true,
+    );
+    expect(SocialLibrary.needsAutomaticSync(prefs, 'owner'), isTrue);
+    await prefs.remove(SocialLibrary.privateWithdrawalPendingKey('owner'));
+    await SocialLocalVersion.record(prefs, [
+      MediaEntry(id: 'manual', title: 'Film', kind: MediaKind.film),
+    ]);
+    expect(SocialLibrary.needsAutomaticSync(prefs, 'owner'), isTrue);
+    await prefs.setBool(cloudResetPendingKey, true);
+    expect(SocialLibrary.needsAutomaticSync(prefs, 'owner'), isFalse);
+  });
 }
