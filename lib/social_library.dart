@@ -629,10 +629,13 @@ class SocialLibrary {
   Future<List<SocialActivity>> combinedFeed({
     required String expectedUser,
     bool own = false,
+    bool friendsOnly = false,
     int offset = 0,
   }) async {
     final rows = await _request(
-      'rpc/miauboxd_social_feed_v2',
+      friendsOnly && !own
+          ? 'rpc/miauboxd_friend_feed_v1'
+          : 'rpc/miauboxd_social_feed_v2',
       expectedUser,
       body: {'own': own, 'page_offset': offset, 'page_limit': pageSize},
     );
@@ -646,10 +649,13 @@ class SocialLibrary {
     SocialActivity event, {
     required String expectedUser,
     required bool own,
+    bool friendsOnly = false,
   }) async {
     if (!event.isReview) return null;
     final rows = await _request(
-      'rpc/miauboxd_social_feed_v2',
+      friendsOnly && !own
+          ? 'rpc/miauboxd_friend_feed_v1'
+          : 'rpc/miauboxd_social_feed_v2',
       expectedUser,
       body: {
         'own': own,

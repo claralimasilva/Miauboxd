@@ -41,7 +41,6 @@ class SocialConnectionsPage extends StatefulWidget {
 class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
   late final _client = widget.clientFactory?.call() ?? http.Client();
   final _query = TextEditingController();
-  final _feedCache = SocialFeedCache();
   late final _cloud = MiauCloud(_client);
   late final _connections = SocialConnections(_cloud);
   final _people = <SocialPerson>[];
@@ -266,7 +265,7 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                           builder: (_) => SocialFeedPage(
                             user: _user,
                             onOpen: widget.onOpen,
-                            cache: _feedCache,
+                            friendsOnly: true,
                             library: widget.library,
                           ),
                         ),

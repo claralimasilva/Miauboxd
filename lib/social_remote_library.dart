@@ -575,12 +575,14 @@ class SocialFeedPage extends StatefulWidget {
     this.clientFactory,
     this.library = const [],
     this.popup = false,
+    this.friendsOnly = false,
   });
   final SocialFeedCache? cache;
   final http.Client Function()? clientFactory;
   final String user;
   final List<MediaEntry> library;
   final bool popup;
+  final bool friendsOnly;
   final SocialOpenWork? onOpen;
 
   @override
@@ -591,7 +593,9 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
   late final _client = widget.clientFactory?.call() ?? http.Client();
   late final _cloud = MiauCloud(_client);
   late final _library = SocialLibrary(_cloud);
-  late final _cache = widget.cache ?? SocialFeedCache();
+  late final _cache = widget.friendsOnly
+      ? SocialFeedCache()
+      : widget.cache ?? SocialFeedCache();
   final _scroll = ScrollController();
   bool _hasData = false;
   final _events = <SocialActivity>[];
@@ -658,6 +662,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
             expectedUser: widget.user,
             offset: append ? _offset : 0,
             own: own,
+            friendsOnly: widget.friendsOnly,
           );
       await _cloud.requireAccount(expectedUser: widget.user);
       if (revision != SocialConnections.revision) {
@@ -744,6 +749,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
         event,
         expectedUser: widget.user,
         own: _own,
+        friendsOnly: widget.friendsOnly,
       );
       if (!mounted) return;
       if (review == null) {
