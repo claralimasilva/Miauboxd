@@ -51,11 +51,19 @@ void main() {
     final bytes = Uint8List.fromList(utf8.encode('<p>Capítulo em HTML.</p>'));
     await store.save('html', bytes, filename: 'Fanfic.HTM');
     await store.updateLocation('html', 'epub-v1:2');
-    await store.save('epub', synthetic(10), filename: 'Livro.epub');
+    await store.save(
+      'epub',
+      synthetic(10),
+      filename: 'Livro.epub',
+      numberedPages: 42,
+    );
     await store.close();
 
     final read = (await store.read('html'))!;
     expect(read.filename, 'Fanfic.HTM');
+    expect((await store.pagination('html'))?.filename, 'Fanfic.HTM');
+    expect((await store.pagination('html'))?.numberedPages, isNull);
+    expect((await store.pagination('epub'))?.numberedPages, 42);
     expect(read.location, 'epub-v1:2');
     expect(read.bytes, orderedEquals(bytes));
     expect((await store.read('epub'))!.filename, 'Livro.epub');

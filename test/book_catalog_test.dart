@@ -9,6 +9,52 @@ void main() {
   http.Response json(Object value, [int status = 200]) =>
       http.Response.bytes(utf8.encode(jsonEncode(value)), status);
 
+  test('exact ISBN uses edition cover and linked work synopsis', () async {
+    var calls = 0;
+    final api = BookCatalog(
+      MockClient((r) async {
+        calls++;
+        return switch (r.url.path) {
+          '/books/v1/volumes' => json({
+            'items': [_item('wrong', 'pt', '9780141439518')],
+          }),
+          '/api/books' => json({
+            'ISBN:9788545702870': {
+              'title': 'Edição',
+              'key': '/books/OL42M',
+              'number_of_pages': 240,
+              'cover': {
+                'medium': 'https://covers.openlibrary.org/b/id/5-M.jpg',
+              },
+            },
+          }),
+          '/books/OL42M.json' => json({
+            'key': '/books/OL42M',
+            'isbn_13': ['9788545702870'],
+            'works': [
+              {'key': '/works/OL42W'},
+            ],
+          }),
+          '/works/OL42W.json' => json({
+            'key': '/works/OL42W',
+            'description': {'value': 'Sinopse'},
+            'covers': [99],
+          }),
+          _ => throw StateError('Unexpected request'),
+        };
+      }),
+    );
+    final results = await Future.wait(
+      List.generate(2, (_) => api.details('isbn:9788545702870', '')),
+    );
+    expect(results.first!.description, 'Sinopse');
+    expect(results.first!.coverUrl, endsWith('/5-M.jpg'));
+    expect(results.first!.workKey, '/works/OL42W');
+    expect(results.first!.pageCount, 240);
+    expect(results.last, same(results.first));
+    expect(calls, 4);
+  });
+
   test(
     'ranks Portuguese without merging separate editions and caches',
     () async {
