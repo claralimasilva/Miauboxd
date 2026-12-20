@@ -33,6 +33,7 @@ class MediaEntry {
     this.releaseYear = '',
     this.runtimeMinutes,
     this.bookAuthor = '',
+    this.bookFanfic = false,
     this.bookCharacters = const [],
     this.bookPublisher = '',
     this.bookIsbn = '',
@@ -91,6 +92,8 @@ class MediaEntry {
   final String releaseYear;
   final int? runtimeMinutes;
   final String bookAuthor;
+  final bool bookFanfic;
+  bool get isFanfic => kind == MediaKind.book && bookFanfic;
   final List<String> bookCharacters;
   final String bookPublisher;
   final String bookIsbn;
