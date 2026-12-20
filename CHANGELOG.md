@@ -1,6 +1,6 @@
 # Novidades — Batch 60: Livros
 
-- Anexe arquivos HTML salvos no aparelho (inclusive fanfics do AO3) e retome de onde parou. O leitor não abre links, scripts ou imagens externas, e o HTML não é enviado ao backup.
+- Ao desfazer uma leitura ou outra atividade, a medalha ou meta volta a ficar bloqueada se você não cumprir mais o requisito.
 
 - Adicione livros manualmente e marque como Fanfic para guardá-los numa seção privada do Início, da Lista e do Diário.
 
@@ -24,6 +24,7 @@
 - Escolha quais categorias aparecem no Início. Vá a Início → Ajustes do Início → Categorias no Início para mudar a ordem, ocultar categorias ou restaurar o padrão. Isso não apaga obras da estante.
 - Ao fechar um livro ou sair do app depois de avançar na leitura, a atividade pode aparecer no feed de quem acompanha você se o compartilhamento estiver ligado. Não há push a cada página.
 - EPUBs e posições exatas de leitura ficam no aparelho e não entram no backup da Conta Miau.
+- Anexe arquivos HTML salvos no aparelho (inclusive fanfics do AO3) e retome de onde parou. O leitor não abre links, scripts ou imagens externas, e o HTML não é enviado ao backup.
 - Nos Ajustes de Descobrir, adicione seu catálogo pessoal de livros e abra a busca nos detalhes da obra. O endereço fica só no aparelho.
 
 # Novidades — Batch 59
