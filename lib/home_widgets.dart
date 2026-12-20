@@ -223,7 +223,7 @@ class _HomeWidgetSettingsState extends State<HomeWidgetSettings> {
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const Text(
-            'Escolha o tema. Toque na engrenagem de cada widget na tela inicial para selecionar a obra.,
+            'Escolha o tema. Toque na engrenagem de cada widget na tela inicial para selecionar a obra.',
           ),
           Wrap(
             spacing: 8,
