@@ -2,6 +2,9 @@
 
 - Exporte só os livros em CSV compatível com o Papel Amassado, sem incluir arquivos ou notas privadas. A importação guarda resenhas e notas privadas, estantes de origem e datas quando o CSV informa cada uma.
 
+- No Android, compartilhe o CSV direto com o Miauboxd. O app abre a prévia sem precisar salvar o arquivo antes.
+
+- Personalize o leitor EPUB com temas claro, escuro e sépia, tamanho do texto e espaçamento. O modo Estilo do livro destaca títulos, citações, listas e blocos pré-formatados sem carregar scripts ou recursos externos.
 - Em Perfil → Ajustes → Catálogo e disponibilidade, configure e teste o servidor KOSync sem enviar livros ou progresso.
 
 - Toque no título ou na setinha para recolher cada categoria do Início sem escondê-la dos Ajustes.
@@ -11,7 +14,6 @@
 - Livros podem ter indicações próprias no Patinhas do Ano quando habilitados na edição.
 - Livros na busca, na estante e no Diário, com edições por ISBN, avaliações, resenhas e cards.
 - Importe a estante do Papel Amassado por CSV, com prévia e resenhas privadas por padrão.
-- No Android, compartilhe o CSV direto com o Miauboxd. O app abre a prévia sem precisar salvar o arquivo antes.
 - Livros agora têm vitrine no Descobrir: veja Populares, Em alta, publicações recentes e sugestões em Para você, sem precisar pesquisar primeiro.
 - A busca também consulta o catálogo brasileiro da Apple Books quando as outras fontes não encontram uma boa correspondência por título ou autor. Não é preciso saber o ISBN.
 - Leia seus EPUBs sem DRM no Miauboxd: adicione o arquivo nos detalhes do livro e toque na capa com o selo no Início para retomar de onde parou.

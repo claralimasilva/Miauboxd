@@ -52,6 +52,31 @@ Uint8List epub({
 }
 
 void main() {
+  test('keeps only semantic formatting for readable blocks', () {
+    final book = LocalEpub.parse(
+      epub(
+        firstChapter: '''
+      <html><body>
+        <h1>Começo</h1>
+        <blockquote><p>Uma citação</p></blockquote>
+        <ul><li>Um item</li></ul>
+        <pre>Trecho pré-formatado</pre>
+        <p>Prosa</p>
+        <style>@import url(https://example.invalid/)</style>
+      </body></html>
+    ''',
+      ),
+    );
+    expect(book.chapters.first.blocks, [
+      LocalEpubBlock.heading,
+      LocalEpubBlock.quotation,
+      LocalEpubBlock.listItem,
+      LocalEpubBlock.verse,
+      LocalEpubBlock.prose,
+    ]);
+    expect(book.chapters.first.paragraphs.last, 'Prosa');
+  });
+
   test('spine order, UTF-8, readable XHTML and no active content', () {
     final book = LocalEpub.parse(epub());
     expect(book.title, 'Café & céu');
