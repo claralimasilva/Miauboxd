@@ -38,6 +38,7 @@ object SocialPush {
     private val categories = linkedMapOf(
         "followers" to "Seguidores e solicitações",
         "friends" to "Pedidos de amizade",
+        "friend_activity" to "Atividades de amigos",
         "likes" to "Curtidas",
         "replies" to "Respostas",
         "mentions" to "Menções",
@@ -53,6 +54,7 @@ object SocialPush {
         "6" -> "weekly"
         "7" -> "promotions"
         "8" -> "friends"
+        "9" -> "friend_activity"
         else -> null
     }
     private fun ensureChannel(c: Context) {
@@ -192,6 +194,8 @@ object SocialPush {
         if (expiration <= now || expiration > now + 3600) return
         val seen = prefs(c).getStringSet("seen", emptySet())!!.toMutableSet()
         if (event in seen) return
+        val friendsFeed = data["kind"] == "9"
+        if (friendsFeed && (!Regex("friends-feed:[A-Za-z0-9_-]{43}").matches(event) || expiration > now + 900)) return
         val sound = Uri.parse("android.resource://" + c.packageName + "/" + R.raw.miau_alerta)
         val builder = if (Build.VERSION.SDK_INT >= 26) {
             ensureChannel(c)
@@ -213,6 +217,7 @@ object SocialPush {
             "6" -> "Tem novidades de quem você segue. Veja as atividades."
             "7" -> "Há uma novidade de preço na sua lista Quero jogar. Confira no Miauboxd."
             "8" -> "Você recebeu um pedido de amizade."
+            "9" -> "Tem atividade nova dos seus amigos. Confira no Miauboxd."
             else -> return
         }
         if (data["kind"] == "8") {
@@ -223,9 +228,10 @@ object SocialPush {
         }
         val weekly = data["kind"] == "6"
         val promotion = data["kind"] == "7"
-        val open = PendingIntent.getActivity(c, if (promotion) 7308 else if (weekly) 7307 else 7306, Intent(c, MainActivity::class.java)
+        val open = PendingIntent.getActivity(c, if (promotion) 7308 else if (friendsFeed) 7309 else if (weekly) 7307 else 7306, Intent(c, MainActivity::class.java)
             .setAction(OPEN)
             .putExtra("socialFeed", weekly)
+            .putExtra("friendsFeed", friendsFeed)
             .putExtra("pricePromotions", promotion)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

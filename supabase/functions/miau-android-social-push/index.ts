@@ -53,16 +53,31 @@ async function deliver(job: Claim, creds: Credentials, access: string) {
     await finish(job,"failed");return "cancelled";
   }
   const inviteEnabled=env("MIAU_FRIEND_INVITE_PUSH_ENABLED")==="true";
-  const isInvite=legacyTargets.length===0&&inviteEnabled;
-  const targets=isInvite
+  const inviteTargets=legacyTargets.length===0&&inviteEnabled
     ? await rpc("miauboxd_android_friend_invite_target",params) as Target[]
-    : legacyTargets;
+    : [];
+  const activityTargets=legacyTargets.length===0&&inviteTargets.length===0&&
+    env("MIAU_FRIEND_ACTIVITY_PUSH_ENABLED")==="true"
+    ? await rpc("miauboxd_android_friend_activity_target",params) as Target[]
+    : [];
+  const targets=[...legacyTargets,...inviteTargets,...activityTargets];
+  const isInvite=inviteTargets.length!==0, isFriendActivity=activityTargets.length!==0;
   if(targets.length!==1){await finish(job,"failed");return "cancelled";}
   const target=targets[0];
   if(isInvite&&(target.kind!==8||!/^friend:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(target.event_key))){
     await finish(job,"failed");return "cancelled";
   }
   if(target.kind===7 && env("MIAU_PRICE_ALERTS_ENABLED")!=="true"){await finish(job,"failed");return "cancelled";}
+  if(isFriendActivity&&(target.kind!==9||
+    !/^friend-activity:(activity|post|review):[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}:[0-9]{1,18}$/.test(target.event_key))){
+    await finish(job,"failed");return "cancelled";
+  }
+  // Firebase gets an opaque dedup key, never the underlying event or work identifier.
+  let deliveryKey=target.event_key;
+  if(isFriendActivity){
+    const bytes=new TextEncoder().encode(target.user_id+":"+target.device_id+":"+target.event_key);
+    deliveryKey="friends-feed:"+b64url(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
+  }
   const expires=Math.min(Math.floor(Date.parse(target.expires_at)/1000),Math.floor(Date.now()/1000)+900);
   const ttl=expires-Math.floor(Date.now()/1000);
   if (!(ttl>0)) { await finish(job,"failed"); return "expired"; }
@@ -73,7 +88,7 @@ async function deliver(job: Claim, creds: Credentials, access: string) {
       body:JSON.stringify({message:{
         token:target.token,
         data:{type:"miauboxd_social",recipient:target.user_id,device:target.device_id,
-          event:target.event_key,kind:String(target.kind),expires:String(expires)},
+          event:deliveryKey,kind:String(target.kind),expires:String(expires)},
         android:{priority:"high",ttl:ttl+"s"},
       }}),redirect:"error",signal:AbortSignal.timeout(8000),
     });
@@ -109,6 +124,10 @@ Deno.serve(async request=>{
     if(env("MIAU_FRIEND_INVITE_PUSH_ENABLED")==="true"){
       // Existing notification kinds can still dispatch before the friendship migration.
       try { await rpc("miauboxd_android_friend_invite_collect",{}); } catch { /* retry next scheduled dispatch */ }
+    }
+    if(env("MIAU_FRIEND_ACTIVITY_PUSH_ENABLED")==="true"){
+      // A disabled or not-yet-installed activity migration must not stop other notifications.
+      try { await rpc("miauboxd_android_friend_activity_collect",{}); } catch { /* retry next scheduled dispatch */ }
     }
     const jobs=await rpc("miauboxd_android_push_claim",{p_limit:10}) as Claim[];
     const counts:Record<string,number>={};

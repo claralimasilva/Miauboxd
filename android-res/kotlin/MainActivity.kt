@@ -34,6 +34,7 @@ class MainActivity : FlutterActivity() {
     private var pendingSocialInbox = false
     private var pendingSocialFriendAction: Map<String, String>? = null
     private var pendingSocialFeed = false
+    private var pendingFriendsFeed = false
     private var pendingPricePromotions = false
     private var pendingCsv: Pair<Uri?, Boolean>? = null
 
@@ -149,6 +150,7 @@ class MainActivity : FlutterActivity() {
             if (intent.action == SocialPush.FRIEND_ACTION) intent.data = null
             pendingSocialInbox = true
             pendingSocialFeed = intent.getBooleanExtra("socialFeed", false)
+            pendingFriendsFeed = intent.action == SocialPush.OPEN && intent.getBooleanExtra("friendsFeed", false)
             pendingPricePromotions = intent.getBooleanExtra("pricePromotions", false)
             releaseChannel?.invokeMethod("socialInboxOpened", null)
         }
@@ -172,6 +174,7 @@ class MainActivity : FlutterActivity() {
         pendingSocialFriendAction = SocialPush.consumeFriendAction(this, intent)
         if (intent?.action == SocialPush.FRIEND_ACTION) intent?.data = null
         pendingSocialFeed = pendingSocialInbox && intent?.getBooleanExtra("socialFeed", false) == true
+        pendingFriendsFeed = intent?.action == SocialPush.OPEN && intent?.getBooleanExtra("friendsFeed", false) == true
         pendingPricePromotions = pendingSocialInbox && intent?.getBooleanExtra("pricePromotions", false) == true
         releaseChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/app")
         releaseChannel?.setMethodCallHandler { call, result ->
@@ -231,6 +234,11 @@ class MainActivity : FlutterActivity() {
                             result.success(pendingPricePromotions)
                             pendingPricePromotions = false
                             intent?.removeExtra("pricePromotions")
+                        }
+                        "consumeFriendsFeed" -> {
+                            result.success(pendingFriendsFeed)
+                            pendingFriendsFeed = false
+                            intent?.removeExtra("friendsFeed")
                         }
                         "consumeSocialFeed" -> {
                             result.success(pendingSocialFeed)

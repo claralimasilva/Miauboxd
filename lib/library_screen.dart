@@ -574,15 +574,19 @@ class _LibraryScreenState extends State<LibraryScreen>
       final feed = await androidServices.invokeMethod<bool>(
         'consumeSocialFeed',
       );
+      final friendsFeed = await androidServices.invokeMethod<bool>(
+        'consumeFriendsFeed',
+      );
       final promotions = await androidServices.invokeMethod<bool>(
         'consumePricePromotions',
       );
       if (!mounted) return;
-      if (feed == true) {
+      if (feed == true || friendsFeed == true) {
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
             builder: (_) => SocialFeedPage(
               user: cloud.userId!,
+              friendsOnly: friendsFeed == true,
               onOpen: (entry) => edit(entry),
               library: items,
             ),
