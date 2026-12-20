@@ -277,8 +277,7 @@ class _EpubCoverBadgeState extends State<EpubCoverBadge> {
   @override
   void didUpdateWidget(EpubCoverBadge oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.bookId != widget.bookId ||
-        oldWidget.fanfic != widget.fanfic) {
+    if (oldWidget.bookId != widget.bookId) {
       _available = EpubShelf.contains(widget.bookId);
     }
   }
