@@ -211,6 +211,7 @@ class _EntryDialogState extends State<EntryDialog> {
   late MediaStatus? status = isSaved ? currentEntry?.status : null;
   late double rating = currentEntry?.rating ?? 0;
   late bool privateReview = currentEntry?.privateReview ?? false;
+  late bool bookFanfic = currentEntry?.isFanfic ?? false;
   late WorkReminder? reminder = currentEntry?.reminder;
   late bool favorite = currentEntry?.favorite ?? false;
   final form = GlobalKey<FormState>();
@@ -241,7 +242,7 @@ class _EntryDialogState extends State<EntryDialog> {
       );
       return;
     }
-    if (_adding || status == MediaStatus.notGame) {
+    if (_adding || status == MediaStatus.notGame || bookFanfic) {
       return;
     }
     final original = currentEntry;
@@ -658,6 +659,7 @@ class _EntryDialogState extends State<EntryDialog> {
                 true &&
             widget.onNominate != null &&
             status != MediaStatus.notGame &&
+            !bookFanfic &&
             awardCatalogId(currentEntry!) != null &&
             (int.tryParse(currentEntry!.releaseYear) ?? 0) <=
                 widget.nominationEdition!.year)
@@ -802,7 +804,7 @@ class _EntryDialogState extends State<EntryDialog> {
                           selectedIcon: const Icon(Icons.favorite_rounded),
                           onPressed: _adding ? null : _toggleFavorite,
                         ),
-                        CommunityReviewButton(
+                        if (!bookFanfic) CommunityReviewButton(
                           entry: currentEntry!,
                           iconOnly: true,
                           iconStyle: posterActionStyle,
@@ -985,7 +987,7 @@ class _EntryDialogState extends State<EntryDialog> {
           decoration: const InputDecoration(labelText: 'Sinopse'),
         ),
       ],
-      if (status != MediaStatus.notGame &&
+      if (!bookFanfic && status != MediaStatus.notGame &&
           (currentEntry == null ||
               missingWorkMetadata(currentEntry!) ||
               currentEntry!.source.isEmpty)) ...[
@@ -1143,6 +1145,13 @@ class _EntryDialogState extends State<EntryDialog> {
                   ],
                   if (book) ...[
                     const SizedBox(height: 12),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Fanfic'),
+                      subtitle: const Text('Estante privada. Não aparece no perfil público nem no feed.'),
+                      value: bookFanfic,
+                      onChanged: _adding ? null : (value) => setState(() => bookFanfic = value),
+                    ),
                     TextFormField(
                       controller: total,
                       keyboardType: TextInputType.number,
@@ -1383,12 +1392,13 @@ class _EntryDialogState extends State<EntryDialog> {
                               bookCharacters.text.split('\n'),
                             )
                           : const [],
+                      bookFanfic: book && bookFanfic,
                       bookIsbn: currentEntry?.bookIsbn ?? '',
                       bookLanguage: currentEntry?.bookLanguage ?? '',
                       bookPercent: percent,
                       rating: rating,
                       review: review.text,
-                      privateReview: privateReview,
+                      privateReview: bookFanfic || privateReview,
                       privateEpisodeReviews:
                           currentEntry?.privateEpisodeReviews,
                       poster: currentEntry?.poster ?? '',

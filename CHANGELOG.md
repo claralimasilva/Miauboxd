@@ -1,5 +1,7 @@
 # Novidades — Batch 60: Livros
 
+- Adicione livros manualmente e marque como Fanfic para guardá-los numa seção privada do Início, da Lista e do Diário.
+
 - Livros têm Autoria no lugar de Elenco, com biografia quando confirmada no catálogo. A seção Personagens permite guardar sua própria lista de nomes.
 
 - Livros na busca, na estante e no Diário, com edições por ISBN, avaliações, resenhas e cards.
