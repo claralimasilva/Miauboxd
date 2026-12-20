@@ -107,12 +107,19 @@ class LocalEpub {
   }
 }
 
+enum LocalEpubBlock { prose, heading, quotation, listItem, verse }
+
 class LocalEpubChapter {
-  LocalEpubChapter._(this.title, List<String> paragraphs)
-    : paragraphs = List.unmodifiable(paragraphs);
+  LocalEpubChapter._(
+    this.title,
+    List<String> paragraphs,
+    List<LocalEpubBlock> blocks,
+  ) : paragraphs = List.unmodifiable(paragraphs),
+      blocks = List.unmodifiable(blocks);
 
   final String title;
   final List<String> paragraphs;
+  final List<LocalEpubBlock> blocks;
 }
 
 Iterable<XmlElement> _elements(XmlNode node, String local) => node.descendants
@@ -155,11 +162,16 @@ LocalEpubChapter? _chapter(Uint8List bytes) {
   final body = _elements(doc, 'body').firstOrNull;
   if (body == null) return null;
   final paragraphs = <String>[];
+  final styles = <LocalEpubBlock>[];
+  var blockStyle = LocalEpubBlock.prose;
   var heading = '';
   var buffer = StringBuffer();
   void flush() {
     final line = _clean(buffer.toString());
-    if (line.isNotEmpty) paragraphs.add(line);
+    if (line.isNotEmpty) {
+      paragraphs.add(line);
+      styles.add(blockStyle);
+    }
     buffer = StringBuffer();
   }
 
@@ -206,9 +218,11 @@ LocalEpubChapter? _chapter(Uint8List bytes) {
     'h5',
     'h6',
   };
-  final stack = <(XmlNode, bool)>[(body, false)];
+  final stack = <(XmlNode, bool, LocalEpubBlock)>[
+    (body, false, LocalEpubBlock.prose),
+  ];
   while (stack.isNotEmpty) {
-    final (node, leaving) = stack.removeLast();
+    final (node, leaving, inherited) = stack.removeLast();
     if (node is XmlText) {
       buffer.write(node.value);
     } else if (node is XmlCDATA) {
@@ -225,12 +239,21 @@ LocalEpubChapter? _chapter(Uint8List bytes) {
           }
           flush();
         }
+        blockStyle = inherited;
       } else {
         if (blocks.contains(name)) flush();
+        final style = switch (name) {
+          'h1' || 'h2' || 'h3' || 'h4' || 'h5' || 'h6' => LocalEpubBlock.heading,
+          'blockquote' => LocalEpubBlock.quotation,
+          'li' => LocalEpubBlock.listItem,
+          'pre' => LocalEpubBlock.verse,
+          _ => inherited,
+        };
+        blockStyle = style;
         if (node.children.isNotEmpty) {
-          stack.add((node, true));
+          stack.add((node, true, inherited));
           for (final child in node.children.reversed) {
-            stack.add((child, false));
+            stack.add((child, false, style));
           }
         }
       }
@@ -244,6 +267,7 @@ LocalEpubChapter? _chapter(Uint8List bytes) {
   return LocalEpubChapter._(
     heading.isNotEmpty ? heading : documentTitle,
     paragraphs,
+    styles,
   );
 }
 

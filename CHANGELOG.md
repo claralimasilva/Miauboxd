@@ -1,5 +1,6 @@
 # Novidades — Batch 60: Livros
 
+- Personalize o leitor EPUB com temas claro, escuro e sépia, tamanho do texto e espaçamento. O modo Estilo do livro destaca títulos, citações, listas e blocos pré-formatados sem carregar scripts ou recursos externos.
 - Livros na busca, na estante e no Diário, com edições por ISBN, avaliações, resenhas e cards.
 - Importe a estante do Papel Amassado por CSV, com prévia e resenhas privadas por padrão.
 - Livros agora têm vitrine no Descobrir: veja Populares, Em alta, publicações recentes e sugestões em Para você, sem precisar pesquisar primeiro.
