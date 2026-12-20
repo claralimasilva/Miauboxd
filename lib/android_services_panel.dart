@@ -274,7 +274,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
               const SizedBox(height: 8),
               Text(
                 widget.update.notes.isEmpty
-                    ? 'Melhorias e correções.'
+                    ? 'As notas desta versão não foram publicadas.'
                     : widget.update.notes
                           .split('\n')
                           .where(

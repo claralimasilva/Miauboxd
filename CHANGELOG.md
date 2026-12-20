@@ -2,9 +2,10 @@
 
 - Livros na busca, na estante e no Diário, com edições por ISBN, avaliações, resenhas e cards.
 - Importe a estante do Papel Amassado por CSV, com prévia e resenhas privadas por padrão.
-- Anexe um EPUB sem DRM nos detalhes. Um selo na capa indica arquivo local; toque na obra no Início para retomar a leitura. O arquivo EPUB não entra no backup da Conta Miau.
-- Em Ajustes do Início, reorganize ou oculte categorias e restaure a ordem padrão. Isso não remove obras da estante.
-- Atividades dos amigos incluem livros lidos, leituras em andamento e atualizações de leitura ao fechar o livro ou sair do app após mudar o progresso, quando a pessoa permite compartilhar. Não gera push ao virar páginas.
+- Leia seus EPUBs sem DRM no Miauboxd: adicione o arquivo nos detalhes do livro e toque na capa com o selo no Início para retomar de onde parou.
+- Escolha quais categorias aparecem no Início. Vá a Início → Ajustes do Início → Categorias no Início para mudar a ordem, ocultar categorias ou restaurar o padrão. Isso não apaga obras da estante.
+- Ao fechar um livro ou sair do app depois de avançar na leitura, a atividade pode aparecer no feed de quem acompanha você se o compartilhamento estiver ligado. Não há push a cada página.
+- EPUBs e posições exatas de leitura ficam no aparelho e não entram no backup da Conta Miau.
 
 # Novidades — Batch 59
 
