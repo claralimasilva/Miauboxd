@@ -281,7 +281,7 @@ CREATE TABLE epub_chunks (
         'id': id,
         'filename': safeFilename,
         'byte_count': data.length,
-        if (chosenCover != null) 'chosen_cover': chosenCover,
+        'chosen_cover': ?chosenCover,
         if (numberedPages != null)
           'numbered_pages': numberedPages.clamp(0, 20000),
       });
