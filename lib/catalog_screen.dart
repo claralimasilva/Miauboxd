@@ -906,7 +906,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   Future<void> _initialMatch() async {
     final work = widget.existingWork;
-    final ids = work == null ? <String>{} : catalogIdentifiers(work);
+    final ids = work == null ? <String>{} : {
+      ...catalogIdentifiers(work),
+      if (work.kind == MediaKind.book) ...[work.id, ...work.externalIds],
+    };
     final exact = ids
         .where(
           (id) => const [

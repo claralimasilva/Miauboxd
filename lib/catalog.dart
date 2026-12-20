@@ -864,13 +864,13 @@ class Catalog {
   }) async {
     if (entry.kind == MediaKind.book) {
       if (!missingWorkMetadata(entry)) return entry;
-      final ids = catalogIdentifiers(entry);
+      final ids = {...catalogIdentifiers(entry), entry.id, ...entry.externalIds};
       final id = ids.where((i) => i.startsWith('isbn:')).firstOrNull ??
           ids.where((i) => i.startsWith('openlibrary:')).firstOrNull ??
           ids.where((i) => i.startsWith('google:')).firstOrNull ?? entry.id;
       final details = await _bookCatalog.details(id, entry.bookIsbn);
       if (details == null) return entry;
-      return fillMissingWorkMetadata(entry, MediaEntry.fromJson({
+      final enriched = fillMissingWorkMetadata(entry, MediaEntry.fromJson({
         ...entry.toJson(),
         'poster': details.coverUrl,
         'synopsis': cleanText(details.description),
@@ -879,6 +879,11 @@ class Catalog {
           if (details.workKey.isNotEmpty) 'openlibrary:${details.workKey}',
         ],
       }));
+      if (details.workKey.isEmpty) return enriched;
+      return MediaEntry.fromJson({
+        ...enriched.toJson(),
+        'externalIds': {...enriched.externalIds, 'openlibrary:${details.workKey}'}.toList(),
+      });
     }
     tmdb = catalogAccessKey(tmdb);
     rawg = catalogAccessKey(rawg);
