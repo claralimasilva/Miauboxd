@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -60,6 +61,38 @@ Uint8List epub({
 }
 
 void main() {
+  test('extracts only a declared local raster image as the cover', () {
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/sWQAAAAASUVORK5CYII=',
+    );
+    Uint8List withCover(String property, String href) {
+      final manifest = package().replaceFirst(
+        '  </manifest>',
+        '<item id="cover" href="$href" media-type="image/png" $property/>'
+            '</manifest>',
+      );
+      final archive = Archive()
+        ..addFile(ArchiveFile.string('mimetype', 'application/epub+zip'))
+        ..addFile(ArchiveFile.string('META-INF/container.xml', container))
+        ..addFile(ArchiveFile.string('OPS/package.opf', manifest))
+        ..addFile(ArchiveFile('OPS/cover.png', png.length, png));
+      return Uint8List.fromList(ZipEncoder().encode(archive));
+    }
+
+    const cover = 'properties="cover-image"';
+    expect(
+      LocalEpub.readEmbeddedCover(withCover(cover, 'cover.png')),
+      orderedEquals(png),
+    );
+    expect(LocalEpub.readEmbeddedCover(withCover('', 'cover.png')), isNull);
+    expect(
+      LocalEpub.readEmbeddedCover(
+        withCover(cover, 'https://example.invalid/cover.png'),
+      ),
+      isNull,
+    );
+  });
+
   test('counts only declared numeric EPUB page-list destinations', () {
     String nav(String links) =>
         '''

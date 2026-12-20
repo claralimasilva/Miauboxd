@@ -73,6 +73,83 @@ class LocalEpub {
     );
   }
 
+  /// The raster cover declared in the package, never a remote or SVG resource.
+  static Uint8List? readEmbeddedCover(Uint8List bytes) {
+    try {
+      final zip = _EpubZip(bytes);
+      if (ascii.decode(zip.read('mimetype')) != 'application/epub+zip' ||
+          zip.entries.containsKey('META-INF/encryption.xml') ||
+          zip.entries.containsKey('META-INF/rights.xml')) {
+        return null;
+      }
+      final container = _xml(zip.read('META-INF/container.xml'));
+      final packagePath = _resolve(
+        '',
+        _elements(
+              container,
+              'rootfile',
+            ).firstOrNull?.getAttribute('full-path') ??
+            '',
+      );
+      final package = _xml(zip.read(packagePath)).rootElement;
+      final manifest = _elements(package, 'manifest').firstOrNull;
+      if (manifest == null) return null;
+      final items = _elements(manifest, 'item').toList();
+      final epub3 = items
+          .where(
+            (item) => (item.getAttribute('properties') ?? '')
+                .split(RegExp(r'\s+'))
+                .contains('cover-image'),
+          )
+          .toList();
+      if (epub3.length > 1) return null;
+      final metadata = _elements(package, 'metadata').firstOrNull;
+      final legacy = metadata == null
+          ? null
+          : _elements(metadata, 'meta')
+                .where((meta) => meta.getAttribute('name') == 'cover')
+                .firstOrNull
+                ?.getAttribute('content');
+      final item =
+          epub3.singleOrNull ??
+          (legacy == null || legacy.isEmpty
+              ? null
+              : items
+                    .where((item) => item.getAttribute('id') == legacy)
+                    .toList()
+                    .singleOrNull);
+      if (item == null) return null;
+      final type = item.getAttribute('media-type');
+      if (type != 'image/jpeg' && type != 'image/png') return null;
+      final parent = packagePath.contains('/')
+          ? packagePath.substring(0, packagePath.lastIndexOf('/') + 1)
+          : '';
+      final path = _resolve(parent, item.getAttribute('href') ?? '');
+      final entry = zip.entries[path];
+      if (entry == null || entry.$3 > 1024 * 1024) return null;
+      final cover = zip.read(path);
+      const pngHeader = [137, 80, 78, 71, 13, 10, 26, 10];
+      final png =
+          pngHeader.length <= cover.length &&
+          List.generate(
+            pngHeader.length,
+            (i) => cover[i] == pngHeader[i],
+          ).every((it) => it);
+      final jpeg =
+          cover.length >= 3 &&
+          cover[0] == 0xff &&
+          cover[1] == 0xd8 &&
+          cover[2] == 0xff;
+      return (type == 'image/png' && png) || (type == 'image/jpeg' && jpeg)
+          ? cover
+          : null;
+    } on FormatException {
+      return null;
+    } on _InvalidEpub {
+      return null;
+    }
+  }
+
   static LocalEpub parse(Uint8List bytes) {
     try {
       final zip = _EpubZip(bytes);
