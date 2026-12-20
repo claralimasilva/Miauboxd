@@ -10,6 +10,15 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003'
 insert into public.miauboxd_social_profiles(username,display_name,is_private,discoverable)
 values('friends_3','Friend 3',false,true);
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+update public.miauboxd_social_profiles set share_library=true,share_reviews=true
+where user_id=auth.uid();
+select public.miauboxd_social_sync_v5(
+ '00000000-0000-0000-0000-000000000000',
+ '10000000-0000-0000-0000-000000000001',now(),
+ jsonb_build_array(jsonb_build_object('work_key',repeat('b',64),'kind',4,'status',1,
+ 'favorite',false,'title','Livro fictício','catalog_id','isbn:9786555657630','platform',0)),
+ '[]',jsonb_build_array(jsonb_build_object('work_key',repeat('b',64),'kind',4,
+ 'catalog_id','isbn:9786555657630','episode',0,'rating',8,'review','Resenha fictícia')));
 do $$ declare a constant uuid:='00000000-0000-0000-0000-000000000001';
   b constant uuid:='00000000-0000-0000-0000-000000000002';
   c constant uuid:='00000000-0000-0000-0000-000000000003';
@@ -40,10 +49,17 @@ begin
      or exists(select from public.miauboxd_my_friends()) then
     raise exception 'Incoming request appeared as accepted';
   end if;
+  if exists(select from public.miauboxd_friend_feed_v1(false)) then
+    raise exception 'Pending friend can see a book review';
+  end if;
   if (select display_name from public.miauboxd_friendship_inbox()) is distinct from 'Friend 1' then raise exception 'Inbox missing requester'; end if;
   if public.miauboxd_friendship_change(a,'request') <> 'received' then raise exception 'Reverse request unexpectedly accepted'; end if;
   if public.miauboxd_friendship_change(a,'accept',old_request) <> 'stale' then raise exception 'Stale accept changed new request'; end if;
   if public.miauboxd_friendship_change(a,'accept',current_request) <> 'friends' then raise exception 'Recipient could not accept'; end if;
+  if not exists(select from public.miauboxd_friend_feed_v1(false)
+     where event_type='review' and (work->>'kind')::integer=4 and body is null) then
+    raise exception 'Accepted friend cannot see public book review preview';
+  end if;
   if public.miauboxd_friendship_change(a,'decline',current_request) <> 'stale' then raise exception 'Stale decline removed friendship'; end if;
   if exists(select from public.miauboxd_friendship_inbox()) then raise exception 'Accepted request stayed pending'; end if;
   if (select count(*) from public.miauboxd_friendships where accepted_at is not null)<>1 then raise exception 'Missing accepted pair'; end if;
@@ -59,6 +75,9 @@ begin
   insert into public.miauboxd_social_blocks(blocked_id) values(a);
   if exists(select from public.miauboxd_my_friends()) or exists(select from public.miauboxd_friendship_status(a)) then
     raise exception 'Blocked friend still appeared in the roster';
+  end if;
+  if exists(select from public.miauboxd_friend_feed_v1(false)) then
+    raise exception 'Blocked friendship kept showing content';
   end if;
   delete from public.miauboxd_social_blocks where blocked_id=a;
   if exists(select from public.miauboxd_friendships) then raise exception 'Unblock restored friendship'; end if;
