@@ -450,9 +450,7 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
                         ? null
                         : () => _choose(replacing: hasFile),
                     icon: const Icon(Icons.attach_file_rounded),
-                    label: Text(
-                      hasFile ? 'Trocar ebook' : 'Anexar ebook',
-                    ),
+                    label: Text(hasFile ? 'Trocar ebook' : 'Anexar ebook'),
                   ),
                   if (hasFile)
                     IconButton(
