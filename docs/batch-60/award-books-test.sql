@@ -11,7 +11,7 @@ values(2199,'best_book','book','57000000-0000-0000-0000-000000000099','approved'
 set local role anon;
 do $$begin
  if public.miauboxd_award_current_v2()::text like '%best_book%' then raise exception 'Legacy clients received a new category'; end if;
- if not (public.miauboxd_award_current_v3()->'nominees' @> '[{"category":"best_book","catalog_ids":["isbn:9786555657630"]}]') then raise exception 'Book absent from modern slate'; end if;
+ if (public.miauboxd_award_current_v3()->'nominees' @> '[{"category":"best_book","catalog_ids":["isbn:9786555657630"]}]') is distinct from true then raise exception 'Book absent from modern slate'; end if;
 end $$;
 reset role;
 set local role authenticated;
@@ -23,4 +23,31 @@ do $$begin
   raise exception 'Invalid book ID accepted';
  exception when invalid_parameter_value then null; end;
 end $$;
+reset role;
+update public.miauboxd_award_editions set published=true where year=2199;
+alter table public.miauboxd_award_editions disable trigger award_freeze_edition;
+update public.miauboxd_award_editions set opens_at=clock_timestamp()-interval '1 hour',
+ closes_at=clock_timestamp()+interval '1 hour' where year=2199;
+alter table public.miauboxd_award_editions enable trigger award_freeze_edition;
+set local role authenticated;
+select public.miauboxd_award_cast_vote(2199,'best_book','57000000-0000-0000-0000-000000000099');
+reset role;
+alter table public.miauboxd_award_editions disable trigger award_freeze_edition;
+update public.miauboxd_award_editions set opens_at=clock_timestamp()-interval '2 hours',
+ closes_at=clock_timestamp()-interval '1 hour' where year=2199;
+alter table public.miauboxd_award_editions enable trigger award_freeze_edition;
+select public.miauboxd_award_tally(2199);
+set local role service_role;
+insert into public.miauboxd_award_publications(year) values(2199);
+reset role;
+set local role anon;
+do $begin
+ if (select jsonb_array_length(categories) from public.miauboxd_award_publications where year=2199) is distinct from 8 then
+   raise exception 'Legacy publication no longer compatible';
+ end if;
+ if (select book_categories @> '[{"category":"best_book","total":1}]'
+      from public.miauboxd_award_publications where year=2199) is distinct from true then
+   raise exception 'Book vote is missing from publication';
+ end if;
+end $;
 rollback;
