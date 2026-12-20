@@ -185,6 +185,9 @@ class _EntryDialogState extends State<EntryDialog> {
     text: '${currentEntry?.progress ?? 0}',
   );
   late final bookAuthor = TextEditingController(text: currentEntry?.bookAuthor);
+  late final bookCharacters = TextEditingController(
+    text: currentEntry?.bookCharacters.join('\n'),
+  );
   late final bookPublisher = TextEditingController(
     text: currentEntry?.bookPublisher,
   );
@@ -636,6 +639,7 @@ class _EntryDialogState extends State<EntryDialog> {
     progress.dispose();
     review.dispose();
     bookAuthor.dispose();
+    bookCharacters.dispose();
     bookPublisher.dispose();
     bookPercent.dispose();
     storyPercent.dispose();
@@ -938,7 +942,6 @@ class _EntryDialogState extends State<EntryDialog> {
     ];
     final description = <Widget>[
       if (book && imported) ...[
-        if (currentEntry!.bookAuthor.isNotEmpty) Text(currentEntry!.bookAuthor),
         Text(
           [
             if (currentEntry!.bookPublisher.isNotEmpty)
@@ -1262,7 +1265,13 @@ class _EntryDialogState extends State<EntryDialog> {
                         children: [SelectableText(review.text)],
                       ),
                   ],
-                  if (currentEntry != null &&
+                  if (book) ...[
+                    BookCreditsPanel(
+                      key: ValueKey('book-credits:${currentEntry?.id}'),
+                      entry: currentEntry,
+                      characters: bookCharacters,
+                    ),
+                  ] else if (currentEntry != null &&
                       imported &&
                       widget.kind != MediaKind.game)
                     WorkCreditsPanel(
@@ -1369,6 +1378,9 @@ class _EntryDialogState extends State<EntryDialog> {
                                 ? currentEntry!.bookPublisher
                                 : bookPublisher.text.trim())
                           : '',
+                      bookCharacters: book
+                          ? normalizeBookCharacters(bookCharacters.text.split('\n'))
+                          : const [],
                       bookIsbn: currentEntry?.bookIsbn ?? '',
                       bookLanguage: currentEntry?.bookLanguage ?? '',
                       bookPercent: percent,

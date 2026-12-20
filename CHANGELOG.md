@@ -1,5 +1,7 @@
 # Novidades — Batch 60: Livros
 
+- Livros têm Autoria no lugar de Elenco, com biografia quando confirmada no catálogo. A seção Personagens permite guardar sua própria lista de nomes.
+
 - Livros na busca, na estante e no Diário, com edições por ISBN, avaliações, resenhas e cards.
 - Importe a estante do Papel Amassado por CSV, com prévia e resenhas privadas por padrão.
 - Livros agora têm vitrine no Descobrir: veja Populares, Em alta, publicações recentes e sugestões em Para você, sem precisar pesquisar primeiro.

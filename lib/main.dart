@@ -26,6 +26,7 @@ import 'package:uicons_regular_rounded/uicons_regular_rounded.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
+import 'book_credits_panel.dart';
 import 'local_epub_reader.dart';
 import 'personal_book_catalog.dart';
 import 'miau_rewards.dart';
