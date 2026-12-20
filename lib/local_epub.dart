@@ -138,7 +138,7 @@ int? _numberedPages(
     final navParent = navPath.substring(0, navPath.lastIndexOf('/') + 1);
     final lists = _elements(_xml(zip.read(navPath)), 'nav').where(
       (nav) =>
-          (nav.getAttribute('type', namespace: 'http://www.idpf.org/2007/ops') ??
+          (nav.getAttribute('type', namespaceUri: 'http://www.idpf.org/2007/ops') ??
                   '')
               .split(RegExp(r'\s+'))
               .contains('page-list'),
