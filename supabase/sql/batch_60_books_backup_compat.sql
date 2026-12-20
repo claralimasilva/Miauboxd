@@ -41,6 +41,10 @@ grant execute on function miauboxd_private.split_backup_documents(jsonb) to auth
 
 -- If there is inline data from a preview, split it without bypassing the
 -- original revision trigger. Old cached revisions then conflict safely.
+-- Keep this lock through trigger creation so no inline write can slip in.
+set local lock_timeout = '5s';
+lock table public.miau_backups in share row exclusive mode;
+
 do $$
 declare
   existing record;
@@ -88,7 +92,7 @@ declare
   backup record;
   combined jsonb;
   item record;
-  position integer;
+  book_position integer;
 begin
   if auth.uid() is null or not coalesce(miauboxd_private.books_client(), false) then
     raise exception 'Miauboxd books client required' using errcode = '42501';
@@ -107,11 +111,11 @@ begin
     raise exception 'Malformed Miauboxd backup' using errcode = '22023';
   end if;
   for item in select b.value from jsonb_array_elements(backup.books) with ordinality b(value, n) order by b.n loop
-    position := (item.value ->> 'position')::integer;
-    if position >= jsonb_array_length(combined) then
+    book_position := (item.value ->> 'position')::integer;
+    if book_position >= jsonb_array_length(combined) then
       combined := combined || jsonb_build_array(item.value -> 'entry');
     else
-      combined := jsonb_insert(combined, array[position::text], item.value -> 'entry');
+      combined := jsonb_insert(combined, array[book_position::text], item.value -> 'entry');
     end if;
   end loop;
   return query select backup.revision::bigint, jsonb_set(backup.payload, '{library,entries}', combined);
