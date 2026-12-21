@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'archive_epub.dart';
 import 'cloud_backup.dart';
 import 'kosync_connection.dart';
 import 'kosync_progress_preview.dart';
@@ -507,6 +508,7 @@ class EpubDetailsActions extends StatefulWidget {
     required this.title,
     required this.saved,
     this.ensureSaved,
+    this.archiveSource = '',
     this.onRead,
     this.onMetadata,
     this.fanfic = false,
@@ -515,6 +517,7 @@ class EpubDetailsActions extends StatefulWidget {
   final String bookId;
   final String title;
   final bool saved;
+  final String archiveSource;
   final Future<bool> Function()? ensureSaved;
   final Future<void> Function(int percent)? onRead;
   final void Function(LocalBookFileMetadata)? onMetadata;
@@ -555,7 +558,10 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
   void didUpdateWidget(EpubDetailsActions oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.bookId != widget.bookId ||
-        oldWidget.fanfic != widget.fanfic) {
+        oldWidget.fanfic != widget.fanfic ||
+        oldWidget.archiveSource != widget.archiveSource) {
+      _archiveLink = null;
+      _archiveOnly = false;
       _available = EpubShelf.pagination(widget.bookId);
       _ao3Link = widget.fanfic ? EpubShelf.fanficAo3Link(widget.bookId) : null;
     }
@@ -593,6 +599,7 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
       await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
+          scrollable: true,
           title: Text(title),
           content: Text(message),
           actions: [
@@ -608,6 +615,119 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
         ),
       ) ??
       false;
+
+  Uri? _archiveLink;
+  bool _archiveOnly = false;
+
+  Future<String?> _archiveIdentifier() async {
+    final source = ArchiveEpub.identifierFromSource(widget.archiveSource);
+    if (source != null) return source;
+    var typed = '';
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Colar link do Internet Archive'),
+        content: TextField(
+          onChanged: (value) => typed = value,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(
+            hintText: 'https://archive.org/details/identificador',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, typed.trim()),
+            child: const Text('Ver edição'),
+          ),
+        ],
+      ),
+    );
+    if (result == null) return null;
+    final identifier = ArchiveEpub.identifierFromSource(result);
+    if (identifier == null) {
+      throw const FormatException('Use o link oficial da página da edição no archive.org.');
+    }
+    return identifier;
+  }
+
+  Future<void> _fromArchive() => _run(() async {
+    final bookId = widget.bookId;
+    final owner = MiauCloud.localAccountRevision.value;
+    bool active() => mounted && widget.bookId == bookId &&
+        widget.saved && !widget.fanfic &&
+        owner == MiauCloud.localAccountRevision.value;
+    final id = await _archiveIdentifier();
+    if (!active() || id == null) return;
+    setState(() {
+      _archiveLink = ArchiveEpub.source(id);
+      _archiveOnly = kIsWeb;
+    });
+    if (kIsWeb) return;
+    final key = await EpubShelf.key(bookId, fresh: true);
+    if (!active()) return;
+    final client = http.Client();
+    try {
+      final archive = ArchiveEpub(client, maxBytes: LocalEpubStore.maxFileBytes);
+      final offer = await archive.lookup(id);
+      if (!mounted || !active()) return;
+      if (offer == null) {
+        setState(() => _archiveOnly = true);
+        return;
+      }
+      final replacing = await EpubShelf.store.contains(key);
+      if (!mounted || !active()) return;
+      final found = [
+        offer.title,
+        if (offer.author.isNotEmpty) offer.author,
+        'Edição: $id',
+        'Arquivo: ${offer.filename} (${(offer.size / (1024 * 1024)).toStringAsFixed(1)} MiB)',
+        'Licença: ${offer.license}',
+        if (replacing)
+          'Isto troca o ebook local e reinicia a posição salva neste arquivo.',
+        'A cópia fica neste aparelho e não entra no backup.',
+      ].join('\n');
+      if (!await _confirm(
+        replacing ? 'Trocar pelo EPUB do Internet Archive?' : 'Anexar edição aberta?',
+        found,
+        replacing ? 'Baixar e trocar' : 'Baixar e anexar',
+      ) || !active()) {
+        return;
+      }
+      final bytes = await archive.download(offer);
+      if (!active()) return;
+      if (bytes == null) {
+        setState(() => _archiveOnly = true);
+        return;
+      }
+      final document = await compute(LocalEpub.parseAttachment, (
+        offer.filename,
+        bytes,
+      ));
+      final stillInAccount = await EpubShelf.key(bookId, fresh: true) == key;
+      if (!active() || !stillInAccount) return;
+      if (!replacing && await EpubShelf.store.contains(key)) {
+        if (active()) {
+          setState(() => _notice = 'Já há um ebook anexado. Tente novamente para confirmar a troca.');
+        }
+        return;
+      }
+      if (!active()) return;
+      await EpubShelf.store.save(
+        key,
+        bytes,
+        filename: offer.filename,
+        numberedPages: document.numberedPages,
+      );
+      EpubShelf.revision.value++;
+      if (active()) setState(() => _notice = 'EPUB anexado neste aparelho.');
+    } finally {
+      client.close();
+    }
+  });
 
   Future<void> _choose({required bool replacing}) => _run(() async {
     final bookId = widget.bookId;
@@ -832,6 +952,10 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (_archiveOnly && widget.saved && !widget.fanfic)
+                Text(kIsWeb
+                    ? 'Na web, abra a edição no Internet Archive e anexe manualmente um EPUB aberto.'
+                    : 'Não foi encontrado um EPUB com acesso aberto confirmado. Consulte a edição oficial.'),
               Wrap(
                 spacing: 8,
                 runSpacing: 4,
@@ -850,6 +974,20 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
                     icon: const Icon(Icons.attach_file_rounded),
                     label: Text(hasFile ? 'Trocar ebook' : 'Anexar ebook'),
                   ),
+                  if (widget.saved && !widget.fanfic)
+                    TextButton.icon(
+                      onPressed: _busy ? null : _fromArchive,
+                      icon: const Icon(Icons.local_library_outlined),
+                      label: const Text('Internet Archive'),
+                    ),
+                  if (widget.saved && !widget.fanfic && _archiveLink != null)
+                    TextButton(
+                      onPressed: _busy ? null : () => _run(() async {
+                        await launchUrl(_archiveLink!,
+                            mode: LaunchMode.externalApplication);
+                      }),
+                      child: const Text('Abrir edição oficial'),
+                    ),
                   if (hasFile && snapshot.data?.isEpub == true)
                     OutlinedButton.icon(
                       onPressed: _busy ? null : _lookupKoSync,
