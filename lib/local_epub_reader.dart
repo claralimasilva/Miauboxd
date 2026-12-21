@@ -184,19 +184,20 @@ class EpubShelf {
 
   // Older attachments did not store derived navigation metadata. Inspect them
   // in an isolate only on their details page, never while building the shelf.
-  static Future<({bool hasFile, int? pages, bool isHtml, bool isEpub})> pagination(
-    String bookId,
-  ) async {
+  static Future<({bool hasFile, int? pages, bool isHtml, bool isEpub})>
+  pagination(String bookId) async {
     var hasFile = false;
     var isHtml = false;
     var isEpub = false;
     try {
       final storageKey = await key(bookId);
       final info = await store.pagination(storageKey);
-      if (info == null) return (hasFile: false, pages: null, isHtml: false, isEpub: false);
+      if (info == null)
+        return (hasFile: false, pages: null, isHtml: false, isEpub: false);
       hasFile = true;
       isHtml = LocalEpub.isHtmlFilename(info.filename);
-      if (isHtml) return (hasFile: true, pages: null, isHtml: true, isEpub: false);
+      if (isHtml)
+        return (hasFile: true, pages: null, isHtml: true, isEpub: false);
       if (isLocalPdfName(info.filename)) {
         return (hasFile: true, pages: null, isHtml: false, isEpub: false);
       }
@@ -211,9 +212,15 @@ class EpubShelf {
         );
       }
       final saved = await store.read(storageKey);
-      if (saved == null) return (hasFile: false, pages: null, isHtml: false, isEpub: false);
+      if (saved == null)
+        return (hasFile: false, pages: null, isHtml: false, isEpub: false);
       final epub = await compute(LocalEpub.parse, saved.bytes);
-      return (hasFile: true, pages: epub.numberedPages, isHtml: false, isEpub: isEpub);
+      return (
+        hasFile: true,
+        pages: epub.numberedPages,
+        isHtml: false,
+        isEpub: isEpub,
+      );
     } catch (_) {
       return (hasFile: hasFile, pages: null, isHtml: isHtml, isEpub: isEpub);
     }
@@ -515,8 +522,8 @@ class EpubDetailsActions extends StatefulWidget {
 }
 
 class _EpubDetailsActionsState extends State<EpubDetailsActions> {
-  late Future<({bool hasFile, int? pages, bool isHtml, bool isEpub})> _available =
-      EpubShelf.pagination(widget.bookId);
+  late Future<({bool hasFile, int? pages, bool isHtml, bool isEpub})>
+  _available = EpubShelf.pagination(widget.bookId);
   late Future<Uri?>? _ao3Link = widget.fanfic
       ? EpubShelf.fanficAo3Link(widget.bookId)
       : null;
@@ -767,20 +774,21 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
     final client = http.Client();
     late final KoSyncPreview preview;
     try {
-      preview = await KoSyncProgressPreview(client).fetch(credentials, document);
+      preview = await KoSyncProgressPreview(client)
+          .fetch(credentials, document);
     } finally {
       client.close();
     }
     if (!stillCurrent()) return;
     final date = preview.updatedAt == null
         ? null
-        : MaterialLocalizations.of(context).formatMediumDate(preview.updatedAt!.toLocal());
+        : MaterialLocalizations.of(context)
+              .formatMediumDate(preview.updatedAt!.toLocal());
     final message = switch (preview.status) {
       KoSyncPreviewStatus.found =>
         'No KOSync: ${(preview.fraction! * 100).toStringAsFixed(1).replaceAll('.', ',')}%${date == null ? '' : ' ($date)'}. '
-        'A ficha e a posição deste aparelho não foram alteradas.',
-      KoSyncPreviewStatus.empty =>
-        'Nenhum progresso encontrado. Use a mesma cópia do EPUB e a identificação por conteúdo no leitor.',
+            'A ficha e a posição deste aparelho não foram alteradas.',
+      KoSyncPreviewStatus.empty => 'Nenhum progresso encontrado. Use a mesma cópia do EPUB e a identificação por conteúdo no leitor.',
       KoSyncPreviewStatus.account =>
         'O KOSync não aceitou o login. Confira a conexão nos ajustes.',
       KoSyncPreviewStatus.incompatible =>

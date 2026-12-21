@@ -76,14 +76,18 @@ class KoSyncProgressPreview {
       return (
         status: KoSyncPreviewStatus.found,
         fraction: fraction.toDouble(),
-        updatedAt: DateTime.fromMillisecondsSinceEpoch(stamp * 1000, isUtc: true),
+        updatedAt: DateTime.fromMillisecondsSinceEpoch(
+          stamp * 1000,
+          isUtc: true,
+        ),
       );
     }
 
     try {
-      final request = http.Request('GET', server.resolve('syncs/progress/$document'))
-        ..followRedirects = false
-        ..headers.addAll(credentials.headers);
+      final request =
+          http.Request('GET', server.resolve('syncs/progress/$document'))
+            ..followRedirects = false
+            ..headers.addAll(credentials.headers);
       const timeout = Duration(seconds: 10);
       final response = await client.send(request).timeout(timeout);
       if (response.statusCode != 200) {
