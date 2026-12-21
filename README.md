@@ -36,6 +36,10 @@ A versão web utiliza armazenamento do navegador; preserve backups e evite limpa
 - Perfil social opcional: busca por nome ou @username, seguidores, solicitações, bloqueios e atividades de amigos no Descobrir.
 - Avaliações de obras e episódios com visibilidade individual, médias comunitárias, curtidas, respostas, menções, notificações internas e denúncias.
 
+### Miau Estante no KOReader
+
+O [Miau Estante](https://github.com/claralimasilva/miau-estante.koplugin) é um plugin para organizar e abrir seus ebooks locais no KOReader. Está disponível no Storefront. O envio opcional de EPUBs pelo Miauboxd para o Kindle está em piloto privado e ainda não está disponível na versão estável. Ele é separado do backup da Conta Miau e da sincronização de posição de leitura.
+
 ## Configuração das integrações
 
 Abra Ajustes e use as seções de catálogos ou integrações correspondentes. Use suas próprias credenciais; não publique chaves ou tokens em issues, capturas ou backups compartilhados.

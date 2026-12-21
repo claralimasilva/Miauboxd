@@ -4,14 +4,23 @@ import {cleanEstante} from "./cleanup.ts";
 
 let trusted=false;
 const charged=[];
+let storageBudgetAvailable=false;
+let badLimiterResponse=false;
+const networkKey="net:"+"a".repeat(64);
 const config={
   ledger:{origin:"https://supabase.example",anonKey:"anon",serviceKey:"fake",pairingPepper:"isolated-fixture-pepper-not-live-key",
-    fetcher:async()=>{throw Error("Unexpected backend call");}},
+    fetcher:async(url,init)=>{
+      assert.equal(String(url),"https://supabase.example/rest/v1/rpc/miauboxd_estante_consume");
+      assert.equal(init.redirect,"error");
+      assert.equal(init.headers.authorization,"Bearer fake");
+      const charge=JSON.parse(init.body);
+      charged.push(charge);
+      return Response.json(badLimiterResponse?"true":storageBudgetAvailable);
+    }},
   bucket:"fake-estante",s3:{},
   origin:{web:["https://miau.example"],upload:"https://bucket.example",download:"https://bucket.example"},
   ingress:{
-    verifiedContext:async()=>trusted?{rateKey:"network:fixture"}:null,
-    allow:async(key,route)=>{charged.push([key,route]);return key!=="global";},
+    verifiedContext:async()=>trusted?{rateKey:networkKey}:null,
   },
 };
 const request=()=>new Request("https://endpoint.example",{
@@ -24,7 +33,20 @@ assert.equal((await handler(request())).status,503);
 assert.deepEqual(charged,[]);
 trusted=true;
 assert.equal((await handler(request())).status,429);
-assert.deepEqual(charged,[["network:fixture","pair_start"],["global","pair_start"]]);
+assert.deepEqual(charged,[{p_rate_key:networkKey,p_route:"pair_start"}]);
+badLimiterResponse=true;
+assert.equal((await handler(request())).status,503);
+assert.equal(charged.length,2);
+assert.equal((await bindEstante({...config,enabled:true,
+  ingress:{verifiedContext:async()=>({rateKey:"192.0.2.2"})},
+})(request())).status,503);
+assert.equal(charged.length,2);
+badLimiterResponse=false;
+storageBudgetAvailable=true;
+const listRequest = new Request("https://endpoint.example",{method:"POST",
+  headers:{"Content-Type":"application/json"},body:'{"action":"list"}'});
+assert.equal((await handler(listRequest)).status,401);
+assert.deepEqual(charged[2],{p_rate_key:networkKey,p_route:"list"});
 const id="10000000-0000-0000-0000-000000000001";
 const item={key:"ready/"+id+"/"+ "a".repeat(64),versionId:"version-1",proof:"tombstone"};
 const calls=[];
