@@ -359,8 +359,9 @@ class LocalEpub {
           if (fontByPath.length >= 16 || fonts.length >= 4) return null;
           fontByPath[path] = null;
           final size = zip.entries[path]?.$3 ?? 0;
-          if (size < 12 || size > 1024 * 1024 || size > remainingFonts)
+          if (size < 12 || size > 1024 * 1024 || size > remainingFonts) {
             return null;
+          }
           remainingFonts -= size;
           final font = zip.read(path, optionalStyle: true);
           if (!isEmbeddableEpubFont(font, openType: isOtf)) return null;
