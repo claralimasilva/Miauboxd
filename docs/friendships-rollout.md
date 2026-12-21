@@ -10,42 +10,28 @@ aceite. Vínculos unilaterais viram pedidos pendentes do seguidor para a pessoa
 seguida, na gaveta, sem push retroativo. A interface nova não os trata como
 amizades antes do aceite. Não remover a estrutura legada antes de validar a transição.
 
-## Antes de disponibilizar
+## Incluído neste PR
 
-- Conectar solicitações e a lista de amigos à API nova; tirar os controles de
-  seguir da nova interface. Na gaveta: **Fulano quer ser seu amigo(a)**,
-  com **Aceitar** e **Recusar**. Validar pedido, cancelamento, aceite, recusa,
-  Um pedido novo (não importado) gera push apenas para o destinatário; tocar abre o pedido.
-  Ocultar o nome na prévia da tela bloqueada, e descartar se já resolvido.
-  remoção e bloqueio em duas contas.
-- Fazer a tela de atividades e suas consultas de detalhes reconhecerem a
-  amizade aceita. Respeitar privacidade, obra oculta, moderação e bloqueios;
-  não abrir bibliotecas privadas para contatos unilaterais.
-- Usar como fonte do push os mesmos eventos do feed: atividades e progresso
-  de obras, publicações, resenhas e avaliações, nas cinco categorias. Não
-  confundir reações e respostas com novos eventos do feed; seus avisos
-  atuais continuam separados.
-- Gerar entrega para todos os amigos elegíveis no servidor. Revalidar amizade,
-  permissões e preferências ao coletar e ao entregar. Nunca disparar histórico,
-  pushes de migração ou alertas durante a leitura de cada página. Para progresso
-  de livro, usar o evento de saída do leitor depois que o percentual mudar.
-- Usar canal Android próprio de atividades, respeitando a opção do usuário;
-  tocar no push abre o feed. Não incluir título, corpo, spoiler, percentual ou
-  arquivo na mensagem do provedor.
-- Testar os cinco tipos de obra, ausência de push para pedidos pendentes e
-  contas unilaterais, desativação de notificações, duplicatas e remoção ou
-  bloqueio antes do envio. Validar em dois dispositivos com o app fechado.
+- Pedidos e ações **Aceitar/Recusar** no app e no push Android. Cada ação exige
+  o pedido original; um ticket expirado ou resolvido não altera a amizade atual.
+- Migração de amizades recíprocas e convites unilaterais na gaveta, sem replay de push.
+- Feed exclusivo de amizades aceitas, limitado pelas regras atuais de
+  privacidade, conteúdo oculto, moderação e bloqueio. Aceitar amizade não
+  concede por si só acesso à biblioteca privada.
+- Entrega Android: novos convites somente à pessoa destinatária, e novas
+  atividades de obras, publicações e avaliações/resenhas das cinco categorias
+  aos amigos elegíveis. Enfileiramento e entrega respeitam amizade,
+  preferências e bloqueios; não reenviam histórico. O push de atividades
+  é genérico, sem título, texto, spoiler ou porcentagem.
 
-A lista de Amigos já permite remoção bilateral com confirmação. O Android
-mostra Aceitar e Recusar para o convite, com um ticket local de uso único
-vinculado à conta, dispositivo, pedido e prazo. Um pedido antigo não reaproveita
-a ação para um vínculo diferente. Nada está habilitado em produção.
+## Verificação e ativação futura
 
-O feed de atividades entre amigos, o envio dos cinco tipos de obra e a
-verificação em dois dispositivos ainda precisam estar concluídos antes de
-este trabalho ser considerado pronto.
+Os testes usam contas, dispositivos e tokens fictícios em banco descartável.
+Antes de habilitar em produção, testar em dois Androids com o app fechado:
+novo convite, aceitar/recusar, abertura do feed, preferências, duplicatas,
+remoção e bloqueio. Testar leitura ao fechar o leitor após mudar a porcentagem.
 
-O dispatcher de convites usa `MIAU_FRIEND_INVITE_PUSH_ENABLED`, desligado
-por padrão. Mantenha desligado até aplicar a migração de convites e validar
-a recepção Android, ações e a abertura segura do pedido. Validar com contas
-e tokens fictícios antes de considerar a habilitação.
+As flags `MIAU_FRIEND_INVITE_PUSH_ENABLED` e
+`MIAU_FRIEND_ACTIVITY_PUSH_ENABLED` ficam **desligadas por padrão**.
+Validar o plano de migração e manter a API legada durante a transição.
+Este PR não aplica migrações, publica APK nem envia notificações reais.

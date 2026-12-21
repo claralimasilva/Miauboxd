@@ -74,9 +74,8 @@ void main() {
     );
   });
   test('GitHub Pages receives only validated public share destinations', () {
-    final profile = Uri.parse(
-      miauboxdWebOrigin,
-    ).replace(queryParameters: {'u': 'clara_01'});
+    final profile = Uri.parse(miauboxdWebOrigin)
+        .replace(queryParameters: {'u': 'clara_01'});
     expect(parseWebProfileLink(profile), 'clara_01');
     expect(isValidWebShareLink(profile), isTrue);
     final work = Uri.parse(miauboxdWebOrigin).replace(

@@ -72,6 +72,14 @@ void main() {
     expect((await store.read('html'))!.location, isNull);
   });
 
+  test('stores only an opted-in cover and clears it on replacement', () async {
+    final cover = Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10]);
+    await store.save('book', synthetic(11), filename: 'One.epub', cover: cover);
+    expect(await store.readCover('book'), orderedEquals(cover));
+    await store.save('book', synthetic(11), filename: 'Other.epub');
+    expect(await store.readCover('book'), isNull);
+  });
+
   test('valid replacement clears location and delete is idempotent', () async {
     await store.save('book', synthetic(11), filename: 'One.epub');
     await store.updateLocation('book', 'chapter:1');

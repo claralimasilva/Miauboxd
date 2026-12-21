@@ -158,10 +158,8 @@ void main() {
     expect(decodeLibrary(encodeLibrary([a])).single.gameStoryPercent, 70);
     expect(MediaEntry.fromJson(c.toJson()).gameStoryPercent, isNull);
     expect(
-      MediaEntry.fromJson({
-        ...a.toJson(),
-        'gameStoryPercent': 101,
-      }).gameStoryPercent,
+      MediaEntry.fromJson({...a.toJson(), 'gameStoryPercent': 101})
+          .gameStoryPercent,
       isNull,
     );
   });

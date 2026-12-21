@@ -34,9 +34,8 @@ void main() {
       entry.setEpisodeWatched(1, false);
       expect(entry.nextUnwatched, 1);
       expect(entry.progress, 1);
-      final restored = LibraryBackup.decode(
-        LibraryBackup.encode([entry]),
-      ).single;
+      final restored = LibraryBackup.decode(LibraryBackup.encode([entry]))
+          .single;
       expect(restored.watchedEpisodes, {3});
       expect(restored.history.length, 2);
     },

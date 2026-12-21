@@ -86,35 +86,32 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test(
-    'catalog key validation distinguishes rate limit, invalid key and invalid response',
-    () async {
-      Future<CatalogKeyResult> check(
-        int code,
-        String body, {
-        String provider = 'tmdb',
-      }) async {
-        final client = MockClient((_) async => http.Response(body, code));
-        try {
-          return await validateCatalogKey(client, provider, 'test');
-        } finally {
-          client.close();
-        }
+  test('catalog key validation distinguishes rate limit, invalid key and invalid response', () async {
+    Future<CatalogKeyResult> check(
+      int code,
+      String body, {
+      String provider = 'tmdb',
+    }) async {
+      final client = MockClient((_) async => http.Response(body, code));
+      try {
+        return await validateCatalogKey(client, provider, 'test');
+      } finally {
+        client.close();
       }
+    }
 
-      expect(await check(429, ''), CatalogKeyResult.rateLimited);
-      expect(await check(401, ''), CatalogKeyResult.rejected);
-      expect(await check(503, ''), CatalogKeyResult.unavailable);
-      expect(await check(200, '<html>'), CatalogKeyResult.unavailable);
-      expect(await check(200, '{"images":{}}'), CatalogKeyResult.valid);
-      expect(
-        await check(
-          200,
-          '{"Response":"False","Error":"Request limit reached!"}',
-          provider: 'omdb',
-        ),
-        CatalogKeyResult.rateLimited,
-      );
-    },
-  );
+    expect(await check(429, ''), CatalogKeyResult.rateLimited);
+    expect(await check(401, ''), CatalogKeyResult.rejected);
+    expect(await check(503, ''), CatalogKeyResult.unavailable);
+    expect(await check(200, '<html>'), CatalogKeyResult.unavailable);
+    expect(await check(200, '{"images":{}}'), CatalogKeyResult.valid);
+    expect(
+      await check(
+        200,
+        '{"Response":"False","Error":"Request limit reached!"}',
+        provider: 'omdb',
+      ),
+      CatalogKeyResult.rateLimited,
+    );
+  });
 }

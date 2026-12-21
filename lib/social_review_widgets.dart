@@ -1,7 +1,9 @@
 import 'dart:async';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'community_posts.dart';
@@ -22,8 +24,11 @@ import 'social_report_button.dart';
 import 'external_reviews.dart';
 import 'external_reviews_panel.dart';
 
-typedef SaveOwnReview =
-    Future<bool> Function(BuildContext context, String text, bool isPrivate);
+typedef SaveOwnReview = Future<bool> Function(
+  BuildContext context,
+  String text,
+  bool isPrivate,
+);
 
 /// Open the same community page after a quick rating has been persisted.
 Future<void> openCommunityReviewComposer(
@@ -410,8 +415,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
     } catch (_) {
       if (mounted) {
         setState(
-          () => _reviewFeedback =
-              'Não foi possível concluir a operação. Confira o texto salvo e tente novamente.',
+          () => _reviewFeedback = 'Não foi possível concluir a operação. Confira o texto salvo e tente novamente.',
         );
       }
     } finally {
@@ -612,8 +616,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
         } catch (_) {
           if (mounted && _reviewFeedback != null && !_privateReview) {
             setState(
-              () => _reviewFeedback =
-                  'Resenha salva no aparelho. Publicação pendente de sincronização.',
+              () => _reviewFeedback = 'Resenha salva no aparelho. Publicação pendente de sincronização.',
             );
           }
         }
@@ -675,9 +678,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
           final published = _rows.any(
             (row) => row.author == user && row.review == _ownReview.text.trim(),
           );
-          _reviewFeedback = published
-              ? 'Resenha publicada.'
-              : 'Resenha salva no aparelho. Publicação pendente de sincronização.';
+          _reviewFeedback = published ? 'Resenha publicada.' : 'Resenha salva no aparelho. Publicação pendente de sincronização.';
         }
       });
     } catch (error) {
@@ -705,8 +706,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
           _count = 0;
           _more = false;
           if (_reviewFeedback != null && !_privateReview) {
-            _reviewFeedback =
-                'Resenha salva no aparelho. Publicação pendente de sincronização.';
+            _reviewFeedback = 'Resenha salva no aparelho. Publicação pendente de sincronização.';
           }
           _error = error is CloudFailure
               ? error.message
@@ -788,9 +788,7 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                synced
-                    ? 'Resenha salva.'
-                    : 'Resenha salva na biblioteca. A sincronização será feita automaticamente.',
+                synced ? 'Resenha salva.' : 'Resenha salva na biblioteca. A sincronização será feita automaticamente.',
               ),
             ),
           );

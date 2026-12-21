@@ -178,9 +178,8 @@ class _ReleaseAgendaPageState extends State<ReleaseAgendaPage> {
                         event.entry.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: _eventColor(context, event),
-                        ),
+                        style: Theme.of(context).textTheme.labelSmall
+                            ?.copyWith(color: _eventColor(context, event)),
                       ),
                     ),
                   ),
@@ -376,9 +375,9 @@ class _ReleaseAgendaPageState extends State<ReleaseAgendaPage> {
                                       child: Center(
                                         child: Text(
                                           day,
-                                          style: Theme.of(
-                                            context,
-                                          ).textTheme.labelMedium,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelMedium,
                                         ),
                                       ),
                                     ),

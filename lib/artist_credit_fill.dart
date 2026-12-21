@@ -117,9 +117,9 @@ class ArtistCreditFill {
         if (count >= perDay) break;
         // Stop at capacity instead of repeatedly evicting and downloading
         // the same works for libraries larger than the retained index.
-        final missing = ArtistCreditIndex.keys(
-          entry,
-        ).where((k) => !index.containsKey(k)).length;
+        final missing = ArtistCreditIndex.keys(entry)
+            .where((k) => !index.containsKey(k))
+            .length;
         if (keys + missing > ArtistCreditIndex.maxWorks ||
             (prefs.getString(ArtistCreditIndex.key)?.length ?? 0) >
                 ArtistCreditIndex.maxBytes - 600000) {

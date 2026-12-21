@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'social_avatar.dart';
@@ -856,9 +857,8 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
     } catch (error) {
       revalidate = true;
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(_message(error))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(_message(error))));
       }
     } finally {
       if (mounted) {
@@ -1003,9 +1003,8 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(_message(error))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(_message(error))));
       }
     } finally {
       if (mounted) {

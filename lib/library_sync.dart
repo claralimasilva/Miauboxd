@@ -152,9 +152,8 @@ extension _LibrarySync on _LibraryScreenState {
         fullLinks: force,
         since: full
             ? null
-            : DateTime.fromMillisecondsSinceEpoch(
-                last,
-              ).subtract(const Duration(hours: 24)),
+            : DateTime.fromMillisecondsSinceEpoch(last)
+                  .subtract(const Duration(hours: 24)),
       );
       final games = [...result.played, ...result.trophies];
       if (await PsnSession.access(client) != token ||

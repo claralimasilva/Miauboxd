@@ -1,4 +1,5 @@
 import 'package:miauboxd/community_reply_page.dart';
+
 import 'dart:convert';
 
 // ignore: deprecated_member_use
@@ -39,64 +40,61 @@ void main() {
     });
   });
 
-  test(
-    'missing shared work triggers a single recovery, already shared works do not',
-    () async {
-      var finds = 0, flushes = 0, sends = 0;
-      final client = MockClient((request) async {
-        if (request.url.path.endsWith('/miauboxd_social_works')) {
-          finds++;
-          return http.Response(
-            finds == 1
-                ? '[]'
-                : jsonEncode([
-                    {'work_key': workKey},
-                  ]),
-            200,
-          );
-        }
-        if (request.url.path.endsWith('/miauboxd_social_reviews')) {
-          return http.Response('[]', 200);
-        }
-        sends++;
-        return http.Response(jsonEncode([post(id, 'Review')]), 201);
-      });
-      addTearDown(client.close);
-      final service = CommunityPosts(MiauCloud(client));
-      Future<bool> flush(String user) async {
-        expect(user, owner);
-        flushes++;
-        return true;
+  test('missing shared work triggers a single recovery, already shared works do not', () async {
+    var finds = 0, flushes = 0, sends = 0;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/miauboxd_social_works')) {
+        finds++;
+        return http.Response(
+          finds == 1
+              ? '[]'
+              : jsonEncode([
+                  {'work_key': workKey},
+                ]),
+          200,
+        );
       }
+      if (request.url.path.endsWith('/miauboxd_social_reviews')) {
+        return http.Response('[]', 200);
+      }
+      sends++;
+      return http.Response(jsonEncode([post(id, 'Review')]), 201);
+    });
+    addTearDown(client.close);
+    final service = CommunityPosts(MiauCloud(client));
+    Future<bool> flush(String user) async {
+      expect(user, owner);
+      flushes++;
+      return true;
+    }
 
-      await service.publish(
-        MediaKind.anime,
-        'mal:1',
-        2,
-        id,
-        'Review',
-        user: owner,
-        preferredWorkKey: workKey,
-        onMissingWork: flush,
-      );
-      expect(finds, 2);
-      expect(flushes, 1);
-      expect(sends, 1);
-      await service.publish(
-        MediaKind.anime,
-        'mal:1',
-        2,
-        id,
-        'Review',
-        user: owner,
-        preferredWorkKey: workKey,
-        onMissingWork: flush,
-      );
-      expect(finds, 3);
-      expect(flushes, 1);
-      expect(sends, 2);
-    },
-  );
+    await service.publish(
+      MediaKind.anime,
+      'mal:1',
+      2,
+      id,
+      'Review',
+      user: owner,
+      preferredWorkKey: workKey,
+      onMissingWork: flush,
+    );
+    expect(finds, 2);
+    expect(flushes, 1);
+    expect(sends, 1);
+    await service.publish(
+      MediaKind.anime,
+      'mal:1',
+      2,
+      id,
+      'Review',
+      user: owner,
+      preferredWorkKey: workKey,
+      onMissingWork: flush,
+    );
+    expect(finds, 3);
+    expect(flushes, 1);
+    expect(sends, 2);
+  });
 
   test('empty feed uses explicit author FK without extra requests', () async {
     var calls = 0;
@@ -110,9 +108,8 @@ void main() {
       return http.Response('[]', 200);
     });
     addTearDown(client.close);
-    final page = await CommunityPosts(
-      MiauCloud(client),
-    ).read(MediaKind.anime, 'mal:1', 0, user: owner);
+    final page = await CommunityPosts(MiauCloud(client))
+        .read(MediaKind.anime, 'mal:1', 0, user: owner);
     expect(page.posts, isEmpty);
     expect(page.more, isFalse);
     expect(calls, 1);
@@ -130,9 +127,8 @@ void main() {
       return http.Response('[]', 200);
     });
     addTearDown(client.close);
-    final replies = await CommunityPosts(
-      MiauCloud(client),
-    ).replies(id, user: owner);
+    final replies = await CommunityPosts(MiauCloud(client))
+        .replies(id, user: owner);
     expect(replies, isEmpty);
     expect(calls, 1);
   });
@@ -148,9 +144,8 @@ void main() {
     });
     addTearDown(client.close);
     await expectLater(
-      CommunityPosts(
-        MiauCloud(client),
-      ).read(MediaKind.anime, 'mal:1', 0, user: owner),
+      CommunityPosts(MiauCloud(client))
+          .read(MediaKind.anime, 'mal:1', 0, user: owner),
       throwsA(
         isA<CloudFailure>().having(
           (e) => e.message,
@@ -287,9 +282,8 @@ void main() {
       });
       final cloud = MiauCloud(client);
       await cloud.readSession();
-      final result = await CommunityPosts(
-        cloud,
-      ).read(MediaKind.anime, 'mal:1', 2, user: owner);
+      final result = await CommunityPosts(cloud)
+          .read(MediaKind.anime, 'mal:1', 2, user: owner);
       expect(evaluationRequests, 1);
       expect(result.posts.map((p) => p.rating), [4.5, 4.5, null]);
       expect(result.posts.map((p) => p.emotion), [1, 1, null]);
@@ -318,9 +312,8 @@ void main() {
       });
       final cloud = MiauCloud(client);
       await cloud.readSession();
-      final edited = await CommunityPosts(
-        cloud,
-      ).editPost(original, 'Edited', user: owner);
+      final edited = await CommunityPosts(cloud)
+          .editPost(original, 'Edited', user: owner);
       expect(edited.id, original.id);
       expect(edited.createdAt, original.createdAt);
       expect(edited.rating, 4.5);

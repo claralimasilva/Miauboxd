@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -52,9 +53,8 @@ void main() {
         200,
       );
     });
-    final auth = await PsnAuth(
-      client,
-    ).exchangeNpsso(List.filled(64, 'a').join());
+    final auth = await PsnAuth(client)
+        .exchangeNpsso(List.filled(64, 'a').join());
     expect(auth.refreshToken, 'refresh');
     expect(calls, 2);
   });

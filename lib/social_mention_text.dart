@@ -1,17 +1,19 @@
 import 'dart:convert';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:http/http.dart' as http;
+
 import 'cloud_backup.dart';
 import 'integration_http.dart';
 import 'social_connections.dart';
 import 'social_profile_view.dart';
 
 /// Exact handle tokens only; do not interpret email addresses as mentions.
-Iterable<RegExpMatch> socialMentions(String body) => RegExp(
-  r'(?<![a-zA-Z0-9_@.])@([a-zA-Z0-9_]{3,24})(?![a-zA-Z0-9_])',
-).allMatches(body);
+Iterable<RegExpMatch> socialMentions(String body) =>
+    RegExp(r'(?<![a-zA-Z0-9_@.])@([a-zA-Z0-9_]{3,24})(?![a-zA-Z0-9_])')
+        .allMatches(body);
 
 class SocialMentionText extends StatefulWidget {
   const SocialMentionText({
@@ -64,9 +66,8 @@ class _SocialMentionTextState extends State<SocialMentionText> {
           ? jsonDecode(response.body)
           : null;
       final profile = target is String
-          ? await SocialConnections(
-              cloud,
-            ).profile(target, expectedUser: widget.user)
+          ? await SocialConnections(cloud)
+                .profile(target, expectedUser: widget.user)
           : null;
       if (!mounted) return;
       if (profile == null) {

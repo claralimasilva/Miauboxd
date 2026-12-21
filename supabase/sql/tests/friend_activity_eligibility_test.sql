@@ -19,12 +19,29 @@ select public.miauboxd_friendship_change(
   '00000000-0000-0000-0000-000000000001','accept',
   (select request_id from public.miauboxd_friendship_status('00000000-0000-0000-0000-000000000001')));
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+select public.miauboxd_friendship_change('00000000-0000-0000-0000-000000000003','request');
 select public.miauboxd_social_sync_v5(
  '00000000-0000-0000-0000-000000000000','10000000-0000-0000-0000-000000000001',now(),
- jsonb_build_array(jsonb_build_object('work_key',repeat('c',64),'kind',4,'status',1,
- 'favorite',false,'title','Livro fictício','catalog_id','isbn:9786555657630','platform',0)),
- '[]',jsonb_build_array(jsonb_build_object('work_key',repeat('c',64),'kind',4,
- 'catalog_id','isbn:9786555657630','episode',0,'rating',8,'review','Resenha fictícia')));
+ (select jsonb_agg(jsonb_build_object('work_key',repeat(to_hex(k+8),64),'kind',k,
+    'status',1,'favorite',false,'title','Obra fictícia '||k,'catalog_id','test:friend:'||k,'platform',0))
+      from generate_series(0,4) k),
+ '[]',
+ (select jsonb_agg(jsonb_build_object('work_key',repeat(to_hex(k+8),64),'kind',k,
+    'catalog_id','test:friend:'||k,'episode',0,'rating',8,'review','Resenha fictícia '||k))
+      from generate_series(0,4) k));
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
+do $$ begin
+  if (select count(distinct work->>'kind')
+      from public.miauboxd_friend_feed_v1() where event_type='review')<>5 then
+    raise exception 'Accepted friend feed must include all five media kinds';
+  end if;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',true);
+do $$ begin
+  if exists(select 1 from public.miauboxd_friend_feed_v1()) then
+    raise exception 'Pending request exposed friend-only feed';
+  end if;
+end $$;
 reset role;
 set local role service_role;
 do $$ declare
@@ -49,7 +66,9 @@ begin
   values (recipient,'20000000-0000-0000-0000-000000000001','synthetic-existing-device-token',now()-interval '1 minute'),
          (recipient,'20000000-0000-0000-0000-000000000002','synthetic-late-registration-token',now()+interval '1 hour'),
          (stranger,'20000000-0000-0000-0000-000000000003','synthetic-outside-friend-token',now()-interval '1 minute');
-  perform public.miauboxd_android_friend_activity_collect();
+  if public.miauboxd_android_friend_activity_collect()<>5 then
+    raise exception 'Expected one delivery in each media category';
+  end if;
   if not exists(select 1 from public.miauboxd_android_push_jobs
      where kind=9 and notice_id=event and event_key like 'friend-activity:review:%' and user_id=recipient)
      or exists(select 1 from public.miauboxd_android_push_jobs where kind=9 and
@@ -82,7 +101,7 @@ update public.miauboxd_social_profiles set notify_social=false where user_id=aut
 reset role;
 set local role service_role;
 do $$ begin
-  if exists(select 1 from public.miauboxd_social_reviews r where r.work_key=repeat('c',64)
+  if exists(select 1 from public.miauboxd_social_reviews r where r.catalog_id like 'test:friend:%'
     and public.miauboxd_friend_activity_eligible(
          r.id,'review','00000000-0000-0000-0000-000000000002') is not null) then
     raise exception 'Opt-out did not remove eligibility';

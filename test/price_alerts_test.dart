@@ -40,34 +40,29 @@ void main() {
     expect(row.seen, isTrue);
   });
 
-  test(
-    'wishlist reconciliation keeps a Steam ID while another planned copy remains',
-    () {
-      MediaEntry game(String id, MediaStatus status, {int steamId = 1145360}) =>
-          MediaEntry(
-            id: id,
-            title: 'Hades',
-            kind: MediaKind.game,
-            status: status,
-            steamAppId: steamId,
-          );
-      final before = plannedSteamIds([
-        game('one', MediaStatus.planned),
-        game('two', MediaStatus.planned),
-        game('software', MediaStatus.notGame, steamId: 2),
-      ]);
-      expect(before, {1145360});
-      final after = plannedSteamIds([
-        game('one', MediaStatus.active),
-        game('two', MediaStatus.planned),
-      ]);
-      expect(before.difference(after), isEmpty);
-      expect(
-        before.difference(
-          plannedSteamIds([game('one', MediaStatus.completed)]),
-        ),
-        {1145360},
-      );
-    },
-  );
+  test('wishlist reconciliation keeps a Steam ID while another planned copy remains', () {
+    MediaEntry game(String id, MediaStatus status, {int steamId = 1145360}) =>
+        MediaEntry(
+          id: id,
+          title: 'Hades',
+          kind: MediaKind.game,
+          status: status,
+          steamAppId: steamId,
+        );
+    final before = plannedSteamIds([
+      game('one', MediaStatus.planned),
+      game('two', MediaStatus.planned),
+      game('software', MediaStatus.notGame, steamId: 2),
+    ]);
+    expect(before, {1145360});
+    final after = plannedSteamIds([
+      game('one', MediaStatus.active),
+      game('two', MediaStatus.planned),
+    ]);
+    expect(before.difference(after), isEmpty);
+    expect(
+      before.difference(plannedSteamIds([game('one', MediaStatus.completed)])),
+      {1145360},
+    );
+  });
 }

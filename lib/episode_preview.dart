@@ -2,7 +2,9 @@ import 'dart:convert';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
 import 'miau_action_feedback.dart';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -286,14 +288,12 @@ Future<EpisodeInfo?> fetchEpisode(
   }
 
   Future<EpisodeInfo?> tmdbEpisode(String show) async {
-    final data =
-        await catalog.get(
-              Uri.https('api.themoviedb.org', '/3/tv/$show', {
-                'api_key': tmdb,
-                'language': 'pt-BR',
-              }),
-            )
-            as JsonMap;
+    final data = await catalog.get(
+      Uri.https('api.themoviedb.org', '/3/tv/$show', {
+        'api_key': tmdb,
+        'language': 'pt-BR',
+      }),
+    ) as JsonMap;
     var remaining = number;
     final seasons = (data['seasons'] as List).cast<JsonMap>()
       ..sort(
@@ -309,14 +309,12 @@ Future<EpisodeInfo?> fetchEpisode(
         continue;
       }
       final path = '/3/tv/$show/season/$index/episode/$remaining';
-      Future<JsonMap> localized(String language) async =>
-          await catalog.get(
-                Uri.https('api.themoviedb.org', path, {
-                  'api_key': tmdb,
-                  'language': language,
-                }),
-              )
-              as JsonMap;
+      Future<JsonMap> localized(String language) async => await catalog.get(
+        Uri.https('api.themoviedb.org', path, {
+          'api_key': tmdb,
+          'language': language,
+        }),
+      ) as JsonMap;
       final row = await localized('pt-BR');
       var title = cleanText(row['name']);
       var synopsis = cleanText(row['overview']);
@@ -341,24 +339,16 @@ Future<EpisodeInfo?> fetchEpisode(
       }
       if (synopsis.isEmpty || image.isEmpty) {
         final fallback = await attempt(() async {
-          final external =
-              await catalog.get(
-                    Uri.https(
-                      'api.themoviedb.org',
-                      '/3/tv/$show/external_ids',
-                      {'api_key': tmdb},
-                    ),
-                  )
-                  as JsonMap;
+          final external = await catalog.get(
+            Uri.https('api.themoviedb.org', '/3/tv/$show/external_ids', {
+              'api_key': tmdb,
+            }),
+          ) as JsonMap;
           final imdb = cleanText(external['imdb_id']);
           if (imdb.isEmpty) return null;
-          final maze =
-              await catalog.get(
-                    Uri.https('api.tvmaze.com', '/lookup/shows', {
-                      'imdb': imdb,
-                    }),
-                  )
-                  as JsonMap;
+          final maze = await catalog.get(
+            Uri.https('api.tvmaze.com', '/lookup/shows', {'imdb': imdb}),
+          ) as JsonMap;
           return mazeEpisode(
             '${maze['id']}',
             season: index,
@@ -390,20 +380,18 @@ Future<EpisodeInfo?> fetchEpisode(
     final primary = await attempt(() => mazeEpisode(id));
     if ((primary?.synopsis.isNotEmpty ?? false) || tmdb.isEmpty) return primary;
     final alternate = await attempt(() async {
-      final show =
-          await catalog.get(Uri.https('api.tvmaze.com', '/shows/$id'))
-              as JsonMap;
+      final show = await catalog.get(
+        Uri.https('api.tvmaze.com', '/shows/$id'),
+      ) as JsonMap;
       final imdb = cleanText((show['externals'] as JsonMap?)?['imdb']);
       if (imdb.isEmpty) return null;
-      final matches =
-          await catalog.get(
-                Uri.https('api.themoviedb.org', '/3/find/$imdb', {
-                  'api_key': tmdb,
-                  'external_source': 'imdb_id',
-                  'language': 'pt-BR',
-                }),
-              )
-              as JsonMap;
+      final matches = await catalog.get(
+        Uri.https('api.themoviedb.org', '/3/find/$imdb', {
+          'api_key': tmdb,
+          'external_source': 'imdb_id',
+          'language': 'pt-BR',
+        }),
+      ) as JsonMap;
       final rows = matches['tv_results'] as List? ?? [];
       if (rows.length != 1) return null;
       final result = await tmdbEpisode('${(rows.single as JsonMap)['id']}');
@@ -465,14 +453,12 @@ Future<EpisodeInfo?> fetchEpisode(
       return resolvedId == null || resolvedId <= 0
           ? null
           : await attempt(() async {
-              final data =
-                  await animeCatalog.get(
-                        Uri.https(
-                          'api.jikan.moe',
-                          '/v4/anime/$resolvedId/episodes/$number',
-                        ),
-                      )
-                      as JsonMap;
+              final data = await animeCatalog.get(
+                Uri.https(
+                  'api.jikan.moe',
+                  '/v4/anime/$resolvedId/episodes/$number',
+                ),
+              ) as JsonMap;
               final row = data['data'] as JsonMap;
               return EpisodeInfo(
                 'Episódio $number',
@@ -497,18 +483,16 @@ Future<EpisodeInfo?> fetchEpisode(
       if ((resolvedId == null || resolvedId <= 0) && anilistId == null) {
         return null;
       }
-      final mapped =
-          await animeCatalog.get(
-                Uri.https('kitsu.io', '/api/edge/mappings', {
-                  'filter[externalSite]': resolvedId != null && resolvedId > 0
-                      ? 'myanimelist/anime'
-                      : 'anilist/anime',
-                  'filter[externalId]':
-                      '${resolvedId != null && resolvedId > 0 ? resolvedId : anilistId}',
-                  'include': 'item',
-                }),
-              )
-              as JsonMap;
+      final mapped = await animeCatalog.get(
+        Uri.https('kitsu.io', '/api/edge/mappings', {
+          'filter[externalSite]': resolvedId != null && resolvedId > 0
+              ? 'myanimelist/anime'
+              : 'anilist/anime',
+          'filter[externalId]':
+              '${resolvedId != null && resolvedId > 0 ? resolvedId : anilistId}',
+          'include': 'item',
+        }),
+      ) as JsonMap;
       final matches = (mapped['data'] as List? ?? [])
           .whereType<JsonMap>()
           .map(
@@ -523,16 +507,14 @@ Future<EpisodeInfo?> fetchEpisode(
           .toSet();
       if (matches.length != 1) return null;
       final kitsuId = matches.single;
-      final payload =
-          await animeCatalog.get(
-                Uri.https('kitsu.io', '/api/edge/episodes', {
-                  'filter[mediaId]': kitsuId,
-                  'filter[mediaType]': 'Anime',
-                  'filter[number]': '$number',
-                  'page[limit]': '20',
-                }),
-              )
-              as JsonMap;
+      final payload = await animeCatalog.get(
+        Uri.https('kitsu.io', '/api/edge/episodes', {
+          'filter[mediaId]': kitsuId,
+          'filter[mediaType]': 'Anime',
+          'filter[number]': '$number',
+          'page[limit]': '20',
+        }),
+      ) as JsonMap;
       final rows = (payload['data'] as List? ?? [])
           .whereType<JsonMap>()
           .where((row) => (row['attributes'] as JsonMap?)?['number'] == number)
@@ -715,9 +697,8 @@ class _EpisodePreviewState extends State<EpisodePreview> {
     // Display the known label and title on the very first frame, even if
     // the cache needs revalidation. Key the FutureBuilder by episode so that
     // a real progress change never displays the previous episode's title.
-    final cached = EpisodeCache(
-      widget.prefs,
-    ).read(widget.entry, _number, stale: true);
+    final cached = EpisodeCache(widget.prefs)
+        .read(widget.entry, _number, stale: true);
     return FutureBuilder<EpisodeInfo?>(
       key: ValueKey((_workId, _number)),
       future: pending,
@@ -1191,9 +1172,8 @@ class _EpisodeDetailsCardState extends State<EpisodeDetailsCard> {
             builder: (context, snapshot) {
               final cached = widget.prefs == null
                   ? null
-                  : EpisodeCache(
-                      widget.prefs!,
-                    ).read(entry, number, stale: true);
+                  : EpisodeCache(widget.prefs!)
+                        .read(entry, number, stale: true);
               final result = snapshot.connectionState == ConnectionState.done
                   ? snapshot.data
                   : null;

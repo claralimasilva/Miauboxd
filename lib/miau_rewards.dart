@@ -247,9 +247,9 @@ Future<List<MiauGoal>> unlockMiauGoals(
   Iterable<MediaEntry> entries,
 ) async {
   final previous = completedMiauGoalIds(prefs);
-  final eligible = readMiauGoals(
-    prefs,
-  ).where((goal) => goal.progress(entries) >= goal.target).toList();
+  final eligible = readMiauGoals(prefs)
+      .where((goal) => goal.progress(entries) >= goal.target)
+      .toList();
   final fresh = eligible.where((goal) => !previous.contains(goal.id)).toList();
   if (fresh.isEmpty && eligible.length == previous.length) return [];
   if (!await prefs.setStringList(miauCompletedGoalsKey, [

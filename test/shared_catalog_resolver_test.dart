@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -23,9 +24,8 @@ void main() {
       final client = MockClient(
         (_) async => throw StateError('No request expected'),
       );
-      final entry = await SharedCatalogResolver(
-        client,
-      ).resolve(work(MediaKind.game, 'steam:42'));
+      final entry = await SharedCatalogResolver(client)
+          .resolve(work(MediaKind.game, 'steam:42'));
       expect(
         entry!.poster,
         'https://cdn.cloudflare.steamstatic.com/steam/apps/42/library_600x900.jpg',
@@ -119,9 +119,9 @@ void main() {
       );
     });
     expect(
-      (await SharedCatalogResolver(
-        client,
-      ).resolve(work(MediaKind.anime, 'mal:42')))!.poster,
+      (await SharedCatalogResolver(client)
+              .resolve(work(MediaKind.anime, 'mal:42')))!
+          .poster,
       'https://example.org/anime.jpg',
     );
     client.close();

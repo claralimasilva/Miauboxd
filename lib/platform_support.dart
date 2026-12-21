@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+
 import 'platform_native.dart'
     if (dart.library.js_interop) 'platform_browser.dart'
     as platform;

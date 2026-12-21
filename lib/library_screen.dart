@@ -442,9 +442,8 @@ class _LibraryScreenState extends State<LibraryScreen>
         selectTab(4);
         return;
       }
-      final person = await SocialConnections(
-        cloud,
-      ).find(handle, expectedUser: user);
+      final person = await SocialConnections(cloud)
+          .find(handle, expectedUser: user);
       if (!mounted) return;
       _pendingProfileHandle = null;
       widget.onSharedDestinationConsumed?.call();
@@ -469,9 +468,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       // Native support is unavailable in this build.
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
       }
     } finally {
       client.close();
@@ -519,9 +517,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       // Native links are unavailable in this build.
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
       }
     } finally {
       _readingWorkLink = false;
@@ -806,9 +803,8 @@ class _LibraryScreenState extends State<LibraryScreen>
           await prefs.setBool(AndroidSocialPush.promptDecisionKey(user), true);
         }
         if (mounted && !result.success) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(result.message)));
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(result.message)));
         }
       } else {
         await prefs.setBool(AndroidSocialPush.promptDecisionKey(user), true);
@@ -878,9 +874,8 @@ class _LibraryScreenState extends State<LibraryScreen>
     });
     DevEvents.setTab(1);
     if (pages.hasClients) pages.jumpToPage(1);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Aplicativo recarregado.')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Aplicativo recarregado.')));
   }
 
   void toggleSettings(bool open) {
@@ -1240,6 +1235,8 @@ class _LibraryScreenState extends State<LibraryScreen>
     String? deletionSnapshot;
     var deleteRequested = false;
     var routeOpen = true;
+    LocalReadingAttachment? newFanficFile;
+    final ownerAtOpen = MiauCloud.localAccountRevision.value;
 
     Widget buildDetails(MediaEntry? value) {
       final saved = value == null
@@ -1289,6 +1286,7 @@ class _LibraryScreenState extends State<LibraryScreen>
           }
           return added;
         },
+        onNewFanficAttachment: (file) => newFanficFile = file,
         onSavePosterAction: (previous, next) async {
           if (!mounted || !routeOpen || savingProgress) return false;
           final index = items.indexWhere((item) => item.id == previous.id);
@@ -1448,7 +1446,12 @@ class _LibraryScreenState extends State<LibraryScreen>
       }
       return;
     }
-    if (result == null || savingProgress) return;
+    if (result == null ||
+        savingProgress ||
+        (newFanficFile != null &&
+            ownerAtOpen != MiauCloud.localAccountRevision.value)) {
+      return;
+    }
     final index = items.indexWhere((item) => item.id == result.id);
     if (index >= 0 &&
         (savedEntry == null ||
@@ -1474,6 +1477,26 @@ class _LibraryScreenState extends State<LibraryScreen>
         result,
         undoMessage: 'Alterações salvas',
       );
+    }
+    final fanficFile = newFanficFile;
+    if (saved && mounted && result.isFanfic && fanficFile != null) {
+      var attached = false;
+      try {
+        attached = await fanficFile.save(result.id);
+      } catch (_) {
+        // A storage failure must not undo the successfully saved ficha.
+      }
+      if (!attached &&
+          mounted &&
+          ownerAtOpen == MiauCloud.localAccountRevision.value) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Ficha salva. Anexe o arquivo novamente nos detalhes.',
+            ),
+          ),
+        );
+      }
     }
     if (!saved && mounted) {
       ScaffoldMessenger.of(

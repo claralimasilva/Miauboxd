@@ -257,8 +257,7 @@ class PatinhasCampaignDialog extends StatelessWidget {
                 child: Image.asset(
                   patinhasPosterAsset,
                   fit: BoxFit.contain,
-                  semanticLabel:
-                      'Patinhas do Ano 2026. Um ano de histórias, emoções e patinhas.',
+                  semanticLabel: 'Patinhas do Ano 2026. Um ano de histórias, emoções e patinhas.',
                   errorBuilder: (_, _, _) => heading(),
                 ),
               )

@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -31,49 +32,45 @@ void main() {
     'catalog_id': 'tmdb:movie:1',
     'platform': 0,
   };
-  test(
-    'feed uses one bounded request, embeds author and drops unavailable relations',
-    () async {
-      var calls = 0;
-      final client = MockClient((request) async {
-        calls++;
-        expect(request.url.path, '/rest/v1/miauboxd_social_activity');
-        expect(request.url.queryParameters['limit'], '3');
-        expect(
-          request.url.queryParameters['select'],
-          contains('author:miauboxd_social_profiles!inner(username)'),
-        );
-        return http.Response(
-          jsonEncode([
-            {
-              'id': 'a',
-              'user_id': 'friend',
-              'happened_at': '2026-12-15T10:00:00Z',
-              'episode': null,
-              'work': {
-                ...work,
-                'author': {'username': 'miau'},
-              },
+  test('feed uses one bounded request, embeds author and drops unavailable relations', () async {
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      expect(request.url.path, '/rest/v1/miauboxd_social_activity');
+      expect(request.url.queryParameters['limit'], '3');
+      expect(
+        request.url.queryParameters['select'],
+        contains('author:miauboxd_social_profiles!inner(username)'),
+      );
+      return http.Response(
+        jsonEncode([
+          {
+            'id': 'a',
+            'user_id': 'friend',
+            'happened_at': '2026-12-15T10:00:00Z',
+            'episode': null,
+            'work': {
+              ...work,
+              'author': {'username': 'miau'},
             },
-            {
-              'id': 'b',
-              'user_id': 'hidden',
-              'happened_at': '2026-12-15T10:00:00Z',
-              'episode': null,
-              'work': {...work, 'author': null},
-            },
-          ]),
-          200,
-        );
-      });
-      addTearDown(client.close);
-      final result = await SocialLibrary(
-        MiauCloud(client),
-      ).feed(expectedUser: 'owner', limit: 3);
-      expect(result.single.username, 'miau');
-      expect(calls, 1);
-    },
-  );
+          },
+          {
+            'id': 'b',
+            'user_id': 'hidden',
+            'happened_at': '2026-12-15T10:00:00Z',
+            'episode': null,
+            'work': {...work, 'author': null},
+          },
+        ]),
+        200,
+      );
+    });
+    addTearDown(client.close);
+    final result = await SocialLibrary(MiauCloud(client))
+        .feed(expectedUser: 'owner', limit: 3);
+    expect(result.single.username, 'miau');
+    expect(calls, 1);
+  });
   test(
     'reviews use summary and one author-embedded page without extra lookup',
     () async {
@@ -121,9 +118,8 @@ void main() {
         );
       });
       addTearDown(client.close);
-      final data = await SocialReviews(
-        MiauCloud(client),
-      ).read(MediaKind.film, 'tmdb:movie:1', 0, expectedUser: 'owner');
+      final data = await SocialReviews(MiauCloud(client))
+          .read(MediaKind.film, 'tmdb:movie:1', 0, expectedUser: 'owner');
       expect(data.average, 4.5);
       expect(data.reviews.single.rating, 4.5);
       expect(data.reviews.single.username, 'miau');

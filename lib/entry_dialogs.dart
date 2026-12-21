@@ -149,6 +149,7 @@ class EntryDialog extends StatefulWidget {
     this.onMissingCommunityWork,
     this.onQuickAdd,
     this.onSavePosterAction,
+    this.onNewFanficAttachment,
     this.isCatalogDuplicate,
     this.nominationEdition,
     this.onNominate,
@@ -168,6 +169,7 @@ class EntryDialog extends StatefulWidget {
   final MediaEntry? Function(MediaEntry)? onReadCollectionWork;
   final Future<bool> Function(String user)? onMissingCommunityWork;
   final Future<bool> Function(MediaEntry)? onQuickAdd;
+  final ValueChanged<LocalReadingAttachment>? onNewFanficAttachment;
   final Future<bool> Function(MediaEntry previous, MediaEntry next)?
   onSavePosterAction;
   final bool Function(MediaEntry)? isCatalogDuplicate;
@@ -232,6 +234,61 @@ class _EntryDialogState extends State<EntryDialog> {
     _feedbackTimer = Timer(const Duration(seconds: 3), () {
       if (mounted) setState(() => _feedback = null);
     });
+  }
+
+  LocalReadingAttachment? _newFanficAttachment;
+  bool _choosingFanficFile = false;
+
+  void _useFanficMetadata(LocalBookFileMetadata metadata) {
+    if (!mounted || !bookFanfic || imported) return;
+    void fill(TextEditingController field, String value) {
+      if (field.text.trim().isEmpty && value.isNotEmpty) field.text = value;
+    }
+
+    setState(() {
+      fill(title, metadata.title);
+      fill(bookAuthor, metadata.author);
+      fill(bookPublisher, metadata.publisher);
+      fill(synopsis, metadata.synopsis);
+      fill(
+        bookCharacters,
+        normalizeBookCharacters(metadata.characters).join('\n'),
+      );
+    });
+  }
+
+  Future<void> _pickNewFanficFile() async {
+    if (_choosingFanficFile) return;
+    setState(() => _choosingFanficFile = true);
+    try {
+      final picked = await LocalReadingAttachment.pick(
+        () => mounted && bookFanfic,
+      );
+      if (picked == null || !mounted || !bookFanfic) return;
+      setState(() {
+        _newFanficAttachment = picked;
+        status ??= MediaStatus.planned;
+      });
+      _useFanficMetadata(picked.metadata);
+      final metadata = picked.metadata;
+      final found =
+          metadata.title.isNotEmpty ||
+          metadata.author.isNotEmpty ||
+          metadata.publisher.isNotEmpty ||
+          metadata.synopsis.isNotEmpty ||
+          metadata.characters.isNotEmpty;
+      _showFeedback(
+        found
+            ? 'Confira os dados encontrados antes de salvar.'
+            : 'Arquivo selecionado. Preencha a ficha e salve.',
+      );
+    } on FormatException catch (error) {
+      _showFeedback(error.message.toString(), error: true);
+    } catch (_) {
+      _showFeedback('Não foi possível ler o arquivo.', error: true);
+    } finally {
+      if (mounted) setState(() => _choosingFanficFile = false);
+    }
   }
 
   Future<void> _matchMetadata({bool replaceBrokenPoster = false}) async {
@@ -685,19 +742,10 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
         Center(
           key: const ValueKey('entry-details-poster'),
-          child: widget.heroTag == null
-              ? ExpandableWorkPoster(
-                  url: currentEntry!.poster,
-                  height: wide ? 220 : 200,
-                  kind: widget.kind,
-                  title: currentEntry!.title,
-                  onRepair: status == MediaStatus.notGame
-                      ? null
-                      : () => _matchMetadata(replaceBrokenPoster: true),
-                )
-              : Hero(
-                  tag: widget.heroTag!,
-                  child: ExpandableWorkPoster(
+          child: EpubLocalCover(
+            bookId: book ? currentEntry!.id : null,
+            child: widget.heroTag == null
+                ? ExpandableWorkPoster(
                     url: currentEntry!.poster,
                     height: wide ? 220 : 200,
                     kind: widget.kind,
@@ -705,8 +753,20 @@ class _EntryDialogState extends State<EntryDialog> {
                     onRepair: status == MediaStatus.notGame
                         ? null
                         : () => _matchMetadata(replaceBrokenPoster: true),
+                  )
+                : Hero(
+                    tag: widget.heroTag!,
+                    child: ExpandableWorkPoster(
+                      url: currentEntry!.poster,
+                      height: wide ? 220 : 200,
+                      kind: widget.kind,
+                      title: currentEntry!.title,
+                      onRepair: status == MediaStatus.notGame
+                          ? null
+                          : () => _matchMetadata(replaceBrokenPoster: true),
+                    ),
                   ),
-                ),
+          ),
         ),
         const SizedBox(height: 8),
         if (book)
@@ -717,6 +777,8 @@ class _EntryDialogState extends State<EntryDialog> {
             saved: isSaved,
             ensureSaved: widget.onQuickAdd == null ? null : _saveBookForEpub,
             onRead: _onEpubRead,
+            onMetadata: bookFanfic ? _useFanficMetadata : null,
+            fanfic: bookFanfic,
           ),
         if (book)
           PersonalBookCatalogActions(
@@ -1199,8 +1261,27 @@ class _EntryDialogState extends State<EntryDialog> {
                       value: bookFanfic,
                       onChanged: _adding
                           ? null
-                          : (value) => setState(() => bookFanfic = value),
+                          : (value) => setState(() {
+                              bookFanfic = value;
+                              if (!value) _newFanficAttachment = null;
+                            }),
                     ),
+                    if (bookFanfic &&
+                        currentEntry == null &&
+                        widget.onNewFanficAttachment != null)
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.attach_file_rounded),
+                        label: Text(
+                          _newFanficAttachment == null
+                              ? 'Anexar ebook'
+                              : 'Trocar ebook da fanfic',
+                        ),
+                        onPressed: _choosingFanficFile
+                            ? null
+                            : _pickNewFanficFile,
+                      ),
+                    if (bookFanfic && _newFanficAttachment != null)
+                      Text(_newFanficAttachment!.filename),
                     TextFormField(
                       controller: total,
                       keyboardType: TextInputType.number,
@@ -1373,7 +1454,8 @@ class _EntryDialogState extends State<EntryDialog> {
             minimumSize: const Size(48, 48),
             padding: const EdgeInsets.symmetric(horizontal: 16),
           ),
-          onPressed: (status == null && rating <= 0) || _adding
+          onPressed:
+              (status == null && rating <= 0) || _adding || _choosingFanficFile
               ? null
               : () async {
                   if (!form.currentState!.validate()) return;
@@ -1414,6 +1496,10 @@ class _EntryDialogState extends State<EntryDialog> {
                       book &&
                       status == MediaStatus.completed &&
                       currentEntry?.status != MediaStatus.completed;
+                  final fanficFile = _newFanficAttachment;
+                  if (bookFanfic && fanficFile != null) {
+                    widget.onNewFanficAttachment?.call(fanficFile);
+                  }
                   Navigator.pop(
                     context,
                     MediaEntry(

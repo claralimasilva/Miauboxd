@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'package:crypto/crypto.dart';
@@ -10,9 +11,11 @@ import 'api_diagnostics.dart';
 import 'dev_events.dart';
 import 'performance_diagnostics.dart';
 import 'benchmark_history.dart';
+
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter/services.dart';
+
 import 'cache_store.dart';
 import 'library_store.dart';
 import 'catalog_screen.dart';
@@ -181,9 +184,8 @@ class _MiauDevPageState extends State<MiauDevPage> {
     setState(() => savingReference = true);
     try {
       final prefs = await SharedPreferences.getInstance();
-      final rows = await BenchmarkHistory(
-        prefs,
-      ).append(Map<String, dynamic>.from(snapshot));
+      final rows = await BenchmarkHistory(prefs)
+          .append(Map<String, dynamic>.from(snapshot));
       if (mounted) {
         setState(() {
           history = rows;
@@ -527,9 +529,8 @@ class _MiauDevPageState extends State<MiauDevPage> {
                           : () async {
                               await Clipboard.setData(
                                 ClipboardData(
-                                  text: const JsonEncoder.withIndent(
-                                    '  ',
-                                  ).convert(latest),
+                                  text: const JsonEncoder.withIndent('  ')
+                                      .convert(latest),
                                 ),
                               );
                             },

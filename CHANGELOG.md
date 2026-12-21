@@ -1,5 +1,9 @@
 # Novidades — Batch 60: Livros
 
+- Leia PDFs locais e retome de onde parou. Os arquivos não vão para o backup da Conta Miau.
+- O leitor mantém estilos compatíveis do EPUB e do HTML por padrão. Você pode desligar o estilo do livro e ajustar a aparência.
+- Ao anexar um EPUB ou HTML a uma fanfic, aproveite os dados que o arquivo trouxer. Se houver um link válido, use **Abrir no AO3**.
+
 - Ao desfazer uma leitura ou outra atividade, a medalha ou meta volta a ficar bloqueada se você não cumprir mais o requisito.
 
 - Adicione livros manualmente e marque como Fanfic para guardá-los numa seção privada do Início, da Lista e do Diário.
@@ -27,6 +31,7 @@
 - Livros agora têm vitrine no Descobrir: veja Populares, Em alta, publicações recentes e sugestões em Para você, sem precisar pesquisar primeiro.
 - A busca também consulta o catálogo brasileiro da Apple Books quando as outras fontes não encontram uma boa correspondência por título ou autor. Não é preciso saber o ISBN.
 - Leia seus EPUBs sem DRM no Miauboxd: adicione o arquivo nos detalhes do livro e toque na capa com o selo no Início para retomar de onde parou.
+- Ao anexar um EPUB com capa interna, veja a prévia e escolha se quer usá-la neste dispositivo.
 - Escolha quais categorias aparecem no Início. Vá a Início → Ajustes do Início → Categorias no Início para mudar a ordem, ocultar categorias ou restaurar o padrão. Isso não apaga obras da estante.
 - Ao fechar um livro ou sair do app depois de avançar na leitura, a atividade pode aparecer no feed de quem acompanha você se o compartilhamento estiver ligado. Não há push a cada página.
 - EPUBs e posições exatas de leitura ficam no aparelho e não entram no backup da Conta Miau.

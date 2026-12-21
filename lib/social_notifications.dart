@@ -148,9 +148,8 @@ class SocialNotifications {
     Map<String, Object?>? body,
   }) async {
     final headers = await cloud.headers(expectedUser: user);
-    final uri = Uri.parse(
-      '$cloudUrl/rest/v1/$path',
-    ).replace(queryParameters: query);
+    final uri = Uri.parse('$cloudUrl/rest/v1/$path')
+        .replace(queryParameters: query);
     final response = await (switch (method) {
       'POST' => transport.post(uri, headers: headers, body: jsonEncode(body)),
       'PATCH' => transport.patch(uri, headers: headers, body: jsonEncode(body)),
@@ -408,8 +407,7 @@ class SocialNotifications {
       table,
       user,
       query: {
-        'select':
-            'id,actor,kind,seen,created_at,review_id,activity_id,review_reply,activity_reply,post_id,post_reply,sender:miauboxd_social_profiles!miauboxd_social_notifications_actor_fkey(username,avatar,photo_png)',
+        'select': 'id,actor,kind,seen,created_at,review_id,activity_id,review_reply,activity_reply,post_id,post_reply,sender:miauboxd_social_profiles!miauboxd_social_notifications_actor_fkey(username,avatar,photo_png)',
         'recipient': 'eq.$user',
         'order': 'created_at.desc,id.desc',
         'limit': '$pageSize',

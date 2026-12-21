@@ -68,8 +68,7 @@ void main() {
 
   test('a goal relocks when its qualifying reading is removed', () async {
     SharedPreferences.setMockInitialValues({
-      miauGoalsKey:
-          '[{"id":"goal","title":"Ler","metric":"books","target":1,"start":"2026-01-01","end":"2027-01-01","annual":true}]',
+      miauGoalsKey: '[{"id":"goal","title":"Ler","metric":"books","target":1,"start":"2026-01-01","end":"2027-01-01","annual":true}]',
     });
     final prefs = await SharedPreferences.getInstance();
     final book = MediaEntry(
