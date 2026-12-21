@@ -1,5 +1,7 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show SelectedContent;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/local_epub.dart';
 import 'package:miauboxd/local_epub_reader.dart';
@@ -49,18 +51,13 @@ void main() {
       expect(find.byType(AppBar), findsNothing);
       expect(find.byTooltip('Próxima página'), findsNothing);
       expect(find.text('Capítulo 26'), findsOneWidget);
-      final center = tester.getCenter(pager);
-      await tester.tapAt(center);
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.tapAt(center);
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byType(AppBar), findsNothing);
       await tester.drag(pager, const Offset(0, -215));
       await tester.pumpAndSettle();
       final beforeToggle = originalPosition.pixels;
       expect(beforeToggle, greaterThan(0));
 
-      await showEpubControls(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
       expect(
         tester.getRect(pager).top,
         greaterThanOrEqualTo(tester.getRect(find.byType(AppBar)).bottom),
@@ -105,11 +102,50 @@ void main() {
       expect(padding(), const EdgeInsets.fromLTRB(0, 8, 0, 32));
       await tester.tapAt(const Offset(10, 24));
       await tester.pumpAndSettle();
-      await showEpubControls(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
       expect(find.byType(AppBar), findsNothing);
       expect(tester.getRect(pager), originalViewport);
       expect(originalPosition.pixels, closeTo(beforeToggle, 1));
       expect(changes, isEmpty);
+    },
+  );
+  testWidgets(
+    'only a single center tap without active selection reveals the bars',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EpubReadingPage(
+            title: 'Livro de teste',
+            book: LocalEpub.parse(epub()),
+            initialLocation: 'epub-v1:0',
+            onChange: (_, _) async {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final center = tester.getCenter(find.byType(PageView));
+      await tester.tapAt(center);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(center);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(AppBar), findsNothing);
+
+      // Deliver the same callback as an existing system text selection,
+      // without depending on platform-specific selection handles.
+      final selected = tester.widget<SelectionArea>(find.byType(SelectionArea));
+      selected.onSelectionChanged!(
+        const SelectedContent(plainText: 'Olá mundo'),
+      );
+      await showEpubControls(tester);
+      expect(find.byType(AppBar), findsNothing);
+      selected.onSelectionChanged!(null);
+
+      await showEpubControls(tester);
+      expect(find.byType(AppBar), findsOneWidget);
+      await showEpubControls(tester);
+      expect(find.byType(AppBar), findsNothing);
     },
   );
 }

@@ -122,6 +122,8 @@ void main() {
     'book font returns after override without writing reading position',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
+      await tester.binding.setSurfaceSize(const Size(390, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final book = LocalEpub.parse(_book());
       final alias = book.embeddedFonts.keys.single;
       final written = <(String, int?)>[];
@@ -157,7 +159,9 @@ void main() {
       await tester.tap(find.text('Padrão do livro').last);
       await tester.pumpAndSettle();
       expect(family(), alias);
-      await tester.tap(find.text('Estilo do livro'));
+      final style = find.text('Estilo do livro');
+      await tester.ensureVisible(style);
+      await tester.tap(style);
       await tester.pumpAndSettle();
       expect(find.byType(SelectableText), findsOneWidget);
       expect(written, isEmpty);

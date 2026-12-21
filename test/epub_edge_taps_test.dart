@@ -92,8 +92,6 @@ void main() {
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final changes = <(String, int?)>[];
-      final semantics = tester.ensureSemantics();
-      addTearDown(semantics.dispose);
       await tester.pumpWidget(
         MaterialApp(
           home: EpubReadingPage(
