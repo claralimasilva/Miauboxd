@@ -1,4 +1,4 @@
-# Miau Estante — piloto privado de envio de EPUB ao Kindle
+# Miau Estante: piloto privado de envio de EPUB a e-readers
 
 Status: piloto em rascunho. A integração fica desligada; este código não cria recursos, não aplica migração e não altera o backup da Conta Miau.
 
@@ -8,8 +8,21 @@ Status: piloto em rascunho. A integração fica desligada; este código não cri
 ## Experiência
 
 - Anexar um EPUB continua local (Android e web); a nuvem com seta junto de **Ler ebook** é uma ação separada de envio. O arquivo nunca entra no backup comum. Confirmar a publicação no catálogo somente depois de verificação bem-sucedida.
-- O Kindle se vincula pelo Miau Estante, com aprovação pela Conta Miau no Miauboxd. A credencial do aparelho é revogável e permite apenas listar e baixar os EPUBs do próprio titular. Não pedir a senha da Conta Miau no Kindle.
+- A aprovação do código exibido no e-reader acontece no Miauboxd, pela Conta Miau. A credencial do aparelho é revogável e permite apenas listar e baixar os EPUBs do próprio titular. O e-reader nunca recebe a senha nem a sessão da Conta Miau.
 - Depois de baixar, reabrir a cópia local offline. Remover da nuvem não apaga a cópia local ou o andamento. Avise que revogar um aparelho impede novos downloads, não recupera arquivos já baixados. Sincronização de posição é separada da transferência e não deve ser presumida nem ativada por esta implantação.
+
+## Duas frentes, uma biblioteca
+
+O Miauboxd é responsável por consentimento de envio, catálogo privado, vinculação/revogação, validação dos EPUBs e armazenamento. A mesma Conta Miau e o mesmo bucket privado mantêm **uma cópia por vínculo**, sem duplicar o EPUB para cada tipo de aparelho. Cada aparelho tem sua própria sessão revogável. Os adaptadores dos leitores e seus testes/lançamentos não fazem parte de um mesmo release.
+
+| Frente | Contrato e situação | Condição para teste com nuvem |
+| --- | --- | --- |
+| Kindle / Miau Estante para KOReader | Mantém o contrato JSON atual: código de vinculação, catálogo paginado por cursor e download sob demanda. O plugin do Storefront continua local. | Confirmar HTTPS no Kindle físico, depois testar vinculação, catálogo, download e reabertura offline de um EPUB fictício em preview isolado. |
+| Xteink X4 Pro / Miau Estante Pocket | CrossPoint usa catálogo nativo com `device_code` e paginação por `offset`/`limit`. A demonstração não usa a Conta Miau. | Não conectar ao catálogo privado no CrossPoint 2.0.0: [catálogo/pareamento](https://github.com/crosspoint-reader/crosspoint-reader/blob/2.0.0/src/util/PluginHttp.cpp#L19-L30) e [download](https://github.com/crosspoint-reader/crosspoint-reader/blob/2.0.0/src/network/HttpDownloader.cpp#L21-L33) não validam o certificado. Exigir firmware que valide certificado e nome do servidor no aparelho, nos dois caminhos. |
+
+A futura tradução para CrossPoint deve ter entrada e política de habilitação próprias, sobre as mesmas regras de titularidade do catálogo; não mudar o protocolo do Kindle. A paginação do Pocket deve ter ordenação estável e limites no servidor. Emitir links curtos somente para o EPUB escolhido; não incluir URLs assinadas nas listagens nem repassar a credencial do aparelho ao armazenamento. Nenhum adaptador deve aceitar o tipo de dispositivo alegado pelo cliente como autorização. O teste de habilitar só Kindle deve provar que chamadas do Pocket continuam indisponíveis antes de acessar Conta Miau, catálogo ou S3. O inverso também vale para futura liberação só do Pocket.
+
+No estado deste PR, **nenhum deles é habilitado**: o app não injeta o cliente de nuvem em produção e não há endpoint publicado. A demo e o futuro Plugin Hub não alteram esse estado. Evitar publicar o protótipo como se a integração privada já funcionasse.
 
 ## Infraestrutura, apenas após aprovação
 
@@ -24,7 +37,7 @@ Status: piloto em rascunho. A integração fica desligada; este código não cri
 
 - Teste com dois titulares e dois dispositivos: nenhum vê, baixa ou remove objeto alheio; um dispositivo revogado não ganha novos links; URL assinada expira e respostas autorizadas não são cacheadas publicamente.
 - Android e web iniciam apenas por ação na nuvem; anexar/ler continua funcionando sem rede. Testar erro, retry seguro sem envio duplicado, cancelamento e remoção sem perder o anexo.
-- KOReader no Kindle: parear, ver título, baixar EPUB fictício com um toque e reabrir sem Wi-Fi. Nenhum teste usa livros ou senhas da Clara.
+- Cada leitor valida seu próprio fluxo e rejeita certificados inválidos e nomes divergentes para API e download. Parear, listar, baixar EPUB fictício e reabrir sem Wi-Fi. Nenhum teste usa livros ou senhas da Clara. Um leitor não depende da aprovação ou publicação do outro.
 - Teste real controlado valida CORS, limite de tamanho no S3, reserva, objeto em staging, expiração, remoção e download assinado. Mocks não cobrem IAM ou CORS.
 - Sem credenciais ou custos em produção até aprovação da configuração AWS/Supabase. Evitar mais de um lote de CI quando Android e web forem validados juntos.
 

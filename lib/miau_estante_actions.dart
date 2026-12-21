@@ -236,14 +236,14 @@ class _MiauEstantePairDialogState extends State<_MiauEstantePairDialog> {
   String _code = '';
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Parear Kindle'),
+    title: const Text('Vincular leitor'),
     content: TextField(
       autofocus: true,
       maxLength: 12,
       autocorrect: false,
       enableSuggestions: false,
       textCapitalization: TextCapitalization.characters,
-      decoration: const InputDecoration(labelText: 'Código exibido no Kindle'),
+      decoration: const InputDecoration(labelText: 'Código mostrado no leitor'),
       onChanged: (text) => setState(() => _code = text.trim()),
     ),
     actions: [
@@ -255,7 +255,7 @@ class _MiauEstantePairDialogState extends State<_MiauEstantePairDialog> {
         onPressed: RegExp(r'^[A-Za-z0-9]{6,12}$').hasMatch(_code)
             ? () => Navigator.pop(context, _code)
             : null,
-        child: const Text('Parear'),
+        child: const Text('Vincular'),
       ),
     ],
   );

@@ -1241,7 +1241,7 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
       current: () => mounted && account == MiauCloud.localAccountRevision.value,
     );
     if (mounted && device != null) {
-      setState(() => _notice = 'Kindle pareado com a Conta Miau.');
+      setState(() => _notice = 'Leitor vinculado à Conta Miau.');
     }
   });
 
@@ -1308,7 +1308,7 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
                       widget.estanteDelivery != null)
                     TextButton(
                       onPressed: _busy ? null : _pairEstante,
-                      child: const Text('Parear Kindle'),
+                      child: const Text('Vincular leitor'),
                     ),
                   OutlinedButton.icon(
                     onPressed:

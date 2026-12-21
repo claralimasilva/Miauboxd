@@ -40,6 +40,8 @@ A versão web utiliza armazenamento do navegador; preserve backups e evite limpa
 
 O [Miau Estante](https://github.com/claralimasilva/miau-estante.koplugin) é um plugin para organizar e abrir seus ebooks locais no KOReader. Está disponível no Storefront. O envio opcional de EPUBs pelo Miauboxd para o Kindle está em piloto privado e ainda não está disponível na versão estável. Ele é separado do backup da Conta Miau e da sincronização de posição de leitura.
 
+O **Miau Estante Pocket** para Xteink X4 Pro (CrossPoint) é uma frente separada; a demonstração não recebe ebooks da Conta Miau. Veja [o plano de envio e de validação por aparelho](docs/miau-estante-s3-piloto.md).
+
 ## Configuração das integrações
 
 Abra Ajustes e use as seções de catálogos ou integrações correspondentes. Use suas próprias credenciais; não publique chaves ou tokens em issues, capturas ou backups compartilhados.

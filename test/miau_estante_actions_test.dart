@@ -11,6 +11,7 @@ import 'package:miauboxd/miau_estante_delivery.dart';
 class _Delivery implements MiauEstanteDelivery {
   int uploads = 0;
   int removes = 0;
+  final pairingCodes = <String>[];
   String? knownLink;
   Completer<String>? pending;
 
@@ -34,13 +35,67 @@ class _Delivery implements MiauEstanteDelivery {
   }
 
   @override
-  Future<String> confirmPairing(String code, bool Function() current) async =>
-      'fixture-device';
+  Future<String> confirmPairing(String code, bool Function() current) async {
+    expect(current(), true);
+    pairingCodes.add(code);
+    return 'fixture-device';
+  }
+
   @override
   Future<void> revokePairing(String deviceId, bool Function() current) async {}
 }
 
 void main() {
+  testWidgets(
+    'reader pairing submits the code only after explicit confirmation',
+    (tester) async {
+      final api = _Delivery();
+      String? device;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  device = await showMiauEstantePairing(
+                    context: context,
+                    delivery: api,
+                    current: () => true,
+                  );
+                },
+                child: const Text('Abrir pareamento'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Abrir pareamento'));
+      await tester.pumpAndSettle();
+      expect(find.text('Vincular leitor'), findsOneWidget);
+      expect(find.text('Código mostrado no leitor'), findsOneWidget);
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+      );
+      await tester.enterText(find.byType(TextField), 'ABC123');
+      await tester.pump();
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(api.pairingCodes, isEmpty);
+      expect(device, isNull);
+
+      await tester.tap(find.text('Abrir pareamento'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'ABC123');
+      await tester.pump();
+      await tester.tap(find.text('Vincular'));
+      await tester.pumpAndSettle();
+      expect(api.pairingCodes, ['ABC123']);
+      expect(device, 'fixture-device');
+    },
+  );
+
   testWidgets(
     'EPUB upload is opt-in and removing the remote copy is separate',
     (tester) async {
