@@ -132,6 +132,8 @@ class _GutenbergCatalogControlState extends State<GutenbergCatalogControl> {
   Widget build(BuildContext context) {
     final count = GutenbergLocalCatalog.installed?.length;
     return ExpansionTile(
+      // Keep the expanded bool separate from the enclosing list's scroll offset.
+      key: const PageStorageKey<String>('discover-gutenberg-catalog'),
       title: const Text('Catálogo Project Gutenberg'),
       subtitle: Text(
         count == null
