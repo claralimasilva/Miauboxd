@@ -1313,8 +1313,7 @@ List<_EpubPage> _paginate(LocalEpub book) {
         append(
           String.fromCharCodes(runes.getRange(offset, end)),
           chapter.blocks[paragraphIndex],
-          offset == 0 ||
-                  !chapter.css[paragraphIndex].containsKey('text-indent')
+          offset == 0 || !chapter.css[paragraphIndex].containsKey('text-indent')
               ? chapter.css[paragraphIndex]
               : ({...chapter.css[paragraphIndex]}..remove('text-indent')),
         );
@@ -1758,7 +1757,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                       // selects the text fragments, not this empty widget.
                       WidgetSpan(
                         child: SizedBox(
-                          width: indent.clamp(0.0, constraints.maxWidth / 4)
+                          width: indent
+                              .clamp(0.0, constraints.maxWidth / 4)
                               .toDouble(),
                         ),
                       ),
