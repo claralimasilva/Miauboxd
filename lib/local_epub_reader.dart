@@ -1350,7 +1350,6 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     }
   }
 
-
   Future<void> _loadAppearance() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -1682,8 +1681,10 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       return SelectableText(
         page.text,
         style: style,
-        onSelectionChanged: (selection, _) =>
-            _selectionChanged(index, selection.isValid && !selection.isCollapsed),
+        onSelectionChanged: (selection, _) => _selectionChanged(
+          index,
+          selection.isValid && !selection.isCollapsed,
+        ),
       );
     }
     final allowColors =
@@ -1881,23 +1882,28 @@ class _EpubReadingPageState extends State<EpubReadingPage>
             child: _withEdgeTurns(
               context,
               PageView.builder(
-              controller: _controller,
-              itemCount: _pages.length,
-              onPageChanged: _changed,
-              itemBuilder: (context, index) => SingleChildScrollView(
-                key: PageStorageKey('epub-text-$index'),
-                padding: EdgeInsets.fromLTRB(_edgeTurns ? 2 : 18, 8, _edgeTurns ? 2 : 18, 32),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 680),
-                    child: Align(
-                      alignment: Alignment.topLeft,
-                      child: _pageText(context, index),
+                controller: _controller,
+                itemCount: _pages.length,
+                onPageChanged: _changed,
+                itemBuilder: (context, index) => SingleChildScrollView(
+                  key: PageStorageKey('epub-text-$index'),
+                  padding: EdgeInsets.fromLTRB(
+                    _edgeTurns ? 2 : 18,
+                    8,
+                    _edgeTurns ? 2 : 18,
+                    32,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 680),
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: _pageText(context, index),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
             ),
           ),
           SafeArea(
