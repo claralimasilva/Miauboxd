@@ -1,0 +1,76 @@
+// ignore_for_file: deprecated_member_use
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:miauboxd/book_catalog.dart';
+import 'package:miauboxd/catalog.dart';
+import 'package:miauboxd/gutenberg_catalog.dart';
+import 'package:miauboxd/gutenberg_catalog_widgets.dart';
+import 'package:miauboxd/library.dart';
+
+const csv = 'Text#,Type,Issued,Title,Language,Authors,Subjects,LoCC,Bookshelves\r\n'
+    '21,Text,2020-01-01,"Maré, volume I",pt,"Silva, Ana",,,\r\n'
+    '22,Text,2020-01-02,"Maré, volume I",en,"Luz, José",,,\r\n'
+    '23,Sound,2020-01-03,Maré em áudio,pt,,,,\r\n'
+    '../23,Text,2020-01-03,Maré inválida,pt,,,,\r\n';
+
+Uint8List bytes(String text) => Uint8List.fromList(utf8.encode(text));
+
+void main() {
+  tearDown(() => GutenbergLocalCatalog.installed = null);
+  test('reads official CSV shape, retaining separate textual editions only', () {
+    final shelf = GutenbergLocalCatalog.parse(bytes(csv));
+    final books = shelf.search('mare volume i');
+    expect(books.map((b) => b.id), ['gutenberg:21', 'gutenberg:22']);
+    expect(books.map((b) => b.bookLanguage), ['pt', 'en']);
+    expect(shelf.search('mare jose').single.id, 'gutenberg:22');
+    expect(gutenbergEditionPage(books.first.id).toString(), 'https://www.gutenberg.org/ebooks/21');
+    expect(gutenbergEditionPage('gutenberg:21/epub'), isNull);
+    expect(shelf.search('mare invalida'), isEmpty);
+    expect(() => GutenbergLocalCatalog.parse(bytes('Title,ID\nExample,1')), throwsFormatException);
+  });
+
+  test('normal book search includes local Gutenberg without a Gutenberg request', () async {
+    GutenbergLocalCatalog.installed = GutenbergLocalCatalog.parse(bytes(csv));
+    final calls = <Uri>[];
+    final client = MockClient((request) async {
+      calls.add(request.url);
+      return http.Response('{}', 200);
+    });
+    final catalog = Catalog(client, books: BookCatalog(client));
+    final results = await catalog.search(MediaKind.book, 'maré volume i');
+    expect(results.map((b) => b.id), ['gutenberg:21', 'gutenberg:22']);
+    expect(calls, isNotEmpty);
+    expect(calls.any((url) => url.host.endsWith('gutenberg.org')), isFalse);
+    final beforeDetails = calls.length;
+    expect(await catalog.details(results.first), same(results.first));
+    expect(calls.length, beforeDetails);
+  });
+
+  testWidgets('user explicitly loads metadata before a book search', (tester) async {
+    var picks = 0;
+    var changed = 0;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: GutenbergCatalogControl(
+      onChanged: () => changed++,
+      pick: () async { picks++; return bytes(csv); },
+    ))));
+    await tester.pumpAndSettle();
+    expect(picks, 0);
+    await tester.tap(find.text('Catálogo Project Gutenberg'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Carregar CSV do catálogo'));
+      for (var i = 0; i < 100 && changed == 0; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await tester.pumpAndSettle();
+    expect(picks, 1);
+    expect(changed, 1);
+    expect(find.text('2 edições disponíveis na busca nesta sessão.'), findsOneWidget);
+  });
+}

@@ -22,6 +22,8 @@ import 'api_cache.dart';
 import 'api_diagnostics.dart';
 
 import 'catalog.dart';
+import 'gutenberg_catalog.dart';
+import 'gutenberg_catalog_widgets.dart';
 import 'shared_catalog.dart';
 import 'library.dart';
 import 'igdb_panel.dart';
@@ -1042,6 +1044,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
         found = await _igdb(term);
         _igdbResults = true;
       }
+      if (widget.matchMode && widget.kind == MediaKind.book) {
+        found = found.where((entry) => entry.source != gutenbergSource).toList();
+      }
       if (!mounted) return;
       setState(() {
         results = found;
@@ -1190,6 +1195,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
             icon: const Icon(Icons.sports_esports_outlined),
             label: const Text('Buscar no IGDB'),
           ),
+        if (widget.kind == MediaKind.book && !widget.matchMode)
+          GutenbergCatalogControl(onChanged: () => search(1)),
         if (widget.matchMode)
           const Text(
             'Escolha a obra correspondente ou volte para continuar manualmente.',
@@ -1215,6 +1222,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   if (entry.kind == MediaKind.book) ...[
                     entry.bookAuthor,
                     entry.bookPublisher,
+                    if (entry.source == gutenbergSource) entry.bookLanguage,
                     if (entry.total > 0) '${entry.total} páginas',
                   ],
                   entry.releaseYear,
@@ -2314,6 +2322,8 @@ class _DiscoverPageState extends State<DiscoverPage>
                 return const SizedBox.shrink();
               },
             ),
+            if (category == null || category == MediaKind.book)
+              GutenbergCatalogControl(onChanged: search),
             if (category == null && submitted.isNotEmpty)
               for (final index in rankedCategories)
                 if (index == usersSearchCategory)
@@ -2342,7 +2352,7 @@ class _DiscoverPageState extends State<DiscoverPage>
                 child: const Text('Carregar mais'),
               ),
             const Text(
-              'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb, TVmaze, Open Library, Google Books, BrasilAPI e Apple Books. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
+              'Dados: TMDB, Jikan / MyAnimeList, RAWG, OMDb, TVmaze, Open Library, Google Books, BrasilAPI, Apple Books e Project Gutenberg. Este produto usa a API TMDB, mas não é endossado nem certificado pelo TMDB.',
             ),
           ],
         ],

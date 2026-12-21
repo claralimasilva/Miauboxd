@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import 'library.dart';
 import 'book_catalog.dart';
+import 'gutenberg_catalog.dart';
 import 'shared_catalog.dart';
 import 'api_cache.dart';
 import 'search_intent_model.dart' show SearchIntentModel;
@@ -543,7 +544,13 @@ class Catalog {
     switch (kind) {
       case MediaKind.book:
         if (page != 1) return [];
-        return _bookEntries(await _bookCatalog.search(q));
+        final local = GutenbergLocalCatalog.installed?.search(q) ?? const <MediaEntry>[];
+        try {
+          return [...local, ..._bookEntries(await _bookCatalog.search(q))];
+        } catch (_) {
+          if (local.isNotEmpty) return local;
+          rethrow;
+        }
       case MediaKind.film:
         if (omdb.isEmpty) {
           throw const CatalogException('Configure a chave OMDb nos Ajustes.');
@@ -927,6 +934,7 @@ class Catalog {
     String tmdb = '',
   }) async {
     if (entry.kind == MediaKind.book) {
+      if (gutenbergEditionPage(entry.id) != null) return entry;
       if (!missingWorkMetadata(entry) && entry.total > 0) return entry;
       final ids = {
         ...catalogIdentifiers(entry),
