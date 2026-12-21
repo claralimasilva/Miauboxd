@@ -287,7 +287,10 @@ class _EntryDialogState extends State<EntryDialog> {
     }
   }
 
-  Future<void> _matchMetadata({bool replaceBrokenPoster = false}) async {
+  Future<void> _matchMetadata({
+    bool replaceBrokenPoster = false,
+    bool editBookMetadata = false,
+  }) async {
     if (title.text.trim().length < 2) {
       _showFeedback(
         'Informe o título da obra antes de pesquisar.',
@@ -338,11 +341,84 @@ class _EntryDialogState extends State<EntryDialog> {
       'title': title.text.trim(),
       'synopsis': synopsis.text,
     });
-    final next = fillMissingWorkMetadata(
+    var next = fillMissingWorkMetadata(
       base,
       candidate,
       replaceBrokenPoster: replaceBrokenPoster,
     );
+    if (editBookMetadata && original != null) {
+      final coverUri = Uri.tryParse(candidate.poster);
+      final cover = coverUri?.scheme == 'https' &&
+          coverUri != null && coverUri.host.isNotEmpty &&
+          coverUri.userInfo.isEmpty &&
+          candidate.poster != base.poster;
+      final summary = candidate.synopsis.trim().isNotEmpty &&
+          candidate.synopsis.trim() != base.synopsis.trim();
+      if (!cover && !summary) {
+        _showFeedback('A fonte não trouxe uma capa ou sinopse diferente.');
+        return;
+      }
+      var useCover = cover && base.poster.trim().isEmpty;
+      var useSummary = summary && base.synopsis.trim().isEmpty;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => StatefulBuilder(
+          builder: (context, update) => AlertDialog(
+            title: const Text('Escolher o que atualizar'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(candidate.title),
+                  if (cover)
+                    CheckboxListTile(
+                      title: const Text('Usar esta capa'),
+                      subtitle: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Image.network(
+                          candidate.poster,
+                          height: 112,
+                          errorBuilder: (_, _, _) =>
+                              const Text('Prévia da capa indisponível'),
+                        ),
+                      ),
+                      value: useCover,
+                      onChanged: (value) =>
+                          update(() => useCover = value ?? false),
+                    ),
+                  if (summary)
+                    CheckboxListTile(
+                      title: const Text('Usar esta sinopse'),
+                      subtitle: Text(candidate.synopsis),
+                      value: useSummary,
+                      onChanged: (value) =>
+                          update(() => useSummary = value ?? false),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: useCover || useSummary
+                    ? () => Navigator.pop(context, true)
+                    : null,
+                child: const Text('Aplicar seleção'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      next = MediaEntry.fromJson({
+        ...base.toJson(),
+        if (useCover) 'poster': candidate.poster,
+        if (useSummary) 'synopsis': candidate.synopsis,
+      });
+    }
     if (replaceBrokenPoster && next.poster == base.poster) {
       _showFeedback(
         'A fonte não forneceu uma capa diferente. Tente outra correspondência.',
@@ -357,7 +433,7 @@ class _EntryDialogState extends State<EntryDialog> {
     setState(() {
       currentEntry = next;
       synopsis.text = next.synopsis;
-      if (book && next.total > 0) {
+      if (book && (!editBookMetadata || original == null) && next.total > 0) {
         total.text = '${next.total}';
         progress.text = '${next.progress}';
       }
@@ -1090,17 +1166,22 @@ class _EntryDialogState extends State<EntryDialog> {
       if (!bookFanfic &&
           status != MediaStatus.notGame &&
           (currentEntry == null ||
+              book ||
               missingWorkMetadata(currentEntry!) ||
               currentEntry!.source.isEmpty)) ...[
         const SizedBox(height: 8),
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
-            onPressed: _adding ? null : _matchMetadata,
+            onPressed: _adding
+                ? null
+                : () => _matchMetadata(editBookMetadata: book),
             icon: const Icon(Icons.manage_search_rounded),
             label: Text(
               currentEntry == null
                   ? 'Buscar correspondência no catálogo'
+                  : book
+                  ? 'Buscar ou trocar capa e sinopse'
                   : 'Completar capa e sinopse',
             ),
           ),

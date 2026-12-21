@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -35,6 +36,10 @@ class BookEdition {
 }
 
 enum BookDiscovery { popular, trending, recent }
+
+class BookCoverLookupUnavailable implements Exception {
+  const BookCoverLookupUnavailable();
+}
 
 /// Public metadata only. Call on a submitted search, not on every keystroke.
 class BookCatalog {
@@ -102,6 +107,34 @@ class BookCatalog {
     return _cached(key, () => _search(value, isbn));
   }
 
+  static final _coverFailure = Object();
+
+  Future<String> recoverCoverWithStatus({
+    required String title,
+    required String author,
+    required String isbn,
+    String publisher = '',
+    String language = '',
+  }) async {
+    var failed = false;
+    final result = await runZoned(
+      () => recoverCover(
+        title: title,
+        author: author,
+        isbn: isbn,
+        publisher: publisher,
+      ),
+      zoneValues: {
+        _coverFailure: () => failed = true,
+        _coverLanguage: language,
+      },
+    );
+    if (result.isEmpty && failed) throw const BookCoverLookupUnavailable();
+    return result;
+  }
+
+  static final _coverLanguage = Object();
+
   /// Recover only a public cover, without modifying the local work identity.
   Future<String> recoverCover({
     required String title,
@@ -152,17 +185,38 @@ class BookCatalog {
         ..._list(open?['docs']).map(_openWork).whereType<BookEdition>(),
       ];
     });
-    final matches = {
-      for (final book in books)
+    final language = _languageCode(Zone.current[_coverLanguage] as String? ?? '');
+    final matches = <String, String>{};
+    for (final book in books) {
         if (_trustedRecoveryCover(book.coverUrl) &&
             _tokens(book.title).join(' ') == titleKey &&
             _tokens(book.author).join(' ') == authorKey &&
             (publisherKey.isEmpty ||
-                _tokens(book.publisher).join(' ') == publisherKey))
-          book.coverUrl,
+                _tokens(book.publisher).join(' ') == publisherKey)) {
+        if (language.isNotEmpty && _languageCode(book.language) != language) {
+          continue;
+        }
+        final edition = _isbn(book.isbn);
+        matches.putIfAbsent(
+          edition.isEmpty ? book.coverUrl : 'isbn:$edition',
+          () => book.coverUrl,
+        );
+      }
+    }
+    // Different covers for a verified same edition are not ambiguous.
+    if (matches.length == 1) return matches.values.single;
+    if (matches.values.toSet().length == 1) return matches.values.first;
+    return '';
+  }
+
+  static String _languageCode(String value) {
+    final code = value.trim().toLowerCase().split(RegExp('[-_]')).first;
+    return switch (code) {
+      'por' => 'pt',
+      'eng' => 'en',
+      'spa' => 'es',
+      _ => code,
     };
-    // Without an ISBN, conflicting covers are ambiguous. Do not pick one.
-    return matches.length == 1 ? matches.single : '';
   }
 
   static bool _trustedRecoveryCover(String value) {
@@ -604,8 +658,13 @@ class BookCatalog {
       request.headers['Accept'] = 'application/json';
       final response = await _client.send(request).timeout(_timeout);
       final body = await response.stream.bytesToString(utf8).timeout(_timeout);
-      return response.statusCode == 200 ? _map(jsonDecode(body)) : null;
+      if (response.statusCode == 200) return _map(jsonDecode(body));
+      if (response.statusCode != 404) {
+        (Zone.current[_coverFailure] as void Function()?)?.call();
+      }
+      return null;
     } on Exception {
+      (Zone.current[_coverFailure] as void Function()?)?.call();
       return null;
     }
   }

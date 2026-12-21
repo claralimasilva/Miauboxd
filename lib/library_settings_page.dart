@@ -90,11 +90,13 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       subtitle: Text(
         repairingBookCovers
             ? 'Buscando até $_coverBatchSize capas…'
+            : missing == 0
+            ? 'Todos os livros elegíveis já têm capa.'
             : retry
-            ? '$missing sem capa após a busca. Toque para tentar até $batch novamente.'
-            : '$pending livros aguardando busca. Consultar até $batch neste lote.',
+            ? '$missing sem capa. Tente novamente ou escolha a capa na ficha do livro.'
+            : '$pending ainda sem busca. Verificar até $batch agora, sem trocar capas existentes.',
       ),
-      onTap: repairingBookCovers || savingProgress
+      onTap: missing == 0 || repairingBookCovers || savingProgress
           ? null
           : () => _repairBookCovers(context, retry: retry),
     );
@@ -124,15 +126,26 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     try {
       final catalog = view.bookCoverCatalog ?? BookCatalog(client);
       final covers = <String, (MediaEntry, String)>{};
+      var missingMatch = 0;
+      var failed = 0;
       for (final item in batch) {
         if (!stillCurrent()) return;
-        final cover = await catalog.recoverCover(
-          title: item.title,
-          author: item.bookAuthor,
-          isbn: item.bookIsbn,
-          publisher: item.bookPublisher,
-        );
-        if (cover.isNotEmpty) covers[item.id] = (item, cover);
+        try {
+          final cover = await catalog.recoverCoverWithStatus(
+            title: item.title,
+            author: item.bookAuthor,
+            isbn: item.bookIsbn,
+            publisher: item.bookPublisher,
+            language: item.bookLanguage,
+          );
+          if (cover.isEmpty) {
+            missingMatch++;
+          } else {
+            covers[item.id] = (item, cover);
+          }
+        } on Exception {
+          failed++;
+        }
       }
       if (!stillCurrent() || savingProgress) return;
       final next = items.map((item) {
@@ -166,8 +179,9 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         ScaffoldMessenger.of(settingsContext).showSnackBar(
           SnackBar(
             content: Text(
-              '${changed.length} de ${batch.length} capas preenchidas. '
-              'Os livros sem correspondência segura não foram alterados.',
+              '${changed.length} de ${batch.length} capas preenchidas · '
+              '$missingMatch sem correspondência segura · $failed com erro. '
+              'Você pode escolher a capa na ficha do livro.',
             ),
           ),
         );
