@@ -1,6 +1,8 @@
 # Melhorias nos livros
 
+- Inclua edições do Project Gutenberg na busca baixando uma cópia local do catálogo oficial em CSV. Abra a edição escolhida no navegador e anexe o EPUB baixado nos detalhes do livro; ele fica só neste aparelho.
 - No Android, anexe um EPUB aberto direto do **Internet Archive** pela ficha do livro. Confira a edição e a licença antes de baixar. O arquivo fica neste aparelho, fora do backup da Conta Miau.
+
 - Registre quanto leu em porcentagem, mesmo sem saber a página. Quando houver páginas registradas, o app mostra páginas e porcentagem.
 - Na ficha do livro, confira a prévia e escolha se quer trocar a capa, a sinopse ou as duas, sem alterar seu histórico de leitura.
 - A busca de capas faltantes mostra quantas capas encontrou, quantos livros ficaram sem uma correspondência segura e quantas consultas falharam. Capas já salvas não são trocadas em lote.

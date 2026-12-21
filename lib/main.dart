@@ -31,6 +31,7 @@ import 'book_credits_panel.dart';
 import 'kosync_settings_tile.dart';
 import 'local_epub.dart' show LocalBookFileMetadata;
 import 'local_epub_reader.dart';
+import 'gutenberg_catalog_widgets.dart';
 import 'personal_book_catalog.dart';
 import 'miau_rewards.dart';
 import 'miau_rewards_page.dart';
