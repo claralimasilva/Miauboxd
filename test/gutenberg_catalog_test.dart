@@ -14,7 +14,8 @@ import 'package:miauboxd/gutenberg_catalog_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:miauboxd/library.dart';
 
-const csv = 'Text#,Type,Issued,Title,Language,Authors,Subjects,LoCC,Bookshelves\r\n'
+const csv =
+    'Text#,Type,Issued,Title,Language,Authors,Subjects,LoCC,Bookshelves\r\n'
     '21,Text,2020-01-01,"Maré, volume I",pt,"Silva, Ana",,,\r\n'
     '22,Text,2020-01-02,"Maré, volume I",en,"Luz, José",,,\r\n'
     '23,Sound,2020-01-03,Maré em áudio,pt,,,,\r\n'
@@ -26,7 +27,8 @@ void main() {
   setUp(() {
     sqfliteFfiInit();
     GutenbergLocalCatalog.store = GutenbergCatalogStore(
-      factory: databaseFactoryFfi, path: inMemoryDatabasePath,
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
     );
   });
   tearDown(() async {
@@ -46,57 +48,86 @@ void main() {
     expect(GutenbergLocalCatalog.installed, isNull);
   });
 
-  test('metadata download is one bounded official GET and no redirects', () async {
-    var calls = 0;
-    final client = MockClient((request) async {
-      calls++;
-      expect(request.method, 'GET');
-      expect(request.url, gutenbergCatalogDownload);
-      expect(request.body, isEmpty);
-      expect(request.followRedirects, false);
-      return http.Response.bytes(bytes(csv), 200);
-    });
-    expect(await GutenbergCatalogDownload(client).fetch(), bytes(csv));
-    expect(calls, 1);
-    final invalid = MockClient((_) async => http.Response('moved', 302));
-    await expectLater(GutenbergCatalogDownload(invalid).fetch(), throwsFormatException);
-  });
-  test('reads official CSV shape, retaining separate textual editions only', () {
-    final shelf = GutenbergLocalCatalog.parse(bytes(csv));
-    final books = shelf.search('mare volume i');
-    expect(books.map((b) => b.id), ['gutenberg:21', 'gutenberg:22']);
-    expect(books.map((b) => b.bookLanguage), ['pt', 'en']);
-    expect(shelf.search('mare jose').single.id, 'gutenberg:22');
-    expect(gutenbergEditionPage(books.first.id).toString(), 'https://www.gutenberg.org/ebooks/21');
-    expect(gutenbergEditionPage('gutenberg:21/epub'), isNull);
-    expect(shelf.search('mare invalida'), isEmpty);
-    expect(() => GutenbergLocalCatalog.parse(bytes('Title,ID\nExample,1')), throwsFormatException);
-  });
+  test(
+    'metadata download is one bounded official GET and no redirects',
+    () async {
+      var calls = 0;
+      final client = MockClient((request) async {
+        calls++;
+        expect(request.method, 'GET');
+        expect(request.url, gutenbergCatalogDownload);
+        expect(request.body, isEmpty);
+        expect(request.followRedirects, false);
+        return http.Response.bytes(bytes(csv), 200);
+      });
+      expect(await GutenbergCatalogDownload(client).fetch(), bytes(csv));
+      expect(calls, 1);
+      final invalid = MockClient((_) async => http.Response('moved', 302));
+      await expectLater(
+        GutenbergCatalogDownload(invalid).fetch(),
+        throwsFormatException,
+      );
+    },
+  );
+  test(
+    'reads official CSV shape, retaining separate textual editions only',
+    () {
+      final shelf = GutenbergLocalCatalog.parse(bytes(csv));
+      final books = shelf.search('mare volume i');
+      expect(books.map((b) => b.id), ['gutenberg:21', 'gutenberg:22']);
+      expect(books.map((b) => b.bookLanguage), ['pt', 'en']);
+      expect(shelf.search('mare jose').single.id, 'gutenberg:22');
+      expect(
+        gutenbergEditionPage(books.first.id).toString(),
+        'https://www.gutenberg.org/ebooks/21',
+      );
+      expect(gutenbergEditionPage('gutenberg:21/epub'), isNull);
+      expect(shelf.search('mare invalida'), isEmpty);
+      expect(
+        () => GutenbergLocalCatalog.parse(bytes('Title,ID\nExample,1')),
+        throwsFormatException,
+      );
+    },
+  );
 
-  test('normal book search includes local Gutenberg without a Gutenberg request', () async {
-    GutenbergLocalCatalog.installed = GutenbergLocalCatalog.parse(bytes(csv));
-    final calls = <Uri>[];
-    final client = MockClient((request) async {
-      calls.add(request.url);
-      return http.Response('{}', 200);
-    });
-    final catalog = Catalog(client, books: BookCatalog(client));
-    final results = await catalog.search(MediaKind.book, 'maré volume i');
-    expect(results.map((b) => b.id), ['gutenberg:21', 'gutenberg:22']);
-    expect(calls, isNotEmpty);
-    expect(calls.any((url) => url.host.endsWith('gutenberg.org')), isFalse);
-    final beforeDetails = calls.length;
-    expect(await catalog.details(results.first), same(results.first));
-    expect(calls.length, beforeDetails);
-  });
+  test(
+    'normal book search includes local Gutenberg without a Gutenberg request',
+    () async {
+      GutenbergLocalCatalog.installed = GutenbergLocalCatalog.parse(bytes(csv));
+      final calls = <Uri>[];
+      final client = MockClient((request) async {
+        calls.add(request.url);
+        return http.Response('{}', 200);
+      });
+      final catalog = Catalog(client, books: BookCatalog(client));
+      final results = await catalog.search(MediaKind.book, 'maré volume i');
+      expect(results.map((b) => b.id), ['gutenberg:21', 'gutenberg:22']);
+      expect(calls, isNotEmpty);
+      expect(calls.any((url) => url.host.endsWith('gutenberg.org')), isFalse);
+      final beforeDetails = calls.length;
+      expect(await catalog.details(results.first), same(results.first));
+      expect(calls.length, beforeDetails);
+    },
+  );
 
-  testWidgets('user explicitly loads metadata before a book search', (tester) async {
+  testWidgets('user explicitly loads metadata before a book search', (
+    tester,
+  ) async {
     var picks = 0;
     var changed = 0;
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: GutenbergCatalogControl(
-      onChanged: () => changed++,
-      pick: () async { picks++; return bytes(csv); },
-    ))));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GutenbergCatalogControl(
+            onChanged: () => changed++,
+            pick: () async {
+              picks++;
+              return bytes(csv);
+            },
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(picks, 0);
     await tester.tap(find.text('Catálogo Project Gutenberg'));

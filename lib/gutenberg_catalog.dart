@@ -21,7 +21,9 @@ Uri? gutenbergEditionPage(String id) {
   final number = RegExp(r'^gutenberg:([1-9][0-9]{0,8})$')
       .firstMatch(id)
       ?.group(1);
-  return number == null ? null : Uri.https('www.gutenberg.org', '/ebooks/$number');
+  return number == null
+      ? null
+      : Uri.https('www.gutenberg.org', '/ebooks/$number');
 }
 
 class GutenbergCatalogDownload {
@@ -36,7 +38,9 @@ class GutenbergCatalogDownload {
     if (response.statusCode != 200 ||
         (response.contentLength ?? 0) > GutenbergCatalogStore.maxBytes) {
       await response.stream.listen(null).cancel();
-      throw const FormatException('O CSV oficial está indisponível ou passa de 32 MB.');
+      throw const FormatException(
+        'O CSV oficial está indisponível ou passa de 32 MB.',
+      );
     }
     return _read(response.stream).timeout(timeout);
   }
@@ -80,7 +84,10 @@ class GutenbergLocalCatalog {
     }
   }
 
-  static Future<void> install(Uint8List bytes, GutenbergLocalCatalog index) async {
+  static Future<void> install(
+    Uint8List bytes,
+    GutenbergLocalCatalog index,
+  ) async {
     await store.save(bytes);
     _generation++;
     installed = index;
@@ -98,7 +105,9 @@ class GutenbergLocalCatalog {
 
   factory GutenbergLocalCatalog.parse(Uint8List bytes) {
     if (bytes.isEmpty || bytes.length > maxBytes) {
-      throw const FormatException('O catálogo ultrapassa o limite de 32 MB ou está vazio.');
+      throw const FormatException(
+        'O catálogo ultrapassa o limite de 32 MB ou está vazio.',
+      );
     }
     var input = utf8.decode(bytes);
     if (input.startsWith('\uFEFF')) input = input.substring(1);
@@ -108,9 +117,11 @@ class GutenbergLocalCatalog {
     const columns = ['text#', 'type', 'title', 'language', 'authors'];
     if (header.toSet().length != header.length ||
         columns.any((value) => !header.contains(value))) {
-      throw const FormatException('Selecione o CSV oficial do Project Gutenberg.');
+      throw const FormatException(
+        'Selecione o CSV oficial do Project Gutenberg.',
+      );
     }
-    final index = {for(final key in columns) key:header.indexOf(key)};
+    final index = {for (final key in columns) key: header.indexOf(key)};
     final ids = <String>{};
     final editions = <({MediaEntry entry, String title, String all})>[];
     while (rows.moveNext()) {
@@ -123,8 +134,12 @@ class GutenbergLocalCatalog {
       final title = cell('title');
       final author = cell('authors');
       final languages = cell('language');
-      if (url == null || title.isEmpty || title.length > 512 ||
-          author.length > 512 || languages.length > 64 || !ids.add(id)) {
+      if (url == null ||
+          title.isEmpty ||
+          title.length > 512 ||
+          author.length > 512 ||
+          languages.length > 64 ||
+          !ids.add(id)) {
         continue;
       }
       final key = _normalized(title);
@@ -142,7 +157,10 @@ class GutenbergLocalCatalog {
         all: '$key ${_normalized(author)}',
       ));
     }
-    if (editions.isEmpty) throw const FormatException('Nenhum livro encontrado no catálogo oficial.');
+    if (editions.isEmpty)
+      throw const FormatException(
+        'Nenhum livro encontrado no catálogo oficial.',
+      );
     return GutenbergLocalCatalog._(List.unmodifiable(editions));
   }
 
@@ -170,12 +188,18 @@ class GutenbergLocalCatalog {
   static String _normalized(String value) {
     var text = value.toLowerCase();
     for (final (variants, letter) in [
-      ('áàâãä', 'a'), ('éèêë', 'e'), ('íìîï', 'i'),
-      ('óòôõö', 'o'), ('úùûü', 'u'), ('ç', 'c'),
+      ('áàâãä', 'a'),
+      ('éèêë', 'e'),
+      ('íìîï', 'i'),
+      ('óòôõö', 'o'),
+      ('úùûü', 'u'),
+      ('ç', 'c'),
     ]) {
       text = text.replaceAll(RegExp('[$variants]'), letter);
     }
-    return text.replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
+    return text
+        .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
+        .trim();
   }
 
   // Reads one bounded RFC-style record at a time; quoted commas/newlines
@@ -201,22 +225,26 @@ class GutenbergLocalCatalog {
         }
       } else if (ch == ',' || ch == '\n' || ch == '\r') {
         cells.add(field.toString());
-        if (cells.length > 32) throw const FormatException('Colunas demais no catálogo.');
+        if (cells.length > 32)
+          throw const FormatException('Colunas demais no catálogo.');
         field = StringBuffer();
         afterQuote = false;
         if (ch != ',') {
           if (ch == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++;
-          if (++count > 150000) throw const FormatException('Catálogo com linhas demais.');
+          if (++count > 150000)
+            throw const FormatException('Catálogo com linhas demais.');
           yield cells;
           cells = <String>[];
         }
       } else if (ch == '"' && field.isEmpty && !afterQuote) {
         quoted = true;
       } else {
-        if (ch == '"' || afterQuote) throw const FormatException('CSV inválido.');
+        if (ch == '"' || afterQuote)
+          throw const FormatException('CSV inválido.');
         field.write(ch);
       }
-      if (field.length > 8192) throw const FormatException('Campo muito longo no catálogo.');
+      if (field.length > 8192)
+        throw const FormatException('Campo muito longo no catálogo.');
     }
     if (quoted) throw const FormatException('Campo incompleto no catálogo.');
     if (cells.isNotEmpty || field.isNotEmpty || afterQuote) {
