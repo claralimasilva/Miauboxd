@@ -1,8 +1,9 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
     show RenderBox, RenderEditable, RenderObject, RenderParagraph;
+import 'package:flutter/services.dart' as text_input show TextSelection;
+import 'package:flutter/widgets.dart';
 
 /// Keeps glyphs whole at the bottom at rest without snapping the scroll
 /// position, changing the reading marker, or repartitioning the book.
@@ -54,7 +55,7 @@ class _EpubReadingViewportState extends State<EpubReadingViewport> {
           _ => '',
         };
         if (text.isEmpty) return;
-        final selection = TextSelection(
+        final selection = text_input.TextSelection(
           baseOffset: 0,
           extentOffset: text.length,
         );
