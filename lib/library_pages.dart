@@ -12,8 +12,9 @@ extension _LibraryPages on _LibraryScreenState {
       await cloud.readSession();
       if (!mounted ||
           !origin.mounted ||
-          revision != MiauCloud.localAccountRevision.value)
+          revision != MiauCloud.localAccountRevision.value) {
         return;
+      }
       final user = cloud.userId;
       if (user == null) {
         ScaffoldMessenger.maybeOf(origin)?.showSnackBar(
