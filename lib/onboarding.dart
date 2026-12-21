@@ -227,8 +227,8 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                         !webAccountEnabled
                             ? 'Use o catálogo Miau compartilhado sem criar conta. A configuração de chaves próprias será liberada com o acesso seguro à Conta Miau.'
                             : sharedCatalogEnabled
-                            ? 'O catálogo Miau funciona sem configurar chaves ou criar conta. Usar chaves próprias nos Ajustes → Catálogos e disponibilidade permite mais consultas e ajuda a poupar o catálogo compartilhado. Se a sua cota acabar, o Miauboxd usa o catálogo Miau quando disponível.'
-                            : 'Você pode começar agora. Se quiser configurar suas próprias chaves de API, elas estão em Ajustes → Catálogos e disponibilidade.',
+                            ? 'O catálogo Miau funciona sem configurar chaves ou criar conta. Usar chaves próprias nos Perfil → Ajustes → Catálogo e disponibilidade permite mais consultas e ajuda a poupar o catálogo compartilhado. Se a sua cota acabar, o Miauboxd usa o catálogo Miau quando disponível.'
+                            : 'Você pode começar agora. Se quiser configurar suas próprias chaves de API, elas estão em Perfil → Ajustes → Catálogo e disponibilidade.',
                       ),
                     ),
                   ),
@@ -244,7 +244,7 @@ class _MiauOnboardingState extends State<MiauOnboarding> {
                 Icons.sports_esports_rounded,
                 'Conecte suas plataformas',
                 webAccountEnabled
-                    ? 'Se quiser importar jogos, horas e conquistas, abra Ajustes → Jogos e integrações. Na Steam, informe sua chave da API e seu SteamID64. Na PlayStation, use a autorização NPSSO da sua própria conta. Essas integrações são opcionais.'
+                    ? 'Se quiser importar jogos, horas e conquistas, abra Perfil → Ajustes → Integrações de jogos. Na Steam, informe sua chave da API e seu SteamID64. Na PlayStation, use a autorização NPSSO da sua própria conta. Essas integrações são opcionais.'
                     : 'Você pode cadastrar e registrar jogos manualmente. As conexões pessoais com Steam e PlayStation permanecem no Android até a liberação da Conta Miau Web.',
                 [
                   ListTile(
