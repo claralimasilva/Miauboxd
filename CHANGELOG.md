@@ -1,3 +1,7 @@
+# Próxima versão
+
+- Em **Comunidade → Com amigos**, convide amigos para acompanhar uma obra e compartilhe seu progresso só quando quiser. Nas fichas, os dados secundários ficam em **Mais detalhes**.
+
 # Melhorias nos livros
 
 - No leitor de EPUB e HTML, a margem lateral pode ficar menor e a inferior reserva espaço enquanto você lê. Parágrafos ganham uma separação discreta e, ao parar de rolar, o leitor evita mostrar uma linha de texto pela metade.

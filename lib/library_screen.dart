@@ -1262,6 +1262,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         onOpenArtistWork: openArtistWork,
         onAddArtistCollection: saveArtistCollection,
         onMissingCommunityWork: (user) => syncCommunityWork(user),
+        onOpenFriendsWork: openFriendsWork,
         isCatalogDuplicate: (work) => items.any(
           (item) => item.id != savedEntry?.id && sameCatalogWork(item, work),
         ),

@@ -1,0 +1,237 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:miauboxd/cloud_backup.dart';
+import 'package:miauboxd/friends_work.dart';
+import 'package:miauboxd/friends_work_page.dart';
+import 'package:miauboxd/library.dart';
+import 'package:miauboxd/social_connections.dart';
+
+const _book = FriendsWorkReference(
+  'book:isbn:9780140328721',
+  MediaKind.book,
+  'Matilda',
+);
+
+class _FakeFriends implements FriendsWorkAccess {
+  final calls = <String>[];
+  var accepted = false;
+  var refused = false;
+  FriendsWorkProgress? published;
+
+  @override
+  Future<List<FriendsWorkGroup>> list(String user, {String? workKey}) async {
+    calls.add('list:$workKey');
+    if (refused) return [];
+    return [
+      FriendsWorkGroup(
+        id: 'group',
+        work: _book,
+        ownerId: 'peer',
+        ownerName: 'Amiga',
+        accepted: accepted,
+        members: [
+          if (accepted) ...[
+            const FriendsWorkMember(
+              'peer',
+              'Amiga',
+              FriendsWorkProgress.percent(15),
+            ),
+            FriendsWorkMember(user, 'Eu', published),
+          ],
+        ],
+      ),
+    ];
+  }
+
+  @override
+  Future<List<SocialPerson>> friends(String user, {int offset = 0}) async => [
+    const SocialPerson(id: 'other', username: 'outra', name: 'Outra amiga'),
+  ];
+
+  @override
+  Future<void> invite(
+    String user,
+    String peer,
+    FriendsWorkReference work,
+  ) async {
+    calls.add('invite:$peer:${work.key}');
+  }
+
+  @override
+  Future<void> respond(String user, String groupId, bool accept) async {
+    calls.add('respond:$accept');
+    accepted = accept;
+    refused = !accept;
+  }
+
+  @override
+  Future<void> progress(
+    String user,
+    String groupId,
+    FriendsWorkProgress? progress,
+  ) async {
+    calls.add('progress:${progress?.percent}');
+    published = progress;
+  }
+}
+
+Future<void> _open(
+  WidgetTester tester,
+  _FakeFriends service, {
+  FriendsWorkReference? focus,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => FilledButton(
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => FriendsCommunityPage(
+                  user: 'me',
+                  library: [
+                    MediaEntry(
+                      id: 'local',
+                      title: 'Matilda',
+                      kind: MediaKind.book,
+                      bookIsbn: '9780140328721',
+                      bookPercent: 42,
+                    ),
+                  ],
+                  onOpen: (_) async {},
+                  focus: focus,
+                  showWithFriends: true,
+                  friendsService: service,
+                ),
+              ),
+            ),
+            child: const Text('Abrir Com amigos'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Abrir Com amigos'));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  test('linked IDs are stable and fanfics or manual titles are never sent', () {
+    final entry = MediaEntry(
+      id: 'different-local-instance',
+      title: 'Matilda',
+      kind: MediaKind.book,
+      bookIsbn: '9780140328721',
+    );
+    expect(FriendsWorkReference.fromEntry(entry)?.key, _book.key);
+    expect(
+      FriendsWorkReference.fromEntry(
+        MediaEntry(
+          id: entry.id,
+          title: entry.title,
+          kind: MediaKind.book,
+          bookIsbn: entry.bookIsbn,
+          bookFanfic: true,
+        ),
+      ),
+      isNull,
+    );
+    expect(
+      FriendsWorkReference.fromEntry(
+        MediaEntry(id: 'local-title', kind: MediaKind.film, title: 'Matilda'),
+      ),
+      isNull,
+    );
+    expect(
+      FriendsWorkProgress.fromJson(MediaKind.series, {
+        'season': 2,
+        'episode': 3,
+      })?.label(MediaKind.series),
+      'Temporada 2 · Episódio 3',
+    );
+    expect(
+      FriendsWorkProgress.fromJson(MediaKind.film, {
+        'done': true,
+      })?.label(MediaKind.film),
+      'Assistido',
+    );
+    expect(
+      FriendsWorkProgress.fromJson(MediaKind.game, {
+        'done': false,
+      })?.label(MediaKind.game),
+      'Não jogado',
+    );
+  });
+
+  test('invite title follows the server Unicode limit and strips controls', () {
+    final title = '\u0000Matilda\n${List.filled(256, '📚').join()}';
+    final ref = FriendsWorkReference.fromEntry(
+      MediaEntry(id: 'google:Ab_cd', title: title, kind: MediaKind.book),
+    )!;
+    expect(ref.key, 'book:google:Ab_cd');
+    expect(ref.title.runes.length, 200);
+    expect(ref.title.startsWith('Matilda 📚'), isTrue);
+    expect(ref.title.endsWith('📚'), isTrue);
+    expect(ref.title.contains('\u0000'), isFalse);
+    expect(ref.title.contains('\n'), isFalse);
+    expect(
+      FriendsWorkReference.fromEntry(
+        MediaEntry(id: 'google:_bad', title: 'Manual', kind: MediaKind.book),
+      ),
+      isNull,
+    );
+  });
+
+  testWidgets('open work, accept without sharing, then share or revoke', (
+    tester,
+  ) async {
+    final service = _FakeFriends();
+    await _open(tester, service);
+    expect(find.text('Com amigos'), findsOneWidget);
+    await tester.tap(find.text('Matilda'));
+    await tester.pumpAndSettle();
+    expect(find.text('15% lido'), findsNothing);
+    await tester.tap(find.text('Aceitar'));
+    await tester.pumpAndSettle();
+    expect(service.published, isNull);
+    expect(find.text('15% lido'), findsOneWidget);
+    expect(find.text('Progresso não compartilhado'), findsOneWidget);
+    await tester.tap(find.text('Compartilhar meu progresso'));
+    await tester.pumpAndSettle();
+    expect(service.published, isNull);
+    await tester.tap(find.text('Compartilhar'));
+    await tester.pumpAndSettle();
+    expect(service.published?.percent, 42);
+    expect(find.text('42% lido'), findsOneWidget);
+    await tester.tap(find.text('Compartilhar meu progresso'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remover meu progresso'));
+    await tester.pumpAndSettle();
+    expect(service.published, isNull);
+    expect(find.text('42% lido'), findsNothing);
+    MiauCloud.localAccountRevision.value++;
+    await tester.pumpAndSettle();
+    expect(find.text('15% lido'), findsNothing);
+  });
+
+  testWidgets('focused route invites only after confirmation and can decline', (
+    tester,
+  ) async {
+    final service = _FakeFriends();
+    await _open(tester, service, focus: _book);
+    expect(service.calls, ['list:${_book.key}']);
+    await tester.tap(find.text('Convidar amigo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Outra amiga'));
+    await tester.pumpAndSettle();
+    expect(service.calls.where((c) => c.startsWith('invite')), isEmpty);
+    await tester.tap(find.text('Convidar'));
+    await tester.pumpAndSettle();
+    expect(service.calls, contains('invite:other:${_book.key}'));
+    await tester.tap(find.text('Recusar'));
+    await tester.pumpAndSettle();
+    expect(service.calls, contains('respond:false'));
+    expect(find.text('Aceitar'), findsNothing);
+  });
+}

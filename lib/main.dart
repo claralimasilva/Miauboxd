@@ -90,6 +90,8 @@ import 'social_notifications_page.dart';
 import 'social_notifications.dart';
 import 'social_remote_library.dart' show SocialFeedCache, SocialFeedPage;
 import 'home_friends_activity.dart';
+import 'friends_work.dart';
+import 'friends_work_page.dart';
 import 'android_social_push.dart';
 import 'social_library.dart';
 import 'social_review_projection.dart';
