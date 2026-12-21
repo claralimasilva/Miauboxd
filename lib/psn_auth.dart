@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'integration_http.dart';
 import 'app_failure.dart';
 
@@ -85,8 +86,7 @@ class PsnAuth {
     final request = http.Request('POST', Uri.https(host, '$base/token'))
       ..followRedirects = false
       ..headers['Content-Type'] = 'application/x-www-form-urlencoded'
-      ..headers['Authorization'] =
-          'Basic MDk1MTUxNTktNzIzNy00MzcwLTliNDAtMzgwNmU2N2MwODkxOnVjUGprYTV0bnRCMktxc1A='
+      ..headers['Authorization'] = 'Basic MDk1MTUxNTktNzIzNy00MzcwLTliNDAtMzgwNmU2N2MwODkxOnVjUGprYTV0bnRCMktxc1A='
       ..bodyFields = {...fields, 'token_format': 'jwt'};
     final streamed = await IntegrationHttp(
       client,

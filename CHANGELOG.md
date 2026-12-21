@@ -1,34 +1,14 @@
 # Novidades — Batch 60: Livros
 
-- Livros agora têm prateleiras no Descobrir e busca por título, autor ou ISBN, com mais cobertura em português. Também aparecem na estante, na Lista, no Diário e em Perfil → Biblioteca → Lendo.
-- No Início, reordene, oculte ou recolha categorias separadamente e restaure o padrão quando quiser. Toque no card do livro para ver os detalhes, ou na capa com selo para retomar o arquivo. No Android, adicione o widget Lendo agora para ver a capa e o progresso quando disponíveis.
-- Anexe EPUB, HTML ou PDF e retome de onde parou. No EPUB e no HTML, personalize tema, tipo e tamanho de letra e espaçamento; o estilo do arquivo vem ligado por padrão e pode ser desligado. Os arquivos e a posição exata ficam no aparelho, fora do backup da Conta Miau.
-- Crie fichas de fanfics em uma seção privada. Ao anexar EPUB ou HTML, o app sugere dados só nos campos vazios e mostra Abrir no AO3 quando reconhece o link da obra. A ficha de PDF é preenchida manualmente.
-- Veja autoria, personagens, sinopse, capa e páginas quando houver dados da edição certa. Você pode editar os dados manuais da ficha e configurar um catálogo pessoal de livros.
-- Traga seus livros do Papel Amassado por CSV, inclusive pelo Compartilhar do Android, ou exporte a estante de livros de volta. Na importação, cadastro e datas de leitura ficam separados, livros abandonados mantêm o status e resenhas e notas ficam privadas. O CSV exportado não inclui arquivos, posição exata, notas privadas nem resenhas.
-- Livros entram em Conquistas, nas metas de leitura e na retrospectiva mensal e anual. O card do Patinhas do Ano conta livros concluídos no período sem expor fanfics privadas. As categorias de livros nas premiações aparecem quando habilitadas na edição. Ao desfazer uma ação, a conquista volta a ficar bloqueada se você não cumprir mais o requisito.
-- Em Perfil → Ajustes → Catálogo e disponibilidade, configure e teste o KOSync. Nesta versão, ele ainda não sincroniza a posição de leitura.
-
-
-- Adicione livros manualmente e marque como Fanfic para guardá-los numa seção privada do Início, da Lista e do Diário.
-- No Início, toque no card do livro para ver os detalhes ou na capa com o selo para abrir o leitor.
-
-- Livros têm Autoria no lugar de Elenco, com biografia quando confirmada no catálogo. A seção Personagens permite guardar sua própria lista de nomes.
-
-- Toque no título ou na setinha para recolher cada categoria do Início sem escondê-la dos Ajustes.
-
-- Desbloqueie medalhas ao concluir livros e crie metas de leitura em Conquistas.
-- Encontre os livros que está lendo em Perfil → Biblioteca → Lendo, separados de Assistindo / Jogando.
-- Livros podem ter indicações próprias no Patinhas do Ano quando habilitados na edição.
-- Livros na busca, na estante e no Diário, com edições por ISBN, avaliações, resenhas e cards.
-- Importe a estante do Papel Amassado por CSV, com prévia e resenhas privadas por padrão.
-- Livros agora têm vitrine no Descobrir: veja Populares, Em alta, publicações recentes e sugestões em Para você, sem precisar pesquisar primeiro.
-- A busca também consulta o catálogo brasileiro da Apple Books quando as outras fontes não encontram uma boa correspondência por título ou autor. Não é preciso saber o ISBN.
-- Leia seus EPUBs sem DRM no Miauboxd: adicione o arquivo nos detalhes do livro e toque na capa com o selo no Início para retomar de onde parou.
-- Escolha quais categorias aparecem no Início. Vá a Início → Ajustes do Início → Categorias no Início para mudar a ordem, ocultar categorias ou restaurar o padrão. Isso não apaga obras da estante.
-- Ao fechar um livro ou sair do app depois de avançar na leitura, a atividade pode aparecer no feed de quem acompanha você se o compartilhamento estiver ligado. Não há push a cada página.
-- EPUBs e posições exatas de leitura ficam no aparelho e não entram no backup da Conta Miau.
-- Nos Ajustes de Descobrir, adicione seu catálogo pessoal de livros e abra a busca nos detalhes da obra. O endereço fica só no aparelho.
+- Veja quantos livros você terminou na retrospectiva mensal e anual e no card compartilhável do Patinhas do Ano. A contagem usa as conclusões registradas no período, uma por livro, sem mostrar fanfics privadas. O tempo de leitura aparece separado quando foi registrado.
+- Livros têm prateleiras no Descobrir e busca por título, autora, autor ou ISBN. Eles também aparecem na estante, na Lista, no Diário e em **Perfil → Biblioteca → Lendo**.
+- Reordene, oculte ou recolha categorias do Início e restaure o padrão quando quiser. Toque no card para ver os detalhes ou na capa com selo para retomar a leitura. No Android, o widget **Lendo agora** mostra progresso e abre o livro.
+- Anexe EPUB sem DRM, HTML ou PDF e retome de onde parou. Ajuste a aparência do EPUB e do HTML ou desligue o estilo do arquivo. Os arquivos e a posição exata ficam no aparelho, fora do backup da Conta Miau.
+- Guarde fanfics numa seção privada. Ao anexar EPUB ou HTML, o app aproveita os dados que o arquivo trouxer e mostra **Abrir no AO3** quando há um link válido.
+- Veja autoria, personagens, sinopse, capa e páginas quando houver dados. Você também pode criar uma ficha manual e configurar um catálogo pessoal de livros.
+- Importe ou exporte livros em CSV compatível com o Papel Amassado. No Android, abra a prévia pelo menu Compartilhar. As notas e resenhas importadas ficam privadas; a exportação não inclui arquivos nem notas ou resenhas privadas.
+- Desbloqueie medalhas e acompanhe metas de leitura. Desfazer uma atividade recalcula o que você conquistou. Livros podem receber indicações no Patinhas do Ano quando habilitados na edição.
+- Em **Perfil → Ajustes → Catálogo e disponibilidade**, configure e teste o KOSync. A posição de leitura ainda não é sincronizada.
 
 # Novidades — Batch 59
 

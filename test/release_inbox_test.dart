@@ -131,71 +131,62 @@ void main() {
     },
   );
 
-  test(
-    'rescheduling, disabled notifications and account switch do not replay data',
-    () async {
-      final prefs = await SharedPreferences.getInstance();
-      final inbox = ReleaseInbox(prefs);
-      final postponed = EpisodeRelease(
-        entryId: entry.id,
-        title: entry.title,
-        episode: next.episode,
-        at: next.at.add(const Duration(days: 1)),
-        exactTime: true,
-      );
-      await inbox.reconcile(
-        [next],
-        [entry],
-        now: now,
-        enabled: true,
-        muted: {},
-      );
-      await inbox.reconcile(
-        [postponed],
-        [entry],
-        now: now.add(const Duration(hours: 2)),
-        enabled: true,
-        muted: {},
-      );
-      expect(inbox.notices, isEmpty);
-      await inbox.reconcile(
-        [postponed],
-        [entry],
-        now: postponed.at,
-        enabled: true,
-        muted: {},
-      );
-      expect(inbox.unread, isTrue);
-      await prefs.setString(cloudLocalOwnerKey, 'other-account');
-      expect(inbox.notices, isEmpty);
-      await inbox.reconcile(
-        [postponed],
-        [entry],
-        now: postponed.at,
-        enabled: true,
-        muted: {},
-      );
-      expect(inbox.notices, isEmpty);
-      await inbox.reconcile(
-        [postponed],
-        [entry],
-        now: now,
-        enabled: true,
-        muted: {},
-      );
-      await inbox.reconcile(
-        [postponed],
-        [entry],
-        now: postponed.at,
-        enabled: false,
-        muted: {},
-      );
-      expect(inbox.notices, isEmpty);
-      await inbox.clear();
-      expect(prefs.containsKey(ReleaseInbox.storageKey), isFalse);
-      inbox.dispose();
-    },
-  );
+  test('rescheduling, disabled notifications and account switch do not replay data', () async {
+    final prefs = await SharedPreferences.getInstance();
+    final inbox = ReleaseInbox(prefs);
+    final postponed = EpisodeRelease(
+      entryId: entry.id,
+      title: entry.title,
+      episode: next.episode,
+      at: next.at.add(const Duration(days: 1)),
+      exactTime: true,
+    );
+    await inbox.reconcile([next], [entry], now: now, enabled: true, muted: {});
+    await inbox.reconcile(
+      [postponed],
+      [entry],
+      now: now.add(const Duration(hours: 2)),
+      enabled: true,
+      muted: {},
+    );
+    expect(inbox.notices, isEmpty);
+    await inbox.reconcile(
+      [postponed],
+      [entry],
+      now: postponed.at,
+      enabled: true,
+      muted: {},
+    );
+    expect(inbox.unread, isTrue);
+    await prefs.setString(cloudLocalOwnerKey, 'other-account');
+    expect(inbox.notices, isEmpty);
+    await inbox.reconcile(
+      [postponed],
+      [entry],
+      now: postponed.at,
+      enabled: true,
+      muted: {},
+    );
+    expect(inbox.notices, isEmpty);
+    await inbox.reconcile(
+      [postponed],
+      [entry],
+      now: now,
+      enabled: true,
+      muted: {},
+    );
+    await inbox.reconcile(
+      [postponed],
+      [entry],
+      now: postponed.at,
+      enabled: false,
+      muted: {},
+    );
+    expect(inbox.notices, isEmpty);
+    await inbox.clear();
+    expect(prefs.containsKey(ReleaseInbox.storageKey), isFalse);
+    inbox.dispose();
+  });
 
   testWidgets('future premieres appear without creating unread notices', (
     tester,

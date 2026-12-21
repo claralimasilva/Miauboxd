@@ -104,8 +104,7 @@ void main() {
                 child: AchievementRows(
                   rows: [
                     (
-                      name:
-                          'Uma conquista com um título comprido que ocupa várias linhas',
+                      name: 'Uma conquista com um título comprido que ocupa várias linhas',
                       unlocked: false,
                       detail: 'Platina',
                     ),

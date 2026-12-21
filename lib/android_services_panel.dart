@@ -224,8 +224,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
         if (mounted) {
           setState(() {
             downloading = false;
-            error =
-                'Permita instalar apps desta fonte, volte e toque em Baixar e instalar.';
+            error = 'Permita instalar apps desta fonte, volte e toque em Baixar e instalar.';
           });
         }
         return;

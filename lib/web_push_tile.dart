@@ -1,8 +1,11 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+
 import 'cloud_backup.dart';
+
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'web_push_bridge.dart';
 import 'web_push_devices.dart';
 
@@ -39,8 +42,7 @@ class _WebPushTileState extends State<WebPushTile> {
       if (cloud.userId == null) {
         if (mounted) {
           setState(
-            () => message =
-                'Entre na Conta Miau para receber notificações neste dispositivo.',
+            () => message = 'Entre na Conta Miau para receber notificações neste dispositivo.',
           );
         }
         return;
@@ -54,9 +56,7 @@ class _WebPushTileState extends State<WebPushTile> {
           ready = available;
           subscribed =
               raw.isNotEmpty && (prefs.getBool('web_push_opt_in_v1') ?? false);
-          message = available
-              ? 'Ative ou desative neste dispositivo.'
-              : 'No iPhone, instale o app pela Tela de Início (iOS 16.4 ou superior).';
+          message = available ? 'Ative ou desative neste dispositivo.' : 'No iPhone, instale o app pela Tela de Início (iOS 16.4 ou superior).';
         });
       }
     } catch (_) {
@@ -97,8 +97,7 @@ class _WebPushTileState extends State<WebPushTile> {
     } catch (_) {
       if (mounted) {
         setState(
-          () => message =
-              'Não foi possível alterar as notificações. Confira as permissões e a conexão.',
+          () => message = 'Não foi possível alterar as notificações. Confira as permissões e a conexão.',
         );
       }
     } finally {

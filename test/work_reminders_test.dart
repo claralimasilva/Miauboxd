@@ -75,35 +75,32 @@ void main() {
     },
   );
 
-  test(
-    'scheduler excludes deleted, completed and abandoned works and respects global settings',
-    () {
-      final entries = [
-        for (final status in MediaStatus.values)
-          MediaEntry(
-            id: status.name,
-            title: status.name,
-            kind: MediaKind.game,
-            status: status,
-            reminder: WorkReminder(hour: 19, minute: 15, weekdays: [2]),
-          ),
-        MediaEntry(id: 'none', title: 'No reminder', kind: MediaKind.film),
-      ];
-      expect(
-        reminderRows(entries, enabled: true).map((row) => row['id']).toSet(),
-        {'planned', 'active', 'paused'},
-      );
-      expect(reminderRows(entries, enabled: false), isEmpty);
-      expect(
-        reminderRows(
-          entries.where((e) => e.id != 'active').toList(),
-          enabled: true,
-        ).any((row) => row['id'] == 'active'),
-        isFalse,
-      );
-      expect(reminderRows(entries, enabled: true).first['minute'], 15);
-    },
-  );
+  test('scheduler excludes deleted, completed and abandoned works and respects global settings', () {
+    final entries = [
+      for (final status in MediaStatus.values)
+        MediaEntry(
+          id: status.name,
+          title: status.name,
+          kind: MediaKind.game,
+          status: status,
+          reminder: WorkReminder(hour: 19, minute: 15, weekdays: [2]),
+        ),
+      MediaEntry(id: 'none', title: 'No reminder', kind: MediaKind.film),
+    ];
+    expect(
+      reminderRows(entries, enabled: true).map((row) => row['id']).toSet(),
+      {'planned', 'active', 'paused'},
+    );
+    expect(reminderRows(entries, enabled: false), isEmpty);
+    expect(
+      reminderRows(
+        entries.where((e) => e.id != 'active').toList(),
+        enabled: true,
+      ).any((row) => row['id'] == 'active'),
+      isFalse,
+    );
+    expect(reminderRows(entries, enabled: true).first['minute'], 15);
+  });
 
   testWidgets(
     'reminder editor requires days and supports removal and cancellation',

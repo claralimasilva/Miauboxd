@@ -1,9 +1,12 @@
 import 'app_failure.dart';
+
 import 'dart:convert';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'library.dart';
 import 'cloud_backup.dart';
 import 'integration_credential_backup.dart';
@@ -11,6 +14,7 @@ import 'miau_auth_dialog.dart';
 import 'google_mark.dart';
 import 'miau_oauth_browser.dart';
 import 'web_push_devices.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -220,17 +224,14 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
             'Conta conectada. Sua biblioteca e dados anteriores foram salvos.',
           FirstCloudBackup.alreadySaved =>
             'Conta Miau conectada. Backup já protegido.',
-          FirstCloudBackup.remoteExists =>
-            'Conta conectada. Já existe um backup na nuvem. Seus dados locais foram preservados; use Mesclar dispositivos em Ajustes.',
-          FirstCloudBackup.otherOwner =>
-            'Conta conectada. Dados locais vinculados a outra conta; nenhum backup foi enviado automaticamente.',
+          FirstCloudBackup.remoteExists => 'Conta conectada. Já existe um backup na nuvem. Seus dados locais foram preservados; use Mesclar dispositivos em Ajustes.',
+          FirstCloudBackup.otherOwner => 'Conta conectada. Dados locais vinculados a outra conta; nenhum backup foi enviado automaticamente.',
         },
       );
     } catch (_) {
       if (mounted) {
         setState(
-          () => message =
-              'Conta conectada. Seus dados locais estão seguros; não foi possível enviar o primeiro backup. Tente novamente.',
+          () => message = 'Conta conectada. Seus dados locais estão seguros; não foi possível enviar o primeiro backup. Tente novamente.',
         );
       }
     }
@@ -316,9 +317,8 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     await recordCloudSync(prefs, user, revision, payload);
     await prefs.setString(cloudLocalOwnerKey, user);
     await prefs.setBool(cloudFirstBackupKey(user), true);
-    await IntegrationCredentialBackup(
-      cloud,
-    ).sync(user, prefs, choice: CredentialBackupChoice.local);
+    await IntegrationCredentialBackup(cloud)
+        .sync(user, prefs, choice: CredentialBackupChoice.local);
     if (mounted) setState(() => message = 'Backup e integrações enviados.');
   }
 
@@ -360,9 +360,8 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     await recordCloudSync(prefs, user, snapshot.revision, snapshot.payload);
     await prefs.setString(cloudLocalOwnerKey, user);
     await prefs.setBool(cloudFirstBackupKey(user), true);
-    await IntegrationCredentialBackup(
-      cloud,
-    ).sync(user, prefs, choice: CredentialBackupChoice.remote);
+    await IntegrationCredentialBackup(cloud)
+        .sync(user, prefs, choice: CredentialBackupChoice.remote);
     if (mounted) setState(() => message = 'Backup e integrações restaurados.');
   }
 
@@ -603,12 +602,12 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
                       if (MiauAuthDialog.centralAvailable(cloud)) ...[
                         FilledButton.icon(
                           style: FilledButton.styleFrom(
-                            backgroundColor: Theme.of(
-                              context,
-                            ).colorScheme.primaryContainer,
-                            foregroundColor: Theme.of(
-                              context,
-                            ).colorScheme.onPrimaryContainer,
+                            backgroundColor: Theme.of(context)
+                                .colorScheme
+                                .primaryContainer,
+                            foregroundColor: Theme.of(context)
+                                .colorScheme
+                                .onPrimaryContainer,
                             minimumSize: const Size.fromHeight(56),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(20),

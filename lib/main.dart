@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 import 'dart:async';
+import 'dart:typed_data' show Uint8List;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -27,6 +28,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'library.dart';
 import 'book_credits_panel.dart';
+import 'kosync_settings_tile.dart';
+import 'local_epub.dart' show LocalBookFileMetadata;
 import 'local_epub_reader.dart';
 import 'personal_book_catalog.dart';
 import 'miau_rewards.dart';

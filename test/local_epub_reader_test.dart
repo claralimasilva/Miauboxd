@@ -3,9 +3,55 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/local_epub.dart';
 import 'package:miauboxd/local_epub_reader.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'local_epub_test.dart' show epub;
 
 void main() {
+  testWidgets(
+    'restores appearance and keeps it independent of reading progress',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'epub_reader_appearance_v1':
+            '{"appearance":"sepia","font":24,"spacing":1.8}',
+      });
+      final pages = <int?>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EpubReadingPage(
+            title: 'Livro',
+            book: LocalEpub.parse(epub()),
+            initialLocation: null,
+            onChange: (_, percent) async => pages.add(percent),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final text = tester.widget<Text>(find.text('Olá mundo é bonito.'));
+      expect(text.style?.fontSize, 24);
+      expect(text.style?.height, 1.8);
+      await tester.tap(find.byTooltip('Aparência da leitura'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sépia'), findsOneWidget);
+      expect(
+        tester
+            .widget<SwitchListTile>(
+              find.widgetWithText(SwitchListTile, 'Estilo do livro'),
+            )
+            .value,
+        isTrue,
+      );
+      await tester.tap(find.text('Estilo do livro'));
+      await tester.pumpAndSettle();
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getString('epub_reader_appearance_v1'),
+        contains('"bookStyle":false'),
+      );
+      expect(pages, isEmpty);
+    },
+  );
+
   testWidgets('resumes saved text without overwriting progress on open', (
     tester,
   ) async {

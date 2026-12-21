@@ -51,9 +51,10 @@ class SearchIntentModel {
   }
 
   static List<String> tokens(String query) {
-    final words = normalize(
-      query,
-    ).split(' ').where((w) => w.length >= 2).take(6);
+    final words = normalize(query)
+        .split(' ')
+        .where((w) => w.length >= 2)
+        .take(6);
     return {
           for (final word in words) ...[
             'w:${word.substring(0, math.min(40, word.length))}',

@@ -1,4 +1,5 @@
 import 'platform_support.dart';
+
 import 'dart:convert';
 
 // ignore: deprecated_member_use
@@ -181,9 +182,8 @@ class _ReminderDialogState extends State<_ReminderDialog> {
             leading: const Icon(Icons.schedule_rounded),
             title: const Text('Horário'),
             trailing: Text(
-              MaterialLocalizations.of(
-                context,
-              ).formatTimeOfDay(time, alwaysUse24HourFormat: true),
+              MaterialLocalizations.of(context)
+                  .formatTimeOfDay(time, alwaysUse24HourFormat: true),
             ),
             onTap: () async {
               final picked = await showTimePicker(

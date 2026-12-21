@@ -20,9 +20,8 @@ void main() {
           200,
         );
       });
-      final rows = await Catalog(
-        client,
-      ).seriesPremieres(tmdb: 'key', today: DateTime(2026, 12, 16));
+      final rows = await Catalog(client)
+          .seriesPremieres(tmdb: 'key', today: DateTime(2026, 12, 16));
       expect(rows.single.title, 'New');
       expect(rows.single.releaseYear, '2026');
       client.close();

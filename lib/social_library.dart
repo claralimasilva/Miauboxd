@@ -496,9 +496,8 @@ class SocialLibrary {
     Map<String, Object>? body,
   }) async {
     final headers = await cloud.headers(expectedUser: user);
-    final uri = Uri.parse(
-      '$cloudUrl/rest/v1/$path',
-    ).replace(queryParameters: query);
+    final uri = Uri.parse('$cloudUrl/rest/v1/$path')
+        .replace(queryParameters: query);
     final response = body == null
         ? await transport.get(uri, headers: headers)
         : await transport.post(uri, headers: headers, body: jsonEncode(body));
@@ -705,9 +704,8 @@ class SocialLibrary {
           'A biblioteca mudou durante a sincronização. Tente novamente.',
         );
       }
-      final profile = await SocialProfiles(
-        cloud,
-      ).read(expectedUser: expectedUser);
+      final profile = await SocialProfiles(cloud)
+          .read(expectedUser: expectedUser);
       if (profile?.shareLibrary != true) {
         if (prefs.getString(autoOwnerKey) == expectedUser) {
           await prefs.remove(autoOwnerKey);
@@ -730,9 +728,8 @@ class SocialLibrary {
           await prefs.remove(pending);
         }
       }
-      final hidden = await SocialHiddenWorks(
-        cloud,
-      ).read(expectedUser: expectedUser);
+      final hidden = await SocialHiddenWorks(cloud)
+          .read(expectedUser: expectedUser);
       final works = socialProjection(snapshot, hidden);
       if (works.length > 5000) {
         throw const CloudFailure('Limite social de 5.000 obras excedido.');
@@ -773,9 +770,8 @@ class SocialLibrary {
       if (remote is! String) {
         throw const FormatException('Revisão social inválida.');
       }
-      var cursor = SocialSyncCursor.decode(
-        prefs.getString(key),
-      ).acknowledge(remote);
+      var cursor = SocialSyncCursor.decode(prefs.getString(key))
+          .acknowledge(remote);
       if (!force &&
           cursor.digest == digest &&
           cursor.pendingId == null &&

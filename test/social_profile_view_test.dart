@@ -15,7 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/social_profile_view.dart';
 
 void main() {
-  testWidgets('active books have a separate section in the profile', (
+  testWidgets('profile separates reading status inside each group', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -25,27 +25,40 @@ void main() {
             child: SocialProfileView(
               name: 'Miau',
               entries: [
-                MediaEntry(
-                  id: 'book',
-                  title: 'Livro de teste',
-                  kind: MediaKind.book,
-                  status: MediaStatus.active,
-                ),
+                for (final status in [
+                  MediaStatus.active,
+                  MediaStatus.planned,
+                  MediaStatus.completed,
+                ])
+                  MediaEntry(
+                    id: 'book-${status.name}',
+                    title: 'Livro ${status.name}',
+                    kind: MediaKind.book,
+                    status: status,
+                  ),
               ],
             ),
           ),
         ),
       ),
     );
-    await tester.tap(find.text('Assistindo / Jogando'));
-    await tester.pumpAndSettle();
-    expect(find.text('Livros'), findsNothing);
-    await tester.tap(find.text('Assistindo / Jogando'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Lendo'));
-    await tester.tap(find.text('Lendo'));
-    await tester.pumpAndSettle();
-    expect(find.text('Livros'), findsOneWidget);
+    for (final (section, label) in [
+      ('Em progresso', 'Lendo'),
+      ('Concluído', 'Lido'),
+      ('Quero começar', 'Quero ler'),
+    ]) {
+      final group = find.text(section);
+      await tester.ensureVisible(group);
+      await tester.tap(group);
+      await tester.pumpAndSettle();
+      final books = find.text('$label · 1 obra');
+      await tester.ensureVisible(books);
+      expect(books, findsOneWidget);
+      expect(find.text('Livros'), findsOneWidget);
+      await tester.ensureVisible(group);
+      await tester.tap(group);
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('signed-out profile offers the shared account panel', (
@@ -328,18 +341,18 @@ void main() {
         );
         await tester.pumpAndSettle();
         if (isPrivate) {
-          expect(find.text('Assistindo / Jogando'), findsNothing);
+          expect(find.text('Em progresso'), findsNothing);
           expect(find.text('Lendo'), findsNothing);
           expect(find.textContaining('Biblioteca privada'), findsOneWidget);
         } else {
-          expect(find.text('Assistindo / Jogando'), findsOneWidget);
-          expect(find.text('Lendo'), findsOneWidget);
-          expect(find.text('Quero assistir / jogar'), findsOneWidget);
-          expect(find.text('Concluído / Zerado'), findsOneWidget);
+          expect(find.text('Em progresso'), findsOneWidget);
+          expect(find.text('Quero começar'), findsOneWidget);
+          expect(find.text('Concluído'), findsOneWidget);
           expect(find.text('Pausado'), findsOneWidget);
           expect(find.text('Abandonado'), findsOneWidget);
           expect(find.text('Favoritos'), findsOneWidget);
-          await tester.tap(find.text('Assistindo / Jogando'));
+          await tester.ensureVisible(find.text('Em progresso'));
+          await tester.tap(find.text('Em progresso'));
           await tester.pumpAndSettle();
           await tester.tap(find.text('Séries'));
           await tester.pumpAndSettle();
@@ -349,7 +362,7 @@ void main() {
           expect(profileReads, 1);
           expect(countReads, 1);
           expect(libraryReads, 1);
-          await tester.tap(find.text('Assistindo / Jogando'));
+          await tester.tap(find.text('Em progresso'));
           await tester.pumpAndSettle();
         }
         expect(find.text('Compartilhar perfil'), findsOneWidget);

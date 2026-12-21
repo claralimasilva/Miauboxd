@@ -122,9 +122,8 @@ void main() {
         200,
       );
     });
-    final offers = await WorkAvailability(
-      client,
-    ).load(MediaEntry(id: 'mal:42', title: 'Anime', kind: MediaKind.anime));
+    final offers = await WorkAvailability(client)
+        .load(MediaEntry(id: 'mal:42', title: 'Anime', kind: MediaKind.anime));
     expect(offers.single.name, 'Crunchyroll');
   });
 

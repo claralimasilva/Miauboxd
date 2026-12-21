@@ -116,9 +116,8 @@ class ArtistFilmography {
               title: title,
               kind: type == 'movie' ? MediaKind.film : MediaKind.series,
               poster:
-                  RegExp(
-                    r'^/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$',
-                  ).hasMatch(path)
+                  RegExp(r'^/[A-Za-z0-9_-]+\.(jpg|jpeg|png|webp)$')
+                      .hasMatch(path)
                   ? 'https://image.tmdb.org/t/p/w342$path'
                   : '',
               synopsis: cleanText(row['overview']),

@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'local_epub.dart';
+import 'local_pdf_format.dart';
 import 'local_epub_store_native.dart'
     if (dart.library.js_interop) 'local_epub_store_web.dart'
     as platform;
@@ -28,6 +30,7 @@ class LocalEpubStore {
   static const maxFileBytes = 32 * 1024 * 1024;
   static const maxLocalBytes = 256 * 1024 * 1024;
   static const maxLocationBytes = 4096;
+  static const maxCoverBytes = 512 * 1024;
   // Rows must fit Android's SQLite CursorWindow even with cursor overhead.
   static const _chunkBytes = 128 * 1024;
 
@@ -48,11 +51,16 @@ class LocalEpubStore {
     return factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 3,
         onUpgrade: (database, oldVersion, _) async {
           if (oldVersion < 2) {
             await database.execute(
               'ALTER TABLE epub_documents ADD COLUMN numbered_pages INTEGER',
+            );
+          }
+          if (oldVersion < 3) {
+            await database.execute(
+              'ALTER TABLE epub_documents ADD COLUMN chosen_cover BLOB',
             );
           }
         },
@@ -66,7 +74,8 @@ CREATE TABLE epub_documents (
   filename TEXT NOT NULL,
   byte_count INTEGER NOT NULL CHECK (byte_count > 0 AND byte_count <= $maxFileBytes),
   location TEXT,
-  numbered_pages INTEGER
+  numbered_pages INTEGER,
+  chosen_cover BLOB
 )
 ''');
           await database.execute('''
@@ -112,10 +121,20 @@ CREATE TABLE epub_chunks (
           )
           .take(180),
     ).trim();
-    if (safe.isEmpty || !safe.toLowerCase().endsWith('.epub')) {
-      return 'Livro.epub';
-    }
-    return safe;
+    final lower = base.toLowerCase().trim();
+    final extension = lower.endsWith('.epub')
+        ? '.epub'
+        : lower.endsWith('.html')
+        ? '.html'
+        : lower.endsWith('.htm')
+        ? '.htm'
+        : lower.endsWith('.pdf')
+        ? '.pdf'
+        : throw const FormatException('Escolha um EPUB, HTML ou PDF.');
+    return safe.length > extension.length &&
+            safe.toLowerCase().endsWith(extension)
+        ? safe
+        : 'Livro$extension';
   }
 
   /// An attachment badge can check the header row without loading any bytes.
@@ -132,17 +151,40 @@ CREATE TABLE epub_chunks (
   }
 
   /// Null means no attachment; a null value in the record is legacy metadata.
-  Future<({int? numberedPages, bool exists})?> pagination(String bookId) async {
+  Future<({int? numberedPages, bool exists, String filename})?> pagination(
+    String bookId,
+  ) async {
     final rows = await (await _open()).query(
       'epub_documents',
-      columns: ['numbered_pages'],
+      columns: ['numbered_pages', 'filename'],
       where: 'id = ?',
       whereArgs: [_key(bookId)],
       limit: 1,
     );
     return rows.isEmpty
         ? null
-        : (numberedPages: rows.single['numbered_pages'] as int?, exists: true);
+        : (
+            numberedPages: rows.single['numbered_pages'] as int?,
+            exists: true,
+            filename: rows.single['filename'] as String,
+          );
+  }
+
+  /// Only the opted-in thumbnail, never the EPUB payload.
+  Future<Uint8List?> readCover(String bookId) async {
+    final rows = await (await _open()).query(
+      'epub_documents',
+      columns: ['chosen_cover'],
+      where: 'id = ?',
+      whereArgs: [_key(bookId)],
+      limit: 1,
+    );
+    final bytes = rows.singleOrNull?['chosen_cover'];
+    return bytes is Uint8List &&
+            bytes.isNotEmpty &&
+            bytes.length <= maxCoverBytes
+        ? bytes
+        : null;
   }
 
   Future<LocalEpubDocument?> read(String bookId) async {
@@ -157,9 +199,8 @@ CREATE TABLE epub_chunks (
       if (rows.isEmpty) return null;
       final row = rows.single;
       final size = row['byte_count'] as int;
-      if (size <= 0 || size > maxFileBytes) {
-        throw const FormatException('Tamanho de EPUB inválido.');
-      }
+      final filename = row['filename'] as String;
+      _validateSize(size, filename);
       final bytes = Uint8List(size);
       for (
         var position = 0, sequence = 0;
@@ -176,19 +217,40 @@ CREATE TABLE epub_chunks (
         final data = chunk.singleOrNull?['data'];
         final end = (position + _chunkBytes).clamp(0, size).toInt();
         if (data is! Uint8List || data.length != end - position) {
-          throw const FormatException('EPUB local incompleto.');
+          throw const FormatException('Arquivo de leitura local incompleto.');
         }
         bytes.setRange(position, end, data);
       }
-      if (!_zipHeader(bytes)) {
-        throw const FormatException('EPUB local inválido.');
-      }
+      _validateHeader(bytes, filename);
       return LocalEpubDocument(
         bytes: bytes,
-        filename: row['filename'] as String,
+        filename: filename,
         location: row['location'] as String?,
       );
     });
+  }
+
+  static void _validateSize(int size, String filename) {
+    final isHtml = LocalEpub.isHtmlFilename(filename);
+    final limit = isHtml ? LocalEpub.maxHtmlBytes : maxFileBytes;
+    if (size <= 0 || size > limit) {
+      throw FormatException(
+        isHtml
+            ? 'Escolha um HTML de até 2 MiB.'
+            : 'Escolha um EPUB ou PDF de até 32 MiB.',
+      );
+    }
+  }
+
+  static void _validateHeader(Uint8List bytes, String filename) {
+    if (LocalEpub.isHtmlFilename(filename)) return;
+    if (isLocalPdfName(filename)) {
+      if (!hasLocalPdfHeader(bytes)) {
+        throw const FormatException('PDF local inválido.');
+      }
+    } else if (!_zipHeader(bytes)) {
+      throw const FormatException('EPUB local inválido.');
+    }
   }
 
   Future<void> save(
@@ -196,29 +258,40 @@ CREATE TABLE epub_chunks (
     Uint8List bytes, {
     required String filename,
     int? numberedPages,
+    Uint8List? cover,
   }) async {
     final id = _key(bookId);
-    if (bytes.length > maxFileBytes) {
-      throw const FormatException('O limite por EPUB é 32 MiB.');
-    }
-    if (!_zipHeader(bytes)) throw const FormatException('EPUB inválido.');
+    final safeFilename = _safeFilename(filename);
+    _validateSize(bytes.length, safeFilename);
+    _validateHeader(bytes, safeFilename);
     // Capture caller-owned data before any asynchronous write.
     final data = Uint8List.fromList(bytes);
+    if (cover != null &&
+        (cover.isEmpty ||
+            cover.length > maxCoverBytes ||
+            LocalEpub.isHtmlFilename(safeFilename))) {
+      throw const FormatException('Capa local inválida.');
+    }
+    final chosenCover = cover == null ? null : Uint8List.fromList(cover);
     await (await _open()).transaction((txn) async {
       final total = await txn.rawQuery(
-        'SELECT COALESCE(SUM(byte_count), 0) AS total '
+        'SELECT COALESCE(SUM(byte_count + COALESCE(length(chosen_cover), 0)), 0) AS total '
         'FROM epub_documents WHERE id != ?',
         [id],
       );
-      if ((total.single['total'] as int) + data.length > maxLocalBytes) {
+      if ((total.single['total'] as int) +
+              data.length +
+              (chosenCover?.length ?? 0) >
+          maxLocalBytes) {
         throw const FormatException('Limite de armazenamento local atingido.');
       }
       // Rollback leaves both the existing bytes and its position untouched.
       await txn.delete('epub_documents', where: 'id = ?', whereArgs: [id]);
       await txn.insert('epub_documents', {
         'id': id,
-        'filename': _safeFilename(filename),
+        'filename': safeFilename,
         'byte_count': data.length,
+        'chosen_cover': ?chosenCover,
         if (numberedPages != null)
           'numbered_pages': numberedPages.clamp(0, 20000),
       });

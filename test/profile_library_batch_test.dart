@@ -15,9 +15,9 @@ Future<void> _tap(WidgetTester tester, Finder thing) async {
 }
 
 Future<void> _works(WidgetTester tester) async {
-  await _tap(tester, find.text('Assistindo / Jogando'));
+  await _tap(tester, find.text('Em progresso'));
   await _tap(tester, find.widgetWithText(ListTile, 'Jogos'));
-  expect(find.text('Assistindo / Jogando · Jogos'), findsOneWidget);
+  expect(find.text('Jogando · Jogos'), findsOneWidget);
 }
 
 void main() {
@@ -72,9 +72,8 @@ void main() {
     await _tap(tester, find.text('Favoritar'));
     await _tap(tester, find.text('Cancelar'));
     expect(
-      decodeLibrary(
-        prefs.getString('library_v1')!,
-      ).where((work) => work.favorite),
+      decodeLibrary(prefs.getString('library_v1')!)
+          .where((work) => work.favorite),
       isEmpty,
     );
     expect(find.text('2 selecionadas'), findsOneWidget);
@@ -87,7 +86,7 @@ void main() {
       'dos',
     ]);
     expect(saved.first.rating, 4);
-    expect(find.text('Assistindo / Jogando · Jogos'), findsOneWidget);
+    expect(find.text('Jogando · Jogos'), findsOneWidget);
 
     await _tap(tester, find.byTooltip('Selecionar obras'));
     await _tap(tester, find.byKey(const ValueKey('profile-batch-dos')));

@@ -9,6 +9,184 @@ void main() {
   http.Response json(Object value, [int status = 200]) =>
       http.Response.bytes(utf8.encode(jsonEncode(value)), status);
 
+  test('finds The Extra with a natural-language author connector', () async {
+    final calls = <String>[];
+    final catalog = BookCatalog(
+      MockClient((r) async {
+        calls.add(r.url.host);
+        if (r.url.host == 'www.googleapis.com') return json({}, 429);
+        expect(r.url.host, 'openlibrary.org');
+        expect(r.url.queryParameters['q'], 'The Extra Annie Neugebauer');
+        return json({
+          'docs': [
+            {
+              'key': '/works/OL12W',
+              'title': 'The Other',
+              'author_name': ['Annie Neugebauer'],
+            },
+            {
+              'key': '/works/OL45706261W',
+              'title': 'The Extra',
+              'author_name': ['Annie Neugebauer'],
+            },
+          ],
+        });
+      }),
+    );
+    final results = await catalog.search('The Extra da Annie Neugebauer');
+    expect(results.first.title, 'The Extra');
+    expect(results.first.author, 'Annie Neugebauer');
+    expect(calls, ['www.googleapis.com', 'openlibrary.org']);
+  });
+
+  test('a short title keeps other editions from hiding the Apple match', () async {
+    final catalog = BookCatalog(
+      MockClient((r) async {
+        switch (r.url.host) {
+          case 'www.googleapis.com':
+            return json({}, 429);
+          case 'openlibrary.org':
+            return json({
+              'docs': [
+                {
+                  'key': '/works/OL50W',
+                  'title': 'The Extra',
+                  'author_name': ['Outra pessoa'],
+                },
+              ],
+            });
+          case 'itunes.apple.com':
+            expect(r.url.queryParameters['term'], 'The Extra');
+            if (r.url.queryParameters['country'] == 'us') {
+              return json({'results': []});
+            }
+            expect(r.url.queryParameters['country'], 'br');
+            return json({
+              'results': [
+                {
+                  'kind': 'ebook',
+                  'trackId': 6758211019,
+                  'trackName': 'The Extra',
+                  'artistName': 'Annie Neugebauer',
+                  'trackViewUrl':
+                      'https://books.apple.com/br/book/the-extra/id6758211019',
+                },
+              ],
+            });
+          default:
+            throw StateError('Unexpected request');
+        }
+      }),
+    );
+    final results = await catalog.search('The Extra');
+    expect(results.map((book) => book.author), [
+      'Annie Neugebauer',
+      'Outra pessoa',
+    ]);
+  });
+
+  test(
+    'Open Wide by title finds Jessica Gross in another storefront',
+    () async {
+      final countries = <String>{};
+      final catalog = BookCatalog(
+        MockClient((r) async {
+          switch (r.url.host) {
+            case 'www.googleapis.com':
+              return json({}, 429);
+            case 'openlibrary.org':
+              return json({'docs': []});
+            case 'itunes.apple.com':
+              expect(r.url.queryParameters['term'], 'Open Wide');
+              final country = r.url.queryParameters['country']!;
+              countries.add(country);
+              return json({
+                'results': [
+                  {
+                    'kind': 'ebook',
+                    'trackId': country == 'us' ? 6741887492 : 1111,
+                    'trackName': 'Open Wide',
+                    'artistName': country == 'us'
+                        ? 'Jessica Gross'
+                        : 'Outra pessoa',
+                    'trackViewUrl':
+                        'https://books.apple.com/$country/book/open-wide/'
+                        'id${country == 'us' ? 6741887492 : 1111}',
+                  },
+                ],
+              });
+            default:
+              throw StateError('Unexpected request');
+          }
+        }),
+      );
+      final results = await catalog.search('Open Wide');
+      expect(countries, {'br', 'us'});
+      expect(results.map((book) => book.author), [
+        'Outra pessoa',
+        'Jessica Gross',
+      ]);
+    },
+  );
+
+  test(
+    'Apple results collapse regional IDs, keeping the covered edition',
+    () async {
+      Map<String, Object> apple(
+        int id,
+        String title,
+        String author, [
+        String artwork = '',
+      ]) => {
+        'kind': 'ebook',
+        'trackId': id,
+        'trackName': title,
+        'artistName': author,
+        'trackViewUrl': 'https://books.apple.com/br/book/sample/id$id',
+        'artworkUrl100': artwork,
+        'description': '<p>Sinopse de teste.</p>',
+      };
+      const title = 'Find Me Where It Ends';
+      final api = BookCatalog(
+        MockClient((r) async {
+          switch (r.url.host) {
+            case 'www.googleapis.com':
+              return json({}, 429);
+            case 'openlibrary.org':
+              return json({'docs': []});
+            case 'itunes.apple.com':
+              return json({
+                'results': [
+                  apple(
+                    6758952748,
+                    title,
+                    'Cassandra Khaw',
+                    'https://mzstatic.invalid/image/thumb/wrong.jpg',
+                  ),
+                  apple(
+                    6762310150,
+                    title,
+                    'Cassandra Khaw',
+                    'https://is1-ssl.mzstatic.com/image/thumb/cover.jpg',
+                  ),
+                  apple(303, title, 'Outra autora'),
+                ],
+              });
+            default:
+              throw StateError('Unexpected request');
+          }
+        }),
+      );
+      final results = await api.search(title);
+      expect(results.map((book) => book.id), [
+        'applebooks:6762310150',
+        'applebooks:303',
+      ]);
+      expect(results.first.coverUrl, endsWith('/cover.jpg'));
+      expect(results.first.description, 'Sinopse de teste.');
+    },
+  );
+
   test('exact ISBN uses edition cover and linked work synopsis', () async {
     var calls = 0;
     final api = BookCatalog(
@@ -116,6 +294,7 @@ void main() {
         MockClient((r) async {
           calls.add(r.url.host);
           if (r.url.host == 'www.googleapis.com') return json({}, 429);
+          if (r.url.host == 'itunes.apple.com') return json({'results': []});
           return json({
             'docs': [
               {
@@ -133,7 +312,12 @@ void main() {
       expect(result.id, 'openlibrary:/works/OL1W');
       expect(result.isbn, isEmpty);
       expect(result.pageCount, isNull);
-      expect(calls, ['www.googleapis.com', 'openlibrary.org']);
+      expect(calls, [
+        'www.googleapis.com',
+        'openlibrary.org',
+        'itunes.apple.com',
+        'itunes.apple.com',
+      ]);
     },
   );
 }

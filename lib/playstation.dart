@@ -1,8 +1,11 @@
 import 'app_failure.dart';
+
 import 'dart:convert';
+
 import 'integration_http.dart';
 
 import 'package:http/http.dart' as http;
+
 import 'library.dart';
 import 'game_details_cache.dart';
 
@@ -403,9 +406,8 @@ class PlayStationApi {
 
 int? parsePlayDuration(Object? value) {
   if (value is! String) return null;
-  final match = RegExp(
-    r'^P(?:(\d+)D)?T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$',
-  ).firstMatch(value);
+  final match = RegExp(r'^P(?:(\d+)D)?T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$')
+      .firstMatch(value);
   if (match == null || [1, 2, 3, 4].every((i) => match[i] == null)) return null;
   int n(int i) => int.tryParse(match[i] ?? '') ?? 0;
   return n(1) * 1440 + n(2) * 60 + n(3) + n(4) ~/ 60;

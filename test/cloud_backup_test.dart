@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -30,9 +31,9 @@ void main() {
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       expect(body['expected_revision'], 2);
       expect(
-        validateCloudPayload(
-          Map<String, dynamic>.from(body['snapshot'] as Map),
-        ).single.kind,
+        validateCloudPayload(Map<String, dynamic>.from(body['snapshot'] as Map))
+            .single
+            .kind,
         MediaKind.book,
       );
       return http.Response('{"code":"PGRST202"}', 404);
@@ -521,9 +522,8 @@ void main() {
     });
     addTearDown(client.close);
     await expectLater(
-      MiauCloud(
-        client,
-      ).resetPassword('test@example.com', '123456', 'new-password'),
+      MiauCloud(client)
+          .resetPassword('test@example.com', '123456', 'new-password'),
       throwsA(isA<CloudFailure>()),
     );
     expect(calls, 1);

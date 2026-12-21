@@ -157,19 +157,13 @@ Future<EpisodeRelease?> upcomingRelease(
       final movie = identifiers.firstWhere(
         (id) => id.startsWith('tmdb:movie:'),
       );
-      final row =
-          await catalog.get(
-                Uri.https(
-                  'api.themoviedb.org',
-                  '/3/movie/${movie.split(':').last}',
-                  {
-                    'api_key': tmdb,
-                    'language': 'pt-BR',
-                    'append_to_response': 'external_ids',
-                  },
-                ),
-              )
-              as JsonMap;
+      final row = await catalog.get(
+        Uri.https('api.themoviedb.org', '/3/movie/${movie.split(':').last}', {
+          'api_key': tmdb,
+          'language': 'pt-BR',
+          'append_to_response': 'external_ids',
+        }),
+      ) as JsonMap;
       return make(
         'Estreia',
         releaseDate(cleanText(row['release_date']), reminderHour),
@@ -179,13 +173,11 @@ Future<EpisodeRelease?> upcomingRelease(
     }
     if (entry.kind == MediaKind.game && rawg.isNotEmpty) {
       final game = identifiers.firstWhere((id) => id.startsWith('rawg:'));
-      final row =
-          await catalog.get(
-                Uri.https('api.rawg.io', '/api/games/${game.split(':').last}', {
-                  'key': rawg,
-                }),
-              )
-              as JsonMap;
+      final row = await catalog.get(
+        Uri.https('api.rawg.io', '/api/games/${game.split(':').last}', {
+          'key': rawg,
+        }),
+      ) as JsonMap;
       if (row['tba'] == true) return null;
       return make(
         'Lançamento',
@@ -198,9 +190,9 @@ Future<EpisodeRelease?> upcomingRelease(
   }
 
   if (entry.id.startsWith('tvmaze:')) {
-    final rows =
-        await catalog.get(Uri.https('api.tvmaze.com', '/shows/$id/episodes'))
-            as List;
+    final rows = await catalog.get(
+      Uri.https('api.tvmaze.com', '/shows/$id/episodes'),
+    ) as List;
     EpisodeRelease? earliest;
     for (final raw in rows) {
       if (raw is! JsonMap) continue;
@@ -225,14 +217,12 @@ Future<EpisodeRelease?> upcomingRelease(
   }
   if (entry.id.startsWith('tmdb:tv:')) {
     if (tmdb.isEmpty) return null;
-    final data =
-        await catalog.get(
-              Uri.https('api.themoviedb.org', '/3/tv/$id', {
-                'api_key': tmdb,
-                'language': 'pt-BR',
-              }),
-            )
-            as JsonMap;
+    final data = await catalog.get(
+      Uri.https('api.themoviedb.org', '/3/tv/$id', {
+        'api_key': tmdb,
+        'language': 'pt-BR',
+      }),
+    ) as JsonMap;
     final row = data['next_episode_to_air'];
     if (row is! JsonMap) return null;
     final season = row['season_number'];

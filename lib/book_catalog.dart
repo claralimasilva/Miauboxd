@@ -79,8 +79,7 @@ class BookCatalog {
             },
             'limit': '20',
             'page': '$page',
-            'fields':
-                'key,title,author_name,cover_i,editions,editions.title,editions.language',
+            'fields': 'key,title,author_name,cover_i,editions,editions.title,editions.language',
           }),
         );
         if (data == null || data['docs'] is! List) {
@@ -106,9 +105,9 @@ class BookCatalog {
   Future<BookEdition?> details(String id, String isbn) async {
     final exact = _isbn(isbn.isEmpty ? id : isbn);
     final workId = _workKey(id.replaceFirst('openlibrary:', ''));
-    final googleId = RegExp(
-      r'^google:([A-Za-z0-9_-]{1,40})$',
-    ).firstMatch(id)?.group(1);
+    final googleId = RegExp(r'^google:([A-Za-z0-9_-]{1,40})$')
+        .firstMatch(id)
+        ?.group(1);
     if (exact.isEmpty && workId.isEmpty && googleId == null) return null;
     final results = await _cached('detail:$exact:$workId:$googleId', () async {
       var work = workId;
@@ -168,9 +167,10 @@ class BookCatalog {
         final row = await _json(Uri.https('openlibrary.org', '$work.json'));
         if (_text(row?['key']) == work) {
           final description = row?['description'];
-          final image = _list(
-            row?['covers'],
-          ).map(_pages).whereType<int>().firstOrNull;
+          final image = _list(row?['covers'])
+              .map(_pages)
+              .whereType<int>()
+              .firstOrNull;
           book = _detailsMerge(
             book,
             BookEdition(
@@ -262,7 +262,10 @@ class BookCatalog {
         .toList();
     if (isbn.isNotEmpty && parsed.isNotEmpty) return _rank(parsed);
     if (parsed.any((book) => _matches(book, query))) {
-      return _rankSearch(parsed, query);
+      final shortTitle = _shortTitleSearch(query, parsed);
+      return shortTitle || _needsCover(query, parsed)
+          ? _withAppleBooks(parsed, query, query, international: shortTitle)
+          : _rankSearch(parsed, query);
     }
 
     if (isbn.isNotEmpty) {
@@ -277,37 +280,74 @@ class BookCatalog {
       return book == null ? [] : [book];
     }
 
+    final qualified = _authorQualifiedTitle(query);
+    final providerQuery = qualified == null
+        ? query
+        : '${qualified.title} ${qualified.author}';
     final open = await _json(
       Uri.https('openlibrary.org', '/search.json', {
-        'q': query,
+        'q': providerQuery,
         'limit': '20',
         'lang': 'pt',
-        'fields':
-            'key,title,author_name,cover_i,editions,editions.title,editions.language',
+        'fields': 'key,title,author_name,cover_i,editions,editions.title,editions.language',
       }),
     );
     final works = _list(open?['docs']).map(_openWork).whereType<BookEdition>();
     final known = [...parsed, ...works];
-    if (known.any((book) => _matches(book, query))) {
+    final shortTitle = _shortTitleSearch(query, known);
+    if (!shortTitle &&
+        !_needsCover(query, known) &&
+        known.any((book) => _matches(book, query))) {
       return _rankSearch(known, query);
     }
-
-    // The local Apple Books storefront can expose translated titles not
-    // indexed in the global catalogs. Only use factual metadata and its link.
-    final apple = await _json(
-      Uri.https('itunes.apple.com', '/search', {
-        'term': query,
-        'country': 'br',
-        'media': 'ebook',
-        'entity': 'ebook',
-        'limit': '12',
-      }),
+    return _withAppleBooks(
+      known,
+      query,
+      providerQuery,
+      international: shortTitle,
     );
-    final ebooks = _list(apple?['results'])
-        .map(_apple)
-        .whereType<BookEdition>()
-        .where((book) => _matches(book, query));
-    return _rankSearch([...known, ...ebooks], query);
+  }
+
+  Future<List<BookEdition>> _withAppleBooks(
+    Iterable<BookEdition> known,
+    String query,
+    String providerQuery, {
+    required bool international,
+  }) async {
+    Future<List<BookEdition>> storefront(String country) async {
+      final apple = await _json(
+        Uri.https('itunes.apple.com', '/search', {
+          'term': providerQuery,
+          'country': country,
+          'media': 'ebook',
+          'entity': 'ebook',
+          'limit': '12',
+        }),
+      );
+      return _list(apple?['results'])
+          .map(_apple)
+          .whereType<BookEdition>()
+          .where((book) => _matches(book, query))
+          .toList();
+    }
+
+    if (!international) {
+      return _rankSearch([...known, ...await storefront('br')], query);
+    }
+
+    // A regional catalog may contain a different exact-title edition. Check
+    // both stores concurrently and alternate their ranked results.
+    final [local, other] = await Future.wait([
+      storefront('br'),
+      storefront('us'),
+    ]);
+    return _rankSearch([
+      for (var i = 0; i < local.length || i < other.length; i++) ...[
+        if (i < local.length) local[i],
+        if (i < other.length) other[i],
+      ],
+      ...known,
+    ], query);
   }
 
   static List<String> _tokens(String text) {
@@ -329,10 +369,57 @@ class BookCatalog {
         .toList();
   }
 
+  static final _authorConnector = RegExp(
+    r"^(.+)\s+(?:da|das|de|do|dos|por|by)\s+([\p{L}][\p{L}'.’-]*(?:\s+[\p{L}][\p{L}'.’-]*){1,4})$",
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  static ({String title, String author})? _authorQualifiedTitle(String query) {
+    final match = _authorConnector.firstMatch(query);
+    if (match == null) return null;
+    return (title: match[1]!.trim(), author: match[2]!.trim());
+  }
+
+  static bool _shortTitleSearch(String query, Iterable<BookEdition> books) {
+    final terms = _tokens(query);
+    if (terms.length != 2) return false;
+    final title = terms.join(' ');
+    // An exact and complete edition already satisfies the search without
+    // introducing two more calls. Incomplete or ambiguous results may not.
+    if (books.any(
+      (book) =>
+          _tokens(book.title).join(' ') == title &&
+          book.isbn.isNotEmpty &&
+          book.coverUrl.isNotEmpty &&
+          book.description.isNotEmpty,
+    )) {
+      return false;
+    }
+    if (books.any((book) => _tokens(book.title).take(2).join(' ') == title)) {
+      return true;
+    }
+    // Keep a clear author-only search on its original path.
+    return !books.any((book) => _tokens(book.author).join(' ') == title);
+  }
+
+  static bool _needsCover(String query, Iterable<BookEdition> books) {
+    final title = _tokens(query).join(' ');
+    final exact = books.where((book) => _tokens(book.title).join(' ') == title);
+    return exact.isNotEmpty && exact.every((book) => book.coverUrl.isEmpty);
+  }
+
   static bool _matches(BookEdition book, String query) {
     final terms = _tokens(query);
     final metadata = _tokens('${book.title} ${book.author}').toSet();
-    return terms.isNotEmpty && terms.every(metadata.contains);
+    if (terms.isNotEmpty && terms.every(metadata.contains)) return true;
+
+    final qualified = _authorQualifiedTitle(query);
+    if (qualified == null) return false;
+    final author = _tokens(book.author).toSet();
+    return _tokens(qualified.title).join(' ') ==
+            _tokens(book.title).join(' ') &&
+        _tokens(qualified.author).every(author.contains);
   }
 
   static List<BookEdition> _rankSearch(
@@ -340,13 +427,43 @@ class BookCatalog {
     String query,
   ) {
     final keywords = _tokens(query).join(' ');
-    final ranked = _rank(books);
+    final ranked = _rank(_collapseAppleEditions(books));
     final matches = ranked.where((book) => _matches(book, query)).toList();
     return [
-      ...matches.where((book) => _tokens(book.title).join(' ') == keywords),
+      ...matches.where(
+        (book) =>
+            _tokens(book.title).join(' ') == keywords &&
+            book.coverUrl.isNotEmpty,
+      ),
+      ...matches.where(
+        (book) =>
+            _tokens(book.title).join(' ') == keywords && book.coverUrl.isEmpty,
+      ),
       ...matches.where((book) => _tokens(book.title).join(' ') != keywords),
       ...ranked.where((book) => !_matches(book, query)),
     ].take(20).toList();
+  }
+
+  static List<BookEdition> _collapseAppleEditions(Iterable<BookEdition> books) {
+    final byWork = <(String, String), int>{};
+    final results = <BookEdition>[];
+    for (final book in books) {
+      final author = _tokens(book.author).join(' ');
+      if (book.provider != 'Apple Books' || author.isEmpty) {
+        results.add(book);
+        continue;
+      }
+      final key = (_tokens(book.title).join(' '), author);
+      final previous = byWork[key];
+      if (previous == null) {
+        byWork[key] = results.length;
+        results.add(book);
+      } else if (results[previous].coverUrl.isEmpty &&
+          book.coverUrl.isNotEmpty) {
+        results[previous] = book;
+      }
+    }
+    return results;
   }
 
   static BookEdition? _apple(dynamic value) {
@@ -368,10 +485,28 @@ class BookCatalog {
       id: 'applebooks:$id',
       title: title,
       author: _text(item?['artistName']),
-      sourceUrl: link.replace(query: '').toString(),
+      coverUrl: _appleCoverUrl(item?['artworkUrl100']),
+      description: _text(item?['description'])
+          .replaceAll(RegExp(r'<[^>]+>'), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim(),
+      sourceUrl: link.toString().split(RegExp(r'[?#]')).first,
       publicationDate: _text(item?['releaseDate']).split('T').first,
       provider: 'Apple Books',
     );
+  }
+
+  static String _appleCoverUrl(dynamic value) {
+    final url = Uri.tryParse(_text(value));
+    if (url == null ||
+        url.scheme != 'https' ||
+        url.port != 443 ||
+        url.userInfo.isNotEmpty ||
+        !RegExp(r'^is[1-9]\d*-ssl\.mzstatic\.com$').hasMatch(url.host) ||
+        !url.path.startsWith('/image/thumb/')) {
+      return '';
+    }
+    return url.toString().split(RegExp(r'[?#]')).first;
   }
 
   Future<Map<String, dynamic>?> _json(Uri uri) async {
@@ -495,9 +630,11 @@ class BookCatalog {
   };
   static String _join(Object? value) =>
       _list(value).map(_text).where((i) => i.isNotEmpty).join(', ');
-  static String _names(Object? value) => _list(
-    value,
-  ).map((v) => _text(_map(v)?['name'])).where((i) => i.isNotEmpty).join(', ');
+  static String _names(Object? value) =>
+      _list(value)
+          .map((v) => _text(_map(v)?['name']))
+          .where((i) => i.isNotEmpty)
+          .join(', ');
   static int? _pages(Object? value) {
     final number = int.tryParse(_text(value));
     return number != null && number > 0 ? number : null;

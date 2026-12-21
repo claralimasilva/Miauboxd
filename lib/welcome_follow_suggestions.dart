@@ -42,9 +42,8 @@ class _WelcomeFollowSuggestionsPageState
       });
     }
     try {
-      final profile = await SocialProfiles(
-        _cloud,
-      ).read(expectedUser: widget.user);
+      final profile = await SocialProfiles(_cloud)
+          .read(expectedUser: widget.user);
       final people = await _connections.welcomeSuggestions(
         expectedUser: widget.user,
       );
@@ -78,9 +77,8 @@ class _WelcomeFollowSuggestionsPageState
     ).push<void>(MaterialPageRoute(builder: (_) => const SocialProfilePage()));
     if (!mounted) return;
     try {
-      final profile = await SocialProfiles(
-        _cloud,
-      ).read(expectedUser: widget.user);
+      final profile = await SocialProfiles(_cloud)
+          .read(expectedUser: widget.user);
       if (mounted) setState(() => _hasProfile = profile != null);
     } catch (_) {
       if (mounted) setState(() => _failed = true);

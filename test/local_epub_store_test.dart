@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -44,6 +45,39 @@ void main() {
     expect(first.filename, 'A.epub');
     expect(first.location, '{"chapter":2}');
     expect((await store.read('a'))!.bytes.last, 20);
+  });
+
+  test('HTML and EPUB share local storage without a schema change', () async {
+    final bytes = Uint8List.fromList(utf8.encode('<p>Capítulo em HTML.</p>'));
+    await store.save('html', bytes, filename: 'Fanfic.HTM');
+    await store.updateLocation('html', 'epub-v1:2');
+    await store.save(
+      'epub',
+      synthetic(10),
+      filename: 'Livro.epub',
+      numberedPages: 42,
+    );
+    await store.close();
+
+    final read = (await store.read('html'))!;
+    expect(read.filename, 'Fanfic.HTM');
+    expect((await store.pagination('html'))?.filename, 'Fanfic.HTM');
+    expect((await store.pagination('html'))?.numberedPages, isNull);
+    expect((await store.pagination('epub'))?.numberedPages, 42);
+    expect(read.location, 'epub-v1:2');
+    expect(read.bytes, orderedEquals(bytes));
+    expect((await store.read('epub'))!.filename, 'Livro.epub');
+
+    await store.save('html', synthetic(20), filename: 'Outro.epub');
+    expect((await store.read('html'))!.location, isNull);
+  });
+
+  test('stores only an opted-in cover and clears it on replacement', () async {
+    final cover = Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10]);
+    await store.save('book', synthetic(11), filename: 'One.epub', cover: cover);
+    expect(await store.readCover('book'), orderedEquals(cover));
+    await store.save('book', synthetic(11), filename: 'Other.epub');
+    expect(await store.readCover('book'), isNull);
   });
 
   test('valid replacement clears location and delete is idempotent', () async {

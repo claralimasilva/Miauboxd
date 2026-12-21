@@ -165,38 +165,35 @@ void main() {
     expect(release?.episode, 'Episódio 7');
   });
 
-  test(
-    'provider failure keeps future cached date but inactive entries are excluded',
-    () async {
-      final active = MediaEntry(
-        id: 'tvmaze:1',
-        title: 'Series',
-        kind: MediaKind.series,
-        status: MediaStatus.active,
-      );
-      final paused = MediaEntry(
-        id: 'tvmaze:2',
-        title: 'Paused',
-        kind: MediaKind.series,
-        status: MediaStatus.paused,
-      );
-      final old = EpisodeRelease(
-        entryId: active.id,
-        title: active.title,
-        episode: 'T1 · E2',
-        at: now.add(const Duration(days: 1)),
-        exactTime: true,
-      );
-      final result = await fetchReleases(
-        MockClient((_) async => http.Response('unavailable', 503)),
-        [active, paused],
-        now: now,
-        tmdb: '',
-        reminderHour: 18,
-        previous: [old],
-      );
-      expect(result.single.key, old.key);
-      expect(EpisodeRelease.fromJson(old.toJson()).key, old.key);
-    },
-  );
+  test('provider failure keeps future cached date but inactive entries are excluded', () async {
+    final active = MediaEntry(
+      id: 'tvmaze:1',
+      title: 'Series',
+      kind: MediaKind.series,
+      status: MediaStatus.active,
+    );
+    final paused = MediaEntry(
+      id: 'tvmaze:2',
+      title: 'Paused',
+      kind: MediaKind.series,
+      status: MediaStatus.paused,
+    );
+    final old = EpisodeRelease(
+      entryId: active.id,
+      title: active.title,
+      episode: 'T1 · E2',
+      at: now.add(const Duration(days: 1)),
+      exactTime: true,
+    );
+    final result = await fetchReleases(
+      MockClient((_) async => http.Response('unavailable', 503)),
+      [active, paused],
+      now: now,
+      tmdb: '',
+      reminderHour: 18,
+      previous: [old],
+    );
+    expect(result.single.key, old.key);
+    expect(EpisodeRelease.fromJson(old.toJson()).key, old.key);
+  });
 }

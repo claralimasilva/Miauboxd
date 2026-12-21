@@ -1,8 +1,11 @@
 import 'app_failure.dart';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
 import 'cloud_backup.dart';
 import 'miau_oauth_browser.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -238,8 +241,7 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
           if (mounted) {
             setState(() {
               _codeSent = true;
-              _message =
-                  'Se houver uma conta com esse e-mail, você receberá um código de recuperação.';
+              _message = 'Se houver uma conta com esse e-mail, você receberá um código de recuperação.';
             });
           }
         } else {
@@ -485,9 +487,8 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
                           prefixIcon: Icon(Icons.mail_outline_rounded),
                         ),
                         validator: (value) =>
-                            RegExp(
-                              r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-                            ).hasMatch((value ?? '').trim())
+                            RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+                                .hasMatch((value ?? '').trim())
                             ? null
                             : 'Informe um e-mail válido.',
                       ),
@@ -503,9 +504,8 @@ class _MiauAuthDialogState extends State<MiauAuthDialog>
                             prefixIcon: Icon(Icons.pin_outlined),
                           ),
                           validator: (value) =>
-                              RegExp(
-                                r'^\d{6,10}$',
-                              ).hasMatch((value ?? '').trim())
+                              RegExp(r'^\d{6,10}$')
+                                  .hasMatch((value ?? '').trim())
                               ? null
                               : 'Confira o código.',
                         ),

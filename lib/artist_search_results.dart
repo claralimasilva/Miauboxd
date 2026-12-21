@@ -186,8 +186,7 @@ class _ArtistSearchResultsState extends State<ArtistSearchResults> {
                   Uri.https('graphql.anilist.co', '/'),
                   headers: {'Content-Type': 'application/json'},
                   body: jsonEncode({
-                    'query':
-                        'query(\$q:String,\$p:Int){Page(page:\$p,perPage:20){pageInfo{hasNextPage} staff(search:\$q,sort:SEARCH_MATCH){id name{full} image{medium}}}}',
+                    'query': 'query(\$q:String,\$p:Int){Page(page:\$p,perPage:20){pageInfo{hasNextPage} staff(search:\$q,sort:SEARCH_MATCH){id name{full} image{medium}}}}',
                     'variables': {'q': query, 'p': next},
                   }),
                 )

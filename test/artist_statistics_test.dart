@@ -116,39 +116,36 @@ void main() {
     },
   );
 
-  test(
-    'cached metadata is persisted, merges roles and does not rewrite unchanged data',
-    () async {
-      final prefs = await SharedPreferences.getInstance();
-      final work = film(1);
-      await ArtistCreditIndex.remember(prefs, [
-        (work, [actor]),
-      ]);
-      final original = prefs.getString(ArtistCreditIndex.key);
-      await ArtistCreditIndex.remember(prefs, [
-        (work, [actor]),
-      ]);
-      expect(prefs.getString(ArtistCreditIndex.key), original);
-      await Future.wait([
-        ArtistCreditIndex.remember(prefs, [
-          (work, [director]),
-        ]),
-        ArtistCreditIndex.remember(prefs, [
-          (work, [other]),
-        ]),
-      ]);
-      final credits = ArtistCreditIndex.forWork(
-        await ArtistCreditIndex.read(prefs),
-        work,
-      );
-      expect(credits.map((c) => (c.id, c.role)).toSet(), {
-        (actor.id, actor.role),
-        (director.id, director.role),
-        (other.id, other.role),
-      });
-      expect(ArtistCreditIndex.decode('invalid'), isEmpty);
-    },
-  );
+  test('cached metadata is persisted, merges roles and does not rewrite unchanged data', () async {
+    final prefs = await SharedPreferences.getInstance();
+    final work = film(1);
+    await ArtistCreditIndex.remember(prefs, [
+      (work, [actor]),
+    ]);
+    final original = prefs.getString(ArtistCreditIndex.key);
+    await ArtistCreditIndex.remember(prefs, [
+      (work, [actor]),
+    ]);
+    expect(prefs.getString(ArtistCreditIndex.key), original);
+    await Future.wait([
+      ArtistCreditIndex.remember(prefs, [
+        (work, [director]),
+      ]),
+      ArtistCreditIndex.remember(prefs, [
+        (work, [other]),
+      ]),
+    ]);
+    final credits = ArtistCreditIndex.forWork(
+      await ArtistCreditIndex.read(prefs),
+      work,
+    );
+    expect(credits.map((c) => (c.id, c.role)).toSet(), {
+      (actor.id, actor.role),
+      (director.id, director.role),
+      (other.id, other.role),
+    });
+    expect(ArtistCreditIndex.decode('invalid'), isEmpty);
+  });
 
   test(
     'bounded metadata index never stores private library contents',

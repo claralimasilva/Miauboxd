@@ -2,15 +2,226 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:html/dom.dart' as dom;
+import 'package:html/parser.dart' as html;
 import 'package:xml/xml.dart';
 
+import 'ao3_import_metadata.dart';
+import 'local_book_css.dart';
+
+class LocalBookFileMetadata {
+  const LocalBookFileMetadata({
+    this.title = '',
+    this.author = '',
+    this.publisher = '',
+    this.synopsis = '',
+    this.characters = const [],
+    this.ao3WorkUrl,
+  });
+
+  final String title;
+  final String author;
+  final String publisher;
+  final String synopsis;
+  final List<String> characters;
+  final Uri? ao3WorkUrl;
+}
+
+String _metadataText(String? value, int max) {
+  final clean = _clean(value ?? '');
+  return clean.length <= max ? clean : clean.substring(0, max);
+}
+
 class LocalEpub {
-  LocalEpub._(this.title, List<LocalEpubChapter> chapters, this.numberedPages)
-    : chapters = List.unmodifiable(chapters);
+  LocalEpub._(
+    this.title,
+    List<LocalEpubChapter> chapters,
+    this.numberedPages,
+    this.metadata,
+  ) : chapters = List.unmodifiable(chapters);
 
   final String title;
   final int? numberedPages;
+  final LocalBookFileMetadata metadata;
   final List<LocalEpubChapter> chapters;
+
+  static const maxHtmlBytes = 2 * 1024 * 1024;
+
+  static bool isHtmlFilename(String filename) {
+    final lower = filename.toLowerCase().trim();
+    return lower.endsWith('.html') || lower.endsWith('.htm');
+  }
+
+  static LocalEpub parseAttachment((String, Uint8List) file) =>
+      isHtmlFilename(file.$1) ? parseHtml(file.$2) : parse(file.$2);
+
+  static LocalEpub parseHtml(Uint8List bytes) {
+    if (bytes.isEmpty || bytes.length > maxHtmlBytes) {
+      throw const FormatException('Escolha um HTML de até 2 MiB.');
+    }
+    late final String source;
+    try {
+      source = utf8.decode(bytes);
+    } on FormatException {
+      throw const FormatException('Salve o arquivo HTML como UTF-8.');
+    }
+    // Don't accept arbitrary plain text or mislabelled binary attachments.
+    if (!RegExp(
+          r'<(?:!doctype\s+html|html|head|body|article|main|div|p|h[1-6]|section|blockquote|pre)(?=[\s/>])',
+          caseSensitive: false,
+        ).hasMatch(source) ||
+        source.contains('\u0000')) {
+      throw const FormatException('O arquivo não é um HTML válido.');
+    }
+    // The HTML5 parser creates an inert Dart tree, never a browser DOM.
+    final doc = html.parse(source);
+    final body = doc.body;
+    if (body == null) {
+      throw const FormatException('O HTML não tem texto legível.');
+    }
+    final title = _clean(doc.querySelector('title')?.text ?? '');
+    final ao3 = Ao3ImportMetadata.tryParse(bytes);
+    String? headMeta(String name) =>
+        doc.head?.querySelector('meta[name="$name"]')?.attributes['content'];
+    final metadata = LocalBookFileMetadata(
+      title: _metadataText(ao3?.title ?? title, 300),
+      author: _metadataText(
+        ao3 != null && ao3.authors.isNotEmpty
+            ? ao3.authors.join(', ')
+            : headMeta('author'),
+        240,
+      ),
+      publisher: _metadataText(headMeta('publisher'), 240),
+      synopsis: _metadataText(
+        ao3 != null && ao3.summary.isNotEmpty
+            ? ao3.summary
+            : headMeta('description'),
+        4000,
+      ),
+      characters: ao3?.characters ?? const [],
+      ao3WorkUrl: ao3?.workUrl,
+    );
+    final content = doc.getElementById('chapters') ?? body;
+    final rules = _styleRules(doc.querySelectorAll('style').map((e) => e.text));
+    Map<String, Object> elementStyle(
+      dom.Element element,
+      Map<String, Object> inherited,
+    ) => LocalBookCss.resolve(
+      rules,
+      element.localName ?? '',
+      element.attributes['class'],
+      element.attributes['style'],
+      inherited,
+    );
+    final rootStyle = doc.documentElement == null
+        ? const <String, Object>{}
+        : elementStyle(doc.documentElement!, const {});
+    final inherited = identical(content, body)
+        ? rootStyle
+        : elementStyle(body, rootStyle);
+    final chapter = _semanticChapter<dom.Node>(
+      content,
+      title,
+      textOf: (node) => node is dom.Text ? node.data : null,
+      nameOf: (node) => node is dom.Element ? node.localName : null,
+      isHidden: (node) =>
+          node is dom.Element &&
+          (node.attributes.containsKey('hidden') ||
+              node.attributes['aria-hidden'] == 'true'),
+      childrenOf: (node) => node.nodes,
+      inheritedCss: inherited,
+      resolveCss: (node, inherited) =>
+          node is dom.Element ? elementStyle(node, inherited) : inherited,
+    );
+    if (chapter == null) {
+      throw const FormatException('O HTML não tem texto legível.');
+    }
+    return LocalEpub._(
+      title.isNotEmpty
+          ? title
+          : (chapter.title.isEmpty ? 'Sem título' : chapter.title),
+      [chapter],
+      null,
+      metadata,
+    );
+  }
+
+  /// The raster cover declared in the package, never a remote or SVG resource.
+  static Uint8List? readEmbeddedCover(Uint8List bytes) {
+    try {
+      final zip = _EpubZip(bytes);
+      if (ascii.decode(zip.read('mimetype')) != 'application/epub+zip' ||
+          zip.entries.containsKey('META-INF/encryption.xml') ||
+          zip.entries.containsKey('META-INF/rights.xml')) {
+        return null;
+      }
+      final container = _xml(zip.read('META-INF/container.xml'));
+      final packagePath = _resolve(
+        '',
+        _elements(
+              container,
+              'rootfile',
+            ).firstOrNull?.getAttribute('full-path') ??
+            '',
+      );
+      final package = _xml(zip.read(packagePath)).rootElement;
+      final manifest = _elements(package, 'manifest').firstOrNull;
+      if (manifest == null) return null;
+      final items = _elements(manifest, 'item').toList();
+      final epub3 = items
+          .where(
+            (item) => (item.getAttribute('properties') ?? '')
+                .split(RegExp(r'\s+'))
+                .contains('cover-image'),
+          )
+          .toList();
+      if (epub3.length > 1) return null;
+      final metadata = _elements(package, 'metadata').firstOrNull;
+      final legacy = metadata == null
+          ? null
+          : _elements(metadata, 'meta')
+                .where((meta) => meta.getAttribute('name') == 'cover')
+                .firstOrNull
+                ?.getAttribute('content');
+      final item =
+          epub3.singleOrNull ??
+          (legacy == null || legacy.isEmpty
+              ? null
+              : items
+                    .where((item) => item.getAttribute('id') == legacy)
+                    .toList()
+                    .singleOrNull);
+      if (item == null) return null;
+      final type = item.getAttribute('media-type');
+      if (type != 'image/jpeg' && type != 'image/png') return null;
+      final parent = packagePath.contains('/')
+          ? packagePath.substring(0, packagePath.lastIndexOf('/') + 1)
+          : '';
+      final path = _resolve(parent, item.getAttribute('href') ?? '');
+      final entry = zip.entries[path];
+      if (entry == null || entry.$3 > 1024 * 1024) return null;
+      final cover = zip.read(path);
+      const pngHeader = [137, 80, 78, 71, 13, 10, 26, 10];
+      final png =
+          pngHeader.length <= cover.length &&
+          List.generate(
+            pngHeader.length,
+            (i) => cover[i] == pngHeader[i],
+          ).every((it) => it);
+      final jpeg =
+          cover.length >= 3 &&
+          cover[0] == 0xff &&
+          cover[1] == 0xd8 &&
+          cover[2] == 0xff;
+      return (type == 'image/png' && png) || (type == 'image/jpeg' && jpeg)
+          ? cover
+          : null;
+    } on FormatException {
+      return null;
+    } on _InvalidEpub {
+      return null;
+    }
+  }
 
   static LocalEpub parse(Uint8List bytes) {
     try {
@@ -46,6 +257,47 @@ class LocalEpub {
             ? ''
             : _elements(metadata, 'title').firstOrNull?.innerText ?? '',
       );
+      const dc = 'http://purl.org/dc/elements/1.1/';
+      Iterable<XmlElement> fields(String name) =>
+          metadata?.childElements.where(
+            (element) =>
+                element.name.local == name && element.name.namespaceUri == dc,
+          ) ??
+          const <XmlElement>[];
+      final description = fields('description').firstOrNull?.innerText;
+      var synopsis = '';
+      if (description != null && description.length <= 32000) {
+        final fragment = html.parseFragment(description);
+        for (final excluded in fragment.querySelectorAll(
+          'script, style, iframe, object, embed, template',
+        )) {
+          excluded.remove();
+        }
+        synopsis = _metadataText(fragment.text, 4000);
+      }
+      final ao3Ids = <int>{
+        for (final item in [...fields('source'), ...fields('identifier')])
+          ?Ao3ImportMetadata.workIdFromUrl(item.innerText),
+      };
+      final fileMetadata = LocalBookFileMetadata(
+        title: _metadataText(fields('title').firstOrNull?.innerText, 300),
+        author: _metadataText(
+          fields('creator')
+              .take(12)
+              .map((item) => _metadataText(item.innerText, 240))
+              .where((name) => name.isNotEmpty)
+              .join(', '),
+          240,
+        ),
+        publisher: _metadataText(
+          fields('publisher').firstOrNull?.innerText,
+          240,
+        ),
+        synopsis: synopsis,
+        ao3WorkUrl: ao3Ids.length == 1
+            ? Uri.https('archiveofourown.org', '/works/${ao3Ids.single}')
+            : null,
+      );
       final manifest = _elements(package, 'manifest').firstOrNull;
       final spine = _elements(package, 'spine').firstOrNull;
       if (manifest == null || spine == null) _invalid();
@@ -67,6 +319,31 @@ class LocalEpub {
       final parent = packagePath.contains('/')
           ? packagePath.substring(0, packagePath.lastIndexOf('/') + 1)
           : '';
+      final styleCache = <String, String>{};
+      var remainingCss = 192 * 1024;
+      String? bundledStyle(String chapterPath, String href) {
+        try {
+          final slash = chapterPath.lastIndexOf('/');
+          final path = _resolve(chapterPath.substring(0, slash + 1), href);
+          if (!path.toLowerCase().endsWith('.css')) return null;
+          if (styleCache.containsKey(path)) return styleCache[path];
+          final size = zip.entries[path]?.$3;
+          if (size == null ||
+              size == 0 ||
+              size > LocalBookCss.maxSheetBytes ||
+              size > remainingCss) {
+            return null;
+          }
+          remainingCss -= size;
+          return styleCache[path] = utf8.decode(
+            zip.read(path, optionalStyle: true),
+          );
+        } catch (_) {
+          // Missing or unusable style never prevents reading the book.
+          return null;
+        }
+      }
+
       for (final ref in order) {
         final entry = indexed[ref.getAttribute('idref')];
         if (entry == null) _invalid();
@@ -77,7 +354,10 @@ class LocalEpub {
           );
         }
         final path = _resolve(parent, entry.getAttribute('href') ?? '');
-        final chapter = prior.putIfAbsent(path, () => _chapter(zip.read(path)));
+        final chapter = prior.putIfAbsent(
+          path,
+          () => _chapter(zip.read(path), (href) => bundledStyle(path, href)),
+        );
         if (chapter != null) {
           chapters.add(chapter);
           if (ref.getAttribute('linear') != 'no') linearPaths.add(path);
@@ -92,6 +372,7 @@ class LocalEpub {
         title.isEmpty ? 'Sem título' : title,
         chapters,
         _numberedPages(zip, parent, indexed.values, linearPaths),
+        fileMetadata,
       );
     } on _InvalidEpub {
       throw const FormatException(
@@ -182,12 +463,22 @@ int? _numberedPages(
   }
 }
 
+enum LocalEpubBlock { prose, heading, quotation, listItem, verse }
+
 class LocalEpubChapter {
-  LocalEpubChapter._(this.title, List<String> paragraphs)
-    : paragraphs = List.unmodifiable(paragraphs);
+  LocalEpubChapter._(
+    this.title,
+    List<String> paragraphs,
+    List<LocalEpubBlock> blocks,
+    List<Map<String, Object>> css,
+  ) : css = List.unmodifiable(css),
+      paragraphs = List.unmodifiable(paragraphs),
+      blocks = List.unmodifiable(blocks);
 
   final String title;
   final List<String> paragraphs;
+  final List<LocalEpubBlock> blocks;
+  final List<Map<String, Object>> css;
 }
 
 Iterable<XmlElement> _elements(XmlNode node, String local) => node.descendants
@@ -225,16 +516,94 @@ XmlDocument _xml(Uint8List bytes) {
 String _clean(String value) =>
     value.replaceAll(RegExp(r'[\s\u00a0]+'), ' ').trim();
 
-LocalEpubChapter? _chapter(Uint8List bytes) {
+List<(String, int, Map<String, Object>)> _styleRules(Iterable<String> sheets) {
+  final rules = <(String, int, Map<String, Object>)>[];
+  for (final sheet in sheets.take(8)) {
+    rules.addAll(LocalBookCss.parse(sheet).take(160 - rules.length));
+    if (rules.length == 160) break;
+  }
+  return rules;
+}
+
+LocalEpubChapter? _chapter(
+  Uint8List bytes,
+  String? Function(String) loadStyle,
+) {
   final doc = _xml(bytes);
   final body = _elements(doc, 'body').firstOrNull;
   if (body == null) return null;
+  final head = _elements(doc, 'head').firstOrNull;
+  final sheets = <String>[];
+  if (head != null) {
+    for (final element in head.childElements.take(48)) {
+      switch (element.name.local) {
+        case 'style':
+          sheets.add(element.innerText);
+        case 'link':
+          if (element.getAttribute('rel')?.toLowerCase() == 'stylesheet' &&
+              element.getAttribute('media') == null) {
+            final css = loadStyle(element.getAttribute('href') ?? '');
+            if (css != null) sheets.add(css);
+          }
+      }
+      if (sheets.length == 8) break;
+    }
+  }
+  final rules = _styleRules(sheets);
+  Map<String, Object> elementStyle(
+    XmlElement element,
+    Map<String, Object> inherited,
+  ) => LocalBookCss.resolve(
+    rules,
+    element.name.local.toLowerCase(),
+    element.getAttribute('class'),
+    element.getAttribute('style'),
+    inherited,
+  );
+  return _semanticChapter<XmlNode>(
+    body,
+    _clean(_elements(doc, 'title').firstOrNull?.innerText ?? ''),
+    textOf: (node) => switch (node) {
+      XmlText() => node.value,
+      XmlCDATA() => node.value,
+      _ => null,
+    },
+    nameOf: (node) => node is XmlElement ? node.name.local.toLowerCase() : null,
+    isHidden: (node) =>
+        node is XmlElement && node.getAttribute('hidden') != null,
+    childrenOf: (node) => node.children,
+    inheritedCss: elementStyle(doc.rootElement, const {}),
+    resolveCss: (node, inherited) =>
+        node is XmlElement ? elementStyle(node, inherited) : inherited,
+  );
+}
+
+LocalEpubChapter? _semanticChapter<T>(
+  T body,
+  String documentTitle, {
+  required String? Function(T) textOf,
+  required String? Function(T) nameOf,
+  required bool Function(T) isHidden,
+  required List<T> Function(T) childrenOf,
+  required Map<String, Object> inheritedCss,
+  required Map<String, Object> Function(T, Map<String, Object>) resolveCss,
+}) {
   final paragraphs = <String>[];
+  final styles = <LocalEpubBlock>[];
+  final documentStyles = <Map<String, Object>>[];
+  var blockCss = inheritedCss;
+  var blockStyle = LocalEpubBlock.prose;
   var heading = '';
   var buffer = StringBuffer();
   void flush() {
     final line = _clean(buffer.toString());
-    if (line.isNotEmpty) paragraphs.add(line);
+    if (line.isNotEmpty) {
+      paragraphs.add(line);
+      styles.add(blockStyle);
+      documentStyles.add(
+        blockCss.isEmpty ? const {} : Map.unmodifiable(blockCss),
+      );
+    }
     buffer = StringBuffer();
   }
 
@@ -250,6 +619,11 @@ LocalEpubChapter? _chapter(Uint8List bytes) {
     'video',
     'canvas',
     'noscript',
+    'head',
+    'form',
+    'button',
+    'select',
+    'textarea',
   };
   const blocks = {
     'p',
@@ -281,16 +655,17 @@ LocalEpubChapter? _chapter(Uint8List bytes) {
     'h5',
     'h6',
   };
-  final stack = <(XmlNode, bool)>[(body, false)];
+  final stack = <(T, bool, LocalEpubBlock, Map<String, Object>)>[
+    (body, false, LocalEpubBlock.prose, inheritedCss),
+  ];
   while (stack.isNotEmpty) {
-    final (node, leaving) = stack.removeLast();
-    if (node is XmlText) {
-      buffer.write(node.value);
-    } else if (node is XmlCDATA) {
-      buffer.write(node.value);
-    } else if (node is XmlElement) {
-      final name = node.name.local.toLowerCase();
-      if (skipped.contains(name) || node.getAttribute('hidden') != null) {
+    final (node, leaving, inherited, parentCss) = stack.removeLast();
+    final text = textOf(node);
+    final name = nameOf(node);
+    if (text != null) {
+      buffer.write(text);
+    } else if (name != null) {
+      if (skipped.contains(name) || isHidden(node)) {
         continue;
       }
       if (leaving) {
@@ -300,12 +675,32 @@ LocalEpubChapter? _chapter(Uint8List bytes) {
           }
           flush();
         }
+        blockStyle = inherited;
+        blockCss = parentCss;
       } else {
         if (blocks.contains(name)) flush();
-        if (node.children.isNotEmpty) {
-          stack.add((node, true));
-          for (final child in node.children.reversed) {
-            stack.add((child, false));
+        final css = blocks.contains(name) || identical(body, node)
+            ? resolveCss(node, parentCss)
+            : parentCss;
+        blockCss = css;
+        final style = switch (name) {
+          'h1' ||
+          'h2' ||
+          'h3' ||
+          'h4' ||
+          'h5' ||
+          'h6' => LocalEpubBlock.heading,
+          'blockquote' => LocalEpubBlock.quotation,
+          'li' => LocalEpubBlock.listItem,
+          'pre' => LocalEpubBlock.verse,
+          _ => inherited,
+        };
+        blockStyle = style;
+        final children = childrenOf(node);
+        if (children.isNotEmpty) {
+          stack.add((node, true, inherited, parentCss));
+          for (final child in children.reversed) {
+            stack.add((child, false, style, css));
           }
         }
       }
@@ -313,12 +708,11 @@ LocalEpubChapter? _chapter(Uint8List bytes) {
   }
   flush();
   if (paragraphs.isEmpty) return null;
-  final documentTitle = _clean(
-    _elements(doc, 'title').firstOrNull?.innerText ?? '',
-  );
   return LocalEpubChapter._(
     heading.isNotEmpty ? heading : documentTitle,
     paragraphs,
+    styles,
+    documentStyles,
   );
 }
 
@@ -442,11 +836,11 @@ class _EpubZip {
   int _u16(int p) => data.getUint16(p, Endian.little);
   int _u32(int p) => data.getUint32(p, Endian.little);
 
-  Uint8List read(String name) {
+  Uint8List read(String name, {bool optionalStyle = false}) {
     final item = entries[name];
     if (item == null) _invalid();
     final (start, compressed, size, method, crc, directory) = item;
-    _readSize += size;
+    if (!optionalStyle) _readSize += size;
     if (directory ||
         size == 0 ||
         size > 2 * 1024 * 1024 ||

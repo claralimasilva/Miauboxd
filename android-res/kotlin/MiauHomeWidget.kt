@@ -37,7 +37,7 @@ abstract class MiauHomeWidget : AppWidgetProvider() {
         private val imageWorker = Executors.newSingleThreadExecutor()
         private val loading = mutableSetOf<String>()
         private val failedAt = linkedMapOf<String, Long>()
-        private fun imageFile(context: Context, url: String): File = File(context.cacheDir, "widget-" + java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { "%02x".format(it) } + ".png")
+        internal fun imageFile(context: Context, url: String): File = File(context.cacheDir, "widget-" + java.security.MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { "%02x".format(it) } + ".png")
         private fun fetchImage(context: Context, url: String) {
             if (!url.startsWith("https://") || imageFile(context, url).exists()) return
             synchronized(loading) {
@@ -107,7 +107,7 @@ abstract class MiauHomeWidget : AppWidgetProvider() {
         fun refreshAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             for (provider in listOf(NextEpisodeWidget(), WeeklyReleasesWidget(),
-                WorkProgressWidget(), GameAchievementsWidget())) {
+                WorkProgressWidget(), GameAchievementsWidget(), ReadingNowWidget())) {
                 val ids = manager.getAppWidgetIds(ComponentName(context, provider.javaClass))
                 provider.onUpdate(context, manager, ids)
             }
@@ -142,7 +142,7 @@ abstract class MiauHomeWidget : AppWidgetProvider() {
         render(context, manager, id, intent.getIntExtra("step", 0))
     }
 
-    private fun render(context: Context, manager: AppWidgetManager, id: Int, step: Int = 0) {
+    protected open fun render(context: Context, manager: AppWidgetManager, id: Int, step: Int = 0) {
         val data = try {
             JSONObject(prefs(context).getString("snapshot", "{}") ?: "{}")
         } catch (_: Exception) { JSONObject() }
@@ -232,6 +232,50 @@ class WorkProgressWidget : MiauHomeWidget() {
 class GameAchievementsWidget : MiauHomeWidget() {
     override val kind = "achievements"
     override val heading = "Conquistas"
+}
+
+class ReadingNowWidget : MiauHomeWidget() {
+    override val kind = "reading"
+    override val heading = "Lendo agora"
+
+    override fun render(context: Context, manager: AppWidgetManager, id: Int, step: Int) {
+        val row = try {
+            JSONObject(MiauHomeWidget.prefs(context).getString("snapshot", "{}") ?: "{}").optJSONObject(kind)
+        } catch (_: Exception) { null }
+        val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+            Configuration.UI_MODE_NIGHT_YES
+        val text = Color.parseColor(if (dark) "#FFF0E3" else "#482C29")
+        val views = RemoteViews(context.packageName, R.layout.miau_reading_widget)
+        views.setInt(R.id.reading_root, "setBackgroundResource",
+            if (dark) R.drawable.widget_reading_dark else R.drawable.widget_reading_light)
+        for (view in intArrayOf(R.id.reading_heading, R.id.reading_title,
+            R.id.reading_author, R.id.reading_detail)) views.setTextColor(view, text)
+        views.setTextViewText(R.id.reading_heading, heading)
+        views.setTextViewText(R.id.reading_title, row?.optString("title") ?: "Nenhum livro em leitura")
+        val author = row?.optString("author").orEmpty()
+        views.setTextViewText(R.id.reading_author, author)
+        views.setViewVisibility(R.id.reading_author, if (author.isBlank()) View.GONE else View.VISIBLE)
+        views.setTextViewText(R.id.reading_detail, row?.optString("detail") ?: "Abra o Miauboxd")
+        views.setViewVisibility(R.id.reading_progress, if (row?.has("percent") == true) View.VISIBLE else View.GONE)
+        views.setProgressBar(R.id.reading_progress, 100, row?.optInt("percent")?.coerceIn(0, 100) ?: 0, false)
+        val art = row?.optString("image").orEmpty()
+        val bitmap = if (art.startsWith("https://")) {
+            val file = MiauHomeWidget.imageFile(context, art)
+            if (file.isFile) BitmapFactory.decodeFile(file.absolutePath,
+                BitmapFactory.Options().apply { inSampleSize = 2 }) else null
+        } else null
+        views.setImageViewResource(R.id.reading_cover, R.drawable.ic_notification_large)
+        if (bitmap != null) views.setImageViewBitmap(R.id.reading_cover, bitmap)
+        val open = Intent(context, MainActivity::class.java)
+            .setAction("com.clara.miauboxd.OPEN_WIDGET")
+            .setData(Uri.parse("miauboxd://widget/reading/$id"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (row != null) open.putExtra("readingWidgetEntryId", row.optString("id"))
+        val pending = PendingIntent.getActivity(context, 0, open,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        views.setOnClickPendingIntent(R.id.reading_root, pending)
+        manager.updateAppWidget(id, views)
+    }
 }
 
 class WidgetChoiceActivity : Activity() {

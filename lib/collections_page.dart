@@ -303,9 +303,8 @@ class _CollectionEditorState extends State<_CollectionEditor> {
   void save() {
     final name = title.text.trim();
     if (name.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Informe um nome.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Informe um nome.')));
       return;
     }
     Navigator.pop(
