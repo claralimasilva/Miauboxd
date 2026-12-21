@@ -649,7 +649,9 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
     if (result == null) return null;
     final identifier = ArchiveEpub.identifierFromSource(result);
     if (identifier == null) {
-      throw const FormatException('Use o link oficial da página da edição no archive.org.');
+      throw const FormatException(
+        'Use o link oficial da página da edição no archive.org.',
+      );
     }
     return identifier;
   }
@@ -657,8 +659,11 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
   Future<void> _fromArchive() => _run(() async {
     final bookId = widget.bookId;
     final owner = MiauCloud.localAccountRevision.value;
-    bool active() => mounted && widget.bookId == bookId &&
-        widget.saved && !widget.fanfic &&
+    bool active() =>
+        mounted &&
+        widget.bookId == bookId &&
+        widget.saved &&
+        !widget.fanfic &&
         owner == MiauCloud.localAccountRevision.value;
     final id = await _archiveIdentifier();
     if (!active() || id == null) return;
@@ -671,7 +676,10 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
     if (!active()) return;
     final client = http.Client();
     try {
-      final archive = ArchiveEpub(client, maxBytes: LocalEpubStore.maxFileBytes);
+      final archive = ArchiveEpub(
+        client,
+        maxBytes: LocalEpubStore.maxFileBytes,
+      );
       final offer = await archive.lookup(id);
       if (!mounted || !active()) return;
       if (offer == null) {
@@ -691,10 +699,13 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
         'A cópia fica neste aparelho e não entra no backup.',
       ].join('\n');
       if (!await _confirm(
-        replacing ? 'Trocar pelo EPUB do Internet Archive?' : 'Anexar edição aberta?',
-        found,
-        replacing ? 'Baixar e trocar' : 'Baixar e anexar',
-      ) || !active()) {
+            replacing
+                ? 'Trocar pelo EPUB do Internet Archive?'
+                : 'Anexar edição aberta?',
+            found,
+            replacing ? 'Baixar e trocar' : 'Baixar e anexar',
+          ) ||
+          !active()) {
         return;
       }
       final bytes = await archive.download(offer);
@@ -711,7 +722,9 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
       if (!active() || !stillInAccount) return;
       if (!replacing && await EpubShelf.store.contains(key)) {
         if (active()) {
-          setState(() => _notice = 'Já há um ebook anexado. Tente novamente para confirmar a troca.');
+          setState(
+            () => _notice = 'Já há um ebook anexado. Tente novamente para confirmar a troca.',
+          );
         }
         return;
       }
@@ -953,9 +966,11 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (_archiveOnly && widget.saved && !widget.fanfic)
-                Text(kIsWeb
-                    ? 'Na web, abra a edição no Internet Archive e anexe manualmente um EPUB aberto.'
-                    : 'Não foi encontrado um EPUB com acesso aberto confirmado. Consulte a edição oficial.'),
+                Text(
+                  kIsWeb
+                      ? 'Na web, abra a edição no Internet Archive e anexe manualmente um EPUB aberto.'
+                      : 'Não foi encontrado um EPUB com acesso aberto confirmado. Consulte a edição oficial.',
+                ),
               Wrap(
                 spacing: 8,
                 runSpacing: 4,
@@ -982,10 +997,14 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
                     ),
                   if (widget.saved && !widget.fanfic && _archiveLink != null)
                     TextButton(
-                      onPressed: _busy ? null : () => _run(() async {
-                        await launchUrl(_archiveLink!,
-                            mode: LaunchMode.externalApplication);
-                      }),
+                      onPressed: _busy
+                          ? null
+                          : () => _run(() async {
+                              await launchUrl(
+                                _archiveLink!,
+                                mode: LaunchMode.externalApplication,
+                              );
+                            }),
                       child: const Text('Abrir edição oficial'),
                     ),
                   if (hasFile && snapshot.data?.isEpub == true)
