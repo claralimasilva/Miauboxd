@@ -1045,9 +1045,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
         _igdbResults = true;
       }
       if (widget.matchMode && widget.kind == MediaKind.book) {
-        found = found
-            .where((entry) => entry.source != gutenbergSource)
-            .toList();
+        found = found.where((entry) => entry.source != gutenbergSource).toList();
       }
       if (!mounted) return;
       setState(() {

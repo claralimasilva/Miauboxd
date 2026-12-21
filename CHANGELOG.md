@@ -1,6 +1,6 @@
 # Melhorias nos livros
 
-- Inclua edições do Project Gutenberg na busca carregando o catálogo oficial em CSV. Abra a edição escolhida no navegador e anexe o EPUB baixado nos detalhes do livro; ele fica só neste aparelho.
+- Inclua edições do Project Gutenberg na busca baixando uma cópia local do catálogo oficial em CSV. Abra a edição escolhida no navegador e anexe o EPUB baixado nos detalhes do livro; ele fica só neste aparelho.
 
 - Registre quanto leu em porcentagem, mesmo sem saber a página. Quando houver páginas registradas, o app mostra páginas e porcentagem.
 - Na ficha do livro, confira a prévia e escolha se quer trocar a capa, a sinopse ou as duas, sem alterar seu histórico de leitura.

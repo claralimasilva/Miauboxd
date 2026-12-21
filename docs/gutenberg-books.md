@@ -1,11 +1,13 @@
 # Catálogo Project Gutenberg no Miauboxd
 
 Em Descobrir, na busca geral ou de Livros, abra **Catálogo Project Gutenberg**,
-baixe o CSV oficial pelo navegador e carregue o mesmo arquivo. A busca normal
+toque em **Baixar catálogo oficial**. Se o navegador bloquear o download do app,
+abra o CSV oficial no navegador e carregue o mesmo arquivo. A busca normal
 passa a incluir edições locais do Gutenberg, distinguidas pelo idioma e ID de
-catálogo, junto das outras fontes. O índice público fica em memória durante
-a sessão; não existe atualização automática, raspagem, envio de seus termos
-ao Gutenberg ou requisição de catálogo ao pesquisar.
+catálogo, junto das outras fontes. A cópia pública fica no aparelho e pode
+ser apagada em **Limpar catálogo local**; não existe atualização automática, raspagem, envio de seus termos
+ao Gutenberg ou requisição ao Gutenberg ao pesquisar. O download único usa apenas a URL HTTPS
+exata do CSV publicado, sem redirecionamento e limitado a 32 MB.
 
 Escolha a edição. A ficha mostra **Ver edição no Project Gutenberg** e abre a
 página oficial estável; isso não significa que um ebook já esteja anexado.
