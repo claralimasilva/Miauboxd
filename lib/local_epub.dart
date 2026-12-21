@@ -136,7 +136,10 @@ class LocalEpub {
               node.attributes['aria-hidden'] == 'true'),
       childrenOf: (node) => node.nodes,
       inheritedCss: inherited,
-      resolveCss: (node, inherited) =>
+      isRoleHeading: (node) =>
+          node is dom.Element &&
+          node.attributes['role']?.trim().toLowerCase() == 'heading',
+      resolveCss: (node, inherited, _) =>
           node is dom.Element ? elementStyle(node, inherited) : inherited,
     );
     if (chapter == null) {
@@ -356,24 +359,40 @@ class LocalEpub {
       }
       final fontByPath = <String, String?>{};
       final fonts = <String, Uint8List>{};
+      final extraTitleFonts = <String, Uint8List>{};
       var remainingFonts = 2 * 1024 * 1024;
-      String? loadFont(String fromPath, String href) {
+      var remainingTitleFonts = 1024 * 1024;
+      var normalAttempts = 0;
+      var titleAttempts = 0;
+      String? loadFont(String fromPath, String href, bool bold) {
         try {
           final path = _resolve(_epubFolder(fromPath), href);
           final isOtf = manifestFonts[path];
           if (isOtf == null) return null;
           if (fontByPath.containsKey(path)) return fontByPath[path];
-          if (fontByPath.length >= 16 || fonts.length >= 4) return null;
-          fontByPath[path] = null;
-          final size = zip.entries[path]?.$3 ?? 0;
-          if (size < 12 || size > 1024 * 1024 || size > remainingFonts) {
+          // A heading's new bold face must never consume the old body-face
+          // capacity or inflate an unbounded second catalog.
+          if (bold
+              ? titleAttempts >= 8 || extraTitleFonts.length >= 2
+              : normalAttempts >= 16 || fonts.length >= 4) {
             return null;
           }
-          remainingFonts -= size;
+          final size = zip.entries[path]?.$3 ?? 0;
+          final budget = bold ? remainingTitleFonts : remainingFonts;
+          if (size < 12 || size > 1024 * 1024 || size > budget) return null;
+          fontByPath[path] = null;
+          if (bold) {
+            titleAttempts++;
+            remainingTitleFonts -= size;
+          } else {
+            normalAttempts++;
+            remainingFonts -= size;
+          }
           final font = zip.read(path, optionalStyle: true);
           if (!isEmbeddableEpubFont(font, openType: isOtf)) return null;
           final alias = 'miau-file-${sha256.convert(font)}';
-          fonts.putIfAbsent(
+          final target = bold ? extraTitleFonts : fonts;
+          target.putIfAbsent(
             alias,
             () => Uint8List.fromList(font).asUnmodifiableView(),
           );
@@ -440,7 +459,7 @@ class LocalEpub {
         chapters,
         _numberedPages(zip, parent, indexed.values, linearPaths),
         fileMetadata,
-        fonts,
+        {...fonts, ...extraTitleFonts},
       );
     } on _InvalidEpub {
       throw const FormatException(
@@ -602,7 +621,7 @@ LocalEpubChapter? _chapter(
   Uint8List bytes,
   String chapterPath,
   (String, String)? Function(String) loadStyle,
-  String? Function(String, String) loadFont,
+  String? Function(String, String, bool) loadFont,
 ) {
   final doc = _xml(bytes);
   final body = _elements(doc, 'body').firstOrNull;
@@ -629,20 +648,40 @@ LocalEpubChapter? _chapter(
       if (sheets.length == 8) break;
     }
   }
-  final fonts = <String, String>{};
-  final ambiguous = <String>{};
+  final faces = <(String, int), String>{};
+  final ambiguous = <(String, int)>{};
   for (final (path, css) in sheets) {
-    for (final (name, href) in LocalBookCss.embeddedFaces(css).take(8)) {
-      final font = loadFont(path, href);
+    for (final (name, href, weight) in LocalBookCss.embeddedFaces(
+      css,
+    ).take(8)) {
+      final font = loadFont(path, href, weight == 700);
       if (font == null) continue;
-      final other = fonts.putIfAbsent(name, () => font);
-      if (other != font) ambiguous.add(name);
+      final key = (name, weight);
+      final other = faces.putIfAbsent(key, () => font);
+      if (other != font) ambiguous.add(key);
     }
   }
-  for (final name in ambiguous) {
-    fonts.remove(name);
+  for (final key in ambiguous) {
+    faces.remove(key);
   }
-  final rules = _styleRules(sheets.map((sheet) => sheet.$2), fonts: fonts);
+  final fonts = <String, String>{
+    for (final MapEntry(key: (name, weight), value: alias) in faces.entries)
+      if (weight == 400) name: alias,
+  };
+  final titleFonts = <String, String>{
+    for (final MapEntry(key: (name, weight), value: alias) in faces.entries)
+      if (weight == 700) name: alias,
+    ...fonts,
+  };
+  final titleBoldByRegular = <String, String>{
+    for (final entry in fonts.entries)
+      if (faces[(entry.key, 700)] case final String bold) entry.value: bold,
+  };
+  final cssSheets = sheets.map((sheet) => sheet.$2);
+  final rules = _styleRules(cssSheets, fonts: fonts);
+  final titleRules = fonts.length == titleFonts.length
+      ? rules
+      : _styleRules(cssSheets, fonts: titleFonts);
   List<Set<String>> ancestors(XmlElement element) {
     final result = <Set<String>>[];
     var node = element.parent;
@@ -660,14 +699,15 @@ LocalEpubChapter? _chapter(
 
   Map<String, Object> elementStyle(
     XmlElement element,
-    Map<String, Object> inherited,
-  ) => LocalBookCss.resolve(
-    rules,
+    Map<String, Object> inherited, {
+    bool heading = false,
+  }) => LocalBookCss.resolve(
+    heading ? titleRules : rules,
     element.name.local.toLowerCase(),
     element.getAttribute('class'),
     element.getAttribute('style'),
     inherited,
-    fonts: fonts,
+    fonts: heading ? titleFonts : fonts,
     ancestors: ancestors(element),
   );
   return _semanticChapter<XmlNode>(
@@ -683,8 +723,13 @@ LocalEpubChapter? _chapter(
         node is XmlElement && node.getAttribute('hidden') != null,
     childrenOf: (node) => node.children,
     inheritedCss: elementStyle(doc.rootElement, const {}),
-    resolveCss: (node, inherited) =>
-        node is XmlElement ? elementStyle(node, inherited) : inherited,
+    isRoleHeading: (node) =>
+        node is XmlElement &&
+        node.getAttribute('role')?.trim().toLowerCase() == 'heading',
+    headingBoldFonts: titleBoldByRegular,
+    resolveCss: (node, inherited, heading) => node is XmlElement
+        ? elementStyle(node, inherited, heading: heading)
+        : inherited,
   );
 }
 
@@ -696,7 +741,10 @@ LocalEpubChapter? _semanticChapter<T>(
   required bool Function(T) isHidden,
   required List<T> Function(T) childrenOf,
   required Map<String, Object> inheritedCss,
-  required Map<String, Object> Function(T, Map<String, Object>) resolveCss,
+  required bool Function(T) isRoleHeading,
+  Map<String, String> headingBoldFonts = const {},
+  required Map<String, Object> Function(T, Map<String, Object>, bool)
+  resolveCss,
 }) {
   final paragraphs = <String>[];
   final styles = <LocalEpubBlock>[];
@@ -705,16 +753,37 @@ LocalEpubChapter? _semanticChapter<T>(
   var blockStyle = LocalEpubBlock.prose;
   var heading = '';
   var buffer = StringBuffer();
+  (String?, int?)? inlineTitleFont;
+  var mixedTitleFonts = false;
   void flush() {
     final line = _clean(buffer.toString());
     if (line.isNotEmpty) {
       paragraphs.add(line);
       styles.add(blockStyle);
-      documentStyles.add(
-        blockCss.isEmpty ? const {} : Map.unmodifiable(blockCss),
-      );
+      var css = blockCss;
+      if (blockStyle == LocalEpubBlock.heading) {
+        var font = css['font-family'] as String?;
+        var weight = css['font-weight'] as int?;
+        final inline = inlineTitleFont;
+        if (!mixedTitleFonts && inline != null) {
+          font = inline.$1 ?? font;
+          weight = inline.$2 ?? weight;
+        }
+        if (font != null || weight != null) {
+          css = {...css};
+          if (font != null) {
+            css['font-family'] = (weight ?? 700) >= 700
+                ? headingBoldFonts[font] ?? font
+                : font;
+          }
+          if (weight != null) css['font-weight'] = weight;
+        }
+      }
+      documentStyles.add(css.isEmpty ? const {} : Map.unmodifiable(css));
     }
     buffer = StringBuffer();
+    inlineTitleFont = null;
+    mixedTitleFonts = false;
   }
 
   const skipped = {
@@ -774,13 +843,28 @@ LocalEpubChapter? _semanticChapter<T>(
     final name = nameOf(node);
     if (text != null) {
       buffer.write(text);
+      if (inherited == LocalEpubBlock.heading && text.trim().isNotEmpty) {
+        final inline = (
+          parentCss['font-family'] as String?,
+          parentCss['font-weight'] as int?,
+        );
+        if (inlineTitleFont != null && inlineTitleFont != inline) {
+          mixedTitleFonts = true;
+        }
+        inlineTitleFont ??= inline;
+      }
     } else if (name != null) {
       if (skipped.contains(name) || isHidden(node)) {
         continue;
       }
+      final isBlock = blocks.contains(name);
+      final isTitle =
+          isBlock &&
+          (const {'h1', 'h2', 'h3', 'h4', 'h5', 'h6'}.contains(name) ||
+              isRoleHeading(node));
       if (leaving) {
-        if (blocks.contains(name)) {
-          if (heading.isEmpty && RegExp(r'^h[1-6]$').hasMatch(name)) {
+        if (isBlock) {
+          if (heading.isEmpty && isTitle) {
             heading = _clean(buffer.toString());
           }
           flush();
@@ -788,23 +872,24 @@ LocalEpubChapter? _semanticChapter<T>(
         blockStyle = inherited;
         blockCss = parentCss;
       } else {
-        if (blocks.contains(name)) flush();
-        final css = blocks.contains(name) || identical(body, node)
-            ? resolveCss(node, parentCss)
+        if (isBlock) flush();
+        final inHeading = isTitle || inherited == LocalEpubBlock.heading;
+        final css = isBlock || identical(body, node) || inHeading
+            ? resolveCss(
+                node,
+                isTitle ? {...parentCss, 'font-weight': 700} : parentCss,
+                inHeading,
+              )
             : parentCss;
         blockCss = css;
-        final style = switch (name) {
-          'h1' ||
-          'h2' ||
-          'h3' ||
-          'h4' ||
-          'h5' ||
-          'h6' => LocalEpubBlock.heading,
-          'blockquote' => LocalEpubBlock.quotation,
-          'li' => LocalEpubBlock.listItem,
-          'pre' => LocalEpubBlock.verse,
-          _ => inherited,
-        };
+        final style = isTitle
+            ? LocalEpubBlock.heading
+            : switch (name) {
+                'blockquote' => LocalEpubBlock.quotation,
+                'li' => LocalEpubBlock.listItem,
+                'pre' => LocalEpubBlock.verse,
+                _ => inherited,
+              };
         blockStyle = style;
         final children = childrenOf(node);
         if (children.isNotEmpty) {
