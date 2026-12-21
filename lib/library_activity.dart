@@ -4,7 +4,11 @@ extension _MediaActivity on MediaEntry {
   void advance() {
     if (status == MediaStatus.completed || isSoftware) return;
     if (kind == MediaKind.book) {
-      setBookProgressPercent(100);
+      if (total > 0 && bookExplicitPercent == null) {
+        setBookProgress(total);
+      } else {
+        setBookProgressPercent(100);
+      }
       status = MediaStatus.completed;
     } else if (episodic) {
       setEpisodeWatched(nextUnwatched, true);
