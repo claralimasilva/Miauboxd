@@ -246,9 +246,11 @@ void main() {
       TextStyle? style(String text) =>
           tester.widget<Text>(find.text(text)).style;
       await open();
-      for (var attempt = 0;
-          attempt < 24 && style('AAAA AAA')?.fontFamily != titleFamily;
-          attempt++) {
+      for (
+        var attempt = 0;
+        attempt < 24 && style('AAAA AAA')?.fontFamily != titleFamily;
+        attempt++
+      ) {
         await tester.runAsync(() async {
           await Future<void>.delayed(const Duration(milliseconds: 50));
         });
@@ -262,12 +264,15 @@ void main() {
           of: find.text(text),
           matching: find.byType(RichText),
         );
-        final box = tester.renderObject<RenderParagraph>(rich)
+        final box = tester
+            .renderObject<RenderParagraph>(rich)
             .getBoxesForSelection(
               const TextSelection(baseOffset: 0, extentOffset: 1),
-            ).first;
+            )
+            .first;
         return (box.right - box.left) / style(text)!.fontSize!;
       }
+
       expect(glyphAdvance('AAAA AAA'), closeTo(0.65, 0.025));
       expect(glyphAdvance('AAAA'), closeTo(0.60, 0.025));
       await tester.pumpWidget(const SizedBox());

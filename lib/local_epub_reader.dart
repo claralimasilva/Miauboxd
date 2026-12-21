@@ -1524,12 +1524,16 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     // that callback unwinds, before the next frame can paint a tap selection.
     scheduleMicrotask(() {
       if (mounted) {
-        _selectionKeys[section]?.currentState?.selectableRegion.clearSelection();
+        _selectionKeys[section]?.currentState?.selectableRegion
+            .clearSelection();
       }
     });
   }
 
-  void _finishTouch(reader_gestures.PointerEvent event, {bool canceled = false}) {
+  void _finishTouch(
+    reader_gestures.PointerEvent event, {
+    bool canceled = false,
+  }) {
     if (_touchPointer != event.pointer) return;
     _touchHold?.cancel();
     final section = _touchSection;
