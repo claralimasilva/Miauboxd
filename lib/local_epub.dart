@@ -2,11 +2,13 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html;
 import 'package:xml/xml.dart';
 
 import 'ao3_import_metadata.dart';
+import 'epub_embedded_font.dart';
 import 'local_book_css.dart';
 
 class LocalBookFileMetadata {
@@ -37,13 +39,17 @@ class LocalEpub {
     this.title,
     List<LocalEpubChapter> chapters,
     this.numberedPages,
-    this.metadata,
-  ) : chapters = List.unmodifiable(chapters);
+    this.metadata, [
+    Map<String, Uint8List> fonts = const {},
+  ]) : chapters = List.unmodifiable(chapters),
+       embeddedFonts = Map.unmodifiable(fonts);
 
   final String title;
   final int? numberedPages;
   final LocalBookFileMetadata metadata;
   final List<LocalEpubChapter> chapters;
+  // Only synthetic aliases are exposed to Flutter, never a CSS font name.
+  final Map<String, Uint8List> embeddedFonts;
 
   static const maxHtmlBytes = 2 * 1024 * 1024;
 
@@ -320,13 +326,50 @@ class LocalEpub {
           ? packagePath.substring(0, packagePath.lastIndexOf('/') + 1)
           : '';
       final styleCache = <String, String>{};
-      var remainingCss = 192 * 1024;
-      String? bundledStyle(String chapterPath, String href) {
+      final manifestFonts = <String, bool>{};
+      for (final item in indexed.values) {
+        final type = item.getAttribute('media-type');
+        final isOtf = const {'font/otf', 'application/vnd.ms-opentype'}.contains(type);
+        final isTtf = const {'font/ttf', 'application/x-font-ttf'}.contains(type);
+        if (!isOtf && !isTtf) continue;
         try {
-          final slash = chapterPath.lastIndexOf('/');
-          final path = _resolve(chapterPath.substring(0, slash + 1), href);
+          final path = _resolve(parent, item.getAttribute('href') ?? '');
+          if (path.toLowerCase().endsWith(isOtf ? '.otf' : '.ttf')) {
+            manifestFonts[path] = isOtf;
+          }
+        } catch (_) {
+          // An optional resource cannot make the EPUB unreadable.
+        }
+      }
+      final fontByPath = <String, String?>{};
+      final fonts = <String, Uint8List>{};
+      var remainingFonts = 2 * 1024 * 1024;
+      String? loadFont(String fromPath, String href) {
+        try {
+          final path = _resolve(_epubFolder(fromPath), href);
+          final isOtf = manifestFonts[path];
+          if (isOtf == null) return null;
+          if (fontByPath.containsKey(path)) return fontByPath[path];
+          if (fontByPath.length >= 16 || fonts.length >= 4) return null;
+          fontByPath[path] = null;
+          final size = zip.entries[path]?.$3 ?? 0;
+          if (size < 12 || size > 1024 * 1024 || size > remainingFonts) return null;
+          remainingFonts -= size;
+          final font = zip.read(path, optionalStyle: true);
+          if (!isEmbeddableEpubFont(font, openType: isOtf)) return null;
+          final alias = 'miau-file-${sha256.convert(font)}';
+          fonts.putIfAbsent(alias, () => Uint8List.fromList(font).asUnmodifiableView());
+          return fontByPath[path] = alias;
+        } catch (_) {
+          return null;
+        }
+      }
+      var remainingCss = 192 * 1024;
+      (String, String)? bundledStyle(String chapterPath, String href) {
+        try {
+          final path = _resolve(_epubFolder(chapterPath), href);
           if (!path.toLowerCase().endsWith('.css')) return null;
-          if (styleCache.containsKey(path)) return styleCache[path];
+          if (styleCache.containsKey(path)) return (path, styleCache[path]!);
           final size = zip.entries[path]?.$3;
           if (size == null ||
               size == 0 ||
@@ -335,9 +378,9 @@ class LocalEpub {
             return null;
           }
           remainingCss -= size;
-          return styleCache[path] = utf8.decode(
-            zip.read(path, optionalStyle: true),
-          );
+          final style = utf8.decode(zip.read(path, optionalStyle: true));
+          styleCache[path] = style;
+          return (path, style);
         } catch (_) {
           // Missing or unusable style never prevents reading the book.
           return null;
@@ -356,7 +399,12 @@ class LocalEpub {
         final path = _resolve(parent, entry.getAttribute('href') ?? '');
         final chapter = prior.putIfAbsent(
           path,
-          () => _chapter(zip.read(path), (href) => bundledStyle(path, href)),
+          () => _chapter(
+            zip.read(path),
+            path,
+            (href) => bundledStyle(path, href),
+            loadFont,
+          ),
         );
         if (chapter != null) {
           chapters.add(chapter);
@@ -373,6 +421,7 @@ class LocalEpub {
         chapters,
         _numberedPages(zip, parent, indexed.values, linearPaths),
         fileMetadata,
+        fonts,
       );
     } on _InvalidEpub {
       throw const FormatException(
@@ -516,10 +565,13 @@ XmlDocument _xml(Uint8List bytes) {
 String _clean(String value) =>
     value.replaceAll(RegExp(r'[\s\u00a0]+'), ' ').trim();
 
-List<(String, int, Map<String, Object>)> _styleRules(Iterable<String> sheets) {
+List<(String, int, Map<String, Object>)> _styleRules(
+  Iterable<String> sheets, {
+  Map<String, String> fonts = const {},
+}) {
   final rules = <(String, int, Map<String, Object>)>[];
   for (final sheet in sheets.take(8)) {
-    rules.addAll(LocalBookCss.parse(sheet).take(160 - rules.length));
+    rules.addAll(LocalBookCss.parse(sheet, fonts: fonts).take(160 - rules.length));
     if (rules.length == 160) break;
   }
   return rules;
@@ -527,18 +579,20 @@ List<(String, int, Map<String, Object>)> _styleRules(Iterable<String> sheets) {
 
 LocalEpubChapter? _chapter(
   Uint8List bytes,
-  String? Function(String) loadStyle,
+  String chapterPath,
+  (String, String)? Function(String) loadStyle,
+  String? Function(String, String) loadFont,
 ) {
   final doc = _xml(bytes);
   final body = _elements(doc, 'body').firstOrNull;
   if (body == null) return null;
   final head = _elements(doc, 'head').firstOrNull;
-  final sheets = <String>[];
+  final sheets = <(String, String)>[];
   if (head != null) {
     for (final element in head.childElements.take(48)) {
       switch (element.name.local) {
         case 'style':
-          sheets.add(element.innerText);
+          sheets.add((chapterPath, element.innerText));
         case 'link':
           if (element.getAttribute('rel')?.toLowerCase() == 'stylesheet' &&
               element.getAttribute('media') == null) {
@@ -549,7 +603,20 @@ LocalEpubChapter? _chapter(
       if (sheets.length == 8) break;
     }
   }
-  final rules = _styleRules(sheets);
+  final fonts = <String, String>{};
+  final ambiguous = <String>{};
+  for (final (path, css) in sheets) {
+    for (final (name, href) in LocalBookCss.embeddedFaces(css).take(8)) {
+      final font = loadFont(path, href);
+      if (font == null) continue;
+      final other = fonts.putIfAbsent(name, () => font);
+      if (other != font) ambiguous.add(name);
+    }
+  }
+  for (final name in ambiguous) {
+    fonts.remove(name);
+  }
+  final rules = _styleRules(sheets.map((sheet) => sheet.$2), fonts: fonts);
   Map<String, Object> elementStyle(
     XmlElement element,
     Map<String, Object> inherited,
@@ -559,6 +626,7 @@ LocalEpubChapter? _chapter(
     element.getAttribute('class'),
     element.getAttribute('style'),
     inherited,
+    fonts: fonts,
   );
   return _semanticChapter<XmlNode>(
     body,
@@ -721,6 +789,9 @@ class _InvalidEpub implements Exception {
 }
 
 Never _invalid() => throw const _InvalidEpub();
+
+String _epubFolder(String path) =>
+    path.substring(0, path.lastIndexOf('/') + 1);
 
 String _resolve(String parent, String href) {
   if (href.isEmpty || href.contains('?') || href.contains('#')) _invalid();

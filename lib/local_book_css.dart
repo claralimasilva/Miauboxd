@@ -5,12 +5,11 @@ class LocalBookCss {
   static final _rules = RegExp(r'\s*(?:@[^{};]*;|([^{}]+)\{)');
   static final _name = RegExp(r'^[a-zA-Z][a-zA-Z0-9_-]{0,47}$');
 
-  static List<(String, int, Map<String, Object>)> parse(String sheet) {
-    if (sheet.length > maxSheetBytes) return const [];
+  static Iterable<(String, String)> _blocks(String sheet) sync* {
+    if (sheet.length > maxSheetBytes) return;
     sheet = sheet.replaceAll(_comments, '');
-    final rules = <(String, int, Map<String, Object>)>[];
     var cursor = 0;
-    while (cursor < sheet.length && rules.length < 96) {
+    while (cursor < sheet.length) {
       final match = _rules.matchAsPrefix(sheet, cursor);
       if (match == null) break;
       cursor = match.end;
@@ -24,7 +23,73 @@ class LocalBookCss {
         if (unit == 125) depth--;
       }
       if (depth != 0) break;
-      final value = declarations(sheet.substring(start, cursor - 1));
+      yield (prelude, sheet.substring(start, cursor - 1));
+    }
+  }
+
+  static const _genericFamilies = {'serif', 'sans-serif', 'monospace'};
+
+  static String? _faceName(String raw) {
+    var value = raw.trim();
+    if (value.length >= 2 &&
+        (value.startsWith('"') && value.endsWith('"') ||
+            value.startsWith("'") && value.endsWith("'"))) {
+      value = value.substring(1, value.length - 1);
+    }
+    if (!RegExp(r'^[a-zA-Z][a-zA-Z0-9 _-]{0,63}$').hasMatch(value)) return null;
+    return value.toLowerCase();
+  }
+
+  // Only one bundled face per family; no src lists/local()/data: URLs,
+  // stretch, ranges, overrides or embedded browser behavior.
+  static Iterable<(String, String)> embeddedFaces(String sheet) sync* {
+    for (final (selector, body) in _blocks(sheet).take(96)) {
+      if (selector.toLowerCase() != '@font-face' ||
+          body.length > 1024 ||
+          body.contains('{') || body.contains('}')) {
+        continue;
+      }
+      final fields = <String, String>{};
+      var invalid = false;
+      for (final part in body.split(';')) {
+        if (part.trim().isEmpty) continue;
+        final colon = part.indexOf(':');
+        if (colon <= 0) {
+          invalid = true;
+          break;
+        }
+        final key = part.substring(0, colon).trim().toLowerCase();
+        if (!const {'font-family', 'src', 'font-style', 'font-weight'}.contains(key) ||
+            fields.containsKey(key)) {
+          invalid = true;
+          break;
+        }
+        fields[key] = part.substring(colon + 1).trim();
+      }
+      if (invalid ||
+          !const {null, 'normal'}.contains(fields['font-style']?.toLowerCase()) ||
+          !const {null, 'normal', '400'}.contains(fields['font-weight']?.toLowerCase())) {
+        continue;
+      }
+      final name = _faceName(fields['font-family'] ?? '');
+      if (name == null || _genericFamilies.contains(name)) continue;
+      final match = RegExp(
+        r"""^url\(\s*(?:"([^"\\]+)"|'([^'\\]+)'|([^\s"'()\\]+))\s*\)(?:\s+format\(\s*(?:"(truetype|opentype)"|'(truetype|opentype)'|(truetype|opentype))\s*\))?$""",
+        caseSensitive: false,
+      ).firstMatch(fields['src'] ?? '');
+      final href = match?[1] ?? match?[2] ?? match?[3];
+      if (href != null && href.length <= 220) yield (name, href);
+    }
+  }
+
+  static List<(String, int, Map<String, Object>)> parse(
+    String sheet, {
+    Map<String, String> fonts = const {},
+  }) {
+    final rules = <(String, int, Map<String, Object>)>[];
+    for (final (prelude, body) in _blocks(sheet)) {
+      final value = declarations(body, fonts: fonts);
+      if (rules.length == 96) break;
       if (value.isEmpty) continue;
       for (final component in prelude.split(',').take(16)) {
         final selector = component.trim().split('.');
@@ -49,8 +114,9 @@ class LocalBookCss {
     String tag,
     String? classes,
     String? inline,
-    Map<String, Object> inherited,
-  ) {
+    Map<String, Object> inherited, {
+    Map<String, String> fonts = const {},
+  }) {
     if (rules.isEmpty && inline == null && inherited.isEmpty) return const {};
     final result = <String, Object>{...inherited}
       ..remove('margin-top')
@@ -73,11 +139,14 @@ class LocalBookCss {
         }
       }
     }
-    if (inline != null) result.addAll(declarations(inline));
+    if (inline != null) result.addAll(declarations(inline, fonts: fonts));
     return result;
   }
 
-  static Map<String, Object> declarations(String input) {
+  static Map<String, Object> declarations(
+    String input, {
+    Map<String, String> fonts = const {},
+  }) {
     if (input.length > 4096 || input.contains('{') || input.contains('}')) {
       return const {};
     }
@@ -93,8 +162,10 @@ class LocalBookCss {
         'font-family' =>
           raw
               .split(',')
-              .map((part) => part.trim())
-              .where(const {'serif', 'sans-serif', 'monospace'}.contains)
+              .map(_faceName)
+              .whereType<String>()
+              .map((name) => _genericFamilies.contains(name) ? name : fonts[name])
+              .whereType<String>()
               .firstOrNull,
         'text-align' =>
           const {

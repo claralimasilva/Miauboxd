@@ -8,6 +8,7 @@ import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1323,6 +1324,22 @@ List<_EpubPage> _paginate(LocalEpub book) {
   return pages.isEmpty ? [const _EpubPage(0, '')] : pages;
 }
 
+// Flutter has no public unload API. Deduplicate exact bytes in this process
+// and cap it; there is no disk/cloud cache, and other books cannot refer to
+// these aliases through their CSS names.
+final _registeredBookFonts = <String, Future<bool>>{};
+
+Future<bool> _registerEpubFont(String alias, Uint8List bytes) async {
+  try {
+    final loader = FontLoader(alias)
+      ..addFont(Future.value(ByteData.sublistView(bytes)));
+    await loader.load();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 class _EpubReadingPageState extends State<EpubReadingPage>
     with WidgetsBindingObserver {
   late final List<_EpubPage> _pages = _paginate(widget.book);
@@ -1338,6 +1355,29 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   bool _spacingOverride = false;
   String _family = 'auto';
   bool _appearanceTouched = false;
+  final _availableBookFonts = <String>{};
+
+  Future<void> _loadBookFonts() async {
+    if (!mounted || !_bookStyle || _family != 'auto') return;
+    final book = widget.book;
+    for (final entry in book.embeddedFonts.entries) {
+      if (!mounted || !_bookStyle || _family != 'auto' ||
+          !identical(book, widget.book)) {
+        return;
+      }
+      final existing = _registeredBookFonts[entry.key];
+      final registration = existing ?? (_registeredBookFonts.length >= 12
+          ? null
+          : _registeredBookFonts.putIfAbsent(
+              entry.key, () => _registerEpubFont(entry.key, entry.value),
+            ));
+      if (registration != null && await registration &&
+          mounted && identical(book, widget.book)) {
+        if (_availableBookFonts.add(entry.key)) setState(() {});
+      }
+    }
+  }
+
 
   Future<void> _loadAppearance() async {
     try {
@@ -1404,6 +1444,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     _appearanceTouched = true;
     setState(edit);
     unawaited(_saveAppearance());
+    unawaited(_loadBookFonts());
   }
 
   Future<void> _chooseAppearance() => showModalBottomSheet<void>(
@@ -1463,17 +1504,17 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                 DropdownButton<String>(
                   isExpanded: true,
                   value: _family,
-                  items: const [
+                  items: [
                     DropdownMenuItem(
                       value: 'auto',
-                      child: Text('Fonte automática'),
+                      child: Text(_bookStyle ? 'Padrão do livro' : 'Padrão do app'),
                     ),
                     DropdownMenuItem(value: 'serif', child: Text('Com serifa')),
-                    DropdownMenuItem(
+                    const DropdownMenuItem(
                       value: 'sans-serif',
                       child: Text('Sem serifa'),
                     ),
-                    DropdownMenuItem(
+                    const DropdownMenuItem(
                       value: 'monospace',
                       child: Text('Monoespaçada'),
                     ),
@@ -1523,7 +1564,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(_loadAppearance());
+    unawaited(_loadAppearance().whenComplete(_loadBookFonts));
   }
 
   @override
@@ -1705,14 +1746,18 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       _ => TextAlign.start,
     };
     final indent = (css['text-indent'] as num?)?.toDouble() ?? 0;
+    final requested = css['font-family'] as String?;
+    final fileFont = requested?.startsWith('miau-file-') == true &&
+            !_availableBookFonts.contains(requested)
+        ? null
+        : requested;
     final textStyle = style?.copyWith(
       color: honorsColor ? candidateInk : null,
       fontSize: role == LocalEpubBlock.heading ? _font * 1.25 : _font,
       fontWeight: role == LocalEpubBlock.heading ? FontWeight.bold : null,
       fontStyle: role == LocalEpubBlock.quotation ? FontStyle.italic : null,
       fontFamily: _family == 'auto'
-          ? (css['font-family'] as String?) ??
-                (role == LocalEpubBlock.verse ? 'monospace' : null)
+          ? fileFont ?? (role == LocalEpubBlock.verse ? 'monospace' : null)
           : _family,
       height: _spacingOverride
           ? _spacing

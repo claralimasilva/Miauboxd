@@ -1,5 +1,6 @@
 # Melhorias nos livros
 
+- O leitor pode usar fontes locais compatíveis que já vêm num EPUB. Em **Aparência da leitura**, escolha outra fonte ou volte para **Padrão do livro** quando quiser.
 - No Android, ative **Botões de volume** na barra do leitor para virar páginas em EPUB, HTML e PDF. A opção começa desligada e não muda o volume fora da leitura.
 - Inclua edições do Project Gutenberg na busca baixando uma cópia local do catálogo oficial em CSV. Abra a edição escolhida no navegador e anexe o EPUB baixado nos detalhes do livro; ele fica só neste aparelho.
 - No Android, anexe um EPUB aberto direto do **Internet Archive** pela ficha do livro. Confira a edição e a licença antes de baixar. O arquivo fica neste aparelho, fora do backup da Conta Miau.
