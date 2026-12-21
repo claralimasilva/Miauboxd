@@ -1,38 +1,32 @@
-# KOSync: consulta e posição de leitura
+# Retomar um EPUB do KOReader no Miauboxd
 
-Nos detalhes de um livro com EPUB anexado, **Buscar progresso no KOSync**
-consulta o servidor configurado nos Ajustes. Use em ambos os leitores a
-mesma cópia do EPUB e a identificação pelo conteúdo, não pelo nome.
-No Readest use o KOSync compatível com KOReader, não seu serviço de
-biblioteca, arquivos ou anotações.
+Use a mesma cópia do EPUB, servidor HTTPS e conta KOSync nos dois aparelhos.
+No KOReader, identifique os livros pelo conteúdo e envie a posição. O Miau
+Estante usa a mesma sincronização nativa. No celular, anexe o EPUB à ficha
+e configure o KOSync nos Ajustes.
 
-A consulta leva apenas o identificador padrão do KOSync e a autenticação
-local. Não envia o arquivo, nome, título ou posição, não roda em segundo
-plano, e não altera a ficha, o marcador local ou o servidor. Mesmo título
-e ISBN não garantem o mesmo arquivo. O identificador amostrado do
-protocolo é para interoperabilidade, não prova de identidade criptográfica.
+Com a conexão salva, o leitor consulta o marcador uma vez ao abrir o EPUB.
+Também dá para tocar em **Buscar progresso no KOSync** na ficha. Quando o
+marcador aponta para outro trecho, confira o percentual e o trecho de destino.
+**Ficar aqui** e dispensar a pergunta preservam o marcador. **Ir para a posição**
+abre o texto correspondente, inclusive se ele estiver antes da posição local.
+A navegação salva o trecho local (epub-v1) como no índice. Ela não conclui
+o livro nem publica uma atividade. Ao reabrir, o marcador local guarda o
+trecho, sem guardar a rolagem interna.
 
-## Próxima etapa: posição exata
+## Compatibilidade
 
-O marcador atual epub-v1 registra uma página do texto reorganizado, não
-uma âncora estável da edição. Guardar separadamente uma âncora local
-versionada (ocorrência de spine/href original, caminho do nó de texto e
-offset Unicode) e manter sua proveniência durante a sanitização e a
-paginação. Preservar marcadores antigos e nunca adivinhar uma posição
-quando faltar proveniência. Antes de enviar ou aplicar uma posição,
-verificar a conversão exata nos dois sentidos com fixtures sintéticos no
-KOReader e no Readest, inclusive espaços, comentários, elementos inline,
-Unicode suplementar e itens repetidos no spine. Sem conversão exata, não
-navegar e não enviar.
+O leitor mapeia o DocFragment para a ocorrência do capítulo na ordem do EPUB,
+percorre elementos e o nó de texto no XHTML original e acompanha a criação
+do parágrafo durante a limpeza. A paginação local identifica o trecho que
+contém o caractere. Estilos, espaços normalizados e diferenças de interpretação
+do HTML podem deslocar a linha visível. Caminhos sem nó de texto,
+incompatíveis ou removidos pela limpeza não geram saltos por estimativa.
+Nesses casos o percentual continua disponível. A consulta automática não
+bloqueia a leitura offline. Ela ignora resultados tardios se a pessoa já
+trocou de trecho, conta ou anexo.
 
-O servidor atribui o horário quando recebe a escrita, sem operação
-condicional de comparação e substituição. Uma eventual escrita futura
-deve comparar uma leitura recente do servidor, parar em conflito
-ambíguo e não reenviar leituras antigas offline. Uma posição maior não
-significa leitura mais recente.
-
-Fontes de interoperabilidade, sem importar o código:
-- [KOReader: cliente e posição EPUB](https://github.com/koreader/koreader/blob/master/plugins/kosync.koplugin/main.lua)
-- [KOReader: identificação por conteúdo](https://github.com/koreader/koreader/blob/master/frontend/util.lua#L1017-L1042)
-- [Servidor: leitura e escrita de progresso](https://github.com/koreader/koreader-sync-server/blob/master/app/controllers/1/syncs_controller.lua)
-- [Readest: documentação](https://readest.com/docs/sync#koreader), [conversão CFI/XPointer](https://github.com/readest/readest/blob/main/apps/readest-app/src/utils/xcfi.ts) e [oracle de testes](https://github.com/readest/readest/tree/main/apps/readest.koplugin/scripts)
+O celular faz apenas leitura do servidor KOSync com o identificador por
+conteúdo e a autenticação local. Não envia livros, anotações ou posições.
+O identificador amostrado serve para interoperabilidade, não comprova a
+igualdade integral dos arquivos. O fluxo não atende a PDF ou HTML avulso.

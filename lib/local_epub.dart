@@ -11,6 +11,8 @@ import 'ao3_import_metadata.dart';
 import 'epub_embedded_font.dart';
 import 'local_book_css.dart';
 
+part 'epub_kosync_anchor.dart';
+
 class LocalBookFileMetadata {
   const LocalBookFileMetadata({
     this.title = '',
@@ -41,6 +43,7 @@ class LocalEpub {
     this.numberedPages,
     this.metadata, [
     Map<String, Uint8List> fonts = const {},
+    this.spine = const [],
   ]) : chapters = List.unmodifiable(chapters),
        embeddedFonts = Map.unmodifiable(fonts);
 
@@ -48,6 +51,8 @@ class LocalEpub {
   final int? numberedPages;
   final LocalBookFileMetadata metadata;
   final List<LocalEpubChapter> chapters;
+  // DocFragment counts spine occurrences, including pages without readable text.
+  final List<(String, int)?> spine;
   // Only synthetic aliases are exposed to Flutter, never a CSS font name.
   final Map<String, Uint8List> embeddedFonts;
 
@@ -323,6 +328,7 @@ class LocalEpub {
         );
       }
       final chapters = <LocalEpubChapter>[];
+      final occurrences = <(String, int)?>[];
       final linearPaths = <String>{};
       final prior = <String, LocalEpubChapter?>{};
       final parent = packagePath.contains('/')
@@ -429,7 +435,10 @@ class LocalEpub {
         final entry = indexed[ref.getAttribute('idref')];
         if (entry == null) _invalid();
         if (entry.getAttribute('media-type') != 'application/xhtml+xml') {
-          if (ref.getAttribute('linear') == 'no') continue;
+          if (ref.getAttribute('linear') == 'no') {
+            occurrences.add(null);
+            continue;
+          }
           throw const FormatException(
             'Este EPUB tem capítulos em formato não suportado.',
           );
@@ -444,6 +453,7 @@ class LocalEpub {
             loadFont,
           ),
         );
+        occurrences.add(chapter == null ? null : (path, chapters.length));
         if (chapter != null) {
           chapters.add(chapter);
           if (ref.getAttribute('linear') != 'no') linearPaths.add(path);
@@ -460,6 +470,7 @@ class LocalEpub {
         _numberedPages(zip, parent, indexed.values, linearPaths),
         fileMetadata,
         {...fonts, ...extraTitleFonts},
+        List<(String, int)?>.unmodifiable(occurrences),
       );
     } on _InvalidEpub {
       throw const FormatException(
@@ -621,11 +632,13 @@ LocalEpubChapter? _chapter(
   Uint8List bytes,
   String chapterPath,
   (String, String)? Function(String) loadStyle,
-  String? Function(String, String, bool) loadFont,
-) {
+  String? Function(String, String, bool) loadFont, [
+  _AnchorTrace? trace,
+]) {
   final doc = _xml(bytes);
   final body = _elements(doc, 'body').firstOrNull;
   if (body == null) return null;
+  trace?.resolve(body);
   final head = _elements(doc, 'head').firstOrNull;
   final sheets = <(String, String)>[];
   if (head != null) {
@@ -723,6 +736,7 @@ LocalEpubChapter? _chapter(
         node is XmlElement && node.getAttribute('hidden') != null,
     childrenOf: (node) => node.children,
     inheritedCss: elementStyle(doc.rootElement, const {}),
+    trace: trace,
     isRoleHeading: (node) =>
         node is XmlElement &&
         node.getAttribute('role')?.trim().toLowerCase() == 'heading',
@@ -742,6 +756,7 @@ LocalEpubChapter? _semanticChapter<T>(
   required List<T> Function(T) childrenOf,
   required Map<String, Object> inheritedCss,
   required bool Function(T) isRoleHeading,
+  _AnchorTrace? trace,
   Map<String, String> headingBoldFonts = const {},
   required Map<String, Object> Function(T, Map<String, Object>, bool)
   resolveCss,
@@ -758,6 +773,7 @@ LocalEpubChapter? _semanticChapter<T>(
   void flush() {
     final line = _clean(buffer.toString());
     if (line.isNotEmpty) {
+      trace?.flush(paragraphs.length, line);
       paragraphs.add(line);
       styles.add(blockStyle);
       var css = blockCss;
@@ -781,6 +797,7 @@ LocalEpubChapter? _semanticChapter<T>(
       }
       documentStyles.add(css.isEmpty ? const {} : Map.unmodifiable(css));
     }
+    trace?.pending = null;
     buffer = StringBuffer();
     inlineTitleFont = null;
     mixedTitleFonts = false;
@@ -842,6 +859,9 @@ LocalEpubChapter? _semanticChapter<T>(
     final text = textOf(node);
     final name = nameOf(node);
     if (text != null) {
+      if (trace != null && identical(node, trace.node)) {
+        trace.record(buffer.toString(), text);
+      }
       buffer.write(text);
       if (inherited == LocalEpubBlock.heading && text.trim().isNotEmpty) {
         final inline = (

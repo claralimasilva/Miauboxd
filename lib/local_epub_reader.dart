@@ -11,6 +11,7 @@ import 'package:flutter/gestures.dart'
     as reader_gestures
     show PointerDeviceKind, PointerDownEvent, PointerEvent, PointerMoveEvent;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport, RenderParagraph;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -244,7 +245,9 @@ class EpubShelf {
     required String bookId,
     required String title,
     Future<void> Function(int percent)? onCheckpoint,
+    (String, KoSyncPreview)? requestedPosition,
   }) async {
+    final openingRevision = revision.value;
     final ownerRevision = MiauCloud.localAccountRevision.value;
     final storageKey = await key(bookId, fresh: true);
     final saved = await store.read(storageKey);
@@ -263,6 +266,43 @@ class EpubShelf {
     if (!context.mounted || await key(bookId, fresh: true) != storageKey) {
       return null;
     }
+    bool current() =>
+        ownerRevision == MiauCloud.localAccountRevision.value &&
+        openingRevision == revision.value;
+
+    Future<KoSyncDestination?> lookup() async {
+      if (!current() || epub == null || epub.spine.isEmpty) return null;
+      final prefs = await SharedPreferences.getInstance();
+      final owner = prefs.getString(cloudLocalOwnerKey);
+      final credentials = await KoSyncLocalSettings(owner ?? 'device').read();
+      if (credentials == null || !current()) return null;
+      final document = await compute(koSyncDocumentId, saved.bytes);
+      if (prefs.getString(cloudLocalOwnerKey) != owner ||
+          await key(bookId, fresh: true) != storageKey ||
+          !current()) {
+        return null;
+      }
+      final KoSyncPreview preview;
+      if (requestedPosition != null) {
+        if (requestedPosition.$1 != document) return null;
+        preview = requestedPosition.$2;
+      } else {
+        final client = http.Client();
+        try {
+          preview = await KoSyncProgressPreview(client).fetch(credentials, document);
+        } finally {
+          client.close();
+        }
+      }
+      if (!current() || preview.status != KoSyncPreviewStatus.found) return null;
+      final pointer = preview.pointer;
+      final anchor = pointer == null
+          ? null
+          : await compute(resolveKoSyncAnchor, (saved.bytes, epub.spine, pointer));
+      if (!current() || prefs.getString(cloudLocalOwnerKey) != owner) return null;
+      return (anchor: anchor, fraction: preview.fraction!);
+    }
+
     EpubReadOutcome? outcome;
     Future<void> pending = Future.value();
     Future<void> checkpointChain = Future.value();
@@ -316,6 +356,8 @@ class EpubShelf {
             : EpubReadingPage(
                 title: title,
                 book: epub,
+                lookupPosition: epub.spine.isEmpty ? null : lookup,
+                positionStillValid: current,
                 initialLocation: saved.location,
                 onBackground: checkpoint,
                 onChange: remember,
@@ -1100,6 +1142,16 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
       client.close();
     }
     if (!mounted || !stillCurrent()) return;
+    if (preview.status == KoSyncPreviewStatus.found && preview.pointer != null) {
+      await EpubShelf.open(
+        context,
+        bookId: id,
+        title: widget.title,
+        onCheckpoint: widget.onRead,
+        requestedPosition: (document, preview),
+      );
+      return;
+    }
     final date = preview.updatedAt == null
         ? null
         : MaterialLocalizations.of(context)
@@ -1252,6 +1304,8 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
       );
 }
 
+typedef KoSyncDestination = ({EpubAnchor? anchor, double fraction});
+
 class EpubReadingPage extends StatefulWidget {
   const EpubReadingPage({
     super.key,
@@ -1263,10 +1317,14 @@ class EpubReadingPage extends StatefulWidget {
     this.volumePreferenceKey,
     this.volumeOwnerRevision,
     this.registerFontForTesting,
+    this.lookupPosition,
+    this.positionStillValid,
   });
 
   final String title;
   final LocalEpub book;
+  final Future<KoSyncDestination?> Function()? lookupPosition;
+  final bool Function()? positionStillValid;
   final String? volumePreferenceKey;
   final int? volumeOwnerRevision;
   final String? initialLocation;
@@ -1283,7 +1341,11 @@ class EpubReadingPage extends StatefulWidget {
 }
 
 class _EpubPage {
-  const _EpubPage(this.chapter, this.text, [this.parts = const []]);
+  const _EpubPage(this.chapter, this.text, [
+    this.parts = const [],
+    this.starts = const [],
+  ]);
+  final List<(int, int)> starts;
   final int chapter;
   final String text;
   final List<(String, LocalEpubBlock, Map<String, Object>)> parts;
@@ -1295,12 +1357,14 @@ List<_EpubPage> _paginate(LocalEpub book) {
   for (final (index, chapter) in book.chapters.indexed) {
     var buffer = StringBuffer();
     var parts = <(String, LocalEpubBlock, Map<String, Object>)>[];
+    var starts = <(int, int)>[];
     void flush() {
       if (buffer.isNotEmpty) {
-        pages.add(_EpubPage(index, buffer.toString().trim(), parts));
+        pages.add(_EpubPage(index, buffer.toString().trim(), parts, starts));
       }
       buffer = StringBuffer();
       parts = [];
+      starts = [];
     }
 
     void append(String text, LocalEpubBlock style, Map<String, Object> css) {
@@ -1331,6 +1395,7 @@ List<_EpubPage> _paginate(LocalEpub book) {
                   ..remove('text-indent')
                   ..remove('margin-top')),
         );
+        starts.add((paragraphIndex, offset));
         offset = end;
       }
     }
@@ -1905,6 +1970,11 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_loadAppearance().whenComplete(_loadBookFonts));
+    if (widget.lookupPosition != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_offerPosition());
+      });
+    }
   }
 
   @override
@@ -1924,6 +1994,105 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       return;
     }
     unawaited(checkpoint().catchError((Object _) {}));
+  }
+
+  final _syncText = GlobalKey();
+  (int, int, int)? _syncTarget;
+  int _turns = 0;
+
+  (int, int, int)? _findPosition(EpubAnchor anchor) {
+    for (final (i, page) in _pages.indexed) {
+      if (page.chapter != anchor.chapter) continue;
+      for (final (j, start) in page.starts.indexed) {
+        if (start.$1 != anchor.paragraph) continue;
+        final delta = anchor.offset - start.$2;
+        final text = page.parts[j].$1;
+        if (delta >= 0 && delta < text.runes.length) {
+          return (i, j, String.fromCharCodes(text.runes.take(delta)).length);
+        }
+      }
+    }
+    return null;
+  }
+
+  Future<void> _offerPosition() async {
+    final turns = _turns;
+    bool valid() =>
+        mounted && _turns == turns && (widget.positionStillValid?.call() ?? true);
+    final KoSyncDestination? remote;
+    try {
+      remote = await widget.lookupPosition!();
+    } catch (_) {
+      return; // Local reading remains available offline.
+    }
+    if (!mounted || remote == null || !valid() ||
+        ModalRoute.of(context)?.isCurrent != true) return;
+    final anchor = remote.anchor;
+    final target = anchor == null ? null : _findPosition(anchor);
+    final percent = (100 * remote.fraction).toStringAsFixed(1).replaceAll('.', ',');
+    if (target == null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('KOSync em $percent%. Não foi possível localizar o trecho neste EPUB.')),
+      );
+      return;
+    }
+    if (target == (_page, 0, 0)) return;
+    _centerToggle?.cancel();
+    final move = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Continuar de onde parou?'),
+        content: Text(
+          'Você está no trecho ${_page + 1} de ${_pages.length}.\n'
+          'KOSync em $percent% · trecho ${target.$1 + 1}.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Ficar aqui'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Ir para a posição'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || move != true || !valid() || !_controller.hasClients) return;
+    setState(() => _syncTarget = target);
+    if (_page != target.$1) {
+      _indexTarget = target.$1;
+      _go(target.$1);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _revealPosition(target));
+  }
+
+  void _revealPosition((int, int, int) target) {
+    if (!mounted || _page != target.$1 || _syncTarget != target) return;
+    final ctx = _syncText.currentContext;
+    if (ctx == null) return;
+    final paragraph = ctx.findRenderObject();
+    if (paragraph is! RenderParagraph || !paragraph.hasSize) return;
+    final page = _pages[_page];
+    var offset = target.$3;
+    if (_bookStyle) {
+      final part = page.parts[target.$2];
+      if (part.$2 == LocalEpubBlock.listItem) offset += 2;
+      if (((part.$3['text-indent'] as num?) ?? 0) > 0) offset++;
+    } else {
+      for (final part in page.parts.take(target.$2)) {
+        offset += part.$1.length + 2;
+      }
+    }
+    final boxes = paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: offset, extentOffset: offset + 1),
+    );
+    final scroll = Scrollable.maybeOf(ctx, axis: Axis.vertical)?.position;
+    if (scroll == null || !scroll.hasContentDimensions) return;
+    final rect = boxes.isEmpty ? null : boxes.first.toRect();
+    final top = RenderAbstractViewport.of(paragraph)
+        .getOffsetToReveal(paragraph, rect == null ? 0 : .15, rect: rect).offset;
+    scroll.jumpTo(top.clamp(scroll.minScrollExtent, scroll.maxScrollExtent).toDouble());
   }
 
   int _start() {
@@ -1952,6 +2121,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
 
   void _changed(int index) {
     if (index == _page) return;
+    _turns++;
+    if (index != _syncTarget?.$1) _syncTarget = null;
     final fromIndex = index == _indexTarget;
     _indexTarget = null;
     _centerToggle?.cancel();
@@ -2069,11 +2240,15 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       onSelectionChanged: (selection) =>
           _selectionChanged(index, selection?.plainText.isNotEmpty == true),
       child: !_bookStyle || page.parts.isEmpty
-          ? Text(page.text, style: style)
+          ? Text(
+              page.text,
+              style: style,
+              key: _syncTarget?.$1 == index ? _syncText : null,
+            )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final (text, role, css) in page.parts)
+                for (final (part, (text, role, css)) in page.parts.indexed)
                   _styledBlock(
                     text,
                     role,
@@ -2081,6 +2256,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                     style,
                     theme.colorScheme,
                     allowColors,
+                    _syncTarget?.$1 == index && _syncTarget?.$2 == part
+                        ? _syncText
+                        : null,
                   ),
               ],
             ),
@@ -2094,6 +2272,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     TextStyle? style,
     ColorScheme scheme,
     bool allowColors,
+    Key? syncKey,
   ) {
     final ink = css['color'] as int?;
     final paper = css['background-color'] as int?;
@@ -2156,7 +2335,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
             ? candidatePaper
             : Colors.transparent,
         child: indent <= 0
-            ? Text(displayed, style: textStyle, textAlign: alignment)
+            ? Text(displayed, key: syncKey, style: textStyle, textAlign: alignment)
             : LayoutBuilder(
                 builder: (context, constraints) => Text.rich(
                   TextSpan(
@@ -2173,6 +2352,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                       TextSpan(text: displayed),
                     ],
                   ),
+                  key: syncKey,
                   style: textStyle,
                   textAlign: alignment,
                 ),
