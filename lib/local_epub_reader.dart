@@ -1313,7 +1313,10 @@ List<_EpubPage> _paginate(LocalEpub book) {
         append(
           String.fromCharCodes(runes.getRange(offset, end)),
           chapter.blocks[paragraphIndex],
-          chapter.css[paragraphIndex],
+          offset == 0 ||
+                  !chapter.css[paragraphIndex].containsKey('text-indent')
+              ? chapter.css[paragraphIndex]
+              : ({...chapter.css[paragraphIndex]}..remove('text-indent')),
         );
         offset = end;
       }
@@ -1336,6 +1339,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   bool _bookStyle = true;
   bool _fileColors = true;
   bool _spacingOverride = false;
+  bool _leftAlign = false;
   String _family = 'auto';
   bool _appearanceTouched = false;
 
@@ -1360,6 +1364,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         }
         _bookStyle = value['bookStyle'] != false;
         _fileColors = value['fileColors'] != false;
+        _leftAlign = value['leftAlign'] == true;
         _spacingOverride =
             value['spacingOverride'] == true ||
             (value['spacingOverride'] == null && _spacing != 1.65);
@@ -1391,6 +1396,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
           'spacing': _spacing,
           'bookStyle': _bookStyle,
           'fileColors': _fileColors,
+          'leftAlign': _leftAlign,
           'spacingOverride': _spacingOverride,
           'family': _family,
         }),
@@ -1459,6 +1465,16 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                     ),
                     value: _fileColors,
                     onChanged: (value) => change(() => _fileColors = value),
+                  ),
+                if (_bookStyle)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Evitar espaços largos entre palavras'),
+                    subtitle: const Text(
+                      'Alinha parágrafos justificados à esquerda, sem mudar títulos centralizados.',
+                    ),
+                    value: _leftAlign,
+                    onChanged: (value) => change(() => _leftAlign = value),
                   ),
                 DropdownButton<String>(
                   isExpanded: true,
@@ -1700,7 +1716,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       'left' => TextAlign.left,
       'right' => TextAlign.right,
       'center' => TextAlign.center,
-      'justify' => TextAlign.justify,
+      'justify' => _leftAlign ? TextAlign.left : TextAlign.justify,
       'end' => TextAlign.end,
       _ => TextAlign.start,
     };
@@ -1720,9 +1736,10 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     );
     double margin(String edge, [double fallback = 0]) =>
         (css['margin-$edge'] as num?)?.toDouble() ?? fallback;
+    final displayed = role == LocalEpubBlock.listItem ? '• $text' : text;
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        margin('left') + indent,
+        margin('left'),
         margin('top'),
         margin('right'),
         margin('bottom', _font * 0.8),
@@ -1731,11 +1748,27 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         color: honorsColor && paper != null
             ? candidatePaper
             : Colors.transparent,
-        child: Text(
-          role == LocalEpubBlock.listItem ? '• $text' : text,
-          style: textStyle,
-          textAlign: alignment,
-        ),
+        child: indent <= 0
+            ? Text(displayed, style: textStyle, textAlign: alignment)
+            : LayoutBuilder(
+                builder: (context, constraints) => Text.rich(
+                  TextSpan(
+                    children: [
+                      // The spacer is laid out only on the first line. Flutter
+                      // selects the text fragments, not this empty widget.
+                      WidgetSpan(
+                        child: SizedBox(
+                          width: indent.clamp(0.0, constraints.maxWidth / 4)
+                              .toDouble(),
+                        ),
+                      ),
+                      TextSpan(text: displayed),
+                    ],
+                  ),
+                  style: textStyle,
+                  textAlign: alignment,
+                ),
+              ),
       ),
     );
   }
@@ -1759,6 +1792,17 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     final end = _page == _pages.length - 1;
     final chapterIndex = _pages[_page].chapter;
     final theme = Theme.of(context);
+    final parts = _pages[_page].parts;
+    String headingKey(String value) =>
+        value.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+    final isFirstSection =
+        _page == 0 || _pages[_page - 1].chapter != chapterIndex;
+    final bodyRepeatsHeading =
+        isFirstSection &&
+        parts.isNotEmpty &&
+        parts.first.$2 == LocalEpubBlock.heading &&
+        headingKey(parts.first.$1) ==
+            headingKey(widget.book.chapters[chapterIndex].title);
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -1781,7 +1825,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
           if (_saving) const LinearProgressIndicator(minHeight: 2),
           if (_saveError)
             const Text('Não foi possível salvar a posição neste dispositivo.'),
-          if (widget.book.chapters.isNotEmpty)
+          if (widget.book.chapters.isNotEmpty && !bodyRepeatsHeading)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Text(
