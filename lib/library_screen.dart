@@ -583,7 +583,6 @@ class _LibraryScreenState extends State<LibraryScreen>
           MaterialPageRoute(
             builder: (_) => SocialFeedPage(
               user: cloud.userId!,
-              friendsOnly: friendsFeed == true,
               onOpen: (entry) => edit(entry),
               library: items,
             ),

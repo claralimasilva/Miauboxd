@@ -265,7 +265,6 @@ class _SocialConnectionsPageState extends State<SocialConnectionsPage> {
                           builder: (_) => SocialFeedPage(
                             user: _user,
                             onOpen: widget.onOpen,
-                            friendsOnly: true,
                             library: widget.library,
                           ),
                         ),

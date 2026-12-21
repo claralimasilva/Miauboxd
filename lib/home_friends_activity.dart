@@ -48,7 +48,7 @@ class _HomeFriendsActivityButtonState extends State<HomeFriendsActivityButton> {
           builder: (dialogContext) => AlertDialog(
             title: const Text('Atividades dos amigos'),
             content: const Text(
-              'Entre na Conta Miau para acompanhar as atividades de quem você segue.',
+              'Entre na Conta Miau para acompanhar as atividades dos seus amigos.',
             ),
             actions: [
               TextButton(

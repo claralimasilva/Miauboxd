@@ -555,14 +555,12 @@ class SocialFeedPage extends StatefulWidget {
     this.clientFactory,
     this.library = const [],
     this.popup = false,
-    this.friendsOnly = false,
   });
   final SocialFeedCache? cache;
   final http.Client Function()? clientFactory;
   final String user;
   final List<MediaEntry> library;
   final bool popup;
-  final bool friendsOnly;
   final SocialOpenWork? onOpen;
 
   @override
@@ -573,9 +571,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
   late final _client = widget.clientFactory?.call() ?? http.Client();
   late final _cloud = MiauCloud(_client);
   late final _library = SocialLibrary(_cloud);
-  late final _cache = widget.friendsOnly
-      ? SocialFeedCache()
-      : widget.cache ?? SocialFeedCache();
+  late final _cache = widget.cache ?? SocialFeedCache();
   final _scroll = ScrollController();
   bool _hasData = false;
   final _events = <SocialActivity>[];
@@ -629,10 +625,8 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
       final revision = SocialConnections.revision;
       final own = _own;
       final position = allowCache ? _cache.position(widget.user, own) : 0.0;
-      // Only the home popup reuses friends' summary rows, for the existing
-      // two-minute TTL. The account and local connection revision are checked;
-      // opening individual works, reviews and threads still reauthorizes them.
-      final cacheAllowed = own || widget.popup;
+      // A new open must recheck server membership; only personal rows are cached.
+      final cacheAllowed = own;
       final cached = allowCache && cacheAllowed && !append
           ? _cache.read(widget.user, own)
           : null;
@@ -642,7 +636,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
             expectedUser: widget.user,
             offset: append ? _offset : 0,
             own: own,
-            friendsOnly: widget.friendsOnly,
+            friendsOnly: true,
           );
       await _cloud.requireAccount(expectedUser: widget.user);
       if (revision != SocialConnections.revision) {
@@ -727,7 +721,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
         event,
         expectedUser: widget.user,
         own: _own,
-        friendsOnly: widget.friendsOnly,
+        friendsOnly: true,
       );
       if (!mounted) return;
       if (review == null) {
@@ -987,6 +981,13 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                       : () async {
                           setState(() => _busy = true);
                           try {
+                            if (!_own && !await _library.friendEventVisible(
+                              event,
+                              expectedUser: widget.user,
+                            )) {
+                              if (mounted) setState(() => _events.remove(event));
+                              return;
+                            }
                             final catalog = await resolveSharedCatalog(
                               event.work,
                             );
@@ -1006,6 +1007,12 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                                 }
                               },
                             );
+                          } catch (error) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(AppFailure.describe(error))),
+                              );
+                            }
                           } finally {
                             if (mounted) setState(() => _busy = false);
                           }

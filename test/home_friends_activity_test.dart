@@ -28,6 +28,7 @@ void main() {
         }),
       });
       var requests = 0;
+      var friendshipActive = true;
       final work = {
         'work_key': 'key',
         'kind': 1,
@@ -61,8 +62,9 @@ void main() {
                 requests++;
                 expect(
                   request.url.path,
-                  '/rest/v1/rpc/miauboxd_social_feed_v2',
+                  '/rest/v1/rpc/miauboxd_friend_feed_v1',
                 );
+                if (!friendshipActive) return http.Response('[]', 200);
                 return http.Response(
                   jsonEncode([
                     event('rating', 'rate', {'feed_rating': 4.5}),
@@ -92,12 +94,13 @@ void main() {
       expect(find.byType(Dialog), findsNothing);
       expect(requests, 1);
 
-      // Reopening the popup must reuse the account-scoped summary cache.
+      // A revoked friend cannot survive as a cached popup preview.
+      friendshipActive = false;
       await tester.tap(find.byTooltip('Atividades dos amigos'));
       await tester.pumpAndSettle();
-      expect(requests, 1);
+      expect(requests, 2);
       expect(find.text('Atividade dos amigos'), findsOneWidget);
-      expect(find.textContaining('Avaliou Film'), findsOneWidget);
+      expect(find.textContaining('Avaliou Film'), findsNothing);
 
       // Pull-to-refresh deliberately makes a new request.
       final refresh = tester.widget<RefreshIndicator>(
@@ -106,7 +109,7 @@ void main() {
       final pending = refresh.onRefresh();
       await tester.pumpAndSettle();
       await pending;
-      expect(requests, 2);
+      expect(requests, 3);
 
       await tester.tap(find.byTooltip('Fechar atividades'));
       await tester.pumpAndSettle();
@@ -115,7 +118,7 @@ void main() {
       SocialConnections.revision++;
       await tester.tap(find.byTooltip('Atividades dos amigos'));
       await tester.pumpAndSettle();
-      expect(requests, 3);
+      expect(requests, 4);
       expect(tester.takeException(), isNull);
     },
   );
