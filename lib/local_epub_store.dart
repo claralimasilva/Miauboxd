@@ -95,7 +95,8 @@ CREATE TABLE epub_chunks (
     );
   }
 
-  static const _fanficCoverTable = '''
+  static const _fanficCoverTable =
+      '''
 CREATE TABLE local_fanfic_covers (
   id TEXT PRIMARY KEY NOT NULL,
   data BLOB NOT NULL CHECK (length(data) BETWEEN 1 AND $maxCoverBytes)
