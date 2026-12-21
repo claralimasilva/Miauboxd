@@ -255,7 +255,8 @@ void main() {
       await tester.runAsync(() async {
         await open();
         final deadline = Stopwatch()..start();
-        while (style('AAAA AAA')?.fontFamily != titleFamily &&
+        while ((style('AAAA AAA')?.fontFamily != titleFamily ||
+                style('AAAA')?.fontFamily != bodyFamily) &&
             deadline.elapsed < const Duration(seconds: 2)) {
           await Future<void>.delayed(const Duration(milliseconds: 10));
           await tester.pumpAndSettle();

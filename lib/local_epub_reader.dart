@@ -1342,7 +1342,9 @@ List<_EpubPage> _paginate(LocalEpub book) {
 // Flutter has no public unload API. Deduplicate exact bytes in this process
 // and cap it; there is no disk/cloud cache, and other books cannot refer to
 // these aliases through their CSS names.
-final _registeredBookFonts = <String, Future<bool>>{};
+// Retain terminal results, not completed Futures. A late Future listener
+// needs the origin zone to keep running; the engine's registered face does not.
+final _registeredBookFonts = <String, FutureOr<bool>>{};
 
 Future<bool> _registerEpubFont(String alias, Uint8List bytes) async {
   try {
@@ -1430,7 +1432,19 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     final registerForTest = widget.registerFontForTesting;
     for (final entry in book.embeddedFonts.entries) {
       if (_availableBookFonts.contains(entry.key)) continue;
-      final Future<bool>? registration;
+      void apply(bool loaded) {
+        if (!loaded ||
+            !mounted ||
+            !_bookStyle ||
+            _family != 'auto' ||
+            !identical(book, widget.book) ||
+            _availableBookFonts.contains(entry.key)) {
+          return;
+        }
+        setState(() => _availableBookFonts.add(entry.key));
+      }
+
+      final FutureOr<bool>? registration;
       if (registerForTest != null) {
         registration = Future<bool>.sync(
           () => registerForTest(entry.key, entry.value),
@@ -1443,30 +1457,28 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                 ? null
                 : _registeredBookFonts.putIfAbsent(
                     entry.key,
-                    () => _registerEpubFont(entry.key, entry.value),
+                    () => _registerEpubFont(entry.key, entry.value).then((
+                      loaded,
+                    ) {
+                      _registeredBookFonts[entry.key] = loaded;
+                      return loaded;
+                    }),
                   ));
       }
-      if (registration == null) continue;
-      // Apply each available face on its own so a delayed/failed heading
-      // cannot suppress a good body face, or vice-versa.
-      unawaited(
-        registration.then<void>(
-          (loaded) {
-            if (!loaded ||
-                !mounted ||
-                !_bookStyle ||
-                _family != 'auto' ||
-                !identical(book, widget.book) ||
-                _availableBookFonts.contains(entry.key)) {
-              return;
-            }
-            setState(() => _availableBookFonts.add(entry.key));
-          },
-          onError: (Object _, StackTrace _) {
-            // An optional font must not stop rendering.
-          },
-        ),
-      );
+      // Apply each face independently so a pending/failed heading cannot
+      // suppress a good body face, or vice versa.
+      if (registration is bool) {
+        apply(registration);
+      } else if (registration is Future<bool>) {
+        unawaited(
+          registration.then<void>(
+            apply,
+            onError: (Object _, StackTrace _) {
+              // An optional font must not stop rendering.
+            },
+          ),
+        );
+      }
     }
   }
 
