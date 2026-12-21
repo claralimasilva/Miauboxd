@@ -1,4 +1,5 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -215,6 +216,10 @@ void main() {
       final book = LocalEpub.parse(_book(legacyStyles: true, withTitles: true));
       final bodyFamily = 'miau-file-${sha256.convert(_font)}';
       final titleFamily = 'miau-file-${sha256.convert(_titleFont)}';
+      expect(
+        book.embeddedFonts.keys,
+        unorderedEquals([bodyFamily, titleFamily]),
+      );
       final chapter = book.chapters.single;
       expect(chapter.title, 'AAAA AAA');
       expect(chapter.blocks, [
@@ -257,7 +262,14 @@ void main() {
         }
       });
       await tester.pumpAndSettle();
-      expect(style('AAAA AAA')?.fontFamily, titleFamily);
+      expect(
+        style('AAAA AAA')?.fontFamily,
+        titleFamily,
+        reason:
+            'Requested file faces: ${book.embeddedFonts.keys}; '
+            "body rendered as ${style('AAAA')?.fontFamily}; "
+            "second heading rendered as ${style('AAA AAA')?.fontFamily}.",
+      );
       expect(style('AAAA AAA')?.fontWeight, FontWeight.bold);
       expect(style('AAAA')?.fontFamily, bodyFamily);
       double glyphAdvance(String text) {
@@ -285,4 +297,44 @@ void main() {
       expect(style('AAAA')?.fontFamily, 'monospace');
     },
   );
+  testWidgets('the heading face does not wait for a pending body face', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final book = LocalEpub.parse(_book(legacyStyles: true, withTitles: true));
+    final bodyFamily = 'miau-file-${sha256.convert(_font)}';
+    final titleFamily = 'miau-file-${sha256.convert(_titleFont)}';
+    final body = Completer<bool>();
+    final title = Completer<bool>();
+    final requested = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EpubReadingPage(
+          title: 'Teste',
+          book: book,
+          initialLocation: 'epub-v1:0',
+          onChange: (_, _) async {},
+          registerFontForTesting: (alias, bytes) {
+            expect(bytes, orderedEquals(book.embeddedFonts[alias]!));
+            requested.add(alias);
+            return alias == titleFamily ? title.future : body.future;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(requested, unorderedEquals([bodyFamily, titleFamily]));
+    TextStyle? style(String text) => tester.widget<Text>(find.text(text)).style;
+    expect(style('AAAA AAA')?.fontFamily, isNot(titleFamily));
+    expect(style('AAAA')?.fontFamily, isNot(bodyFamily));
+    title.complete(true);
+    await tester.pumpAndSettle();
+    expect(style('AAAA AAA')?.fontFamily, titleFamily);
+    expect(style('AAAA AAA')?.fontWeight, FontWeight.bold);
+    expect(style('AAAA')?.fontFamily, isNot(bodyFamily));
+    body.complete(true);
+    await tester.pumpAndSettle();
+    expect(style('AAAA')?.fontFamily, bodyFamily);
+    expect(style('AAAA AAA')?.fontFamily, titleFamily);
+  });
 }

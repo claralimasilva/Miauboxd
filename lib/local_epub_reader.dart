@@ -1262,6 +1262,7 @@ class EpubReadingPage extends StatefulWidget {
     this.onBackground,
     this.volumePreferenceKey,
     this.volumeOwnerRevision,
+    this.registerFontForTesting,
   });
 
   final String title;
@@ -1271,6 +1272,11 @@ class EpubReadingPage extends StatefulWidget {
   final String? initialLocation;
   final Future<void> Function(String location, int? percent) onChange;
   final Future<void> Function()? onBackground;
+
+  /// Overrides local font registration only for deterministic widget tests.
+  @visibleForTesting
+  final Future<bool> Function(String alias, Uint8List bytes)?
+  registerFontForTesting;
 
   @override
   State<EpubReadingPage> createState() => _EpubReadingPageState();
@@ -1418,37 +1424,50 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   bool _appearanceTouched = false;
   final _availableBookFonts = <String>{};
 
-  Future<void> _loadBookFonts() async {
+  void _loadBookFonts() {
     if (!mounted || !_bookStyle || _family != 'auto') return;
     final book = widget.book;
-    final registrations = <Future<String?>>[];
+    final registerForTest = widget.registerFontForTesting;
     for (final entry in book.embeddedFonts.entries) {
-      final existing = _registeredBookFonts[entry.key];
-      final registration =
-          existing ??
-          (_registeredBookFonts.length >= 12
-              ? null
-              : _registeredBookFonts.putIfAbsent(
-                  entry.key,
-                  () => _registerEpubFont(entry.key, entry.value),
-                ));
-      if (registration != null) {
-        registrations.add(
-          registration.then((loaded) => loaded ? entry.key : null),
+      if (_availableBookFonts.contains(entry.key)) continue;
+      final Future<bool>? registration;
+      if (registerForTest != null) {
+        registration = Future<bool>.sync(
+          () => registerForTest(entry.key, entry.value),
         );
+      } else {
+        final existing = _registeredBookFonts[entry.key];
+        registration =
+            existing ??
+            (_registeredBookFonts.length >= 12
+                ? null
+                : _registeredBookFonts.putIfAbsent(
+                    entry.key,
+                    () => _registerEpubFont(entry.key, entry.value),
+                  ));
       }
+      if (registration == null) continue;
+      // Apply each available face on its own so a delayed/failed heading
+      // cannot suppress a good body face, or vice-versa.
+      unawaited(
+        registration.then<void>(
+          (loaded) {
+            if (!loaded ||
+                !mounted ||
+                !_bookStyle ||
+                _family != 'auto' ||
+                !identical(book, widget.book) ||
+                _availableBookFonts.contains(entry.key)) {
+              return;
+            }
+            setState(() => _availableBookFonts.add(entry.key));
+          },
+          onError: (Object _, StackTrace _) {
+            // An optional font must not stop rendering.
+          },
+        ),
+      );
     }
-    final loaded = (await Future.wait(registrations)).whereType<String>();
-    if (!mounted ||
-        !_bookStyle ||
-        _family != 'auto' ||
-        !identical(book, widget.book)) {
-      return;
-    }
-    final before = _availableBookFonts.length;
-    _availableBookFonts.addAll(loaded);
-    // Reflow the page once, not once per body/heading face.
-    if (before != _availableBookFonts.length) setState(() {});
   }
 
   bool _edgeTurns = true;
@@ -1655,7 +1674,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     _appearanceTouched = true;
     setState(edit);
     unawaited(_saveAppearance());
-    unawaited(_loadBookFonts());
+    _loadBookFonts();
   }
 
   Future<void> _chooseAppearance() => showModalBottomSheet<void>(
