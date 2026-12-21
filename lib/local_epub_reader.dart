@@ -17,6 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'archive_epub.dart';
 import 'cloud_backup.dart';
+import 'epub_reading_viewport.dart';
 import 'kosync_connection.dart';
 import 'kosync_progress_preview.dart';
 import 'local_epub.dart';
@@ -1316,9 +1317,11 @@ List<_EpubPage> _paginate(LocalEpub book) {
         append(
           String.fromCharCodes(runes.getRange(offset, end)),
           chapter.blocks[paragraphIndex],
-          offset == 0 || !chapter.css[paragraphIndex].containsKey('text-indent')
+          offset == 0
               ? chapter.css[paragraphIndex]
-              : ({...chapter.css[paragraphIndex]}..remove('text-indent')),
+              : ({...chapter.css[paragraphIndex], 'miau-continuation': true}
+                ..remove('text-indent')
+                ..remove('margin-top')),
         );
         offset = end;
       }
@@ -1368,6 +1371,44 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   double _sideMargin = _defaultSideMargin;
   double _topMargin = _defaultTopMargin;
   double _bottomMargin = _defaultBottomMargin;
+  static const _focusBarsChannel = MethodChannel('com.clara.miauboxd/reader_system_bars');
+  static int _nextFocusBarsScope = 0;
+  late final _focusBarsScope = ++_nextFocusBarsScope;
+  bool _androidBarsHidden = false;
+  ModalRoute<dynamic>? _readerRoute;
+  bool _readerKeyboardVisible = false;
+
+  void _syncAndroidBars({bool restore = false}) {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final hide = !restore &&
+        !_controlsVisible &&
+        !_readerKeyboardVisible &&
+        _readerRoute?.isCurrent == true &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (hide == _androidBarsHidden) return;
+    _androidBarsHidden = hide;
+    unawaited(_sendAndroidBars(hide));
+  }
+
+  Future<void> _sendAndroidBars(bool hide) async {
+    try {
+      await _focusBarsChannel.invokeMethod<void>(
+        hide ? 'hide' : 'restore',
+        _focusBarsScope,
+      );
+    } catch (_) {
+      // The reader remains usable on Android builds without the bridge.
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _readerRoute = ModalRoute.of(context);
+    _readerKeyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    _syncAndroidBars();
+  }
+
   String _family = 'auto';
   bool _appearanceTouched = false;
   final _availableBookFonts = <String>{};
@@ -1413,6 +1454,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       return;
     }
     setState(() => _controlsVisible = !_controlsVisible);
+    _syncAndroidBars();
   }
 
   Widget _centerTap(BuildContext context, Widget pages) => LayoutBuilder(
@@ -1528,7 +1570,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
               : fallback;
         }
 
-        _sideMargin = margin('sideMargin', _defaultSideMargin, 12, 52);
+        _sideMargin = margin('sideMargin', _defaultSideMargin, 4, 52);
         _topMargin = margin('topMargin', _defaultTopMargin, 0, 72);
         _bottomMargin = margin('bottomMargin', _defaultBottomMargin, 0, 72);
         _spacingOverride =
@@ -1704,10 +1746,22 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                   value: _edgeTurns,
                   onChanged: (value) => change(() => _edgeTurns = value),
                 ),
+                if (_bookStyle)
+                  Text(
+                    _family != 'auto'
+                        ? 'Sua fonte manual substitui a fonte do livro.'
+                        : _pages[_page].parts.any(
+                            (part) => _availableBookFonts.contains(
+                              part.$3['font-family'],
+                            ),
+                          )
+                        ? 'Este trecho usa uma fonte incorporada no livro.'
+                        : 'Não há fonte incorporada compatível em uso neste trecho.',
+                  ),
                 marginSlider(
                   'Margem lateral',
                   _sideMargin,
-                  12,
+                  4,
                   52,
                   (value) => _sideMargin = value,
                 ),
@@ -1779,6 +1833,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _syncAndroidBars();
     final checkpoint = widget.onBackground;
     if (checkpoint == null ||
         (state != AppLifecycleState.hidden &&
@@ -1858,6 +1913,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
 
   @override
   void dispose() {
+    _syncAndroidBars(restore: true);
     WidgetsBinding.instance.removeObserver(this);
     _centerToggle?.cancel();
     _controller.dispose();
@@ -1991,12 +2047,19 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     double margin(String edge, [double fallback = 0]) =>
         (css['margin-$edge'] as num?)?.toDouble() ?? fallback;
     final displayed = role == LocalEpubBlock.listItem ? '• $text' : text;
+    final isProse = role == LocalEpubBlock.prose;
+    final continuation = css['miau-continuation'] == true;
+    final blockBottom = margin('bottom', _font * 0.65);
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        margin('left'),
+        isProse ? 0 : margin('left').clamp(0.0, 12.0).toDouble(),
         margin('top'),
-        margin('right'),
-        margin('bottom', _font * 0.8),
+        isProse ? 0 : margin('right').clamp(0.0, 12.0).toDouble(),
+        continuation
+            ? 0
+            : (isProse && blockBottom < _font * 0.25
+                  ? _font * 0.25
+                  : blockBottom),
       ),
       child: ColoredBox(
         color: honorsColor && paper != null
@@ -2064,7 +2127,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
 
   Widget _withEdgeTurns(
     BuildContext context,
-    Widget Function(double gutter) pages,
+    Widget pages,
   ) {
     final system = MediaQuery.systemGestureInsetsOf(context);
     final insets = MediaQuery.viewPaddingOf(context);
@@ -2077,7 +2140,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       var allowedOnDown = false;
       return GestureDetector(
         key: ValueKey('epub-turn-$side'),
-        behavior: HitTestBehavior.opaque,
+        behavior: HitTestBehavior.translucent,
         excludeFromSemantics: true, // The accessible footer is unchanged.
         onTapDown: canTurn
             ? (_) => allowedOnDown = !_selectedSections.contains(_page)
@@ -2097,33 +2160,63 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       );
     }
 
-    // No gesture layer hangs over text. Native back-gesture margins and both
-    // scroll views remain independent of these narrow tap targets.
+    // The app margin belongs to the text, not the gesture targets. These
+    // translucent targets leave drag/selection recognition to the text below.
     return LayoutBuilder(
       builder: (context, constraints) {
         final enabled =
             _edgeTurns && constraints.maxWidth >= safeLeft + safeRight + 220;
-        final gutter = enabled ? _sideMargin.clamp(12.0, 18.0).toDouble() : 0.0;
-        return Padding(
-          padding: enabled
-              ? EdgeInsets.only(left: safeLeft, right: safeRight)
-              : EdgeInsets.zero,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            textDirection: TextDirection.ltr,
-            children: [
-              if (enabled) target(-1, 'left', gutter),
-              Expanded(
-                key: const ValueKey('epub-edge-pages'),
-                child: pages(gutter),
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            pages,
+            if (enabled)
+              Positioned(
+                left: safeLeft,
+                top: 0,
+                bottom: 0,
+                child: target(-1, 'left', 16),
               ),
-              if (enabled) target(1, 'right', gutter),
-            ],
-          ),
+            if (enabled)
+              Positioned(
+                right: safeRight,
+                top: 0,
+                bottom: 0,
+                child: target(1, 'right', 16),
+              ),
+          ],
         );
       },
     );
   }
+
+  Widget _bookPages() => PageView.builder(
+    controller: _controller,
+    itemCount: _pages.length,
+    onPageChanged: _changed,
+    itemBuilder: (context, index) => LayoutBuilder(
+      builder: (context, constraints) {
+        final side = _sideMargin
+            .clamp(0.0, constraints.maxWidth / 6)
+            .toDouble();
+        return EpubReadingViewport(
+          child: SingleChildScrollView(
+            key: PageStorageKey('epub-text-$index'),
+            padding: EdgeInsets.fromLTRB(side, _topMargin, side, 0),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: _pageText(context, index),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
 
   Widget _readerScaffold(BuildContext context, Widget? volumeSettings) {
     final end = _page == _pages.length - 1;
@@ -2204,40 +2297,14 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                 key: const ValueKey('epub-content-viewport'),
                 child: _centerTap(
                   context,
-                  _withEdgeTurns(
-                    context,
-                    (gutter) => PageView.builder(
-                      controller: _controller,
-                      itemCount: _pages.length,
-                      onPageChanged: _changed,
-                      itemBuilder: (context, index) => LayoutBuilder(
-                        builder: (context, constraints) {
-                          final side = (_sideMargin - gutter)
-                              .clamp(0.0, constraints.maxWidth / 6)
-                              .toDouble();
-                          return SingleChildScrollView(
-                            key: PageStorageKey('epub-text-$index'),
-                            padding: EdgeInsets.fromLTRB(
-                              side,
-                              _topMargin,
-                              side,
-                              _bottomMargin,
-                            ),
-                            child: Center(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 680,
-                                ),
-                                child: Align(
-                                  alignment: Alignment.topLeft,
-                                  child: _pageText(context, index),
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+                  Padding(
+                    key: const ValueKey('epub-fixed-bottom-margin'),
+                    padding: EdgeInsets.only(
+                      bottom: _bottomMargin
+                          .clamp(0.0, viewport.maxHeight / 4)
+                          .toDouble(),
                     ),
+                    child: _withEdgeTurns(context, _bookPages()),
                   ),
                 ),
               ),

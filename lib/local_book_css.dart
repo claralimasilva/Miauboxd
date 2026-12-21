@@ -7,7 +7,7 @@ class LocalBookCss {
 
   static Iterable<(String, String)> _blocks(String sheet) sync* {
     if (sheet.length > maxSheetBytes) return;
-    sheet = sheet.replaceAll(_comments, '');
+    sheet = sheet.replaceFirst(RegExp(r'^\uFEFF'), '').replaceAll(_comments, '');
     var cursor = 0;
     while (cursor < sheet.length) {
       final match = _rules.matchAsPrefix(sheet, cursor);
@@ -105,17 +105,25 @@ class LocalBookCss {
       if (rules.length == 96) break;
       if (value.isEmpty) continue;
       for (final component in prelude.split(',').take(16)) {
-        final selector = component.trim().split('.');
-        if (selector.length > 2) continue;
-        final hasTag = selector.first.isNotEmpty;
-        if ((!hasTag && selector.length == 1) ||
-            (hasTag && !_name.hasMatch(selector.first)) ||
-            (selector.length == 2 && !_name.hasMatch(selector.last))) {
-          continue;
+        final pieces = component.trim().split(RegExp(r'\s+'));
+        if (pieces.isEmpty || pieces.length > 3) continue;
+        final selectors = <String>[];
+        var weight = 0;
+        for (final piece in pieces) {
+          final selector = piece.split('.');
+          if (selector.length > 2) break;
+          final hasTag = selector.first.isNotEmpty;
+          if ((!hasTag && selector.length == 1) ||
+              (hasTag && !_name.hasMatch(selector.first)) ||
+              (selector.length == 2 && !_name.hasMatch(selector.last))) {
+            break;
+          }
+          selector[0] = selector.first.toLowerCase();
+          weight += (hasTag ? 1 : 0) + (selector.length == 2 ? 10 : 0);
+          selectors.add(selector.join('.'));
         }
-        selector[0] = selector.first.toLowerCase();
-        final weight = (hasTag ? 1 : 0) + (selector.length == 2 ? 10 : 0);
-        rules.add((selector.join('.'), weight, value));
+        if (selectors.length != pieces.length) continue;
+        rules.add((selectors.join(' '), weight, value));
         if (rules.length == 96) break;
       }
     }
@@ -129,6 +137,7 @@ class LocalBookCss {
     String? inline,
     Map<String, Object> inherited, {
     Map<String, String> fonts = const {},
+    List<Set<String>> ancestors = const [],
   }) {
     if (rules.isEmpty && inline == null && inherited.isEmpty) return const {};
     final result = <String, Object>{...inherited}
@@ -136,15 +145,25 @@ class LocalBookCss {
       ..remove('margin-bottom')
       ..remove('margin-left')
       ..remove('margin-right');
-    final names = <String>{tag};
-    if (classes != null && classes.length < 1024) {
-      for (final c in classes.split(RegExp(r'\s+')).take(32)) {
-        if (_name.hasMatch(c)) names.addAll(['.$c', '$tag.$c']);
-      }
-    }
+    final names = selectorNames(tag, classes);
     final precedence = <String, int>{};
     for (final (selector, weight, value) in rules) {
-      if (!names.contains(selector)) continue;
+      final selectors = selector.split(' ');
+      if (!names.contains(selectors.last)) continue;
+      var ancestor = 0;
+      var matches = true;
+      for (final wanted in selectors.reversed.skip(1)) {
+        while (ancestor < ancestors.length &&
+            !ancestors[ancestor].contains(wanted)) {
+          ancestor++;
+        }
+        if (ancestor == ancestors.length) {
+          matches = false;
+          break;
+        }
+        ancestor++;
+      }
+      if (!matches) continue;
       for (final entry in value.entries) {
         if ((precedence[entry.key] ?? 0) <= weight) {
           result[entry.key] = entry.value;
@@ -154,6 +173,16 @@ class LocalBookCss {
     }
     if (inline != null) result.addAll(declarations(inline, fonts: fonts));
     return result;
+  }
+
+  static Set<String> selectorNames(String tag, String? classes) {
+    final names = <String>{tag};
+    if (classes != null && classes.length < 1024) {
+      for (final c in classes.split(RegExp(r'\s+')).take(32)) {
+        if (_name.hasMatch(c)) names.addAll(['.$c', '$tag.$c']);
+      }
+    }
+    return names;
   }
 
   static Map<String, Object> declarations(
@@ -170,6 +199,17 @@ class LocalBookCss {
       final key = line.substring(0, separator).trim().toLowerCase();
       final raw = line.substring(separator + 1).trim().toLowerCase();
       if (raw.length > 120) continue;
+      if (key == 'margin') {
+        final lengths = raw.split(RegExp(r'\s+')).map((part) => _length(part, 24)).toList();
+        if (lengths.isEmpty || lengths.length > 4 || lengths.contains(null)) {
+          continue;
+        }
+        result['margin-top'] = lengths.first!;
+        result['margin-right'] = (lengths.length > 1 ? lengths[1] : lengths.first)!;
+        result['margin-bottom'] = (lengths.length > 2 ? lengths[2] : lengths.first)!;
+        result['margin-left'] = (lengths.length > 3 ? lengths[3] : result['margin-right'])!;
+        continue;
+      }
       final value = switch (key) {
         'color' || 'background-color' => _color(raw),
         'font-family' =>

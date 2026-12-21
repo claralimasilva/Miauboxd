@@ -25,6 +25,7 @@ import java.io.File
 import java.io.ByteArrayOutputStream
 
 class MainActivity : FlutterActivity() {
+    private var readerFocusBars: ReaderFocusBars? = null
     private var readerVolumeChannel: MethodChannel? = null
     private val readerVolumeGate = ReaderVolumeKeyGate()
     private var readerActivityResumed = false
@@ -32,22 +33,26 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         readerActivityResumed = true
+        readerFocusBars?.resumed(true)
     }
 
     override fun onPause() {
         readerActivityResumed = false
+        readerFocusBars?.resumed(false)
         readerVolumeGate.disarm()
         super.onPause()
     }
 
     override fun onStop() {
         readerActivityResumed = false
+        readerFocusBars?.resumed(false)
         readerVolumeGate.disarm()
         super.onStop()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        readerFocusBars?.focused(hasFocus)
         if (!hasFocus) readerVolumeGate.resetPresses()
     }
 
@@ -92,6 +97,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {
+        readerFocusBars?.dispose()
+        readerFocusBars = null
         readerVolumeGate.disarm()
         readerVolumeChannel?.setMethodCallHandler(null)
         readerVolumeChannel = null
@@ -239,6 +246,11 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        readerFocusBars?.dispose()
+        readerFocusBars = ReaderFocusBars(window, engine.dartExecutor.binaryMessenger).also {
+            it.resumed(readerActivityResumed)
+            it.focused(hasWindowFocus())
+        }
         readerVolumeGate.disarm()
         readerVolumeChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/reader_volume")
         readerVolumeChannel?.setMethodCallHandler { call, result ->
