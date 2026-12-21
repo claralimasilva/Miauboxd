@@ -981,11 +981,13 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                       : () async {
                           setState(() => _busy = true);
                           try {
-                            if (!_own && !await _library.friendEventVisible(
-                              event,
-                              expectedUser: widget.user,
-                            )) {
-                              if (mounted) setState(() => _events.remove(event));
+                            if (!_own &&
+                                !await _library.friendEventVisible(
+                                  event,
+                                  expectedUser: widget.user,
+                                )) {
+                              if (mounted)
+                                setState(() => _events.remove(event));
                               return;
                             }
                             final catalog = await resolveSharedCatalog(
@@ -1010,7 +1012,9 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                           } catch (error) {
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(AppFailure.describe(error))),
+                                SnackBar(
+                                  content: Text(AppFailure.describe(error)),
+                                ),
                               );
                             }
                           } finally {

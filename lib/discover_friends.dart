@@ -93,7 +93,10 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
           .combinedFeed(expectedUser: user, friendsOnly: true, limit: 3);
       if (!mounted || generation != _generation) return;
       if (revision != SocialConnections.revision) {
-        setState(() { _events = []; _verified = false; });
+        setState(() {
+          _events = [];
+          _verified = false;
+        });
         return;
       }
       setState(() {
@@ -123,7 +126,8 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
       return;
     }
     try {
-      final allowed = await SocialLibrary(_cloud).friendEventVisible(event, expectedUser: user);
+      final allowed = await SocialLibrary(_cloud)
+          .friendEventVisible(event, expectedUser: user);
       if (!mounted ||
           generation != _generation ||
           user != _user ||
