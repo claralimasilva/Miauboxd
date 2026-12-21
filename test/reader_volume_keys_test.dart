@@ -76,10 +76,24 @@ void main() {
       final readerFocus = Focus.maybeOf(tester.element(find.byType(Scaffold)))!;
       readerFocus.requestFocus();
       await tester.pumpAndSettle();
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
       await tester.sendKeyEvent(down);
       expect(turns, [1, -1]);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      for (final state in [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.sendKeyEvent(up);
+      expect(turns, [1, -1, -1]);
     },
   );
 }
