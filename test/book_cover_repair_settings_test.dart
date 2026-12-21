@@ -71,8 +71,7 @@ void main() {
                               'authors': ['Ana Silva'],
                               'language': 'pt',
                               'imageLinks': {
-                                'thumbnail':
-                                    'https://books.google.com/books/content?id=retry',
+                                'thumbnail': 'https://books.google.com/books/content?id=retry',
                               },
                             },
                           },

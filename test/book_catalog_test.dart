@@ -188,32 +188,35 @@ void main() {
     },
   );
 
-  test('a timeout and an available empty catalog are partial success', () async {
-    var partial = 0;
-    final catalog = BookCatalog(
-      MockClient((request) async {
-        if (request.url.host == 'www.googleapis.com') {
-          return Future<http.Response>.delayed(
-            const Duration(milliseconds: 40),
-            () => json({}),
-          );
-        }
-        return json({'docs': []});
-      }),
-      timeout: const Duration(milliseconds: 10),
-    );
-    expect(
-      await catalog.recoverCoverWithStatus(
-        title: 'A Maré',
-        author: 'Ana Silva',
-        isbn: '',
-        language: 'pt',
-        onPartialAvailability: () => partial++,
-      ),
-      isEmpty,
-    );
-    expect(partial, 1);
-  });
+  test(
+    'a timeout and an available empty catalog are partial success',
+    () async {
+      var partial = 0;
+      final catalog = BookCatalog(
+        MockClient((request) async {
+          if (request.url.host == 'www.googleapis.com') {
+            return Future<http.Response>.delayed(
+              const Duration(milliseconds: 40),
+              () => json({}),
+            );
+          }
+          return json({'docs': []});
+        }),
+        timeout: const Duration(milliseconds: 10),
+      );
+      expect(
+        await catalog.recoverCoverWithStatus(
+          title: 'A Maré',
+          author: 'Ana Silva',
+          isbn: '',
+          language: 'pt',
+          onPartialAvailability: () => partial++,
+        ),
+        isEmpty,
+      );
+      expect(partial, 1);
+    },
+  );
 
   test('an exact Apple Books match can recover after Google 429', () async {
     final catalog = BookCatalog(

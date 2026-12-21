@@ -125,10 +125,7 @@ class BookCatalog {
         isbn: isbn,
         publisher: publisher,
       ),
-      zoneValues: {
-        _coverAttempt: attempt,
-        _coverLanguage: language,
-      },
+      zoneValues: {_coverAttempt: attempt, _coverLanguage: language},
     );
     if (result.isEmpty && attempt.failed.isNotEmpty) {
       if (attempt.available.isEmpty) throw const BookCoverLookupUnavailable();
@@ -214,7 +211,9 @@ class BookCatalog {
     if (matches.values.toSet().length == 1) return matches.values.first;
     // Apple does not reliably supply ISBN, language or publisher. Only use
     // its storefront when none of those edition constraints is required.
-    if (matches.isNotEmpty || publisherKey.isNotEmpty || language.isNotEmpty ||
+    if (matches.isNotEmpty ||
+        publisherKey.isNotEmpty ||
+        language.isNotEmpty ||
         Zone.current[_coverAttempt] == null) {
       return '';
     }
@@ -228,7 +227,9 @@ class BookCatalog {
       }),
     );
     final covers = <String, String>{
-      for (final book in _list(apple?['results']).map(_apple).whereType<BookEdition>())
+      for (final book in _list(
+        apple?['results'],
+      ).map(_apple).whereType<BookEdition>())
         if (_tokens(book.title).join(' ') == titleKey &&
             _tokens(book.author).join(' ') == authorKey &&
             book.coverUrl.isNotEmpty)
@@ -685,7 +686,8 @@ class BookCatalog {
 
   Future<Map<String, dynamic>?> _json(Uri uri) async {
     final attempt =
-        Zone.current[_coverAttempt] as ({Set<String> available, Set<String> failed})?;
+        Zone.current[_coverAttempt]
+            as ({Set<String> available, Set<String> failed})?;
     try {
       final request = http.Request('GET', uri)..followRedirects = false;
       request.headers['Accept'] = 'application/json';

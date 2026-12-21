@@ -83,9 +83,12 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         )
         .length;
     final retry = pending == 0;
-    final failed = items.where(
-      (item) => _missingBookCover(item) && retryableBookCovers.contains(item.id),
-    ).length;
+    final failed = items
+        .where(
+          (item) =>
+              _missingBookCover(item) && retryableBookCovers.contains(item.id),
+        )
+        .length;
     final batch = min(_coverBatchSize, retry ? missing : pending);
     return ListTile(
       leading: const Icon(Icons.image_search_rounded),
@@ -123,11 +126,14 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         ...missing.where((item) => item.id == id),
     ];
     if (retry && failed.isEmpty) attemptedBookCovers.clear();
-    final batch = (retry && failed.isNotEmpty
-            ? failed
-            : missing.where((item) => !attemptedBookCovers.contains(item.id)))
-        .take(_coverBatchSize)
-        .toList();
+    final batch =
+        (retry && failed.isNotEmpty
+                ? failed
+                : missing.where(
+                    (item) => !attemptedBookCovers.contains(item.id),
+                  ))
+            .take(_coverBatchSize)
+            .toList();
     if (batch.isEmpty) return;
     rebuild(() => repairingBookCovers = true);
     final client = http.Client();
