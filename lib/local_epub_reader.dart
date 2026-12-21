@@ -7,7 +7,9 @@ import 'dart:ui' as ui;
 import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart' as reader_gestures show PointerDeviceKind;
+import 'package:flutter/gestures.dart'
+    as reader_gestures
+    show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
@@ -1467,7 +1469,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         label: _controlsVisible
             ? 'Ocultar controles de leitura'
             : 'Mostrar controles de leitura',
-      ): () => _toggleControls(context),
+      ): () =>
+          _toggleControls(context),
       CustomSemanticsAction(label: 'Voltar'): () {
         if (ModalRoute.of(context)?.isCurrent == true) {
           unawaited(Navigator.maybePop(context).then<void>((_) {}));
@@ -1498,7 +1501,13 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       setState(() {
         final appearance = value['appearance'];
         if (appearance is String &&
-            const ['app', 'light', 'dark', 'sepia', 'amoled'].contains(appearance)) {
+            const [
+              'app',
+              'light',
+              'dark',
+              'sepia',
+              'amoled',
+            ].contains(appearance)) {
           _appearance = appearance;
         }
         final font = value['font'];
@@ -1627,7 +1636,10 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                     DropdownMenuItem(value: 'light', child: Text('Claro')),
                     DropdownMenuItem(value: 'dark', child: Text('Escuro')),
                     DropdownMenuItem(value: 'sepia', child: Text('Sépia')),
-                    DropdownMenuItem(value: 'amoled', child: Text('Preto AMOLED')),
+                    DropdownMenuItem(
+                      value: 'amoled',
+                      child: Text('Preto AMOLED'),
+                    ),
                   ],
                   onChanged: (value) {
                     if (value != null) change(() => _appearance = value);
@@ -1700,12 +1712,17 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                     _family != 'auto'
                         ? 'Sua fonte manual substitui a fonte do livro.'
                         : _pages[_page].parts.any(
-                            (part) => part.$2 == LocalEpubBlock.heading &&
-                                _availableBookFonts.contains(part.$3['font-family']),
+                            (part) =>
+                                part.$2 == LocalEpubBlock.heading &&
+                                _availableBookFonts.contains(
+                                  part.$3['font-family'],
+                                ),
                           )
                         ? 'O título deste trecho usa uma fonte incorporada.'
                         : _pages[_page].parts.any(
-                            (part) => _availableBookFonts.contains(part.$3['font-family']),
+                            (part) => _availableBookFonts.contains(
+                              part.$3['font-family'],
+                            ),
                           )
                         ? 'O texto usa uma fonte incorporada; o título pode usar a fonte do app.'
                         : 'Não há fonte incorporada compatível em uso neste trecho.',
@@ -1885,7 +1902,11 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         const Color(0xFFFFFBFE),
         const Color(0xFF241A22),
       ),
-      'amoled' => (Brightness.dark, const Color(0xFF000000), const Color(0xFFF5F5F5)),
+      'amoled' => (
+        Brightness.dark,
+        const Color(0xFF000000),
+        const Color(0xFFF5F5F5),
+      ),
       'sepia' => (
         Brightness.light,
         const Color(0xFFF5E8CB),
@@ -1897,15 +1918,16 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     final (brightness, surface, foreground) = palette;
     final theme = ThemeData(
       useMaterial3: current.useMaterial3,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: current.colorScheme.primary,
-        brightness: brightness,
-      ).copyWith(
-        surface: surface,
-        onSurface: foreground,
-        surfaceContainer: _appearance == 'amoled' ? surface : null,
-        surfaceTint: _appearance == 'amoled' ? Colors.transparent : null,
-      ),
+      colorScheme:
+          ColorScheme.fromSeed(
+            seedColor: current.colorScheme.primary,
+            brightness: brightness,
+          ).copyWith(
+            surface: surface,
+            onSurface: foreground,
+            surfaceContainer: _appearance == 'amoled' ? surface : null,
+            surfaceTint: _appearance == 'amoled' ? Colors.transparent : null,
+          ),
       scaffoldBackgroundColor: surface,
     );
     return Theme(
@@ -1934,19 +1956,19 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       child: !_bookStyle || page.parts.isEmpty
           ? Text(page.text, style: style)
           : Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (text, role, css) in page.parts)
-            _styledBlock(
-              text,
-              role,
-              css,
-              style,
-              theme.colorScheme,
-              allowColors,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (text, role, css) in page.parts)
+                  _styledBlock(
+                    text,
+                    role,
+                    css,
+                    style,
+                    theme.colorScheme,
+                    allowColors,
+                  ),
+              ],
             ),
-        ],
-      ),
     );
   }
 
@@ -2085,8 +2107,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     final safeRight = system.right > insets.right ? system.right : insets.right;
     return LayoutBuilder(
       builder: (context, viewport) {
-        final edges = _edgeTurns &&
-            viewport.maxWidth >= safeLeft + safeRight + 220;
+        final edges =
+            _edgeTurns && viewport.maxWidth >= safeLeft + safeRight + 220;
         Widget tapTarget({required int direction, required Widget child}) {
           // These translucent siblings enter the arena before the text, but
           // accept only taps. The text below still gets native long presses,
@@ -2103,7 +2125,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
             onTapUp: (details) {
               if (ModalRoute.of(context)?.isCurrent != true) return;
               if (_selectedSections.contains(_page)) {
-                _selectionKeys[_page]?.currentState?.selectableRegion.clearSelection();
+                _selectionKeys[_page]?.currentState?.selectableRegion
+                    .clearSelection();
                 return;
               }
               if (direction != 0) {
@@ -2111,7 +2134,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                 if (_controller.hasClients) _go(_page + direction);
                 return;
               }
-              final width = edges ? viewport.maxWidth - safeLeft - safeRight - 32 : viewport.maxWidth;
+              final width = edges
+                  ? viewport.maxWidth - safeLeft - safeRight - 32
+                  : viewport.maxWidth;
               final dx = details.localPosition.dx / width;
               final dy = details.localPosition.dy / viewport.maxHeight;
               if (dx < 0.27 || dx > 0.73 || dy < 0.15 || dy > 0.85) return;
@@ -2137,18 +2162,15 @@ class _EpubReadingPageState extends State<EpubReadingPage>
               children: [
                 if (edges) SizedBox(width: safeLeft),
                 if (edges)
-                  tapTarget(
-                    direction: -1,
-                    child: const SizedBox(width: 16),
-                  ),
+                  tapTarget(direction: -1, child: const SizedBox(width: 16)),
                 Expanded(
-                  child: tapTarget(direction: 0, child: const SizedBox.expand()),
+                  child: tapTarget(
+                    direction: 0,
+                    child: const SizedBox.expand(),
+                  ),
                 ),
                 if (edges)
-                  tapTarget(
-                    direction: 1,
-                    child: const SizedBox(width: 16),
-                  ),
+                  tapTarget(direction: 1, child: const SizedBox(width: 16)),
                 if (edges) SizedBox(width: safeRight),
               ],
             ),

@@ -16,79 +16,87 @@ Future<void> _touch(WidgetTester tester, Offset at) async {
 }
 
 void main() {
-  testWidgets('short touch never selects; a real long press can select and clear', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    final changes = <String>[];
-    await tester.pumpWidget(
-      MaterialApp(
-        home: EpubReadingPage(
-          title: 'Teste',
-          book: LocalEpub.parse(epub()),
-          initialLocation: null,
-          onChange: (location, _) async => changes.add(location),
+  testWidgets(
+    'short touch never selects; a real long press can select and clear',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final changes = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EpubReadingPage(
+            title: 'Teste',
+            book: LocalEpub.parse(epub()),
+            initialLocation: null,
+            onChange: (location, _) async => changes.add(location),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final word = find.text('Olá mundo é bonito.');
-    final position = tester.getTopLeft(word) + const Offset(24, 9);
-    bool canCopy() => tester
-        .state<SelectionAreaState>(find.byType(SelectionArea).first)
-        .selectableRegion.copyEnabled;
-    await _touch(tester, position);
-    await tester.pump(const Duration(milliseconds: 55));
-    await _touch(tester, position);
-    await tester.pumpAndSettle();
-    expect(canCopy(), isFalse);
-    expect(changes, isEmpty);
+      );
+      await tester.pumpAndSettle();
+      final word = find.text('Olá mundo é bonito.');
+      final position = tester.getTopLeft(word) + const Offset(24, 9);
+      bool canCopy() => tester
+          .state<SelectionAreaState>(find.byType(SelectionArea).first)
+          .selectableRegion
+          .copyEnabled;
+      await _touch(tester, position);
+      await tester.pump(const Duration(milliseconds: 55));
+      await _touch(tester, position);
+      await tester.pumpAndSettle();
+      expect(canCopy(), isFalse);
+      expect(changes, isEmpty);
 
-    final finger = await tester.startGesture(
-      position,
-      kind: PointerDeviceKind.touch,
-    );
-    await tester.pump(const Duration(milliseconds: 600));
-    expect(canCopy(), isTrue);
-    final right = tester.getCenter(find.byKey(const ValueKey('epub-turn-right')));
-    await finger.moveTo(Offset(right.dx, position.dy));
-    await tester.pump();
-    await finger.up();
-    await tester.pumpAndSettle();
-    expect(canCopy(), isTrue);
-    expect(changes, isEmpty);
+      final finger = await tester.startGesture(
+        position,
+        kind: PointerDeviceKind.touch,
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(canCopy(), isTrue);
+      final right = tester.getCenter(
+        find.byKey(const ValueKey('epub-turn-right')),
+      );
+      await finger.moveTo(Offset(right.dx, position.dy));
+      await tester.pump();
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(canCopy(), isTrue);
+      expect(changes, isEmpty);
 
-    await _touch(tester, right);
-    await tester.pumpAndSettle();
-    expect(canCopy(), isFalse);
-    expect(changes, isEmpty);
-    await _touch(tester, right);
-    await tester.pumpAndSettle();
-    expect(changes, ['epub-v1:1']);
-    await _touch(
-      tester,
-      tester.getCenter(find.byKey(const ValueKey('epub-turn-left'))),
-    );
-    await tester.pumpAndSettle();
-    expect(changes, ['epub-v1:1', 'epub-v1:0']);
-  });
+      await _touch(tester, right);
+      await tester.pumpAndSettle();
+      expect(canCopy(), isFalse);
+      expect(changes, isEmpty);
+      await _touch(tester, right);
+      await tester.pumpAndSettle();
+      expect(changes, ['epub-v1:1']);
+      await _touch(
+        tester,
+        tester.getCenter(find.byKey(const ValueKey('epub-turn-left'))),
+      );
+      await tester.pumpAndSettle();
+      expect(changes, ['epub-v1:1', 'epub-v1:0']);
+    },
+  );
 
   for (final reduced in [false, true]) {
     testWidgets('chrome respects reduced motion = $reduced without overlay', (
       tester,
     ) async {
       SharedPreferences.setMockInitialValues({});
-      await tester.pumpWidget(MaterialApp(home: Builder(
-        builder: (context) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
-          child: EpubReadingPage(
-            title: 'Teste',
-            book: LocalEpub.parse(epub()),
-            initialLocation: null,
-            onChange: (_, _) async {},
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+              child: EpubReadingPage(
+                title: 'Teste',
+                book: LocalEpub.parse(epub()),
+                initialLocation: null,
+                onChange: (_, _) async {},
+              ),
+            ),
           ),
         ),
-      )));
+      );
       await tester.pumpAndSettle();
       final pager = find.byType(PageView);
       final header = find.byKey(const ValueKey('epub-chrome-header'));
@@ -116,48 +124,54 @@ void main() {
       expect(tester.getRect(pager), original);
     });
   }
-  testWidgets('AMOLED is selectable, persisted, and black behind both controls', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(
-      MaterialApp(
-        home: EpubReadingPage(
-          title: 'Teste',
-          book: LocalEpub.parse(epub()),
-          initialLocation: null,
-          onChange: (_, _) async {},
+  testWidgets(
+    'AMOLED is selectable, persisted, and black behind both controls',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EpubReadingPage(
+            title: 'Teste',
+            book: LocalEpub.parse(epub()),
+            initialLocation: null,
+            onChange: (_, _) async {},
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await showEpubControls(tester);
-    await tester.tap(find.byTooltip('Aparência da leitura'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Igual ao app'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Preto AMOLED').last);
-    await tester.pumpAndSettle();
-    final prefs = await SharedPreferences.getInstance();
-    expect(
-      prefs.getString('epub_reader_appearance_v1'),
-      contains('"appearance":"amoled"'),
-    );
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    final reading = Theme.of(tester.element(find.byType(PageView)));
-    expect(reading.scaffoldBackgroundColor, Colors.black);
-    expect(reading.colorScheme.onSurface.computeLuminance(), greaterThan(0.8));
-    expect(tester.widget<AppBar>(find.byType(AppBar)).backgroundColor, Colors.black);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('epub-chrome-footer')),
-        matching: find.byWidgetPredicate(
-          (widget) => widget is Material && widget.color == Colors.black,
+      );
+      await tester.pumpAndSettle();
+      await showEpubControls(tester);
+      await tester.tap(find.byTooltip('Aparência da leitura'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Igual ao app'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Preto AMOLED').last);
+      await tester.pumpAndSettle();
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getString('epub_reader_appearance_v1'),
+        contains('"appearance":"amoled"'),
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      final reading = Theme.of(tester.element(find.byType(PageView)));
+      expect(reading.scaffoldBackgroundColor, Colors.black);
+      expect(
+        reading.colorScheme.onSurface.computeLuminance(),
+        greaterThan(0.8),
+      );
+      expect(
+        tester.widget<AppBar>(find.byType(AppBar)).backgroundColor,
+        Colors.black,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('epub-chrome-footer')),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is Material && widget.color == Colors.black,
+          ),
         ),
-      ),
-      findsOneWidget,
-    );
-  });
-
+        findsOneWidget,
+      );
+    },
+  );
 }

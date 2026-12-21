@@ -93,7 +93,10 @@ void main() {
               itemBuilder: (context, index) => EpubReadingViewport(
                 key: ValueKey('viewport-$index'),
                 child: SingleChildScrollView(
-                  child: Text(text, style: TextStyle(fontSize: index == 0 ? 22 : 34)),
+                  child: Text(
+                    text,
+                    style: TextStyle(fontSize: index == 0 ? 22 : 34),
+                  ),
                 ),
               ),
             ),
@@ -116,5 +119,4 @@ void main() {
     await tester.pumpAndSettle();
     expect(incoming.paintedBounds, first);
   });
-
 }

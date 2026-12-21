@@ -74,9 +74,14 @@ class LocalBookCss {
         }
         fields[key] = part.substring(colon + 1).trim();
       }
-      final weight = _fontWeight(fields['font-weight']?.toLowerCase() ?? 'normal');
+      final weight = _fontWeight(
+        fields['font-weight']?.toLowerCase() ?? 'normal',
+      );
       if (invalid ||
-          !const {null, 'normal'}.contains(fields['font-style']?.toLowerCase()) ||
+          !const {
+            null,
+            'normal',
+          }.contains(fields['font-style']?.toLowerCase()) ||
           weight == null ||
           (weight != 400 && weight != 700)) {
         continue;
@@ -256,7 +261,13 @@ class LocalBookCss {
   static int? _fontWeight(String value) => switch (value) {
     'normal' || '400' => 400,
     'bold' || '700' => 700,
-    '100' || '200' || '300' || '500' || '600' || '800' || '900' => int.parse(value),
+    '100' ||
+    '200' ||
+    '300' ||
+    '500' ||
+    '600' ||
+    '800' ||
+    '900' => int.parse(value),
     _ => null,
   };
 

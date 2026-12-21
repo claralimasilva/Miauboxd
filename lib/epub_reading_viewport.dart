@@ -1,7 +1,14 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart'
-    show ClipRectLayer, PaintingContext, RenderBox, RenderEditable, RenderObject, RenderParagraph, RenderProxyBox;
+    show
+        ClipRectLayer,
+        PaintingContext,
+        RenderBox,
+        RenderEditable,
+        RenderObject,
+        RenderParagraph,
+        RenderProxyBox;
 import 'package:flutter/services.dart' as text_input show TextSelection;
 import 'package:flutter/widgets.dart';
 

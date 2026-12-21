@@ -67,7 +67,8 @@ Uint8List _book({
     '''),
     )
     ..addFile(ArchiveFile.bytes('OPS/Fonts/Title.ttf', font ?? _font));
-  if (withTitles) archive.addFile(ArchiveFile.bytes('OPS/Fonts/Heading.ttf', _titleFont));
+  if (withTitles)
+    archive.addFile(ArchiveFile.bytes('OPS/Fonts/Heading.ttf', _titleFont));
   if (encrypted) {
     archive.addFile(ArchiveFile.string('META-INF/encryption.xml', '<x/>'));
   }
@@ -205,49 +206,58 @@ void main() {
       expect(written, isEmpty);
     },
   );
-  testWidgets('chapter titles select their own local face without changing prose', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    final book = LocalEpub.parse(_book(legacyStyles: true, withTitles: true));
-    final bodyFamily = 'miau-file-${sha256.convert(_font)}';
-    final titleFamily = 'miau-file-${sha256.convert(_titleFont)}';
-    final chapter = book.chapters.single;
-    expect(chapter.title, 'AAAA AAA');
-    expect(chapter.blocks, [LocalEpubBlock.heading, LocalEpubBlock.prose, LocalEpubBlock.heading]);
-    expect(chapter.css.map((style) => style['font-family']), [titleFamily, bodyFamily, titleFamily]);
-    expect(chapter.css.first['font-weight'], 700);
+  testWidgets(
+    'chapter titles select their own local face without changing prose',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final book = LocalEpub.parse(_book(legacyStyles: true, withTitles: true));
+      final bodyFamily = 'miau-file-${sha256.convert(_font)}';
+      final titleFamily = 'miau-file-${sha256.convert(_titleFont)}';
+      final chapter = book.chapters.single;
+      expect(chapter.title, 'AAAA AAA');
+      expect(chapter.blocks, [
+        LocalEpubBlock.heading,
+        LocalEpubBlock.prose,
+        LocalEpubBlock.heading,
+      ]);
+      expect(chapter.css.map((style) => style['font-family']), [
+        titleFamily,
+        bodyFamily,
+        titleFamily,
+      ]);
+      expect(chapter.css.first['font-weight'], 700);
 
-    Future<void> open() async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: EpubReadingPage(
-            title: 'Teste',
-            book: book,
-            initialLocation: 'epub-v1:0',
-            onChange: (_, _) async {},
+      Future<void> open() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: EpubReadingPage(
+              title: 'Teste',
+              book: book,
+              initialLocation: 'epub-v1:0',
+              onChange: (_, _) async {},
+            ),
           ),
-        ),
-      );
-      await tester.runAsync(() async {
+        );
+        await tester.runAsync(() async {
+          await tester.pumpAndSettle();
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
         await tester.pumpAndSettle();
-        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+
+      TextStyle? style(String text) =>
+          tester.widget<Text>(find.text(text)).style;
+      await open();
+      expect(style('AAAA AAA')?.fontFamily, titleFamily);
+      expect(style('AAAA AAA')?.fontWeight, FontWeight.bold);
+      expect(style('AAAA')?.fontFamily, bodyFamily);
+      await tester.pumpWidget(const SizedBox());
+      SharedPreferences.setMockInitialValues({
+        'epub_reader_appearance_v1': '{"family":"monospace"}',
       });
-      await tester.pumpAndSettle();
-    }
-
-    TextStyle? style(String text) => tester.widget<Text>(find.text(text)).style;
-    await open();
-    expect(style('AAAA AAA')?.fontFamily, titleFamily);
-    expect(style('AAAA AAA')?.fontWeight, FontWeight.bold);
-    expect(style('AAAA')?.fontFamily, bodyFamily);
-    await tester.pumpWidget(const SizedBox());
-    SharedPreferences.setMockInitialValues({
-      'epub_reader_appearance_v1': '{"family":"monospace"}',
-    });
-    await open();
-    expect(style('AAAA AAA')?.fontFamily, 'monospace');
-    expect(style('AAAA')?.fontFamily, 'monospace');
-  });
-
+      await open();
+      expect(style('AAAA AAA')?.fontFamily, 'monospace');
+      expect(style('AAAA')?.fontFamily, 'monospace');
+    },
+  );
 }

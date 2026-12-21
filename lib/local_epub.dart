@@ -137,7 +137,8 @@ class LocalEpub {
       childrenOf: (node) => node.nodes,
       inheritedCss: inherited,
       isRoleHeading: (node) =>
-          node is dom.Element && node.attributes['role']?.trim().toLowerCase() == 'heading',
+          node is dom.Element &&
+          node.attributes['role']?.trim().toLowerCase() == 'heading',
       resolveCss: (node, inherited, _) =>
           node is dom.Element ? elementStyle(node, inherited) : inherited,
     );
@@ -371,8 +372,9 @@ class LocalEpub {
           if (fontByPath.containsKey(path)) return fontByPath[path];
           // A heading's new bold face must never consume the old body-face
           // capacity or inflate an unbounded second catalog.
-          if (bold ? titleAttempts >= 8 || extraTitleFonts.length >= 2
-                   : normalAttempts >= 16 || fonts.length >= 4) {
+          if (bold
+              ? titleAttempts >= 8 || extraTitleFonts.length >= 2
+              : normalAttempts >= 16 || fonts.length >= 4) {
             return null;
           }
           final size = zip.entries[path]?.$3 ?? 0;
@@ -649,7 +651,9 @@ LocalEpubChapter? _chapter(
   final faces = <(String, int), String>{};
   final ambiguous = <(String, int)>{};
   for (final (path, css) in sheets) {
-    for (final (name, href, weight) in LocalBookCss.embeddedFaces(css).take(8)) {
+    for (final (name, href, weight) in LocalBookCss.embeddedFaces(
+      css,
+    ).take(8)) {
       final font = loadFont(path, href, weight == 700);
       if (font == null) continue;
       final key = (name, weight);
@@ -720,7 +724,8 @@ LocalEpubChapter? _chapter(
     childrenOf: (node) => node.children,
     inheritedCss: elementStyle(doc.rootElement, const {}),
     isRoleHeading: (node) =>
-        node is XmlElement && node.getAttribute('role')?.trim().toLowerCase() == 'heading',
+        node is XmlElement &&
+        node.getAttribute('role')?.trim().toLowerCase() == 'heading',
     headingBoldFonts: titleBoldByRegular,
     resolveCss: (node, inherited, heading) => node is XmlElement
         ? elementStyle(node, inherited, heading: heading)
@@ -738,7 +743,8 @@ LocalEpubChapter? _semanticChapter<T>(
   required Map<String, Object> inheritedCss,
   required bool Function(T) isRoleHeading,
   Map<String, String> headingBoldFonts = const {},
-  required Map<String, Object> Function(T, Map<String, Object>, bool) resolveCss,
+  required Map<String, Object> Function(T, Map<String, Object>, bool)
+  resolveCss,
 }) {
   final paragraphs = <String>[];
   final styles = <LocalEpubBlock>[];
@@ -852,7 +858,8 @@ LocalEpubChapter? _semanticChapter<T>(
         continue;
       }
       final isBlock = blocks.contains(name);
-      final isTitle = isBlock &&
+      final isTitle =
+          isBlock &&
           (const {'h1', 'h2', 'h3', 'h4', 'h5', 'h6'}.contains(name) ||
               isRoleHeading(node));
       if (leaving) {
@@ -875,12 +882,14 @@ LocalEpubChapter? _semanticChapter<T>(
               )
             : parentCss;
         blockCss = css;
-        final style = isTitle ? LocalEpubBlock.heading : switch (name) {
-          'blockquote' => LocalEpubBlock.quotation,
-          'li' => LocalEpubBlock.listItem,
-          'pre' => LocalEpubBlock.verse,
-          _ => inherited,
-        };
+        final style = isTitle
+            ? LocalEpubBlock.heading
+            : switch (name) {
+                'blockquote' => LocalEpubBlock.quotation,
+                'li' => LocalEpubBlock.listItem,
+                'pre' => LocalEpubBlock.verse,
+                _ => inherited,
+              };
         blockStyle = style;
         final children = childrenOf(node);
         if (children.isNotEmpty) {
