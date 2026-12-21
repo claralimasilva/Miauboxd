@@ -1338,6 +1338,18 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   bool _spacingOverride = false;
   String _family = 'auto';
   bool _appearanceTouched = false;
+  bool _edgeTurns = true;
+  final _selectedSections = <int>{};
+
+  void _selectionChanged(int section, bool selected) {
+    if (!mounted) return;
+    if (selected) {
+      _selectedSections.add(section);
+    } else {
+      _selectedSections.remove(section);
+    }
+  }
+
 
   Future<void> _loadAppearance() async {
     try {
@@ -1360,6 +1372,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         }
         _bookStyle = value['bookStyle'] != false;
         _fileColors = value['fileColors'] != false;
+        _edgeTurns = value['edgeTurns'] != false;
         _spacingOverride =
             value['spacingOverride'] == true ||
             (value['spacingOverride'] == null && _spacing != 1.65);
@@ -1391,6 +1404,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
           'spacing': _spacing,
           'bookStyle': _bookStyle,
           'fileColors': _fileColors,
+          'edgeTurns': _edgeTurns,
           'spacingOverride': _spacingOverride,
           'family': _family,
         }),
@@ -1482,6 +1496,15 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                     if (value != null) change(() => _family = value);
                   },
                 ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Virar trecho tocando nas laterais'),
+                  subtitle: const Text(
+                    'Toque na margem esquerda para voltar ou na direita para avançar.',
+                  ),
+                  value: _edgeTurns,
+                  onChanged: (value) => change(() => _edgeTurns = value),
+                ),
                 Text('Tamanho do texto: ${_font.round()}'),
                 Slider(
                   value: _font,
@@ -1565,6 +1588,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     if (index == _page) return;
     final fromIndex = index == _indexTarget;
     _indexTarget = null;
+    _selectedSections.clear();
     setState(() => _page = index);
     // Opening a page is not the same as reading it. Record completed pages;
     // 100% requires the explicit Finish button.
@@ -1646,7 +1670,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     );
   }
 
-  Widget _pageText(BuildContext context, _EpubPage page) {
+  Widget _pageText(BuildContext context, int index) {
+    final page = _pages[index];
     final theme = Theme.of(context);
     final style = theme.textTheme.bodyLarge?.copyWith(
       fontSize: _font,
@@ -1654,7 +1679,12 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       fontFamily: _family == 'auto' ? null : _family,
     );
     if (!_bookStyle || page.parts.isEmpty) {
-      return SelectableText(page.text, style: style);
+      return SelectableText(
+        page.text,
+        style: style,
+        onSelectionChanged: (selection, _) =>
+            _selectionChanged(index, selection.isValid && !selection.isCollapsed),
+      );
     }
     final allowColors =
         _fileColors &&
@@ -1662,6 +1692,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         _appearance != 'sepia' &&
         !MediaQuery.highContrastOf(context);
     return SelectionArea(
+      onSelectionChanged: (selection) =>
+          _selectionChanged(index, selection?.plainText.isNotEmpty == true),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1755,6 +1787,60 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     builder: _readerScaffold,
   );
 
+  Widget _withEdgeTurns(BuildContext context, Widget pages) {
+    if (!_edgeTurns) return pages;
+    final system = MediaQuery.systemGestureInsetsOf(context);
+    final insets = MediaQuery.viewPaddingOf(context);
+    final safeLeft = system.left > insets.left ? system.left : insets.left;
+    final safeRight = system.right > insets.right ? system.right : insets.right;
+    Widget target(int delta, String side) {
+      final destination = _page + delta;
+      final canTurn = destination >= 0 && destination < _pages.length;
+      // Record selection state before tapping outside text can clear it.
+      var allowedOnDown = false;
+      return GestureDetector(
+        key: ValueKey('epub-turn-$side'),
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true, // The accessible footer is unchanged.
+        onTapDown: canTurn
+            ? (_) => allowedOnDown = !_selectedSections.contains(_page)
+            : null,
+        onTapCancel: () => allowedOnDown = false,
+        onTap: canTurn
+            ? () {
+                if (allowedOnDown &&
+                    !_selectedSections.contains(_page) &&
+                    ModalRoute.of(context)?.isCurrent == true &&
+                    _controller.hasClients) {
+                  _go(destination);
+                }
+              }
+            : null,
+        child: const SizedBox(width: 18),
+      );
+    }
+
+    // No gesture layer hangs over text. Native back-gesture margins and both
+    // scroll views remain independent of these narrow tap targets.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < safeLeft + safeRight + 220) return pages;
+        return Padding(
+          padding: EdgeInsets.only(left: safeLeft, right: safeRight),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            textDirection: TextDirection.ltr,
+            children: [
+              target(-1, 'left'),
+              Expanded(child: pages),
+              target(1, 'right'),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Widget _readerScaffold(BuildContext context, Widget? volumeSettings) {
     final end = _page == _pages.length - 1;
     final chapterIndex = _pages[_page].chapter;
@@ -1792,23 +1878,26 @@ class _EpubReadingPageState extends State<EpubReadingPage>
               ),
             ),
           Expanded(
-            child: PageView.builder(
+            child: _withEdgeTurns(
+              context,
+              PageView.builder(
               controller: _controller,
               itemCount: _pages.length,
               onPageChanged: _changed,
               itemBuilder: (context, index) => SingleChildScrollView(
                 key: PageStorageKey('epub-text-$index'),
-                padding: const EdgeInsets.fromLTRB(18, 8, 18, 32),
+                padding: EdgeInsets.fromLTRB(_edgeTurns ? 2 : 18, 8, _edgeTurns ? 2 : 18, 32),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 680),
                     child: Align(
                       alignment: Alignment.topLeft,
-                      child: _pageText(context, _pages[index]),
+                      child: _pageText(context, index),
                     ),
                   ),
                 ),
               ),
+            ),
             ),
           ),
           SafeArea(
