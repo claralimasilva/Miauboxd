@@ -413,7 +413,7 @@ const profileFaqSections = <ProfileFaqSection>[
       ),
       ProfileFaqQuestion(
         "Como configuro lembretes personalizados?",
-        "Nos detalhes da obra, configure Lembrete personalizado e escolha dias e horário. Consulte Ajustes > Alertas e tela inicial do Android > Lembretes por obra para revisar.",
+        "Nos detalhes da obra, configure Lembrete personalizado e escolha dias e horário. Consulte Ajustes > Alertas e lembretes > Lembretes por obra para revisar.",
       ),
       ProfileFaqQuestion(
         "Como recebo avisos de episódios novos?",
@@ -488,7 +488,7 @@ const profileFaqSections = <ProfileFaqSection>[
       ),
       ProfileFaqQuestion(
         "Como adiciono widgets à tela inicial?",
-        "No Android, abra a seleção de widgets do sistema, procure Miauboxd e escolha um disponível. Consulte Ajustes > Alertas e tela inicial do Android.",
+        "No Android, abra a seleção de widgets do sistema, procure Miauboxd e escolha um disponível. Consulte Ajustes > Alertas e lembretes.",
       ),
       ProfileFaqQuestion(
         "Como instalo o Miauboxd no iPhone ou navegador?",

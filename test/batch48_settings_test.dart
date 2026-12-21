@@ -112,6 +112,9 @@ void main() {
     await toggle('Conta Miau');
     expect(find.text('Exportar backup'), findsNothing);
     await toggle('Conta Miau');
+    await toggle('Alertas e lembretes');
+    expect(find.text('Lembretes por obra'), findsOneWidget);
+    await toggle('Alertas e lembretes');
     await toggle('Catálogo e disponibilidade');
     expect(find.text('KOSync'), findsOneWidget);
     expect(find.text('Revisar capas e sinopses'), findsOneWidget);

@@ -600,8 +600,12 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         maintainState: true,
         dense: true,
         leading: const Icon(Icons.widgets_outlined),
-        title: const Text('Alertas e tela inicial do Android'),
-        subtitle: const Text('Comunidade, lembretes por obra e widgets'),
+        title: const Text('Alertas e lembretes'),
+        subtitle: Text(
+          isAndroidNative
+              ? 'Comunidade, lembretes por obra e widgets'
+              : 'Comunidade e lembretes por obra',
+        ),
         children: [
           ListTile(
             leading: const Icon(Icons.notifications_outlined),
