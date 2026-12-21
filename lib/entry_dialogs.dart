@@ -849,6 +849,7 @@ class _EntryDialogState extends State<EntryDialog> {
             bookId: currentEntry!.id,
             title: currentEntry!.title,
             saved: isSaved,
+            archiveSource: currentEntry!.sourceUrl,
             ensureSaved: widget.onQuickAdd == null ? null : _saveBookForEpub,
             onRead: _onEpubRead,
             onMetadata: bookFanfic ? _useFanficMetadata : null,
