@@ -80,6 +80,48 @@ Uint8List _book({
 
 void main() {
   test(
+    'routes permitted non-installable EPUB faces only to isolated assets',
+    () {
+      Uint8List withPermission(int permission) {
+        final bytes = Uint8List.fromList(_font);
+        final table = ByteData.sublistView(bytes);
+        for (var i = 0; i < table.getUint16(4); i++) {
+          final entry = 12 + i * 16;
+          if (table.getUint32(entry) == 0x4f532f32) {
+            table.setUint16(table.getUint32(entry + 8) + 8, permission);
+            return bytes;
+          }
+        }
+        throw StateError('Missing synthetic OS/2');
+      }
+
+      for (final permission in [4, 8]) {
+        final fixture = _book(font: withPermission(permission));
+        final isolated = LocalEpub.parse(fixture, isolatedTemporaryFonts: true);
+        expect(isolated.embeddedFonts, isEmpty);
+        final alias = isolated.temporaryFonts.keys.single;
+        expect(isolated.temporaryFonts[alias]!.permission, permission);
+        expect(isolated.chapters.first.css.first['font-family'], alias);
+        final section = EpubReadingPage.snapshotForIsolatedRenderer(
+          isolated,
+          0,
+        )!;
+        expect(section.faces.single.permission, permission);
+        expect(section.runs.first.alias, section.faces.single.alias);
+        expect(LocalEpub.parse(fixture).temporaryFonts, isEmpty);
+      }
+      for (final blocked in [2, 0x0104, 0x0208]) {
+        final isolated = LocalEpub.parse(
+          _book(font: withPermission(blocked)),
+          isolatedTemporaryFonts: true,
+        );
+        expect(isolated.temporaryFonts, isEmpty);
+        expect(isolated.embeddedFonts, isEmpty);
+      }
+    },
+  );
+
+  test(
     'accepts scoped screen styles and a declared legacy SFNT media type',
     () {
       final book = LocalEpub.parse(

@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
-import 'package:material_ui/material_ui.dart';
+// TODO: migrate with the rest of Miauboxd when Material UI is a dependency.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 
 import 'miau_estante_delivery.dart';
 

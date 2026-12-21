@@ -133,6 +133,11 @@ begin
     or pg_catalog.jsonb_typeof(p_progress) is distinct from 'object' then return false; end if;
   case p_kind
     when 'series','anime' then
+      if p_progress ? 'absolute_episode' then
+        return (p_progress - 'absolute_episode')='{}'::jsonb
+          and pg_catalog.jsonb_typeof(p_progress->'absolute_episode')='number'
+          and (p_progress->>'absolute_episode') ~ '^[1-9][0-9]{0,4}$';
+      end if;
       return (p_progress - array['season','episode'])='{}'::jsonb
         and pg_catalog.jsonb_typeof(p_progress->'season')='number'
         and pg_catalog.jsonb_typeof(p_progress->'episode')='number'
@@ -164,6 +169,21 @@ begin
 end;
 $$;
 
+create function public.miauboxd_friends_work_auto_progress(p_group uuid,p_generation uuid,p_progress jsonb)
+returns boolean language plpgsql security definer set search_path = ''
+as $$
+declare actor uuid := miauboxd_private.friends_work_actor();
+begin
+  update miauboxd_private.friends_work_members m set progress=p_progress
+  from miauboxd_private.friends_work_groups g
+  where g.id=p_group and m.group_id=g.id and m.user_id=actor and m.state='accepted'
+    and p_generation=(case when actor=g.owner_id then g.id else m.friendship_request end)
+    and (actor=g.owner_id or m.friendship_request=miauboxd_private.friends_work_pair(actor,g.owner_id))
+    and miauboxd_private.friends_work_valid_progress(g.kind,p_progress) is true;
+  return found;
+end;
+$$;
+
 create function public.miauboxd_friends_work_list(p_work_key text default null)
 returns jsonb language plpgsql stable security definer set search_path = ''
 as $$
@@ -176,6 +196,9 @@ begin
     select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
       'group_id',g.id,'work_key',g.work_key,'kind',g.kind,'title',g.title,
       'owner_id',g.owner_id,'owner_name',owner.display_name,'state',me.state,
+      'membership_generation',case when me.state='accepted' then
+        case when g.owner_id=actor then g.id else me.friendship_request end
+        else null end,
       'participants',case when me.state='accepted' then coalesce((
         select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
           'user_id',m.user_id,'name',p.display_name,'progress',m.progress
@@ -205,8 +228,10 @@ revoke all on function miauboxd_private.friends_work_actor(),miauboxd_private.fr
   miauboxd_private.friends_work_valid_progress(text,jsonb) from public,anon,authenticated,service_role;
 revoke all on function public.miauboxd_friends_work_invite(uuid,text,text,text),
   public.miauboxd_friends_work_respond(uuid,boolean),public.miauboxd_friends_work_progress(uuid,jsonb),
+  public.miauboxd_friends_work_auto_progress(uuid,uuid,jsonb),
   public.miauboxd_friends_work_list(text) from public,anon,authenticated,service_role;
 grant execute on function public.miauboxd_friends_work_invite(uuid,text,text,text),
   public.miauboxd_friends_work_respond(uuid,boolean),public.miauboxd_friends_work_progress(uuid,jsonb),
+  public.miauboxd_friends_work_auto_progress(uuid,uuid,jsonb),
   public.miauboxd_friends_work_list(text) to authenticated;
 commit;

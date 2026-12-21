@@ -36,6 +36,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/
+    - web/epub_font_session/
   fonts:
     - family: Quicksand
       fonts:

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -91,4 +93,75 @@ void main() {
       }
     });
   }
+  testWidgets('KOSync ignores results after real vertical reading scroll', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.binding.setSurfaceSize(const Size(350, 430));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final book = LocalEpub.parse(
+      epub(
+        firstChapter:
+            '<html><body><p>${List.filled(160, 'palavra').join(' ')}</p></body></html>',
+      ),
+    );
+    final pending = Completer<KoSyncDestination?>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EpubReadingPage(
+          title: 'Leitura',
+          book: book,
+          initialLocation: 'epub-v1:0',
+          onChange: (_, _) async {},
+          lookupPosition: () => pending.future,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final body = find.byKey(const PageStorageKey('epub-text-0'));
+    final scroll = tester
+        .state<ScrollableState>(
+          find.descendant(of: body, matching: find.byType(Scrollable)).first,
+        )
+        .position;
+    await tester.drag(body, const Offset(0, -180));
+    await tester.pumpAndSettle();
+    expect(scroll.pixels, greaterThan(0));
+    pending.complete((
+      anchor: (chapter: 1, paragraph: 0, offset: 2),
+      fraction: .72,
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Continuar de onde parou?'), findsNothing);
+    expect(scroll.pixels, greaterThan(0));
+  });
+
+  testWidgets('KOSync CTA cannot move after the reader context changes', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    var current = true;
+    final writes = <String>[];
+    final book = LocalEpub.parse(epub());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EpubReadingPage(
+          title: 'Leitura',
+          book: book,
+          initialLocation: 'epub-v1:0',
+          onChange: (location, _) async => writes.add(location),
+          positionStillValid: () => current,
+          lookupPosition: () async =>
+              (anchor: (chapter: 1, paragraph: 0, offset: 2), fraction: .72),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Ir para a posição'), findsOneWidget);
+    current = false;
+    await tester.tap(find.text('Ir para a posição'));
+    await tester.pumpAndSettle();
+    expect(writes, isEmpty);
+    expect(find.text('Segunda parte'), findsNothing);
+  });
 }

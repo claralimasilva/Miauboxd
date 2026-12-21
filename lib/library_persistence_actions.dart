@@ -379,10 +379,22 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     if (index < 0 || index >= items.length || items[index].id != next.id) {
       return false;
     }
+    final before = items[index];
+    final owner = view.prefs.getString(cloudLocalOwnerKey);
+    final revision = MiauCloud.localAccountRevision.value;
     final updated = [...items]..[index] = next;
     final watchBefore = priceAlertsEnabled ? plannedSteamIds(items) : <int>{};
     final ok = await repository.saveEntry(items, index, next);
     if (ok) {
+      if (mounted) {
+        _friendsWorkAuto.enqueue(
+          owner: owner,
+          revision: revision,
+          before: before,
+          after: next,
+          library: updated,
+        );
+      }
       try {
         await SocialLocalVersion.record(view.prefs, updated);
       } catch (_) {

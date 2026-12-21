@@ -36,6 +36,7 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen>
     with WidgetsBindingObserver {
+  late final _friendsWorkAuto = FriendsWorkAutoSync(widget.prefs);
   bool repairingBookCovers = false;
   final attemptedBookCovers = <String>{};
   final retryableBookCovers = <String>{};
@@ -672,6 +673,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     final checkOpening = _notificationOpening.onLifecycle(state);
     if (state != AppLifecycleState.resumed) socialTimer?.cancel();
     if (state == AppLifecycleState.resumed) {
+      _friendsWorkAuto.retryAfterResume();
       _updatePatinhasSeason();
       unawaited(_refreshAwardEdition());
       if (!savingProgress) {
@@ -1029,6 +1031,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     if (isAndroidNative) androidServices.setMethodCallHandler(null);
     cloudTimer?.cancel();
     socialTimer?.cancel();
+    _friendsWorkAuto.dispose();
     calendar.dispose();
     revealedCard.dispose();
     _settingsRevision.dispose();
@@ -1551,6 +1554,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                     if (tab == 0)
                       HomeFriendsActivityButton(
                         cache: _homeFeedCache,
+                        autoSync: _friendsWorkAuto,
                         onOpen: (entry) => edit(entry),
                         library: items,
                         onAccount: () => toggleSettings(true),

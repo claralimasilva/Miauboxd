@@ -33,6 +33,7 @@ extension _LibraryPages on _LibraryScreenState {
             library: List.of(items),
             onOpen: (entry) => edit(entry),
             cache: _homeFeedCache,
+            autoSync: _friendsWorkAuto,
           ),
         ),
       );

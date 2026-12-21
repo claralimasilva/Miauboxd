@@ -1,6 +1,7 @@
 # Próxima versão
 
 - Em **Comunidade → Com amigos**, convide amigos para acompanhar uma obra e compartilhe seu progresso só quando quiser. Nas fichas, os dados secundários ficam em **Mais detalhes**.
+- No grupo da obra, se quiser, ative a atualização automática do seu progresso neste aparelho. Aceitar um convite não ativa o compartilhamento.
 
 # Melhorias nos livros
 

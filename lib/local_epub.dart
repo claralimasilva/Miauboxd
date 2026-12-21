@@ -9,6 +9,7 @@ import 'package:xml/xml.dart';
 
 import 'ao3_import_metadata.dart';
 import 'epub_embedded_font.dart';
+import 'epub_renderer_snapshot.dart';
 import 'local_book_css.dart';
 
 part 'epub_kosync_anchor.dart';
@@ -44,8 +45,10 @@ class LocalEpub {
     this.metadata, [
     Map<String, Uint8List> fonts = const {},
     this.spine = const [],
+    Map<String, EpubTemporaryAsset> temporaryFonts = const {},
   ]) : chapters = List.unmodifiable(chapters),
-       embeddedFonts = Map.unmodifiable(fonts);
+       embeddedFonts = Map.unmodifiable(fonts),
+       temporaryFonts = Map.unmodifiable(temporaryFonts);
 
   final String title;
   final int? numberedPages;
@@ -55,6 +58,7 @@ class LocalEpub {
   final List<(String, int)?> spine;
   // Only synthetic aliases are exposed to Flutter, never a CSS font name.
   final Map<String, Uint8List> embeddedFonts;
+  final Map<String, EpubTemporaryAsset> temporaryFonts;
 
   static const maxHtmlBytes = 2 * 1024 * 1024;
 
@@ -65,6 +69,11 @@ class LocalEpub {
 
   static LocalEpub parseAttachment((String, Uint8List) file) =>
       isHtmlFilename(file.$1) ? parseHtml(file.$2) : parse(file.$2);
+
+  static LocalEpub parseAttachmentForRenderer((String, Uint8List, bool) file) =>
+      file.$3 && !isHtmlFilename(file.$1)
+      ? parse(file.$2, isolatedTemporaryFonts: true)
+      : parseAttachment((file.$1, file.$2));
 
   static LocalEpub parseHtml(Uint8List bytes) {
     if (bytes.isEmpty || bytes.length > maxHtmlBytes) {
@@ -237,7 +246,10 @@ class LocalEpub {
     }
   }
 
-  static LocalEpub parse(Uint8List bytes) {
+  static LocalEpub parse(
+    Uint8List bytes, {
+    bool isolatedTemporaryFonts = false,
+  }) {
     try {
       final zip = _EpubZip(bytes);
       if (ascii.decode(zip.read('mimetype')) != 'application/epub+zip') {
@@ -366,6 +378,7 @@ class LocalEpub {
       final fontByPath = <String, String?>{};
       final fonts = <String, Uint8List>{};
       final extraTitleFonts = <String, Uint8List>{};
+      final temporaryFonts = <String, EpubTemporaryAsset>{};
       var remainingFonts = 2 * 1024 * 1024;
       var remainingTitleFonts = 1024 * 1024;
       var normalAttempts = 0;
@@ -395,7 +408,25 @@ class LocalEpub {
             remainingFonts -= size;
           }
           final font = zip.read(path, optionalStyle: true);
-          if (!isEmbeddableEpubFont(font, openType: isOtf)) return null;
+          final permission = epubFontEmbeddingPermission(font, openType: isOtf);
+          if (isolatedTemporaryFonts && (permission == 4 || permission == 8)) {
+            final alias = 'miau-temp-${sha256.convert(font)}';
+            if (!temporaryFonts.containsKey(alias) &&
+                temporaryFonts.length >= 6) {
+              return null;
+            }
+            temporaryFonts.putIfAbsent(
+              alias,
+              () => (
+                bytes: Uint8List.fromList(font).asUnmodifiableView(),
+                permission: permission == 4 ? 4 : 8,
+              ),
+            );
+            return fontByPath[path] = alias;
+          }
+          if (permission != 0 && (isolatedTemporaryFonts || permission != 8)) {
+            return null;
+          }
           final alias = 'miau-file-${sha256.convert(font)}';
           final target = bold ? extraTitleFonts : fonts;
           target.putIfAbsent(
@@ -471,6 +502,7 @@ class LocalEpub {
         fileMetadata,
         {...fonts, ...extraTitleFonts},
         List<(String, int)?>.unmodifiable(occurrences),
+        temporaryFonts,
       );
     } on _InvalidEpub {
       throw const FormatException(

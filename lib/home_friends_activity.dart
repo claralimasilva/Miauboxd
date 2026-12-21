@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'cloud_backup.dart';
 import 'library.dart';
 import 'friends_work_page.dart';
+import 'friends_work_auto_sync.dart';
 import 'social_remote_library.dart';
 
 /// The friends feed is loaded only after an explicit tap. No hidden Discover
@@ -17,12 +18,14 @@ class HomeFriendsActivityButton extends StatefulWidget {
     this.library = const [],
     this.clientFactory,
     this.cache,
+    this.autoSync,
   });
   final SocialOpenWork onOpen;
   final VoidCallback? onAccount;
   final List<MediaEntry> library;
   final http.Client Function()? clientFactory;
   final SocialFeedCache? cache;
+  final FriendsWorkAutoSync? autoSync;
 
   @override
   State<HomeFriendsActivityButton> createState() =>
@@ -87,6 +90,7 @@ class _HomeFriendsActivityButtonState extends State<HomeFriendsActivityButton> {
                 onOpen: widget.onOpen,
                 library: widget.library,
                 cache: _cache,
+                autoSync: widget.autoSync,
                 clientFactory: widget.clientFactory,
               ),
             ),

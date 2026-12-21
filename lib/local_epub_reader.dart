@@ -12,7 +12,7 @@ import 'package:flutter/gestures.dart'
     show PointerDeviceKind, PointerDownEvent, PointerEvent, PointerMoveEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
-    show RenderAbstractViewport, RenderParagraph;
+    show RenderAbstractViewport, RenderParagraph, ScrollDirection;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -20,6 +20,10 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'archive_epub.dart';
+import 'epub_renderer_snapshot.dart';
+import 'epub_renderer_host_android.dart';
+import 'epub_renderer_host_stub.dart'
+    if (dart.library.js_interop) 'epub_renderer_host_web.dart';
 import 'cloud_backup.dart';
 import 'epub_reading_viewport.dart';
 import 'kosync_connection.dart';
@@ -249,7 +253,21 @@ class EpubShelf {
     required String title,
     Future<void> Function(int percent)? onCheckpoint,
     (String, KoSyncPreview)? requestedPosition,
+    EpubIsolatedSectionHost? experimentalIsolatedHost,
   }) async {
+    const webFontPilot = bool.fromEnvironment('MIAU_EPUB_WEB_FONT_PILOT');
+    const androidFontPilot = bool.fromEnvironment(
+      'MIAU_EPUB_ANDROID_FONT_PILOT',
+    );
+    final isolatedHost =
+        experimentalIsolatedHost ??
+        (kIsWeb && webFontPilot
+            ? buildIsolatedEpubWebSection
+            : !kIsWeb &&
+                  defaultTargetPlatform == TargetPlatform.android &&
+                  androidFontPilot
+            ? buildIsolatedEpubAndroidSection
+            : null);
     final openingRevision = revision.value;
     final ownerRevision = MiauCloud.localAccountRevision.value;
     final storageKey = await key(bookId, fresh: true);
@@ -262,9 +280,10 @@ class EpubShelf {
     final pdf = isLocalPdfName(saved.filename);
     final epub = pdf
         ? null
-        : await compute(LocalEpub.parseAttachment, (
+        : await compute(LocalEpub.parseAttachmentForRenderer, (
             saved.filename,
             saved.bytes,
+            isolatedHost != null,
           ));
     if (!context.mounted || await key(bookId, fresh: true) != storageKey) {
       return null;
@@ -370,6 +389,7 @@ class EpubShelf {
                 book: epub,
                 lookupPosition: epub.spine.isEmpty ? null : lookup,
                 positionStillValid: current,
+                experimentalIsolatedHost: isolatedHost,
                 initialLocation: saved.location,
                 onBackground: checkpoint,
                 onChange: remember,
@@ -1379,7 +1399,63 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
 
 typedef KoSyncDestination = ({EpubAnchor? anchor, double fraction});
 
+/// Stays out of the default reader. A host must preserve selectable text,
+/// notify user scroll, and keep the provided Flutter widget as its fallback.
+typedef EpubIsolatedSectionHost = Widget Function(
+  BuildContext context,
+  EpubRendererSnapshot snapshot,
+  Widget fallback,
+  VoidCallback onUserScroll,
+);
+
 class EpubReadingPage extends StatefulWidget {
+  /// Supplies the experimental renderer with the same sanitized section model
+  /// used by the existing Flutter reader. No reader invokes this by default.
+  /// A caller must supply parser-vetted per-document assets, not arbitrary
+  /// user input. The independent Web host rechecks the permission bytes.
+  static EpubRendererSnapshot? snapshotForIsolatedRenderer(
+    LocalEpub book,
+    int section, {
+    Map<String, EpubTemporaryAsset>? temporaryAssets,
+    EpubSectionTarget? target,
+  }) {
+    final pages = _paginate(book);
+    if (section < 0 || section >= pages.length) return null;
+    return _snapshotForSanitizedPage(
+      pages[section],
+      temporaryAssets ?? book.temporaryFonts,
+      target,
+    );
+  }
+
+  static EpubRendererSnapshot? _snapshotForSanitizedPage(
+    _EpubPage page,
+    Map<String, EpubTemporaryAsset> temporaryAssets,
+    EpubSectionTarget? target,
+  ) {
+    final parts = <EpubSanitizedPart>[];
+    for (final (text, block, css) in page.parts) {
+      final role = switch (block) {
+        LocalEpubBlock.prose => EpubSnapshotRole.prose,
+        LocalEpubBlock.heading => EpubSnapshotRole.heading,
+        LocalEpubBlock.quotation => EpubSnapshotRole.quote,
+        LocalEpubBlock.listItem || LocalEpubBlock.verse => null,
+      };
+      // Lists/verse require layout and selection parity before switching.
+      if (role == null) return null;
+      final weight =
+          css['font-weight'] as int? ??
+          (block == LocalEpubBlock.heading ? 700 : 400);
+      parts.add((
+        text: text,
+        role: role,
+        assetKey: css['font-family'] as String?,
+        weight: weight,
+      ));
+    }
+    return EpubRendererSnapshot.build(parts, temporaryAssets, target: target);
+  }
+
   const EpubReadingPage({
     super.key,
     required this.title,
@@ -1392,12 +1468,14 @@ class EpubReadingPage extends StatefulWidget {
     this.registerFontForTesting,
     this.lookupPosition,
     this.positionStillValid,
+    this.experimentalIsolatedHost,
   });
 
   final String title;
   final LocalEpub book;
   final Future<KoSyncDestination?> Function()? lookupPosition;
   final bool Function()? positionStillValid;
+  final EpubIsolatedSectionHost? experimentalIsolatedHost;
   final String? volumePreferenceKey;
   final int? volumeOwnerRevision;
   final String? initialLocation;
@@ -2074,6 +2152,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   final _syncText = GlobalKey();
   (int, int, int)? _syncTarget;
   int _turns = 0;
+  int _verticalPositionRevision = 0;
 
   (int, int, int)? _findPosition(EpubAnchor anchor) {
     for (final (i, page) in _pages.indexed) {
@@ -2092,9 +2171,12 @@ class _EpubReadingPageState extends State<EpubReadingPage>
 
   Future<void> _offerPosition() async {
     final turns = _turns;
-    bool valid() =>
+    final verticalRevision = _verticalPositionRevision;
+    bool valid(int expectedTurns) =>
         mounted &&
-        _turns == turns &&
+        _turns == expectedTurns &&
+        _verticalPositionRevision == verticalRevision &&
+        ModalRoute.of(context)?.isCurrent == true &&
         (widget.positionStillValid?.call() ?? true);
     final KoSyncDestination? remote;
     try {
@@ -2102,10 +2184,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     } catch (_) {
       return; // Local reading remains available offline.
     }
-    if (!mounted ||
-        remote == null ||
-        !valid() ||
-        ModalRoute.of(context)?.isCurrent != true) {
+    if (remote == null || !valid(turns)) {
       return;
     }
     final anchor = remote.anchor;
@@ -2145,15 +2224,17 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         ],
       ),
     );
-    if (!mounted || move != true || !valid() || !_controller.hasClients) return;
+    if (move != true || !valid(turns) || !_controller.hasClients) return;
+    final changesSection = _page != target.$1;
     setState(() => _syncTarget = target);
-    if (_page != target.$1) {
+    if (changesSection) {
       _indexTarget = target.$1;
       _go(target.$1);
     }
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _revealPosition(target),
-    );
+    final revealTurns = turns + (changesSection ? 1 : 0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (valid(revealTurns)) _revealPosition(target);
+    });
   }
 
   void _revealPosition((int, int, int) target) {
@@ -2588,20 +2669,70 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         final side = _sideMargin
             .clamp(0.0, constraints.maxWidth / 6)
             .toDouble();
-        return EpubReadingViewport(
-          child: SingleChildScrollView(
-            key: PageStorageKey('epub-text-$index'),
-            padding: EdgeInsets.fromLTRB(side, _topMargin, side, 0),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 680),
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: _pageText(context, index),
+        final fallback = EpubReadingViewport(
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (notice) {
+              if (notice.depth == 0 &&
+                  index == _page &&
+                  notice.metrics.axis == Axis.vertical &&
+                  ((notice is ScrollUpdateNotification &&
+                          notice.dragDetails != null) ||
+                      (notice is UserScrollNotification &&
+                          notice.direction != ScrollDirection.idle))) {
+                _verticalPositionRevision++;
+              }
+              return false;
+            },
+            child: SingleChildScrollView(
+              key: PageStorageKey('epub-text-$index'),
+              padding: EdgeInsets.fromLTRB(side, _topMargin, side, 0),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: _pageText(context, index),
+                  ),
                 ),
               ),
             ),
           ),
+        );
+        final host = widget.experimentalIsolatedHost;
+        if (host == null ||
+            index != _page ||
+            !_bookStyle ||
+            !_fileColors ||
+            _family != 'auto' ||
+            _appearance != 'app' ||
+            _font != 18 ||
+            _spacingOverride ||
+            _leftAlign ||
+            _sideMargin != _defaultSideMargin ||
+            _topMargin != _defaultTopMargin ||
+            _bottomMargin != _defaultBottomMargin) {
+          return fallback;
+        }
+        final sync = _syncTarget;
+        final section = EpubReadingPage._snapshotForSanitizedPage(
+          _pages[index],
+          widget.book.temporaryFonts,
+          sync == null || sync.$1 != index
+              ? null
+              : (block: sync.$2, utf16: sync.$3),
+        );
+        if (section == null) return fallback;
+        return ListenableBuilder(
+          listenable: Listenable.merge([
+            MiauCloud.localAccountRevision,
+            EpubShelf.revision,
+          ]),
+          builder: (context, _) {
+            if (widget.positionStillValid?.call() == false) return fallback;
+            return host(context, section, fallback, () {
+              if (mounted && index == _page) _verticalPositionRevision++;
+            });
+          },
         );
       },
     ),
