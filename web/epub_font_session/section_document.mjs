@@ -57,7 +57,12 @@ addEventListener('message', async (event) => {
   send('miau:ready', {revealed, faces: [...available]});
 });
 const markUserScroll = (event) => {
-  if (started && !closing && event.isTrusted) send('miau:userScroll');
+  if (!started || closing || !event.isTrusted) return;
+  if (event.type !== 'touchmove') {
+    touch = null;
+    cancelTap();
+  }
+  send('miau:userScroll');
 };
 addEventListener('wheel', markUserScroll, {passive:true});
 addEventListener('touchmove', markUserScroll, {passive:true});
@@ -66,4 +71,51 @@ addEventListener('keydown', (event) => {
     markUserScroll(event);
   }
 });
+// A DOM event inside the opaque reader never propagates to Flutter. Offer
+// only a trusted, stationary, single touch without an active selection.
+let touch = null;
+let pendingTap = null;
+const hasSelection = () => getSelection()?.isCollapsed === false;
+const cancelTap = () => {
+  clearTimeout(pendingTap);
+  pendingTap = null;
+};
+const slop = (event) =>
+  Math.hypot(event.clientX - touch.x, event.clientY - touch.y);
+addEventListener('pointerdown', (event) => {
+  if (!event.isTrusted || event.pointerType !== 'touch') return;
+  const secondTap = pendingTap !== null;
+  cancelTap();
+  if (secondTap || !event.isPrimary || !started || closing || hasSelection()) {
+    touch = null;
+    return;
+  }
+  touch = {id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp};
+}, {passive:true});
+addEventListener('pointermove', (event) => {
+  if (touch && event.pointerId === touch.id && slop(event) > 10) touch = null;
+}, {passive:true});
+addEventListener('pointercancel', () => {
+  touch = null;
+  cancelTap();
+}, {passive:true});
+addEventListener('selectionchange', () => {
+  if (hasSelection()) {
+    touch = null;
+    cancelTap();
+  }
+});
+addEventListener('pointerup', (event) => {
+  if (!touch || !event.isTrusted || event.pointerId !== touch.id) return;
+  const elapsed = event.timeStamp - touch.time;
+  const moved = slop(event) > 10;
+  touch = null;
+  if (closing || hasSelection() || elapsed < 0 || elapsed > 240 || moved) return;
+  const x = event.clientX / innerWidth;
+  const y = event.clientY / innerHeight;
+  pendingTap = setTimeout(() => {
+    pendingTap = null;
+    if (!closing && !hasSelection()) send('miau:singleTap', {x, y});
+  }, 280);
+}, {passive:true});
 send('miau:booted');

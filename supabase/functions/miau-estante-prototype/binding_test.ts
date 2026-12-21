@@ -28,10 +28,12 @@ const request=()=>new Request("https://endpoint.example",{
   body:'{"action":"pair_start"}',
 });
 assert.equal((await bindEstante(config)(request())).status,404);
-const handler=bindEstante({...config,enabled:true});
+const handler=bindEstante({...config,enabled:true,deviceAccess:true});
 assert.equal((await handler(request())).status,503);
 assert.deepEqual(charged,[]);
 trusted=true;
+assert.equal((await bindEstante({...config,enabled:true})(request())).status,404);
+assert.deepEqual(charged,[]);
 assert.equal((await handler(request())).status,429);
 assert.deepEqual(charged,[{p_rate_key:networkKey,p_route:"pair_start"}]);
 badLimiterResponse=true;

@@ -13,6 +13,7 @@ external JSFunction _mount(
   JSFunction ready,
   JSFunction fallback,
   JSFunction userScroll,
+  JSFunction singleTap,
 );
 
 @JS('document')
@@ -44,10 +45,12 @@ Widget buildIsolatedEpubWebSection(
   EpubRendererSnapshot snapshot,
   Widget fallback,
   VoidCallback onUserScroll,
+  ValueChanged<Offset> onSingleTap,
 ) => _IsolatedSection(
   snapshot: snapshot,
   fallback: fallback,
   onUserScroll: onUserScroll,
+  onSingleTap: onSingleTap,
 );
 
 class _IsolatedSection extends StatefulWidget {
@@ -55,10 +58,12 @@ class _IsolatedSection extends StatefulWidget {
     required this.snapshot,
     required this.fallback,
     required this.onUserScroll,
+    required this.onSingleTap,
   });
   final EpubRendererSnapshot snapshot;
   final Widget fallback;
   final VoidCallback onUserScroll;
+  final ValueChanged<Offset> onSingleTap;
 
   @override
   State<_IsolatedSection> createState() => _IsolatedSectionState();
@@ -113,6 +118,11 @@ class _IsolatedSectionState extends State<_IsolatedSection> {
           (() {
             if (mounted && generation == _generation && _ready) {
               widget.onUserScroll();
+            }
+          }).toJS,
+          ((double x, double y) {
+            if (mounted && generation == _generation && _ready) {
+              widget.onSingleTap(Offset(x, y));
             }
           }).toJS,
         );

@@ -7,4 +7,5 @@ Widget buildIsolatedEpubWebSection(
   EpubRendererSnapshot snapshot,
   Widget fallback,
   VoidCallback onUserScroll,
+  ValueChanged<Offset> _,
 ) => fallback;

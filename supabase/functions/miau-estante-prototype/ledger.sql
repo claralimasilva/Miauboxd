@@ -11,8 +11,17 @@ create table miauboxd_estante.books (
   bytes integer not null check (bytes between 1 and 33554432),
   state text not null default 'pending' check (state in ('pending','ready','removed')),
   upload_until timestamptz not null,
+  promotion_digest text check (promotion_digest ~ '^[0-9a-f]{64}$'),
   ready_version text,
-  check (state <> 'ready' or ready_version is not null)
+  ready_s3_version text,
+  ready_deleted_at timestamptz,
+  stage_payload_version text,
+  stage_seal_version text,
+  stage_reconciled_at timestamptz,
+  check (stage_reconciled_at is null or (state='removed' and stage_seal_version is not null)),
+  check (ready_s3_version is null or ready_version is not null),
+  check (ready_deleted_at is null or (state='removed' and ready_s3_version is not null)),
+  check (state <> 'ready' or (ready_version is not null and ready_s3_version is not null))
 );
 create unique index estante_one_work on miauboxd_estante.books(owner_id, work_id)
   where state <> 'removed';
@@ -42,10 +51,73 @@ declare
   target uuid;
   requested integer;
   cursor_id uuid;
+  lifetime_count bigint;
   result jsonb;
   instant timestamptz := clock_timestamp();
 begin
   case op
+  when 'cleanup_stage_candidates' then
+    if owner_id is not null then return '[]'::jsonb; end if;
+    update miauboxd_estante.books b set state='removed'
+      where b.state='pending' and b.upload_until <= instant;
+    return (select coalesce(jsonb_agg(jsonb_build_object(
+      'id',q.id::text,'bytes',q.bytes,'uploadUntil',q.upload_until,
+      'payloadVersion',q.stage_payload_version,'sealVersion',q.stage_seal_version)
+      order by q.id),'[]'::jsonb)
+      from (select b.* from miauboxd_estante.books b where b.state='removed'
+        and b.stage_reconciled_at is null and b.upload_until + interval '5 minutes' <= instant
+        and (b.promotion_digest is null or b.ready_s3_version is not null)
+        order by b.id limit 50) q);
+  when 'cleanup_stage_payload', 'cleanup_stage_seal', 'cleanup_stage_finish' then
+    if owner_id is not null then return 'false'::jsonb; end if;
+    target := (arg->>'id')::uuid;
+    select * into selected from miauboxd_estante.books b
+      where b.id=target and b.state='removed'
+        and b.upload_until + interval '5 minutes' <= instant
+        and (b.promotion_digest is null or b.ready_s3_version is not null) for update;
+    if not found then return 'false'::jsonb; end if;
+    if op='cleanup_stage_payload' then
+      if selected.stage_seal_version is not null or selected.stage_reconciled_at is not null
+        or coalesce(arg->>'payloadVersion','') in ('','null') or length(arg->>'payloadVersion')>1024
+        or (selected.stage_payload_version is not null
+            and selected.stage_payload_version<>arg->>'payloadVersion') then return 'false'::jsonb; end if;
+      update miauboxd_estante.books b set stage_payload_version=arg->>'payloadVersion' where b.id=target;
+    else
+      if (arg->>'payloadVersion') is distinct from selected.stage_payload_version
+        or coalesce(arg->>'sealVersion','') in ('','null') or length(arg->>'sealVersion')>1024
+        or (selected.stage_seal_version is not null and selected.stage_seal_version<>arg->>'sealVersion')
+        or (arg->>'sealVersion') = selected.stage_payload_version then return 'false'::jsonb; end if;
+      if op='cleanup_stage_seal' then
+        if selected.stage_seal_version is null then
+          update miauboxd_estante.books b set stage_seal_version=arg->>'sealVersion' where b.id=target;
+        end if;
+      else
+        if selected.stage_seal_version is null then return 'false'::jsonb; end if;
+        if selected.stage_reconciled_at is null then
+          update miauboxd_estante.books b set stage_reconciled_at=instant where b.id=target;
+        end if;
+      end if;
+    end if;
+    return 'true'::jsonb;
+  when 'cleanup_ready_candidates' then
+    return (select coalesce(jsonb_agg(jsonb_build_object(
+      'key','ready/'||q.id::text||'/'||q.ready_version,
+      'versionId',q.ready_s3_version,'proof',q.id::text) order by q.id),'[]'::jsonb)
+      from (select b.id,b.ready_version,b.ready_s3_version
+        from miauboxd_estante.books b where b.state='removed'
+          and b.ready_s3_version is not null and b.ready_deleted_at is null
+        order by b.id limit 50) q);
+  when 'cleanup_ready_claim', 'cleanup_ready_finish' then
+    if owner_id is not null then return 'false'::jsonb; end if;
+    target := (arg->>'proof')::uuid;
+    select * into selected from miauboxd_estante.books b
+      where b.id=target and b.state='removed' and b.ready_s3_version=arg->>'versionId'
+        and 'ready/'||b.id::text||'/'||b.ready_version=arg->>'key' for update;
+    if not found then return 'false'::jsonb; end if;
+    if op='cleanup_ready_finish' and selected.ready_deleted_at is null then
+      update miauboxd_estante.books b set ready_deleted_at=instant where b.id=target;
+    end if;
+    return 'true'::jsonb;
   when 'pair_start' then
     -- Expired codes may be reused only after no active device can reference them:
     -- retain active token rows, delete expired unclaimed rows before allocating.
@@ -90,14 +162,22 @@ begin
     if requested is null or requested not between 1 and 33554432 then return null; end if;
     -- One bounded global serialization point until a production tenant budget exists.
     perform pg_advisory_xact_lock(3482196031::bigint);
+    instant := clock_timestamp();
     update miauboxd_estante.books b set state='removed'
       where b.state='pending' and b.upload_until <= instant;
+    -- Seals remain current forever in this namespace. Cap lifetime admission
+    -- separately; byte quota never acts as an unbounded seal allowance.
+    select count(*) into lifetime_count from miauboxd_estante.books b;
+    if lifetime_count>=10000 then return null; end if;
+    select count(*) into lifetime_count from miauboxd_estante.books b
+      where b.owner_id=miauboxd_estante_ledger.owner_id;
+    if lifetime_count>=500 then return null; end if;
     select count(*),coalesce(sum(b.bytes),0) into row_count,total_bytes
       from miauboxd_estante.books b where b.owner_id=miauboxd_estante_ledger.owner_id
-        and (b.state <> 'removed' or b.upload_until + interval '5 minutes' > instant);
+        and (b.stage_reconciled_at is null or (b.promotion_digest is not null and b.ready_deleted_at is null));
     if row_count >= 50 or total_bytes+requested>262144000 then return null; end if;
     select coalesce(sum(b.bytes),0) into total_bytes from miauboxd_estante.books b
-      where b.state <> 'removed' or b.upload_until + interval '5 minutes'>instant;
+      where b.stage_reconciled_at is null or (b.promotion_digest is not null and b.ready_deleted_at is null);
     if total_bytes+requested>10737418240 then return null; end if;
     insert into miauboxd_estante.books(owner_id,work_id,title,author,bytes,upload_until)
       values(miauboxd_estante_ledger.owner_id,arg->>'workId',arg->>'title',arg->>'author',requested,instant+interval '5 minutes')
@@ -118,12 +198,24 @@ begin
       update miauboxd_estante.books b set state='removed'
         where b.id=target and b.owner_id=miauboxd_estante_ledger.owner_id and b.state<>'removed';
       return to_jsonb(found);
-    elsif op='ready' then
-      update miauboxd_estante.books b set state='ready',ready_version=arg->>'version'
+    elsif op='promote_once' then
+      if not coalesce(arg->>'version' ~ '^[0-9a-f]{64}$',false) then return 'false'::jsonb; end if;
+      update miauboxd_estante.books b set promotion_digest=arg->>'version'
         where b.id=target and b.owner_id=miauboxd_estante_ledger.owner_id
-          and ((b.state='pending' and b.upload_until>instant) or
-               (b.state='ready' and b.ready_version=arg->>'version'));
+          and b.state='pending' and b.upload_until>instant and b.promotion_digest is null;
       return to_jsonb(found);
+    elsif op='ready' then
+      if coalesce(arg->>'s3Version','') in ('','null') or length(arg->>'s3Version')>1024
+        then return 'false'::jsonb; end if;
+      -- Delay/expiry or removal never recovers account visibility.
+      update miauboxd_estante.books b set
+          state=case when b.state='pending' and b.upload_until>instant then 'ready' else 'removed' end,
+          ready_version=arg->>'version', ready_s3_version=arg->>'s3Version'
+        where b.id=target and b.owner_id=miauboxd_estante_ledger.owner_id
+          and b.promotion_digest=arg->>'version' and b.ready_s3_version is null
+        returning * into selected;
+      if not found then return 'false'::jsonb; end if;
+      return to_jsonb(selected.state='ready');
     end if;
     select * into selected from miauboxd_estante.books b where b.id=target
       and b.owner_id=miauboxd_estante_ledger.owner_id

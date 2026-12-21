@@ -8,7 +8,14 @@ import 'package:miauboxd/miau_estante_delivery.dart';
 
 const item = '21b45403-a8db-4598-88d6-a9ce5aa36139';
 void main() {
-  for (final mode in ['ok', 'other-origin', 'stale']) {
+  for (final mode in [
+    'ok',
+    'other-origin',
+    'stale',
+    'legacy',
+    'wrong-key',
+    'precondition',
+  ]) {
     test('Miau Estante upload: $mode', () async {
       final stages = <String>[];
       var current = true;
@@ -18,10 +25,15 @@ void main() {
             request.headers.keys.map((h) => h.toLowerCase()),
             isNot(contains('authorization')),
           );
-          expect(request.body, contains('ebook.epub'));
+          expect(request.method, 'PUT');
+          expect(request.headers['Content-Type'], 'application/epub+zip');
+          expect(request.headers['If-None-Match'], '*');
+          expect(request.followRedirects, isFalse);
+          expect(request.contentLength, 7);
+          expect(request.bodyBytes, [80, 75, 3, 4, 0, 0, 0]);
           stages.add('upload');
           if (mode == 'stale') current = false;
-          return http.Response('', 204);
+          return http.Response('', mode == 'precondition' ? 412 : 204);
         }
         expect(request.url.host, 'miau.example');
         expect(request.headers['Authorization'], 'Bearer fixture-session');
@@ -33,13 +45,17 @@ void main() {
             jsonEncode({
               'id': item,
               'upload': {
-                'url': mode == 'other-origin'
-                    ? 'https://other.example/'
-                    : 'https://private-bucket.s3.amazonaws.com/',
-                'fields': {
-                  'Content-Type': 'application/epub+zip',
-                  'key': 'synthetic-staging-key',
-                },
+                'method': mode == 'legacy' ? 'POST' : 'PUT',
+                'url': Uri.https(
+                  mode == 'other-origin'
+                      ? 'other.example'
+                      : 'private-bucket.s3.amazonaws.com',
+                  mode == 'wrong-key' ? '/staging/other' : '/staging/$item',
+                  {
+                    'X-Amz-SignedHeaders':
+                        'content-length;content-type;host;if-none-match',
+                  },
+                ).toString(),
               },
             }),
             201,
@@ -65,7 +81,12 @@ void main() {
         expect(stages, ['begin', 'upload', 'finalize']);
       } else {
         await expectLater(future, throwsA(anything));
-        expect(stages, mode == 'stale' ? ['begin', 'upload'] : ['begin']);
+        expect(
+          stages,
+          mode == 'stale' || mode == 'precondition'
+              ? ['begin', 'upload']
+              : ['begin'],
+        );
       }
     });
   }

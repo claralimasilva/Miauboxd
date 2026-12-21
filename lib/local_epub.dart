@@ -710,6 +710,11 @@ LocalEpubChapter? _chapter(
     faces.remove(key);
   }
   final fonts = <String, String>{
+    // Some EPUBs use a class-styled paragraph rather than a semantic heading
+    // for the title. A licensed temporary bold-only family is still a valid
+    // family for that paragraph. A regular face keeps priority where present.
+    for (final MapEntry(key: (name, weight), value: alias) in faces.entries)
+      if (weight == 700 && alias.startsWith('miau-temp-')) name: alias,
     for (final MapEntry(key: (name, weight), value: alias) in faces.entries)
       if (weight == 400) name: alias,
   };

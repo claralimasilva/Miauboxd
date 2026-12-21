@@ -1,9 +1,11 @@
 import type { EstantePorts } from "./routes.ts";
+import type { CleanupPorts } from "./cleanup.ts";
+import type { StagingCleanupPorts } from "./staging_cleanup.ts";
 // Service credentials stay in this adapter; never passed to storage/browser.
 export function createLedgerAdapter(config: {
   origin: string; anonKey: string; serviceKey: string; pairingPepper: string;
   fetcher?: typeof fetch;
-}): Pick<EstantePorts, "verify"|"reserve"|"pending"|"ready"|"list"|"readable"|"remove"|"pairStart"|"pairPoll"|"pairConfirm"|"pairRevoke"> {
+}): Pick<EstantePorts, "verify"|"reserve"|"pending"|"claimPromotion"|"ready"|"list"|"readable"|"remove"|"pairStart"|"pairPoll"|"pairConfirm"|"pairRevoke"> & Pick<CleanupPorts, "candidates"|"claim"|"finish"> & Pick<StagingCleanupPorts, "stageCandidates"|"stagePayload"|"stageSeal"|"stageFinish"> {
   const url = new URL(config.origin);
   if (url.protocol !== "https:" || url.origin !== config.origin || config.pairingPepper.length < 32) throw Error("Invalid settings");
   const request = config.fetcher ?? fetch;
@@ -42,7 +44,17 @@ export function createLedgerAdapter(config: {
     },
     reserve:(o,item)=>rpc("reserve",o,item),
     pending:(o,id)=>rpc("pending",o,{id}),
-    ready:(o,id,version)=>rpc("ready",o,{id,version}),
+    claimPromotion:(o,id,version)=>rpc("promote_once",o,{id,version}),
+    ready:(o,id,version,s3Version)=>rpc("ready",o,{id,version,s3Version}),
+    candidates:()=>rpc("cleanup_ready_candidates",null,{}),
+    stageCandidates:()=>rpc("cleanup_stage_candidates",null,{}),
+    stagePayload:(id,payloadVersion)=>rpc("cleanup_stage_payload",null,{id,payloadVersion}),
+    stageSeal:(id,payloadVersion,sealVersion)=>rpc("cleanup_stage_seal",null,{id,payloadVersion,sealVersion}),
+    stageFinish:(id,payloadVersion,sealVersion)=>rpc("cleanup_stage_finish",null,{id,payloadVersion,sealVersion}),
+    claim:(item)=>rpc("cleanup_ready_claim",null,item),
+    async finish(item) {
+      if (await rpc("cleanup_ready_finish",null,item)!==true) throw Error("Exact cleanup not recorded");
+    },
     list:(o,cursor)=>rpc("list",o,{cursor}),
     readable:(o,id)=>rpc("readable",o,{id}),
     remove:(o,id)=>rpc("remove",o,{id}),

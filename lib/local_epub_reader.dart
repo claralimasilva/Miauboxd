@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -769,6 +770,7 @@ class EpubDetailsActions extends StatefulWidget {
     this.onMetadata,
     this.fanfic = false,
     this.estanteDelivery,
+    this.estantePairing = false,
     this.estanteAuthor,
   });
 
@@ -782,6 +784,7 @@ class EpubDetailsActions extends StatefulWidget {
   final bool fanfic;
   // Deliberately absent until authenticated HTTPS/S3 integration is validated.
   final MiauEstanteDelivery? estanteDelivery;
+  final bool estantePairing;
   final String? estanteAuthor;
 
   @override
@@ -1234,7 +1237,7 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
   Future<void> _pairEstante() => _run(() async {
     final account = MiauCloud.localAccountRevision.value;
     final delivery = widget.estanteDelivery;
-    if (delivery == null) return;
+    if (delivery == null || !widget.estantePairing) return;
     final device = await showMiauEstantePairing(
       context: context,
       delivery: delivery,
@@ -1305,7 +1308,8 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
                     ),
                   if (widget.saved &&
                       !widget.fanfic &&
-                      widget.estanteDelivery != null)
+                      widget.estanteDelivery != null &&
+                      widget.estantePairing)
                     TextButton(
                       onPressed: _busy ? null : _pairEstante,
                       child: const Text('Vincular leitor'),
@@ -1406,6 +1410,7 @@ typedef EpubIsolatedSectionHost = Widget Function(
   EpubRendererSnapshot snapshot,
   Widget fallback,
   VoidCallback onUserScroll,
+  ValueChanged<Offset> onSingleTap,
 );
 
 class EpubReadingPage extends StatefulWidget {
@@ -2729,9 +2734,51 @@ class _EpubReadingPageState extends State<EpubReadingPage>
           ]),
           builder: (context, _) {
             if (widget.positionStillValid?.call() == false) return fallback;
-            return host(context, section, fallback, () {
-              if (mounted && index == _page) _verticalPositionRevision++;
-            });
+            return host(
+              context,
+              section,
+              fallback,
+              () {
+                if (mounted && index == _page) _verticalPositionRevision++;
+              },
+              (fraction) {
+                if (!mounted ||
+                    index != _page ||
+                    ModalRoute.of(context)?.isCurrent != true ||
+                    widget.positionStillValid?.call() == false) {
+                  return;
+                }
+                final width = constraints.maxWidth;
+                final insets = MediaQuery.viewPaddingOf(context);
+                final system = MediaQuery.systemGestureInsetsOf(context);
+                final left = math.max(insets.left, system.left);
+                final right = math.max(insets.right, system.right);
+                final x = fraction.dx * width;
+                final edges = _edgeTurns && width >= left + right + 220;
+                if (edges && (x < left || x >= width - right)) return;
+                final direction = !edges
+                    ? 0
+                    : x < left + 16
+                    ? -1
+                    : x >= width - right - 16
+                    ? 1
+                    : 0;
+                if (direction != 0) {
+                  _centerToggle?.cancel();
+                  if (_controller.hasClients) _go(_page + direction);
+                  return;
+                }
+                final normalized = edges
+                    ? (x - left - 16) / (width - left - right - 32)
+                    : fraction.dx;
+                if (normalized >= .27 &&
+                    normalized <= .73 &&
+                    fraction.dy >= .15 &&
+                    fraction.dy <= .85) {
+                  _toggleControls(context);
+                }
+              },
+            );
           },
         );
       },

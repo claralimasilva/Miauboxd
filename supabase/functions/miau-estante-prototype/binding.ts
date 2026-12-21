@@ -2,7 +2,9 @@ import type { S3Client } from "@aws-sdk/client-s3";
 import { createEstanteHandler } from "./routes.ts";
 import { createLedgerAdapter } from "./ledger_adapter.ts";
 import { createEstanteLimiter, isEstanteRateKey } from "./limiter.ts";
-import { createS3Adapter } from "./s3_adapter.ts";
+import { createS3Adapter, createReadyVersionCleaner, createStagingSealStore } from "./s3_adapter.ts";
+import { reconcileEstanteStaging } from "./staging_cleanup.ts";
+import { cleanEstante } from "./cleanup.ts";
 
 export type EstanteIngress = {
   // Must be invoked only in a protected gateway adapter, not derived from HTTP.
@@ -10,6 +12,8 @@ export type EstanteIngress = {
 };
 type Config = {
   enabled?: boolean;
+  // Deliberately separate: enabling app uploads does not enable e-readers.
+  deviceAccess?: boolean;
   ledger: Parameters<typeof createLedgerAdapter>[0];
   bucket: string;
   s3: S3Client;
@@ -29,7 +33,7 @@ export function bindEstante(config: Config): (request: Request) => Promise<Respo
       if(!key) return false;
       return await consume(key,route);
     },
-  },config.origin.web);
+  },config.origin.web,{deviceAccess:config.deviceAccess === true});
   return async request=>{
     try {
       const identity=await config.ingress.verifiedContext(request);
@@ -39,4 +43,30 @@ export function bindEstante(config: Config): (request: Request) => Promise<Respo
     } catch { return unavailable(); }
     finally { contexts.delete(request); }
   };
+}
+
+/** Separate scheduler process only; remains disabled unless explicitly configured. */
+export function bindEstanteReadyCleanup(config: {
+  enabled?: boolean;
+  ledger: Parameters<typeof createLedgerAdapter>[0];
+  bucket: string;
+  cleanupS3: S3Client;
+}) {
+  if (config.enabled !== true) return async () => ({removed:0,skipped:0,failed:0});
+  const {candidates,claim,finish} = createLedgerAdapter(config.ledger);
+  const storage = createReadyVersionCleaner(config.bucket, config.cleanupS3);
+  return () => cleanEstante({candidates,claim,finish,...storage},true);
+}
+
+/** Distinct scheduler using an exact staging-role client; no public route. */
+export function bindEstanteStagingCleanup(config: {
+  enabled?: boolean;
+  ledger: Parameters<typeof createLedgerAdapter>[0];
+  bucket: string;
+  stagingS3: S3Client;
+}) {
+  if(config.enabled!==true) return async()=>({reconciled:0,skipped:0,failed:0});
+  const {stageCandidates,stagePayload,stageSeal,stageFinish}=createLedgerAdapter(config.ledger);
+  const storage=createStagingSealStore(config.bucket,config.stagingS3);
+  return ()=>reconcileEstanteStaging({stageCandidates,stagePayload,stageSeal,stageFinish,...storage},true);
 }

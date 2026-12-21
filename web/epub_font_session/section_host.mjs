@@ -23,7 +23,7 @@ export function mountIsolatedSection(container, localDocument, snapshot, callbac
   frame.style.cssText = 'width:100%;height:100%;border:0;display:block';
   frame.style.visibility = 'hidden';
   frame.srcdoc = localDocument;
-  let offered = false, closed = false, removed = false;
+  let offered = false, ready = false, closed = false, removed = false;
   const destroy = () => {
     if (removed) return;
     removed = true;
@@ -45,10 +45,15 @@ export function mountIsolatedSection(container, localDocument, snapshot, callbac
       frame.contentWindow.postMessage({...snapshot, type: 'miau:section'}, '*', transfer);
     } else if (type === 'miau:ready') {
       clearTimeout(guard);
+      ready = true;
       frame.style.visibility = 'visible';
       callbacks.ready?.(detail);
     } else if (type === 'miau:userScroll' && offered) {
       callbacks.userScroll?.();
+    } else if (type === 'miau:singleTap' && ready) {
+      const {x, y} = detail ?? {};
+      if (Number.isFinite(x) && x >= 0 && x <= 1 &&
+          Number.isFinite(y) && y >= 0 && y <= 1) callbacks.singleTap?.(x, y);
     } else if (type === 'miau:failed') {
       close();
       callbacks.fallback?.();

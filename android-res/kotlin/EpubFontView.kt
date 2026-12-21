@@ -7,7 +7,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Base64
+import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
@@ -48,6 +50,16 @@ private class EpubFontView(
     private var touchX = 0f
     private var touchY = 0f
     private var touchedScroll = false
+    private val movementSlop = ViewConfiguration.get(context).scaledTouchSlop
+        .coerceAtLeast(1).toFloat()
+    private val doubleTapSlop = ViewConfiguration.get(context).scaledDoubleTapSlop.toFloat()
+    private val doubleTapTimeout = ViewConfiguration.getDoubleTapTimeout().toLong()
+    private var previousTapUp = -1L
+    private var previousTapX = 0f
+    private var previousTapY = 0f
+    private var pendingTouch = 0
+    private var tapAllowed = false
+    private var touchMoved = false
 
     init {
         web.settings.apply {
@@ -106,20 +118,59 @@ private class EpubFontView(
         web.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    pendingTouch++
                     touchX = event.x
                     touchY = event.y
                     touchedScroll = false
+                    touchMoved = false
+                    val secondTap = previousTapUp >= 0L &&
+                        event.eventTime - previousTapUp in 0L..doubleTapTimeout &&
+                        kotlin.math.abs(touchX - previousTapX) <= doubleTapSlop &&
+                        kotlin.math.abs(touchY - previousTapY) <= doubleTapSlop
+                    val canObserve = ready && !disposed && !destroyed &&
+                        event.pointerCount == 1 && event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER
+                    tapAllowed = canObserve && !secondTap
+                    previousTapUp = -1L
+                    if (canObserve) web.evaluateJavascript("window.miauTakeLocalTouch?.()", null)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = kotlin.math.abs(event.x - touchX)
                     val dy = kotlin.math.abs(event.y - touchY)
-                    if (ready && !touchedScroll && dy > 12f && dy > dx) {
+                    if (dx > movementSlop || dy > movementSlop) touchMoved = true
+                    if (!touchedScroll && dy > movementSlop && dy > dx && reportUserScroll()) {
                         touchedScroll = true
-                        channel.invokeMethod("userScroll", null)
                     }
+                }
+                MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
+                    pendingTouch++
+                    tapAllowed = false
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (tapAllowed && !touchMoved &&
+                        event.eventTime - event.downTime in 0L..240L &&
+                        kotlin.math.abs(event.x - touchX) <= movementSlop &&
+                        kotlin.math.abs(event.y - touchY) <= movementSlop &&
+                        web.width > 0 && web.height > 0
+                    ) {
+                        previousTapUp = event.eventTime
+                        previousTapX = event.x
+                        previousTapY = event.y
+                        confirmLocalTouch(event.x / web.width, event.y / web.height)
+                    }
+                    tapAllowed = false
                 }
             }
             false // WebView owns selection and scrolling.
+        }
+        web.setOnGenericMotionListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_SCROLL &&
+                event.getAxisValue(MotionEvent.AXIS_VSCROLL) != 0f
+            ) reportUserScroll()
+            false
+        }
+        web.setOnKeyListener { _, key, event ->
+            if (event.action == KeyEvent.ACTION_DOWN && key in SCROLL_KEYS) reportUserScroll()
+            false
         }
         channel.setMethodCallHandler { call, result ->
             if (call.method != "open" || started || disposed) {
@@ -141,6 +192,38 @@ private class EpubFontView(
             }
         }
         web.loadUrl(ENTRY)
+    }
+
+    private fun reportUserScroll(): Boolean {
+        if (!ready || disposed || destroyed) return false
+        pendingTouch++
+        channel.invokeMethod("userScroll", null)
+        return true
+    }
+
+    private fun confirmLocalTouch(x: Float, y: Float) {
+        if (!x.isFinite() || !y.isFinite() || x !in 0f..1f || y !in 0f..1f) return
+        val generation = pendingTouch
+        fun current() = generation == pendingTouch && ready && !disposed && !destroyed
+        // The child also requires a trusted single touch without selection.
+        // Match its result against Android's own MotionEvent, not DOM time.
+        clock.postDelayed({
+            if (!current()) return@postDelayed
+            web.evaluateJavascript("window.miauTakeLocalTouch?.()") { result ->
+                if (!current()) return@evaluateJavascript
+                val pair = runCatching { JSONArray(result.orEmpty()) }.getOrNull()
+                    ?: return@evaluateJavascript
+                if (pair.length() != 2) return@evaluateJavascript
+                val childX = (pair.opt(0) as? Number)?.toDouble() ?: return@evaluateJavascript
+                val childY = (pair.opt(1) as? Number)?.toDouble() ?: return@evaluateJavascript
+                if (childX !in 0.0..1.0 || childY !in 0.0..1.0 ||
+                    kotlin.math.abs(childX - x) > 0.035 ||
+                    kotlin.math.abs(childY - y) > 0.035
+                ) return@evaluateJavascript
+                pendingTouch++
+                channel.invokeMethod("singleTap", listOf(x.toDouble(), y.toDouble()))
+            }
+        }, doubleTapTimeout.coerceAtLeast(280L) + 80L)
     }
 
     private fun deliver() {
@@ -257,6 +340,11 @@ private class EpubFontView(
     companion object {
         private const val HOST = "miau-epub.invalid"
         private const val ENTRY = "https://miau-epub.invalid/host.html"
+        private val SCROLL_KEYS = setOf(
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN,
+            KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END, KeyEvent.KEYCODE_SPACE,
+        )
         private val ALIAS = Regex("MiauFace[1-6]")
         private val ASSETS = setOf(
             "host.html", "android_host.mjs", "bootstrap.mjs",

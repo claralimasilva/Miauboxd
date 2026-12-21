@@ -1,3 +1,4 @@
+import 'dart:collection' show IterableExtensions;
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -40,12 +41,12 @@ final class MiauEstanteHttpsDelivery implements MiauEstanteDelivery {
   final http.Client httpClient;
   final Future<EstanteAccount?> Function() account;
 
-  static bool _https(Uri uri) =>
+  static bool _https(Uri uri, {bool allowQuery = false}) =>
       uri.scheme == 'https' &&
       uri.hasAuthority &&
       uri.host.isNotEmpty &&
       uri.userInfo.isEmpty &&
-      !uri.hasQuery &&
+      (allowQuery || !uri.hasQuery) &&
       !uri.hasFragment &&
       uri.port == 443;
 
@@ -164,35 +165,27 @@ final class MiauEstanteHttpsDelivery implements MiauEstanteDelivery {
     final uploadUrl = upload is Map && upload['url'] is String
         ? Uri.tryParse(upload['url'] as String)
         : null;
-    final fields = upload is Map ? upload['fields'] : null;
-    if (uploadUrl == null ||
-        !_https(uploadUrl) ||
+    if (upload is! Map ||
+        upload['method'] != 'PUT' ||
+        uploadUrl == null ||
+        !_https(uploadUrl, allowQuery: true) ||
         uploadUrl.origin != uploadOrigin.origin ||
-        (uploadUrl.path.isEmpty ? '/' : uploadUrl.path) !=
-            (uploadOrigin.path.isEmpty ? '/' : uploadOrigin.path) ||
-        fields is! Map ||
-        fields.length > 20 ||
-        fields.entries.any(
-          (e) =>
-              e.key is! String ||
-              (e.key as String).length > 100 ||
-              e.value is! String ||
-              (e.value as String).length > 8192,
-        ) ||
-        fields['Content-Type'] != 'application/epub+zip' ||
-        fields.keys.any((k) => k.toString().toLowerCase() == 'file')) {
+        uploadUrl.path != '/staging/$id' ||
+        uploadUrl.queryParametersAll['X-Amz-SignedHeaders']?.singleOrNull !=
+            'content-length;content-type;host;if-none-match') {
       throw const FormatException('Envio seguro não disponível.');
     }
-    final form = http.MultipartRequest('POST', uploadUrl)
-      ..followRedirects = false;
-    form.fields.addAll(Map<String, String>.from(fields));
-    form.files.add(
-      http.MultipartFile.fromBytes('file', bytes, filename: 'ebook.epub'),
-    );
+    final put = http.Request('PUT', uploadUrl)
+      ..followRedirects = false
+      ..headers['Content-Type'] = 'application/epub+zip'
+      ..headers['If-None-Match'] = '*'
+      ..bodyBytes = bytes;
+    // The native HTTP adapter and browser Fetch compute Content-Length from
+    // these exact bytes. Setting the header directly is forbidden on the web.
     // No Conta Miau bearer is forwarded to the presigned S3 destination.
     await _check(scope, current);
     final response = await httpClient
-        .send(form)
+        .send(put)
         .timeout(const Duration(seconds: 90));
     await response.stream.listen((_) {}).cancel();
     if (response.statusCode < 200 || response.statusCode >= 300) {

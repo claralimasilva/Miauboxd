@@ -9,10 +9,12 @@ Widget buildIsolatedEpubAndroidSection(
   EpubRendererSnapshot snapshot,
   Widget fallback,
   VoidCallback onUserScroll,
+  ValueChanged<Offset> onSingleTap,
 ) => _AndroidSection(
   snapshot: snapshot,
   fallback: fallback,
   onUserScroll: onUserScroll,
+  onSingleTap: onSingleTap,
 );
 
 class _AndroidSection extends StatefulWidget {
@@ -20,10 +22,12 @@ class _AndroidSection extends StatefulWidget {
     required this.snapshot,
     required this.fallback,
     required this.onUserScroll,
+    required this.onSingleTap,
   });
   final EpubRendererSnapshot snapshot;
   final Widget fallback;
   final VoidCallback onUserScroll;
+  final ValueChanged<Offset> onSingleTap;
 
   @override
   State<_AndroidSection> createState() => _AndroidSectionState();
@@ -74,6 +78,22 @@ class _AndroidSectionState extends State<_AndroidSection> {
           });
         case 'userScroll':
           if (_ready) widget.onUserScroll();
+        case 'singleTap':
+          final args = call.arguments;
+          if (_ready && args is List && args.length == 2) {
+            final x = args[0];
+            final y = args[1];
+            if (x is double &&
+                y is double &&
+                x.isFinite &&
+                y.isFinite &&
+                x >= 0 &&
+                x <= 1 &&
+                y >= 0 &&
+                y <= 1) {
+              widget.onSingleTap(Offset(x, y));
+            }
+          }
       }
       return null;
     });

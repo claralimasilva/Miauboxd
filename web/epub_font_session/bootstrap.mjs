@@ -19,7 +19,7 @@ const style = Array.from({length: 6}, (_, i) => {
   'p{margin:.45em 0}h2{font-size:1.25em}blockquote{margin:1em}.bold{font-weight:700}';
 
 let sourceDocument;
-globalThis.miauMountIsolatedEpub = (container, snapshot, onReady, onFallback, onScroll) => {
+globalThis.miauMountIsolatedEpub = (container, snapshot, onReady, onFallback, onScroll, onSingleTap) => {
   let cancelled = false;
   let close;
   container.style.cssText = 'width:100%;height:100%;pointer-events:none';
@@ -49,6 +49,7 @@ globalThis.miauMountIsolatedEpub = (container, snapshot, onReady, onFallback, on
       },
       fallback,
       userScroll: () => { if (!cancelled) onScroll(); },
+      singleTap: (x, y) => { if (!cancelled) onSingleTap?.(x, y); },
     });
   }).catch(fallback);
   return () => {
