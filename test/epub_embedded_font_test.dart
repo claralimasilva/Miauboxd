@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/epub_embedded_font.dart';
 import 'package:miauboxd/local_book_css.dart';
@@ -23,7 +24,7 @@ final _font = base64Decode(
 
 // A second synthetic glyph design, marked as an embeddable bold face.
 final _titleFont = base64Decode(
-  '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',
+  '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',
 );
 
 Uint8List _book({
@@ -239,19 +240,36 @@ void main() {
             ),
           ),
         );
-        await tester.runAsync(() async {
-          await tester.pumpAndSettle();
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-        });
         await tester.pumpAndSettle();
       }
 
       TextStyle? style(String text) =>
           tester.widget<Text>(find.text(text)).style;
       await open();
+      for (var attempt = 0;
+          attempt < 24 && style('AAAA AAA')?.fontFamily != titleFamily;
+          attempt++) {
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        });
+        await tester.pumpAndSettle();
+      }
       expect(style('AAAA AAA')?.fontFamily, titleFamily);
       expect(style('AAAA AAA')?.fontWeight, FontWeight.bold);
       expect(style('AAAA')?.fontFamily, bodyFamily);
+      double glyphAdvance(String text) {
+        final rich = find.descendant(
+          of: find.text(text),
+          matching: find.byType(RichText),
+        );
+        final box = tester.renderObject<RenderParagraph>(rich)
+            .getBoxesForSelection(
+              const TextSelection(baseOffset: 0, extentOffset: 1),
+            ).first;
+        return (box.right - box.left) / style(text)!.fontSize!;
+      }
+      expect(glyphAdvance('AAAA AAA'), closeTo(0.65, 0.025));
+      expect(glyphAdvance('AAAA'), closeTo(0.60, 0.025));
       await tester.pumpWidget(const SizedBox());
       SharedPreferences.setMockInitialValues({
         'epub_reader_appearance_v1': '{"family":"monospace"}',

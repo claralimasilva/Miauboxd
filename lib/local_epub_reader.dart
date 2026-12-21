@@ -9,7 +9,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart'
     as reader_gestures
-    show PointerDeviceKind;
+    show PointerDeviceKind, PointerDownEvent, PointerEvent, PointerMoveEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
@@ -1421,13 +1421,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   Future<void> _loadBookFonts() async {
     if (!mounted || !_bookStyle || _family != 'auto') return;
     final book = widget.book;
+    final registrations = <Future<String?>>[];
     for (final entry in book.embeddedFonts.entries) {
-      if (!mounted ||
-          !_bookStyle ||
-          _family != 'auto' ||
-          !identical(book, widget.book)) {
-        return;
-      }
       final existing = _registeredBookFonts[entry.key];
       final registration =
           existing ??
@@ -1437,13 +1432,23 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                   entry.key,
                   () => _registerEpubFont(entry.key, entry.value),
                 ));
-      if (registration != null &&
-          await registration &&
-          mounted &&
-          identical(book, widget.book)) {
-        if (_availableBookFonts.add(entry.key)) setState(() {});
+      if (registration != null) {
+        registrations.add(
+          registration.then((loaded) => loaded ? entry.key : null),
+        );
       }
     }
+    final loaded = (await Future.wait(registrations)).whereType<String>();
+    if (!mounted ||
+        !_bookStyle ||
+        _family != 'auto' ||
+        !identical(book, widget.book)) {
+      return;
+    }
+    final before = _availableBookFonts.length;
+    _availableBookFonts.addAll(loaded);
+    // Reflow the page once, not once per body/heading face.
+    if (before != _availableBookFonts.length) setState(() {});
   }
 
   bool _edgeTurns = true;
@@ -1480,10 +1485,77 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     child: child,
   );
 
+  int? _touchPointer;
+  int? _touchSection;
+  Offset? _touchStart;
+  Timer? _touchHold;
+  bool _touchCanSelect = false;
+  bool _touchMoved = false;
+
+  void _watchTouchDown(reader_gestures.PointerDownEvent event) {
+    if (event.kind != reader_gestures.PointerDeviceKind.touch) return;
+    _touchHold?.cancel();
+    _touchPointer = event.pointer;
+    _touchSection = _page;
+    _touchStart = event.position;
+    _touchCanSelect = false;
+    _touchMoved = false;
+    // The framework still owns the actual (longer) long-press recognition.
+    _touchHold = Timer(const Duration(milliseconds: 445), () {
+      if (_touchPointer == event.pointer && !_touchMoved) {
+        _touchCanSelect = true;
+      }
+    });
+  }
+
+  void _watchTouchMove(reader_gestures.PointerMoveEvent event) {
+    final start = _touchStart;
+    if (_touchPointer != event.pointer ||
+        start == null ||
+        (event.position - start).distance <= 18) {
+      return;
+    }
+    _touchMoved = true;
+    _touchHold?.cancel();
+  }
+
+  void _clearSelectionSoon(int section) {
+    // The framework can report a selection inside its own update. Clear after
+    // that callback unwinds, before the next frame can paint a tap selection.
+    scheduleMicrotask(() {
+      if (mounted) {
+        _selectionKeys[section]?.currentState?.selectableRegion.clearSelection();
+      }
+    });
+  }
+
+  void _finishTouch(reader_gestures.PointerEvent event, {bool canceled = false}) {
+    if (_touchPointer != event.pointer) return;
+    _touchHold?.cancel();
+    final section = _touchSection;
+    if (!canceled && !_touchCanSelect && !_touchMoved && section != null) {
+      _clearSelectionSoon(section);
+    }
+    // Widgets below may still receive this same pointer-up.
+    scheduleMicrotask(() {
+      if (_touchPointer != event.pointer) return;
+      _touchPointer = null;
+      _touchSection = null;
+      _touchStart = null;
+    });
+  }
+
   final _selectedSections = <int>{};
 
   void _selectionChanged(int section, bool selected) {
     if (!mounted) return;
+    if (selected &&
+        _touchSection == section &&
+        !_touchCanSelect &&
+        !_selectedSections.contains(section)) {
+      _clearSelectionSoon(section);
+      return;
+    }
     if (selected) {
       _selectedSections.add(section);
     } else {
@@ -1802,6 +1874,13 @@ class _EpubReadingPageState extends State<EpubReadingPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      _centerToggle?.cancel();
+      _touchHold?.cancel();
+      _touchPointer = null;
+      _touchSection = null;
+      _touchStart = null;
+    }
     _syncAndroidBars();
     final checkpoint = widget.onBackground;
     if (checkpoint == null ||
@@ -1884,6 +1963,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     _syncAndroidBars(restore: true);
     WidgetsBinding.instance.removeObserver(this);
     _centerToggle?.cancel();
+    _touchHold?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -2152,29 +2232,35 @@ class _EpubReadingPageState extends State<EpubReadingPage>
           );
         }
 
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            pages,
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              textDirection: TextDirection.ltr,
-              children: [
-                if (edges) SizedBox(width: safeLeft),
-                if (edges)
-                  tapTarget(direction: -1, child: const SizedBox(width: 16)),
-                Expanded(
-                  child: tapTarget(
-                    direction: 0,
-                    child: const SizedBox.expand(),
+        return Listener(
+          onPointerDown: _watchTouchDown,
+          onPointerMove: _watchTouchMove,
+          onPointerUp: _finishTouch,
+          onPointerCancel: (event) => _finishTouch(event, canceled: true),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              pages,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                textDirection: TextDirection.ltr,
+                children: [
+                  if (edges) SizedBox(width: safeLeft),
+                  if (edges)
+                    tapTarget(direction: -1, child: const SizedBox(width: 16)),
+                  Expanded(
+                    child: tapTarget(
+                      direction: 0,
+                      child: const SizedBox.expand(),
+                    ),
                   ),
-                ),
-                if (edges)
-                  tapTarget(direction: 1, child: const SizedBox(width: 16)),
-                if (edges) SizedBox(width: safeRight),
-              ],
-            ),
-          ],
+                  if (edges)
+                    tapTarget(direction: 1, child: const SizedBox(width: 16)),
+                  if (edges) SizedBox(width: safeRight),
+                ],
+              ),
+            ],
+          ),
         );
       },
     );
