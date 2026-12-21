@@ -67,8 +67,9 @@ Uint8List _book({
     '''),
     )
     ..addFile(ArchiveFile.bytes('OPS/Fonts/Title.ttf', font ?? _font));
-  if (withTitles)
+  if (withTitles) {
     archive.addFile(ArchiveFile.bytes('OPS/Fonts/Heading.ttf', _titleFont));
+  }
   if (encrypted) {
     archive.addFile(ArchiveFile.string('META-INF/encryption.xml', '<x/>'));
   }
