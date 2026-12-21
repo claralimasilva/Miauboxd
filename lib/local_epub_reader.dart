@@ -475,7 +475,7 @@ class _FanficLocalCoverActionsState extends State<FanficLocalCoverActions> {
           );
         }
       }
-      if (!active()) return;
+      if (!mounted || !active()) return;
       final image = preview;
       final confirmed = await showDialog<bool>(
         context: context,
