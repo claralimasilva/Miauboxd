@@ -110,7 +110,7 @@ void main() {
       expect(
         find.byWidgetPredicate(
           (widget) =>
-              widget is SelectableText &&
+              widget is Text &&
               (widget.data?.startsWith('26\n\n') ?? false),
         ),
         findsOneWidget,

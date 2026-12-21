@@ -7,7 +7,7 @@ import 'dart:ui' as ui;
 import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart' show kPrimaryButton;
+import 'package:flutter/gestures.dart' as reader_gestures show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
@@ -1447,8 +1447,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   bool _edgeTurns = true;
   bool _controlsVisible = false;
   Timer? _centerToggle;
-  (int, Offset, Duration)? _centerPointer;
-  bool _ignoreNextTap = false;
+  final _selectionKeys = <int, GlobalKey<SelectionAreaState>>{};
 
   void _toggleControls(BuildContext context) {
     if (!mounted ||
@@ -1460,78 +1459,24 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     _syncAndroidBars();
   }
 
-  Widget _centerTap(BuildContext context, Widget pages) => LayoutBuilder(
-    builder: (context, constraints) => Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: (event) {
-        final pending = _centerToggle?.isActive == true;
-        if (pending) _centerToggle?.cancel();
-        if (_centerPointer != null) {
-          _centerPointer = null;
-          _ignoreNextTap = true;
-          return;
-        }
-        _ignoreNextTap = pending;
-        final dx = event.localPosition.dx / constraints.maxWidth;
-        final dy = event.localPosition.dy / constraints.maxHeight;
-        if (event.buttons == kPrimaryButton &&
-            !_selectedSections.contains(_page) &&
-            dx >= 0.27 &&
-            dx <= 0.73 &&
-            dy >= 0.15 &&
-            dy <= 0.85) {
-          _centerPointer = (
-            event.pointer,
-            event.localPosition,
-            event.timeStamp,
-          );
+  Widget _readingActions(BuildContext context, Widget child) => Semantics(
+    container: true,
+    explicitChildNodes: true,
+    customSemanticsActions: {
+      CustomSemanticsAction(
+        label: _controlsVisible
+            ? 'Ocultar controles de leitura'
+            : 'Mostrar controles de leitura',
+      ): () => _toggleControls(context),
+      CustomSemanticsAction(label: 'Voltar'): () {
+        if (ModalRoute.of(context)?.isCurrent == true) {
+          unawaited(Navigator.maybePop(context).then<void>((_) {}));
         }
       },
-      onPointerMove: (event) {
-        final pointer = _centerPointer;
-        if (pointer != null &&
-            pointer.$1 == event.pointer &&
-            (pointer.$2 - event.localPosition).distance > 10) {
-          _centerPointer = null;
-        }
-      },
-      onPointerCancel: (_) => _centerPointer = null,
-      onPointerUp: (event) {
-        final pointer = _centerPointer;
-        _centerPointer = null;
-        if (pointer == null ||
-            pointer.$1 != event.pointer ||
-            _ignoreNextTap ||
-            (pointer.$2 - event.localPosition).distance > 10 ||
-            event.timeStamp - pointer.$3 >= const Duration(milliseconds: 280)) {
-          return;
-        }
-        // A second tap, drag, or press-and-hold belongs to the text selection
-        // system, not the reader controls. No gesture competes with scrolling.
-        _centerToggle = Timer(const Duration(milliseconds: 280), () {
-          if (mounted) _toggleControls(context);
-        });
-      },
-      child: Semantics(
-        container: true,
-        explicitChildNodes: true,
-        customSemanticsActions: {
-          CustomSemanticsAction(
-            label: _controlsVisible
-                ? 'Ocultar controles de leitura'
-                : 'Mostrar controles de leitura',
-          ): () =>
-              _toggleControls(context),
-          CustomSemanticsAction(label: 'Voltar'): () {
-            if (ModalRoute.of(context)?.isCurrent == true) {
-              unawaited(Navigator.maybePop(context).then<void>((_) {}));
-            }
-          },
-        },
-        child: pages,
-      ),
-    ),
+    },
+    child: child,
   );
+
   final _selectedSections = <int>{};
 
   void _selectionChanged(int section, bool selected) {
@@ -1553,7 +1498,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       setState(() {
         final appearance = value['appearance'];
         if (appearance is String &&
-            const ['app', 'light', 'dark', 'sepia'].contains(appearance)) {
+            const ['app', 'light', 'dark', 'sepia', 'amoled'].contains(appearance)) {
           _appearance = appearance;
         }
         final font = value['font'];
@@ -1682,6 +1627,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                     DropdownMenuItem(value: 'light', child: Text('Claro')),
                     DropdownMenuItem(value: 'dark', child: Text('Escuro')),
                     DropdownMenuItem(value: 'sepia', child: Text('Sépia')),
+                    DropdownMenuItem(value: 'amoled', child: Text('Preto AMOLED')),
                   ],
                   onChanged: (value) {
                     if (value != null) change(() => _appearance = value);
@@ -1754,11 +1700,14 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                     _family != 'auto'
                         ? 'Sua fonte manual substitui a fonte do livro.'
                         : _pages[_page].parts.any(
-                            (part) => _availableBookFonts.contains(
-                              part.$3['font-family'],
-                            ),
+                            (part) => part.$2 == LocalEpubBlock.heading &&
+                                _availableBookFonts.contains(part.$3['font-family']),
                           )
-                        ? 'Este trecho usa uma fonte incorporada no livro.'
+                        ? 'O título deste trecho usa uma fonte incorporada.'
+                        : _pages[_page].parts.any(
+                            (part) => _availableBookFonts.contains(part.$3['font-family']),
+                          )
+                        ? 'O texto usa uma fonte incorporada; o título pode usar a fonte do app.'
                         : 'Não há fonte incorporada compatível em uso neste trecho.',
                   ),
                 marginSlider(
@@ -1875,7 +1824,6 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     final fromIndex = index == _indexTarget;
     _indexTarget = null;
     _centerToggle?.cancel();
-    _centerPointer = null;
     _selectedSections.clear();
     setState(() => _page = index);
     // Opening a page is not the same as reading it. Record completed pages;
@@ -1937,6 +1885,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         const Color(0xFFFFFBFE),
         const Color(0xFF241A22),
       ),
+      'amoled' => (Brightness.dark, const Color(0xFF000000), const Color(0xFFF5F5F5)),
       'sepia' => (
         Brightness.light,
         const Color(0xFFF5E8CB),
@@ -1951,7 +1900,12 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       colorScheme: ColorScheme.fromSeed(
         seedColor: current.colorScheme.primary,
         brightness: brightness,
-      ).copyWith(surface: surface, onSurface: foreground),
+      ).copyWith(
+        surface: surface,
+        onSurface: foreground,
+        surfaceContainer: _appearance == 'amoled' ? surface : null,
+        surfaceTint: _appearance == 'amoled' ? Colors.transparent : null,
+      ),
       scaffoldBackgroundColor: surface,
     );
     return Theme(
@@ -1968,25 +1922,18 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       height: _spacing,
       fontFamily: _family == 'auto' ? null : _family,
     );
-    if (!_bookStyle || page.parts.isEmpty) {
-      return SelectableText(
-        page.text,
-        style: style,
-        onSelectionChanged: (selection, _) => _selectionChanged(
-          index,
-          selection.isValid && !selection.isCollapsed,
-        ),
-      );
-    }
     final allowColors =
         _fileColors &&
         theme.brightness == Brightness.light &&
         _appearance != 'sepia' &&
         !MediaQuery.highContrastOf(context);
     return SelectionArea(
+      key: _selectionKeys.putIfAbsent(index, GlobalKey<SelectionAreaState>.new),
       onSelectionChanged: (selection) =>
           _selectionChanged(index, selection?.plainText.isNotEmpty == true),
-      child: Column(
+      child: !_bookStyle || page.parts.isEmpty
+          ? Text(page.text, style: style)
+          : Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final (text, role, css) in page.parts)
@@ -2035,10 +1982,13 @@ class _EpubReadingPageState extends State<EpubReadingPage>
             !_availableBookFonts.contains(requested)
         ? null
         : requested;
+    final headingWeight = css['font-weight'] as int?;
     final textStyle = style?.copyWith(
       color: honorsColor ? candidateInk : null,
       fontSize: role == LocalEpubBlock.heading ? _font * 1.25 : _font,
-      fontWeight: role == LocalEpubBlock.heading ? FontWeight.bold : null,
+      fontWeight: role == LocalEpubBlock.heading
+          ? FontWeight.values[((headingWeight ?? 700) ~/ 100) - 1]
+          : null,
       fontStyle: role == LocalEpubBlock.quotation ? FontStyle.italic : null,
       fontFamily: _family == 'auto'
           ? fileFont ?? (role == LocalEpubBlock.verse ? 'monospace' : null)
@@ -2128,62 +2078,80 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     ),
   );
 
-  Widget _withEdgeTurns(BuildContext context, Widget pages) {
+  Widget _touchReadingAreas(BuildContext context, Widget pages) {
     final system = MediaQuery.systemGestureInsetsOf(context);
     final insets = MediaQuery.viewPaddingOf(context);
     final safeLeft = system.left > insets.left ? system.left : insets.left;
     final safeRight = system.right > insets.right ? system.right : insets.right;
-    Widget target(int delta, String side, double width) {
-      final destination = _page + delta;
-      final canTurn = destination >= 0 && destination < _pages.length;
-      // Record selection state before tapping outside text can clear it.
-      var allowedOnDown = false;
-      return GestureDetector(
-        key: ValueKey('epub-turn-$side'),
-        behavior: HitTestBehavior.translucent,
-        excludeFromSemantics: true, // The accessible footer is unchanged.
-        onTapDown: canTurn
-            ? (_) => allowedOnDown = !_selectedSections.contains(_page)
-            : null,
-        onTapCancel: () => allowedOnDown = false,
-        onTap: canTurn
-            ? () {
-                if (allowedOnDown &&
-                    !_selectedSections.contains(_page) &&
-                    ModalRoute.of(context)?.isCurrent == true &&
-                    _controller.hasClients) {
-                  _go(destination);
-                }
-              }
-            : null,
-        child: SizedBox(width: width),
-      );
-    }
-
-    // The app margin belongs to the text, not the gesture targets. These
-    // translucent targets leave drag/selection recognition to the text below.
     return LayoutBuilder(
-      builder: (context, constraints) {
-        final enabled =
-            _edgeTurns && constraints.maxWidth >= safeLeft + safeRight + 220;
+      builder: (context, viewport) {
+        final edges = _edgeTurns &&
+            viewport.maxWidth >= safeLeft + safeRight + 220;
+        Widget tapTarget({required int direction, required Widget child}) {
+          // These translucent siblings enter the arena before the text, but
+          // accept only taps. The text below still gets native long presses,
+          // drag selection on desktop, and scroll recognition.
+          return GestureDetector(
+            key: switch (direction) {
+              -1 => const ValueKey('epub-turn-left'),
+              1 => const ValueKey('epub-turn-right'),
+              _ => null,
+            },
+            behavior: HitTestBehavior.translucent,
+            supportedDevices: const {reader_gestures.PointerDeviceKind.touch},
+            excludeFromSemantics: true,
+            onTapUp: (details) {
+              if (ModalRoute.of(context)?.isCurrent != true) return;
+              if (_selectedSections.contains(_page)) {
+                _selectionKeys[_page]?.currentState?.selectableRegion.clearSelection();
+                return;
+              }
+              if (direction != 0) {
+                _centerToggle?.cancel();
+                if (_controller.hasClients) _go(_page + direction);
+                return;
+              }
+              final width = edges ? viewport.maxWidth - safeLeft - safeRight - 32 : viewport.maxWidth;
+              final dx = details.localPosition.dx / width;
+              final dy = details.localPosition.dy / viewport.maxHeight;
+              if (dx < 0.27 || dx > 0.73 || dy < 0.15 || dy > 0.85) return;
+              if (_centerToggle?.isActive == true) {
+                _centerToggle?.cancel();
+                return;
+              }
+              _centerToggle = Timer(const Duration(milliseconds: 280), () {
+                if (mounted) _toggleControls(context);
+              });
+            },
+            child: child,
+          );
+        }
+
         return Stack(
           fit: StackFit.expand,
           children: [
             pages,
-            if (enabled)
-              Positioned(
-                left: safeLeft,
-                top: 0,
-                bottom: 0,
-                child: target(-1, 'left', 16),
-              ),
-            if (enabled)
-              Positioned(
-                right: safeRight,
-                top: 0,
-                bottom: 0,
-                child: target(1, 'right', 16),
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              textDirection: TextDirection.ltr,
+              children: [
+                if (edges) SizedBox(width: safeLeft),
+                if (edges)
+                  tapTarget(
+                    direction: -1,
+                    child: const SizedBox(width: 16),
+                  ),
+                Expanded(
+                  child: tapTarget(direction: 0, child: const SizedBox.expand()),
+                ),
+                if (edges)
+                  tapTarget(
+                    direction: 1,
+                    child: const SizedBox(width: 16),
+                  ),
+                if (edges) SizedBox(width: safeRight),
+              ],
+            ),
           ],
         );
       },
@@ -2195,6 +2163,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     itemCount: _pages.length,
     onPageChanged: _changed,
     itemBuilder: (context, index) => LayoutBuilder(
+      key: ValueKey('epub-section-$index'),
       builder: (context, constraints) {
         final side = _sideMargin
             .clamp(0.0, constraints.maxWidth / 6)
@@ -2218,6 +2187,38 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     ),
   );
 
+  Widget _animatedReadingBar(
+    BuildContext context, {
+    required bool top,
+    required Widget child,
+  }) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(top ? 'epub-chrome-header' : 'epub-chrome-footer'),
+      tween: Tween<double>(begin: 0, end: _controlsVisible ? 1 : 0),
+      duration: reduced ? Duration.zero : const Duration(milliseconds: 170),
+      curve: Curves.easeOutCubic,
+      child: child,
+      builder: (context, visible, child) {
+        if (visible <= 0) return const SizedBox.shrink();
+        final interactive = _controlsVisible && visible >= 0.995;
+        return ClipRect(
+          child: Align(
+            alignment: top ? Alignment.topCenter : Alignment.bottomCenter,
+            heightFactor: visible,
+            child: IgnorePointer(
+              ignoring: !interactive,
+              child: ExcludeSemantics(
+                excluding: !interactive,
+                child: Opacity(opacity: visible, child: child),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _readerScaffold(BuildContext context, Widget? volumeSettings) {
     final end = _page == _pages.length - 1;
     final chapterIndex = _pages[_page].chapter;
@@ -2238,8 +2239,10 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         child: LayoutBuilder(
           builder: (context, viewport) => Column(
             children: [
-              if (_controlsVisible)
-                Material(
+              _animatedReadingBar(
+                context,
+                top: true,
+                child: Material(
                   color: theme.colorScheme.surface,
                   elevation: 2,
                   child: Column(
@@ -2248,6 +2251,12 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                         height: kToolbarHeight,
                         child: AppBar(
                           primary: false,
+                          backgroundColor: _appearance == 'amoled'
+                              ? Colors.black
+                              : null,
+                          surfaceTintColor: _appearance == 'amoled'
+                              ? Colors.transparent
+                              : null,
                           title: Text(
                             widget.title,
                             maxLines: 1,
@@ -2288,6 +2297,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                     ],
                   ),
                 ),
+              ),
               if (_saving) const LinearProgressIndicator(minHeight: 2),
               if (_saveError)
                 const Text(
@@ -2295,7 +2305,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                 ),
               Expanded(
                 key: const ValueKey('epub-content-viewport'),
-                child: _centerTap(
+                child: _readingActions(
                   context,
                   Padding(
                     key: const ValueKey('epub-fixed-bottom-margin'),
@@ -2304,12 +2314,14 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                           .clamp(0.0, viewport.maxHeight / 4)
                           .toDouble(),
                     ),
-                    child: _withEdgeTurns(context, _bookPages()),
+                    child: _touchReadingAreas(context, _bookPages()),
                   ),
                 ),
               ),
-              if (_controlsVisible)
-                Material(
+              _animatedReadingBar(
+                context,
+                top: false,
+                child: Material(
                   color: theme.colorScheme.surface,
                   elevation: 2,
                   child: Padding(
@@ -2352,6 +2364,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                     ),
                   ),
                 ),
+              ),
             ],
           ),
         ),

@@ -1,6 +1,6 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/epub_reading_viewport.dart';
 
@@ -50,15 +50,10 @@ void main() {
           .firstWhere((box) => box.top > 55);
       height = (line.top + line.bottom) / 2;
       await mount();
-      final clip = tester.renderObject<RenderClipRect>(
-        find
-            .descendant(
-              of: find.byType(EpubReadingViewport),
-              matching: find.byType(ClipRect),
-            )
-            .first,
+      final clip = tester.renderObject<EpubLineClipBox>(
+        find.byType(EpubReadingViewport),
       );
-      double visibleBottom() => clip.clipper!.getClip(clip.size).bottom;
+      double visibleBottom() => clip.paintedBounds.bottom;
       expect(controller.offset, 0);
       expect(visibleBottom(), closeTo(line.top, 1));
 
@@ -80,4 +75,46 @@ void main() {
       expect(y, greaterThan(0));
     },
   );
+  testWidgets('incoming section paints its own line clip on the first frame', (
+    tester,
+  ) async {
+    final controller = PageController();
+    addTearDown(controller.dispose);
+    final text = List.filled(45, 'Linha synthetic').join('\n');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 280,
+            height: 143,
+            child: PageView.builder(
+              controller: controller,
+              itemCount: 2,
+              itemBuilder: (context, index) => EpubReadingViewport(
+                key: ValueKey('viewport-$index'),
+                child: SingleChildScrollView(
+                  child: Text(text, style: TextStyle(fontSize: index == 0 ? 22 : 34)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final old = tester.renderObject<EpubLineClipBox>(
+      find.byKey(const ValueKey('viewport-0')),
+    );
+    controller.jumpToPage(1);
+    await tester.pump();
+    final incoming = tester.renderObject<EpubLineClipBox>(
+      find.byKey(const ValueKey('viewport-1')),
+    );
+    expect(identical(old, incoming), isFalse);
+    final first = incoming.paintedBounds;
+    expect(first.height, greaterThan(0));
+    await tester.pumpAndSettle();
+    expect(incoming.paintedBounds, first);
+  });
+
 }
