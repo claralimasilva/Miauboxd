@@ -314,10 +314,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
               tile is! KoSyncSettingsTile &&
               tile is! PersonalBookCatalogSettings &&
               tile.key != const ValueKey('profile-book-cover-repair') &&
-              (tile is! ListTile ||
-                  (tile.title is! Text ||
-                      (tile.title as Text).data !=
-                          'Completar capas e sinopses')),
+              tile.key != const ValueKey('settings-review-metadata'),
         ),
         const _SettingsHeading('Livros'),
         PersonalBookCatalogSettings(prefs: prefs),
@@ -396,10 +393,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         AvailabilityCountryTile(prefs: prefs),
         StreamingPreferencesTile(prefs: prefs),
         ...section('settings-catalog').where(
-          (tile) =>
-              tile is ListTile &&
-              tile.title is Text &&
-              (tile.title as Text).data == 'Completar capas e sinopses',
+          (tile) => tile.key == const ValueKey('settings-review-metadata'),
         ),
       ];
     }
@@ -683,10 +677,11 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             scope: view.prefs.getString(cloudLocalOwnerKey) ?? 'device',
           ),
           ListTile(
+            key: const ValueKey('settings-review-metadata'),
             leading: const Icon(Icons.image_search_outlined),
-            title: const Text('Completar capas e sinopses'),
+            title: const Text('Revisar capas e sinopses'),
             subtitle: const Text(
-              'Revisar obras incompletas sem consultas automáticas',
+              'Abra uma obra para escolher a capa ou sinopse',
             ),
             onTap: () => Navigator.of(context).push<void>(
               MaterialPageRoute(

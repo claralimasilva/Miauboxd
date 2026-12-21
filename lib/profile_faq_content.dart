@@ -565,6 +565,10 @@ const profileFaqSections = <ProfileFaqSection>[
         "O Catálogo Miau compartilhado funciona sem conta quando disponível. Chaves pessoais compatíveis podem ampliar o limite. Confira Ajustes > Catálogo e disponibilidade.",
       ),
       ProfileFaqQuestion(
+        "Como completo capas e sinopses?",
+        "Em Perfil > Ajustes > Catálogo e disponibilidade, use Revisar capas e sinopses para escolher dados de uma obra. Buscar capas de livros tenta preencher em lote as capas que faltam na biblioteca.",
+      ),
+      ProfileFaqQuestion(
         "Quais fontes são utilizadas?",
         "Filmes e séries: TMDB, OMDb e TVmaze. Animes: AniList, Jikan/MyAnimeList e fontes complementares. Jogos: RAWG e IGDB, com GG.deals, IsThereAnyDeal e OpenCritic quando disponíveis.",
       ),

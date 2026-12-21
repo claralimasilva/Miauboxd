@@ -114,7 +114,7 @@ void main() {
     await toggle('Conta Miau');
     await toggle('Catálogo e disponibilidade');
     expect(find.text('KOSync'), findsOneWidget);
-    expect(find.text('Completar capas e sinopses'), findsOneWidget);
+    expect(find.text('Revisar capas e sinopses'), findsOneWidget);
     await toggle('Catálogo e disponibilidade');
     await toggle('Importar e exportar');
     expect(find.text('Exportar backup'), findsOneWidget);
