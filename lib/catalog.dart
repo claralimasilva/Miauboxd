@@ -544,7 +544,8 @@ class Catalog {
     switch (kind) {
       case MediaKind.book:
         if (page != 1) return [];
-        final local = GutenbergLocalCatalog.installed?.search(q) ?? const <MediaEntry>[];
+        final local =
+            GutenbergLocalCatalog.installed?.search(q) ?? const <MediaEntry>[];
         try {
           return [...local, ..._bookEntries(await _bookCatalog.search(q))];
         } catch (_) {

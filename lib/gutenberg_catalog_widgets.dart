@@ -18,7 +18,8 @@ class GutenbergCatalogControl extends StatefulWidget {
   final Future<Uint8List?> Function()? pick;
 
   @override
-  State<GutenbergCatalogControl> createState() => _GutenbergCatalogControlState();
+  State<GutenbergCatalogControl> createState() =>
+      _GutenbergCatalogControlState();
 }
 
 class _GutenbergCatalogControlState extends State<GutenbergCatalogControl> {
@@ -52,7 +53,10 @@ class _GutenbergCatalogControlState extends State<GutenbergCatalogControl> {
   }
 
   Future<void> _load() async {
-    setState(() { busy = true; error = null; });
+    setState(() {
+      busy = true;
+      error = null;
+    });
     try {
       final bytes = await (widget.pick ?? _pick)();
       if (bytes == null || !mounted) return;
@@ -71,11 +75,16 @@ class _GutenbergCatalogControlState extends State<GutenbergCatalogControl> {
 
   Future<void> _downloadCatalog() async {
     try {
-      if (await launchUrl(gutenbergCatalogDownload, mode: LaunchMode.externalApplication)) return;
+      if (await launchUrl(
+        gutenbergCatalogDownload,
+        mode: LaunchMode.externalApplication,
+      ))
+        return;
     } catch (_) {
       // Stay on the current search without changing an attachment.
     }
-    if (mounted) setState(() => error = 'Não foi possível abrir o CSV oficial.');
+    if (mounted)
+      setState(() => error = 'Não foi possível abrir o CSV oficial.');
   }
 
   @override
@@ -83,11 +92,15 @@ class _GutenbergCatalogControlState extends State<GutenbergCatalogControl> {
     final count = GutenbergLocalCatalog.installed?.length;
     return ExpansionTile(
       title: const Text('Catálogo Project Gutenberg'),
-      subtitle: Text(count == null
-          ? 'Carregue o CSV oficial para incluir edições na busca de livros.'
-          : '$count edições disponíveis na busca nesta sessão.'),
+      subtitle: Text(
+        count == null
+            ? 'Carregue o CSV oficial para incluir edições na busca de livros.'
+            : '$count edições disponíveis na busca nesta sessão.',
+      ),
       children: [
-        const Text('O catálogo de títulos fica no aparelho durante esta sessão. Nenhum ebook é baixado pelo Miauboxd.'),
+        const Text(
+          'O catálogo de títulos fica no aparelho durante esta sessão. Nenhum ebook é baixado pelo Miauboxd.',
+        ),
         Wrap(
           spacing: 8,
           children: [
@@ -97,7 +110,11 @@ class _GutenbergCatalogControlState extends State<GutenbergCatalogControl> {
             ),
             TextButton(
               onPressed: busy ? null : _load,
-              child: Text(count == null ? 'Carregar CSV do catálogo' : 'Trocar CSV do catálogo'),
+              child: Text(
+                count == null
+                    ? 'Carregar CSV do catálogo'
+                    : 'Trocar CSV do catálogo',
+              ),
             ),
           ],
         ),
@@ -125,13 +142,16 @@ class GutenbergEditionLink extends StatelessWidget {
       ),
       onTap: () async {
         try {
-          if (await launchUrl(page, mode: LaunchMode.externalApplication)) return;
+          if (await launchUrl(page, mode: LaunchMode.externalApplication))
+            return;
         } catch (_) {
           // An unavailable browser must not alter the library or attachment.
         }
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Não foi possível abrir a página oficial.')),
+            const SnackBar(
+              content: Text('Não foi possível abrir a página oficial.'),
+            ),
           );
         }
       },
