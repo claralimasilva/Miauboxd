@@ -36,6 +36,39 @@ void main() {
     );
   });
 
+  test('cover repair keeps an exact ISBN when falling back to Open Library', () async {
+    final catalog = BookCatalog(
+      MockClient((r) async {
+        if (r.url.host == 'www.googleapis.com') {
+          return json({
+            'items': [
+              {
+                'id': 'matching',
+                'volumeInfo': {
+                  'title': 'Livro de exemplo',
+                  'industryIdentifiers': [
+                    {'identifier': '9780140328721', 'type': 'ISBN_13'},
+                  ],
+                },
+              },
+            ],
+          });
+        }
+        expect(r.url.queryParameters['bibkeys'], 'ISBN:9780140328721');
+        return json({
+          'ISBN:9780140328721': {
+            'title': 'Livro de exemplo',
+            'cover': {'medium': 'https://example.com/cover.png'},
+          },
+        });
+      }),
+    );
+    expect(
+      await catalog.recoverCover(title: 'Livro', author: '', isbn: '9780140328721'),
+      'https://example.com/cover.png',
+    );
+  });
+
   test('cover repair does not guess when exact title and author give two covers', () async {
     final catalog = BookCatalog(
       MockClient((r) async {

@@ -261,6 +261,12 @@ class BookCatalog {
       id: first.id,
       title: first.title,
       provider: first.provider,
+      isbn: first.isbn,
+      author: first.author,
+      publisher: first.publisher,
+      language: first.language,
+      sourceUrl: first.sourceUrl,
+      publicationDate: first.publicationDate,
       workKey: first.workKey.isEmpty ? second.workKey : first.workKey,
       coverUrl: first.coverUrl.isEmpty ? second.coverUrl : first.coverUrl,
       description: first.description.isEmpty

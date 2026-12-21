@@ -6,6 +6,7 @@ class LibraryScreen extends StatefulWidget {
     required this.prefs,
     this.store,
     this.initialEntries,
+    this.bookCoverCatalog,
     this.themeMode = ThemeMode.system,
     this.onThemeChanged,
     this.palette = MiauPalette.original,
@@ -19,6 +20,7 @@ class LibraryScreen extends StatefulWidget {
   final SharedPreferences prefs;
   final LibraryStore? store;
   final List<MediaEntry>? initialEntries;
+  final BookCatalog? bookCoverCatalog;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode>? onThemeChanged;
   final MiauPalette palette;

@@ -67,24 +67,53 @@ class _SettingsHeading extends StatelessWidget {
 }
 
 extension _LibrarySettingsPage on _LibraryScreenState {
-  bool _missingBookCover(MediaEntry item) =>
-      item.kind == MediaKind.book && item.poster.trim().isEmpty;
+  static const _coverBatchSize = 5;
 
-  Future<void> _repairBookCovers(BuildContext settingsContext) async {
+  bool _missingBookCover(MediaEntry item) =>
+      item.kind == MediaKind.book && !item.isFanfic && item.poster.trim().isEmpty;
+
+  Widget _bookCoverRepairTile(BuildContext context) {
+    final missing = items.where(_missingBookCover).length;
+    final pending = items.where((item) =>
+      _missingBookCover(item) && !attemptedBookCovers.contains(item.id)
+    ).length;
+    final retry = pending == 0;
+    final batch = min(_coverBatchSize, retry ? missing : pending);
+    return ListTile(
+      leading: const Icon(Icons.image_search_rounded),
+      title: Text(retry ? 'Tentar capas novamente' : 'Buscar capas de livros'),
+      subtitle: Text(
+        repairingBookCovers
+            ? 'Buscando até $_coverBatchSize capas…'
+            : retry
+            ? '$missing sem capa após a busca. Toque para tentar até $batch novamente.'
+            : '$pending livros aguardando busca. Consultar até $batch neste lote.',
+      ),
+      onTap: repairingBookCovers || savingProgress
+          ? null
+          : () => _repairBookCovers(context, retry: retry),
+    );
+  }
+
+  Future<void> _repairBookCovers(
+    BuildContext settingsContext, {
+    required bool retry,
+  }) async {
     if (repairingBookCovers || savingProgress || !mounted) return;
+    if (retry) attemptedBookCovers.clear();
     final batch = items
         .where(
           (item) =>
               _missingBookCover(item) &&
               !attemptedBookCovers.contains(item.id),
         )
-        .take(5)
+        .take(_coverBatchSize)
         .toList();
     if (batch.isEmpty) return;
     rebuild(() => repairingBookCovers = true);
     final client = http.Client();
     try {
-      final catalog = BookCatalog(client);
+      final catalog = view.bookCoverCatalog ?? BookCatalog(client);
       final covers = <String, (MediaEntry, String)>{};
       for (final item in batch) {
         if (!mounted || !settingsContext.mounted) return;
@@ -113,7 +142,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         for (var i = 0; i < next.length; i++)
           if (!identical(next[i], items[i])) next[i],
       ];
-      if (changed.isNotEmpty && !await saveSteamLibrary(next)) {
+      if (changed.isNotEmpty && !await _saveRepairedBookCovers(next)) {
         if (settingsContext.mounted) {
           ScaffoldMessenger.of(settingsContext).showSnackBar(
             const SnackBar(content: Text(AppFailure.storageMessage)),
@@ -137,6 +166,24 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     } finally {
       client.close();
       if (mounted) rebuild(() => repairingBookCovers = false);
+    }
+  }
+
+  Future<bool> _saveRepairedBookCovers(List<MediaEntry> next) async {
+    if (savingProgress || !mounted) return false;
+    rebuild(() => savingProgress = true);
+    try {
+      final saved = await repository.save(next);
+      if (saved && mounted) {
+        rebuild(() {
+          items
+            ..clear()
+            ..addAll(next);
+        });
+      }
+      return saved;
+    } finally {
+      if (mounted) rebuild(() => savingProgress = false);
     }
   }
 
@@ -346,6 +393,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       ];
     }
     return [
+      if (items.any(_missingBookCover)) _bookCoverRepairTile(context),
       const _SettingsHeading('Visualização do Diário'),
       ListTile(
         title: const Text('Seção padrão'),
@@ -414,26 +462,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         title: const Text('Conta Miau e backup'),
         subtitle: const Text('Nuvem, importação e exportação'),
         children: [
-          if (items.any(_missingBookCover))
-            ListTile(
-              leading: const Icon(Icons.image_search_rounded),
-              title: const Text('Buscar capas de livros'),
-              subtitle: Text(
-                repairingBookCovers
-                    ? 'Buscando até 5 capas…'
-                    : 'Consulta título, autoria, ISBN e editora nos catálogos. '
-                      'Só preenche capas vazias, sem reimportar.',
-              ),
-              onTap: repairingBookCovers ||
-                      savingProgress ||
-                      !items.any(
-                        (item) =>
-                            _missingBookCover(item) &&
-                            !attemptedBookCovers.contains(item.id),
-                      )
-                  ? null
-                  : () => _repairBookCovers(context),
-            ),
+          if (items.any(_missingBookCover)) _bookCoverRepairTile(context),
           BackupPanel(
             entries: items,
             resetLocal: resetAccountLibrary,
