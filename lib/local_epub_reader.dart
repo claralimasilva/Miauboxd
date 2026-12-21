@@ -782,7 +782,7 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
     } finally {
       client.close();
     }
-    if (!stillCurrent()) return;
+    if (!mounted || !stillCurrent()) return;
     final date = preview.updatedAt == null
         ? null
         : MaterialLocalizations.of(context)

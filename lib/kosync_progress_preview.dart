@@ -48,7 +48,7 @@ class KoSyncProgressPreview {
         RegExp(r'[\x00-\x1f\x7f]').hasMatch(credentials.user)) {
       return _status(KoSyncPreviewStatus.incompatible);
     }
-    Future<KoSyncPreview> _decode(Stream<List<int>> stream) async {
+    Future<KoSyncPreview> decode(Stream<List<int>> stream) async {
       final bytes = <int>[];
       await for (final chunk in stream) {
         if (bytes.length + chunk.length > 8192) {
@@ -99,7 +99,7 @@ class KoSyncProgressPreview {
           _ => KoSyncPreviewStatus.unavailable,
         });
       }
-      return await _decode(response.stream).timeout(timeout);
+      return await decode(response.stream).timeout(timeout);
     } on FormatException {
       return _status(KoSyncPreviewStatus.incompatible);
     } on Exception {
