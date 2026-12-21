@@ -42,13 +42,15 @@ void main() {
       ExpansionTile,
       'Aplicativo e armazenamento',
     );
-    await tester.scrollUntilVisible(maintenance, 150);
-    await tester.ensureVisible(find.text('Aplicativo e armazenamento'));
-    await tester.tap(find.text('Aplicativo e armazenamento'));
+    final maintenanceTitle = find
+        .text('Aplicativo e armazenamento')
+        .hitTestable();
+    await tester.scrollUntilVisible(maintenanceTitle, 100);
+    expect(maintenance, findsOneWidget);
+    await tester.tap(maintenanceTitle);
     await tester.pumpAndSettle();
     expect(find.text('Verificar atualizações'), findsOneWidget);
-    await tester.ensureVisible(find.text('Aplicativo e armazenamento'));
-    await tester.tap(find.text('Aplicativo e armazenamento'));
+    await tester.tap(maintenanceTitle);
     await tester.pumpAndSettle();
     await tester.drag(
       find.byKey(const ValueKey('settings-scroll')),
@@ -103,10 +105,13 @@ void main() {
 
     Future<void> toggle(String title) async {
       final group = find.widgetWithText(ExpansionTile, title);
-      await tester.scrollUntilVisible(group, 120);
+      final heading = find.text(title).hitTestable();
+      await tester.scrollUntilVisible(heading, 120);
       expect(group, findsOneWidget);
-      await tester.tap(group);
-      await tester.pumpAndSettle();
+      await tester.tap(heading);
+      // The account panel may keep animating while it loads its session.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
     }
 
     await toggle('Conta Miau');
