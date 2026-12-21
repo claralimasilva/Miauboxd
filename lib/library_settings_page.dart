@@ -67,6 +67,135 @@ class _SettingsHeading extends StatelessWidget {
 }
 
 extension _LibrarySettingsPage on _LibraryScreenState {
+  static const _coverBatchSize = 5;
+
+  bool _missingBookCover(MediaEntry item) =>
+      item.kind == MediaKind.book &&
+      !item.isFanfic &&
+      item.poster.trim().isEmpty;
+
+  Widget _bookCoverRepairTile(BuildContext context) {
+    final missing = items.where(_missingBookCover).length;
+    final pending = items
+        .where(
+          (item) =>
+              _missingBookCover(item) && !attemptedBookCovers.contains(item.id),
+        )
+        .length;
+    final retry = pending == 0;
+    final batch = min(_coverBatchSize, retry ? missing : pending);
+    return ListTile(
+      leading: const Icon(Icons.image_search_rounded),
+      title: Text(retry ? 'Tentar capas novamente' : 'Buscar capas de livros'),
+      subtitle: Text(
+        repairingBookCovers
+            ? 'Buscando até $_coverBatchSize capas…'
+            : retry
+            ? '$missing sem capa após a busca. Toque para tentar até $batch novamente.'
+            : '$pending livros aguardando busca. Consultar até $batch neste lote.',
+      ),
+      onTap: repairingBookCovers || savingProgress
+          ? null
+          : () => _repairBookCovers(context, retry: retry),
+    );
+  }
+
+  Future<void> _repairBookCovers(
+    BuildContext settingsContext, {
+    required bool retry,
+  }) async {
+    if (repairingBookCovers || savingProgress || !mounted) return;
+    if (retry) attemptedBookCovers.clear();
+    final batch = items
+        .where(
+          (item) =>
+              _missingBookCover(item) && !attemptedBookCovers.contains(item.id),
+        )
+        .take(_coverBatchSize)
+        .toList();
+    if (batch.isEmpty) return;
+    rebuild(() => repairingBookCovers = true);
+    final client = http.Client();
+    final accountRevision = MiauCloud.localAccountRevision.value;
+    bool stillCurrent() =>
+        mounted &&
+        settingsContext.mounted &&
+        accountRevision == MiauCloud.localAccountRevision.value;
+    try {
+      final catalog = view.bookCoverCatalog ?? BookCatalog(client);
+      final covers = <String, (MediaEntry, String)>{};
+      for (final item in batch) {
+        if (!stillCurrent()) return;
+        final cover = await catalog.recoverCover(
+          title: item.title,
+          author: item.bookAuthor,
+          isbn: item.bookIsbn,
+          publisher: item.bookPublisher,
+        );
+        if (cover.isNotEmpty) covers[item.id] = (item, cover);
+      }
+      if (!stillCurrent() || savingProgress) return;
+      final next = items.map((item) {
+        final match = covers[item.id];
+        if (match == null || !_missingBookCover(item)) return item;
+        final (original, cover) = match;
+        if (item.title != original.title ||
+            item.bookAuthor != original.bookAuthor ||
+            item.bookIsbn != original.bookIsbn ||
+            item.bookPublisher != original.bookPublisher) {
+          return item;
+        }
+        return MediaEntry.fromJson({...item.toJson(), 'poster': cover});
+      }).toList();
+      final changed = [
+        for (var i = 0; i < next.length; i++)
+          if (!identical(next[i], items[i])) next[i],
+      ];
+      if (changed.isNotEmpty && !await _saveRepairedBookCovers(next)) {
+        if (settingsContext.mounted) {
+          ScaffoldMessenger.of(settingsContext).showSnackBar(
+            const SnackBar(content: Text(AppFailure.storageMessage)),
+          );
+        }
+        return;
+      }
+      if (mounted) {
+        rebuild(() => attemptedBookCovers.addAll(batch.map((item) => item.id)));
+      }
+      if (settingsContext.mounted) {
+        ScaffoldMessenger.of(settingsContext).showSnackBar(
+          SnackBar(
+            content: Text(
+              '${changed.length} de ${batch.length} capas preenchidas. '
+              'Os livros sem correspondência segura não foram alterados.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      client.close();
+      if (mounted) rebuild(() => repairingBookCovers = false);
+    }
+  }
+
+  Future<bool> _saveRepairedBookCovers(List<MediaEntry> next) async {
+    if (savingProgress || !mounted) return false;
+    rebuild(() => savingProgress = true);
+    try {
+      final saved = await repository.save(next);
+      if (saved && mounted) {
+        rebuild(() {
+          items
+            ..clear()
+            ..addAll(next);
+        });
+      }
+      return saved;
+    } finally {
+      if (mounted) rebuild(() => savingProgress = false);
+    }
+  }
+
   Future<bool> restoreAccountLibrary(List<MediaEntry> next) async {
     if (savingProgress || !mounted) return false;
     final ok = await saveSteamLibrary(next);
@@ -273,6 +402,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       ];
     }
     return [
+      if (items.any(_missingBookCover)) _bookCoverRepairTile(context),
       const _SettingsHeading('Visualização do Diário'),
       ListTile(
         title: const Text('Seção padrão'),
@@ -341,6 +471,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         title: const Text('Conta Miau e backup'),
         subtitle: const Text('Nuvem, importação e exportação'),
         children: [
+          if (items.any(_missingBookCover)) _bookCoverRepairTile(context),
           BackupPanel(
             entries: items,
             resetLocal: resetAccountLibrary,

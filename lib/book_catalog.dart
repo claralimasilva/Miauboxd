@@ -102,6 +102,89 @@ class BookCatalog {
     return _cached(key, () => _search(value, isbn));
   }
 
+  /// Recover only a public cover, without modifying the local work identity.
+  Future<String> recoverCover({
+    required String title,
+    required String author,
+    required String isbn,
+    String publisher = '',
+  }) async {
+    final exact = _isbn(isbn);
+    if (exact.isNotEmpty) {
+      final matches = await search(exact);
+      for (final book in matches) {
+        if (_isbn(book.isbn) == exact && _trustedRecoveryCover(book.coverUrl)) {
+          return book.coverUrl;
+        }
+      }
+      final book = await details('', exact);
+      return book != null &&
+              _isbn(book.isbn) == exact &&
+              _trustedRecoveryCover(book.coverUrl)
+          ? book.coverUrl
+          : '';
+    }
+
+    final titleKey = _tokens(title).join(' ');
+    final authorKey = _tokens(author).join(' ');
+    final publisherKey = _tokens(publisher).join(' ');
+    if (titleKey.isEmpty || authorKey.isEmpty) return '';
+    final query = '$title $author'.trim();
+    if (query.length > 160) return '';
+    final books = await _cached('cover:${query.toLowerCase()}', () async {
+      final google = await _json(
+        Uri.https('www.googleapis.com', '/books/v1/volumes', {
+          'q': query,
+          'maxResults': '20',
+          'printType': 'books',
+        }),
+      );
+      final open = await _json(
+        Uri.https('openlibrary.org', '/search.json', {
+          'q': query,
+          'limit': '20',
+          'lang': 'pt',
+          'fields': 'key,title,author_name,cover_i,editions,editions.title,editions.language',
+        }),
+      );
+      return [
+        ..._list(google?['items']).map(_google).whereType<BookEdition>(),
+        ..._list(open?['docs']).map(_openWork).whereType<BookEdition>(),
+      ];
+    });
+    final matches = {
+      for (final book in books)
+        if (_trustedRecoveryCover(book.coverUrl) &&
+            _tokens(book.title).join(' ') == titleKey &&
+            _tokens(book.author).join(' ') == authorKey &&
+            (publisherKey.isEmpty ||
+                _tokens(book.publisher).join(' ') == publisherKey))
+          book.coverUrl,
+    };
+    // Without an ISBN, conflicting covers are ambiguous. Do not pick one.
+    return matches.length == 1 ? matches.single : '';
+  }
+
+  static bool _trustedRecoveryCover(String value) {
+    final uri = Uri.tryParse(value);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.port != 443 ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasFragment) {
+      return false;
+    }
+    return switch (uri.host) {
+      'covers.openlibrary.org' => RegExp(
+        r'^/b/id/[0-9]+-[SML]\.jpg$',
+      ).hasMatch(uri.path),
+      'books.google.com' ||
+      'books.google.com.br' ||
+      'books.googleusercontent.com' => uri.path == '/books/content',
+      _ => false,
+    };
+  }
+
   Future<BookEdition?> details(String id, String isbn) async {
     final exact = _isbn(isbn.isEmpty ? id : isbn);
     final workId = _workKey(id.replaceFirst('openlibrary:', ''));
@@ -202,6 +285,12 @@ class BookCatalog {
       id: first.id,
       title: first.title,
       provider: first.provider,
+      isbn: first.isbn,
+      author: first.author,
+      publisher: first.publisher,
+      language: first.language,
+      sourceUrl: first.sourceUrl,
+      publicationDate: first.publicationDate,
       workKey: first.workKey.isEmpty ? second.workKey : first.workKey,
       coverUrl: first.coverUrl.isEmpty ? second.coverUrl : first.coverUrl,
       description: first.description.isEmpty

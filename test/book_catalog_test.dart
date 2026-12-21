@@ -9,6 +9,166 @@ void main() {
   http.Response json(Object value, [int status = 200]) =>
       http.Response.bytes(utf8.encode(jsonEncode(value)), status);
 
+  test(
+    'cover repair accepts the equivalent ISBN-10 and rejects other editions',
+    () async {
+      final catalog = BookCatalog(
+        MockClient((r) async {
+          expect(r.url.queryParameters['q'], 'isbn:9780140328721');
+          return json({
+            'items': [
+              for (final isbn in ['9780142410370', '0140328726'])
+                {
+                  'id': isbn,
+                  'volumeInfo': {
+                    'title': 'Livro de exemplo',
+                    'industryIdentifiers': [
+                      {
+                        'identifier': isbn,
+                        'type': isbn.length == 10 ? 'ISBN_10' : 'ISBN_13',
+                      },
+                    ],
+                    'imageLinks': {
+                      'thumbnail':
+                          'https://books.google.com/books/content?id=$isbn',
+                    },
+                  },
+                },
+            ],
+          });
+        }),
+      );
+      expect(
+        await catalog.recoverCover(
+          title: 'Livro',
+          author: '',
+          isbn: '0-14-032872-6',
+        ),
+        'https://books.google.com/books/content?id=0140328726',
+      );
+    },
+  );
+
+  test(
+    'cover repair keeps an exact ISBN when falling back to Open Library',
+    () async {
+      final catalog = BookCatalog(
+        MockClient((r) async {
+          if (r.url.host == 'www.googleapis.com') {
+            return json({
+              'items': [
+                {
+                  'id': 'matching',
+                  'volumeInfo': {
+                    'title': 'Livro de exemplo',
+                    'industryIdentifiers': [
+                      {'identifier': '9780140328721', 'type': 'ISBN_13'},
+                    ],
+                  },
+                },
+              ],
+            });
+          }
+          expect(r.url.queryParameters['bibkeys'], 'ISBN:9780140328721');
+          return json({
+            'ISBN:9780140328721': {
+              'title': 'Livro de exemplo',
+              'cover': {
+                'medium': 'https://covers.openlibrary.org/b/id/771-M.jpg',
+              },
+            },
+          });
+        }),
+      );
+      expect(
+        await catalog.recoverCover(
+          title: 'Livro',
+          author: '',
+          isbn: '9780140328721',
+        ),
+        'https://covers.openlibrary.org/b/id/771-M.jpg',
+      );
+    },
+  );
+
+  test('cover repair refuses an arbitrary URL from a catalog result', () async {
+    final catalog = BookCatalog(
+      MockClient((r) async {
+        if (r.url.host != 'www.googleapis.com') return json({});
+        return json({
+          'items': [
+            {
+              'id': 'matching',
+              'volumeInfo': {
+                'title': 'Livro de exemplo',
+                'authors': ['Ana Silva'],
+                'imageLinks': {'thumbnail': 'https://127.0.0.1/private'},
+              },
+            },
+          ],
+        });
+      }),
+    );
+    expect(
+      await catalog.recoverCover(
+        title: 'Livro de exemplo',
+        author: 'Ana Silva',
+        isbn: '',
+      ),
+      isEmpty,
+    );
+  });
+
+  test(
+    'cover repair does not guess when exact title and author give two covers',
+    () async {
+      final catalog = BookCatalog(
+        MockClient((r) async {
+          expect(r.url.toString(), isNot(contains('9780140328722')));
+          if (r.url.host == 'www.googleapis.com') return json({}, 429);
+          return json({
+            'docs': [
+              {
+                'key': '/works/OL11W',
+                'title': 'A Maré',
+                'author_name': ['Ana Silva'],
+                'cover_i': 10,
+              },
+              {
+                'key': '/works/OL12W',
+                'title': 'A Maré',
+                'author_name': ['Ana Silva'],
+                'cover_i': 20,
+              },
+              {
+                'key': '/works/OL13W',
+                'title': 'A Maré',
+                'author_name': ['João Silva'],
+                'cover_i': 30,
+              },
+            ],
+          });
+        }),
+      );
+      expect(
+        await catalog.recoverCover(
+          title: 'A Mare',
+          author: 'Ana Silva',
+          isbn: '9780140328722',
+        ),
+        isEmpty,
+      );
+      expect(
+        await catalog.recoverCover(
+          title: 'A Mare',
+          author: 'Joao Silva',
+          isbn: '',
+        ),
+        contains('/30-M.jpg'),
+      );
+    },
+  );
+
   test('finds The Extra with a natural-language author connector', () async {
     final calls = <String>[];
     final catalog = BookCatalog(

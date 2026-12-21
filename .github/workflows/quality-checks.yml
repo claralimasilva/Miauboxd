@@ -86,6 +86,7 @@ jobs:
   android:
     name: Android native build
     needs: quality
+    if: ${{ !cancelled() && needs.quality.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -144,6 +145,7 @@ jobs:
   web:
     name: Flutter web build
     needs: quality
+    if: ${{ !cancelled() && needs.quality.result == 'success' }}
     # Playwright 1.58.2 supports Ubuntu 24.04; ubuntu-latest moved to 26.04.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
