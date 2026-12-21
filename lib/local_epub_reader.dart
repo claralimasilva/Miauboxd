@@ -192,12 +192,14 @@ class EpubShelf {
     try {
       final storageKey = await key(bookId);
       final info = await store.pagination(storageKey);
-      if (info == null)
+      if (info == null) {
         return (hasFile: false, pages: null, isHtml: false, isEpub: false);
+      }
       hasFile = true;
       isHtml = LocalEpub.isHtmlFilename(info.filename);
-      if (isHtml)
+      if (isHtml) {
         return (hasFile: true, pages: null, isHtml: true, isEpub: false);
+      }
       if (isLocalPdfName(info.filename)) {
         return (hasFile: true, pages: null, isHtml: false, isEpub: false);
       }
@@ -212,8 +214,9 @@ class EpubShelf {
         );
       }
       final saved = await store.read(storageKey);
-      if (saved == null)
+      if (saved == null) {
         return (hasFile: false, pages: null, isHtml: false, isEpub: false);
+      }
       final epub = await compute(LocalEpub.parse, saved.bytes);
       return (
         hasFile: true,
