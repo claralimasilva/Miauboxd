@@ -1,3 +1,9 @@
+# Melhorias nos livros
+
+- Registre quanto leu em porcentagem, mesmo sem saber a página. Quando houver páginas registradas, o app mostra páginas e porcentagem.
+- Na ficha do livro, confira a prévia e escolha se quer trocar a capa, a sinopse ou as duas, sem alterar seu histórico de leitura.
+- A busca de capas faltantes mostra quantas capas encontrou, quantos livros ficaram sem uma correspondência segura e quantas consultas falharam. Capas já salvas não são trocadas em lote.
+
 # Novidades — Batch 60: Livros
 
 - Veja quantos livros você terminou na retrospectiva mensal e anual e no card compartilhável do Patinhas do Ano. A contagem usa as conclusões registradas no período, uma por livro, sem mostrar fanfics privadas. O tempo de leitura aparece separado quando foi registrado.
