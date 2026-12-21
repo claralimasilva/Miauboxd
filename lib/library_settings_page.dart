@@ -90,11 +90,13 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       subtitle: Text(
         repairingBookCovers
             ? 'Buscando até $_coverBatchSize capas…'
+            : missing == 0
+            ? 'Todos os livros elegíveis já têm capa.'
             : retry
-            ? '$missing sem capa após a busca. Toque para tentar até $batch novamente.'
-            : '$pending livros aguardando busca. Consultar até $batch neste lote.',
+            ? '$missing sem capa. Tente novamente ou escolha a capa na ficha do livro.'
+            : '$pending ainda sem busca. Verificar até $batch agora, sem trocar capas existentes.',
       ),
-      onTap: repairingBookCovers || savingProgress
+      onTap: missing == 0 || repairingBookCovers || savingProgress
           ? null
           : () => _repairBookCovers(context, retry: retry),
     );
@@ -124,15 +126,26 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     try {
       final catalog = view.bookCoverCatalog ?? BookCatalog(client);
       final covers = <String, (MediaEntry, String)>{};
+      var missingMatch = 0;
+      var failed = 0;
       for (final item in batch) {
         if (!stillCurrent()) return;
-        final cover = await catalog.recoverCover(
-          title: item.title,
-          author: item.bookAuthor,
-          isbn: item.bookIsbn,
-          publisher: item.bookPublisher,
-        );
-        if (cover.isNotEmpty) covers[item.id] = (item, cover);
+        try {
+          final cover = await catalog.recoverCoverWithStatus(
+            title: item.title,
+            author: item.bookAuthor,
+            isbn: item.bookIsbn,
+            publisher: item.bookPublisher,
+            language: item.bookLanguage,
+          );
+          if (cover.isEmpty) {
+            missingMatch++;
+          } else {
+            covers[item.id] = (item, cover);
+          }
+        } on Exception {
+          failed++;
+        }
       }
       if (!stillCurrent() || savingProgress) return;
       final next = items.map((item) {
@@ -166,8 +179,9 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         ScaffoldMessenger.of(settingsContext).showSnackBar(
           SnackBar(
             content: Text(
-              '${changed.length} de ${batch.length} capas preenchidas. '
-              'Os livros sem correspondência segura não foram alterados.',
+              '${changed.length} de ${batch.length} capas preenchidas · '
+              '$missingMatch sem correspondência segura · $failed com erro. '
+              'Você pode escolher a capa na ficha do livro.',
             ),
           ),
         );
@@ -312,10 +326,9 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         ...section('settings-catalog').where(
           (tile) =>
               tile is! KoSyncSettingsTile &&
-              (tile is! ListTile ||
-                  (tile.title is! Text ||
-                      (tile.title as Text).data !=
-                          'Completar capas e sinopses')),
+              tile is! PersonalBookCatalogSettings &&
+              tile.key != const ValueKey('profile-book-cover-repair') &&
+              tile.key != const ValueKey('settings-review-metadata'),
         ),
         const _SettingsHeading('Livros'),
         PersonalBookCatalogSettings(prefs: prefs),
@@ -394,15 +407,11 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         AvailabilityCountryTile(prefs: prefs),
         StreamingPreferencesTile(prefs: prefs),
         ...section('settings-catalog').where(
-          (tile) =>
-              tile is ListTile &&
-              tile.title is Text &&
-              (tile.title as Text).data == 'Completar capas e sinopses',
+          (tile) => tile.key == const ValueKey('settings-review-metadata'),
         ),
       ];
     }
     return [
-      if (items.any(_missingBookCover)) _bookCoverRepairTile(context),
       const _SettingsHeading('Visualização do Diário'),
       ListTile(
         title: const Text('Seção padrão'),
@@ -461,18 +470,17 @@ extension _LibrarySettingsPage on _LibraryScreenState {
   }
 
   List<Widget> settingsSections(BuildContext context) => [
-    const _SettingsHeading('Conta Miau e perfil'),
+    const _SettingsHeading('Conta e privacidade'),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-account'),
         maintainState: true,
         dense: true,
         leading: const Icon(Icons.cloud_outlined),
-        title: const Text('Conta Miau e backup'),
-        subtitle: const Text('Nuvem, importação e exportação'),
+        title: const Text('Conta Miau'),
+        subtitle: const Text('Entrada, sessão e backup na nuvem'),
         children: [
-          if (items.any(_missingBookCover)) _bookCoverRepairTile(context),
-          BackupPanel(
+          CloudBackupPanel(
             entries: items,
             resetLocal: resetAccountLibrary,
             onSignedOut: view.onAccountReset,
@@ -500,7 +508,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         ),
       ),
     ),
-    const _SettingsHeading('Aparência e experiência'),
+    const _SettingsHeading('Aparência e uso'),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-appearance'),
@@ -606,8 +614,12 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         maintainState: true,
         dense: true,
         leading: const Icon(Icons.widgets_outlined),
-        title: const Text('Widgets e notificações'),
-        subtitle: const Text('Tela inicial e lembretes'),
+        title: const Text('Alertas e lembretes'),
+        subtitle: Text(
+          isAndroidNative
+              ? 'Comunidade, lembretes por obra e widgets'
+              : 'Comunidade e lembretes por obra',
+        ),
         children: [
           ListTile(
             leading: const Icon(Icons.notifications_outlined),
@@ -667,20 +679,27 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         maintainState: true,
         dense: true,
         leading: const Icon(Icons.live_tv_rounded),
-        title: const Text('Catálogos e disponibilidade'),
-        subtitle: const Text('Fontes, região e chaves pessoais'),
+        title: const Text('Catálogo e disponibilidade'),
+        subtitle: const Text('Fontes dos livros, KOSync, região e streaming'),
         children: [
           AvailabilityCountryTile(prefs: view.prefs),
           StreamingPreferencesTile(prefs: view.prefs),
+          PersonalBookCatalogSettings(prefs: view.prefs),
+          if (items.any(_missingBookCover))
+            KeyedSubtree(
+              key: const ValueKey('profile-book-cover-repair'),
+              child: _bookCoverRepairTile(context),
+            ),
           KoSyncSettingsTile(
             key: ValueKey(view.prefs.getString(cloudLocalOwnerKey) ?? 'device'),
             scope: view.prefs.getString(cloudLocalOwnerKey) ?? 'device',
           ),
           ListTile(
+            key: const ValueKey('settings-review-metadata'),
             leading: const Icon(Icons.image_search_outlined),
-            title: const Text('Completar capas e sinopses'),
+            title: const Text('Revisar capas e sinopses'),
             subtitle: const Text(
-              'Revisar obras incompletas sem consultas automáticas',
+              'Abra uma obra para escolher a capa ou sinopse',
             ),
             onTap: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
@@ -723,7 +742,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           maintainState: true,
           dense: true,
           leading: const Icon(Icons.sports_esports_outlined),
-          title: const Text('Jogos e integrações'),
+          title: const Text('Integrações de jogos'),
           subtitle: const Text('Steam e PlayStation'),
           children: [
             Card(
@@ -789,7 +808,24 @@ extension _LibrarySettingsPage on _LibraryScreenState {
           ],
         ),
       ),
-    const _SettingsHeading('Armazenamento e manutenção'),
+    const _SettingsHeading('Dados e manutenção'),
+    Card(
+      child: ExpansionTile(
+        key: const PageStorageKey<String>('settings-local-data'),
+        maintainState: true,
+        dense: true,
+        leading: const Icon(Icons.folder_open_outlined),
+        title: const Text('Importar e exportar'),
+        subtitle: const Text('Arquivos de backup, CSV e outros serviços'),
+        children: [
+          BackupPanel(
+            entries: items,
+            restore: restoreAccountLibrary,
+            showCloud: false,
+          ),
+        ],
+      ),
+    ),
     Card(
       child: ExpansionTile(
         key: const PageStorageKey<String>('settings-about'),
@@ -899,7 +935,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         children: [
           ListTile(
             leading: Image.asset('assets/icon.png', width: 40),
-            title: const Text('Sobre o Miauboxd'),
+            title: const Text('Versão do aplicativo'),
             subtitle: const AppVersion(),
             onTap: () async {
               final allowed = await requestMiauDev(context);

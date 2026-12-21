@@ -60,7 +60,7 @@ O app usa cache local para reduzir consultas. Utilize os controles de teste, edi
 
 ## Conta Miau e backup
 
-A autenticação é opcional, disponível no welcome e em Ajustes → Conta e backup. Ao entrar pela primeira vez, o aplicativo tenta criar uma cópia privada da biblioteca local quando não existe backup. Se já houver uma cópia diferente, preserve ambas e use Mesclar dispositivos. Em Sair da Conta Miau, o backup é confirmado antes de limpar a biblioteca local; se houver conflito, resolva-o primeiro. O próximo login em uma biblioteca vazia restaura a cópia da conta automaticamente. As credenciais de catálogo, Steam, PlayStation e IGDB são limpas localmente e restauradas da conta ao entrar novamente; o tema permanece no aparelho. O backup automático depende de ativação e funciona quando o app está aberto. Conflitos podem ser resolvidos por registro. A exclusão integral da Conta Miau remove os backups de todos os aplicativos vinculados; a exclusão de um backup isolado não apaga a conta. Chaves e autorizações das integrações são guardadas separadamente, com acesso restrito à Conta Miau, e restauradas pelo armazenamento seguro do aplicativo. Não inclui a senha ou sessão da Conta Miau; tokens revogados ou expirados podem exigir reconexão. Valide a sincronização entre aparelhos antes de depender exclusivamente da nuvem.
+A autenticação é opcional, disponível no welcome e em Perfil → Ajustes → Conta Miau. Ao entrar pela primeira vez, o aplicativo tenta criar uma cópia privada da biblioteca local quando não existe backup. Se já houver uma cópia diferente, preserve ambas e use Mesclar dispositivos. Em Sair da Conta Miau, o backup é confirmado antes de limpar a biblioteca local; se houver conflito, resolva-o primeiro. O próximo login em uma biblioteca vazia restaura a cópia da conta automaticamente. As credenciais de catálogo, Steam, PlayStation e IGDB são limpas localmente e restauradas da conta ao entrar novamente; o tema permanece no aparelho. O backup automático depende de ativação e funciona quando o app está aberto. Conflitos podem ser resolvidos por registro. A exclusão integral da Conta Miau remove os backups de todos os aplicativos vinculados; a exclusão de um backup isolado não apaga a conta. Chaves e autorizações das integrações são guardadas separadamente, com acesso restrito à Conta Miau, e restauradas pelo armazenamento seguro do aplicativo. Não inclui a senha ou sessão da Conta Miau; tokens revogados ou expirados podem exigir reconexão. Valide a sincronização entre aparelhos antes de depender exclusivamente da nuvem.
 
 ## Perfil social e privacidade
 
@@ -72,7 +72,7 @@ Consulte [recuperação da Conta Miau](docs/miau-auth-recovery.md), [moderação
 
 ## Importação de outros serviços
 
-Em Ajustes → Conta e backup, importe o ZIP oficial do Letterboxd sem descompactar (filmes vistos, watchlist, diário, notas e resenhas), CSV, Trakt JSON ou MyAnimeList XML. O ZIP não importa dados excluídos, tags ou listas personalizadas; apenas a última resenha por filme é mantida. Revise a prévia e a política de conflitos antes de confirmar.
+Em Perfil → Ajustes → Importar e exportar, importe o ZIP oficial do Letterboxd sem descompactar (filmes vistos, watchlist, diário, notas e resenhas), CSV, Trakt JSON ou MyAnimeList XML. O ZIP não importa dados excluídos, tags ou listas personalizadas; apenas a última resenha por filme é mantida. Revise a prévia e a política de conflitos antes de confirmar.
 
 ## Arquitetura
 

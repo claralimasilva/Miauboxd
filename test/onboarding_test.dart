@@ -26,7 +26,7 @@ void main() {
       expect(find.text('Começar a usar'), findsNothing);
       expect(find.text('Catálogo de obras'), findsOneWidget);
       expect(
-        find.textContaining('Ajustes → Catálogos e disponibilidade'),
+        find.textContaining('Ajustes → Catálogo e disponibilidade'),
         findsOneWidget,
       );
       expect(find.text('Chave OMDb'), findsNothing);

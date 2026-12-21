@@ -333,7 +333,7 @@ class _SocialProfilePageState extends State<SocialProfilePage> {
             ),
           if (_user == null && !_busy) ...[
             if (_error == null)
-              const Text('Entre na Conta Miau em Ajustes → Conta e backup.'),
+              const Text('Entre em Perfil → Ajustes → Conta Miau.'),
             OutlinedButton(
               onPressed: _load,
               child: const Text('Tentar novamente'),

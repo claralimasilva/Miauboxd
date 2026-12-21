@@ -22,11 +22,13 @@ class BackupPanel extends StatefulWidget {
     super.key,
     required this.entries,
     required this.restore,
+    this.showCloud = true,
     this.resetLocal,
     this.onSignedOut,
     this.onConnected,
   });
   final List<MediaEntry> entries;
+  final bool showCloud;
   final Future<bool> Function()? resetLocal;
   final VoidCallback? onSignedOut;
   final VoidCallback? onConnected;
@@ -327,13 +329,14 @@ class _BackupPanelState extends State<BackupPanel> {
   Widget build(BuildContext context) => Card(
     child: Column(
       children: [
-        CloudBackupPanel(
-          entries: widget.entries,
-          restore: widget.restore,
-          resetLocal: widget.resetLocal,
-          onSignedOut: widget.onSignedOut,
-          onConnected: widget.onConnected,
-        ),
+        if (widget.showCloud)
+          CloudBackupPanel(
+            entries: widget.entries,
+            restore: widget.restore,
+            resetLocal: widget.resetLocal,
+            onSignedOut: widget.onSignedOut,
+            onConnected: widget.onConnected,
+          ),
         ListTile(
           leading: const Icon(Icons.file_upload_rounded),
           title: const Text('Exportar backup'),

@@ -42,13 +42,15 @@ void main() {
       ExpansionTile,
       'Aplicativo e armazenamento',
     );
-    await tester.scrollUntilVisible(maintenance, 150);
-    await tester.ensureVisible(find.text('Aplicativo e armazenamento'));
-    await tester.tap(find.text('Aplicativo e armazenamento'));
+    final maintenanceTitle = find
+        .text('Aplicativo e armazenamento')
+        .hitTestable();
+    await tester.scrollUntilVisible(maintenanceTitle, 100);
+    expect(maintenance, findsOneWidget);
+    await tester.tap(maintenanceTitle);
     await tester.pumpAndSettle();
     expect(find.text('Verificar atualizações'), findsOneWidget);
-    await tester.ensureVisible(find.text('Aplicativo e armazenamento'));
-    await tester.tap(find.text('Aplicativo e armazenamento'));
+    await tester.tap(maintenanceTitle);
     await tester.pumpAndSettle();
     await tester.drag(
       find.byKey(const ValueKey('settings-scroll')),
@@ -83,6 +85,53 @@ void main() {
     await openSettings();
     await tester.ensureVisible(appearance);
     expect(find.widgetWithText(ChoiceChip, 'Escuro'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('profile settings separate the account, catalog and local data', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(MiauboxdApp(prefs: prefs));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Perfil'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Ajustes'));
+    await tester.pumpAndSettle();
+
+    Future<void> toggle(String title) async {
+      final group = find.widgetWithText(ExpansionTile, title);
+      final heading = find.text(title).hitTestable();
+      await tester.scrollUntilVisible(heading, 120);
+      expect(group, findsOneWidget);
+      await tester.tap(heading);
+      // The account panel may keep animating while it loads its session.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    await toggle('Conta Miau');
+    expect(find.text('Exportar backup'), findsNothing);
+    await toggle('Conta Miau');
+    await toggle('Alertas e lembretes');
+    expect(find.text('Lembretes por obra'), findsOneWidget);
+    await toggle('Alertas e lembretes');
+    await toggle('Catálogo e disponibilidade');
+    expect(find.text('KOSync'), findsOneWidget);
+    expect(find.text('Revisar capas e sinopses'), findsOneWidget);
+    await toggle('Catálogo e disponibilidade');
+    await toggle('Importar e exportar');
+    expect(find.text('Exportar backup'), findsOneWidget);
+    expect(find.text('Importar backup'), findsOneWidget);
+    expect(find.text('Exportar CSV'), findsOneWidget);
+    expect(find.text('Exportar livros para o Papel Amassado'), findsOneWidget);
+    expect(find.text('Importar de outros serviços'), findsOneWidget);
+    expect(find.text('Incluir chaves e credenciais'), findsOneWidget);
+    expect(find.text('KOSync'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

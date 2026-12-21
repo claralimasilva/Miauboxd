@@ -194,11 +194,7 @@ class _EntryDialogState extends State<EntryDialog> {
     text: currentEntry?.bookPublisher,
   );
   late final bookPercent = TextEditingController(
-    text:
-        (currentEntry?.total == 0
-            ? currentEntry?.bookProgressPercent?.toString()
-            : null) ??
-        '',
+    text: currentEntry?.bookExplicitPercent?.toString() ?? '',
   );
   late final review = TextEditingController(text: currentEntry?.review);
   late final storyPercent = TextEditingController(
@@ -291,7 +287,10 @@ class _EntryDialogState extends State<EntryDialog> {
     }
   }
 
-  Future<void> _matchMetadata({bool replaceBrokenPoster = false}) async {
+  Future<void> _matchMetadata({
+    bool replaceBrokenPoster = false,
+    bool editBookMetadata = false,
+  }) async {
     if (title.text.trim().length < 2) {
       _showFeedback(
         'Informe o título da obra antes de pesquisar.',
@@ -342,11 +341,87 @@ class _EntryDialogState extends State<EntryDialog> {
       'title': title.text.trim(),
       'synopsis': synopsis.text,
     });
-    final next = fillMissingWorkMetadata(
+    var next = fillMissingWorkMetadata(
       base,
       candidate,
       replaceBrokenPoster: replaceBrokenPoster,
     );
+    if (editBookMetadata && original != null) {
+      final coverUri = Uri.tryParse(candidate.poster);
+      final cover =
+          coverUri?.scheme == 'https' &&
+          coverUri != null &&
+          coverUri.host.isNotEmpty &&
+          coverUri.userInfo.isEmpty &&
+          candidate.poster != base.poster;
+      final summary =
+          candidate.synopsis.trim().isNotEmpty &&
+          candidate.synopsis.trim() != base.synopsis.trim();
+      if (!cover && !summary) {
+        _showFeedback('A fonte não trouxe uma capa ou sinopse diferente.');
+        return;
+      }
+      var useCover = cover && base.poster.trim().isEmpty;
+      var useSummary = summary && base.synopsis.trim().isEmpty;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => StatefulBuilder(
+          builder: (context, update) => AlertDialog(
+            title: const Text('Escolher o que atualizar'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(candidate.title),
+                  if (cover)
+                    CheckboxListTile(
+                      title: const Text('Usar esta capa'),
+                      subtitle: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Image.network(
+                          candidate.poster,
+                          height: 112,
+                          errorBuilder: (_, _, _) =>
+                              const Text('Prévia da capa indisponível'),
+                        ),
+                      ),
+                      value: useCover,
+                      onChanged: (value) =>
+                          update(() => useCover = value ?? false),
+                    ),
+                  if (summary)
+                    CheckboxListTile(
+                      title: const Text('Usar esta sinopse'),
+                      subtitle: Text(candidate.synopsis),
+                      value: useSummary,
+                      onChanged: (value) =>
+                          update(() => useSummary = value ?? false),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: useCover || useSummary
+                    ? () => Navigator.pop(context, true)
+                    : null,
+                child: const Text('Aplicar seleção'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      next = MediaEntry.fromJson({
+        ...base.toJson(),
+        if (useCover) 'poster': candidate.poster,
+        if (useSummary) 'synopsis': candidate.synopsis,
+      });
+    }
     if (replaceBrokenPoster && next.poster == base.poster) {
       _showFeedback(
         'A fonte não forneceu uma capa diferente. Tente outra correspondência.',
@@ -361,7 +436,7 @@ class _EntryDialogState extends State<EntryDialog> {
     setState(() {
       currentEntry = next;
       synopsis.text = next.synopsis;
-      if (book && next.total > 0) {
+      if (book && (!editBookMetadata || original == null) && next.total > 0) {
         total.text = '${next.total}';
         progress.text = '${next.progress}';
       }
@@ -625,9 +700,7 @@ class _EntryDialogState extends State<EntryDialog> {
     setState(() {
       status = next.status;
       progress.text = '${next.progress}';
-      bookPercent.text = next.total > 0
-          ? ''
-          : '${next.bookProgressPercent ?? 0}';
+      bookPercent.text = next.bookExplicitPercent?.toString() ?? '';
     });
   }
 
@@ -1098,17 +1171,22 @@ class _EntryDialogState extends State<EntryDialog> {
       if (!bookFanfic &&
           status != MediaStatus.notGame &&
           (currentEntry == null ||
+              book ||
               missingWorkMetadata(currentEntry!) ||
               currentEntry!.source.isEmpty)) ...[
         const SizedBox(height: 8),
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
-            onPressed: _adding ? null : _matchMetadata,
+            onPressed: _adding
+                ? null
+                : () => _matchMetadata(editBookMetadata: book),
             icon: const Icon(Icons.manage_search_rounded),
             label: Text(
               currentEntry == null
                   ? 'Buscar correspondência no catálogo'
+                  : book
+                  ? 'Buscar ou trocar capa e sinopse'
                   : 'Completar capa e sinopse',
             ),
           ),
@@ -1297,31 +1375,37 @@ class _EntryDialogState extends State<EntryDialog> {
                           ? 'Total inválido'
                           : null,
                     ),
-                    if ((int.tryParse(total.text) ?? 0) == 0)
-                      TextFormField(
-                        controller: bookPercent,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Progresso de leitura (%)',
-                        ),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return null;
-                          }
-                          final percent = int.tryParse(value);
-                          return percent == null || percent < 0 || percent > 100
-                              ? 'Informe um valor de 0 a 100'
-                              : null;
-                        },
-                      )
-                    else
+                    if (currentEntry?.bookProgressLabel case final label?)
+                      Text(label),
+                    TextFormField(
+                      controller: bookPercent,
+                      onChanged: (_) => setState(() {}),
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Progresso de leitura (%)',
+                        helperText: 'Deixe vazio para usar as páginas lidas.',
+                      ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return null;
+                        }
+                        final percent = int.tryParse(value);
+                        return percent == null || percent < 0 || percent > 100
+                            ? 'Informe um valor de 0 a 100'
+                            : null;
+                      },
+                    ),
+                    if ((int.tryParse(total.text) ?? 0) > 0)
                       TextFormField(
                         controller: progress,
+                        enabled: bookPercent.text.trim().isEmpty,
+                        onChanged: (_) => setState(() {}),
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(
                           labelText: 'Páginas lidas',
                         ),
                         validator: (value) {
+                          if (bookPercent.text.trim().isNotEmpty) return null;
                           final count = int.tryParse(value ?? '') ?? -1;
                           final limit = int.tryParse(total.text) ?? 0;
                           return count < 0 || count > limit
@@ -1484,16 +1568,24 @@ class _EntryDialogState extends State<EntryDialog> {
                   if (status == MediaStatus.completed && count > 0) {
                     watched = count;
                   }
-                  final percent = book && count == 0
-                      ? (status == MediaStatus.completed
-                            ? 100
-                            : int.tryParse(bookPercent.text.trim()))
-                      : null;
+                  final enteredPercent = int.tryParse(bookPercent.text.trim());
+                  final percent = !book
+                      ? null
+                      : status == MediaStatus.completed
+                      ? (count == 0 || enteredPercent != null ? 100 : null)
+                      : enteredPercent;
+                  final nextReading =
+                      percent ??
+                      (count > 0
+                          ? ((watched * 100) ~/ count).clamp(0, 100)
+                          : null);
                   final changedReading =
                       book &&
-                      (watched != (currentEntry?.progress ?? 0) ||
-                          (count == 0 &&
-                              percent != currentEntry?.bookProgressPercent));
+                      (currentEntry != null || (nextReading ?? 0) > 0) &&
+                      (nextReading != currentEntry?.bookProgressPercent ||
+                          (percent == null &&
+                              count > 0 &&
+                              watched != (currentEntry?.progress ?? 0)));
                   final finishedBook =
                       book &&
                       status == MediaStatus.completed &&

@@ -153,11 +153,24 @@ class MediaEntry {
       _MediaEpisodeProgress(this).unmarkEpisodes(numbers);
   void startRewatch() => _MediaEpisodeProgress(this).startRewatch();
 
+  int? get bookExplicitPercent => kind == MediaKind.book ? _bookPercent : null;
+
   int? get bookProgressPercent => kind != MediaKind.book
       ? null
-      : total > 0
-      ? ((progress * 100) ~/ total).clamp(0, 100).toInt()
-      : _bookPercent;
+      : _bookPercent ??
+            (total > 0
+                ? ((progress * 100) ~/ total).clamp(0, 100).toInt()
+                : null);
+
+  String? get bookProgressLabel {
+    final percent = bookProgressPercent;
+    if (percent == null) return null;
+    if (total <= 0) return '$percent% lido';
+    if (_bookPercent != null) {
+      return '$percent% lido · edição de $total páginas';
+    }
+    return '$percent% lido · ${progress.clamp(0, total)} de $total páginas';
+  }
 
   /// Update reading without creating fake episode records.
   void setBookProgress(int pages, {DateTime? at}) {
@@ -173,13 +186,8 @@ class MediaEntry {
 
   void setBookProgressPercent(int percent, {DateTime? at}) {
     if (kind != MediaKind.book) return;
-    final value = percent.clamp(0, 100);
-    if (total > 0) {
-      final pages = (total * value) ~/ 100;
-      setBookProgress(pages, at: at);
-      return;
-    }
-    if (_bookPercent == value) return;
+    final value = percent.clamp(0, 100).toInt();
+    if (bookProgressPercent == value && _bookPercent != null) return;
     _bookPercent = value;
     _setReadingStatus(value > 0, value == 100, at);
   }

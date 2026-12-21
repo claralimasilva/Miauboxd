@@ -220,6 +220,54 @@ void main() {
     },
   );
 
+  testWidgets('book accepts exactly 74 percent without a page number', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1050));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    MediaEntry? saved;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                saved = await showDialog<MediaEntry>(
+                  context: context,
+                  builder: (_) => EntryDialog(
+                    kind: MediaKind.book,
+                    entry: MediaEntry(
+                      id: 'reading-percent-74',
+                      title: 'Livro de teste',
+                      kind: MediaKind.book,
+                      status: MediaStatus.active,
+                      total: 320,
+                    ),
+                    isSaved: true,
+                  ),
+                );
+              },
+              child: const Text('Abrir livro'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Abrir livro'));
+    await tester.pumpAndSettle();
+    final percent = find.widgetWithText(TextField, 'Progresso de leitura (%)');
+    await tester.ensureVisible(percent);
+    await tester.enterText(percent, '74');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Salvar'));
+    await tester.pumpAndSettle();
+    expect(saved?.bookProgressPercent, 74);
+    expect(saved?.progress, 0);
+    expect(saved?.total, 320);
+    expect(saved?.status, MediaStatus.active);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('work footer wraps safely at a large text size', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 720));
     tester.platformDispatcher.textScaleFactorTestValue = 2.3;
