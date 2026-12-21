@@ -149,7 +149,9 @@ class EpubShelf {
   static Future<Uint8List?> readCover(String bookId) async {
     try {
       final storageKey = await key(bookId);
-      final bytes = await store.readCover(storageKey);
+      final bytes =
+          await store.readFanficCover(storageKey) ??
+          await store.readCover(storageKey);
       return await key(bookId) == storageKey ? bytes : null;
     } catch (_) {
       return null;
@@ -374,7 +376,7 @@ class _EpubLocalCoverState extends State<EpubLocalCover> {
                 child: Image.memory(
                   image,
                   fit: BoxFit.cover,
-                  semanticLabel: 'Capa do EPUB',
+                  semanticLabel: 'Capa local do livro',
                   errorBuilder: (context, error, stack) =>
                       const SizedBox.shrink(),
                 ),
@@ -387,7 +389,10 @@ class _EpubLocalCoverState extends State<EpubLocalCover> {
   );
 }
 
-Future<Uint8List?> _bookCoverPreview(Uint8List original) async {
+Future<Uint8List?> _bookCoverPreview(
+  Uint8List original, {
+  bool requireStill = false,
+}) async {
   ui.ImmutableBuffer? buffer;
   ui.ImageDescriptor? descriptor;
   ui.Codec? codec;
@@ -402,6 +407,7 @@ Future<Uint8List?> _bookCoverPreview(Uint8List original) async {
       targetWidth: width >= height && width > 420 ? 420 : null,
       targetHeight: height > width && height > 420 ? 420 : null,
     );
+    if (requireStill && codec.frameCount != 1) return null;
     image = (await codec.getNextFrame()).image;
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     if (data == null || data.lengthInBytes > LocalEpubStore.maxCoverBytes) {
@@ -416,6 +422,164 @@ Future<Uint8List?> _bookCoverPreview(Uint8List original) async {
     descriptor?.dispose();
     buffer?.dispose();
   }
+}
+
+/// Pick and preview without sending the image or attaching it to MediaEntry.
+class FanficLocalCoverActions extends StatefulWidget {
+  const FanficLocalCoverActions({super.key, required this.bookId});
+  final String bookId;
+
+  @override
+  State<FanficLocalCoverActions> createState() =>
+      _FanficLocalCoverActionsState();
+}
+
+class _FanficLocalCoverActionsState extends State<FanficLocalCoverActions> {
+  static const _maxInput = 8 * 1024 * 1024;
+  bool _busy = false;
+
+  Future<void> _edit({bool remove = false}) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final bookId = widget.bookId;
+    final owner = MiauCloud.localAccountRevision.value;
+    bool active() =>
+        mounted &&
+        widget.bookId == bookId &&
+        owner == MiauCloud.localAccountRevision.value;
+    try {
+      final key = await EpubShelf.key(bookId, fresh: true);
+      if (!active()) return;
+      Uint8List? preview;
+      if (remove) {
+        if (await EpubShelf.store.readFanficCover(key) == null || !active()) {
+          if (active()) _message('Esta fanfic não tem capa personalizada.');
+          return;
+        }
+      } else {
+        final result = await FilePicker.platform.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
+          withData: false,
+          withReadStream: true,
+        );
+        final file = result?.files.single;
+        if (!active() || file == null) return;
+        final stream = file.readStream;
+        if (stream == null || file.size <= 0 || file.size > _maxInput) {
+          throw const FormatException(
+            'Escolha um JPG, PNG ou WebP de até 8 MiB.',
+          );
+        }
+        final input = BytesBuilder(copy: false);
+        await for (final chunk in stream) {
+          if (!active()) return;
+          if (chunk.length > _maxInput - input.length) {
+            throw const FormatException('A imagem ultrapassa 8 MiB.');
+          }
+          input.add(chunk);
+        }
+        final bytes = input.takeBytes();
+        if (!_supportedFanficCover(bytes)) {
+          throw const FormatException('A imagem precisa ser JPG, PNG ou WebP.');
+        }
+        preview = await _bookCoverPreview(bytes, requireStill: true);
+        if (preview == null) {
+          throw const FormatException(
+            'Não foi possível preparar esta imagem. Tente uma menor.',
+          );
+        }
+      }
+      if (!mounted || !active()) return;
+      final image = preview;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(
+            remove ? 'Remover capa personalizada?' : 'Prévia da capa',
+          ),
+          content: image == null
+              ? const Text(
+                  'O arquivo de leitura e o progresso não serão alterados.',
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Image.memory(image, height: 180, fit: BoxFit.contain),
+                    const Text(
+                      'A capa fica só neste dispositivo, nesta conta.',
+                    ),
+                  ],
+                ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(remove ? 'Remover capa' : 'Aplicar'),
+            ),
+          ],
+        ),
+      );
+      if (!active() ||
+          confirmed != true ||
+          await EpubShelf.key(bookId, fresh: true) != key ||
+          !active()) {
+        return;
+      }
+      await EpubShelf.store.writeFanficCover(key, preview);
+      if (active()) {
+        EpubShelf.revision.value++;
+        _message(
+          remove ? 'Capa personalizada removida.' : 'Capa personalizada salva.',
+        );
+      }
+    } on FormatException catch (error) {
+      if (active()) _message(error.message.toString());
+    } catch (_) {
+      if (active()) {
+        _message('Não foi possível salvar a capa neste dispositivo.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _message(String message) {
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.center,
+    children: [
+      TextButton.icon(
+        onPressed: _busy ? null : _edit,
+        icon: const Icon(Icons.add_photo_alternate_outlined),
+        label: const Text('Escolher capa da fanfic'),
+      ),
+      TextButton(
+        onPressed: _busy ? null : () => _edit(remove: true),
+        child: const Text('Remover capa personalizada'),
+      ),
+    ],
+  );
+}
+
+bool _supportedFanficCover(Uint8List bytes) {
+  bool has(int offset, List<int> signature) =>
+      bytes.length >= offset + signature.length &&
+      List.generate(
+        signature.length,
+        (i) => bytes[offset + i],
+      ).asMap().entries.every((entry) => entry.value == signature[entry.key]);
+  return has(0, const [0xff, 0xd8, 0xff]) ||
+      has(0, const [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) ||
+      (has(0, const [0x52, 0x49, 0x46, 0x46]) &&
+          has(8, const [0x57, 0x45, 0x42, 0x50]));
 }
 
 /// A small local-availability badge, with no remote check or EPUB read.
