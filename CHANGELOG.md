@@ -1,5 +1,6 @@
 # Melhorias nos livros
 
+- Os botões físicos de volume no Android usam o controle de páginas em EPUB, HTML e PDF quando a opção está ativa. Fora do leitor, os botões continuam controlando o som.
 - EPUB e HTML abrem sem barras. Toque no meio para mostrar os controles e nas laterais para mudar de trecho. Em **Aparência da leitura**, ajuste as margens ou desligue os toques laterais.
 - Quando uma fonte compatível já vem dentro do EPUB, escolha **Padrão do livro** para usá-la ou selecione outra fonte.
 - No leitor de EPUB, o título do capítulo não se repete no início, e o recuo fica só na primeira linha. Se o texto justificado tiver espaços grandes, ajuste isso em **Aparência da leitura**.

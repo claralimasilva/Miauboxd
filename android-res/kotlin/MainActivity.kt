@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.Process
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.provider.OpenableColumns
+import android.view.KeyEvent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -24,6 +25,79 @@ import java.io.File
 import java.io.ByteArrayOutputStream
 
 class MainActivity : FlutterActivity() {
+    private var readerVolumeChannel: MethodChannel? = null
+    private val readerVolumeGate = ReaderVolumeKeyGate()
+    private var readerActivityResumed = false
+
+    override fun onResume() {
+        super.onResume()
+        readerActivityResumed = true
+    }
+
+    override fun onPause() {
+        readerActivityResumed = false
+        readerVolumeGate.disarm()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        readerActivityResumed = false
+        readerVolumeGate.disarm()
+        super.onStop()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) readerVolumeGate.resetPresses()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val channel = readerVolumeChannel ?: return super.dispatchKeyEvent(event)
+        val delta = when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_DOWN -> 1
+            KeyEvent.KEYCODE_VOLUME_UP -> -1
+            else -> return super.dispatchKeyEvent(event)
+        }
+        if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) {
+            return super.dispatchKeyEvent(event)
+        }
+        val decision = readerVolumeGate.key(
+            delta = delta,
+            device = event.deviceId,
+            down = event.action == KeyEvent.ACTION_DOWN,
+            repeat = event.repeatCount > 0,
+            canceled = event.isCanceled,
+            available = readerActivityResumed && hasWindowFocus(),
+        )
+        decision.turn?.let { turn ->
+            channel.invokeMethod(
+                "turn",
+                mapOf("lease" to turn.lease, "delta" to turn.delta),
+                object : MethodChannel.Result {
+                    override fun success(result: Any?) {
+                        if (result != true) readerVolumeGate.disarm(turn.lease)
+                    }
+
+                    override fun error(code: String, message: String?, details: Any?) {
+                        readerVolumeGate.disarm(turn.lease)
+                    }
+
+                    override fun notImplemented() {
+                        readerVolumeGate.disarm(turn.lease)
+                    }
+                },
+            )
+        }
+        return if (decision.consumed) true else super.dispatchKeyEvent(event)
+    }
+
+    override fun cleanUpFlutterEngine(engine: FlutterEngine) {
+        readerVolumeGate.disarm()
+        readerVolumeChannel?.setMethodCallHandler(null)
+        readerVolumeChannel = null
+        super.cleanUpFlutterEngine(engine)
+    }
+
     private var permissionResult: MethodChannel.Result? = null
     private var releaseChannel: MethodChannel? = null
     private var pendingReleaseEntry: String? = null
@@ -165,6 +239,23 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        readerVolumeGate.disarm()
+        readerVolumeChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/reader_volume")
+        readerVolumeChannel?.setMethodCallHandler { call, result ->
+            val lease = (call.arguments as? Number)?.toLong()
+            when {
+                lease == null || lease <= 0 -> result.error("ARG", "Invalid reader lease", null)
+                call.method == "arm" -> {
+                    if (readerActivityResumed) readerVolumeGate.arm(lease)
+                    result.success(readerActivityResumed)
+                }
+                call.method == "disarm" -> {
+                    readerVolumeGate.disarm(lease)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
         captureOAuthCallback(intent)
         captureProfileLink(intent)
         captureCsvShare(intent)
