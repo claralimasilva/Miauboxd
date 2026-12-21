@@ -226,13 +226,8 @@ extension _LibraryCards on _LibraryScreenState {
                                       }
                                     },
                                   ),
-                                if (item.kind == MediaKind.book &&
-                                    item.bookProgressPercent != null)
-                                  Text(
-                                    item.total > 0
-                                        ? '${item.progress}/${item.total} páginas'
-                                        : '${item.bookProgressPercent}% lido',
-                                  ),
+                                if (item.bookProgressLabel case final label?)
+                                  Text(label),
                                 if (item.episodic && item.total > 0) ...[
                                   const SizedBox(height: 3),
                                   Row(

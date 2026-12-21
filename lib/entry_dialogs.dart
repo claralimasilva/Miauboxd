@@ -194,11 +194,7 @@ class _EntryDialogState extends State<EntryDialog> {
     text: currentEntry?.bookPublisher,
   );
   late final bookPercent = TextEditingController(
-    text:
-        (currentEntry?.total == 0
-            ? currentEntry?.bookProgressPercent?.toString()
-            : null) ??
-        '',
+    text: currentEntry?.bookExplicitPercent?.toString() ?? '',
   );
   late final review = TextEditingController(text: currentEntry?.review);
   late final storyPercent = TextEditingController(
@@ -625,9 +621,7 @@ class _EntryDialogState extends State<EntryDialog> {
     setState(() {
       status = next.status;
       progress.text = '${next.progress}';
-      bookPercent.text = next.total > 0
-          ? ''
-          : '${next.bookProgressPercent ?? 0}';
+      bookPercent.text = next.bookExplicitPercent?.toString() ?? '';
     });
   }
 
@@ -1295,12 +1289,15 @@ class _EntryDialogState extends State<EntryDialog> {
                           ? 'Total inválido'
                           : null,
                     ),
-                    if ((int.tryParse(total.text) ?? 0) == 0)
-                      TextFormField(
+                    if (currentEntry?.bookProgressLabel case final label?)
+                      Text(label),
+                    TextFormField(
                         controller: bookPercent,
+                        onChanged: (_) => setState(() {}),
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(
                           labelText: 'Progresso de leitura (%)',
+                          helperText: 'Deixe vazio para usar as páginas lidas.',
                         ),
                         validator: (value) {
                           if (value == null || value.trim().isEmpty) {
@@ -1311,15 +1308,18 @@ class _EntryDialogState extends State<EntryDialog> {
                               ? 'Informe um valor de 0 a 100'
                               : null;
                         },
-                      )
-                    else
+                      ),
+                    if ((int.tryParse(total.text) ?? 0) > 0)
                       TextFormField(
                         controller: progress,
+                        enabled: bookPercent.text.trim().isEmpty,
+                        onChanged: (_) => setState(() {}),
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(
                           labelText: 'Páginas lidas',
                         ),
                         validator: (value) {
+                          if (bookPercent.text.trim().isNotEmpty) return null;
                           final count = int.tryParse(value ?? '') ?? -1;
                           final limit = int.tryParse(total.text) ?? 0;
                           return count < 0 || count > limit
@@ -1482,16 +1482,20 @@ class _EntryDialogState extends State<EntryDialog> {
                   if (status == MediaStatus.completed && count > 0) {
                     watched = count;
                   }
-                  final percent = book && count == 0
-                      ? (status == MediaStatus.completed
-                            ? 100
-                            : int.tryParse(bookPercent.text.trim()))
-                      : null;
+                  final enteredPercent = int.tryParse(bookPercent.text.trim());
+                  final percent = !book
+                      ? null
+                      : status == MediaStatus.completed
+                      ? (count == 0 || enteredPercent != null ? 100 : null)
+                      : enteredPercent;
+                  final nextReading = percent ??
+                      (count > 0 ? ((watched * 100) ~/ count).clamp(0, 100) : null);
                   final changedReading =
                       book &&
-                      (watched != (currentEntry?.progress ?? 0) ||
-                          (count == 0 &&
-                              percent != currentEntry?.bookProgressPercent));
+                      (currentEntry != null || (nextReading ?? 0) > 0) &&
+                      (nextReading != currentEntry?.bookProgressPercent ||
+                          (percent == null && count > 0 &&
+                              watched != (currentEntry?.progress ?? 0)));
                   final finishedBook =
                       book &&
                       status == MediaStatus.completed &&

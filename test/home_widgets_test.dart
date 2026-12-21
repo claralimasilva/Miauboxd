@@ -76,7 +76,7 @@ void main() {
       'title': 'Páginas abertas',
       'author': 'Uma autora',
       'image': '',
-      'detail': '62 de 200 páginas',
+      'detail': '31% lido · 62 de 200 páginas',
       'percent': 31,
     });
   });
@@ -97,7 +97,7 @@ void main() {
     );
     final reading =
         homeWidgetSnapshot([book], [], theme: 'rose')['reading'] as Map;
-    expect(reading['detail'], '42%');
+    expect(reading['detail'], '42% lido');
     expect(reading['percent'], 42);
     final open =
         homeWidgetSnapshot([unknown], [], theme: 'rose')['reading'] as Map;

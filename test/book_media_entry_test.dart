@@ -50,6 +50,26 @@ void main() {
     expect(restored.status, MediaStatus.active);
   });
 
+  test('reported ebook percentage survives a known edition length', () {
+    final entry = book(total: 7)..setBookProgressPercent(42);
+    final restored = decodeLibrary(encodeLibrary([entry])).single;
+    expect(restored.bookProgressPercent, 42);
+    expect(restored.progress, 0);
+    expect(restored.bookProgressLabel, '42% lido · edição de 7 páginas');
+    restored.setBookProgress(3);
+    expect(restored.bookExplicitPercent, isNull);
+    expect(restored.bookProgressLabel, '42% lido · 3 de 7 páginas');
+  });
+
+  test('zero and unknown progress are distinct', () {
+    final entry = book(total: 0);
+    expect(entry.bookProgressLabel, isNull);
+    entry.setBookProgressPercent(0);
+    expect(entry.bookProgressLabel, '0% lido');
+    entry.setBookProgressPercent(100);
+    expect(entry.bookProgressLabel, '100% lido');
+  });
+
   test('same title does not collapse different editions', () {
     expect(sameCatalogWork(book(), book(isbn: '9780140328721')), isTrue);
     expect(sameCatalogWork(book(), book(isbn: '0140328726')), isTrue);
