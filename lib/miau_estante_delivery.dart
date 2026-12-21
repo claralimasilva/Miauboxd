@@ -116,9 +116,7 @@ final class MiauEstanteHttpsDelivery implements MiauEstanteDelivery {
     String? cursor;
     String? found;
     for (var page = 0; page < 8; page++) {
-      final result = await _post(scope, 'list', {
-        if (cursor != null) 'cursor': cursor,
-      });
+      final result = await _post(scope, 'list', {'cursor': ?cursor});
       await _check(scope, () => true);
       final items = result['items'];
       if (items is! List) throw const FormatException('Catálogo inválido.');
