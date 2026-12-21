@@ -625,10 +625,8 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
       final revision = SocialConnections.revision;
       final own = _own;
       final position = allowCache ? _cache.position(widget.user, own) : 0.0;
-      // Only the home popup reuses friends' summary rows, for the existing
-      // two-minute TTL. The account and local connection revision are checked;
-      // opening individual works, reviews and threads still reauthorizes them.
-      final cacheAllowed = own || widget.popup;
+      // A new open must recheck server membership; only personal rows are cached.
+      final cacheAllowed = own;
       final cached = allowCache && cacheAllowed && !append
           ? _cache.read(widget.user, own)
           : null;
@@ -638,6 +636,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
             expectedUser: widget.user,
             offset: append ? _offset : 0,
             own: own,
+            friendsOnly: true,
           );
       await _cloud.requireAccount(expectedUser: widget.user);
       if (revision != SocialConnections.revision) {
@@ -722,6 +721,7 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
         event,
         expectedUser: widget.user,
         own: _own,
+        friendsOnly: true,
       );
       if (!mounted) return;
       if (review == null) {
@@ -981,6 +981,16 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                       : () async {
                           setState(() => _busy = true);
                           try {
+                            if (!_own &&
+                                !await _library.friendEventVisible(
+                                  event,
+                                  expectedUser: widget.user,
+                                )) {
+                              if (mounted) {
+                                setState(() => _events.remove(event));
+                              }
+                              return;
+                            }
                             final catalog = await resolveSharedCatalog(
                               event.work,
                             );
@@ -1000,6 +1010,14 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                                 }
                               },
                             );
+                          } catch (error) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(AppFailure.describe(error)),
+                                ),
+                              );
+                            }
                           } finally {
                             if (mounted) setState(() => _busy = false);
                           }

@@ -32,7 +32,9 @@ class MainActivity : FlutterActivity() {
     private var pendingProfileHandle: String? = null
     private var pendingWorkLink: String? = null
     private var pendingSocialInbox = false
+    private var pendingSocialFriendAction: Map<String, String>? = null
     private var pendingSocialFeed = false
+    private var pendingFriendsFeed = false
     private var pendingPricePromotions = false
     private var pendingCsv: Pair<Uri?, Boolean>? = null
 
@@ -143,9 +145,12 @@ class MainActivity : FlutterActivity() {
         captureProfileLink(intent)
         captureCsvShare(intent)
         setIntent(intent)
-        if (intent.action == SocialPush.OPEN) {
+        if (intent.action == SocialPush.OPEN || intent.action == SocialPush.FRIEND_ACTION) {
+            pendingSocialFriendAction = SocialPush.consumeFriendAction(this, intent)
+            if (intent.action == SocialPush.FRIEND_ACTION) intent.data = null
             pendingSocialInbox = true
             pendingSocialFeed = intent.getBooleanExtra("socialFeed", false)
+            pendingFriendsFeed = intent.action == SocialPush.OPEN && intent.getBooleanExtra("friendsFeed", false)
             pendingPricePromotions = intent.getBooleanExtra("pricePromotions", false)
             releaseChannel?.invokeMethod("socialInboxOpened", null)
         }
@@ -165,8 +170,11 @@ class MainActivity : FlutterActivity() {
         captureCsvShare(intent)
         pendingReleaseEntry = intent?.getStringExtra("releaseEntryId")
         pendingReadingWidgetEntry = intent?.getStringExtra("readingWidgetEntryId")
-        pendingSocialInbox = intent?.action == SocialPush.OPEN
+        pendingSocialInbox = intent?.action == SocialPush.OPEN || intent?.action == SocialPush.FRIEND_ACTION
+        pendingSocialFriendAction = SocialPush.consumeFriendAction(this, intent)
+        if (intent?.action == SocialPush.FRIEND_ACTION) intent?.data = null
         pendingSocialFeed = pendingSocialInbox && intent?.getBooleanExtra("socialFeed", false) == true
+        pendingFriendsFeed = intent?.action == SocialPush.OPEN && intent?.getBooleanExtra("friendsFeed", false) == true
         pendingPricePromotions = pendingSocialInbox && intent?.getBooleanExtra("pricePromotions", false) == true
         releaseChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "com.clara.miauboxd/app")
         releaseChannel?.setMethodCallHandler { call, result ->
@@ -196,6 +204,7 @@ class MainActivity : FlutterActivity() {
                             val path = call.argument<String>("path")
                             result.success(path != null && verifyApk(path))
                         }
+                        "notificationPermissionPromptState" -> result.success(notificationPermissionPromptState())
                         "requestNotifications" -> {
                             if (Build.VERSION.SDK_INT >= 33 &&
                                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -226,15 +235,24 @@ class MainActivity : FlutterActivity() {
                             pendingPricePromotions = false
                             intent?.removeExtra("pricePromotions")
                         }
+                        "consumeFriendsFeed" -> {
+                            result.success(pendingFriendsFeed)
+                            pendingFriendsFeed = false
+                            intent?.removeExtra("friendsFeed")
+                        }
                         "consumeSocialFeed" -> {
                             result.success(pendingSocialFeed)
                             pendingSocialFeed = false
                             intent?.removeExtra("socialFeed")
                         }
+                        "consumeSocialFriendAction" -> {
+                            result.success(pendingSocialFriendAction)
+                            pendingSocialFriendAction = null
+                        }
                         "consumeSocialInbox" -> {
                             result.success(pendingSocialInbox)
                             pendingSocialInbox = false
-                            if (intent?.action == SocialPush.OPEN) intent?.action = null
+                            if (intent?.action == SocialPush.OPEN || intent?.action == SocialPush.FRIEND_ACTION) intent?.action = null
                         }
                         "scheduleWorkReminders" -> {
                             WorkReminderAlarms.replace(this, call.argument<String>("json") ?: "[]", call.argument<Boolean>("force") ?: false)
@@ -280,10 +298,30 @@ class MainActivity : FlutterActivity() {
         return Build.VERSION.SDK_INT < 24 || manager.areNotificationsEnabled()
     }
 
+    private fun notificationPermissionPromptState(): String {
+        if (notificationsAllowed()) return "allowed"
+        if (Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            return "settings"
+        }
+        val denied = getPreferences(Context.MODE_PRIVATE).getBoolean("notificationPermissionDenied", false)
+        return if (!denied || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+            "request"
+        } else {
+            "settings"
+        }
+    }
+
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
         if (code == 7302) {
-            permissionResult?.success(results.firstOrNull() == PackageManager.PERMISSION_GRANTED && notificationsAllowed())
+            val decision = results.firstOrNull()
+            if (decision != null) {
+                getPreferences(Context.MODE_PRIVATE).edit()
+                    .putBoolean("notificationPermissionDenied", decision != PackageManager.PERMISSION_GRANTED)
+                    .apply()
+            }
+            permissionResult?.success(decision == PackageManager.PERMISSION_GRANTED && notificationsAllowed())
             permissionResult = null
         }
     }

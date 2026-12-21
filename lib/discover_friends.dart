@@ -9,7 +9,7 @@ import 'social_connections_page.dart';
 import 'social_library.dart';
 import 'social_remote_library.dart';
 
-/// Compact, bounded preview. Session-only cache; no polling or cover requests.
+/// Compact, bounded preview. Membership is rechecked on each activation.
 class DiscoverFriends extends StatefulWidget {
   const DiscoverFriends({
     super.key,
@@ -38,8 +38,6 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
   bool _busy = false, _error = false;
   int _generation = 0;
   bool _verified = false;
-  DateTime? _loadedAt;
-  int _loadedRevision = -1;
   @override
   void initState() {
     super.initState();
@@ -64,12 +62,15 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
     super.dispose();
   }
 
-  Future<void> _load({bool force = false}) async {
+  Future<void> _load() async {
     if (!widget.active) return;
     final generation = ++_generation;
     setState(() {
       _busy = true;
       _error = false;
+      _verified = false;
+      _events = [];
+      _revealed.clear();
     });
     try {
       await _cloud.readSession();
@@ -79,31 +80,29 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
         if (user != _user) {
           _feedCache.clear();
           _events = [];
-          _loadedAt = null;
           _revealed.clear();
         }
         _user = user;
-        _verified = true;
       });
       if (user == null) {
         setState(() => _events = []);
         return;
       }
-      if (!force &&
-          _loadedAt != null &&
-          _loadedRevision == SocialConnections.revision &&
-          DateTime.now().difference(_loadedAt!) < const Duration(minutes: 2)) {
-        return;
-      }
       final revision = SocialConnections.revision;
       final events = await SocialLibrary(_cloud)
-          .feed(expectedUser: user, limit: 3);
+          .combinedFeed(expectedUser: user, friendsOnly: true, limit: 3);
       if (!mounted || generation != _generation) return;
+      if (revision != SocialConnections.revision) {
+        setState(() {
+          _events = [];
+          _verified = false;
+        });
+        return;
+      }
       setState(() {
         _events = events;
+        _verified = true;
         _revealed.clear();
-        _loadedAt = DateTime.now();
-        _loadedRevision = revision;
       });
     } catch (_) {
       if (mounted && generation == _generation) {
@@ -111,7 +110,6 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
           _error = true;
           _verified = false;
           _events = [];
-          _loadedAt = null;
         });
       }
     } finally {
@@ -128,12 +126,8 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
       return;
     }
     try {
-      final allowed = await SocialLibrary(_cloud).activityVisible(
-        event.owner,
-        event.work.key,
-        expectedUser: user,
-        at: event.at,
-      );
+      final allowed = await SocialLibrary(_cloud)
+          .friendEventVisible(event, expectedUser: user);
       if (!mounted ||
           generation != _generation ||
           user != _user ||
@@ -179,7 +173,7 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
               ),
       ),
     );
-    if (mounted) await _load(force: true);
+    if (mounted) await _load();
   }
 
   @override
@@ -205,7 +199,7 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
               if (_user != null)
                 IconButton(
                   tooltip: 'Atualizar atividades',
-                  onPressed: _busy ? null : () => _load(force: true),
+                  onPressed: _busy ? null : () => _load(),
                   icon: const Icon(Icons.refresh_rounded),
                 ),
             ],
@@ -217,7 +211,7 @@ class _DiscoverFriendsState extends State<DiscoverFriends> {
             ),
           if (_error) const Text('Atividades indisponíveis. Tente atualizar.'),
           if (!_busy && _user != null && !_error && _events.isEmpty)
-            const Text('Siga pessoas para ver suas atividades aqui.'),
+            const Text('Adicione amigos para ver suas atividades aqui.'),
           for (final event in _verified ? _events : <SocialActivity>[])
             ListTile(
               dense: true,

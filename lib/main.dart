@@ -84,6 +84,7 @@ import 'artist_favorite_widgets.dart';
 import 'search_intent_model.dart';
 import 'social_connections.dart';
 import 'social_profiles.dart';
+import 'notification_opening_gate.dart';
 import 'social_notifications_page.dart';
 import 'social_notifications.dart';
 import 'social_remote_library.dart' show SocialFeedCache, SocialFeedPage;

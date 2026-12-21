@@ -630,27 +630,57 @@ class SocialLibrary {
   Future<List<SocialActivity>> combinedFeed({
     required String expectedUser,
     bool own = false,
+    bool friendsOnly = false,
     int offset = 0,
+    int limit = pageSize,
   }) async {
+    final size = limit.clamp(1, pageSize).toInt();
     final rows = await _request(
-      'rpc/miauboxd_social_feed_v2',
+      friendsOnly && !own
+          ? 'rpc/miauboxd_friend_feed_v1'
+          : 'rpc/miauboxd_social_feed_v2',
       expectedUser,
-      body: {'own': own, 'page_offset': offset, 'page_limit': pageSize},
+      body: {'own': own, 'page_offset': offset, 'page_limit': size},
     );
-    if (rows is! List || rows.length > pageSize) {
+    if (rows is! List || rows.length > size) {
       throw const FormatException('Feed inválido.');
     }
     return rows.map((row) => SocialActivity.fromJson(row as Map)).toList();
+  }
+
+  Future<bool> friendEventVisible(
+    SocialActivity event, {
+    required String expectedUser,
+  }) async {
+    if (event.id.isEmpty) return false;
+    final rows = await _request(
+      'rpc/miauboxd_friend_feed_v1',
+      expectedUser,
+      body: {
+        'own': false,
+        'page_limit': 1,
+        'target_id': event.id,
+        'target_type': event.eventType,
+      },
+    );
+    if (rows is! List || rows.length != 1) return false;
+    final row = SocialActivity.fromJson(rows.single as Map);
+    return row.feedKey == event.feedKey &&
+        row.owner == event.owner &&
+        row.work.key == event.work.key;
   }
 
   Future<SocialActivity?> openFeedReview(
     SocialActivity event, {
     required String expectedUser,
     required bool own,
+    bool friendsOnly = false,
   }) async {
     if (!event.isReview) return null;
     final rows = await _request(
-      'rpc/miauboxd_social_feed_v2',
+      friendsOnly && !own
+          ? 'rpc/miauboxd_friend_feed_v1'
+          : 'rpc/miauboxd_social_feed_v2',
       expectedUser,
       body: {
         'own': own,

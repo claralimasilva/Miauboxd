@@ -3,6 +3,27 @@ import 'dart:convert';
 import 'app_failure.dart';
 import 'cloud_backup.dart';
 import 'integration_http.dart';
+import 'social_connections.dart';
+
+enum FriendshipState { none, sent, received, friends }
+
+enum FriendshipAction { request, cancel, accept, decline, remove }
+
+typedef FriendshipRelation = (FriendshipState state, String? requestId);
+
+class FriendRequestNotice {
+  const FriendRequestNotice(this.id, this.sender, this.name, this.at);
+
+  final String id, sender, name;
+  final DateTime at;
+
+  factory FriendRequestNotice.fromJson(Map row) => FriendRequestNotice(
+    row['request_id'] as String,
+    row['sender_id'] as String,
+    row['display_name'] as String,
+    DateTime.parse(row['requested_at'] as String),
+  );
+}
 
 class SocialNotice {
   const SocialNotice({
@@ -145,6 +166,154 @@ class SocialNotifications {
     }
     return response.body.isEmpty ? null : jsonDecode(response.body);
   }
+
+  // Null means the rollout migration is not installed; an empty row is not
+  // the same thing and must not fall back to legacy follows.
+  Future<FriendshipRelation?> friendship(String user, String other) async {
+    try {
+      final rows = await _request(
+        'rpc/miauboxd_friendship_status',
+        user,
+        method: 'POST',
+        body: {'p_other': other},
+      );
+      if (rows is List && rows.isEmpty) return (FriendshipState.none, null);
+      if (rows is List && rows.length == 1 && rows.single is Map) {
+        final row = rows.single as Map;
+        final requestId = row['request_id'];
+        final state = switch (row['relationship']) {
+          'sent' => FriendshipState.sent,
+          'received' => FriendshipState.received,
+          'friends' => FriendshipState.friends,
+          _ => null,
+        };
+        if (requestId is String && requestId.isNotEmpty && state != null) {
+          return (state, requestId);
+        }
+      }
+      throw const CloudFailure('Amizade indisponível.');
+    } on CloudFailure catch (error) {
+      if (error.code != '404') rethrow;
+      return null;
+    }
+  }
+
+  Future<void> changeFriendship(
+    String user,
+    String other,
+    FriendshipAction action,
+    String? requestId,
+  ) async {
+    if (action != FriendshipAction.request &&
+        (requestId == null || requestId.isEmpty)) {
+      throw const CloudFailure('Atualize o pedido de amizade.');
+    }
+    final result = await _request(
+      'rpc/miauboxd_friendship_change',
+      user,
+      method: 'POST',
+      body: {'p_other': other, 'p_action': action.name, 'p_request': requestId},
+    );
+    if (result == 'rate_limited') {
+      throw const CloudFailure('Muitos pedidos. Aguarde alguns minutos.');
+    }
+    final valid = switch (action) {
+      FriendshipAction.request =>
+        result == 'sent' || result == 'received' || result == 'friends',
+      FriendshipAction.accept => result == 'friends',
+      _ => result == 'none',
+    };
+    // A stale response means another client changed the pair. Always reload.
+    if (!valid && result != 'stale') {
+      throw const CloudFailure('Não foi possível alterar a amizade.');
+    }
+    SocialConnections.revision++;
+  }
+
+  static const friendPageSize = 50;
+
+  Future<List<SocialPerson>> friends(String user, {int offset = 0}) async {
+    final data = await _request(
+      'rpc/miauboxd_my_friends',
+      user,
+      method: 'POST',
+      body: {'p_offset': offset},
+    );
+    if (data is! List) throw const CloudFailure('Amigos indisponíveis.');
+    return [
+      for (final row in data)
+        SocialPerson(
+          id: row['friend_id'] as String,
+          username: row['username'] as String,
+          name: row['display_name'] as String,
+          accepted: true,
+          friendshipRequestId: row['request_id'] as String?,
+        ),
+    ];
+  }
+
+  static const friendRequestPageSize = 50;
+
+  Future<List<FriendRequestNotice>> friendRequests(
+    String user, {
+    int offset = 0,
+  }) async {
+    try {
+      final data = await _request(
+        'rpc/miauboxd_friendship_inbox',
+        user,
+        method: 'POST',
+        body: {'p_offset': offset},
+      );
+      if (data is! List) throw const CloudFailure('Pedidos indisponíveis.');
+      return [for (final row in data) FriendRequestNotice.fromJson(row as Map)];
+    } on CloudFailure catch (error) {
+      if (error.code != '404') rethrow;
+      return const [];
+    }
+  }
+
+  /// Resolve only an incoming request still visible to this account.
+  Future<void> resolvePushFriendRequest(
+    String user,
+    String requestId, {
+    required bool accept,
+  }) async {
+    final requestFormat = RegExp(
+      r'^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$',
+    );
+    if (!requestFormat.hasMatch(requestId)) return;
+    final rows = await _request(
+      'miauboxd_friendships',
+      user,
+      query: {
+        'select': 'requested_by',
+        'request_id': 'eq.$requestId',
+        'accepted_at': 'is.null',
+        'limit': '1',
+      },
+    );
+    if (rows is! List || rows.length != 1 || rows.single is! Map) return;
+    final actor = (rows.single as Map)['requested_by'];
+    if (actor is! String || actor.isEmpty || actor == user) return;
+    await changeFriendship(
+      user,
+      actor,
+      accept ? FriendshipAction.accept : FriendshipAction.decline,
+      requestId,
+    );
+  }
+
+  Future<void> resolveFriendRequest(
+    String user,
+    FriendRequestNotice request, {
+    required bool accept,
+  }) => changeFriendship(
+    user,
+    request.sender,
+    accept ? FriendshipAction.accept : FriendshipAction.decline,
+    request.id,
+  );
 
   Future<SocialInboxStatus> inboxStatus(String user) async {
     try {

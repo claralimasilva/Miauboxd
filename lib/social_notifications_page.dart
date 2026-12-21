@@ -407,6 +407,10 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   late final _service = SocialNotifications(MiauCloud(_client));
   late final _connections = SocialConnections(MiauCloud(_client));
   final _rows = <SocialNotice>[];
+  final _friendRequests = <FriendRequestNotice>[];
+  final _resolvingFriends = <String>{};
+  bool _friendBusy = false, _friendMore = false;
+  String? _friendError;
   final _scroll = ScrollController();
   bool _restorePosition = true;
   bool get _showPreferences => widget.settingsOnly;
@@ -497,6 +501,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         _more = rows.length == SocialNotifications.pageSize;
       });
       _restoreScroll();
+      await _loadFriendRequests();
     } catch (_) {
       if (mounted) await _load();
     }
@@ -517,6 +522,58 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
 
   void _invalidateInbox() => widget.badgeCache?.invalidateInbox();
 
+  Future<void> _loadFriendRequests({bool append = false}) async {
+    if (_friendBusy || widget.user == null || _showPreferences) return;
+    final user = _user;
+    setState(() {
+      _friendBusy = true;
+      _friendError = null;
+    });
+    try {
+      final rows = await _service.friendRequests(
+        user,
+        offset: append ? _friendRequests.length : 0,
+      );
+      if (!mounted || widget.user != user) return;
+      setState(() {
+        if (!append) _friendRequests.clear();
+        for (final row in rows) {
+          if (!_friendRequests.any((r) => r.id == row.id)) {
+            _friendRequests.add(row);
+          }
+        }
+        _friendMore = rows.length == SocialNotifications.friendRequestPageSize;
+      });
+    } catch (error) {
+      if (!mounted || widget.user != user) return;
+      setState(() {
+        _friendRequests.clear();
+        _friendMore = false;
+        _friendError = _message(error);
+      });
+    } finally {
+      if (mounted) setState(() => _friendBusy = false);
+    }
+  }
+
+  Future<void> _resolveFriend(FriendRequestNotice request, bool accept) async {
+    if (_friendBusy || _resolvingFriends.isNotEmpty) return;
+    final user = _user;
+    setState(() => _resolvingFriends.add(request.id));
+    try {
+      await _service.resolveFriendRequest(user, request, accept: accept);
+      if (!mounted || widget.user != user) return;
+      setState(() => _friendRequests.removeWhere((r) => r.id == request.id));
+      _invalidateInbox();
+      await _loadFriendRequests();
+    } catch (error) {
+      if (!mounted || widget.user != user) return;
+      setState(() => _friendError = _message(error));
+    } finally {
+      if (mounted) setState(() => _resolvingFriends.remove(request.id));
+    }
+  }
+
   Future<void> _load({bool append = false}) async {
     if (_busy || widget.user == null) return;
     setState(() {
@@ -524,6 +581,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       _error = null;
     });
     final revision = SocialConnections.revision;
+    final friends = append ? Future<void>.value() : _loadFriendRequests();
     try {
       final status = append && _enabled != null
           ? SocialInboxStatus(
@@ -590,6 +648,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
         });
       }
     } finally {
+      await friends;
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -1392,6 +1451,52 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                     'Entre na Conta Miau para ver as interações sociais.',
                   ),
                 ),
+              for (final request in _friendRequests)
+                ListTile(
+                  key: ValueKey('friend:${request.id}'),
+                  leading: const Icon(Icons.person_add_alt_1_rounded),
+                  title: Text('${request.name} quer ser seu amigo(a)'),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_date(request.at)),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          FilledButton(
+                            onPressed:
+                                _friendBusy || _resolvingFriends.isNotEmpty
+                                ? null
+                                : () => _resolveFriend(request, true),
+                            child: const Text('Aceitar'),
+                          ),
+                          TextButton(
+                            onPressed:
+                                _friendBusy || _resolvingFriends.isNotEmpty
+                                ? null
+                                : () => _resolveFriend(request, false),
+                            child: const Text('Recusar'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              if (_friendError != null)
+                ListTile(
+                  title: Text(_friendError!),
+                  trailing: TextButton(
+                    onPressed: _friendBusy ? null : () => _loadFriendRequests(),
+                    child: const Text('Tentar novamente'),
+                  ),
+                ),
+              if (_friendMore)
+                TextButton(
+                  onPressed: _friendBusy || _resolvingFriends.isNotEmpty
+                      ? null
+                      : () => _loadFriendRequests(append: true),
+                  child: const Text('Mais pedidos'),
+                ),
               if (_digest != null)
                 ListTile(
                   key: ValueKey('weekly:${_digest!.id}'),
@@ -1429,6 +1534,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                 ),
               if (_enabled == true &&
                   _rows.isEmpty &&
+                  _friendRequests.isEmpty &&
                   _digest == null &&
                   !_busy)
                 const ListTile(title: Text('Nenhuma notificação recente.')),

@@ -26,6 +26,7 @@ class SocialPerson {
     this.isPrivate = true,
     this.shareLibrary,
     this.accepted = false,
+    this.friendshipRequestId,
   });
 
   factory SocialPerson.fromJson(Map row, {bool accepted = false}) {
@@ -63,6 +64,7 @@ class SocialPerson {
   final bool isPrivate;
   final bool? shareLibrary;
   final bool accepted;
+  final String? friendshipRequestId;
 }
 
 class SocialConnections {
