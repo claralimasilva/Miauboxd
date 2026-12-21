@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import 'local_pdf_format.dart';
+import 'reader_volume_keys.dart';
 
 const maxPdfPages = 2000;
 
@@ -45,9 +46,13 @@ class LocalPdfReadingPage extends StatefulWidget {
     required this.initialLocation,
     required this.onChange,
     required this.onBackground,
+    this.volumePreferenceKey,
+    this.volumeOwnerRevision,
   });
 
   final String title;
+  final String? volumePreferenceKey;
+  final int? volumeOwnerRevision;
   final Uint8List bytes;
   final String sourceId;
   final String? initialLocation;
@@ -59,6 +64,7 @@ class LocalPdfReadingPage extends StatefulWidget {
 }
 
 class _LocalPdfReadingPageState extends State<LocalPdfReadingPage> {
+  final _controller = PdfViewerController();
   int _total = 0;
   int? _page;
   late final AppLifecycleListener _lifecycle;
@@ -80,11 +86,29 @@ class _LocalPdfReadingPageState extends State<LocalPdfReadingPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.title)),
+  Widget build(BuildContext context) => ReaderVolumeKeys(
+    preferenceKey: widget.volumePreferenceKey,
+    ownerRevision: widget.volumeOwnerRevision,
+    onTurn: (delta) {
+      final page = _page;
+      if (page == null) return;
+      final target = page + delta;
+      if (target < 1 || target > _total) return;
+      unawaited(
+        _controller
+            .goToPage(pageNumber: target, duration: Duration.zero)
+            .catchError((Object _) {}),
+      );
+    },
+    builder: _reader,
+  );
+
+  Widget _reader(BuildContext context, Widget? volumeSettings) => Scaffold(
+    appBar: AppBar(title: Text(widget.title), actions: [?volumeSettings]),
     body: PdfViewer.data(
       widget.bytes,
       sourceName: widget.sourceId,
+      controller: _controller,
       params: PdfViewerParams(
         annotationRenderingMode: PdfAnnotationRenderingMode.none,
         maxImageBytesCachedOnMemory: 32 * 1024 * 1024,
