@@ -1,5 +1,7 @@
 # Melhorias nos livros
 
+- EPUB e HTML abrem sem barras. Toque no meio para mostrar os controles e nas laterais para mudar de trecho. Em **Aparência da leitura**, ajuste as margens ou desligue os toques laterais.
+- Quando uma fonte compatível já vem dentro do EPUB, escolha **Padrão do livro** para usá-la ou selecione outra fonte.
 - No leitor de EPUB, o título do capítulo não se repete no início, e o recuo fica só na primeira linha. Se o texto justificado tiver espaços grandes, ajuste isso em **Aparência da leitura**.
 - No Android, ative **Botões de volume** na barra do leitor para virar páginas em EPUB, HTML e PDF. A opção começa desligada e não muda o volume fora da leitura.
 - Inclua edições do Project Gutenberg na busca baixando uma cópia local do catálogo oficial em CSV. Abra a edição escolhida no navegador e anexe o EPUB baixado nos detalhes do livro; ele fica só neste aparelho.

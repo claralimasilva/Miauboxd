@@ -6,6 +6,7 @@ import 'package:miauboxd/local_epub.dart';
 import 'package:miauboxd/local_epub_reader.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'epub_reader_test_controls.dart';
 import 'local_epub_test.dart' show epub;
 
 void main() {
@@ -61,6 +62,7 @@ void main() {
       expect(lines.skip(1).any((line) => line.left.abs() < 1), isTrue);
       expect(tester.widget<Text>(block).textAlign, TextAlign.justify);
 
+      await showEpubControls(tester);
       await tester.tap(find.byTooltip('Aparência da leitura'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Evitar espaços largos entre palavras'));
@@ -110,6 +112,7 @@ void main() {
       final text = tester.widget<Text>(find.text('Olá mundo é bonito.'));
       expect(text.style?.fontSize, 24);
       expect(text.style?.height, 1.8);
+      await showEpubControls(tester);
       await tester.tap(find.byTooltip('Aparência da leitura'));
       await tester.pumpAndSettle();
       expect(find.text('Sépia'), findsOneWidget);
@@ -148,6 +151,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await showEpubControls(tester);
     expect(find.text('Trecho 2 de 2'), findsOneWidget);
     expect(changes, isEmpty);
     await tester.tap(find.byTooltip('Página anterior'));
@@ -182,6 +186,7 @@ void main() {
     );
     await tester.tap(find.text('Abrir'));
     await tester.pumpAndSettle();
+    await showEpubControls(tester);
     await tester.tap(find.byTooltip('Próxima página'));
     await tester.pumpAndSettle();
     expect(changes, [50]);
@@ -213,6 +218,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await showEpubControls(tester);
     await tester.tap(find.byTooltip('Próxima página'));
     await tester.pumpAndSettle();
     expect(current, 50);

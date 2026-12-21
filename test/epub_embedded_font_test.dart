@@ -1,0 +1,166 @@
+// ignore_for_file: deprecated_member_use
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:miauboxd/epub_embedded_font.dart';
+import 'package:miauboxd/local_book_css.dart';
+import 'package:miauboxd/local_epub.dart';
+import 'package:miauboxd/local_epub_reader.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'epub_reader_test_controls.dart';
+import 'local_epub_test.dart' show container;
+
+// Synthetic TrueType from fontTools FontBuilder: blank space and one
+// triangular glyph. No font from a copyrighted book or system assets.
+final _font = base64Decode(
+  'AAEAAAAKAIAAAwAgT1MvMkT8RDUAAAEoAAAAYGNtYXAAdABcAAABkAAAADxnbHlm//v9bwAAAdQAAAAYaGVhZDAJF2IAAACsAAAANmhoZWEFFgH2AAAA5AAAACRobXR4AlgAAAAAAYgAAAAIbG9jYQAAAAwAAAHMAAAACG1heHAABQAFAAABCAAAACBuYW1lapTzogAAAewAAAFWcG9zdAAIACQAAANEAAAAKAABAAAAAQAA1o38aV8PPPUAAQPoAAAAAOdOad4AAAAA505p3gAyAAACJgLGAAAAAwACAAAAAAAAAAEAAAMg/zgAAAJYAAAAZAH0AAEAAAAAAAAAAAAAAAAAAAABAAEAAAADAAMAAQAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwJYAZAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAPz8/PwAAACAAQQMg/zgAAAMgAMgAAAAAAAAAAAAAAAAAAAAgAAACWAAAAAAAAAAAAAIAAAADAAAAFAADAAEAAAAUAAQAKAAAAAYABAABAAIAIABB//8AAAAgAEH////h/8EAAQAAAAAAAAAAAAAAAAAMAAEAMgAAAiYCxgACAAAzIQMyAfT6AsYAAAAACgB+AAEAAAAAAAEADAAAAAEAAAAAAAIABwAMAAEAAAAAAAMADgATAAEAAAAAAAQAFAAhAAEAAAAAAAYAEwA1AAMAAQQJAAEAGABIAAMAAQQJAAIADgBgAAMAAQQJAAMAHABuAAMAAQQJAAQAKACKAAMAAQQJAAYAJgCyTWlhdSBGaXh0dXJlUmVndWxhck1pYXUgZml4dHVyZSAxTWlhdSBGaXh0dXJlIFJlZ3VsYXJNaWF1Rml4dHVyZS1SZWd1bGFyAE0AaQBhAHUAIABGAGkAeAB0AHUAcgBlAFIAZQBnAHUAbABhAHIATQBpAGEAdQAgAGYAaQB4AHQAdQByAGUAIAAxAE0AaQBhAHUAIABGAGkAeAB0AHUAcgBlACAAUgBlAGcAdQBsAGEAcgBNAGkAYQB1AEYAaQB4AHQAdQByAGUALQBSAGUAZwB1AGwAYQByAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAAwAk',
+);
+
+Uint8List _book({
+  Uint8List? font,
+  String? src,
+  bool declared = true,
+  bool encrypted = false,
+}) {
+  final archive = Archive()
+    ..addFile(ArchiveFile.string('mimetype', 'application/epub+zip'))
+    ..addFile(ArchiveFile.string('META-INF/container.xml', container))
+    ..addFile(
+      ArchiveFile.string('OPS/package.opf', '''
+      <package><manifest>
+        <item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/>
+        <item id="css" href="styles/ch.css" media-type="text/css"/>
+        ${declared ? '<item id="font" href="Fonts/Title.ttf" media-type="font/ttf"/>' : ''}
+      </manifest><spine><itemref idref="ch"/></spine></package>
+    '''),
+    )
+    ..addFile(
+      ArchiveFile.string('OPS/ch.xhtml', '''
+      <html><head><link rel="stylesheet" href="styles/ch.css"/></head>
+      <body><p>AAAA</p></body></html>
+    '''),
+    )
+    ..addFile(
+      ArchiveFile.string('OPS/styles/ch.css', '''
+      @font-face {font-family: "Miau Fixture"; src: ${src ?? "url('../Fonts/Title.ttf') format('truetype')"};}
+      p { font-family: 'Miau Fixture', serif; }
+    '''),
+    )
+    ..addFile(ArchiveFile.bytes('OPS/Fonts/Title.ttf', font ?? _font));
+  if (encrypted) {
+    archive.addFile(ArchiveFile.string('META-INF/encryption.xml', '<x/>'));
+  }
+  return Uint8List.fromList(ZipEncoder().encode(archive));
+}
+
+void main() {
+  test(
+    'uses only bounded, open manifest font assets with case-sensitive paths',
+    () {
+      final book = LocalEpub.parse(_book());
+      final alias = book.embeddedFonts.keys.single;
+      expect(alias, startsWith('miau-file-'));
+      expect(book.chapters.single.css.single['font-family'], alias);
+      expect(book.embeddedFonts[alias], _font);
+      for (final bytes in [
+        _book(src: "url('https://example.invalid/Title.ttf')"),
+        _book(src: "url('../fonts/title.ttf')"),
+        _book(src: "url('/OPS/Fonts/Title.ttf')"),
+        _book(src: "url('../../../OPS/Fonts/Title.ttf')"),
+        _book(src: "url('../Fonts/Title.ttf?changed')"),
+        _book(src: "url('../Fonts/Title.ttf#frag')"),
+        _book(src: "local('Miau Fixture'), url('../Fonts/Title.ttf')"),
+        _book(declared: false),
+        _book(font: Uint8List(24)),
+        _book(font: Uint8List(1024 * 1024 + 1)),
+      ]) {
+        final fallback = LocalEpub.parse(bytes);
+        expect(fallback.embeddedFonts, isEmpty);
+        expect(fallback.chapters.single.css.single['font-family'], 'serif');
+      }
+      expect(
+        () => LocalEpub.parse(_book(encrypted: true)),
+        throwsFormatException,
+      );
+    },
+  );
+
+  test(
+    'rejects malformed ranges, wrong SFNT and forbidden embedding flags',
+    () {
+      final copy = Uint8List.fromList(_font);
+      final table = ByteData.sublistView(copy);
+      for (var i = 0; i < table.getUint16(4); i++) {
+        final entry = 12 + i * 16;
+        if (table.getUint32(entry) == 0x4f532f32) {
+          table.setUint16(table.getUint32(entry + 8) + 8, 0x0002);
+        }
+      }
+      expect(isEmbeddableEpubFont(copy, openType: false), isFalse);
+      expect(isEmbeddableEpubFont(_font, openType: true), isFalse);
+      expect(
+        isEmbeddableEpubFont(
+          Uint8List.sublistView(_font, 0, 80),
+          openType: false,
+        ),
+        isFalse,
+      );
+      expect(
+        LocalBookCss.embeddedFaces(
+          '@media screen { @font-face {font-family:X; src:url(foo.ttf)} }',
+        ),
+        isEmpty,
+      );
+    },
+  );
+
+  testWidgets(
+    'book font returns after override without writing reading position',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final book = LocalEpub.parse(_book());
+      final alias = book.embeddedFonts.keys.single;
+      final written = <(String, int?)>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EpubReadingPage(
+            title: 'Teste',
+            book: book,
+            initialLocation: 'epub-v1:0',
+            onChange: (location, percent) async =>
+                written.add((location, percent)),
+          ),
+        ),
+      );
+      await tester.runAsync(() async {
+        await tester.pumpAndSettle();
+      });
+      await tester.pumpAndSettle();
+      String? family() =>
+          tester.widget<Text>(find.text('AAAA')).style?.fontFamily;
+      expect(family(), alias);
+      await showEpubControls(tester);
+      await tester.tap(find.byTooltip('Aparência da leitura'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Padrão do livro'));
+      await tester.tap(find.text('Padrão do livro'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Monoespaçada').last);
+      await tester.pumpAndSettle();
+      expect(family(), 'monospace');
+      await tester.tap(find.text('Monoespaçada'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Padrão do livro').last);
+      await tester.pumpAndSettle();
+      expect(family(), alias);
+      await tester.tap(find.text('Estilo do livro'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectableText), findsOneWidget);
+      expect(written, isEmpty);
+    },
+  );
+}
