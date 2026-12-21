@@ -50,11 +50,10 @@ String _kindLabel(MediaKind kind) => switch (kind) {
   MediaKind.book => 'Livros',
 };
 
-typedef ProfileBatchWorks =
-    Future<bool> Function(
-      Map<String, String> expected,
-      BulkWorkSelection selection,
-    );
+typedef ProfileBatchWorks = Future<bool> Function(
+  Map<String, String> expected,
+  BulkWorkSelection selection,
+);
 
 /// Identical header and library grouping for owner and visitor. The caller
 /// supplies only entries authorized for that audience, never a private backup.
@@ -187,16 +186,15 @@ class _ProfileShortcut extends StatelessWidget {
             CircleAvatar(
               radius: 24,
               backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
-              foregroundColor: Theme.of(
-                context,
-              ).colorScheme.onSecondaryContainer,
+              foregroundColor: Theme.of(context)
+                  .colorScheme
+                  .onSecondaryContainer,
               child: icon,
             ),
             const SizedBox(height: 5),
             DefaultTextStyle(
-              style: Theme.of(
-                context,
-              ).textTheme.labelSmall!.copyWith(fontSize: 12),
+              style: Theme.of(context).textTheme.labelSmall!
+                  .copyWith(fontSize: 12),
               textAlign: TextAlign.center,
               child: SizedBox(
                 width: double.infinity,
@@ -1091,9 +1089,8 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
             _libraryReadFailed = true;
           });
         }
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
       }
     } finally {
       if (mounted) setState(() => _changing = false);
@@ -1116,9 +1113,8 @@ class _VisitorSocialProfilePageState extends State<VisitorSocialProfilePage> {
       );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(AppFailure.describe(error))));
       }
     } finally {
       if (mounted) {
