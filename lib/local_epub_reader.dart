@@ -296,8 +296,9 @@ class EpubShelf {
           client.close();
         }
       }
-      if (!current() || preview.status != KoSyncPreviewStatus.found)
+      if (!current() || preview.status != KoSyncPreviewStatus.found) {
         return null;
+      }
       final pointer = preview.pointer;
       final anchor = pointer == null
           ? null
@@ -306,8 +307,9 @@ class EpubShelf {
               epub.spine,
               pointer,
             ));
-      if (!current() || prefs.getString(cloudLocalOwnerKey) != owner)
+      if (!current() || prefs.getString(cloudLocalOwnerKey) != owner) {
         return null;
+      }
       return (anchor: anchor, fraction: preview.fraction!);
     }
 
