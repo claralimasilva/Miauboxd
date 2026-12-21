@@ -1,9 +1,12 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/epub_embedded_font.dart';
 import 'package:miauboxd/local_book_css.dart';
@@ -20,12 +23,18 @@ final _font = base64Decode(
   'AAEAAAAKAIAAAwAgT1MvMkT8RDUAAAEoAAAAYGNtYXAAdABcAAABkAAAADxnbHlm//v9bwAAAdQAAAAYaGVhZDAJF2IAAACsAAAANmhoZWEFFgH2AAAA5AAAACRobXR4AlgAAAAAAYgAAAAIbG9jYQAAAAwAAAHMAAAACG1heHAABQAFAAABCAAAACBuYW1lapTzogAAAewAAAFWcG9zdAAIACQAAANEAAAAKAABAAAAAQAA1o38aV8PPPUAAQPoAAAAAOdOad4AAAAA505p3gAyAAACJgLGAAAAAwACAAAAAAAAAAEAAAMg/zgAAAJYAAAAZAH0AAEAAAAAAAAAAAAAAAAAAAABAAEAAAADAAMAAQAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwJYAZAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAPz8/PwAAACAAQQMg/zgAAAMgAMgAAAAAAAAAAAAAAAAAAAAgAAACWAAAAAAAAAAAAAIAAAADAAAAFAADAAEAAAAUAAQAKAAAAAYABAABAAIAIABB//8AAAAgAEH////h/8EAAQAAAAAAAAAAAAAAAAAMAAEAMgAAAiYCxgACAAAzIQMyAfT6AsYAAAAACgB+AAEAAAAAAAEADAAAAAEAAAAAAAIABwAMAAEAAAAAAAMADgATAAEAAAAAAAQAFAAhAAEAAAAAAAYAEwA1AAMAAQQJAAEAGABIAAMAAQQJAAIADgBgAAMAAQQJAAMAHABuAAMAAQQJAAQAKACKAAMAAQQJAAYAJgCyTWlhdSBGaXh0dXJlUmVndWxhck1pYXUgZml4dHVyZSAxTWlhdSBGaXh0dXJlIFJlZ3VsYXJNaWF1Rml4dHVyZS1SZWd1bGFyAE0AaQBhAHUAIABGAGkAeAB0AHUAcgBlAFIAZQBnAHUAbABhAHIATQBpAGEAdQAgAGYAaQB4AHQAdQByAGUAIAAxAE0AaQBhAHUAIABGAGkAeAB0AHUAcgBlACAAUgBlAGcAdQBsAGEAcgBNAGkAYQB1AEYAaQB4AHQAdQByAGUALQBSAGUAZwB1AGwAYQByAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAAwAk',
 );
 
+// A second synthetic glyph design, marked as an embeddable bold face.
+final _titleFont = base64Decode(
+  'AAEAAAAKAIAAAwAgT1MvMkYoRIcAAAEoAAAAYGNtYXAAdABcAAABkAAAADxnbHlmJicy1gAAAdQAAAAYaGVhZC/aSYQAAACsAAAANmhoZWEFSAIoAAAA5AAAACRobXR4AooAAAAAAYgAAAAIbG9jYQAAAAwAAAHMAAAACG1heHAABQAGAAABCAAAACBuYW1lunqYQQAAAewAAAFBcG9zdAAIACQAAAMwAAAAKAABAAAAAQAA56njOF8PPPUAAwPoAAAAAOdOgw0AAAAA506DDQAAAAACJgKKAAEAAwACAAAAAAAAAAEAAAMg/zgAAAKKAAAAZAImAAEAAAAAAAAAAAAAAAAAAAABAAEAAAADAAQAAQAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwKKArwABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAPz8/PwAgACAAQQMg/zgAAAMgAMgAAAAAAAAAAAAAAAAAAAAgAAACigAAAAAAAAAAAAIAAAADAAAAFAADAAEAAAAUAAQAKAAAAAYABAABAAIAIABB//8AAAAgAEH////h/8EAAQAAAAAAAAAAAAAAAAAMAAEAAAAAAiYCigADAAAxESERAiYCiv12AAAACgB+AAEAAAAAAAEACgAAAAEAAAAAAAIABAAKAAEAAAAAAAMAFgAOAAEAAAAAAAQADwAkAAEAAAAAAAYADgAzAAMAAQQJAAEAFABBAAMAAQQJAAIACABVAAMAAQQJAAMALABdAAMAAQQJAAQAHgCJAAMAAQQJAAYAHACnTWlhdSBPdXRyYUJvbGRNaWF1IGhlYWRpbmcgZml4dHVyZSAyTWlhdSBPdXRyYSBCb2xkTWlhdU91dHJhLUJvbGQATQBpAGEAdQAgAE8AdQB0AHIAYQBCAG8AbABkAE0AaQBhAHUAIABoAGUAYQBkAGkAbgBnACAAZgBpAHgAdAB1AHIAZQAgADIATQBpAGEAdQAgAE8AdQB0AHIAYQAgAEIAbwBsAGQATQBpAGEAdQBPAHUAdAByAGEALQBCAG8AbABkAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAAMAJA==',
+);
+
 Uint8List _book({
   Uint8List? font,
   String? src,
   bool declared = true,
   bool encrypted = false,
   bool legacyStyles = false,
+  bool withTitles = false,
   String? stylesheetMedia,
 }) {
   final archive = Archive()
@@ -37,6 +46,7 @@ Uint8List _book({
         <item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/>
         <item id="css" href="styles/ch.css" media-type="text/css"/>
         ${declared ? '<item id="font" href="Fonts/Title.ttf" media-type="${legacyStyles ? 'application/font-sfnt' : 'font/ttf'}"/>' : ''}
+        ${withTitles ? '<item id="title-font" href="Fonts/Heading.ttf" media-type="font/ttf"/>' : ''}
       </manifest><spine><itemref idref="ch"/></spine></package>
     '''),
     )
@@ -44,16 +54,24 @@ Uint8List _book({
       ArchiveFile.string('OPS/ch.xhtml', '''
       <html><head><link rel="stylesheet" href="styles/ch.css"
         ${stylesheetMedia == null ? '' : 'media="$stylesheetMedia"'} /></head>
-      <body class="leitura"><p>AAAA</p></body></html>
+      <body class="leitura">
+        ${withTitles ? '<h2><span class="letraTitulo">AAAA AAA</span></h2>' : ''}
+        <p>AAAA</p>
+        ${withTitles ? '<div role="heading" class="letraTitulo">AAA AAA</div>' : ''}
+      </body></html>
     '''),
     )
     ..addFile(
       ArchiveFile.string('OPS/styles/ch.css', '''
       @font-face {font-family: "Miau Fixture"; src: ${src ?? "url('../Fonts/Title.ttf') format('truetype')"};}
       ${legacyStyles ? 'body.leitura p' : 'p'} { font-family: 'Miau Fixture', serif; margin: 0 24px; }
+      ${withTitles ? "@font-face { font-family: 'Miau Outra'; font-weight: 700; src: url('../Fonts/Heading.ttf'); } body.leitura .letraTitulo { font-family: 'Miau Outra', serif; font-weight: 700; }" : ''}
     '''),
     )
     ..addFile(ArchiveFile.bytes('OPS/Fonts/Title.ttf', font ?? _font));
+  if (withTitles) {
+    archive.addFile(ArchiveFile.bytes('OPS/Fonts/Heading.ttf', _titleFont));
+  }
   if (encrypted) {
     archive.addFile(ArchiveFile.string('META-INF/encryption.xml', '<x/>'));
   }
@@ -186,8 +204,153 @@ void main() {
       await tester.ensureVisible(style);
       await tester.tap(style);
       await tester.pumpAndSettle();
-      expect(find.byType(SelectableText), findsOneWidget);
+      expect(find.text('AAAA'), findsOneWidget);
+      expect(family(), isNot(alias));
       expect(written, isEmpty);
     },
   );
+  testWidgets(
+    'chapter titles select their own local face without changing prose',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final book = LocalEpub.parse(_book(legacyStyles: true, withTitles: true));
+      final bodyFamily = 'miau-file-${sha256.convert(_font)}';
+      final titleFamily = 'miau-file-${sha256.convert(_titleFont)}';
+      expect(
+        book.embeddedFonts.keys,
+        unorderedEquals([bodyFamily, titleFamily]),
+      );
+      final chapter = book.chapters.single;
+      expect(chapter.title, 'AAAA AAA');
+      expect(chapter.blocks, [
+        LocalEpubBlock.heading,
+        LocalEpubBlock.prose,
+        LocalEpubBlock.heading,
+      ]);
+      expect(chapter.css.map((style) => style['font-family']), [
+        titleFamily,
+        bodyFamily,
+        titleFamily,
+      ]);
+      expect(chapter.css.first['font-weight'], 700);
+
+      Future<void> open() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: EpubReadingPage(
+              title: 'Teste',
+              book: book,
+              initialLocation: 'epub-v1:0',
+              onChange: (_, _) async {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      TextStyle? style(String text) =>
+          tester.widget<Text>(find.text(text)).style;
+      // Start the widget, preferences and engine FontLoader in the real
+      // async zone, not in fake time followed by a wall-clock sleep.
+      await tester.runAsync(() async {
+        await open();
+        final deadline = Stopwatch()..start();
+        while ((style('AAAA AAA')?.fontFamily != titleFamily ||
+                style('AAAA')?.fontFamily != bodyFamily) &&
+            deadline.elapsed < const Duration(seconds: 2)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          await tester.pumpAndSettle();
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(
+        style('AAAA AAA')?.fontFamily,
+        titleFamily,
+        reason:
+            'Requested file faces: ${book.embeddedFonts.keys}; '
+            "body rendered as ${style('AAAA')?.fontFamily}; "
+            "second heading rendered as ${style('AAA AAA')?.fontFamily}.",
+      );
+      expect(style('AAAA AAA')?.fontWeight, FontWeight.bold);
+      expect(style('AAAA')?.fontFamily, bodyFamily);
+      double glyphAdvance(String text) {
+        final rich = find.descendant(
+          of: find.text(text),
+          matching: find.byType(RichText),
+        );
+        final paragraph = tester.renderObject<RenderParagraph>(rich);
+        final box = paragraph
+            .getBoxesForSelection(
+              const TextSelection(baseOffset: 0, extentOffset: 1),
+            )
+            .first;
+        final effectiveStyle = paragraph.text.style!;
+        final size = paragraph.textScaler.scale(effectiveStyle.fontSize!);
+        // The fixture's advance is in em units; the selection box also
+        // includes the app's inherited letter spacing in logical pixels.
+        return (box.right - box.left - (effectiveStyle.letterSpacing ?? 0)) /
+            size;
+      }
+
+      expect(glyphAdvance('AAAA AAA'), closeTo(0.65, 0.025));
+      expect(glyphAdvance('AAAA'), closeTo(0.60, 0.025));
+      await tester.pumpWidget(const SizedBox());
+      SharedPreferences.setMockInitialValues({
+        'epub_reader_appearance_v1': '{"family":"monospace"}',
+      });
+      await tester.runAsync(() async {
+        await open();
+        final deadline = Stopwatch()..start();
+        while ((style('AAAA AAA')?.fontFamily != 'monospace' ||
+                style('AAAA')?.fontFamily != 'monospace') &&
+            deadline.elapsed < const Duration(seconds: 2)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          await tester.pumpAndSettle();
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(style('AAAA AAA')?.fontFamily, 'monospace');
+      expect(style('AAAA')?.fontFamily, 'monospace');
+    },
+  );
+  testWidgets('the heading face does not wait for a pending body face', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final book = LocalEpub.parse(_book(legacyStyles: true, withTitles: true));
+    final bodyFamily = 'miau-file-${sha256.convert(_font)}';
+    final titleFamily = 'miau-file-${sha256.convert(_titleFont)}';
+    final body = Completer<bool>();
+    final title = Completer<bool>();
+    final requested = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EpubReadingPage(
+          title: 'Teste',
+          book: book,
+          initialLocation: 'epub-v1:0',
+          onChange: (_, _) async {},
+          registerFontForTesting: (alias, bytes) {
+            expect(bytes, orderedEquals(book.embeddedFonts[alias]!));
+            requested.add(alias);
+            return alias == titleFamily ? title.future : body.future;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(requested, unorderedEquals([bodyFamily, titleFamily]));
+    TextStyle? style(String text) => tester.widget<Text>(find.text(text)).style;
+    expect(style('AAAA AAA')?.fontFamily, isNot(titleFamily));
+    expect(style('AAAA')?.fontFamily, isNot(bodyFamily));
+    title.complete(true);
+    await tester.pumpAndSettle();
+    expect(style('AAAA AAA')?.fontFamily, titleFamily);
+    expect(style('AAAA AAA')?.fontWeight, FontWeight.bold);
+    expect(style('AAAA')?.fontFamily, isNot(bodyFamily));
+    body.complete(true);
+    await tester.pumpAndSettle();
+    expect(style('AAAA')?.fontFamily, bodyFamily);
+    expect(style('AAAA AAA')?.fontFamily, titleFamily);
+  });
 }

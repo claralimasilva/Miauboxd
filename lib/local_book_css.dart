@@ -42,9 +42,9 @@ class LocalBookCss {
     return value.toLowerCase();
   }
 
-  // Only one bundled face per family; no src lists/local()/data: URLs,
+  // Only one bundled face per family and supported weight; no src lists/local()/data: URLs,
   // stretch, ranges, overrides or embedded browser behavior.
-  static Iterable<(String, String)> embeddedFaces(String sheet) sync* {
+  static Iterable<(String, String, int)> embeddedFaces(String sheet) sync* {
     for (final (selector, body) in _blocks(sheet).take(96)) {
       if (selector.toLowerCase() != '@font-face' ||
           body.length > 1024 ||
@@ -74,16 +74,16 @@ class LocalBookCss {
         }
         fields[key] = part.substring(colon + 1).trim();
       }
+      final weight = _fontWeight(
+        fields['font-weight']?.toLowerCase() ?? 'normal',
+      );
       if (invalid ||
           !const {
             null,
             'normal',
           }.contains(fields['font-style']?.toLowerCase()) ||
-          !const {
-            null,
-            'normal',
-            '400',
-          }.contains(fields['font-weight']?.toLowerCase())) {
+          weight == null ||
+          (weight != 400 && weight != 700)) {
         continue;
       }
       final name = _faceName(fields['font-family'] ?? '');
@@ -93,7 +93,7 @@ class LocalBookCss {
         caseSensitive: false,
       ).firstMatch(fields['src'] ?? '');
       final href = match?[1] ?? match?[2] ?? match?[3];
-      if (href != null && href.length <= 220) yield (name, href);
+      if (href != null && href.length <= 220) yield (name, href, weight);
     }
   }
 
@@ -233,6 +233,7 @@ class LocalBookCss {
               )
               .whereType<String>()
               .firstOrNull,
+        'font-weight' => _fontWeight(raw),
         'text-align' =>
           const {
                 'left',
@@ -256,6 +257,19 @@ class LocalBookCss {
     }
     return result;
   }
+
+  static int? _fontWeight(String value) => switch (value) {
+    'normal' || '400' => 400,
+    'bold' || '700' => 700,
+    '100' ||
+    '200' ||
+    '300' ||
+    '500' ||
+    '600' ||
+    '800' ||
+    '900' => int.parse(value),
+    _ => null,
+  };
 
   static double? _lineHeight(String value) {
     final match = RegExp(r'^([0-9]{1,3}(?:\.[0-9]{1,3})?)(em|%)?$')

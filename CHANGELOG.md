@@ -1,5 +1,7 @@
 # Melhorias nos livros
 
+- No EPUB e HTML, toque nas laterais para mudar de trecho e no meio para mostrar os controles com uma transição curta. Para selecionar e copiar, segure o dedo sobre o texto. Ao mudar de trecho, o leitor recalcula o limite da página sem reaproveitar o corte anterior.
+- Em **Aparência da leitura**, o tema **Preto AMOLED** usa fundo preto e texto claro. O leitor aceita mais fontes locais de títulos de capítulo sem trocar a fonte do corpo, e mantém a opção de escolher outra fonte.
 - No leitor de EPUB e HTML, a margem lateral pode ficar menor e a inferior reserva espaço enquanto você lê. Parágrafos ganham uma separação discreta e, ao parar de rolar, o leitor evita mostrar uma linha de texto pela metade.
 - No Android, o foco esconde as barras do sistema. Revele-as temporariamente com um gesto do Android ou mostre os controles do leitor para restaurá-las.
 - Mais EPUBs podem usar a fonte local do livro, incluindo alguns arquivos com folhas de estilo e fontes declaradas no formato antigo. Ainda é possível escolher outra fonte em Aparência da leitura.
