@@ -13,6 +13,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'cloud_backup.dart';
+import 'kosync_connection.dart';
+import 'kosync_progress_preview.dart';
 import 'local_epub.dart';
 import 'local_epub_store.dart';
 import 'local_pdf_format.dart';
@@ -182,35 +184,38 @@ class EpubShelf {
 
   // Older attachments did not store derived navigation metadata. Inspect them
   // in an isolate only on their details page, never while building the shelf.
-  static Future<({bool hasFile, int? pages, bool isHtml})> pagination(
+  static Future<({bool hasFile, int? pages, bool isHtml, bool isEpub})> pagination(
     String bookId,
   ) async {
     var hasFile = false;
     var isHtml = false;
+    var isEpub = false;
     try {
       final storageKey = await key(bookId);
       final info = await store.pagination(storageKey);
-      if (info == null) return (hasFile: false, pages: null, isHtml: false);
+      if (info == null) return (hasFile: false, pages: null, isHtml: false, isEpub: false);
       hasFile = true;
       isHtml = LocalEpub.isHtmlFilename(info.filename);
-      if (isHtml) return (hasFile: true, pages: null, isHtml: true);
+      if (isHtml) return (hasFile: true, pages: null, isHtml: true, isEpub: false);
       if (isLocalPdfName(info.filename)) {
-        return (hasFile: true, pages: null, isHtml: false);
+        return (hasFile: true, pages: null, isHtml: false, isEpub: false);
       }
+      isEpub = info.filename.toLowerCase().endsWith('.epub');
       final recorded = info.numberedPages;
       if (recorded != null) {
         return (
           hasFile: true,
           pages: recorded > 0 ? recorded : null,
           isHtml: false,
+          isEpub: isEpub,
         );
       }
       final saved = await store.read(storageKey);
-      if (saved == null) return (hasFile: false, pages: null, isHtml: false);
+      if (saved == null) return (hasFile: false, pages: null, isHtml: false, isEpub: false);
       final epub = await compute(LocalEpub.parse, saved.bytes);
-      return (hasFile: true, pages: epub.numberedPages, isHtml: false);
+      return (hasFile: true, pages: epub.numberedPages, isHtml: false, isEpub: isEpub);
     } catch (_) {
-      return (hasFile: hasFile, pages: null, isHtml: isHtml);
+      return (hasFile: hasFile, pages: null, isHtml: isHtml, isEpub: isEpub);
     }
   }
 
@@ -510,7 +515,7 @@ class EpubDetailsActions extends StatefulWidget {
 }
 
 class _EpubDetailsActionsState extends State<EpubDetailsActions> {
-  late Future<({bool hasFile, int? pages, bool isHtml})> _available =
+  late Future<({bool hasFile, int? pages, bool isHtml, bool isEpub})> _available =
       EpubShelf.pagination(widget.bookId);
   late Future<Uri?>? _ao3Link = widget.fanfic
       ? EpubShelf.fanficAo3Link(widget.bookId)
@@ -726,6 +731,66 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
     );
   });
 
+  Future<void> _lookupKoSync() => _run(() async {
+    final id = widget.bookId;
+    final accountRevision = MiauCloud.localAccountRevision.value;
+    final shelfRevision = EpubShelf.revision.value;
+    bool stillCurrent() =>
+        mounted &&
+        widget.bookId == id &&
+        MiauCloud.localAccountRevision.value == accountRevision &&
+        EpubShelf.revision.value == shelfRevision;
+
+    final prefs = await SharedPreferences.getInstance();
+    final owner = prefs.getString(cloudLocalOwnerKey);
+    final credentials = await KoSyncLocalSettings(owner ?? 'device').read();
+    if (!stillCurrent()) return;
+    if (credentials == null) {
+      setState(() => _notice = 'Conecte o KOSync nos ajustes primeiro.');
+      return;
+    }
+    final key = await EpubShelf.key(id, fresh: true);
+    final saved = await EpubShelf.store.read(key);
+    if (!stillCurrent()) return;
+    if (saved == null || !saved.filename.toLowerCase().endsWith('.epub')) {
+      setState(() => _notice = 'Anexe o mesmo arquivo EPUB usado no leitor.');
+      return;
+    }
+    await compute(LocalEpub.parse, saved.bytes);
+    final document = await compute(koSyncDocumentId, saved.bytes);
+    if (!stillCurrent() ||
+        prefs.getString(cloudLocalOwnerKey) != owner ||
+        await EpubShelf.key(id, fresh: true) != key) {
+      return;
+    }
+    if (!stillCurrent()) return;
+    final client = http.Client();
+    late final KoSyncPreview preview;
+    try {
+      preview = await KoSyncProgressPreview(client).fetch(credentials, document);
+    } finally {
+      client.close();
+    }
+    if (!stillCurrent()) return;
+    final date = preview.updatedAt == null
+        ? null
+        : MaterialLocalizations.of(context).formatMediumDate(preview.updatedAt!.toLocal());
+    final message = switch (preview.status) {
+      KoSyncPreviewStatus.found =>
+        'No KOSync: ${(preview.fraction! * 100).toStringAsFixed(1).replaceAll('.', ',')}%${date == null ? '' : ' ($date)'}. '
+        'A ficha e a posição deste aparelho não foram alteradas.',
+      KoSyncPreviewStatus.empty =>
+        'Nenhum progresso encontrado. Use a mesma cópia do EPUB e a identificação por conteúdo no leitor.',
+      KoSyncPreviewStatus.account =>
+        'O KOSync não aceitou o login. Confira a conexão nos ajustes.',
+      KoSyncPreviewStatus.incompatible =>
+        'O servidor não devolveu um progresso compatível para este EPUB.',
+      KoSyncPreviewStatus.unavailable =>
+        'Não foi possível consultar o KOSync agora.',
+    };
+    setState(() => _notice = message);
+  });
+
   Future<void> _remove() => _run(() async {
     final bookId = widget.bookId;
     final storageKey = await EpubShelf.key(bookId, fresh: true);
@@ -746,7 +811,7 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
 
   @override
   Widget build(BuildContext context) =>
-      FutureBuilder<({bool hasFile, int? pages, bool isHtml})>(
+      FutureBuilder<({bool hasFile, int? pages, bool isHtml, bool isEpub})>(
         future: _available,
         builder: (context, snapshot) {
           final hasFile =
@@ -774,6 +839,12 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
                     icon: const Icon(Icons.attach_file_rounded),
                     label: Text(hasFile ? 'Trocar ebook' : 'Anexar ebook'),
                   ),
+                  if (hasFile && snapshot.data?.isEpub == true)
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : _lookupKoSync,
+                      icon: const Icon(Icons.sync_rounded),
+                      label: const Text('Buscar progresso no KOSync'),
+                    ),
                   if (hasFile && widget.fanfic && _ao3Link != null)
                     FutureBuilder<Uri?>(
                       future: _ao3Link,
@@ -810,7 +881,7 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
                     ),
                 ],
               ),
-              if (hasFile && snapshot.data?.isHtml == false)
+              if (hasFile && snapshot.data?.isEpub == true)
                 Text(
                   pages == null
                       ? 'EPUB sem páginas numeradas fixas.'
