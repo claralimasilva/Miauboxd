@@ -113,12 +113,16 @@ class BookCatalog {
     if (exact.isNotEmpty) {
       final matches = await search(exact);
       for (final book in matches) {
-        if (_isbn(book.isbn) == exact && book.coverUrl.isNotEmpty) {
+        if (_isbn(book.isbn) == exact && _trustedRecoveryCover(book.coverUrl)) {
           return book.coverUrl;
         }
       }
       final book = await details('', exact);
-      return book != null && _isbn(book.isbn) == exact ? book.coverUrl : '';
+      return book != null &&
+              _isbn(book.isbn) == exact &&
+              _trustedRecoveryCover(book.coverUrl)
+          ? book.coverUrl
+          : '';
     }
 
     final titleKey = _tokens(title).join(' ');
@@ -150,7 +154,7 @@ class BookCatalog {
     });
     final matches = {
       for (final book in books)
-        if (book.coverUrl.isNotEmpty &&
+        if (_trustedRecoveryCover(book.coverUrl) &&
             _tokens(book.title).join(' ') == titleKey &&
             _tokens(book.author).join(' ') == authorKey &&
             (publisherKey.isEmpty ||
@@ -159,6 +163,25 @@ class BookCatalog {
     };
     // Without an ISBN, conflicting covers are ambiguous. Do not pick one.
     return matches.length == 1 ? matches.single : '';
+  }
+
+  static bool _trustedRecoveryCover(String value) {
+    final uri = Uri.tryParse(value);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.port != 443 ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasFragment) {
+      return false;
+    }
+    return switch (uri.host) {
+      'covers.openlibrary.org' =>
+        RegExp(r'^/b/id/[0-9]+-[SML]\.jpg$').hasMatch(uri.path),
+      'books.google.com' ||
+      'books.google.com.br' ||
+      'books.googleusercontent.com' => uri.path == '/books/content',
+      _ => false,
+    };
   }
 
   Future<BookEdition?> details(String id, String isbn) async {

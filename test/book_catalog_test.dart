@@ -23,7 +23,7 @@ void main() {
                   'industryIdentifiers': [
                     {'identifier': isbn, 'type': isbn.length == 10 ? 'ISBN_10' : 'ISBN_13'},
                   ],
-                  'imageLinks': {'thumbnail': 'https://example.com/$isbn.png'},
+                  'imageLinks': {'thumbnail': 'https://books.google.com/books/content?id=$isbn'},
                 },
               },
           ],
@@ -32,7 +32,7 @@ void main() {
     );
     expect(
       await catalog.recoverCover(title: 'Livro', author: '', isbn: '0-14-032872-6'),
-      'https://example.com/0140328726.png',
+      'https://books.google.com/books/content?id=0140328726',
     );
   });
 
@@ -58,14 +58,38 @@ void main() {
         return json({
           'ISBN:9780140328721': {
             'title': 'Livro de exemplo',
-            'cover': {'medium': 'https://example.com/cover.png'},
+            'cover': {'medium': 'https://covers.openlibrary.org/b/id/771-M.jpg'},
           },
         });
       }),
     );
     expect(
       await catalog.recoverCover(title: 'Livro', author: '', isbn: '9780140328721'),
-      'https://example.com/cover.png',
+      'https://covers.openlibrary.org/b/id/771-M.jpg',
+    );
+  });
+
+  test('cover repair refuses an arbitrary URL from a catalog result', () async {
+    final catalog = BookCatalog(
+      MockClient((r) async {
+        if (r.url.host != 'www.googleapis.com') return json({});
+        return json({
+          'items': [
+            {
+              'id': 'matching',
+              'volumeInfo': {
+                'title': 'Livro de exemplo',
+                'authors': ['Ana Silva'],
+                'imageLinks': {'thumbnail': 'https://127.0.0.1/private'},
+              },
+            },
+          ],
+        });
+      }),
+    );
+    expect(
+      await catalog.recoverCover(title: 'Livro de exemplo', author: 'Ana Silva', isbn: ''),
+      isEmpty,
     );
   });
 

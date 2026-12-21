@@ -55,7 +55,7 @@ void main() {
                 'industryIdentifiers': [
                   {'type': 'ISBN_13', 'identifier': '9780140328721'},
                 ],
-                'imageLinks': {'thumbnail': 'https://example.com/book.png'},
+                'imageLinks': {'thumbnail': 'https://books.google.com/books/content?id=matching'},
               },
             },
           ],
@@ -81,7 +81,7 @@ void main() {
     final entries = decodeLibrary(prefs.getString('library_v1')!);
     expect(entries.map((item) => item.id), [book.id, existing.id, fanfic.id]);
     expect(entries.first.toJson(), {
-      ...book.toJson(), 'poster': 'https://example.com/book.png',
+      ...book.toJson(), 'poster': 'https://books.google.com/books/content?id=matching',
     });
     expect(entries[1].toJson(), existing.toJson());
     expect(entries[2].toJson(), fanfic.toJson());
