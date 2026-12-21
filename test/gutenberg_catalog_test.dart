@@ -115,6 +115,7 @@ void main() {
   ) async {
     var picks = 0;
     var changed = 0;
+    await tester.runAsync(GutenbergLocalCatalog.restore);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
