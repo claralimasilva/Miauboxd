@@ -56,16 +56,16 @@ void main() {
       expect(changes.last, ('epub-v1:0', 0));
 
       await showEpubControls(tester);
-    await tester.tap(find.byTooltip('Capítulos'));
-    await tester.pumpAndSettle();
-    await tester.tapAt(x);
-    await tester.pumpAndSettle();
-    expect(changes.length, 2); // A modal tap never turns the hidden page.
-    if (find.text('Capítulos').evaluate().isNotEmpty) {
-      await tester.binding.handlePopRoute();
+      await tester.tap(find.byTooltip('Capítulos'));
       await tester.pumpAndSettle();
-    }
-    await tester.tap(find.byTooltip('Aparência da leitura'));
+      await tester.tapAt(x);
+      await tester.pumpAndSettle();
+      expect(changes.length, 2); // A modal tap never turns the hidden page.
+      if (find.text('Capítulos').evaluate().isNotEmpty) {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byTooltip('Aparência da leitura'));
       await tester.pumpAndSettle();
       final toggle = find.widgetWithText(
         SwitchListTile,
@@ -87,34 +87,51 @@ void main() {
       expect(changes.length, 2);
     },
   );
-  testWidgets('footer still offers accessible buttons and keyboard navigation', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    final changes = <(String, int?)>[];
-    final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
-    await tester.pumpWidget(MaterialApp(home: EpubReadingPage(
-      title: 'Livro',
-      book: LocalEpub.parse(epub()),
-      initialLocation: 'epub-v1:0',
-      onChange: (location, percent) async => changes.add((location, percent)),
-    )));
-    await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    final next = find.byTooltip('Próxima página');
-    expect(next, findsOneWidget);
-    final button = find.widgetWithIcon(IconButton, Icons.chevron_right_rounded);
-    expect(tester.widget<IconButton>(button).onPressed, isNotNull);
-    expect(tester.getSemantics(button).getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
-    final icon = find.descendant(of: button, matching: find.byIcon(Icons.chevron_right_rounded));
-    Focus.of(tester.element(icon)).requestFocus();
-    await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    expect(changes.single.$1, 'epub-v1:1');
-    expect(find.byTooltip('Página anterior'), findsOneWidget);
-  });
-
+  testWidgets(
+    'footer still offers accessible buttons and keyboard navigation',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final changes = <(String, int?)>[];
+      final semantics = tester.ensureSemantics();
+      addTearDown(semantics.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EpubReadingPage(
+            title: 'Livro',
+            book: LocalEpub.parse(epub()),
+            initialLocation: 'epub-v1:0',
+            onChange: (location, percent) async =>
+                changes.add((location, percent)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      final next = find.byTooltip('Próxima página');
+      expect(next, findsOneWidget);
+      final button = find.widgetWithIcon(
+        IconButton,
+        Icons.chevron_right_rounded,
+      );
+      expect(tester.widget<IconButton>(button).onPressed, isNotNull);
+      expect(
+        tester
+            .getSemantics(button)
+            .getSemanticsData()
+            .hasAction(SemanticsAction.tap),
+        isTrue,
+      );
+      final icon = find.descendant(
+        of: button,
+        matching: find.byIcon(Icons.chevron_right_rounded),
+      );
+      Focus.of(tester.element(icon)).requestFocus();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(changes.single.$1, 'epub-v1:1');
+      expect(find.byTooltip('Página anterior'), findsOneWidget);
+    },
+  );
 }

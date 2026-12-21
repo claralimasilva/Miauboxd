@@ -1430,8 +1430,15 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         final dy = event.localPosition.dy / constraints.maxHeight;
         if (event.buttons == kPrimaryButton &&
             !_selectedSections.contains(_page) &&
-            dx >= 0.27 && dx <= 0.73 && dy >= 0.15 && dy <= 0.85) {
-          _centerPointer = (event.pointer, event.localPosition, event.timeStamp);
+            dx >= 0.27 &&
+            dx <= 0.73 &&
+            dy >= 0.15 &&
+            dy <= 0.85) {
+          _centerPointer = (
+            event.pointer,
+            event.localPosition,
+            event.timeStamp,
+          );
         }
       },
       onPointerMove: (event) {
@@ -1463,9 +1470,12 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         container: true,
         explicitChildNodes: true,
         customSemanticsActions: {
-          CustomSemanticsAction(label: _controlsVisible
-              ? 'Ocultar controles de leitura'
-              : 'Mostrar controles de leitura'): () => _toggleControls(context),
+          CustomSemanticsAction(
+            label: _controlsVisible
+                ? 'Ocultar controles de leitura'
+                : 'Mostrar controles de leitura',
+          ): () =>
+              _toggleControls(context),
           CustomSemanticsAction(label: 'Voltar'): () {
             if (ModalRoute.of(context)?.isCurrent == true) {
               unawaited(Navigator.maybePop(context).then<void>((_) {}));
@@ -1516,6 +1526,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
               ? saved.toDouble().clamp(min, max).toDouble()
               : fallback;
         }
+
         _sideMargin = margin('sideMargin', _defaultSideMargin, 12, 52);
         _topMargin = margin('topMargin', _defaultTopMargin, 0, 72);
         _bottomMargin = margin('bottomMargin', _defaultBottomMargin, 0, 72);
@@ -1692,12 +1703,27 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                   value: _edgeTurns,
                   onChanged: (value) => change(() => _edgeTurns = value),
                 ),
-                marginSlider('Margem lateral', _sideMargin, 12, 52,
-                    (value) => _sideMargin = value),
-                marginSlider('Margem superior', _topMargin, 0, 72,
-                    (value) => _topMargin = value),
-                marginSlider('Margem inferior', _bottomMargin, 0, 72,
-                    (value) => _bottomMargin = value),
+                marginSlider(
+                  'Margem lateral',
+                  _sideMargin,
+                  12,
+                  52,
+                  (value) => _sideMargin = value,
+                ),
+                marginSlider(
+                  'Margem superior',
+                  _topMargin,
+                  0,
+                  72,
+                  (value) => _topMargin = value,
+                ),
+                marginSlider(
+                  'Margem inferior',
+                  _bottomMargin,
+                  0,
+                  72,
+                  (value) => _bottomMargin = value,
+                ),
                 TextButton(
                   onPressed: () => change(() {
                     _sideMargin = _defaultSideMargin;
@@ -2008,7 +2034,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   }
 
   Widget _reader(BuildContext context) => Shortcuts(
-    shortcuts: const {SingleActivator(LogicalKeyboardKey.escape): _ToggleEpubControls()},
+    shortcuts: const {
+      SingleActivator(LogicalKeyboardKey.escape): _ToggleEpubControls(),
+    },
     child: Actions(
       actions: {
         _ToggleEpubControls: CallbackAction<_ToggleEpubControls>(
@@ -2019,7 +2047,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
         ),
       },
       child: Focus(
-        autofocus: !ReaderVolumeKeys.supported || widget.volumePreferenceKey == null,
+        autofocus:
+            !ReaderVolumeKeys.supported || widget.volumePreferenceKey == null,
         child: ReaderVolumeKeys(
           preferenceKey: widget.volumePreferenceKey,
           ownerRevision: widget.volumeOwnerRevision,
@@ -2032,7 +2061,10 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     ),
   );
 
-  Widget _withEdgeTurns(BuildContext context, Widget Function(double gutter) pages) {
+  Widget _withEdgeTurns(
+    BuildContext context,
+    Widget Function(double gutter) pages,
+  ) {
     final system = MediaQuery.systemGestureInsetsOf(context);
     final insets = MediaQuery.viewPaddingOf(context);
     final safeLeft = system.left > insets.left ? system.left : insets.left;
@@ -2068,8 +2100,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     // scroll views remain independent of these narrow tap targets.
     return LayoutBuilder(
       builder: (context, constraints) {
-        final enabled = _edgeTurns &&
-            constraints.maxWidth >= safeLeft + safeRight + 220;
+        final enabled =
+            _edgeTurns && constraints.maxWidth >= safeLeft + safeRight + 220;
         final gutter = enabled ? _sideMargin.clamp(12.0, 18.0).toDouble() : 0.0;
         return Padding(
           padding: enabled
@@ -2080,7 +2112,10 @@ class _EpubReadingPageState extends State<EpubReadingPage>
             textDirection: TextDirection.ltr,
             children: [
               if (enabled) target(-1, 'left', gutter),
-              Expanded(key: const ValueKey('epub-edge-pages'), child: pages(gutter)),
+              Expanded(
+                key: const ValueKey('epub-edge-pages'),
+                child: pages(gutter),
+              ),
               if (enabled) target(1, 'right', gutter),
             ],
           ),
@@ -2119,7 +2154,11 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                         height: kToolbarHeight,
                         child: AppBar(
                           primary: false,
-                          title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          title: Text(
+                            widget.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                           actions: [
                             ?volumeSettings,
                             IconButton(
@@ -2130,7 +2169,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                             IconButton(
                               tooltip: 'Capítulos',
                               onPressed: _chooseChapter,
-                              icon: const Icon(Icons.format_list_numbered_rounded),
+                              icon: const Icon(
+                                Icons.format_list_numbered_rounded,
+                              ),
                             ),
                           ],
                         ),
@@ -2139,7 +2180,10 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                           widget.book.chapters.isNotEmpty &&
                           !bodyRepeatsHeading)
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
                           child: Text(
                             widget.book.chapters[chapterIndex].title,
                             style: theme.textTheme.titleSmall,
@@ -2152,44 +2196,59 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                 ),
               if (_saving) const LinearProgressIndicator(minHeight: 2),
               if (_saveError)
-                const Text('Não foi possível salvar a posição neste dispositivo.'),
+                const Text(
+                  'Não foi possível salvar a posição neste dispositivo.',
+                ),
               Expanded(
                 key: const ValueKey('epub-content-viewport'),
-                child: _centerTap(context, _withEdgeTurns(
+                child: _centerTap(
                   context,
-                  (gutter) => PageView.builder(
-                    controller: _controller,
-                    itemCount: _pages.length,
-                    onPageChanged: _changed,
-                    itemBuilder: (context, index) => LayoutBuilder(
-                      builder: (context, constraints) {
-                        final side = (_sideMargin - gutter)
-                            .clamp(0.0, constraints.maxWidth / 6)
-                            .toDouble();
-                        return SingleChildScrollView(
-                          key: PageStorageKey('epub-text-$index'),
-                          padding: EdgeInsets.fromLTRB(side, _topMargin, side, _bottomMargin),
-                          child: Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 680),
-                              child: Align(
-                                alignment: Alignment.topLeft,
-                                child: _pageText(context, index),
+                  _withEdgeTurns(
+                    context,
+                    (gutter) => PageView.builder(
+                      controller: _controller,
+                      itemCount: _pages.length,
+                      onPageChanged: _changed,
+                      itemBuilder: (context, index) => LayoutBuilder(
+                        builder: (context, constraints) {
+                          final side = (_sideMargin - gutter)
+                              .clamp(0.0, constraints.maxWidth / 6)
+                              .toDouble();
+                          return SingleChildScrollView(
+                            key: PageStorageKey('epub-text-$index'),
+                            padding: EdgeInsets.fromLTRB(
+                              side,
+                              _topMargin,
+                              side,
+                              _bottomMargin,
+                            ),
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 680,
+                                ),
+                                child: Align(
+                                  alignment: Alignment.topLeft,
+                                  child: _pageText(context, index),
+                                ),
                               ),
                             ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
                   ),
-                )),
+                ),
               ),
               if (_controlsVisible)
                 Material(
                   color: theme.colorScheme.surface,
                   elevation: 2,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     child: Row(
                       children: [
                         IconButton(
@@ -2205,10 +2264,13 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                         ),
                         if (end)
                           TextButton(
-                            onPressed: _saving ? null : () async {
-                              await _write(100);
-                              if (context.mounted && !_saveError) Navigator.pop(context);
-                            },
+                            onPressed: _saving
+                                ? null
+                                : () async {
+                                    await _write(100);
+                                    if (context.mounted && !_saveError)
+                                      Navigator.pop(context);
+                                  },
                             child: const Text('Concluir leitura'),
                           )
                         else
