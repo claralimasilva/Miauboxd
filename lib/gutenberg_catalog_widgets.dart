@@ -104,8 +104,9 @@ class _GutenbergCatalogControlState extends State<GutenbergCatalogControl> {
       await GutenbergLocalCatalog.clear();
       if (mounted) widget.onChanged();
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => error = 'Não foi possível limpar o catálogo.');
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -116,13 +117,15 @@ class _GutenbergCatalogControlState extends State<GutenbergCatalogControl> {
       if (await launchUrl(
         gutenbergCatalogDownload,
         mode: LaunchMode.externalApplication,
-      ))
+      )) {
         return;
+      }
     } catch (_) {
       // Stay on the current search without changing an attachment.
     }
-    if (mounted)
+    if (mounted) {
       setState(() => error = 'Não foi possível abrir o CSV oficial.');
+    }
   }
 
   @override
@@ -193,8 +196,9 @@ class GutenbergEditionLink extends StatelessWidget {
       ),
       onTap: () async {
         try {
-          if (await launchUrl(page, mode: LaunchMode.externalApplication))
+          if (await launchUrl(page, mode: LaunchMode.externalApplication)) {
             return;
+          }
         } catch (_) {
           // An unavailable browser must not alter the library or attachment.
         }

@@ -157,10 +157,11 @@ class GutenbergLocalCatalog {
         all: '$key ${_normalized(author)}',
       ));
     }
-    if (editions.isEmpty)
+    if (editions.isEmpty) {
       throw const FormatException(
         'Nenhum livro encontrado no catálogo oficial.',
       );
+    }
     return GutenbergLocalCatalog._(List.unmodifiable(editions));
   }
 
@@ -225,26 +226,30 @@ class GutenbergLocalCatalog {
         }
       } else if (ch == ',' || ch == '\n' || ch == '\r') {
         cells.add(field.toString());
-        if (cells.length > 32)
+        if (cells.length > 32) {
           throw const FormatException('Colunas demais no catálogo.');
+        }
         field = StringBuffer();
         afterQuote = false;
         if (ch != ',') {
           if (ch == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++;
-          if (++count > 150000)
+          if (++count > 150000) {
             throw const FormatException('Catálogo com linhas demais.');
+          }
           yield cells;
           cells = <String>[];
         }
       } else if (ch == '"' && field.isEmpty && !afterQuote) {
         quoted = true;
       } else {
-        if (ch == '"' || afterQuote)
+        if (ch == '"' || afterQuote) {
           throw const FormatException('CSV inválido.');
+        }
         field.write(ch);
       }
-      if (field.length > 8192)
+      if (field.length > 8192) {
         throw const FormatException('Campo muito longo no catálogo.');
+      }
     }
     if (quoted) throw const FormatException('Campo incompleto no catálogo.');
     if (cells.isNotEmpty || field.isNotEmpty || afterQuote) {
