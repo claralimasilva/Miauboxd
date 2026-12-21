@@ -842,6 +842,7 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
         ),
         const SizedBox(height: 8),
+        if (book && !bookFanfic) GutenbergEditionLink(id: currentEntry!.id),
         if (book)
           EpubDetailsActions(
             key: ValueKey('epub-actions:${currentEntry!.id}'),
