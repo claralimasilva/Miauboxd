@@ -13,22 +13,25 @@ void main() {
   http.Response record({
     Map<String, Object> extra = const {},
     Map<String, Object> file = const {},
-  }) => http.Response(
-    jsonEncode({
-      'd1': 'ia800001.us.archive.org',
-      'metadata': {
-        'identifier': id,
-        'mediatype': 'texts',
-        'title': 'Livro de teste',
-        'creator': 'Autora Fictícia',
-        'licenseurl': license,
-        ...extra,
-      },
-      'files': [
-        {'name': 'book.epub', 'format': 'EPUB', 'size': '5', ...file},
-      ],
-    }),
+  }) => http.Response.bytes(
+    utf8.encode(
+      jsonEncode({
+        'd1': 'ia800001.us.archive.org',
+        'metadata': {
+          'identifier': id,
+          'mediatype': 'texts',
+          'title': 'Livro de teste',
+          'creator': 'Autora Fictícia',
+          'licenseurl': license,
+          ...extra,
+        },
+        'files': [
+          {'name': 'book.epub', 'format': 'EPUB', 'size': '5', ...file},
+        ],
+      }),
+    ),
     200,
+    headers: {'content-type': 'application/json; charset=utf-8'},
   );
 
   test('checks exact attributed links without sending a request', () {
@@ -85,6 +88,7 @@ void main() {
       );
       final offer = (await service.lookup(id))!;
       expect(offer.title, 'Livro de teste');
+      expect(offer.author, 'Autora Fictícia');
       expect(offer.license, license);
       expect(visited.single.path, '/metadata/$id');
       expect(await service.download(offer), payload);
