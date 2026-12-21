@@ -188,6 +188,66 @@ void main() {
     },
   );
 
+  test(
+    'a timeout and an available empty catalog are partial success',
+    () async {
+      var partial = 0;
+      final catalog = BookCatalog(
+        MockClient((request) async {
+          if (request.url.host == 'www.googleapis.com') {
+            return Future<http.Response>.delayed(
+              const Duration(milliseconds: 40),
+              () => json({}),
+            );
+          }
+          return json({'docs': []});
+        }),
+        timeout: const Duration(milliseconds: 10),
+      );
+      expect(
+        await catalog.recoverCoverWithStatus(
+          title: 'A Maré',
+          author: 'Ana Silva',
+          isbn: '',
+          language: 'pt',
+          onPartialAvailability: () => partial++,
+        ),
+        isEmpty,
+      );
+      expect(partial, 1);
+    },
+  );
+
+  test('an exact Apple Books match can recover after Google 429', () async {
+    final catalog = BookCatalog(
+      MockClient((request) async {
+        if (request.url.host == 'www.googleapis.com') return json({}, 429);
+        if (request.url.host == 'openlibrary.org') return json({'docs': []});
+        expect(request.url.host, 'itunes.apple.com');
+        return json({
+          'results': [
+            {
+              'kind': 'ebook',
+              'trackId': 123,
+              'trackName': 'A Maré',
+              'artistName': 'Ana Silva',
+              'trackViewUrl': 'https://books.apple.com/br/book/a/id123',
+              'artworkUrl100': 'https://is1-ssl.mzstatic.com/image/thumb/a.jpg',
+            },
+          ],
+        });
+      }),
+    );
+    expect(
+      await catalog.recoverCoverWithStatus(
+        title: 'A Maré',
+        author: 'Ana Silva',
+        isbn: '',
+      ),
+      'https://is1-ssl.mzstatic.com/image/thumb/a.jpg',
+    );
+  });
+
   test('cover lookup respects a known language', () async {
     final catalog = BookCatalog(
       MockClient((r) async {

@@ -107,7 +107,7 @@ class BookCatalog {
     return _cached(key, () => _search(value, isbn));
   }
 
-  static final _coverFailure = Object();
+  static final _coverAttempt = Object();
 
   Future<String> recoverCoverWithStatus({
     required String title,
@@ -115,8 +115,9 @@ class BookCatalog {
     required String isbn,
     String publisher = '',
     String language = '',
+    void Function()? onPartialAvailability,
   }) async {
-    var failed = false;
+    final attempt = (available: <String>{}, failed: <String>{});
     final result = await runZoned(
       () => recoverCover(
         title: title,
@@ -124,12 +125,12 @@ class BookCatalog {
         isbn: isbn,
         publisher: publisher,
       ),
-      zoneValues: {
-        _coverFailure: () => failed = true,
-        _coverLanguage: language,
-      },
+      zoneValues: {_coverAttempt: attempt, _coverLanguage: language},
     );
-    if (result.isEmpty && failed) throw const BookCoverLookupUnavailable();
+    if (result.isEmpty && attempt.failed.isNotEmpty) {
+      if (attempt.available.isEmpty) throw const BookCoverLookupUnavailable();
+      onPartialAvailability?.call();
+    }
     return result;
   }
 
@@ -208,7 +209,33 @@ class BookCatalog {
     // Different covers for a verified same edition are not ambiguous.
     if (matches.length == 1) return matches.values.single;
     if (matches.values.toSet().length == 1) return matches.values.first;
-    return '';
+    // Apple does not reliably supply ISBN, language or publisher. Only use
+    // its storefront when none of those edition constraints is required.
+    if (matches.isNotEmpty ||
+        publisherKey.isNotEmpty ||
+        language.isNotEmpty ||
+        Zone.current[_coverAttempt] == null) {
+      return '';
+    }
+    final apple = await _json(
+      Uri.https('itunes.apple.com', '/search', {
+        'term': query,
+        'country': 'br',
+        'media': 'ebook',
+        'entity': 'ebook',
+        'limit': '12',
+      }),
+    );
+    final covers = <String, String>{
+      for (final book in _list(
+        apple?['results'],
+      ).map(_apple).whereType<BookEdition>())
+        if (_tokens(book.title).join(' ') == titleKey &&
+            _tokens(book.author).join(' ') == authorKey &&
+            book.coverUrl.isNotEmpty)
+          book.id: book.coverUrl,
+    };
+    return covers.length == 1 ? covers.values.single : '';
   }
 
   static String _languageCode(String value) {
@@ -361,6 +388,9 @@ class BookCatalog {
     Future<List<BookEdition>> Function() request, {
     bool cacheEmpty = false,
   }) {
+    // A recovered result must reflect this lookup's provider outcomes, not
+    // an unrelated search or a cached negative result from a partial outage.
+    if (Zone.current[_coverAttempt] != null) return request();
     final cached = _cache[key];
     if (cached != null && DateTime.now().isBefore(cached.$1)) {
       return Future.value(cached.$2);
@@ -655,20 +685,30 @@ class BookCatalog {
   }
 
   Future<Map<String, dynamic>?> _json(Uri uri) async {
+    final attempt =
+        Zone.current[_coverAttempt]
+            as ({Set<String> available, Set<String> failed})?;
     try {
       final request = http.Request('GET', uri)..followRedirects = false;
       request.headers['Accept'] = 'application/json';
       final response = await _client.send(request).timeout(_timeout);
       final body = await response.stream.bytesToString(utf8).timeout(_timeout);
-      if (response.statusCode == 200) return _map(jsonDecode(body));
-      if (response.statusCode != 404) {
-        (Zone.current[_coverFailure] as void Function()?)?.call();
+      if (response.statusCode == 200) {
+        final result = _map(jsonDecode(body));
+        if (result != null) {
+          attempt?.available.add(uri.host);
+          return result;
+        }
       }
-      return null;
+      if (response.statusCode == 404) {
+        attempt?.available.add(uri.host);
+      } else {
+        attempt?.failed.add(uri.host);
+      }
     } on Exception {
-      (Zone.current[_coverFailure] as void Function()?)?.call();
-      return null;
+      attempt?.failed.add(uri.host);
     }
+    return null;
   }
 
   static List<BookEdition> _rank(Iterable<BookEdition> books) {
