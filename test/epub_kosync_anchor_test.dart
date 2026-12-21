@@ -9,17 +9,19 @@ import 'local_epub_test.dart' show epub;
 void main() {
   test('maps inline text through normalization and rejects unsafe paths', () {
     final bytes = epub(
-      firstChapter: '<html><body><h2>Título</h2>'
+      firstChapter:
+          '<html><body><h2>Título</h2>'
           '<p>Oi   <em>🌙mar</em></p><p hidden="">segredo</p></body></html>',
     );
     final book = LocalEpub.parse(bytes);
     EpubAnchor? locate(String path) =>
         resolveKoSyncAnchor((bytes, book.spine, path));
     const root = '/body/DocFragment[1]/body';
-    expect(
-      locate('$root/p[1]/em/text()[1].1'),
-      (chapter: 0, paragraph: 1, offset: 4),
-    );
+    expect(locate('$root/p[1]/em/text()[1].1'), (
+      chapter: 0,
+      paragraph: 1,
+      offset: 4,
+    ));
     expect(locate('$root/p[2]/text().1'), isNull);
     expect(locate('$root/p[1]/em/text().999'), isNull);
     expect(locate('$root/../text().0'), isNull);
@@ -27,19 +29,25 @@ void main() {
   });
 
   test('image-only pages do not shift subsequent fragments', () {
-    final bytes = epub(firstChapter: '<html><body><img src="a"/></body></html>');
+    final bytes = epub(
+      firstChapter: '<html><body><img src="a"/></body></html>',
+    );
     final book = LocalEpub.parse(bytes);
     expect(book.chapters, hasLength(1));
     expect(
       resolveKoSyncAnchor((
-        bytes, book.spine, '/body/DocFragment[2]/body/p/text().3',
+        bytes,
+        book.spine,
+        '/body/DocFragment[2]/body/p/text().3',
       )),
       (chapter: 0, paragraph: 0, offset: 3),
     );
   });
 
   for (final accept in [false, true]) {
-    testWidgets('KOSync only changes position after consent ($accept)', (tester) async {
+    testWidgets('KOSync only changes position after consent ($accept)', (
+      tester,
+    ) async {
       SharedPreferences.setMockInitialValues({});
       final bytes = epub();
       final book = LocalEpub.parse(bytes);
@@ -58,7 +66,9 @@ void main() {
               calls++;
               return (
                 anchor: resolveKoSyncAnchor((
-                  bytes, book.spine, '/body/DocFragment[2]/body/p/text().2',
+                  bytes,
+                  book.spine,
+                  '/body/DocFragment[2]/body/p/text().2',
                 )),
                 fraction: .72,
               );

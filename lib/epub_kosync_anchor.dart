@@ -51,7 +51,9 @@ class _AnchorTrace {
 
   void resolve(XmlElement body) {
     if (path.length > 64) return;
-    final step = RegExp(r'^([a-zA-Z][a-zA-Z0-9_-]{0,63})(?:\[([1-9]\d{0,5})\])?$');
+    final step = RegExp(
+      r'^([a-zA-Z][a-zA-Z0-9_-]{0,63})(?:\[([1-9]\d{0,5})\])?$',
+    );
     var parent = body;
     for (final component in path) {
       final match = step.firstMatch(component);
@@ -73,7 +75,8 @@ class _AnchorTrace {
     // crengine positions are Unicode code points, not UTF-16 code units.
     final normalized = text.replaceAll(RegExp(r'[\t\r\n ]+'), ' ');
     if (offset > normalized.runes.length) return;
-    final leading = prefix + String.fromCharCodes(normalized.runes.take(offset));
+    final leading =
+        prefix + String.fromCharCodes(normalized.runes.take(offset));
     final clean = leading.replaceAll(RegExp(r'[\s\u00a0]+'), ' ').trimLeft();
     pending = clean.runes.length;
   }

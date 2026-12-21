@@ -11,7 +11,8 @@ import 'package:flutter/gestures.dart'
     as reader_gestures
     show PointerDeviceKind, PointerDownEvent, PointerEvent, PointerMoveEvent;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderAbstractViewport, RenderParagraph;
+import 'package:flutter/rendering.dart'
+    show RenderAbstractViewport, RenderParagraph;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -289,17 +290,24 @@ class EpubShelf {
       } else {
         final client = http.Client();
         try {
-          preview = await KoSyncProgressPreview(client).fetch(credentials, document);
+          preview = await KoSyncProgressPreview(client)
+              .fetch(credentials, document);
         } finally {
           client.close();
         }
       }
-      if (!current() || preview.status != KoSyncPreviewStatus.found) return null;
+      if (!current() || preview.status != KoSyncPreviewStatus.found)
+        return null;
       final pointer = preview.pointer;
       final anchor = pointer == null
           ? null
-          : await compute(resolveKoSyncAnchor, (saved.bytes, epub.spine, pointer));
-      if (!current() || prefs.getString(cloudLocalOwnerKey) != owner) return null;
+          : await compute(resolveKoSyncAnchor, (
+              saved.bytes,
+              epub.spine,
+              pointer,
+            ));
+      if (!current() || prefs.getString(cloudLocalOwnerKey) != owner)
+        return null;
       return (anchor: anchor, fraction: preview.fraction!);
     }
 
@@ -1142,7 +1150,8 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
       client.close();
     }
     if (!mounted || !stillCurrent()) return;
-    if (preview.status == KoSyncPreviewStatus.found && preview.pointer != null) {
+    if (preview.status == KoSyncPreviewStatus.found &&
+        preview.pointer != null) {
       await EpubShelf.open(
         context,
         bookId: id,
@@ -1341,7 +1350,9 @@ class EpubReadingPage extends StatefulWidget {
 }
 
 class _EpubPage {
-  const _EpubPage(this.chapter, this.text, [
+  const _EpubPage(
+    this.chapter,
+    this.text, [
     this.parts = const [],
     this.starts = const [],
   ]);
@@ -2018,21 +2029,33 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   Future<void> _offerPosition() async {
     final turns = _turns;
     bool valid() =>
-        mounted && _turns == turns && (widget.positionStillValid?.call() ?? true);
+        mounted &&
+        _turns == turns &&
+        (widget.positionStillValid?.call() ?? true);
     final KoSyncDestination? remote;
     try {
       remote = await widget.lookupPosition!();
     } catch (_) {
       return; // Local reading remains available offline.
     }
-    if (!mounted || remote == null || !valid() ||
-        ModalRoute.of(context)?.isCurrent != true) return;
+    if (!mounted ||
+        remote == null ||
+        !valid() ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
     final anchor = remote.anchor;
     final target = anchor == null ? null : _findPosition(anchor);
-    final percent = (100 * remote.fraction).toStringAsFixed(1).replaceAll('.', ',');
+    final percent = (100 * remote.fraction)
+        .toStringAsFixed(1)
+        .replaceAll('.', ',');
     if (target == null) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('KOSync em $percent%. Não foi possível localizar o trecho neste EPUB.')),
+        SnackBar(
+          content: Text(
+            'KOSync em $percent%. Não foi possível localizar o trecho neste EPUB.',
+          ),
+        ),
       );
       return;
     }
@@ -2064,7 +2087,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       _indexTarget = target.$1;
       _go(target.$1);
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) => _revealPosition(target));
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _revealPosition(target),
+    );
   }
 
   void _revealPosition((int, int, int) target) {
@@ -2091,8 +2116,11 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     if (scroll == null || !scroll.hasContentDimensions) return;
     final rect = boxes.isEmpty ? null : boxes.first.toRect();
     final top = RenderAbstractViewport.of(paragraph)
-        .getOffsetToReveal(paragraph, rect == null ? 0 : .15, rect: rect).offset;
-    scroll.jumpTo(top.clamp(scroll.minScrollExtent, scroll.maxScrollExtent).toDouble());
+        .getOffsetToReveal(paragraph, rect == null ? 0 : .15, rect: rect)
+        .offset;
+    scroll.jumpTo(
+      top.clamp(scroll.minScrollExtent, scroll.maxScrollExtent).toDouble(),
+    );
   }
 
   int _start() {
@@ -2335,7 +2363,12 @@ class _EpubReadingPageState extends State<EpubReadingPage>
             ? candidatePaper
             : Colors.transparent,
         child: indent <= 0
-            ? Text(displayed, key: syncKey, style: textStyle, textAlign: alignment)
+            ? Text(
+                displayed,
+                key: syncKey,
+                style: textStyle,
+                textAlign: alignment,
+              )
             : LayoutBuilder(
                 builder: (context, constraints) => Text.rich(
                   TextSpan(
