@@ -108,10 +108,10 @@ class FriendsWorkProgress {
   final bool? done;
 
   Map<String, Object> toJson() => {
-    if (season case final value?) 'season': value,
-    if (episode case final value?) 'episode': value,
-    if (done case final value?) 'done': value,
-    if (percent case final value?) 'percent': value,
+    'season': ?season,
+    'episode': ?episode,
+    'done': ?done,
+    'percent': ?percent,
   };
 
   String label(MediaKind kind) => switch (kind) {
@@ -210,9 +210,7 @@ class FriendsWorkService implements FriendsWorkAccess {
 
   @override
   Future<List<FriendsWorkGroup>> list(String user, {String? workKey}) async {
-    final data = await _rpc(user, 'list', {
-      if (workKey != null) 'p_work_key': workKey,
-    });
+    final data = await _rpc(user, 'list', {'p_work_key': ?workKey});
     if (data is! List || data.length > 200) {
       throw const FormatException('Resposta inválida.');
     }

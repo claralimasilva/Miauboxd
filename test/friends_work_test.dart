@@ -192,11 +192,13 @@ void main() {
     await tester.tap(find.text('Matilda'));
     await tester.pumpAndSettle();
     expect(find.text('15% lido'), findsNothing);
+    await tester.ensureVisible(find.text('Aceitar'));
     await tester.tap(find.text('Aceitar'));
     await tester.pumpAndSettle();
     expect(service.published, isNull);
     expect(find.text('15% lido'), findsOneWidget);
     expect(find.text('Progresso não compartilhado'), findsOneWidget);
+    await tester.ensureVisible(find.text('Compartilhar meu progresso'));
     await tester.tap(find.text('Compartilhar meu progresso'));
     await tester.pumpAndSettle();
     expect(service.published, isNull);
@@ -204,6 +206,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(service.published?.percent, 42);
     expect(find.text('42% lido'), findsOneWidget);
+    await tester.ensureVisible(find.text('Compartilhar meu progresso'));
     await tester.tap(find.text('Compartilhar meu progresso'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Remover meu progresso'));
@@ -229,6 +232,7 @@ void main() {
     await tester.tap(find.text('Convidar'));
     await tester.pumpAndSettle();
     expect(service.calls, contains('invite:other:${_book.key}'));
+    await tester.ensureVisible(find.text('Recusar'));
     await tester.tap(find.text('Recusar'));
     await tester.pumpAndSettle();
     expect(service.calls, contains('respond:false'));

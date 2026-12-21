@@ -179,7 +179,7 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
       await action();
       await _load();
     } catch (_) {
-      if (_available) {
+      if (mounted && !_invalidAccount) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Não foi possível concluir. Tente de novo.'),
@@ -198,7 +198,7 @@ class _FriendsWorkPanelState extends State<FriendsWorkPanel> {
         load: (offset) => widget.service.friends(widget.user, offset: offset),
       ),
     );
-    if (candidate == null || !_available) return;
+    if (candidate == null || !mounted || _invalidAccount) return;
     final send = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
