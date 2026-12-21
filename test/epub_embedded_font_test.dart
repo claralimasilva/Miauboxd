@@ -245,17 +245,18 @@ void main() {
 
       TextStyle? style(String text) =>
           tester.widget<Text>(find.text(text)).style;
-      await open();
-      for (
-        var attempt = 0;
-        attempt < 24 && style('AAAA AAA')?.fontFamily != titleFamily;
-        attempt++
-      ) {
-        await tester.runAsync(() async {
-          await Future<void>.delayed(const Duration(milliseconds: 50));
-        });
-        await tester.pumpAndSettle();
-      }
+      // Start the widget, preferences and engine FontLoader in the real
+      // async zone, not in fake time followed by a wall-clock sleep.
+      await tester.runAsync(() async {
+        await open();
+        final deadline = Stopwatch()..start();
+        while (style('AAAA AAA')?.fontFamily != titleFamily &&
+            deadline.elapsed < const Duration(seconds: 2)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          await tester.pumpAndSettle();
+        }
+      });
+      await tester.pumpAndSettle();
       expect(style('AAAA AAA')?.fontFamily, titleFamily);
       expect(style('AAAA AAA')?.fontWeight, FontWeight.bold);
       expect(style('AAAA')?.fontFamily, bodyFamily);

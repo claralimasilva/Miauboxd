@@ -37,7 +37,8 @@ void main() {
       bool canCopy() => tester
           .state<SelectionAreaState>(find.byType(SelectionArea).first)
           .selectableRegion
-          .copyEnabled;
+          .contextMenuButtonItems
+          .any((item) => item.kind == ContextMenuButtonKind.copy);
       await _touch(tester, position);
       await tester.pump(const Duration(milliseconds: 55));
       await _touch(tester, position);
