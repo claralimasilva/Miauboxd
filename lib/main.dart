@@ -95,6 +95,7 @@ import 'statistics.dart';
 import 'share_card.dart';
 import 'episode_preview.dart';
 import 'api_cache.dart';
+import 'book_catalog.dart';
 import 'catalog.dart';
 import 'episode_list.dart';
 import 'episode_confirmation.dart';

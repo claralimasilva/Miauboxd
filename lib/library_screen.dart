@@ -34,6 +34,9 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen>
     with WidgetsBindingObserver {
+  bool repairingBookCovers = false;
+  final attemptedBookCovers = <String>{};
+
   LibraryScreen get view => widget;
   BuildContext get viewContext => context;
 

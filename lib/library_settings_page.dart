@@ -67,6 +67,79 @@ class _SettingsHeading extends StatelessWidget {
 }
 
 extension _LibrarySettingsPage on _LibraryScreenState {
+  bool _missingBookCover(MediaEntry item) =>
+      item.kind == MediaKind.book && item.poster.trim().isEmpty;
+
+  Future<void> _repairBookCovers(BuildContext settingsContext) async {
+    if (repairingBookCovers || savingProgress || !mounted) return;
+    final batch = items
+        .where(
+          (item) =>
+              _missingBookCover(item) &&
+              !attemptedBookCovers.contains(item.id),
+        )
+        .take(5)
+        .toList();
+    if (batch.isEmpty) return;
+    rebuild(() => repairingBookCovers = true);
+    final client = http.Client();
+    try {
+      final catalog = BookCatalog(client);
+      final covers = <String, (MediaEntry, String)>{};
+      for (final item in batch) {
+        if (!mounted || !settingsContext.mounted) return;
+        final cover = await catalog.recoverCover(
+          title: item.title,
+          author: item.bookAuthor,
+          isbn: item.bookIsbn,
+          publisher: item.bookPublisher,
+        );
+        if (cover.isNotEmpty) covers[item.id] = (item, cover);
+      }
+      if (!mounted || !settingsContext.mounted || savingProgress) return;
+      final next = [
+        for (final item in items)
+          if (covers[item.id] case final (original, cover)
+                  when _missingBookCover(item) &&
+                      item.title == original.title &&
+                      item.bookAuthor == original.bookAuthor &&
+                      item.bookIsbn == original.bookIsbn &&
+                      item.bookPublisher == original.bookPublisher)
+            MediaEntry.fromJson({...item.toJson(), 'poster': cover})
+          else
+            item,
+      ];
+      final changed = [
+        for (var i = 0; i < next.length; i++)
+          if (!identical(next[i], items[i])) next[i],
+      ];
+      if (changed.isNotEmpty && !await saveSteamLibrary(next)) {
+        if (settingsContext.mounted) {
+          ScaffoldMessenger.of(settingsContext).showSnackBar(
+            const SnackBar(content: Text(AppFailure.storageMessage)),
+          );
+        }
+        return;
+      }
+      if (mounted) {
+        rebuild(() => attemptedBookCovers.addAll(batch.map((item) => item.id)));
+      }
+      if (settingsContext.mounted) {
+        ScaffoldMessenger.of(settingsContext).showSnackBar(
+          SnackBar(
+            content: Text(
+              '${changed.length} de ${batch.length} capas preenchidas. '
+              'Os livros sem correspondência segura não foram alterados.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      client.close();
+      if (mounted) rebuild(() => repairingBookCovers = false);
+    }
+  }
+
   Future<bool> restoreAccountLibrary(List<MediaEntry> next) async {
     if (savingProgress || !mounted) return false;
     final ok = await saveSteamLibrary(next);
@@ -341,6 +414,26 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         title: const Text('Conta Miau e backup'),
         subtitle: const Text('Nuvem, importação e exportação'),
         children: [
+          if (items.any(_missingBookCover))
+            ListTile(
+              leading: const Icon(Icons.image_search_rounded),
+              title: const Text('Buscar capas de livros'),
+              subtitle: Text(
+                repairingBookCovers
+                    ? 'Buscando até 5 capas…'
+                    : 'Consulta título, autoria, ISBN e editora nos catálogos. '
+                      'Só preenche capas vazias, sem reimportar.',
+              ),
+              onTap: repairingBookCovers ||
+                      savingProgress ||
+                      !items.any(
+                        (item) =>
+                            _missingBookCover(item) &&
+                            !attemptedBookCovers.contains(item.id),
+                      )
+                  ? null
+                  : () => _repairBookCovers(context),
+            ),
           BackupPanel(
             entries: items,
             resetLocal: resetAccountLibrary,
