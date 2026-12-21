@@ -2184,7 +2184,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     } catch (_) {
       return; // Local reading remains available offline.
     }
-    if (remote == null || !valid(turns)) {
+    if (!mounted || remote == null || !valid(turns)) {
       return;
     }
     final anchor = remote.anchor;

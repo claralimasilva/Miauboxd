@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miauboxd/cloud_backup.dart';
-import 'package:miauboxd/friends_work.dart';
 import 'package:miauboxd/friends_work_auto_sync.dart';
 import 'package:miauboxd/library.dart';
 import 'package:shared_preferences/shared_preferences.dart';

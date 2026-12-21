@@ -1,7 +1,10 @@
 import 'dart:js_interop';
 import 'dart:typed_data';
 
+// Standalone fixtures also compile without Flutter package resolution.
+// ignore: avoid_relative_lib_imports
 import '../../../lib/epub_renderer_snapshot.dart';
+// ignore: avoid_relative_lib_imports
 import '../../../lib/epub_renderer_snapshot_web.dart';
 
 @JS('consumeSnapshot')
