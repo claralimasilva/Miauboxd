@@ -30,40 +30,49 @@ void main() {
       return command.method == 'arm' ? true : null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    int lastArmed() => commands.lastWhere((it) => it.method == 'arm').arguments as int;
+    int lastArmed() =>
+        commands.lastWhere((it) => it.method == 'arm').arguments as int;
     Future<void> dispatch(int lease, int delta) async {
-      unawaited(messenger.handlePlatformMessage(
-        channel.name,
-        codec.encodeMethodCall(MethodCall('turn', {'lease': lease, 'delta': delta})),
-        null,
-      ).then<void>((_) {}));
+      unawaited(
+        messenger
+            .handlePlatformMessage(
+              channel.name,
+              codec.encodeMethodCall(
+                MethodCall('turn', {'lease': lease, 'delta': delta}),
+              ),
+              null,
+            )
+            .then<void>((_) {}),
+      );
       await tester.pumpAndSettle();
     }
 
     final editor = FocusNode();
     addTearDown(editor.dispose);
-    await tester.pumpWidget(MaterialApp(
-      home: ReaderVolumeKeys(
-        preferenceKey: preference,
-        ownerRevision: oldOwner,
-        onTurn: turns.add,
-        builder: (context, settings) => Scaffold(
-          appBar: AppBar(actions: [?settings]),
-          body: Column(
-            children: [
-              TextField(focusNode: editor),
-              TextButton(
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => const AlertDialog(title: Text('Menu')),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ReaderVolumeKeys(
+          preferenceKey: preference,
+          ownerRevision: oldOwner,
+          onTurn: turns.add,
+          builder: (context, settings) => Scaffold(
+            appBar: AppBar(actions: [?settings]),
+            body: Column(
+              children: [
+                TextField(focusNode: editor),
+                TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const AlertDialog(title: Text('Menu')),
+                  ),
+                  child: const Text('Abrir menu'),
                 ),
-                child: const Text('Abrir menu'),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     expect(commands, isEmpty);
     await dispatch(1, 1);

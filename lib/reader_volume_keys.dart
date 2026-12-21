@@ -54,7 +54,9 @@ class _ReaderVolumeBridge {
 
   static Future<bool> _handle(MethodCall call) async {
     final args = call.arguments;
-    if (call.method != 'turn' || args is! Map || _active == null ||
+    if (call.method != 'turn' ||
+        args is! Map ||
+        _active == null ||
         args['lease'] != _active) {
       return false;
     }
@@ -100,7 +102,8 @@ class _ReaderVolumeKeysState extends State<ReaderVolumeKeys>
       widget.ownerRevision == MiauCloud.localAccountRevision.value;
   bool get _editingText =>
       FocusManager.instance.primaryFocus?.context
-          ?.findAncestorWidgetOfExactType<EditableText>() != null;
+          ?.findAncestorWidgetOfExactType<EditableText>() !=
+      null;
   bool get _canTurn =>
       mounted &&
       _available &&
