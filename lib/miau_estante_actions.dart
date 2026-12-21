@@ -99,8 +99,9 @@ class _MiauEstanteActionsState extends State<MiauEstanteActions> {
         _notice = 'Disponível no Miau Estante.';
       });
     } catch (_) {
-      if (current())
+      if (current()) {
         setState(() => _notice = 'Não foi possível enviar o EPUB.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -146,8 +147,9 @@ class _MiauEstanteActionsState extends State<MiauEstanteActions> {
         _notice = 'Cópia do Miau Estante removida.';
       });
     } catch (_) {
-      if (current())
+      if (current()) {
         setState(() => _notice = 'Não foi possível remover a cópia.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
