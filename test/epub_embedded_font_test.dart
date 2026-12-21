@@ -25,6 +25,8 @@ Uint8List _book({
   String? src,
   bool declared = true,
   bool encrypted = false,
+  bool legacyStyles = false,
+  String? stylesheetMedia,
 }) {
   final archive = Archive()
     ..addFile(ArchiveFile.string('mimetype', 'application/epub+zip'))
@@ -34,20 +36,21 @@ Uint8List _book({
       <package><manifest>
         <item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/>
         <item id="css" href="styles/ch.css" media-type="text/css"/>
-        ${declared ? '<item id="font" href="Fonts/Title.ttf" media-type="font/ttf"/>' : ''}
+        ${declared ? '<item id="font" href="Fonts/Title.ttf" media-type="${legacyStyles ? 'application/font-sfnt' : 'font/ttf'}"/>' : ''}
       </manifest><spine><itemref idref="ch"/></spine></package>
     '''),
     )
     ..addFile(
       ArchiveFile.string('OPS/ch.xhtml', '''
-      <html><head><link rel="stylesheet" href="styles/ch.css"/></head>
-      <body><p>AAAA</p></body></html>
+      <html><head><link rel="stylesheet" href="styles/ch.css"
+        ${stylesheetMedia == null ? '' : 'media="$stylesheetMedia"'} /></head>
+      <body class="leitura"><p>AAAA</p></body></html>
     '''),
     )
     ..addFile(
       ArchiveFile.string('OPS/styles/ch.css', '''
       @font-face {font-family: "Miau Fixture"; src: ${src ?? "url('../Fonts/Title.ttf') format('truetype')"};}
-      p { font-family: 'Miau Fixture', serif; }
+      ${legacyStyles ? 'body.leitura p' : 'p'} { font-family: 'Miau Fixture', serif; margin: 0 24px; }
     '''),
     )
     ..addFile(ArchiveFile.bytes('OPS/Fonts/Title.ttf', font ?? _font));
@@ -58,6 +61,24 @@ Uint8List _book({
 }
 
 void main() {
+  test(
+    'accepts scoped screen styles and a declared legacy SFNT media type',
+    () {
+      final book = LocalEpub.parse(
+        _book(legacyStyles: true, stylesheetMedia: 'all'),
+      );
+      final css = book.chapters.single.css.single;
+      expect(css['font-family'], book.embeddedFonts.keys.single);
+      expect(css['margin-bottom'], 0);
+      expect(css['margin-left'], 24);
+      expect(
+        LocalEpub.parse(_book(legacyStyles: true, stylesheetMedia: 'print'))
+            .embeddedFonts,
+        isEmpty,
+      );
+    },
+  );
+
   test(
     'uses only bounded, open manifest font assets with case-sensitive paths',
     () {
@@ -124,7 +145,9 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       await tester.binding.setSurfaceSize(const Size(390, 640));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final book = LocalEpub.parse(_book());
+      final book = LocalEpub.parse(
+        _book(legacyStyles: true, stylesheetMedia: 'all'),
+      );
       final alias = book.embeddedFonts.keys.single;
       final written = <(String, int?)>[];
       await tester.pumpWidget(

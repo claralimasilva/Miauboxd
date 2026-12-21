@@ -332,16 +332,23 @@ class LocalEpub {
         final isOtf = const {
           'font/otf',
           'application/vnd.ms-opentype',
+          'application/x-font-opentype',
         }.contains(type);
         final isTtf = const {
           'font/ttf',
           'application/x-font-ttf',
+          'application/x-font-truetype',
         }.contains(type);
-        if (!isOtf && !isTtf) continue;
+        final isSfnt = type == 'application/font-sfnt';
+        if (!isOtf && !isTtf && !isSfnt) continue;
         try {
           final path = _resolve(parent, item.getAttribute('href') ?? '');
-          if (path.toLowerCase().endsWith(isOtf ? '.otf' : '.ttf')) {
-            manifestFonts[path] = isOtf;
+          final isOtfPath = path.toLowerCase().endsWith('.otf');
+          final isTtfPath = path.toLowerCase().endsWith('.ttf');
+          if ((isOtf || isSfnt) && isOtfPath) {
+            manifestFonts[path] = true;
+          } else if ((isTtf || isSfnt) && isTtfPath) {
+            manifestFonts[path] = false;
           }
         } catch (_) {
           // An optional resource cannot make the EPUB unreadable.
@@ -609,7 +616,12 @@ LocalEpubChapter? _chapter(
           sheets.add((chapterPath, element.innerText));
         case 'link':
           if (element.getAttribute('rel')?.toLowerCase() == 'stylesheet' &&
-              element.getAttribute('media') == null) {
+              const {
+                null,
+                '',
+                'all',
+                'screen',
+              }.contains(element.getAttribute('media')?.trim().toLowerCase())) {
             final css = loadStyle(element.getAttribute('href') ?? '');
             if (css != null) sheets.add(css);
           }
@@ -631,6 +643,21 @@ LocalEpubChapter? _chapter(
     fonts.remove(name);
   }
   final rules = _styleRules(sheets.map((sheet) => sheet.$2), fonts: fonts);
+  List<Set<String>> ancestors(XmlElement element) {
+    final result = <Set<String>>[];
+    var node = element.parent;
+    while (node is XmlElement && result.length < 8) {
+      result.add(
+        LocalBookCss.selectorNames(
+          node.name.local.toLowerCase(),
+          node.getAttribute('class'),
+        ),
+      );
+      node = node.parent;
+    }
+    return result;
+  }
+
   Map<String, Object> elementStyle(
     XmlElement element,
     Map<String, Object> inherited,
@@ -641,6 +668,7 @@ LocalEpubChapter? _chapter(
     element.getAttribute('style'),
     inherited,
     fonts: fonts,
+    ancestors: ancestors(element),
   );
   return _semanticChapter<XmlNode>(
     body,

@@ -1,5 +1,8 @@
 # Melhorias nos livros
 
+- No leitor de EPUB e HTML, a margem lateral pode ficar menor e a inferior reserva espaço enquanto você lê. Parágrafos ganham uma separação discreta e, ao parar de rolar, o leitor evita mostrar uma linha de texto pela metade.
+- No Android, o foco esconde as barras do sistema. Revele-as temporariamente com um gesto do Android ou mostre os controles do leitor para restaurá-las.
+- Mais EPUBs podem usar a fonte local do livro, incluindo alguns arquivos com folhas de estilo e fontes declaradas no formato antigo. Ainda é possível escolher outra fonte em Aparência da leitura.
 - Os botões físicos de volume no Android usam o controle de páginas em EPUB, HTML e PDF quando a opção está ativa. Fora do leitor, os botões continuam controlando o som.
 - EPUB e HTML abrem sem barras. Toque no meio para mostrar os controles e nas laterais para mudar de trecho. Em **Aparência da leitura**, ajuste as margens ou desligue os toques laterais.
 - Quando uma fonte compatível já vem dentro do EPUB, escolha **Padrão do livro** para usá-la ou selecione outra fonte.

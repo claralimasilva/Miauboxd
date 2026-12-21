@@ -24,17 +24,26 @@ void main() {
       final changes = <(String, int?)>[];
       await tester.pumpWidget(
         MaterialApp(
-          home: EpubReadingPage(
-            title: 'Livro de teste',
-            book: LocalEpub.parse(
-              epub(
-                firstChapter:
-                    '<html><body><h1>Capítulo 26</h1>$paragraphs</body></html>',
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                padding: const EdgeInsets.only(bottom: 48),
+                viewPadding: const EdgeInsets.only(bottom: 48),
+                systemGestureInsets: EdgeInsets.zero,
+              ),
+              child: EpubReadingPage(
+                title: 'Livro de teste',
+                book: LocalEpub.parse(
+                  epub(
+                    firstChapter:
+                        '<html><body><h1>Capítulo 26</h1>$paragraphs</body></html>',
+                  ),
+                ),
+                initialLocation: 'epub-v1:0',
+                onChange: (location, percent) async =>
+                    changes.add((location, percent)),
               ),
             ),
-            initialLocation: 'epub-v1:0',
-            onChange: (location, percent) async =>
-                changes.add((location, percent)),
           ),
         ),
       );
@@ -47,6 +56,7 @@ void main() {
         matching: find.byType(Scrollable),
       );
       final originalViewport = tester.getRect(pager);
+      expect(originalViewport.bottom, closeTo(500 - 48 - 32, 1));
       final originalPosition = tester.state<ScrollableState>(vertical).position;
       expect(find.byType(AppBar), findsNothing);
       expect(find.byTooltip('Próxima página'), findsNothing);
@@ -88,18 +98,34 @@ void main() {
           tester.widget<SingleChildScrollView>(scroll).padding! as EdgeInsets;
       await setMargin('Margem superior', 34);
       expect(padding().top, 34);
-      expect(padding().bottom, 32);
-      await setMargin('Margem inferior', 56);
+      double fixedBottom() =>
+          (tester
+                      .widget<Padding>(
+                        find.byKey(const ValueKey('epub-fixed-bottom-margin')),
+                      )
+                      .padding
+                  as EdgeInsets)
+              .bottom;
+      expect(padding().bottom, 0);
+      expect(fixedBottom(), 32);
+      await setMargin('Margem inferior', 0);
+      expect(fixedBottom(), 0);
+      final withoutMargin = tester.getRect(pager).bottom;
+      await setMargin('Margem inferior', 72);
       expect(padding().top, 34);
-      expect(padding().bottom, 56);
-      await setMargin('Margem lateral', 42);
-      expect(padding().left, 24); // Includes the permanent 18px gesture gutter.
+      expect(fixedBottom(), 72);
+      expect(tester.getRect(pager).bottom, closeTo(withoutMargin - 72, 1));
+      await setMargin('Margem lateral', 4);
+      expect(padding().left, 4);
+      await setMargin('Margem lateral', 52);
+      expect(padding().left, 52);
       expect(padding().left, padding().right);
       final reset = find.text('Restaurar margens');
       await tester.ensureVisible(reset);
       await tester.tap(reset);
       await tester.pumpAndSettle();
-      expect(padding(), const EdgeInsets.fromLTRB(0, 8, 0, 32));
+      expect(padding(), const EdgeInsets.fromLTRB(18, 8, 18, 0));
+      expect(fixedBottom(), 32);
       await tester.tapAt(const Offset(10, 24));
       await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
