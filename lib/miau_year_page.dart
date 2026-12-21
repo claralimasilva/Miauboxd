@@ -146,6 +146,7 @@ class _MiauYearPageState extends State<MiauYearPage> {
       MediaKind.series: 'Séries',
       MediaKind.anime: 'Animes',
       MediaKind.game: 'Jogos',
+      MediaKind.book: 'Livros',
     };
     String time(int value) =>
         value > 0 ? durationLabel(value) : 'Sem tempo conhecido';
@@ -153,6 +154,7 @@ class _MiauYearPageState extends State<MiauYearPage> {
       0 => [
         '${data.totalWorks} obras com registros no ano',
         '${stats.episodes} episódios',
+        stats.completedBooksLabel,
         '${stats.activities} atividades',
         '${data.activeDays} dias ativos',
       ],
@@ -164,6 +166,7 @@ class _MiauYearPageState extends State<MiauYearPage> {
         'Assistindo: ${time(stats.watchedMinutes)}',
         'Jogando (manual): ${time(stats.playedMinutes)}',
         'Jogando (API): ${time(stats.syncedPlayedMinutes)}',
+        if (stats.readingMinutes > 0) 'Lendo: ${time(stats.readingMinutes)}',
         '${stats.unknownDuration} atividades sem duração conhecida',
         'Horas manuais e sincronizadas não são somadas.',
       ],
@@ -191,6 +194,7 @@ class _MiauYearPageState extends State<MiauYearPage> {
           '${data.previous.year}: ${data.previous.activities} atividades',
           '${data.year}: ${stats.activities} atividades',
           '${data.previous.episodes} → ${stats.episodes} episódios',
+          '${data.previous.completedBooks} → ${stats.completedBooks} livros lidos',
           if (data.matchedPeriod) 'Comparação até a mesma data dos dois anos.',
         ],
         'Patinhas do Ano · Miauboxd',
@@ -211,6 +215,7 @@ class _MiauYearPageState extends State<MiauYearPage> {
       ],
       _ => [
         '${data.totalWorks} obras · ${stats.episodes} episódios',
+        stats.completedBooksLabel,
         '${data.activeDays} dias ativos',
         'Assistindo: ${time(stats.watchedMinutes)}',
         'Jogando (manual): ${time(stats.playedMinutes)}',

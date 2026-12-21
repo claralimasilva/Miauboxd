@@ -18,6 +18,7 @@ const statisticLabels = {
   MediaKind.film: 'Filmes',
   MediaKind.anime: 'Animes',
   MediaKind.game: 'Jogos',
+  MediaKind.book: 'Livros',
 };
 
 class StatisticsPage extends StatefulWidget {
@@ -464,6 +465,7 @@ class RetrospectiveCard extends StatelessWidget {
               '${stats.episodes} episódios assistidos',
               textAlign: TextAlign.center,
             ),
+            Text(stats.completedBooksLabel, textAlign: TextAlign.center),
             const SizedBox(height: 12),
             for (final kind in MediaKind.values)
               Padding(
@@ -503,6 +505,11 @@ class RetrospectiveCard extends StatelessWidget {
               'Jogando (API): ${durationLabel(stats.syncedPlayedMinutes)}',
               textAlign: TextAlign.center,
             ),
+            if (stats.readingMinutes > 0)
+              Text(
+                'Lendo: ${durationLabel(stats.readingMinutes)}',
+                textAlign: TextAlign.center,
+              ),
             if (stats.unknownDuration > 0)
               Text(
                 '${stats.unknownDuration} atividades sem duração',

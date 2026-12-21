@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:miauboxd/library.dart';
 import 'package:miauboxd/miau_year_page.dart';
 
 void main() {
@@ -11,9 +12,21 @@ void main() {
   ) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
+    final today = DateTime.now();
+    final recordDate = DateTime(today.year, 1, 1);
     await tester.pumpWidget(
       MaterialApp(
-        home: MiauYearPage(entries: const [], prefs: prefs),
+        home: MiauYearPage(
+          entries: [
+            MediaEntry(
+              id: 'test-book',
+              title: 'Leitura fictícia',
+              kind: MediaKind.book,
+              history: [ActivityRecord(recordDate, null, 'Livro lido')],
+            ),
+          ],
+          prefs: prefs,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -36,6 +49,7 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(find.text('Meu ano em um card'), findsOneWidget);
+    expect(find.text('1 livro lido'), findsOneWidget);
     expect(
       tester
           .widget<IconButton>(

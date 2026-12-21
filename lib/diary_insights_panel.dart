@@ -318,8 +318,11 @@ class CompactRetrospective extends StatelessWidget {
             ),
             Text('${stats.totalWorks} obras · ${stats.activities} atividades'),
             Text('${stats.episodes} episódios'),
+            Text(stats.completedBooksLabel),
             Text('Assistindo: ${durationLabel(stats.watchedMinutes)}'),
             Text('Jogando: ${durationLabel(stats.playedMinutes)} (manual)'),
+            if (stats.readingMinutes > 0)
+              Text('Lendo: ${durationLabel(stats.readingMinutes)}'),
             if (stats.syncedPlayedMinutes > 0)
               Text('API: ${durationLabel(stats.syncedPlayedMinutes)}'),
           ],
