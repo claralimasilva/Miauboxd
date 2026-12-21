@@ -524,8 +524,9 @@ class _FanficLocalCoverActionsState extends State<FanficLocalCoverActions> {
     } on FormatException catch (error) {
       if (active()) _message(error.message.toString());
     } catch (_) {
-      if (active())
+      if (active()) {
         _message('Não foi possível salvar a capa neste dispositivo.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
