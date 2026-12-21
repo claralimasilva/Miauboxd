@@ -329,8 +329,16 @@ class LocalEpub {
       final manifestFonts = <String, bool>{};
       for (final item in indexed.values) {
         final type = item.getAttribute('media-type');
-        final isOtf = const {'font/otf', 'application/vnd.ms-opentype', 'application/x-font-opentype'}.contains(type);
-        final isTtf = const {'font/ttf', 'application/x-font-ttf', 'application/x-font-truetype'}.contains(type);
+        final isOtf = const {
+          'font/otf',
+          'application/vnd.ms-opentype',
+          'application/x-font-opentype',
+        }.contains(type);
+        final isTtf = const {
+          'font/ttf',
+          'application/x-font-ttf',
+          'application/x-font-truetype',
+        }.contains(type);
         final isSfnt = type == 'application/font-sfnt';
         if (!isOtf && !isTtf && !isSfnt) continue;
         try {
@@ -608,9 +616,12 @@ LocalEpubChapter? _chapter(
           sheets.add((chapterPath, element.innerText));
         case 'link':
           if (element.getAttribute('rel')?.toLowerCase() == 'stylesheet' &&
-              const {null, '', 'all', 'screen'}.contains(
-                element.getAttribute('media')?.trim().toLowerCase(),
-              )) {
+              const {
+                null,
+                '',
+                'all',
+                'screen',
+              }.contains(element.getAttribute('media')?.trim().toLowerCase())) {
             final css = loadStyle(element.getAttribute('href') ?? '');
             if (css != null) sheets.add(css);
           }
@@ -636,13 +647,17 @@ LocalEpubChapter? _chapter(
     final result = <Set<String>>[];
     var node = element.parent;
     while (node is XmlElement && result.length < 8) {
-      result.add(LocalBookCss.selectorNames(
-        node.name.local.toLowerCase(), node.getAttribute('class'),
-      ));
+      result.add(
+        LocalBookCss.selectorNames(
+          node.name.local.toLowerCase(),
+          node.getAttribute('class'),
+        ),
+      );
       node = node.parent;
     }
     return result;
   }
+
   Map<String, Object> elementStyle(
     XmlElement element,
     Map<String, Object> inherited,

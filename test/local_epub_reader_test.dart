@@ -10,31 +10,39 @@ import 'epub_reader_test_controls.dart';
 import 'local_epub_test.dart' show epub;
 
 void main() {
-  testWidgets('zero CSS margins separate real paragraphs without shrinking prose', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    final book = LocalEpub.parse(epub(firstChapter: '''
+  testWidgets(
+    'zero CSS margins separate real paragraphs without shrinking prose',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final book = LocalEpub.parse(
+        epub(
+          firstChapter: '''
       <html><head><style>body.book p { margin: 0 24px; }</style></head>
       <body class="book"><p>Primeiro parágrafo.</p><p>Outro parágrafo.</p></body>
       </html>
-    '''));
-    await tester.pumpWidget(MaterialApp(home: EpubReadingPage(
-      title: 'Livro',
-      book: book,
-      initialLocation: 'epub-v1:0',
-      onChange: (_, _) async {},
-    )));
-    await tester.pumpAndSettle();
-    final first = tester.getRect(find.text('Primeiro parágrafo.'));
-    final next = tester.getRect(find.text('Outro parágrafo.'));
-    final pager = tester.getRect(find.byType(PageView));
-    expect(next.top - first.bottom, greaterThan(3));
-    expect(next.left, first.left);
-    expect(first.width, closeTo(680, 1));
-    expect(first.left, closeTo(pager.center.dx - 340, 1));
-  });
-
+    ''',
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EpubReadingPage(
+            title: 'Livro',
+            book: book,
+            initialLocation: 'epub-v1:0',
+            onChange: (_, _) async {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final first = tester.getRect(find.text('Primeiro parágrafo.'));
+      final next = tester.getRect(find.text('Outro parágrafo.'));
+      final pager = tester.getRect(find.byType(PageView));
+      expect(next.top - first.bottom, greaterThan(3));
+      expect(next.left, first.left);
+      expect(first.width, closeTo(680, 1));
+      expect(first.left, closeTo(pager.center.dx - 340, 1));
+    },
+  );
 
   testWidgets(
     'chapter title, first-line indent and style toggle preserve the section',

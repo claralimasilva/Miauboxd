@@ -1320,8 +1320,8 @@ List<_EpubPage> _paginate(LocalEpub book) {
           offset == 0
               ? chapter.css[paragraphIndex]
               : ({...chapter.css[paragraphIndex], 'miau-continuation': true}
-                ..remove('text-indent')
-                ..remove('margin-top')),
+                  ..remove('text-indent')
+                  ..remove('margin-top')),
         );
         offset = end;
       }
@@ -1371,7 +1371,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
   double _sideMargin = _defaultSideMargin;
   double _topMargin = _defaultTopMargin;
   double _bottomMargin = _defaultBottomMargin;
-  static const _focusBarsChannel = MethodChannel('com.clara.miauboxd/reader_system_bars');
+  static const _focusBarsChannel = MethodChannel(
+    'com.clara.miauboxd/reader_system_bars',
+  );
   static int _nextFocusBarsScope = 0;
   late final _focusBarsScope = ++_nextFocusBarsScope;
   bool _androidBarsHidden = false;
@@ -1380,7 +1382,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
 
   void _syncAndroidBars({bool restore = false}) {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
-    final hide = !restore &&
+    final hide =
+        !restore &&
         !_controlsVisible &&
         !_readerKeyboardVisible &&
         _readerRoute?.isCurrent == true &&
@@ -2125,10 +2128,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     ),
   );
 
-  Widget _withEdgeTurns(
-    BuildContext context,
-    Widget pages,
-  ) {
+  Widget _withEdgeTurns(BuildContext context, Widget pages) {
     final system = MediaQuery.systemGestureInsetsOf(context);
     final insets = MediaQuery.viewPaddingOf(context);
     final safeLeft = system.left > insets.left ? system.left : insets.left;

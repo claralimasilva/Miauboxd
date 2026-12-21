@@ -61,21 +61,23 @@ Uint8List _book({
 }
 
 void main() {
-  test('accepts scoped screen styles and a declared legacy SFNT media type', () {
-    final book = LocalEpub.parse(
-      _book(legacyStyles: true, stylesheetMedia: 'all'),
-    );
-    final css = book.chapters.single.css.single;
-    expect(css['font-family'], book.embeddedFonts.keys.single);
-    expect(css['margin-bottom'], 0);
-    expect(css['margin-left'], 24);
-    expect(
-      LocalEpub.parse(_book(legacyStyles: true, stylesheetMedia: 'print'))
-          .embeddedFonts,
-      isEmpty,
-    );
-  });
-
+  test(
+    'accepts scoped screen styles and a declared legacy SFNT media type',
+    () {
+      final book = LocalEpub.parse(
+        _book(legacyStyles: true, stylesheetMedia: 'all'),
+      );
+      final css = book.chapters.single.css.single;
+      expect(css['font-family'], book.embeddedFonts.keys.single);
+      expect(css['margin-bottom'], 0);
+      expect(css['margin-left'], 24);
+      expect(
+        LocalEpub.parse(_book(legacyStyles: true, stylesheetMedia: 'print'))
+            .embeddedFonts,
+        isEmpty,
+      );
+    },
+  );
 
   test(
     'uses only bounded, open manifest font assets with case-sensitive paths',
@@ -143,7 +145,9 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       await tester.binding.setSurfaceSize(const Size(390, 640));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final book = LocalEpub.parse(_book(legacyStyles: true, stylesheetMedia: 'all'));
+      final book = LocalEpub.parse(
+        _book(legacyStyles: true, stylesheetMedia: 'all'),
+      );
       final alias = book.embeddedFonts.keys.single;
       final written = <(String, int?)>[];
       await tester.pumpWidget(

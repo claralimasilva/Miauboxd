@@ -98,9 +98,14 @@ void main() {
           tester.widget<SingleChildScrollView>(scroll).padding! as EdgeInsets;
       await setMargin('Margem superior', 34);
       expect(padding().top, 34);
-      double fixedBottom() => (tester
-          .widget<Padding>(find.byKey(const ValueKey('epub-fixed-bottom-margin')))
-          .padding as EdgeInsets).bottom;
+      double fixedBottom() =>
+          (tester
+                      .widget<Padding>(
+                        find.byKey(const ValueKey('epub-fixed-bottom-margin')),
+                      )
+                      .padding
+                  as EdgeInsets)
+              .bottom;
       expect(padding().bottom, 0);
       expect(fixedBottom(), 32);
       await setMargin('Margem inferior', 0);

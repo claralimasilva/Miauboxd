@@ -1,7 +1,8 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderBox, RenderEditable, RenderObject, RenderParagraph;
+import 'package:flutter/rendering.dart'
+    show RenderBox, RenderEditable, RenderObject, RenderParagraph;
 
 /// Keeps glyphs whole at the bottom at rest without snapping the scroll
 /// position, changing the reading marker, or repartitioning the book.
@@ -28,7 +29,8 @@ class _EpubReadingViewportState extends State<EpubReadingViewport> {
       _queued = false;
       if (!mounted) return;
       final viewport = _bounds.currentContext?.findRenderObject();
-      final bottom = !_scrolling && !_atEnd && viewport is RenderBox && viewport.hasSize
+      final bottom =
+          !_scrolling && !_atEnd && viewport is RenderBox && viewport.hasSize
           ? _partialLineStart(viewport)
           : null;
       if (bottom != _bottom) setState(() => _bottom = bottom);
@@ -52,7 +54,10 @@ class _EpubReadingViewportState extends State<EpubReadingViewport> {
           _ => '',
         };
         if (text.isEmpty) return;
-        final selection = TextSelection(baseOffset: 0, extentOffset: text.length);
+        final selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: text.length,
+        );
         final glyphs = switch (object) {
           RenderParagraph() => object.getBoxesForSelection(selection),
           RenderEditable() => object.getBoxesForSelection(selection),
@@ -134,5 +139,6 @@ class _WholeReadingLines extends CustomClipper<Rect> {
   );
 
   @override
-  bool shouldReclip(_WholeReadingLines oldClipper) => bottom != oldClipper.bottom;
+  bool shouldReclip(_WholeReadingLines oldClipper) =>
+      bottom != oldClipper.bottom;
 }

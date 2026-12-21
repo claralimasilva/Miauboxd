@@ -7,7 +7,9 @@ class LocalBookCss {
 
   static Iterable<(String, String)> _blocks(String sheet) sync* {
     if (sheet.length > maxSheetBytes) return;
-    sheet = sheet.replaceFirst(RegExp(r'^\uFEFF'), '').replaceAll(_comments, '');
+    sheet = sheet
+        .replaceFirst(RegExp(r'^\uFEFF'), '')
+        .replaceAll(_comments, '');
     var cursor = 0;
     while (cursor < sheet.length) {
       final match = _rules.matchAsPrefix(sheet, cursor);
@@ -200,14 +202,23 @@ class LocalBookCss {
       final raw = line.substring(separator + 1).trim().toLowerCase();
       if (raw.length > 120) continue;
       if (key == 'margin') {
-        final lengths = raw.split(RegExp(r'\s+')).map((part) => _length(part, 24)).toList();
+        final lengths = raw
+            .split(RegExp(r'\s+'))
+            .map((part) => _length(part, 24))
+            .toList();
         if (lengths.isEmpty || lengths.length > 4 || lengths.contains(null)) {
           continue;
         }
         result['margin-top'] = lengths.first!;
-        result['margin-right'] = (lengths.length > 1 ? lengths[1] : lengths.first)!;
-        result['margin-bottom'] = (lengths.length > 2 ? lengths[2] : lengths.first)!;
-        result['margin-left'] = (lengths.length > 3 ? lengths[3] : result['margin-right'])!;
+        result['margin-right'] = (lengths.length > 1
+            ? lengths[1]
+            : lengths.first)!;
+        result['margin-bottom'] = (lengths.length > 2
+            ? lengths[2]
+            : lengths.first)!;
+        result['margin-left'] = (lengths.length > 3
+            ? lengths[3]
+            : result['margin-right'])!;
         continue;
       }
       final value = switch (key) {
