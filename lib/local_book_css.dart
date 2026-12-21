@@ -46,7 +46,8 @@ class LocalBookCss {
     for (final (selector, body) in _blocks(sheet).take(96)) {
       if (selector.toLowerCase() != '@font-face' ||
           body.length > 1024 ||
-          body.contains('{') || body.contains('}')) {
+          body.contains('{') ||
+          body.contains('}')) {
         continue;
       }
       final fields = <String, String>{};
@@ -59,7 +60,12 @@ class LocalBookCss {
           break;
         }
         final key = part.substring(0, colon).trim().toLowerCase();
-        if (!const {'font-family', 'src', 'font-style', 'font-weight'}.contains(key) ||
+        if (!const {
+              'font-family',
+              'src',
+              'font-style',
+              'font-weight',
+            }.contains(key) ||
             fields.containsKey(key)) {
           invalid = true;
           break;
@@ -67,8 +73,15 @@ class LocalBookCss {
         fields[key] = part.substring(colon + 1).trim();
       }
       if (invalid ||
-          !const {null, 'normal'}.contains(fields['font-style']?.toLowerCase()) ||
-          !const {null, 'normal', '400'}.contains(fields['font-weight']?.toLowerCase())) {
+          !const {
+            null,
+            'normal',
+          }.contains(fields['font-style']?.toLowerCase()) ||
+          !const {
+            null,
+            'normal',
+            '400',
+          }.contains(fields['font-weight']?.toLowerCase())) {
         continue;
       }
       final name = _faceName(fields['font-family'] ?? '');
@@ -164,7 +177,9 @@ class LocalBookCss {
               .split(',')
               .map(_faceName)
               .whereType<String>()
-              .map((name) => _genericFamilies.contains(name) ? name : fonts[name])
+              .map(
+                (name) => _genericFamilies.contains(name) ? name : fonts[name],
+              )
               .whereType<String>()
               .firstOrNull,
         'text-align' =>

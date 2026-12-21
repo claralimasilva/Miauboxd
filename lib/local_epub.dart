@@ -329,8 +329,14 @@ class LocalEpub {
       final manifestFonts = <String, bool>{};
       for (final item in indexed.values) {
         final type = item.getAttribute('media-type');
-        final isOtf = const {'font/otf', 'application/vnd.ms-opentype'}.contains(type);
-        final isTtf = const {'font/ttf', 'application/x-font-ttf'}.contains(type);
+        final isOtf = const {
+          'font/otf',
+          'application/vnd.ms-opentype',
+        }.contains(type);
+        final isTtf = const {
+          'font/ttf',
+          'application/x-font-ttf',
+        }.contains(type);
         if (!isOtf && !isTtf) continue;
         try {
           final path = _resolve(parent, item.getAttribute('href') ?? '');
@@ -353,17 +359,22 @@ class LocalEpub {
           if (fontByPath.length >= 16 || fonts.length >= 4) return null;
           fontByPath[path] = null;
           final size = zip.entries[path]?.$3 ?? 0;
-          if (size < 12 || size > 1024 * 1024 || size > remainingFonts) return null;
+          if (size < 12 || size > 1024 * 1024 || size > remainingFonts)
+            return null;
           remainingFonts -= size;
           final font = zip.read(path, optionalStyle: true);
           if (!isEmbeddableEpubFont(font, openType: isOtf)) return null;
           final alias = 'miau-file-${sha256.convert(font)}';
-          fonts.putIfAbsent(alias, () => Uint8List.fromList(font).asUnmodifiableView());
+          fonts.putIfAbsent(
+            alias,
+            () => Uint8List.fromList(font).asUnmodifiableView(),
+          );
           return fontByPath[path] = alias;
         } catch (_) {
           return null;
         }
       }
+
       var remainingCss = 192 * 1024;
       (String, String)? bundledStyle(String chapterPath, String href) {
         try {
@@ -571,7 +582,9 @@ List<(String, int, Map<String, Object>)> _styleRules(
 }) {
   final rules = <(String, int, Map<String, Object>)>[];
   for (final sheet in sheets.take(8)) {
-    rules.addAll(LocalBookCss.parse(sheet, fonts: fonts).take(160 - rules.length));
+    rules.addAll(
+      LocalBookCss.parse(sheet, fonts: fonts).take(160 - rules.length),
+    );
     if (rules.length == 160) break;
   }
   return rules;
@@ -790,8 +803,7 @@ class _InvalidEpub implements Exception {
 
 Never _invalid() => throw const _InvalidEpub();
 
-String _epubFolder(String path) =>
-    path.substring(0, path.lastIndexOf('/') + 1);
+String _epubFolder(String path) => path.substring(0, path.lastIndexOf('/') + 1);
 
 String _resolve(String parent, String href) {
   if (href.isEmpty || href.contains('?') || href.contains('#')) _invalid();

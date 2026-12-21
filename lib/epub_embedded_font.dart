@@ -41,7 +41,12 @@ bool isEmbeddableEpubFont(Uint8List bytes, {required bool openType}) {
     if (occupied[i].$1 < occupied[i - 1].$2) return false;
   }
   final required = {
-    0x636d6170, 0x68656164, 0x68686561, 0x686d7478, 0x6d617870, 0x6e616d65,
+    0x636d6170,
+    0x68656164,
+    0x68686561,
+    0x686d7478,
+    0x6d617870,
+    0x6e616d65,
     if (openType) 0x43464620 else ...{0x676c7966, 0x6c6f6361},
   };
   return permitted && tables.containsAll(required);

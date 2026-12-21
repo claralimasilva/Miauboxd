@@ -1361,23 +1361,29 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     if (!mounted || !_bookStyle || _family != 'auto') return;
     final book = widget.book;
     for (final entry in book.embeddedFonts.entries) {
-      if (!mounted || !_bookStyle || _family != 'auto' ||
+      if (!mounted ||
+          !_bookStyle ||
+          _family != 'auto' ||
           !identical(book, widget.book)) {
         return;
       }
       final existing = _registeredBookFonts[entry.key];
-      final registration = existing ?? (_registeredBookFonts.length >= 12
-          ? null
-          : _registeredBookFonts.putIfAbsent(
-              entry.key, () => _registerEpubFont(entry.key, entry.value),
-            ));
-      if (registration != null && await registration &&
-          mounted && identical(book, widget.book)) {
+      final registration =
+          existing ??
+          (_registeredBookFonts.length >= 12
+              ? null
+              : _registeredBookFonts.putIfAbsent(
+                  entry.key,
+                  () => _registerEpubFont(entry.key, entry.value),
+                ));
+      if (registration != null &&
+          await registration &&
+          mounted &&
+          identical(book, widget.book)) {
         if (_availableBookFonts.add(entry.key)) setState(() {});
       }
     }
   }
-
 
   Future<void> _loadAppearance() async {
     try {
@@ -1507,7 +1513,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                   items: [
                     DropdownMenuItem(
                       value: 'auto',
-                      child: Text(_bookStyle ? 'Padrão do livro' : 'Padrão do app'),
+                      child: Text(
+                        _bookStyle ? 'Padrão do livro' : 'Padrão do app',
+                      ),
                     ),
                     DropdownMenuItem(value: 'serif', child: Text('Com serifa')),
                     const DropdownMenuItem(
@@ -1747,7 +1755,8 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     };
     final indent = (css['text-indent'] as num?)?.toDouble() ?? 0;
     final requested = css['font-family'] as String?;
-    final fileFont = requested?.startsWith('miau-file-') == true &&
+    final fileFont =
+        requested?.startsWith('miau-file-') == true &&
             !_availableBookFonts.contains(requested)
         ? null
         : requested;
