@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createLedgerAdapter } from './ledger_adapter.ts';
+import { PGlite } from '@electric-sql/pglite';
+const db = new PGlite();
+await db.exec('create role anon; create role authenticated; create role service_role;');
+await db.exec(await readFile(new URL('./ledger.sql',import.meta.url),'utf8'));
+const A='10000000-0000-0000-0000-000000000001', B='10000000-0000-0000-0000-000000000002';
+const rpc=async(op,o,arg={})=>(await db.query('select public.miauboxd_estante_ledger($1,$2,$3) v',[op,o,arg])).rows[0].v;
+await db.exec('set role authenticated');
+await assert.rejects(()=>rpc('list',A),/permission denied/);
+await db.exec('set role service_role');
+const book={workId:'book',title:'A',author:'B',bytes:33554432};
+const p=await rpc('reserve',A,book);
+assert.ok(p?.id); assert.match(p.staging,/^staging\//);
+assert.equal(await rpc('reserve',A,book),null);
+assert.deepEqual((await rpc('list',A)).items,[]);
+assert.equal(await rpc('pending',B,{id:p.id}),null);
+assert.equal(await rpc('ready',B,{id:p.id,version:'v'}),false);
+assert.equal(await rpc('ready',A,{id:p.id,version:'v'}),true);
+assert.equal(await rpc('ready',A,{id:p.id,version:'v2'}),false);
+assert.equal(await rpc('readable',B,{id:p.id}),null);
+assert.match(await rpc('readable',A,{id:p.id}),/^ready\//);
+assert.equal((await rpc('list',A)).items[0].workId,'book');
+for(let i=1;i<7;i++) assert.ok(await rpc('reserve',A,{...book,workId:'w'+i}));
+assert.equal(await rpc('reserve',A,{...book,workId:'overflow'}),null);
+assert.equal(await rpc('remove',B,{id:p.id}),false);
+assert.equal(await rpc('remove',A,{id:p.id}),true);
+assert.equal(await rpc('reserve',A,{...book,workId:'still-held'}),null);
+assert.equal(await rpc('readable',A,{id:p.id}),null);
+await db.exec('reset role');
+await db.exec("update miauboxd_estante.books set upload_until=clock_timestamp()-interval '20 minutes'");
+await db.exec('set role service_role');
+assert.ok(await rpc('reserve',A,{...book,workId:'after-expiry'}));
+const d=await rpc('pair_start',null,{codeDigest:'code',pollDigest:'poll'});
+assert.deepEqual(await rpc('pair_poll',null,{pollDigest:'poll',tokenDigest:'token'}),{state:'pending'});
+assert.equal(await rpc('pair_confirm',A,{codeDigest:'code'}),d);
+assert.equal(await rpc('pair_confirm',B,{codeDigest:'code'}),null);
+assert.deepEqual(await rpc('pair_poll',null,{pollDigest:'poll',tokenDigest:'token'}),{state:'paired'});
+assert.equal(await rpc('pair_poll',null,{pollDigest:'poll',tokenDigest:'second'}),null);
+assert.equal(await rpc('device_owner',null,{tokenDigest:'token'}),A);
+assert.equal(await rpc('pair_revoke',B,{id:d}),false);
+assert.equal(await rpc('pair_revoke',A,{id:d}),true);
+assert.equal(await rpc('device_owner',null,{tokenDigest:'token'}),null);
+const e=await rpc('pair_start',null,{codeDigest:'exp',pollDigest:'p2'});
+await db.exec('reset role');
+await db.query("update miauboxd_estante.devices set expires=clock_timestamp()-interval '1 second' where id=$1",[e]);
+await db.exec('set role service_role');
+assert.equal(await rpc('pair_confirm',A,{codeDigest:'exp'}),null);
+assert.equal(await rpc('pair_poll',null,{pollDigest:'p2',tokenDigest:'t2'}),null);
+console.log('Ledger owner, quota, expiry, exact version, OTP claim and revocation assertions passed');
+const adapter=createLedgerAdapter({
+  origin:'https://auth.example',anonKey:'anon',serviceKey:'service',
+  pairingPepper:'pepper-example-for-test-only-not-production',
+  fetcher:async(input,init)=>{
+    const path=new URL(input).pathname;
+    if(path==='/auth/v1/user') return init.headers.authorization==='Bearer owner'
+      ? Response.json({id:A}) : new Response(null,{status:401});
+    assert.equal(init.headers.authorization,'Bearer service');
+    const {op,owner_id,arg}=JSON.parse(init.body);
+    return Response.json(await rpc(op,owner_id,arg));
+  },
+});
+assert.deepEqual(await adapter.verify('owner'),{owner:A,kind:'account'});
+assert.equal(await adapter.verify('bad'),null);
+const pairing=await adapter.pairStart();
+assert.equal(pairing.pollSecret.length,64);
+assert.deepEqual(await adapter.pairPoll(pairing.pollSecret),{state:'pending'});
+const deviceId=await adapter.pairConfirm(A,pairing.code);
+const token=await adapter.pairPoll(pairing.pollSecret);
+assert.equal(token?.state,'paired');
+assert.deepEqual(await adapter.verify(token.token),{owner:A,kind:'device'});
+assert.equal(await adapter.pairPoll(pairing.pollSecret),null);
+assert.equal(await adapter.pairRevoke(A,deviceId),true);
+assert.equal(await adapter.verify(token.token),null);
+console.log('Ledger adapter Auth and full pairing exchange passed');
+await db.close();

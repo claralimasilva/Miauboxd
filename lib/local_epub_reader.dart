@@ -28,6 +28,8 @@ import 'local_epub.dart';
 import 'local_epub_store.dart';
 import 'local_pdf_format.dart';
 import 'local_pdf_reader.dart';
+import 'miau_estante_actions.dart';
+import 'miau_estante_delivery.dart';
 import 'reader_volume_keys.dart';
 
 /// A picked file stays in memory until the work is saved.
@@ -746,6 +748,8 @@ class EpubDetailsActions extends StatefulWidget {
     this.onRead,
     this.onMetadata,
     this.fanfic = false,
+    this.estanteDelivery,
+    this.estanteAuthor,
   });
 
   final String bookId;
@@ -756,6 +760,9 @@ class EpubDetailsActions extends StatefulWidget {
   final Future<void> Function(int percent)? onRead;
   final void Function(LocalBookFileMetadata)? onMetadata;
   final bool fanfic;
+  // Deliberately absent until authenticated HTTPS/S3 integration is validated.
+  final MiauEstanteDelivery? estanteDelivery;
+  final String? estanteAuthor;
 
   @override
   State<EpubDetailsActions> createState() => _EpubDetailsActionsState();
@@ -1182,6 +1189,42 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
     setState(() => _notice = message);
   });
 
+  Future<EstanteEpub?> _readEstanteEpub() async {
+    final bookId = widget.bookId;
+    final account = MiauCloud.localAccountRevision.value;
+    final attachment = EpubShelf.revision.value;
+    final title = widget.title;
+    final author = widget.estanteAuthor;
+    if (!widget.saved || widget.fanfic || widget.estanteDelivery == null) {
+      return null;
+    }
+    final key = await EpubShelf.key(bookId, fresh: true);
+    final saved = await EpubShelf.store.read(key);
+    if (!mounted ||
+        widget.bookId != bookId ||
+        account != MiauCloud.localAccountRevision.value ||
+        attachment != EpubShelf.revision.value ||
+        saved == null ||
+        !saved.filename.toLowerCase().endsWith('.epub')) {
+      return null;
+    }
+    return (workId: bookId, title: title, author: author, bytes: saved.bytes);
+  }
+
+  Future<void> _pairEstante() => _run(() async {
+    final account = MiauCloud.localAccountRevision.value;
+    final delivery = widget.estanteDelivery;
+    if (delivery == null) return;
+    final device = await showMiauEstantePairing(
+      context: context,
+      delivery: delivery,
+      current: () => mounted && account == MiauCloud.localAccountRevision.value,
+    );
+    if (mounted && device != null) {
+      setState(() => _notice = 'Kindle pareado com a Conta Miau.');
+    }
+  });
+
   Future<void> _remove() => _run(() async {
     final bookId = widget.bookId;
     final storageKey = await EpubShelf.key(bookId, fresh: true);
@@ -1227,6 +1270,25 @@ class _EpubDetailsActionsState extends State<EpubDetailsActions> {
                       onPressed: _busy ? null : _read,
                       icon: const Icon(Icons.menu_book_rounded),
                       label: const Text('Ler ebook'),
+                    ),
+                  if (widget.saved &&
+                      !widget.fanfic &&
+                      widget.estanteDelivery != null)
+                    MiauEstanteActions(
+                      delivery: widget.estanteDelivery!,
+                      workId: widget.bookId,
+                      readEpub: _readEstanteEpub,
+                      scopeRevision: MiauCloud.localAccountRevision,
+                      attachmentRevision: EpubShelf.revision,
+                      canSend: hasFile && snapshot.data?.isEpub == true,
+                      disabled: _busy,
+                    ),
+                  if (widget.saved &&
+                      !widget.fanfic &&
+                      widget.estanteDelivery != null)
+                    TextButton(
+                      onPressed: _busy ? null : _pairEstante,
+                      child: const Text('Parear Kindle'),
                     ),
                   OutlinedButton.icon(
                     onPressed:
