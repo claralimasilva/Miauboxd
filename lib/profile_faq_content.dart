@@ -89,7 +89,7 @@ const profileFaqSections = <ProfileFaqSection>[
       ),
       ProfileFaqQuestion(
         "Como oculto ou recupero uma recomendação?",
-        "Use a opção de ocultar nos resultados quando disponível. Gerencie obras bloqueadas em Ajustes > Catálogos e disponibilidade > Obras ocultas no Descobrir.",
+        "Use a opção de ocultar nos resultados quando disponível. Gerencie obras bloqueadas em Ajustes > Catálogo e disponibilidade > Obras ocultas no Descobrir.",
       ),
       ProfileFaqQuestion(
         "Por que faltam resultados, capas ou sinopses?",
@@ -413,7 +413,7 @@ const profileFaqSections = <ProfileFaqSection>[
       ),
       ProfileFaqQuestion(
         "Como configuro lembretes personalizados?",
-        "Nos detalhes da obra, configure Lembrete personalizado e escolha dias e horário. Consulte Ajustes > Widgets e notificações > Lembretes por obra para revisar.",
+        "Nos detalhes da obra, configure Lembrete personalizado e escolha dias e horário. Consulte Ajustes > Alertas e tela inicial do Android > Lembretes por obra para revisar.",
       ),
       ProfileFaqQuestion(
         "Como recebo avisos de episódios novos?",
@@ -488,7 +488,7 @@ const profileFaqSections = <ProfileFaqSection>[
       ),
       ProfileFaqQuestion(
         "Como adiciono widgets à tela inicial?",
-        "No Android, abra a seleção de widgets do sistema, procure Miauboxd e escolha um disponível. Consulte Ajustes > Widgets e notificações.",
+        "No Android, abra a seleção de widgets do sistema, procure Miauboxd e escolha um disponível. Consulte Ajustes > Alertas e tela inicial do Android.",
       ),
       ProfileFaqQuestion(
         "Como instalo o Miauboxd no iPhone ou navegador?",
@@ -514,12 +514,12 @@ const profileFaqSections = <ProfileFaqSection>[
   ),
   ProfileFaqSection(
     "account",
-    "Conta Miau e backups",
+    "Conta Miaus",
     "Login, nuvem, restauração e importação",
     [
       ProfileFaqQuestion(
         "Como crio uma conta ou entro?",
-        "Abra Perfil ou Ajustes > Conta Miau e backup. Escolha Continuar com Google ou entrar/criar conta com e-mail e siga a confirmação solicitada.",
+        "Abra Perfil ou Ajustes > Conta Miau. Escolha Continuar com Google ou entrar/criar conta com e-mail e siga a confirmação solicitada.",
       ),
       ProfileFaqQuestion(
         "Qual a diferença entre backup e sincronização social?",
@@ -535,7 +535,7 @@ const profileFaqSections = <ProfileFaqSection>[
       ),
       ProfileFaqQuestion(
         "Como exporto meus dados?",
-        "Em Conta Miau e backup, use Exportar backup ou Exportar CSV. O CSV não inclui credenciais. A inclusão de chaves no backup é opcional; guarde o arquivo em local seguro.",
+        "Em Conta Miau, use Exportar backup ou Exportar CSV. O CSV não inclui credenciais. A inclusão de chaves no backup é opcional; guarde o arquivo em local seguro.",
       ),
       ProfileFaqQuestion(
         "Como importo backup ou dados de outro serviço?",
@@ -547,7 +547,7 @@ const profileFaqSections = <ProfileFaqSection>[
       ),
       ProfileFaqQuestion(
         "Como recupero dados se perder o celular?",
-        "Restaure a nuvem com a mesma conta ou importe o arquivo exportado. Dados que existiam somente no aparelho perdido podem não ser recuperáveis.",
+        "Restaure pela Conta Miau ou use Perfil > Ajustes > Importar e exportar para recuperar um arquivo local. Dados que existiam somente no aparelho perdido podem não ser recuperáveis.",
       ),
       ProfileFaqQuestion(
         "Como protejo meus dados e credenciais?",
@@ -562,7 +562,7 @@ const profileFaqSections = <ProfileFaqSection>[
     [
       ProfileFaqQuestion(
         "Preciso cadastrar chaves das APIs?",
-        "O Catálogo Miau compartilhado funciona sem conta quando disponível. Chaves pessoais compatíveis podem ampliar o limite. Confira Ajustes > Catálogos e disponibilidade.",
+        "O Catálogo Miau compartilhado funciona sem conta quando disponível. Chaves pessoais compatíveis podem ampliar o limite. Confira Ajustes > Catálogo e disponibilidade.",
       ),
       ProfileFaqQuestion(
         "Quais fontes são utilizadas?",
@@ -570,7 +570,7 @@ const profileFaqSections = <ProfileFaqSection>[
       ),
       ProfileFaqQuestion(
         "Como configuro chaves pessoais?",
-        "Em Catálogos e disponibilidade, abra Filmes e séries, Animes ou Jogos. Siga as instruções das fontes e preencha apenas os campos oferecidos.",
+        "Em Catálogo e disponibilidade, abra Filmes e séries, Animes ou Jogos. Siga as instruções das fontes e preencha apenas os campos oferecidos.",
       ),
       ProfileFaqQuestion(
         "O que faço ao atingir o limite de consultas?",
@@ -578,11 +578,11 @@ const profileFaqSections = <ProfileFaqSection>[
       ),
       ProfileFaqQuestion(
         "Como mudo a região ou recupero capas e sinopses?",
-        "Em Catálogos e disponibilidade, ajuste a região e use Completar capas e sinopses para revisar obras incompletas manualmente.",
+        "Em Catálogo e disponibilidade, ajuste a região e use Completar capas e sinopses para revisar obras incompletas manualmente.",
       ),
       ProfileFaqQuestion(
         "Como vinculo a Steam?",
-        "Abra Ajustes > Jogos e integrações > Integração Steam. Informe Steam API Key e SteamID64 conforme as instruções e sincronize. Os dados dependem da privacidade da conta Steam.",
+        "Abra Ajustes > Integrações de jogos > Integração Steam. Informe Steam API Key e SteamID64 conforme as instruções e sincronize. Os dados dependem da privacidade da conta Steam.",
       ),
       ProfileFaqQuestion(
         "Como vinculo a PlayStation?",
@@ -590,7 +590,7 @@ const profileFaqSections = <ProfileFaqSection>[
       ),
       ProfileFaqQuestion(
         "Como atualizo horas, conquistas e troféus?",
-        "Em Jogos e integrações, sincronize o provedor. Se necessário, associe o jogo importado a um existente. Confira as correspondências para evitar duplicatas.",
+        "Em Integrações de jogos, sincronize o provedor. Se necessário, associe o jogo importado a um existente. Confira as correspondências para evitar duplicatas.",
       ),
       ProfileFaqQuestion(
         "Por que a sincronização não trouxe todos os dados?",

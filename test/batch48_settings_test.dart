@@ -86,6 +86,47 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('profile settings separate the account, catalog and local data', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
+      'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(MiauboxdApp(prefs: prefs));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Perfil'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Ajustes'));
+    await tester.pumpAndSettle();
+
+    Future<void> toggle(String title) async {
+      final group = find.widgetWithText(ExpansionTile, title);
+      await tester.scrollUntilVisible(group, 120);
+      expect(group, findsOneWidget);
+      await tester.tap(group);
+      await tester.pumpAndSettle();
+    }
+
+    await toggle('Conta Miau');
+    expect(find.text('Exportar backup'), findsNothing);
+    await toggle('Conta Miau');
+    await toggle('Catálogo e disponibilidade');
+    expect(find.text('KOSync'), findsOneWidget);
+    expect(find.text('Completar capas e sinopses'), findsOneWidget);
+    await toggle('Catálogo e disponibilidade');
+    await toggle('Importar e exportar');
+    expect(find.text('Exportar backup'), findsOneWidget);
+    expect(find.text('Importar backup'), findsOneWidget);
+    expect(find.text('Exportar CSV'), findsOneWidget);
+    expect(find.text('Exportar livros para o Papel Amassado'), findsOneWidget);
+    expect(find.text('Importar de outros serviços'), findsOneWidget);
+    expect(find.text('Incluir chaves e credenciais'), findsOneWidget);
+    expect(find.text('KOSync'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   test('catalog key validation distinguishes rate limit, invalid key and invalid response', () async {
     Future<CatalogKeyResult> check(
       int code,

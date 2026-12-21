@@ -11,7 +11,7 @@ import 'package:miauboxd/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('Diário repairs only missing public book covers', (tester) async {
+  testWidgets('Perfil repairs missing public book covers from catalog settings', (tester) async {
     SharedPreferences.setMockInitialValues({
       'patinhas_campaign_seen_v1_${DateTime.now().year}': true,
       'patinhas_campaign_seen_v1_${DateTime.now().year - 1}': true,
@@ -85,7 +85,24 @@ void main() {
     expect(requests, 0);
     await tester.tap(find.byTooltip('Ajustes'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Buscar capas de livros'));
+    expect(find.text('Buscar capas de livros'), findsNothing);
+    await tester.tap(find.byTooltip('Voltar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Perfil'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Ajustes'));
+    await tester.pumpAndSettle();
+    final catalogSettings = find.widgetWithText(
+      ExpansionTile,
+      'Catálogo e disponibilidade',
+    );
+    await tester.scrollUntilVisible(catalogSettings, 150);
+    await tester.tap(catalogSettings);
+    await tester.pumpAndSettle();
+    final repair = find.text('Buscar capas de livros');
+    await tester.scrollUntilVisible(repair, 150);
+    expect(repair, findsOneWidget);
+    await tester.tap(repair);
     await tester.pumpAndSettle();
     expect(requests, 1);
     expect(find.textContaining('1 de 1 capas preenchidas'), findsOneWidget);
