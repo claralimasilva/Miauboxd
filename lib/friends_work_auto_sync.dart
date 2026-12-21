@@ -112,8 +112,9 @@ class FriendsWorkAutoSync {
     }
     final payload = jsonEncode(progress.toJson());
     if (payload ==
-        jsonEncode(FriendsWorkProgress.forAutoSync(before)?.toJson()))
+        jsonEncode(FriendsWorkProgress.forAutoSync(before)?.toJson())) {
       return;
+    }
     for (final (group, generation) in groups) {
       final target = (owner, group);
       _version[target] = (_version[target] ?? 0) + 1;
