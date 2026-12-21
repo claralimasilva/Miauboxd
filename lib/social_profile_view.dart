@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -84,7 +86,7 @@ class SocialProfileView extends StatelessWidget {
   final int avatar;
   final String? photoPng;
   final List<MediaEntry>? entries;
-  final ValueChanged<MediaEntry>? onOpen;
+  final FutureOr<void> Function(MediaEntry)? onOpen;
   final String unavailableMessage;
   final Widget? remoteLibrary;
   final (int, int)? counts;
@@ -271,7 +273,7 @@ class _ProfileStatusTile extends StatelessWidget {
   final MediaStatus? status;
   final IconData icon;
   final List<MediaEntry> entries;
-  final ValueChanged<MediaEntry>? onOpen;
+  final FutureOr<void> Function(MediaEntry)? onOpen;
   final ProfileBatchWorks? onBatchWorks;
   final List<MediaEntry> Function()? readOwnEntries;
   final String? Function()? batchOwner;
@@ -296,10 +298,9 @@ class _ProfileStatusTile extends StatelessWidget {
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () {
                   final owner = batchOwner?.call();
-                  final canEdit =
-                      onBatchWorks != null &&
-                      readOwnEntries != null &&
-                      batchOwner != null;
+                  final canReadOwnEntries =
+                      readOwnEntries != null && batchOwner != null;
+                  final canEdit = onBatchWorks != null && canReadOwnEntries;
                   bool valid() => batchOwner?.call() == owner;
                   Navigator.of(context).push<void>(
                     MaterialPageRoute(
@@ -309,11 +310,18 @@ class _ProfileStatusTile extends StatelessWidget {
                         works: works,
                         onOpen: onOpen == null
                             ? null
-                            : (work) {
-                                if (!canEdit || valid()) onOpen!(work);
+                            : (work) async {
+                                if (!canReadOwnEntries) {
+                                  await onOpen!(work);
+                                } else if (valid()) {
+                                  final current = readOwnEntries!()
+                                      .where((entry) => entry.id == work.id)
+                                      .firstOrNull;
+                                  if (current != null) await onOpen!(current);
+                                }
                               },
-                        isCurrentOwner: canEdit ? valid : null,
-                        readWorks: canEdit
+                        isCurrentOwner: canReadOwnEntries ? valid : null,
+                        readWorks: canReadOwnEntries
                             ? () => valid()
                                   ? readOwnEntries!()
                                         .where((e) => e.kind == kind)
@@ -361,7 +369,7 @@ class _ProfileWorksPage extends StatefulWidget {
 
   final String title;
   final List<MediaEntry> works;
-  final ValueChanged<MediaEntry>? onOpen;
+  final FutureOr<void> Function(MediaEntry)? onOpen;
   final List<MediaEntry> Function()? readWorks;
   final bool Function()? isCurrentOwner;
   final ProfileBatchWorks? onApply;
@@ -373,7 +381,21 @@ class _ProfileWorksPage extends StatefulWidget {
 class _ProfileWorksPageState extends State<_ProfileWorksPage> {
   late var _works = widget.works;
   final _selected = <String, String>{};
-  bool _selecting = false, _busy = false;
+  bool _selecting = false, _busy = false, _opening = false;
+
+  Future<void> _open(MediaEntry work) async {
+    if (_opening || widget.onOpen == null) return;
+    _opening = true;
+    try {
+      await widget.onOpen!(work);
+      if (!mounted || widget.readWorks == null) return;
+      // Re-read persisted data in place; the route and its scroll position stay.
+      final next = widget.readWorks!();
+      if (!listEquals(_works, next)) setState(() => _works = next);
+    } finally {
+      _opening = false;
+    }
+  }
 
   void _toggle(MediaEntry work) => setState(() {
     _selecting = true;
@@ -479,12 +501,13 @@ class _ProfileWorksPageState extends State<_ProfileWorksPage> {
                     );
                   }
                   return ListTile(
+                    key: ValueKey('profile-work-${work.id}'),
                     leading: cover,
                     title: Text(work.title),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: widget.onOpen == null
                         ? null
-                        : () => widget.onOpen!(work),
+                        : () => _open(work),
                     onLongPress: edit ? () => _toggle(work) : null,
                   );
                 },
@@ -505,6 +528,7 @@ class MySocialProfileTab extends StatefulWidget {
     this.clientFactory,
     this.restoreAccountLibrary,
     this.onAccountConnected,
+    this.readOwnEntries,
     this.onSocialChanged,
     this.onBatchWorks,
     this.batchOwner,
@@ -518,6 +542,7 @@ class MySocialProfileTab extends StatefulWidget {
   final http.Client Function()? clientFactory;
   final Future<bool> Function(List<MediaEntry>)? restoreAccountLibrary;
   final VoidCallback? onAccountConnected;
+  final List<MediaEntry> Function()? readOwnEntries;
   final VoidCallback? onSocialChanged;
   final ProfileBatchWorks? onBatchWorks;
   final String? Function()? batchOwner;
@@ -740,7 +765,7 @@ class _MySocialProfileTabState extends State<MySocialProfileTab>
 
             entries: widget.entries,
             onBatchWorks: widget.onBatchWorks,
-            readOwnEntries: () => widget.entries,
+            readOwnEntries: widget.readOwnEntries ?? () => widget.entries,
             batchOwner: widget.batchOwner,
 
             headerAction: Column(

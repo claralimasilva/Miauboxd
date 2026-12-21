@@ -127,7 +127,9 @@ void main() {
                     status: MediaStatus.active,
                   ),
                 ],
-                onOpen: (_) => opened++,
+                onOpen: (_) {
+                  opened++;
+                },
               ),
             ],
           ),

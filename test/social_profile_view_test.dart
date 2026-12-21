@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:miauboxd/catalog_screen.dart';
 import 'package:miauboxd/cloud_backup.dart';
 import 'package:miauboxd/library.dart';
 import 'package:miauboxd/cloud_backup_panel.dart';
@@ -60,6 +61,81 @@ void main() {
       await tester.pumpAndSettle();
     }
   });
+
+  for (final switchesAccount in [false, true]) {
+    testWidgets(
+      'book cover refreshes in place without crossing accounts: $switchesAccount',
+      (tester) async {
+        final book = MediaEntry(
+          id: 'book',
+          title: 'Livro de teste',
+          kind: MediaKind.book,
+          status: MediaStatus.planned,
+        );
+        var owner = 'original';
+        var entries = [book];
+        const cover = 'https://example.test/book-cover.jpg';
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: SocialProfileView(
+                  name: 'Miau',
+                  entries: entries,
+                  readOwnEntries: () => entries,
+                  batchOwner: () => owner,
+                  onOpen: (work) async {
+                    expect(work.id, book.id);
+                    final navigator = tester.state<NavigatorState>(
+                      find.byType(Navigator),
+                    );
+                    final save = await navigator.push<bool>(
+                      MaterialPageRoute(
+                        builder: (context) => Scaffold(
+                          body: TextButton(
+                            onPressed: () => Navigator.pop(context, true),
+                            child: const Text('Salvar capa de teste'),
+                          ),
+                        ),
+                      ),
+                    );
+                    if (save != true) return;
+                    if (switchesAccount) owner = 'another';
+                    entries = [
+                      MediaEntry.fromJson({...work.toJson(), 'poster': cover}),
+                    ];
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        final group = find.text('Quero começar');
+        await tester.ensureVisible(group);
+        await tester.tap(group);
+        await tester.pumpAndSettle();
+        final category = find.text('Quero ler · 1 obra');
+        await tester.ensureVisible(category);
+        await tester.tap(category);
+        await tester.pumpAndSettle();
+        final row = find.byKey(const ValueKey('profile-work-book'));
+        final poster = find.descendant(of: row, matching: find.byType(MediaPoster));
+        expect(tester.widget<MediaPoster>(poster).url, '');
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Salvar capa de teste'));
+        await tester.pumpAndSettle();
+        expect(find.text('Quero ler · Livros'), findsOneWidget);
+        if (switchesAccount) {
+          expect(row, findsNothing);
+          expect(find.text('Nenhuma obra nesta categoria.'), findsOneWidget);
+        } else {
+          expect(tester.widget<MediaPoster>(poster).url, cover);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets('signed-out profile offers the shared account panel', (
     tester,
