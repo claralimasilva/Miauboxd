@@ -278,13 +278,18 @@ void main() {
           of: find.text(text),
           matching: find.byType(RichText),
         );
-        final box = tester
-            .renderObject<RenderParagraph>(rich)
+        final paragraph = tester.renderObject<RenderParagraph>(rich);
+        final box = paragraph
             .getBoxesForSelection(
               const TextSelection(baseOffset: 0, extentOffset: 1),
             )
             .first;
-        return (box.right - box.left) / style(text)!.fontSize!;
+        final effectiveStyle = paragraph.text.style!;
+        final size = paragraph.textScaler.scale(effectiveStyle.fontSize!);
+        // The fixture's advance is in em units; the selection box also
+        // includes the app's inherited letter spacing in logical pixels.
+        return (box.right - box.left - (effectiveStyle.letterSpacing ?? 0)) /
+            size;
       }
 
       expect(glyphAdvance('AAAA AAA'), closeTo(0.65, 0.025));
@@ -293,7 +298,17 @@ void main() {
       SharedPreferences.setMockInitialValues({
         'epub_reader_appearance_v1': '{"family":"monospace"}',
       });
-      await open();
+      await tester.runAsync(() async {
+        await open();
+        final deadline = Stopwatch()..start();
+        while ((style('AAAA AAA')?.fontFamily != 'monospace' ||
+                style('AAAA')?.fontFamily != 'monospace') &&
+            deadline.elapsed < const Duration(seconds: 2)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          await tester.pumpAndSettle();
+        }
+      });
+      await tester.pumpAndSettle();
       expect(style('AAAA AAA')?.fontFamily, 'monospace');
       expect(style('AAAA')?.fontFamily, 'monospace');
     },
