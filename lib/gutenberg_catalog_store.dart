@@ -8,14 +8,12 @@ import 'local_epub_store_native.dart'
 
 /// Public catalog only, never part of the library database or Conta Miau.
 class GutenbergCatalogStore {
-  GutenbergCatalogStore({DatabaseFactory? factory, String? path})
-    : _factory = factory,
-      _path = path;
+  GutenbergCatalogStore({this.factory, this.path});
 
   static const maxBytes = 32 * 1024 * 1024;
   static const _chunkSize = 128 * 1024;
-  final DatabaseFactory? _factory;
-  final String? _path;
+  final DatabaseFactory? factory;
+  final String? path;
   Future<Database>? _opening;
 
   Future<Database> _open() =>
@@ -25,15 +23,15 @@ class GutenbergCatalogStore {
       });
 
   Future<Database> _connect() async {
-    final factory = _factory ?? databaseFactory;
-    final path =
-        _path ??
-        (await platform.localEpubDatabasePath(factory)).replaceFirst(
+    final dbFactory = factory ?? databaseFactory;
+    final dbPath =
+        path ??
+        (await platform.localEpubDatabasePath(dbFactory)).replaceFirst(
           'miauboxd_epub_local.db',
           'miauboxd_gutenberg_catalog.db',
         );
-    return factory.openDatabase(
-      path,
+    return dbFactory.openDatabase(
+      dbPath,
       options: OpenDatabaseOptions(
         version: 1,
         onCreate: (db, _) => db.execute(

@@ -6,6 +6,7 @@ extension _LibraryPages on _LibraryScreenState {
       return MySocialProfileTab(
         active: this.tab == 4 && !settingsOpen,
         entries: items,
+        readOwnEntries: () => mounted ? items : const [],
         prefs: view.prefs,
         restoreAccountLibrary: restoreAccountLibrary,
         batchOwner: () => view.prefs.getString(cloudLocalOwnerKey),
@@ -17,8 +18,11 @@ extension _LibraryPages on _LibraryScreenState {
           if (_pendingProfileHandle != null) unawaited(openSharedProfile());
         },
         onOpen: (entry) async {
-          final existing = items.where((item) => sameCatalogWork(item, entry));
-          await edit(existing.isEmpty ? entry : existing.first);
+          final exact = items.where((item) => item.id == entry.id).firstOrNull;
+          final match =
+              exact ??
+              items.where((item) => sameCatalogWork(item, entry)).firstOrNull;
+          await edit(match ?? entry);
         },
         onSettings: () => openTabSettings(page: 4),
       );

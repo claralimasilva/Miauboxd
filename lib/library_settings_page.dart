@@ -83,6 +83,12 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         )
         .length;
     final retry = pending == 0;
+    final failed = items
+        .where(
+          (item) =>
+              _missingBookCover(item) && retryableBookCovers.contains(item.id),
+        )
+        .length;
     final batch = min(_coverBatchSize, retry ? missing : pending);
     return ListTile(
       leading: const Icon(Icons.image_search_rounded),
@@ -96,6 +102,13 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             ? '$missing sem capa. Tente novamente ou escolha a capa na ficha do livro.'
             : '$pending ainda sem busca. Verificar até $batch agora, sem trocar capas existentes.',
       ),
+      trailing: failed > 0 && !retry && !repairingBookCovers && !savingProgress
+          ? IconButton(
+              tooltip: 'Repetir as consultas que falharam',
+              onPressed: () => _repairBookCovers(context, retry: true),
+              icon: const Icon(Icons.refresh_rounded),
+            )
+          : null,
       onTap: missing == 0 || repairingBookCovers || savingProgress
           ? null
           : () => _repairBookCovers(context, retry: retry),
@@ -107,14 +120,20 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     required bool retry,
   }) async {
     if (repairingBookCovers || savingProgress || !mounted) return;
-    if (retry) attemptedBookCovers.clear();
-    final batch = items
-        .where(
-          (item) =>
-              _missingBookCover(item) && !attemptedBookCovers.contains(item.id),
-        )
-        .take(_coverBatchSize)
-        .toList();
+    final missing = items.where(_missingBookCover).toList();
+    final failed = [
+      for (final id in retryableBookCovers)
+        ...missing.where((item) => item.id == id),
+    ];
+    if (retry && failed.isEmpty) attemptedBookCovers.clear();
+    final batch =
+        (retry && failed.isNotEmpty
+                ? failed
+                : missing.where(
+                    (item) => !attemptedBookCovers.contains(item.id),
+                  ))
+            .take(_coverBatchSize)
+            .toList();
     if (batch.isEmpty) return;
     rebuild(() => repairingBookCovers = true);
     final client = http.Client();
@@ -127,7 +146,9 @@ extension _LibrarySettingsPage on _LibraryScreenState {
       final catalog = view.bookCoverCatalog ?? BookCatalog(client);
       final covers = <String, (MediaEntry, String)>{};
       var missingMatch = 0;
-      var failed = 0;
+      final retryIds = <String>{};
+      var partial = 0;
+      var errors = 0;
       for (final item in batch) {
         if (!stillCurrent()) return;
         try {
@@ -137,6 +158,10 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             isbn: item.bookIsbn,
             publisher: item.bookPublisher,
             language: item.bookLanguage,
+            onPartialAvailability: () {
+              partial++;
+              retryIds.add(item.id);
+            },
           );
           if (cover.isEmpty) {
             missingMatch++;
@@ -144,7 +169,8 @@ extension _LibrarySettingsPage on _LibraryScreenState {
             covers[item.id] = (item, cover);
           }
         } on Exception {
-          failed++;
+          errors++;
+          retryIds.add(item.id);
         }
       }
       if (!stillCurrent() || savingProgress) return;
@@ -155,7 +181,8 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         if (item.title != original.title ||
             item.bookAuthor != original.bookAuthor ||
             item.bookIsbn != original.bookIsbn ||
-            item.bookPublisher != original.bookPublisher) {
+            item.bookPublisher != original.bookPublisher ||
+            item.bookLanguage != original.bookLanguage) {
           return item;
         }
         return MediaEntry.fromJson({...item.toJson(), 'poster': cover});
@@ -173,14 +200,19 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         return;
       }
       if (mounted) {
-        rebuild(() => attemptedBookCovers.addAll(batch.map((item) => item.id)));
+        rebuild(() {
+          attemptedBookCovers.addAll(batch.map((item) => item.id));
+          retryableBookCovers.removeAll(batch.map((item) => item.id));
+          retryableBookCovers.addAll(retryIds);
+        });
       }
       if (settingsContext.mounted) {
         ScaffoldMessenger.of(settingsContext).showSnackBar(
           SnackBar(
             content: Text(
               '${changed.length} de ${batch.length} capas preenchidas · '
-              '$missingMatch sem correspondência segura · $failed com erro. '
+              '$missingMatch sem correspondência segura · $errors com erro. '
+              '${partial > 0 ? '$partial com consulta parcial; você pode tentar de novo. ' : ''}'
               'Você pode escolher a capa na ficha do livro.',
             ),
           ),

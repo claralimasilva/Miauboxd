@@ -51,12 +51,15 @@ class LocalEpubStore {
     return factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 4,
         onUpgrade: (database, oldVersion, _) async {
           if (oldVersion < 2) {
             await database.execute(
               'ALTER TABLE epub_documents ADD COLUMN numbered_pages INTEGER',
             );
+          }
+          if (oldVersion < 4) {
+            await database.execute(_fanficCoverTable);
           }
           if (oldVersion < 3) {
             await database.execute(
@@ -68,6 +71,7 @@ class LocalEpubStore {
           await database.execute('PRAGMA foreign_keys = ON');
         },
         onCreate: (database, _) async {
+          await database.execute(_fanficCoverTable);
           await database.execute('''
 CREATE TABLE epub_documents (
   id TEXT PRIMARY KEY NOT NULL,
@@ -89,6 +93,51 @@ CREATE TABLE epub_chunks (
         },
       ),
     );
+  }
+
+  static const _fanficCoverTable =
+      '''
+CREATE TABLE local_fanfic_covers (
+  id TEXT PRIMARY KEY NOT NULL,
+  data BLOB NOT NULL CHECK (length(data) BETWEEN 1 AND $maxCoverBytes)
+)
+''';
+
+  Future<Uint8List?> readFanficCover(String scopedBookId) async {
+    final rows = await (await _open()).query(
+      'local_fanfic_covers',
+      columns: ['data'],
+      where: 'id = ?',
+      whereArgs: [_key(scopedBookId)],
+    );
+    final data = rows.singleOrNull?['data'];
+    return data is Uint8List ? data : null;
+  }
+
+  Future<void> writeFanficCover(String scopedBookId, Uint8List? data) async {
+    final id = _key(scopedBookId);
+    final db = await _open();
+    if (data == null) {
+      await db.delete('local_fanfic_covers', where: 'id = ?', whereArgs: [id]);
+      return;
+    }
+    if (data.isEmpty || data.length > maxCoverBytes) {
+      throw const FormatException('Capa local inválida.');
+    }
+    await db.transaction((txn) async {
+      final used = await txn.rawQuery(
+        'SELECT COALESCE(SUM(length(data)), 0) AS total '
+        'FROM local_fanfic_covers WHERE id != ?',
+        [id],
+      );
+      if ((used.single['total'] as int) + data.length > 32 * 1024 * 1024) {
+        throw const FormatException('Limite de capas locais atingido.');
+      }
+      await txn.insert('local_fanfic_covers', {
+        'id': id,
+        'data': data,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
   }
 
   static String _key(String id) {

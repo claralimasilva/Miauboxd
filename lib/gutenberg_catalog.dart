@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 import 'package:http/http.dart' as http;
 
-import 'gutenberg_catalogstore.dart';
+import 'gutenberg_catalog_store.dart';
 import 'library.dart';
 
 const gutenbergSource = 'Project Gutenberg';
