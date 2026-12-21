@@ -2268,8 +2268,9 @@ class _EpubReadingPageState extends State<EpubReadingPage>
                                 ? null
                                 : () async {
                                     await _write(100);
-                                    if (context.mounted && !_saveError)
+                                    if (context.mounted && !_saveError) {
                                       Navigator.pop(context);
+                                    }
                                   },
                             child: const Text('Concluir leitura'),
                           )
