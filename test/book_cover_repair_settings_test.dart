@@ -43,10 +43,45 @@ void main() {
         kind: MediaKind.book,
         bookFanfic: true,
       );
+      final retryBook = MediaEntry(
+        id: 'retry-book',
+        title: 'A Maré',
+        kind: MediaKind.book,
+        bookAuthor: 'Ana Silva',
+        bookLanguage: 'pt',
+      );
       var requests = 0;
+      var allowRetry = false;
       final catalog = BookCatalog(
         MockClient((request) async {
           requests++;
+          if (request.url.host == 'openlibrary.org') {
+            return http.Response('{"docs":[]}', 200);
+          }
+          if (request.url.queryParameters['q'] == 'A Maré Ana Silva') {
+            return allowRetry
+                ? http.Response.bytes(
+                    utf8.encode(
+                      jsonEncode({
+                        'items': [
+                          {
+                            'id': 'retry',
+                            'volumeInfo': {
+                              'title': 'A Maré',
+                              'authors': ['Ana Silva'],
+                              'language': 'pt',
+                              'imageLinks': {
+                                'thumbnail': 'https://books.google.com/books/content?id=retry',
+                              },
+                            },
+                          },
+                        ],
+                      }),
+                    ),
+                    200,
+                  )
+                : http.Response('{}', 429);
+          }
           expect(request.url.queryParameters['q'], 'isbn:9780140328721');
           expect(request.url.toString(), isNot(contains('privada')));
           return http.Response.bytes(
@@ -77,7 +112,7 @@ void main() {
           home: LibraryScreen(
             prefs: prefs,
             initialTab: 3,
-            initialEntries: [book, existing, fanfic],
+            initialEntries: [book, existing, fanfic, retryBook],
             bookCoverCatalog: catalog,
           ),
         ),
@@ -105,16 +140,30 @@ void main() {
       expect(repair, findsOneWidget);
       await tester.tap(repair);
       await tester.pumpAndSettle();
-      expect(requests, 1);
-      expect(find.textContaining('1 de 1 capas preenchidas'), findsOneWidget);
+      expect(requests, 3);
+      expect(find.textContaining('1 de 2 capas preenchidas'), findsOneWidget);
+      expect(find.textContaining('1 com consulta parcial'), findsOneWidget);
+      allowRetry = true;
+      await tester.tap(find.text('Tentar capas novamente'));
+      await tester.pumpAndSettle();
+      expect(requests, 5);
       final entries = decodeLibrary(prefs.getString('library_v1')!);
-      expect(entries.map((item) => item.id), [book.id, existing.id, fanfic.id]);
+      expect(entries.map((item) => item.id), [
+        book.id,
+        existing.id,
+        fanfic.id,
+        retryBook.id,
+      ]);
       expect(entries.first.toJson(), {
         ...book.toJson(),
         'poster': 'https://books.google.com/books/content?id=matching',
       });
       expect(entries[1].toJson(), existing.toJson());
       expect(entries[2].toJson(), fanfic.toJson());
+      expect(entries[3].toJson(), {
+        ...retryBook.toJson(),
+        'poster': 'https://books.google.com/books/content?id=retry',
+      });
     },
   );
 }
