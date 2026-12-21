@@ -1,5 +1,6 @@
 # Melhorias nos livros
 
+- No Android, ative **Botões de volume** na barra do leitor para virar páginas em EPUB, HTML e PDF. A opção começa desligada e não muda o volume fora da leitura.
 - Registre quanto leu em porcentagem, mesmo sem saber a página. Quando houver páginas registradas, o app mostra páginas e porcentagem.
 - Na ficha do livro, confira a prévia e escolha se quer trocar a capa, a sinopse ou as duas, sem alterar seu histórico de leitura.
 - A busca de capas faltantes mostra quantas capas encontrou, quantos livros ficaram sem uma correspondência segura e quantas consultas falharam. Capas já salvas não são trocadas em lote.

@@ -19,6 +19,7 @@ import 'local_epub.dart';
 import 'local_epub_store.dart';
 import 'local_pdf_format.dart';
 import 'local_pdf_reader.dart';
+import 'reader_volume_keys.dart';
 
 /// A picked file stays in memory until the work is saved.
 class LocalReadingAttachment {
@@ -237,6 +238,7 @@ class EpubShelf {
     required String title,
     Future<void> Function(int percent)? onCheckpoint,
   }) async {
+    final ownerRevision = MiauCloud.localAccountRevision.value;
     final storageKey = await key(bookId, fresh: true);
     final saved = await store.read(storageKey);
     if (saved == null ||
@@ -284,7 +286,13 @@ class EpubShelf {
       return pending;
     }
 
-    if (!context.mounted) return null;
+    final volumeKey = ReaderVolumeKeys.supported
+        ? 'reader_volume_keys_v1:${await key('reader-volume-preferences')}'
+        : null;
+    if (!context.mounted ||
+        MiauCloud.localAccountRevision.value != ownerRevision) {
+      return null;
+    }
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => epub == null
@@ -295,6 +303,8 @@ class EpubShelf {
                 initialLocation: saved.location,
                 onBackground: checkpoint,
                 onChange: remember,
+                volumePreferenceKey: volumeKey,
+                volumeOwnerRevision: ownerRevision,
               )
             : EpubReadingPage(
                 title: title,
@@ -302,6 +312,8 @@ class EpubShelf {
                 initialLocation: saved.location,
                 onBackground: checkpoint,
                 onChange: remember,
+                volumePreferenceKey: volumeKey,
+                volumeOwnerRevision: ownerRevision,
               ),
       ),
     );
@@ -1083,10 +1095,14 @@ class EpubReadingPage extends StatefulWidget {
     required this.initialLocation,
     required this.onChange,
     this.onBackground,
+    this.volumePreferenceKey,
+    this.volumeOwnerRevision,
   });
 
   final String title;
   final LocalEpub book;
+  final String? volumePreferenceKey;
+  final int? volumeOwnerRevision;
   final String? initialLocation;
   final Future<void> Function(String location, int? percent) onChange;
   final Future<void> Function()? onBackground;
@@ -1571,7 +1587,16 @@ class _EpubReadingPageState extends State<EpubReadingPage>
     return (a >= b ? (a + 0.05) / (b + 0.05) : (b + 0.05) / (a + 0.05)) >= 4.5;
   }
 
-  Widget _reader(BuildContext context) {
+  Widget _reader(BuildContext context) => ReaderVolumeKeys(
+    preferenceKey: widget.volumePreferenceKey,
+    ownerRevision: widget.volumeOwnerRevision,
+    onTurn: (delta) {
+      if (_controller.hasClients) _go(_page + delta);
+    },
+    builder: _readerScaffold,
+  );
+
+  Widget _readerScaffold(BuildContext context, Widget? volumeSettings) {
     final end = _page == _pages.length - 1;
     final chapterIndex = _pages[_page].chapter;
     final theme = Theme.of(context);
@@ -1579,6 +1604,7 @@ class _EpubReadingPageState extends State<EpubReadingPage>
       appBar: AppBar(
         title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          ?volumeSettings,
           IconButton(
             tooltip: 'Aparência da leitura',
             onPressed: _chooseAppearance,
