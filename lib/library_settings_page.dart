@@ -112,11 +112,16 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     if (batch.isEmpty) return;
     rebuild(() => repairingBookCovers = true);
     final client = http.Client();
+    final accountRevision = MiauCloud.localAccountRevision.value;
+    bool stillCurrent() =>
+        mounted &&
+        settingsContext.mounted &&
+        accountRevision == MiauCloud.localAccountRevision.value;
     try {
       final catalog = view.bookCoverCatalog ?? BookCatalog(client);
       final covers = <String, (MediaEntry, String)>{};
       for (final item in batch) {
-        if (!mounted || !settingsContext.mounted) return;
+        if (!stillCurrent()) return;
         final cover = await catalog.recoverCover(
           title: item.title,
           author: item.bookAuthor,
@@ -125,19 +130,19 @@ extension _LibrarySettingsPage on _LibraryScreenState {
         );
         if (cover.isNotEmpty) covers[item.id] = (item, cover);
       }
-      if (!mounted || !settingsContext.mounted || savingProgress) return;
-      final next = [
-        for (final item in items)
-          if (covers[item.id] case final (original, cover)
-                  when _missingBookCover(item) &&
-                      item.title == original.title &&
-                      item.bookAuthor == original.bookAuthor &&
-                      item.bookIsbn == original.bookIsbn &&
-                      item.bookPublisher == original.bookPublisher)
-            MediaEntry.fromJson({...item.toJson(), 'poster': cover})
-          else
-            item,
-      ];
+      if (!stillCurrent() || savingProgress) return;
+      final next = items.map((item) {
+        final match = covers[item.id];
+        if (match == null || !_missingBookCover(item)) return item;
+        final (original, cover) = match;
+        if (item.title != original.title ||
+            item.bookAuthor != original.bookAuthor ||
+            item.bookIsbn != original.bookIsbn ||
+            item.bookPublisher != original.bookPublisher) {
+          return item;
+        }
+        return MediaEntry.fromJson({...item.toJson(), 'poster': cover});
+      }).toList();
       final changed = [
         for (var i = 0; i < next.length; i++)
           if (!identical(next[i], items[i])) next[i],
