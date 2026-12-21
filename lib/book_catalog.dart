@@ -175,8 +175,9 @@ class BookCatalog {
       return false;
     }
     return switch (uri.host) {
-      'covers.openlibrary.org' =>
-        RegExp(r'^/b/id/[0-9]+-[SML]\.jpg$').hasMatch(uri.path),
+      'covers.openlibrary.org' => RegExp(
+        r'^/b/id/[0-9]+-[SML]\.jpg$',
+      ).hasMatch(uri.path),
       'books.google.com' ||
       'books.google.com.br' ||
       'books.googleusercontent.com' => uri.path == '/books/content',

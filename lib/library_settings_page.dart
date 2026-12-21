@@ -70,13 +70,18 @@ extension _LibrarySettingsPage on _LibraryScreenState {
   static const _coverBatchSize = 5;
 
   bool _missingBookCover(MediaEntry item) =>
-      item.kind == MediaKind.book && !item.isFanfic && item.poster.trim().isEmpty;
+      item.kind == MediaKind.book &&
+      !item.isFanfic &&
+      item.poster.trim().isEmpty;
 
   Widget _bookCoverRepairTile(BuildContext context) {
     final missing = items.where(_missingBookCover).length;
-    final pending = items.where((item) =>
-      _missingBookCover(item) && !attemptedBookCovers.contains(item.id)
-    ).length;
+    final pending = items
+        .where(
+          (item) =>
+              _missingBookCover(item) && !attemptedBookCovers.contains(item.id),
+        )
+        .length;
     final retry = pending == 0;
     final batch = min(_coverBatchSize, retry ? missing : pending);
     return ListTile(
@@ -104,8 +109,7 @@ extension _LibrarySettingsPage on _LibraryScreenState {
     final batch = items
         .where(
           (item) =>
-              _missingBookCover(item) &&
-              !attemptedBookCovers.contains(item.id),
+              _missingBookCover(item) && !attemptedBookCovers.contains(item.id),
         )
         .take(_coverBatchSize)
         .toList();

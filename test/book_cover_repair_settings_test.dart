@@ -46,30 +46,40 @@ void main() {
         requests++;
         expect(request.url.queryParameters['q'], 'isbn:9780140328721');
         expect(request.url.toString(), isNot(contains('privada')));
-        return http.Response.bytes(utf8.encode(jsonEncode({
-          'items': [
-            {
-              'id': 'matching',
-              'volumeInfo': {
-                'title': 'Livro de exemplo',
-                'industryIdentifiers': [
-                  {'type': 'ISBN_13', 'identifier': '9780140328721'},
-                ],
-                'imageLinks': {'thumbnail': 'https://books.google.com/books/content?id=matching'},
-              },
-            },
-          ],
-        })), 200);
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode({
+              'items': [
+                {
+                  'id': 'matching',
+                  'volumeInfo': {
+                    'title': 'Livro de exemplo',
+                    'industryIdentifiers': [
+                      {'type': 'ISBN_13', 'identifier': '9780140328721'},
+                    ],
+                    'imageLinks': {
+                      'thumbnail':
+                          'https://books.google.com/books/content?id=matching',
+                    },
+                  },
+                },
+              ],
+            }),
+          ),
+          200,
+        );
       }),
     );
-    await tester.pumpWidget(MaterialApp(
-      home: LibraryScreen(
-        prefs: prefs,
-        initialTab: 3,
-        initialEntries: [book, existing, fanfic],
-        bookCoverCatalog: catalog,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LibraryScreen(
+          prefs: prefs,
+          initialTab: 3,
+          initialEntries: [book, existing, fanfic],
+          bookCoverCatalog: catalog,
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     expect(requests, 0);
     await tester.tap(find.byTooltip('Ajustes'));
@@ -81,7 +91,8 @@ void main() {
     final entries = decodeLibrary(prefs.getString('library_v1')!);
     expect(entries.map((item) => item.id), [book.id, existing.id, fanfic.id]);
     expect(entries.first.toJson(), {
-      ...book.toJson(), 'poster': 'https://books.google.com/books/content?id=matching',
+      ...book.toJson(),
+      'poster': 'https://books.google.com/books/content?id=matching',
     });
     expect(entries[1].toJson(), existing.toJson());
     expect(entries[2].toJson(), fanfic.toJson());
