@@ -73,7 +73,16 @@ void main() {
           status: MediaStatus.planned,
         );
         var owner = 'original';
-        var entries = [book];
+        final preceding = List.generate(
+          24,
+          (i) => MediaEntry(
+            id: 'preceding-$i',
+            title: 'Livro anterior $i',
+            kind: MediaKind.book,
+            status: MediaStatus.planned,
+          ),
+        );
+        var entries = [...preceding, book];
         const cover = 'https://example.test/book-cover.jpg';
         await tester.pumpWidget(
           MaterialApp(
@@ -102,6 +111,7 @@ void main() {
                     if (save != true) return;
                     if (switchesAccount) owner = 'another';
                     entries = [
+                      ...preceding,
                       MediaEntry.fromJson({...work.toJson(), 'poster': cover}),
                     ];
                   },
@@ -114,7 +124,7 @@ void main() {
         await tester.ensureVisible(group);
         await tester.tap(group);
         await tester.pumpAndSettle();
-        final category = find.text('Quero ler · 1 obra');
+        final category = find.text('Quero ler · 25 obras');
         await tester.ensureVisible(category);
         await tester.tap(category);
         await tester.pumpAndSettle();
@@ -123,6 +133,10 @@ void main() {
           of: row,
           matching: find.byType(MediaPoster),
         );
+        await tester.scrollUntilVisible(row.hitTestable(), 180);
+        final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+        final offset = scroll.position.pixels;
+        expect(offset, greaterThan(0));
         expect(tester.widget<MediaPoster>(poster).url, '');
         await tester.tap(row);
         await tester.pumpAndSettle();
@@ -134,6 +148,7 @@ void main() {
           expect(find.text('Nenhuma obra nesta categoria.'), findsOneWidget);
         } else {
           expect(tester.widget<MediaPoster>(poster).url, cover);
+          expect(scroll.position.pixels, offset);
         }
         expect(tester.takeException(), isNull);
       },

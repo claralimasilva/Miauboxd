@@ -301,7 +301,10 @@ class _ProfileStatusTile extends StatelessWidget {
                   final canReadOwnEntries =
                       readOwnEntries != null && batchOwner != null;
                   final canEdit = onBatchWorks != null && canReadOwnEntries;
-                  bool valid() => batchOwner?.call() == owner;
+                  final ownerRevision = MiauCloud.localAccountRevision.value;
+                  bool valid() =>
+                      batchOwner?.call() == owner &&
+                      MiauCloud.localAccountRevision.value == ownerRevision;
                   Navigator.of(context).push<void>(
                     MaterialPageRoute(
                       builder: (_) => _ProfileWorksPage(
