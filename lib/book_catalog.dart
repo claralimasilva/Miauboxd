@@ -185,14 +185,16 @@ class BookCatalog {
         ..._list(open?['docs']).map(_openWork).whereType<BookEdition>(),
       ];
     });
-    final language = _languageCode(Zone.current[_coverLanguage] as String? ?? '');
+    final language = _languageCode(
+      Zone.current[_coverLanguage] as String? ?? '',
+    );
     final matches = <String, String>{};
     for (final book in books) {
-        if (_trustedRecoveryCover(book.coverUrl) &&
-            _tokens(book.title).join(' ') == titleKey &&
-            _tokens(book.author).join(' ') == authorKey &&
-            (publisherKey.isEmpty ||
-                _tokens(book.publisher).join(' ') == publisherKey)) {
+      if (_trustedRecoveryCover(book.coverUrl) &&
+          _tokens(book.title).join(' ') == titleKey &&
+          _tokens(book.author).join(' ') == authorKey &&
+          (publisherKey.isEmpty ||
+              _tokens(book.publisher).join(' ') == publisherKey)) {
         if (language.isNotEmpty && _languageCode(book.language) != language) {
           continue;
         }

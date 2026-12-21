@@ -124,8 +124,7 @@ extension _LibraryDiary on _LibraryScreenState {
                         Text(
                           '${item.progress}/${item.total == 0 ? '?' : item.total} episódios',
                         ),
-                      if (item.bookProgressLabel case final label?)
-                        Text(label),
+                      if (item.bookProgressLabel case final label?) Text(label),
                       if (item.rating > 0)
                         RatingStars(rating: item.rating, size: 14),
                       if (!item.episodic && item.rating == 0)

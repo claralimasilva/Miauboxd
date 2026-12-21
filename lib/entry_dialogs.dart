@@ -348,11 +348,14 @@ class _EntryDialogState extends State<EntryDialog> {
     );
     if (editBookMetadata && original != null) {
       final coverUri = Uri.tryParse(candidate.poster);
-      final cover = coverUri?.scheme == 'https' &&
-          coverUri != null && coverUri.host.isNotEmpty &&
+      final cover =
+          coverUri?.scheme == 'https' &&
+          coverUri != null &&
+          coverUri.host.isNotEmpty &&
           coverUri.userInfo.isEmpty &&
           candidate.poster != base.poster;
-      final summary = candidate.synopsis.trim().isNotEmpty &&
+      final summary =
+          candidate.synopsis.trim().isNotEmpty &&
           candidate.synopsis.trim() != base.synopsis.trim();
       if (!cover && !summary) {
         _showFeedback('A fonte não trouxe uma capa ou sinopse diferente.');
@@ -1373,23 +1376,23 @@ class _EntryDialogState extends State<EntryDialog> {
                     if (currentEntry?.bookProgressLabel case final label?)
                       Text(label),
                     TextFormField(
-                        controller: bookPercent,
-                        onChanged: (_) => setState(() {}),
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Progresso de leitura (%)',
-                          helperText: 'Deixe vazio para usar as páginas lidas.',
-                        ),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return null;
-                          }
-                          final percent = int.tryParse(value);
-                          return percent == null || percent < 0 || percent > 100
-                              ? 'Informe um valor de 0 a 100'
-                              : null;
-                        },
+                      controller: bookPercent,
+                      onChanged: (_) => setState(() {}),
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Progresso de leitura (%)',
+                        helperText: 'Deixe vazio para usar as páginas lidas.',
                       ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return null;
+                        }
+                        final percent = int.tryParse(value);
+                        return percent == null || percent < 0 || percent > 100
+                            ? 'Informe um valor de 0 a 100'
+                            : null;
+                      },
+                    ),
                     if ((int.tryParse(total.text) ?? 0) > 0)
                       TextFormField(
                         controller: progress,
@@ -1569,13 +1572,17 @@ class _EntryDialogState extends State<EntryDialog> {
                       : status == MediaStatus.completed
                       ? (count == 0 || enteredPercent != null ? 100 : null)
                       : enteredPercent;
-                  final nextReading = percent ??
-                      (count > 0 ? ((watched * 100) ~/ count).clamp(0, 100) : null);
+                  final nextReading =
+                      percent ??
+                      (count > 0
+                          ? ((watched * 100) ~/ count).clamp(0, 100)
+                          : null);
                   final changedReading =
                       book &&
                       (currentEntry != null || (nextReading ?? 0) > 0) &&
                       (nextReading != currentEntry?.bookProgressPercent ||
-                          (percent == null && count > 0 &&
+                          (percent == null &&
+                              count > 0 &&
                               watched != (currentEntry?.progress ?? 0)));
                   final finishedBook =
                       book &&

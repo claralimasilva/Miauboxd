@@ -169,37 +169,46 @@ void main() {
     },
   );
 
-  test('cover lookup distinguishes provider outage from an empty result', () async {
-    final failed = BookCatalog(MockClient((_) async => json({}, 503)));
-    final empty = BookCatalog(MockClient((_) async => json({})));
-    Future<String> lookup(BookCatalog catalog) => catalog.recoverCoverWithStatus(
-      title: 'A Maré',
-      author: 'Ana Silva',
-      isbn: '',
-    );
-    await expectLater(lookup(failed), throwsA(isA<BookCoverLookupUnavailable>()));
-    expect(await lookup(empty), isEmpty);
-  });
+  test(
+    'cover lookup distinguishes provider outage from an empty result',
+    () async {
+      final failed = BookCatalog(MockClient((_) async => json({}, 503)));
+      final empty = BookCatalog(MockClient((_) async => json({})));
+      Future<String> lookup(BookCatalog catalog) =>
+          catalog.recoverCoverWithStatus(
+            title: 'A Maré',
+            author: 'Ana Silva',
+            isbn: '',
+          );
+      await expectLater(
+        lookup(failed),
+        throwsA(isA<BookCoverLookupUnavailable>()),
+      );
+      expect(await lookup(empty), isEmpty);
+    },
+  );
 
   test('cover lookup respects a known language', () async {
-    final catalog = BookCatalog(MockClient((r) async {
-      if (r.url.host != 'www.googleapis.com') return json({});
-      return json({
-        'items': [
-          {
-            'id': 'wrong-language',
-            'volumeInfo': {
-              'title': 'A Maré',
-              'authors': ['Ana Silva'],
-              'language': 'en',
-              'imageLinks': {
-                'thumbnail': 'https://books.google.com/books/content?id=no',
+    final catalog = BookCatalog(
+      MockClient((r) async {
+        if (r.url.host != 'www.googleapis.com') return json({});
+        return json({
+          'items': [
+            {
+              'id': 'wrong-language',
+              'volumeInfo': {
+                'title': 'A Maré',
+                'authors': ['Ana Silva'],
+                'language': 'en',
+                'imageLinks': {
+                  'thumbnail': 'https://books.google.com/books/content?id=no',
+                },
               },
             },
-          },
-        ],
-      });
-    }));
+          ],
+        });
+      }),
+    );
     expect(
       await catalog.recoverCoverWithStatus(
         title: 'A Maré',

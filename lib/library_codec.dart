@@ -30,8 +30,7 @@ Map<String, Object?> _encodeMediaEntry(MediaEntry entry) => {
     'bookLanguage': entry.bookLanguage,
     if (entry.bookImportDetails.isNotEmpty)
       'bookImportDetails': entry.bookImportDetails,
-    if (entry._bookPercent != null)
-      'bookPercent': entry._bookPercent,
+    if (entry._bookPercent != null) 'bookPercent': entry._bookPercent,
   },
   if (entry.reminder != null) 'reminder': entry.reminder!.toJson(),
   'genres': entry.genres,

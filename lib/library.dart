@@ -158,13 +158,16 @@ class MediaEntry {
   int? get bookProgressPercent => kind != MediaKind.book
       ? null
       : _bookPercent ??
-            (total > 0 ? ((progress * 100) ~/ total).clamp(0, 100).toInt() : null);
+            (total > 0
+                ? ((progress * 100) ~/ total).clamp(0, 100).toInt()
+                : null);
 
   String? get bookProgressLabel {
     final percent = bookProgressPercent;
     if (percent == null) return null;
     if (total <= 0) return '$percent% lido';
-    if (_bookPercent != null) return '$percent% lido · edição de $total páginas';
+    if (_bookPercent != null)
+      return '$percent% lido · edição de $total páginas';
     return '$percent% lido · ${progress.clamp(0, total)} de $total páginas';
   }
 
