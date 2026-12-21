@@ -166,8 +166,9 @@ class MediaEntry {
     final percent = bookProgressPercent;
     if (percent == null) return null;
     if (total <= 0) return '$percent% lido';
-    if (_bookPercent != null)
+    if (_bookPercent != null) {
       return '$percent% lido · edição de $total páginas';
+    }
     return '$percent% lido · ${progress.clamp(0, total)} de $total páginas';
   }
 
