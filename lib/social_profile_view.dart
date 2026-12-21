@@ -505,9 +505,7 @@ class _ProfileWorksPageState extends State<_ProfileWorksPage> {
                     leading: cover,
                     title: Text(work.title),
                     trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: widget.onOpen == null
-                        ? null
-                        : () => _open(work),
+                    onTap: widget.onOpen == null ? null : () => _open(work),
                     onLongPress: edit ? () => _toggle(work) : null,
                   );
                 },

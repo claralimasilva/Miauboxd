@@ -119,7 +119,10 @@ void main() {
         await tester.tap(category);
         await tester.pumpAndSettle();
         final row = find.byKey(const ValueKey('profile-work-book'));
-        final poster = find.descendant(of: row, matching: find.byType(MediaPoster));
+        final poster = find.descendant(
+          of: row,
+          matching: find.byType(MediaPoster),
+        );
         expect(tester.widget<MediaPoster>(poster).url, '');
         await tester.tap(row);
         await tester.pumpAndSettle();
