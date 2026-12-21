@@ -986,8 +986,9 @@ class _SocialFeedPageState extends State<SocialFeedPage> {
                                   event,
                                   expectedUser: widget.user,
                                 )) {
-                              if (mounted)
+                              if (mounted) {
                                 setState(() => _events.remove(event));
+                              }
                               return;
                             }
                             final catalog = await resolveSharedCatalog(
