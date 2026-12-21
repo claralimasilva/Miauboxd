@@ -750,7 +750,7 @@ class _EntryDialogState extends State<EntryDialog> {
                     height: wide ? 220 : 200,
                     kind: widget.kind,
                     title: currentEntry!.title,
-                    onRepair: status == MediaStatus.notGame
+                    onRepair: bookFanfic || status == MediaStatus.notGame
                         ? null
                         : () => _matchMetadata(replaceBrokenPoster: true),
                   )
@@ -761,7 +761,7 @@ class _EntryDialogState extends State<EntryDialog> {
                       height: wide ? 220 : 200,
                       kind: widget.kind,
                       title: currentEntry!.title,
-                      onRepair: status == MediaStatus.notGame
+                      onRepair: bookFanfic || status == MediaStatus.notGame
                           ? null
                           : () => _matchMetadata(replaceBrokenPoster: true),
                     ),
@@ -780,7 +780,9 @@ class _EntryDialogState extends State<EntryDialog> {
             onMetadata: bookFanfic ? _useFanficMetadata : null,
             fanfic: bookFanfic,
           ),
-        if (book)
+        if (bookFanfic && isSaved)
+          FanficLocalCoverActions(bookId: currentEntry!.id),
+        if (book && !bookFanfic)
           PersonalBookCatalogActions(
             prefs: widget.prefs,
             title: currentEntry!.title,

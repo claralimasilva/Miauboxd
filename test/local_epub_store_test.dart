@@ -80,6 +80,25 @@ void main() {
     expect(await store.readCover('book'), isNull);
   });
 
+  test('custom fanfic cover is separate from the ebook and scoped key', () async {
+    final cover = Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10]);
+    await store.writeFanficCover('owner-a:book', cover);
+    expect(await store.readFanficCover('owner-a:book'), orderedEquals(cover));
+    expect(await store.readFanficCover('owner-b:book'), isNull);
+    expect(await store.contains('owner-a:book'), isFalse);
+
+    final book = synthetic(11);
+    await store.save('owner-a:book', book, filename: 'Fanfic.epub');
+    await store.updateLocation('owner-a:book', 'chapter:2');
+    await store.close();
+    expect(await store.readFanficCover('owner-a:book'), orderedEquals(cover));
+    await store.writeFanficCover('owner-a:book', null);
+    expect(await store.readFanficCover('owner-a:book'), isNull);
+    final entry = (await store.read('owner-a:book'))!;
+    expect(entry.bytes, orderedEquals(book));
+    expect(entry.location, 'chapter:2');
+  });
+
   test('valid replacement clears location and delete is idempotent', () async {
     await store.save('book', synthetic(11), filename: 'One.epub');
     await store.updateLocation('book', 'chapter:1');
