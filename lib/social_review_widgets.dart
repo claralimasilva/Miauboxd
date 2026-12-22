@@ -423,8 +423,12 @@ class _CommunityReviewsDialogState extends State<_CommunityReviewsDialog>
 
   Future<void> _saveOwnReview() async {
     final save = widget.onSaveReview;
-    if (save == null || _savingReview || !_reviewChanged || !_validReviewDraft)
+    if (save == null ||
+        _savingReview ||
+        !_reviewChanged ||
+        !_validReviewDraft) {
       return;
+    }
     final body = _ownReview.text.trim();
     if (body.runes.length > 2000) return;
     final draft = _draftMedia;
