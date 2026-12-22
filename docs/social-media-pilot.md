@@ -1,6 +1,6 @@
 # Miauboxd: anexos de publicações e resenhas
 
-Este piloto acompanha a correção de filmes no #169. Não é o envio de EPUB:
+O piloto foi consolidado no #172. Não é o envio de EPUB:
 não compartilha rotas, objetos, pastas ou permissões do Miau Estante. Não
 habilitar o piloto nem aplicar a migração em um ambiente real a partir deste
 rascunho.
@@ -70,3 +70,9 @@ e usa o papel authenticated para consultar a visibilidade de cada anexo.
   Mantenha ambas desligadas até validar o gateway, as permissões reais do
   bucket, a alteração de privacidade e a exclusão com duas contas de teste.
   O catálogo GIPHY tem controle independente no app e no servidor.
+- No build isolado do app, defina `MIAU_SOCIAL_MEDIA_ORIGIN` para a origem
+  HTTPS do gateway de mídia (sem caminho, porta personalizada ou parâmetros).
+  Sem a configuração, o clipe fica desligado mesmo que o flag esteja ligado.
+  O app não tenta a URL do Supabase Auth como fallback nem segue redirects.
+  Só use um gateway controlado pelo projeto: ele recebe o token da Conta Miau.
+  Os builds oficiais continuam sem esses defines até o piloto ser validado.
