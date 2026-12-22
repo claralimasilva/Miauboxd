@@ -208,32 +208,116 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     });
   }
 
-  void scheduleCloudBackup() {
-    if (!(view.prefs.getBool(cloudAutoKey) ?? false)) return;
+  void scheduleCloudBackup({Duration delay = const Duration(seconds: 3)}) {
     cloudTimer?.cancel();
-    cloudTimer = Timer(const Duration(seconds: 12), () {
-      if (mounted) {
-        unawaited(
-          automaticCloudBackup(
-            List.of(items),
-            view.prefs,
-            applyRemote: applyAutomaticCloud,
-          ),
-        );
+    if (!mounted || !cloudAutomaticEnabled(view.prefs)) return;
+    cloudTimer = Timer(delay, () {
+      if (!mounted || !cloudAutomaticEnabled(view.prefs)) return;
+      // Do not discard the only scheduled sync during a save, modal, or
+      // another backup. Waiting locally avoids repeated network requests.
+      if (savingProgress ||
+          rewardsBusy ||
+          syncingSteam ||
+          syncingPlayStation ||
+          cloudOperationBusy ||
+          _openingEntry ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        scheduleCloudBackup(delay: const Duration(seconds: 5));
+        return;
       }
+      unawaited(runAutomaticCloudSync());
     });
   }
 
+  void startCloudRevisionPolling() {
+    cloudPollTimer?.cancel();
+    if (!mounted || !cloudAutomaticEnabled(view.prefs)) return;
+    cloudPollTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!mounted || !cloudAutomaticEnabled(view.prefs)) {
+        cloudPollTimer?.cancel();
+        return;
+      }
+      if (cloudTimer?.isActive == true ||
+          cloudSyncBlocked ||
+          cloudOperationBusy ||
+          _openingEntry ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      final status = view.prefs.getString(cloudStatusKey) ?? '';
+      // Retry a failed transport on foreground, save or an explicit sync rather
+      // than repeatedly querying an unavailable endpoint. Conflicts also need
+      // an explicit choice and are not automatically overwritten.
+      if (status.startsWith('Backup pendente.') ||
+          status.contains('Use Mesclar dispositivos.')) {
+        return;
+      }
+      unawaited(runAutomaticCloudSync(revisionCheckFirst: true));
+    });
+  }
+
+  Future<void> runAutomaticCloudSync({bool revisionCheckFirst = false}) async {
+    await automaticCloudBackup(
+      List.of(items),
+      view.prefs,
+      applyRemote: applyAutomaticCloud,
+      revisionCheckFirst: revisionCheckFirst,
+    );
+    if (!mounted) return;
+    final status = view.prefs.getString(cloudStatusKey) ?? '';
+    if (!status.contains('Use Mesclar dispositivos.')) {
+      cloudConflictNotified = false;
+      return;
+    }
+    if (cloudConflictNotified || ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    cloudConflictNotified = true;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Há alterações diferentes na Conta Miau.'),
+        action: SnackBarAction(
+          label: 'Revisar',
+          onPressed: () => openTabSettings(page: 4),
+        ),
+      ),
+    );
+  }
+
+  Future<void> syncCloudNow() async {
+    if (!mounted || cloudSyncBlocked || cloudOperationBusy) {
+      throw const CloudFailure(
+        'Sincronização indisponível neste instante. Tente novamente.',
+      );
+    }
+    cloudTimer?.cancel();
+    await automaticCloudBackup(
+      List.of(items),
+      view.prefs,
+      force: true,
+      applyRemote: (payload, digest) =>
+          applyAutomaticCloud(payload, digest, allowSettings: true),
+    );
+    if (mounted) startCloudRevisionPolling();
+  }
+
+  bool get cloudSyncBlocked =>
+      savingProgress || rewardsBusy || syncingSteam || syncingPlayStation;
+
   Future<bool> applyAutomaticCloud(
     Map<String, dynamic> payload,
-    String expectedDigest,
-  ) async {
+    String expectedDigest, {
+    bool allowSettings = false,
+  }) async {
     if (!mounted ||
         savingProgress ||
         rewardsBusy ||
         syncingSteam ||
         syncingPlayStation ||
-        ModalRoute.of(context)?.isCurrent != true ||
+        (ModalRoute.of(context)?.isCurrent != true &&
+            !(allowSettings &&
+                _settingsRouteContext?.mounted == true &&
+                ModalRoute.of(_settingsRouteContext!)?.isCurrent == true)) ||
         cloudDigest(cloudPayload(items, view.prefs)) != expectedDigest) {
       return false;
     }
@@ -244,6 +328,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
         next,
         evaluateRewards: false,
         reconcileRewards: false,
+        scheduleBackup: false,
       )) {
         return false;
       }
@@ -330,6 +415,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
     List<MediaEntry> next, {
     bool evaluateRewards = true,
     bool reconcileRewards = true,
+    bool scheduleBackup = true,
   }) async {
     final watchBefore = priceAlertsEnabled ? plannedSteamIds(items) : <int>{};
     final ok = await repository.save(next);
@@ -368,7 +454,7 @@ extension _LibraryPersistenceActions on _LibraryScreenState {
         if (reconcileRewards) {
           unawaited(checkMiauRewards(next, announce: evaluateRewards));
         }
-        scheduleCloudBackup();
+        if (scheduleBackup) scheduleCloudBackup();
         scheduleSocialSync();
       }
     }

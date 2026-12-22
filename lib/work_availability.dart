@@ -288,7 +288,9 @@ Future<Map<String, DateTime>> cachedWishlistSubscriptions(
   final candidates = entries
       .where(
         (entry) =>
-            entry.kind != MediaKind.game && entry.status == MediaStatus.planned,
+            entry.kind != MediaKind.game &&
+            entry.kind != MediaKind.book &&
+            entry.status == MediaStatus.planned,
       )
       .toList();
   final matches = <String, DateTime>{};

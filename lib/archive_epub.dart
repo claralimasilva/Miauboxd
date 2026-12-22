@@ -24,8 +24,14 @@ class ArchiveEpubOffer {
   final Set<String> _mirrors;
 }
 
-/// Exact, unauthenticated Internet Archive item only. No title search or
-/// lending links are accepted here.
+class ArchiveCatalogMatch {
+  const ArchiveCatalogMatch(this.identifier, this.title, this.author);
+  final String identifier;
+  final String title;
+  final String author;
+}
+
+/// Unauthenticated catalog search and separately licensed EPUB lookup.
 class ArchiveEpub {
   ArchiveEpub(this._client, {required this.maxBytes});
 
@@ -54,6 +60,106 @@ class ArchiveEpub {
 
   static Uri source(String identifier) =>
       Uri.https('archive.org', '/details/$identifier');
+
+  static bool isArchiveSource(String name, String url) {
+    final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+    return name.trim().toLowerCase() == 'internet archive' ||
+        host == 'archive.org' ||
+        host.endsWith('.archive.org');
+  }
+
+  static String _normalized(String value) {
+    var text = value.toLowerCase();
+    for (final (variants, letter) in [
+      ('áàâãä', 'a'),
+      ('éèêë', 'e'),
+      ('íìîï', 'i'),
+      ('óòôõö', 'o'),
+      ('úùûü', 'u'),
+      ('ç', 'c'),
+    ]) {
+      text = text.replaceAll(RegExp('[$variants]'), letter);
+    }
+    return text
+        .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
+        .trim();
+  }
+
+  static String _authorKey(String value) {
+    final names = value.trim().split(',');
+    return _normalized(
+      names.length == 2 ? '${names.last.trim()} ${names.first.trim()}' : value,
+    );
+  }
+
+  static bool sameBook(
+    String title,
+    String author,
+    String candidateTitle,
+    String candidateAuthor,
+  ) =>
+      _normalized(title).isNotEmpty &&
+      _authorKey(author).isNotEmpty &&
+      _normalized(title) == _normalized(candidateTitle) &&
+      _authorKey(author) == _authorKey(candidateAuthor);
+
+  /// Bounded official catalog search, not a file lookup. No download occurs.
+  Future<List<ArchiveCatalogMatch>> search(String title, String author) async {
+    final titleKey = _normalized(title);
+    final authorKey = _authorKey(author);
+    if (titleKey.isEmpty ||
+        authorKey.isEmpty ||
+        titleKey.length > 200 ||
+        authorKey.length > 200) {
+      return [];
+    }
+    final started = Stopwatch()..start();
+    // Normalized text contains only letters, digits and spaces, so it cannot
+    // inject Lucene syntax. Author terms also allow surname-first metadata.
+    final query =
+        'mediatype:texts AND title:"$titleKey" AND creator:('
+        '${authorKey.split(' ').join(' AND ')})';
+    final response = await _request(
+      Uri.https('archive.org', '/advancedsearch.php', {
+        'q': query,
+        'fl[]': ['identifier', 'title', 'creator'],
+        'rows': '8',
+        'page': '1',
+        'output': 'json',
+      }),
+      started,
+    );
+    if (response.statusCode != 200) {
+      throw const FormatException(
+        'Não foi possível consultar o catálogo do Internet Archive.',
+      );
+    }
+    final data = jsonDecode(
+      utf8.decode(await _body(response, _metadataLimit, started)),
+    );
+    final docs = data is Map && data['response'] is Map
+        ? data['response']['docs']
+        : null;
+    if (docs is! List) {
+      throw const FormatException(
+        'O Internet Archive não retornou resultados válidos.',
+      );
+    }
+    final matches = <ArchiveCatalogMatch>[];
+    final seen = <String>{};
+    for (final doc in docs.take(8).whereType<Map>()) {
+      final id = doc['identifier'];
+      final foundTitle = _label(doc['title']);
+      final foundAuthor = _label(doc['creator']);
+      if (id is String &&
+          _identifier.hasMatch(id) &&
+          sameBook(title, author, foundTitle, foundAuthor) &&
+          seen.add(id)) {
+        matches.add(ArchiveCatalogMatch(id, foundTitle, foundAuthor));
+      }
+    }
+    return matches;
+  }
 
   Future<ArchiveEpubOffer?> lookup(String identifier) async {
     if (!_identifier.hasMatch(identifier)) return null;

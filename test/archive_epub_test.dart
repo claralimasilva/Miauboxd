@@ -34,6 +34,91 @@ void main() {
     headers: {'content-type': 'application/json; charset=utf-8'},
   );
 
+  test(
+    'official catalog search returns only exact title and author matches',
+    () async {
+      var calls = 0;
+      final archive = ArchiveEpub(
+        MockClient((request) async {
+          calls++;
+          expect(request.url.host, 'archive.org');
+          expect(request.url.path, '/advancedsearch.php');
+          expect(request.url.queryParameters['rows'], '8');
+          expect(request.url.queryParametersAll['fl[]'], [
+            'identifier',
+            'title',
+            'creator',
+          ]);
+          expect(request.url.queryParameters['q'], contains('mediatype:texts'));
+          expect(request.followRedirects, isFalse);
+          return http.Response(
+            jsonEncode({
+              'response': {
+                'docs': [
+                  {
+                    'identifier': 'correct',
+                    'title': 'Livro de teste',
+                    'creator': ['Fictícia, Autora'],
+                  },
+                  {
+                    'identifier': 'incorrect-title',
+                    'title': 'Livro de teste 2',
+                    'creator': 'Autora Fictícia',
+                  },
+                  {
+                    'identifier': 'incorrect-author',
+                    'title': 'Livro de teste',
+                    'creator': 'Outra Autora',
+                  },
+                  {
+                    'identifier': '../invalid',
+                    'title': 'Livro de teste',
+                    'creator': 'Autora Fictícia',
+                  },
+                  {
+                    'identifier': 'correct',
+                    'title': 'Livro de teste',
+                    'creator': 'Autora Fictícia',
+                  },
+                ],
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+        maxBytes: 128,
+      );
+      final matches = await archive.search('Livro de teste', 'Autora Fictícia');
+      expect(matches.map((match) => match.identifier), ['correct']);
+      expect(calls, 1);
+      expect(await archive.search('Livro de teste', ''), isEmpty);
+      expect(calls, 1);
+    },
+  );
+
+  test('Archive source is hidden without affecting other book sources', () {
+    expect(ArchiveEpub.isArchiveSource('Internet Archive', ''), isTrue);
+    expect(
+      ArchiveEpub.isArchiveSource('Other', 'https://archive.org/details/book'),
+      isTrue,
+    );
+    expect(
+      ArchiveEpub.isArchiveSource(
+        'Open Library',
+        'https://openlibrary.org/books/OL1M',
+      ),
+      isFalse,
+    );
+    expect(
+      ArchiveEpub.isArchiveSource(
+        'Project Gutenberg',
+        'https://gutenberg.org/ebooks/1',
+      ),
+      isFalse,
+    );
+  });
+
   test('checks exact attributed links without sending a request', () {
     expect(
       ArchiveEpub.identifierFromSource('https://archive.org/details/$id'),

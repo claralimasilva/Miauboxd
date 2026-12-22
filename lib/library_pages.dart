@@ -225,10 +225,15 @@ extension _LibraryPages on _LibraryScreenState {
           return false;
         }
         if (wishlistSalesOnly && !_hasFreshWishlistSale(item)) return false;
-        if (wishlistStreamingOnly &&
-            (!streamingMatchesCurrent ||
-                wishlistStreamingMatches[item.id]?.isAfter(now) != true)) {
-          return false;
+        if (wishlistStreamingOnly) {
+          if (item.kind == MediaKind.book) {
+            if (GutenbergLocalCatalog.installed?.containsWork(item) != true) {
+              return false;
+            }
+          } else if (!streamingMatchesCurrent ||
+              wishlistStreamingMatches[item.id]?.isAfter(now) != true) {
+            return false;
+          }
         }
       }
       if (tab == 3) {
@@ -480,6 +485,9 @@ extension _LibraryPages on _LibraryScreenState {
                           diaryMinimumRating > 0 ||
                           (diaryMode == 'history' && diaryPeriod != 'all'))),
               onPressed: () async {
+                if (tab == 2) await GutenbergLocalCatalog.restore();
+                if (!mounted || !context.mounted) return;
+                final hasGutenberg = GutenbergLocalCatalog.installed != null;
                 final draftKinds = Set<MediaKind>.of(filtersFor(tab));
                 var draftFavorites = favorites;
                 var draftPlatform =
@@ -604,13 +612,15 @@ extension _LibraryPages on _LibraryScreenState {
                             SwitchListTile(
                               title: const Text('Nas minhas assinaturas'),
                               subtitle: Text(
-                                subscriptions.isEmpty
-                                    ? 'Configure Meus streamings no Descobrir.'
-                                    : 'Somente disponibilidade regional recente no cache. Consulte Onde assistir para atualizar uma obra.',
+                                subscriptions.isEmpty && !hasGutenberg
+                                    ? 'Configure Meus streamings ou carregue o catálogo Gutenberg no Descobrir.'
+                                    : 'Streaming: disponibilidade regional recente no cache. Livros: catálogo Gutenberg instalado.',
                               ),
                               value: draftStreamingOnly,
                               onChanged:
-                                  subscriptions.isEmpty && !draftStreamingOnly
+                                  subscriptions.isEmpty &&
+                                      !hasGutenberg &&
+                                      !draftStreamingOnly
                                   ? null
                                   : (value) => update(() {
                                       draftStreamingOnly = value;
