@@ -28,7 +28,7 @@ class GutenbergCatalogControl extends StatefulWidget {
 }
 
 class _GutenbergCatalogControlState extends State<GutenbergCatalogControl> {
-  bool busy = false;
+  bool busy = false, _manualOptions = false;
   String? error;
 
   @override
@@ -76,9 +76,17 @@ class _GutenbergCatalogControlState extends State<GutenbergCatalogControl> {
       final catalog = await compute(GutenbergLocalCatalog.parse, bytes);
       if (!mounted) return;
       await GutenbergLocalCatalog.install(bytes, catalog);
-      if (mounted) widget.onChanged();
+      if (mounted) {
+        setState(() => _manualOptions = false);
+        widget.onChanged();
+      }
     } on FormatException catch (e) {
-      if (mounted) setState(() => error = e.message);
+      if (mounted) {
+        setState(() {
+          error = e.message;
+          _manualOptions = true;
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => error = 'Não foi possível abrir o catálogo.');
     } finally {
@@ -162,18 +170,29 @@ class _GutenbergCatalogControlState extends State<GutenbergCatalogControl> {
                     : 'Atualizar catálogo',
               ),
             ),
-            TextButton(
-              onPressed: busy ? null : _downloadCatalog,
-              child: const Text('Abrir CSV no navegador'),
-            ),
-            TextButton(
-              onPressed: busy ? null : () => _load(widget.pick ?? _pick),
-              child: Text(
-                count == null
-                    ? 'Carregar CSV do catálogo'
-                    : 'Trocar CSV do catálogo',
+            TextButton.icon(
+              onPressed: busy
+                  ? null
+                  : () => setState(() => _manualOptions = !_manualOptions),
+              icon: Icon(
+                _manualOptions ? Icons.expand_less : Icons.expand_more,
               ),
+              label: const Text('Opções de CSV'),
             ),
+            if (_manualOptions) ...[
+              TextButton(
+                onPressed: busy ? null : _downloadCatalog,
+                child: const Text('Abrir CSV no navegador'),
+              ),
+              TextButton(
+                onPressed: busy ? null : () => _load(widget.pick ?? _pick),
+                child: Text(
+                  count == null
+                      ? 'Carregar CSV do catálogo'
+                      : 'Trocar CSV do catálogo',
+                ),
+              ),
+            ],
             if (count != null)
               TextButton(
                 onPressed: busy ? null : _clear,

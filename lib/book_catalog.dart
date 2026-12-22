@@ -775,6 +775,10 @@ class BookCatalog {
       request.headers['Accept'] = 'application/json';
       final response = await _client.send(request).timeout(_timeout);
       final body = await response.stream.bytesToString(utf8).timeout(_timeout);
+      if (attempt != null && response.headers['x-miau-stale'] == 'true') {
+        attempt.failed.add(uri.host);
+        return null;
+      }
       if (response.statusCode == 200) {
         final result = _map(jsonDecode(body));
         if (result != null) {

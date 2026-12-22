@@ -112,6 +112,7 @@ import 'catalog_screen.dart';
 import 'discover_hidden.dart';
 import 'discover_hidden_page.dart';
 import 'web_push_tile.dart';
+import 'web_push_devices.dart';
 import 'rating_stars.dart';
 import 'film_experience_dialog.dart';
 import 'review_status_prompt.dart';

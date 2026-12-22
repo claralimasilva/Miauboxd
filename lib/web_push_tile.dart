@@ -20,7 +20,8 @@ class _WebPushTileState extends State<WebPushTile> {
   final client = http.Client();
   late final cloud = MiauCloud(client);
   SharedPreferences? _prefs;
-  bool ready = false, subscribed = false, busy = false;
+  bool ready = false, wanted = false, subscribed = false, busy = false;
+  String? _user;
   String message = 'Notificações no navegador e no app instalado.';
   @override
   void initState() {
@@ -47,16 +48,24 @@ class _WebPushTileState extends State<WebPushTile> {
         }
         return;
       }
+      final user = cloud.userId!;
+      _user = user;
       final prefs = await SharedPreferences.getInstance();
       _prefs = prefs;
       final available = await prepareWebPush();
-      final raw = available ? await currentWebPush() : '';
+      final confirmed = available
+          ? await WebPushDevices(cloud).reconcile()
+          : false;
       if (mounted) {
         setState(() {
           ready = available;
-          subscribed =
-              raw.isNotEmpty && (prefs.getBool('web_push_opt_in_v1') ?? false);
-          message = available ? 'Ative ou desative neste dispositivo.' : 'No iPhone, instale o app pela Tela de Início (iOS 16.4 ou superior).';
+          wanted = prefs.getBool(WebPushDevices.intentKey(user)) == true;
+          subscribed = confirmed;
+          message = available
+              ? (wanted && !subscribed
+                    ? 'Ativação pendente. Tente novamente quando houver conexão.'
+                    : 'Ative ou desative neste dispositivo.')
+              : 'No iPhone, instale o app pela Tela de Início (iOS 16.4 ou superior).';
         });
       }
     } catch (_) {
@@ -66,38 +75,74 @@ class _WebPushTileState extends State<WebPushTile> {
     }
   }
 
-  Future<void> toggle() async {
-    final prefs = _prefs;
-    if (busy || !ready || prefs == null) return;
+  Future<void> retry() async {
+    final user = _user;
+    if (busy || !ready || user == null || !wanted) return;
     setState(() => busy = true);
     try {
-      if (subscribed) {
-        await WebPushDevices(cloud).disableCurrent();
-        await prefs.remove('web_push_opt_in_v1');
-        if (mounted) setState(() => subscribed = false);
+      // This is explicitly tapped; the browser may need user activation again.
+      final raw = await subscribeWebPush(webPushPublicKey);
+      await WebPushDevices(cloud).accept(raw, user);
+      final confirmed = await WebPushDevices(cloud).reconcile();
+      if (mounted) {
+        setState(() {
+          subscribed = confirmed;
+          message = confirmed
+              ? 'Notificações ativadas neste dispositivo.'
+              : 'Registro pendente. Verifique a conexão.';
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => message =
+              'Registro pendente. Verifique a conexão e as permissões.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> toggle() async {
+    final prefs = _prefs;
+    final user = _user;
+    if (busy || !ready || prefs == null || user == null) return;
+    setState(() => busy = true);
+    try {
+      if (wanted) {
+        // Reflect explicit refusal even when server cleanup is offline.
+        setState(() {
+          wanted = false;
+          subscribed = false;
+        });
+        await WebPushDevices(cloud).disableCurrent(expectedUser: user);
       } else {
+        // Browser permission must start synchronously from this gesture.
         final raw = await subscribeWebPush(webPushPublicKey);
-        try {
-          await WebPushDevices(cloud).register(raw);
-        } catch (_) {
-          await unsubscribeWebPush();
-          rethrow;
+        await WebPushDevices(cloud).accept(raw, user);
+        final confirmed = await WebPushDevices(cloud).reconcile();
+        if (mounted) {
+          setState(() {
+            wanted = true;
+            subscribed = confirmed;
+          });
         }
-        await prefs.setBool('web_push_opt_in_v1', true);
-        if (mounted) setState(() => subscribed = true);
-        await widget.onEnabled?.call();
+        if (confirmed) await widget.onEnabled?.call();
       }
       if (mounted) {
         setState(
           () => message = subscribed
               ? 'Notificações ativadas neste dispositivo.'
+              : wanted
+              ? 'Ativação pendente. O registro será retomado ao abrir o app.'
               : 'Notificações desativadas.',
         );
       }
     } catch (_) {
       if (mounted) {
         setState(
-          () => message = 'Não foi possível alterar as notificações. Confira as permissões e a conexão.',
+          () => message = wanted ? 'Ativação pendente. Confira a conexão.' : 'Avisos desativados neste navegador; confira a permissão se a remoção estiver pendente.',
         );
       }
     } finally {
@@ -117,10 +162,21 @@ class _WebPushTileState extends State<WebPushTile> {
     title: const Text('Notificações Web'),
     subtitle: Text(message),
     trailing: ready
-        ? Switch(value: subscribed, onChanged: busy ? null : (_) => toggle())
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (wanted && !subscribed)
+                IconButton(
+                  tooltip: 'Retomar ativação',
+                  icon: const Icon(Icons.refresh),
+                  onPressed: busy ? null : retry,
+                ),
+              Switch(value: wanted, onChanged: busy ? null : (_) => toggle()),
+            ],
+          )
         : null,
     onTap: ready && !busy
-        ? toggle
+        ? (wanted && !subscribed ? retry : toggle)
         : !busy
         ? load
         : null,

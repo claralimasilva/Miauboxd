@@ -1,6 +1,84 @@
 part of 'main.dart';
 
 extension _LibraryPages on _LibraryScreenState {
+  /// Recompute from existing local evidence only when the filter is visible.
+  /// Opening work details may have populated this cache since the last filter.
+  void _scheduleWishlistStreamingRefresh() {
+    final generation = ++_wishlistRefreshGeneration;
+    _wishlistRefreshTimer?.cancel();
+    if (!mounted ||
+        !_coverForeground ||
+        tab != 2 ||
+        settingsOpen ||
+        !wishlistStreamingOnly ||
+        favoriteTabs.contains(2)) {
+      return;
+    }
+    _wishlistRefreshTimer = Timer(const Duration(milliseconds: 250), () async {
+      if (!mounted || generation != _wishlistRefreshGeneration) return;
+      final ownerRevision = MiauCloud.localAccountRevision.value;
+      final country = view.prefs.getString('availability_country') ?? 'BR';
+      final subscriptions =
+          (view.prefs.getStringList(discoverSubscriptionsKey) ?? []).toSet();
+      bool current() =>
+          mounted &&
+          _coverForeground &&
+          tab == 2 &&
+          !settingsOpen &&
+          wishlistStreamingOnly &&
+          !favoriteTabs.contains(2) &&
+          generation == _wishlistRefreshGeneration &&
+          ownerRevision == MiauCloud.localAccountRevision.value &&
+          (view.prefs.getString('availability_country') ?? 'BR') == country &&
+          (view.prefs.getStringList(discoverSubscriptionsKey) ?? [])
+              .toSet()
+              .difference(subscriptions)
+              .isEmpty &&
+          subscriptions
+              .difference(
+                (view.prefs.getStringList(discoverSubscriptionsKey) ?? [])
+                    .toSet(),
+              )
+              .isEmpty;
+      final matches = await cachedWishlistSubscriptions(
+        List.of(items),
+        view.prefs,
+        subscriptions,
+        country: country,
+        isCancelled: () => !current(),
+      );
+      if (!current()) return;
+      rebuild(() {
+        wishlistStreamingMatches = matches;
+        wishlistStreamingCountry = country;
+        wishlistStreamingSubscriptions = subscriptions;
+      });
+      _scheduleWishlistExpiry();
+    });
+  }
+
+  void _scheduleWishlistExpiry() {
+    _wishlistRefreshTimer?.cancel();
+    if (!mounted ||
+        !_coverForeground ||
+        tab != 2 ||
+        settingsOpen ||
+        !wishlistStreamingOnly ||
+        favoriteTabs.contains(2) ||
+        wishlistStreamingMatches.isEmpty) {
+      return;
+    }
+    final earliest = wishlistStreamingMatches.values.reduce(
+      (a, b) => a.isBefore(b) ? a : b,
+    );
+    final delay = earliest.difference(DateTime.now());
+    _wishlistRefreshTimer = Timer(
+      (delay.isNegative ? Duration.zero : delay) +
+          const Duration(milliseconds: 250),
+      _scheduleWishlistStreamingRefresh,
+    );
+  }
+
   Future<void> openFriendsWork(
     BuildContext origin, [
     FriendsWorkReference? focus,
@@ -726,6 +804,7 @@ extension _LibraryPages on _LibraryScreenState {
                   }
                   resetCategoryPreviews(tab);
                 });
+                _scheduleWishlistExpiry();
               },
             ),
           ],

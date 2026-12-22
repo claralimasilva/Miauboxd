@@ -47,6 +47,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
   bool sessionReady = false;
   bool automatic = false;
   String autoStatus = '';
+  String credentialStatus = '';
   String message = '';
   @override
   void initState() {
@@ -101,6 +102,10 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
         setState(() {
           automatic = cloudAutomaticEnabled(prefs);
           autoStatus = prefs.getString(cloudStatusKey) ?? '';
+          credentialStatus = cloud.userId == null
+              ? ''
+              : (prefs.getString(cloudCredentialStatusKey(cloud.userId!)) ??
+                    '');
           sessionReady = true;
         });
         if (recoveredOAuth) {
@@ -175,6 +180,10 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
       if (mounted) {
         setState(() {
           autoStatus = prefs.getString(cloudStatusKey) ?? '';
+          credentialStatus = cloud.userId == null
+              ? ''
+              : (prefs.getString(cloudCredentialStatusKey(cloud.userId!)) ??
+                    '');
           message = autoStatus;
         });
       }
@@ -234,6 +243,14 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     final user = await cloud.requireAccount();
     final prefs = await SharedPreferences.getInstance();
     try {
+      if (!await markFirstCloudBackupPending(prefs, user)) {
+        if (mounted) {
+          setState(
+            () => message = 'Conta conectada. Dados locais vinculados a outra conta; nenhum backup foi enviado automaticamente.',
+          );
+        }
+        return;
+      }
       if (await restoreEmptyAccount(
         cloud,
         widget.entries,
@@ -241,10 +258,13 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
         user: user,
         restore: widget.restore,
       )) {
+        await syncCredentialCompanion(cloud, user, prefs);
         if (mounted) {
-          setState(
-            () => message = 'Conta conectada. Seu backup foi restaurado.',
-          );
+          setState(() {
+            message = 'Conta conectada. Seu backup foi restaurado.';
+            credentialStatus =
+                prefs.getString(cloudCredentialStatusKey(user)) ?? '';
+          });
         }
         return;
       }
@@ -254,8 +274,15 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
         prefs,
         user: user,
       );
-      if (result != FirstCloudBackup.otherOwner) {
-        await IntegrationCredentialBackup(cloud).sync(user, prefs);
+      if (result == FirstCloudBackup.saved ||
+          result == FirstCloudBackup.alreadySaved) {
+        await syncCredentialCompanion(cloud, user, prefs);
+      }
+      if (mounted) {
+        setState(
+          () => credentialStatus =
+              prefs.getString(cloudCredentialStatusKey(user)) ?? '',
+        );
       }
       if (!mounted) return;
       setState(
@@ -269,9 +296,17 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
         },
       );
     } catch (_) {
+      if (prefs.getString(cloudLocalOwnerKey) == user &&
+          prefs.getBool(cloudFirstPendingKey(user)) == true) {
+        await deferCloudRetry(prefs, user);
+        await prefs.setString(
+          cloudStatusKey,
+          'Backup pendente. Tentaremos novamente automaticamente.',
+        );
+      }
       if (mounted) {
         setState(
-          () => message = 'Conta conectada. Seus dados locais estão seguros; não foi possível enviar o primeiro backup. Tente novamente.',
+          () => message = 'Conta conectada. Seus dados locais estão seguros; o primeiro backup será tentado novamente automaticamente.',
         );
       }
     }
@@ -335,8 +370,8 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     if (!await confirm(
       'Enviar backup?',
       snapshot == null
-          ? 'Uma cópia da biblioteca, metas, coleções, medalhas e credenciais das integrações será guardada na sua conta.'
-          : 'A cópia atual da nuvem será substituída pela biblioteca deste aparelho. Em conflitos de integrações, as chaves locais serão priorizadas.',
+          ? 'Uma cópia da biblioteca, metas, coleções e medalhas será guardada na sua conta. Integrações são sincronizadas separadamente.'
+          : 'A cópia atual da nuvem será substituída pela biblioteca deste aparelho. Conflitos de integrações são decididos separadamente.',
     )) {
       return;
     }
@@ -357,9 +392,14 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     await recordCloudSync(prefs, user, revision, payload);
     await prefs.setString(cloudLocalOwnerKey, user);
     await prefs.setBool(cloudFirstBackupKey(user), true);
-    await IntegrationCredentialBackup(cloud)
-        .sync(user, prefs, choice: CredentialBackupChoice.local);
-    if (mounted) setState(() => message = 'Backup e integrações enviados.');
+    await syncCredentialCompanion(cloud, user, prefs, force: true);
+    if (mounted) {
+      setState(() {
+        message = 'Backup da biblioteca enviado.';
+        credentialStatus =
+            prefs.getString(cloudCredentialStatusKey(user)) ?? '';
+      });
+    }
   }
 
   Future<void> restore() async {
@@ -380,7 +420,7 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     if (!mounted) return;
     if (!await confirm(
       'Restaurar da nuvem?',
-      '${entries.length} obras encontradas. A biblioteca, coleções, metas e medalhas atuais serão substituídas. As integrações salvas na nuvem também serão restauradas. Exporte um backup local antes, se necessário.',
+      '${entries.length} obras encontradas. A biblioteca, coleções, metas e medalhas atuais serão substituídas. As integrações são sincronizadas separadamente. Exporte um backup local antes, se necessário.',
     )) {
       return;
     }
@@ -400,9 +440,14 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     await recordCloudSync(prefs, user, snapshot.revision, snapshot.payload);
     await prefs.setString(cloudLocalOwnerKey, user);
     await prefs.setBool(cloudFirstBackupKey(user), true);
-    await IntegrationCredentialBackup(cloud)
-        .sync(user, prefs, choice: CredentialBackupChoice.remote);
-    if (mounted) setState(() => message = 'Backup e integrações restaurados.');
+    await syncCredentialCompanion(cloud, user, prefs, force: true);
+    if (mounted) {
+      setState(() {
+        message = 'Backup da biblioteca restaurado.';
+        credentialStatus =
+            prefs.getString(cloudCredentialStatusKey(user)) ?? '';
+      });
+    }
   }
 
   Future<void> resolveConflicts() async {
@@ -506,8 +551,122 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     await recordCloudSync(prefs, user, revision, merged);
     await prefs.setString(cloudLocalOwnerKey, user);
     await prefs.setBool(cloudFirstBackupKey(user), true);
-    await IntegrationCredentialBackup(cloud).sync(user, prefs);
-    if (mounted) setState(() => message = 'Bibliotecas mescladas.');
+    await syncCredentialCompanion(cloud, user, prefs, force: true);
+    if (mounted) {
+      setState(() {
+        message = 'Bibliotecas mescladas.';
+        credentialStatus =
+            prefs.getString(cloudCredentialStatusKey(user)) ?? '';
+      });
+    }
+  }
+
+  Future<void> retryCredentialSync() async {
+    final user = await cloud.requireAccount();
+    final prefs = await SharedPreferences.getInstance();
+    await syncCredentialCompanion(cloud, user, prefs, force: true);
+    if (mounted) {
+      setState(
+        () => credentialStatus =
+            prefs.getString(cloudCredentialStatusKey(user)) ?? '',
+      );
+    }
+  }
+
+  Future<void> resolveCredentialConflicts() async {
+    final user = await cloud.requireAccount();
+    final prefs = await SharedPreferences.getInstance();
+    final backup = IntegrationCredentialBackup(cloud);
+    final preview = await backup.preview(user, prefs);
+    if (!mounted) return;
+    if (preview == null) {
+      if (!await confirm(
+        'Proteger integrações?',
+        'Não há backup das integrações na nuvem. Enviar somente as integrações deste aparelho?',
+      )) {
+        return;
+      }
+      await backup.sync(
+        user,
+        prefs,
+        choice: CredentialBackupChoice.local,
+        expectedAbsent: true,
+      );
+    } else if (preview.groups.isNotEmpty) {
+      final choices = <String, CredentialBackupChoice>{};
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, update) => AlertDialog(
+            title: const Text('Revisar integrações'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Escolha de onde manter cada integração diferente. Nenhuma chave ou token será mostrado.',
+                  ),
+                  for (final group in preview.groups)
+                    ListTile(
+                      title: Text(group),
+                      subtitle: DropdownButton<CredentialBackupChoice>(
+                        isExpanded: true,
+                        value: choices[group],
+                        hint: const Text('Escolha uma versão'),
+                        items: const [
+                          DropdownMenuItem(
+                            value: CredentialBackupChoice.local,
+                            child: Text('Deste aparelho'),
+                          ),
+                          DropdownMenuItem(
+                            value: CredentialBackupChoice.remote,
+                            child: Text('Da nuvem'),
+                          ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            update(() => choices[group] = value);
+                          }
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: choices.length != preview.groups.length
+                    ? null
+                    : () => Navigator.pop(ctx, true),
+                child: const Text('Salvar escolhas'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      await backup.sync(
+        user,
+        prefs,
+        expectedPreview: preview,
+        decisions: choices,
+      );
+    } else {
+      await backup.sync(user, prefs);
+    }
+    await prefs.remove(cloudCredentialStatusKey(user));
+    await prefs.remove(cloudCredentialConflictKey(user));
+    await clearCloudRetry(prefs, user, credentials: true);
+    if (mounted) {
+      setState(() {
+        message = 'Integrações sincronizadas.';
+        credentialStatus = '';
+      });
+    }
   }
 
   Future<void> deleteAccount() async {
@@ -566,6 +725,12 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     await prefs.remove(cloudRevisionKey(user));
     await prefs.remove(cloudDigestKey(user));
     await prefs.remove(cloudBaseKey(user));
+    await prefs.remove(cloudFirstPendingKey(user));
+    await prefs.remove(cloudConflictKey(user));
+    await prefs.remove(cloudCredentialStatusKey(user));
+    await prefs.remove(cloudCredentialConflictKey(user));
+    await clearCloudRetry(prefs, user);
+    await clearCloudRetry(prefs, user, credentials: true);
     await prefs.setBool(cloudFirstBackupKey(user), true);
     if (mounted) {
       setState(() {
@@ -595,6 +760,12 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
     await prefs.remove(cloudRevisionKey(user));
     await prefs.remove(cloudDigestKey(user));
     await prefs.remove(cloudBaseKey(user));
+    await prefs.remove(cloudFirstPendingKey(user));
+    await prefs.remove(cloudConflictKey(user));
+    await prefs.remove(cloudCredentialStatusKey(user));
+    await prefs.remove(cloudCredentialConflictKey(user));
+    await clearCloudRetry(prefs, user);
+    await clearCloudRetry(prefs, user, credentials: true);
     if (mounted) setState(() => automatic = false);
     if (mounted) setState(() => message = 'Backup da nuvem excluído.');
   }
@@ -749,6 +920,22 @@ class _CloudBackupPanelState extends State<CloudBackupPanel> {
                   title: const Text('Mesclar dispositivos'),
                   onTap: busy ? null : () => run(resolveConflicts),
                 ),
+                if (credentialStatus.isNotEmpty)
+                  ListTile(
+                    leading: const Icon(Icons.key_outlined),
+                    title: const Text('Integrações'),
+                    subtitle: Text(credentialStatus),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: busy
+                        ? null
+                        : () => run(
+                            credentialStatus.startsWith(
+                                  'Integrações diferentes',
+                                )
+                                ? resolveCredentialConflicts
+                                : retryCredentialSync,
+                          ),
+                  ),
                 ListTile(
                   title: const Text('Excluir backup da nuvem'),
                   onTap: busy ? null : () => run(remove),

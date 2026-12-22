@@ -644,6 +644,7 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   WeeklyDigestNotice? _digest;
   bool _pushConfigured = false, _pushActive = false, _pushBusy = false;
   bool _pushChecked = false;
+  bool _pushWanted = false;
   int _pushReadGeneration = 0;
   AndroidPushResult? _pushProblem;
   bool _busy = false, _more = false;
@@ -1175,12 +1176,13 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
   Future<void> _readPush({AndroidPushResult? failure}) async {
     if (!isAndroidNative) return;
     final generation = ++_pushReadGeneration;
-    final state = await AndroidSocialPush.state();
+    final state = await AndroidSocialPush.state(user: widget.user);
     if (!mounted || generation != _pushReadGeneration) return;
     setState(() {
       _pushChecked = true;
       _pushConfigured = state.isEmpty || state['configured'] == true;
       _pushActive = AndroidSocialPush.isRegistered(state, widget.user);
+      _pushWanted = state['wanted'] == true;
       _pushProblem =
           failure ??
           (state.isEmpty
@@ -1629,16 +1631,10 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
       return;
     }
     final result = await choose(review, selection.edition);
-    if (!mounted) return;
+    if (!mounted || result) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result
-              ? selection.dismiss
-                    ? 'Sugestões ignoradas.'
-                    : 'Capa atualizada.'
-              : 'O livro mudou ou não foi possível salvar a capa.',
-        ),
+      const SnackBar(
+        content: Text('O livro mudou ou não foi possível salvar a capa.'),
       ),
     );
   }
@@ -1715,13 +1711,32 @@ class _SocialNotificationsPageState extends State<SocialNotificationsPage>
                     : _pushProblem?.message ??
                           (_pushActive
                               ? 'Aparelho registrado para receber avisos sociais.'
+                              : _pushWanted
+                              ? 'Ativação aceita. Registro pendente.'
                               : 'Receber avisos sociais e alertas de preço neste aparelho com o aplicativo fechado.'),
               ),
-              value: _pushActive,
-              onChanged: _pushBusy || _busy || !_pushChecked || !_pushConfigured
+              value: _pushWanted,
+              onChanged:
+                  _pushBusy ||
+                      _busy ||
+                      !_pushChecked ||
+                      (!_pushConfigured && !_pushWanted)
                   ? null
                   : _togglePush,
             ),
+            if (_pushWanted &&
+                !_pushActive &&
+                _pushConfigured &&
+                !_pushBusy &&
+                _pushProblem?.needsSettings != true)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => _togglePush(true),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Retomar ativação'),
+                ),
+              ),
             if (_pushProblem?.needsSettings == true)
               Align(
                 alignment: Alignment.centerLeft,

@@ -163,29 +163,92 @@ void main() {
     expect(sent, ['second']);
   });
 
-  test('offline failure is retried in memory only when resumed', () async {
+  test(
+    'offline failure retries automatically after foreground delay',
+    () async {
+      final prefs = await SharedPreferences.getInstance();
+      var attempts = 0;
+      final completed = Completer<void>();
+      final sync = FriendsWorkAutoSync(
+        prefs,
+        retryDelays: const [Duration(milliseconds: 20)],
+        send: (_, _, _, progress, _) async {
+          if (++attempts == 1) throw TimeoutException('offline');
+          expect(progress.percent, 2);
+          completed.complete();
+          return true;
+        },
+      );
+      addTearDown(sync.dispose);
+      await sync.setEnabled('me', 'group', _key, 'generation', true);
+      enqueue(sync, book(1), book(2));
+      await sync.flush();
+      sync.pause();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(attempts, 1);
+      sync.retryAfterResume();
+      await completed.future.timeout(const Duration(seconds: 2));
+      expect(attempts, 2);
+      expect(prefs.getKeys(), {
+        cloudLocalOwnerKey,
+        'miauboxd_friends_work_auto_v1:me',
+      });
+    },
+  );
+
+  test(
+    'retry revalidates the current local work before any network send',
+    () async {
+      final prefs = await SharedPreferences.getInstance();
+      var attempts = 0;
+      var current = true;
+      final sync = FriendsWorkAutoSync(
+        prefs,
+        retryDelays: const [Duration(milliseconds: 20)],
+        retryStillCurrent: (_, _) => current,
+        send: (_, _, _, _, _) async {
+          attempts++;
+          throw TimeoutException('offline');
+        },
+      );
+      addTearDown(sync.dispose);
+      await sync.setEnabled('me', 'group', _key, 'generation', true);
+      enqueue(sync, book(1), book(2));
+      await sync.flush();
+      // A bulk edit made the entry inaccessible or its progress changed.
+      current = false;
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(attempts, 1);
+    },
+  );
+
+  test('retry limit and opt-out prevent repeated sends', () async {
     final prefs = await SharedPreferences.getInstance();
     var attempts = 0;
+    final attempted = Completer<void>();
     final sync = FriendsWorkAutoSync(
       prefs,
-      send: (_, _, _, progress, _) async {
-        if (++attempts == 1) throw TimeoutException('offline');
-        expect(progress.percent, 2);
-        return true;
+      retryDelays: const [Duration(milliseconds: 10)],
+      send: (_, _, _, _, _) async {
+        if (++attempts == 2) attempted.complete();
+        throw TimeoutException('offline');
       },
     );
     addTearDown(sync.dispose);
     await sync.setEnabled('me', 'group', _key, 'generation', true);
     enqueue(sync, book(1), book(2));
     await sync.flush();
-    await sync.flush();
-    expect(attempts, 1);
+    await attempted.future.timeout(const Duration(seconds: 2));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
     sync.retryAfterResume();
-    await sync.flush();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(attempts, 2);
-    expect(prefs.getKeys(), {
-      cloudLocalOwnerKey,
-      'miauboxd_friends_work_auto_v1:me',
-    });
+
+    enqueue(sync, book(2), book(3));
+    await sync.flush();
+    expect(attempts, 3);
+    await sync.setEnabled('me', 'group', _key, 'generation', false);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(attempts, 3);
   });
 }

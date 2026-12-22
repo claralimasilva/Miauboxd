@@ -21,6 +21,7 @@ import 'personal_book_catalog.dart'
     show personalBookCatalogKey, personalBookCatalogCanSync;
 import 'miau_oauth_client.dart';
 import 'android_social_push.dart';
+import 'web_push_devices.dart';
 
 const cloudUrl = 'https://gpdlrimrskohvgcanuod.supabase.co';
 const cloudKey = 'sb_publishable_s_rss8MaInl5RhnhbaltRQ_ey0oqBMM';
@@ -496,6 +497,14 @@ class MiauCloud {
     } catch (_) {
       // Account sign-out must not depend on the optional push service.
     }
+    if (kIsWeb && webAccountEnabled) {
+      try {
+        await WebPushDevices(this)
+            .disableCurrent(expectedUser: userId, preserveIntent: true);
+      } catch (_) {
+        // The browser delivery gate was closed before remote cleanup.
+      }
+    }
     await cancelOAuth();
     await secure.delete(key: sessionKey);
     session = null;
@@ -716,11 +725,155 @@ bool cloudAutomaticEnabled(SharedPreferences prefs) {
   if (explicit != null) return explicit;
   final owner = prefs.getString(cloudLocalOwnerKey);
   return owner != null &&
-      prefs.getInt(cloudRevisionKey(owner)) != null &&
-      prefs.getString(cloudDigestKey(owner)) != null;
+      (prefs.getBool(cloudFirstPendingKey(owner)) == true ||
+          (prefs.getInt(cloudRevisionKey(owner)) != null &&
+              prefs.getString(cloudDigestKey(owner)) != null));
 }
 
 const cloudStatusKey = 'miauboxd_cloud_status_v1';
+String cloudFirstPendingKey(String user) =>
+    'miauboxd_cloud_pending_first_$user';
+String cloudConflictKey(String user) => 'miauboxd_cloud_conflict_$user';
+String cloudRetryAtKey(String user, {bool credentials = false}) =>
+    'miauboxd_cloud_retry_at_${credentials ? 'credentials_' : 'library_'}$user';
+String cloudRetryCountKey(String user, {bool credentials = false}) =>
+    'miauboxd_cloud_retry_count_${credentials ? 'credentials_' : 'library_'}$user';
+String cloudCredentialStatusKey(String user) =>
+    'miauboxd_cloud_credentials_status_$user';
+String cloudCredentialConflictKey(String user) =>
+    'miauboxd_cloud_credentials_conflict_$user';
+bool cloudNeedsDecision(SharedPreferences prefs, String user) =>
+    prefs.getBool(cloudConflictKey(user)) == true ||
+    (prefs.getString(cloudLocalOwnerKey) == user &&
+        (prefs.getString(cloudStatusKey) ?? '').contains(
+          'Use Mesclar dispositivos.',
+        ));
+
+bool cloudRetryDue(
+  SharedPreferences prefs,
+  String user, {
+  bool credentials = false,
+  DateTime? now,
+}) =>
+    (prefs.getInt(cloudRetryAtKey(user, credentials: credentials)) ?? 0) <=
+    (now ?? DateTime.now()).millisecondsSinceEpoch;
+
+Future<void> deferCloudRetry(
+  SharedPreferences prefs,
+  String user, {
+  bool credentials = false,
+  DateTime? now,
+}) async {
+  final countKey = cloudRetryCountKey(user, credentials: credentials);
+  final attempt = (prefs.getInt(countKey) ?? 0).clamp(0, 4).toInt();
+  final seconds = [30, 60, 120, 240, 600][attempt];
+  await prefs.setInt(
+    cloudRetryAtKey(user, credentials: credentials),
+    (now ?? DateTime.now())
+        .add(Duration(seconds: seconds))
+        .millisecondsSinceEpoch,
+  );
+  await prefs.setInt(countKey, (attempt + 1).clamp(0, 4).toInt());
+}
+
+Future<void> clearCloudRetry(
+  SharedPreferences prefs,
+  String user, {
+  bool credentials = false,
+}) async {
+  await prefs.remove(cloudRetryAtKey(user, credentials: credentials));
+  await prefs.remove(cloudRetryCountKey(user, credentials: credentials));
+}
+
+Future<void> cloudConflict(SharedPreferences prefs, String user) async {
+  await prefs.setBool(cloudConflictKey(user), true);
+  await clearCloudRetry(prefs, user);
+  await prefs.setString(
+    cloudStatusKey,
+    'Há alterações diferentes nos dispositivos. Use Mesclar dispositivos.',
+  );
+}
+
+/// Only an explicit login or first-backup action may bind a local library and
+/// authorize a later create-only retry. Ordinary sync never enrolls a device.
+Future<bool> markFirstCloudBackupPending(
+  SharedPreferences prefs,
+  String user,
+) async {
+  final owner = prefs.getString(cloudLocalOwnerKey);
+  if (owner != null && owner != user) return false;
+  if (prefs.getBool(cloudFirstBackupKey(user)) == true ||
+      prefs.getInt(cloudRevisionKey(user)) != null ||
+      prefs.getString(cloudDigestKey(user)) != null) {
+    return true;
+  }
+  if (!await prefs.setString(cloudLocalOwnerKey, user) ||
+      !await prefs.setBool(cloudFirstPendingKey(user), true)) {
+    throw const CloudFailure('Não foi possível proteger a vinculação local.');
+  }
+  return true;
+}
+
+/// Library and integration backups are independent. An integration failure
+/// cannot make an already-confirmed library revision look unsaved.
+Future<void> syncCredentialCompanion(
+  MiauCloud cloud,
+  String user,
+  SharedPreferences prefs, {
+  bool force = false,
+}) async {
+  try {
+    await _syncCredentialCompanion(cloud, user, prefs, force: force);
+  } catch (_) {
+    // Even an unavailable local status store must not invalidate a confirmed
+    // library revision. The companion can be retried explicitly.
+  }
+}
+
+Future<void> _syncCredentialCompanion(
+  MiauCloud cloud,
+  String user,
+  SharedPreferences prefs, {
+  bool force = false,
+}) async {
+  if (prefs.getString(cloudLocalOwnerKey) != user ||
+      prefs.getBool(cloudResetPendingKey) == true) {
+    return;
+  }
+  if (!force &&
+      (prefs.getBool(cloudCredentialConflictKey(user)) == true ||
+          !cloudRetryDue(prefs, user, credentials: true))) {
+    return;
+  }
+  try {
+    await IntegrationCredentialBackup(cloud).sync(user, prefs);
+    await prefs.remove(cloudCredentialStatusKey(user));
+    await prefs.remove(cloudCredentialConflictKey(user));
+    await clearCloudRetry(prefs, user, credentials: true);
+  } on CloudFailure catch (error) {
+    if (error.code == 'credential_conflict') {
+      await prefs.setBool(cloudCredentialConflictKey(user), true);
+      await clearCloudRetry(prefs, user, credentials: true);
+      await prefs.setString(
+        cloudCredentialStatusKey(user),
+        'Integrações diferentes. Revise cada integração em Ajustes.',
+      );
+    } else {
+      await deferCloudRetry(prefs, user, credentials: true);
+      await prefs.setString(
+        cloudCredentialStatusKey(user),
+        'Integrações pendentes. Tentaremos novamente.',
+      );
+    }
+  } catch (_) {
+    await deferCloudRetry(prefs, user, credentials: true);
+    await prefs.setString(
+      cloudCredentialStatusKey(user),
+      'Integrações pendentes. Tentaremos novamente.',
+    );
+  }
+}
+
 String cloudDigest(Map<String, dynamic> payload) {
   final library = Map<String, dynamic>.from(payload['library'] as Map)
     ..remove('exportedAt');
@@ -749,6 +902,15 @@ Future<void> recordCloudSync(
   await prefs.setInt(cloudRevisionKey(user), revision);
   await prefs.setString(cloudDigestKey(user), cloudDigest(payload));
   await prefs.setString(cloudBaseKey(user), jsonEncode(payload));
+  await prefs.setBool(cloudFirstBackupKey(user), true);
+  await prefs.remove(cloudFirstPendingKey(user));
+  await prefs.remove(cloudConflictKey(user));
+  if ((prefs.getString(cloudStatusKey) ?? '').contains(
+    'Use Mesclar dispositivos.',
+  )) {
+    await prefs.setString(cloudStatusKey, 'Biblioteca sincronizada.');
+  }
+  await clearCloudRetry(prefs, user);
 }
 
 const cloudLocalOwnerKey = 'miauboxd_cloud_local_owner_v1';
@@ -775,6 +937,11 @@ Future<FirstCloudBackup> preserveFirstCloudBackup(
   if (prefs.getBool(cloudFirstBackupKey(user)) == true) {
     return FirstCloudBackup.alreadySaved;
   }
+  // Bind this local library before any upload; a later login to another
+  // account must not silently copy it. Failed writes remain retryable.
+  if (!await markFirstCloudBackupPending(prefs, user)) {
+    return FirstCloudBackup.otherOwner;
+  }
   final payload = cloudPayload(entries, prefs);
   final remote = await cloud.fetch(expectedUser: user);
   await cloud.requireAccount(expectedUser: user);
@@ -785,6 +952,7 @@ Future<FirstCloudBackup> preserveFirstCloudBackup(
       return FirstCloudBackup.alreadySaved;
     }
     // No blind overwrite, including an existing backup on another device.
+    await cloudConflict(prefs, user);
     return FirstCloudBackup.remoteExists;
   }
   final revision = await cloud.upload(
@@ -937,6 +1105,10 @@ Future<void> clearAccountPreferences(SharedPreferences prefs) async {
             key.startsWith('miauboxd_cloud_digest_') ||
             key.startsWith('miauboxd_cloud_base_') ||
             key.startsWith('miauboxd_cloud_first_backup_') ||
+            key.startsWith('miauboxd_cloud_pending_first_') ||
+            key.startsWith('miauboxd_cloud_conflict_') ||
+            key.startsWith('miauboxd_cloud_retry_') ||
+            key.startsWith('miauboxd_cloud_credentials_') ||
             key.startsWith('social_sync_cursor:') ||
             key.startsWith('social_synced_local:') ||
             key.startsWith('social_sync_conflict:') ||
@@ -962,18 +1134,27 @@ Future<void> automaticCloudBackup(
   Future<bool> Function(Map<String, dynamic>, String)? applyRemote,
   bool force = false,
   bool revisionCheckFirst = false,
+  bool Function()? canContinue,
   http.Client? client,
 }) async {
   if (cloudOperationBusy ||
+      canContinue?.call() == false ||
       prefs.getBool(cloudResetPendingKey) == true ||
       (!force && !cloudAutomaticEnabled(prefs))) {
     return;
   }
   cloudOperationBusy = true;
   final transport = client ?? http.Client();
+  final accountRevision = MiauCloud.localAccountRevision.value;
+  bool allowed() =>
+      canContinue?.call() != false &&
+      MiauCloud.localAccountRevision.value == accountRevision &&
+      prefs.getBool(cloudResetPendingKey) != true;
+  String? retryUser = prefs.getString(cloudLocalOwnerKey);
   try {
     final cloud = MiauCloud(transport);
     await cloud.readSession();
+    if (!allowed()) return;
     final user = cloud.userId;
     if (user == null) {
       await prefs.setString(
@@ -983,6 +1164,11 @@ Future<void> automaticCloudBackup(
       return;
     }
     final owner = prefs.getString(cloudLocalOwnerKey);
+    retryUser = owner == user ? user : null;
+    if (!force &&
+        (cloudNeedsDecision(prefs, user) || !cloudRetryDue(prefs, user))) {
+      return;
+    }
     if (owner != null && owner != user) {
       await prefs.setBool(cloudAutoKey, false);
       await prefs.setString(
@@ -999,16 +1185,33 @@ Future<void> automaticCloudBackup(
         knownRevision != null &&
         localDigest == knownDigest) {
       final current = await cloud.fetchRevision(expectedUser: user);
-      if (current == knownRevision) return;
+      if (!allowed()) return;
+      if (current == knownRevision) {
+        await clearCloudRetry(prefs, user);
+        if ((prefs.getString(cloudStatusKey) ?? '').startsWith(
+          'Backup pendente.',
+        )) {
+          await prefs.setString(cloudStatusKey, 'Biblioteca sincronizada.');
+        }
+        if (prefs.getInt(cloudRetryAtKey(user, credentials: true)) != null) {
+          if (allowed()) {
+            await syncCredentialCompanion(cloud, user, prefs, force: force);
+          }
+        }
+        return;
+      }
     }
     final remote = await cloud.fetch(expectedUser: user);
     await cloud.requireAccount(expectedUser: user);
+    if (!allowed()) return;
     if (remote != null) {
       validateCloudPayload(remote.payload);
       if (cloudDigest(remote.payload) == localDigest) {
         await recordCloudSync(prefs, user, remote.revision, remote.payload);
         await prefs.setString(cloudLocalOwnerKey, user);
-        await IntegrationCredentialBackup(cloud).sync(user, prefs);
+        if (allowed()) {
+          await syncCredentialCompanion(cloud, user, prefs, force: force);
+        }
         await prefs.setString(cloudStatusKey, 'Biblioteca sincronizada.');
         return;
       }
@@ -1022,7 +1225,9 @@ Future<void> automaticCloudBackup(
       if (await applyRemote(remote.payload, localDigest)) {
         await recordCloudSync(prefs, user, remote.revision, remote.payload);
         await prefs.setString(cloudLocalOwnerKey, user);
-        await IntegrationCredentialBackup(cloud).sync(user, prefs);
+        if (allowed()) {
+          await syncCredentialCompanion(cloud, user, prefs, force: force);
+        }
         await prefs.setString(cloudStatusKey, 'Alterações da nuvem recebidas.');
         return;
       }
@@ -1056,10 +1261,13 @@ Future<void> automaticCloudBackup(
                     expectedUser: user,
                   );
             await cloud.requireAccount(expectedUser: user);
+            if (!allowed()) return;
             if (await applyRemote(merged, localDigest)) {
               await recordCloudSync(prefs, user, revision, merged);
               await prefs.setString(cloudLocalOwnerKey, user);
-              await IntegrationCredentialBackup(cloud).sync(user, prefs);
+              if (allowed()) {
+                await syncCredentialCompanion(cloud, user, prefs, force: force);
+              }
               await prefs.setString(
                 cloudStatusKey,
                 'Alterações dos dispositivos sincronizadas.',
@@ -1077,24 +1285,31 @@ Future<void> automaticCloudBackup(
     }
     if (remote?.revision != knownRevision ||
         (remote != null && knownRevision == null)) {
-      await prefs.setString(
-        cloudStatusKey,
-        'Há alterações diferentes nos dispositivos. Use Mesclar dispositivos.',
-      );
+      await cloudConflict(prefs, user);
       return;
     }
     if (remote == null && knownRevision == null) {
-      await prefs.setString(
-        cloudStatusKey,
-        'Envie o primeiro backup manualmente.',
+      if (owner != user ||
+          knownDigest != null ||
+          prefs.getBool(cloudFirstPendingKey(user)) != true) {
+        await cloudConflict(prefs, user);
+        return;
+      }
+      final revision = await cloud.upload(
+        payload,
+        expectedRevision: null,
+        expectedUser: user,
       );
+      await cloud.requireAccount(expectedUser: user);
+      await recordCloudSync(prefs, user, revision, payload);
+      await prefs.setString(cloudStatusKey, 'Primeiro backup protegido.');
+      if (allowed()) {
+        await syncCredentialCompanion(cloud, user, prefs, force: force);
+      }
       return;
     }
     if (localDigest == knownDigest) {
-      await prefs.setString(
-        cloudStatusKey,
-        'Há alterações diferentes nos dispositivos. Use Mesclar dispositivos.',
-      );
+      await cloudConflict(prefs, user);
       return;
     }
     final revision = await cloud.upload(
@@ -1105,13 +1320,21 @@ Future<void> automaticCloudBackup(
     await cloud.requireAccount(expectedUser: user);
     await recordCloudSync(prefs, user, revision, payload);
     await prefs.setString(cloudLocalOwnerKey, user);
-    await IntegrationCredentialBackup(cloud).sync(user, prefs);
+    if (allowed()) {
+      await syncCredentialCompanion(cloud, user, prefs, force: force);
+    }
     await prefs.setString(cloudStatusKey, 'Backup automático atualizado.');
   } catch (_) {
-    await prefs.setString(
-      cloudStatusKey,
-      'Backup pendente. Tentaremos novamente quando abrir o app.',
-    );
+    final user = retryUser;
+    if (allowed() &&
+        user != null &&
+        prefs.getString(cloudLocalOwnerKey) == user) {
+      await deferCloudRetry(prefs, user);
+      await prefs.setString(
+        cloudStatusKey,
+        'Backup pendente. Tentaremos novamente automaticamente.',
+      );
+    }
   } finally {
     if (client == null) transport.close();
     cloudOperationBusy = false;

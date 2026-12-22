@@ -633,6 +633,28 @@ void main() {
       ]);
     },
   );
+  test(
+    'stale metadata cannot confirm that a book has no matching cover',
+    () async {
+      final client = MockClient(
+        (_) async => http.Response(
+          '{"docs":[]}',
+          200,
+          headers: {'x-miau-stale': 'true'},
+        ),
+      );
+      addTearDown(client.close);
+      final catalog = BookCatalog(client);
+      await expectLater(
+        catalog.recoverCoverWithStatus(
+          title: 'Livro de teste',
+          author: 'Autora',
+          isbn: '',
+        ),
+        throwsA(isA<BookCoverLookupUnavailable>()),
+      );
+    },
+  );
 }
 
 Map<String, Object> _item(String id, String lang, String isbn) => {

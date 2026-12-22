@@ -10,6 +10,7 @@ import 'app_updater.dart';
 import 'cloud_backup.dart';
 import 'platform_support.dart';
 import 'notification_defaults.dart';
+import 'push_retry_policy.dart';
 import 'social_notifications.dart';
 import 'price_alerts.dart';
 
@@ -34,6 +35,9 @@ enum AndroidPushResult {
   ),
   binding(
     'Não foi possível confirmar a ativação neste aparelho. Tente novamente.',
+  ),
+  pending(
+    'Ativação aceita. Registro pendente; tentaremos novamente ao abrir o app.',
   ),
   network(
     'Não foi possível conectar ao serviço de notificações. Verifique a internet.',
@@ -63,6 +67,47 @@ class AndroidSocialPush {
   static String promptDecisionKey(String user) =>
       'android_social_push_prompt_decided_v1_$user';
   static String choiceKey(String user) => 'android_social_push_choice_v2_$user';
+  static String _retryKey(String user) => 'android_push_retry_v2_$user';
+  static String _cleanupKey(String user) => 'android_push_cleanup_v2_$user';
+
+  static Future<void> _queueCleanup(
+    SharedPreferences prefs,
+    String owner,
+    String device,
+  ) async {
+    if (!RegExp(r'^[a-fA-F0-9-]{36}$').hasMatch(device)) return;
+    final old = prefs.getStringList(_cleanupKey(owner)) ?? [];
+    if (!old.contains(device)) {
+      await prefs.setStringList(_cleanupKey(owner), [...old.take(7), device]);
+    }
+  }
+
+  static Future<void> _flushCleanup(
+    MiauCloud cloud,
+    SharedPreferences prefs,
+    String owner, {
+    String? currentDevice,
+  }) async {
+    final retryKey = 'android_push_cleanup_retry_v2_$owner';
+    final retry = PushRetryPolicy.decode(prefs.getString(retryKey));
+    if (retry.waiting(DateTime.now())) return;
+    final old = prefs.getStringList(_cleanupKey(owner)) ?? [];
+    for (final device in old.take(2)) {
+      try {
+        if (device != currentDevice) await _delete(cloud, owner, device);
+        final current = prefs.getStringList(_cleanupKey(owner)) ?? [];
+        await prefs.setStringList(
+          _cleanupKey(owner),
+          current.where((d) => d != device).toList(),
+        );
+      } catch (_) {
+        await prefs.setString(retryKey, retry.failed(DateTime.now()).encode());
+        return;
+      }
+    }
+    await prefs.remove(retryKey);
+  }
+
   static String _weeklyDefaultKey(String user) =>
       'android_weekly_default_initialized_v1_$user';
   static String? _weeklyAttemptUser;
@@ -150,7 +195,7 @@ class AndroidSocialPush {
   static Future<void> _queue = Future.value();
   static Future<AndroidPushResult>? _foregroundSync;
 
-  static Future<Map<Object?, Object?>> state() async {
+  static Future<Map<Object?, Object?>> state({String? user}) async {
     if (!isAndroidNative) return {};
     try {
       final native = await androidServices.invokeMapMethod<Object?, Object?>(
@@ -160,6 +205,7 @@ class AndroidSocialPush {
       return {
         ...?native,
         'registeredOwner': prefs.getString(preference),
+        'wanted': user != null && wanted(prefs, user),
         'masterEnabled': prefs.getBool(NotificationDefaults.masterKey) ?? true,
       };
     } catch (_) {
@@ -211,6 +257,11 @@ class AndroidSocialPush {
         prefs.getBool(choiceKey(registeredOwner)) == null) {
       await prefs.setBool(choiceKey(registeredOwner), true);
     }
+    final oldOwner = old['owner'];
+    final oldDevice = old['device'];
+    if (oldOwner is String && oldDevice is String) {
+      await _queueCleanup(prefs, oldOwner, oldDevice);
+    }
     await androidServices.invokeMethod<void>('socialPushClear');
     _registered = null;
     _registeredAt = null;
@@ -220,7 +271,7 @@ class AndroidSocialPush {
     final device = old['device'];
     if (owner is String && device is String && cloud.userId == owner) {
       try {
-        await _delete(cloud, owner, device);
+        await _flushCleanup(cloud, prefs, owner);
       } catch (_) {
         // Local binding is already gone; stale server registrations expire.
       }
@@ -238,16 +289,26 @@ class AndroidSocialPush {
   static Future<void> disable(MiauCloud cloud, String expectedUser) async {
     if (!isAndroidNative) return;
     final prefs = await SharedPreferences.getInstance();
+    await cloud.requireAccount(expectedUser: expectedUser);
+    if (!await prefs.setBool(choiceKey(expectedUser), false)) {
+      throw const CloudFailure('Não foi possível desativar os avisos.');
+    }
+    // Drop the local native binding before waiting for any queued registration.
+    final local = await state();
+    if (local['owner'] == expectedUser ||
+        prefs.getString(preference) == expectedUser) {
+      final device = local['device'];
+      if (device is String) await _queueCleanup(prefs, expectedUser, device);
+      await androidServices.invokeMethod<void>('socialPushClear');
+    }
     final work = _queue.then((_) async {
       await cloud.requireAccount(expectedUser: expectedUser);
-      if (!await prefs.setBool(choiceKey(expectedUser), false)) {
-        throw const CloudFailure('Não foi possível desativar os avisos.');
-      }
-      final local = await state();
-      if (local['owner'] == expectedUser ||
+      final newer = await state();
+      if (newer['owner'] == expectedUser ||
           prefs.getString(preference) == expectedUser) {
         await _clear(cloud, prefs);
       }
+      await _flushCleanup(cloud, prefs, expectedUser);
     });
     _queue = work.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     await work;
@@ -284,6 +345,32 @@ class AndroidSocialPush {
     String? expectedUser,
   }) async {
     final client = http.Client();
+    SharedPreferences? retryPrefs;
+    String? retryUser;
+    Future<AndroidPushResult> finish(AndroidPushResult result) async {
+      final prefs = retryPrefs;
+      final user = retryUser;
+      if (prefs != null && user != null) {
+        if (result == AndroidPushResult.registered) {
+          await prefs.remove(_retryKey(user));
+        } else if ([
+          AndroidPushResult.network,
+          AndroidPushResult.server,
+          AndroidPushResult.firebase,
+          AndroidPushResult.binding,
+        ].contains(result)) {
+          final retry = PushRetryPolicy.decode(
+            prefs.getString(_retryKey(user)),
+          );
+          await prefs.setString(
+            _retryKey(user),
+            retry.failed(DateTime.now()).encode(),
+          );
+        }
+      }
+      return result;
+    }
+
     try {
       final prefs = await SharedPreferences.getInstance();
       final cloud = MiauCloud(client);
@@ -293,7 +380,7 @@ class AndroidSocialPush {
         return AndroidPushResult.account;
       }
       var local = await state();
-      if (local.isEmpty) return AndroidPushResult.binding;
+      if (local.isEmpty) return finish(AndroidPushResult.binding);
       if (local['allowed'] == true) await notePermissionGranted();
       final localOwner = prefs.getString(cloudLocalOwnerKey);
       final matchingAccount =
@@ -307,6 +394,8 @@ class AndroidSocialPush {
         }
         return AndroidPushResult.account;
       }
+      retryPrefs = prefs;
+      retryUser = user;
       // Clear an obsolete binding before ever requesting a new token.
       if ((local['owner'] != null && local['owner'] != user) ||
           (prefs.getString(preference) != null &&
@@ -314,10 +403,10 @@ class AndroidSocialPush {
         await _clear(cloud, prefs);
         await cloud.requireAccount(expectedUser: user);
         local = await state();
-        if (local.isEmpty) return AndroidPushResult.binding;
+        if (local.isEmpty) return finish(AndroidPushResult.binding);
       }
       if (enable && !await prefs.setBool(choiceKey(user), true)) {
-        return AndroidPushResult.binding;
+        return finish(AndroidPushResult.binding);
       }
       final masterEnabled =
           prefs.getBool(NotificationDefaults.masterKey) ?? true;
@@ -332,6 +421,7 @@ class AndroidSocialPush {
             prefs.getString(preference) != null) {
           await _clear(cloud, prefs);
         }
+        await _flushCleanup(cloud, prefs, user);
         return AndroidPushResult.disabled;
       }
       if (local['configured'] != true) return AndroidPushResult.configuration;
@@ -358,6 +448,11 @@ class AndroidSocialPush {
         return local['allowed'] != true
             ? AndroidPushResult.permission
             : AndroidPushResult.channel;
+      }
+      if (!enable &&
+          PushRetryPolicy.decode(prefs.getString(_retryKey(user)))
+              .waiting(DateTime.now())) {
+        return AndroidPushResult.pending;
       }
       final recent =
           !enable &&
@@ -386,7 +481,7 @@ class AndroidSocialPush {
           device == null ||
           device.isEmpty ||
           token.length > 4096) {
-        return AndroidPushResult.firebase;
+        return finish(AndroidPushResult.firebase);
       }
       final identity = '$user:$device:$token';
       if (!enable &&
@@ -401,7 +496,7 @@ class AndroidSocialPush {
         if (recent && _registeredSocialAllowed) {
           await _ensureWeeklyDefault(cloud, prefs, user);
         }
-        return AndroidPushResult.registered;
+        return finish(AndroidPushResult.registered);
       }
       if (recent) {
         // Firebase rotated a token since our cached confirmation.
@@ -410,6 +505,7 @@ class AndroidSocialPush {
           return AndroidPushResult.disabled;
         }
       }
+      await _flushCleanup(cloud, prefs, user, currentDevice: device);
       final headers = await cloud.headers(expectedUser: user);
       final response = await client
           .post(
@@ -427,14 +523,22 @@ class AndroidSocialPush {
           )
           .timeout(const Duration(seconds: 10));
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        return AndroidPushResult.fromHttp(response.statusCode);
+        return finish(AndroidPushResult.fromHttp(response.statusCode));
       }
       await cloud.requireAccount(expectedUser: user);
+      if (!wanted(prefs, user) ||
+          prefs.getBool(NotificationDefaults.masterKey) == false) {
+        await _queueCleanup(prefs, user, device);
+        await _clear(cloud, prefs);
+        await _flushCleanup(cloud, prefs, user);
+        return AndroidPushResult.disabled;
+      }
       final bound = await androidServices.invokeMethod<bool>('socialPushBind', {
         'owner': user,
         'device': device,
       });
       if (bound != true) {
+        await _queueCleanup(prefs, user, device);
         // Avoid retaining an orphan registration if the channel or device
         // binding changed during the network request.
         try {
@@ -443,26 +547,25 @@ class AndroidSocialPush {
           // A remote registration cannot display a message without the
           // corresponding local account/device binding.
         }
-        return AndroidPushResult.binding;
+        return finish(AndroidPushResult.binding);
       }
-      if (!await prefs.setString(preference, user) ||
-          !await prefs.setBool(choiceKey(user), true)) {
+      if (!await prefs.setString(preference, user)) {
         await _clear(cloud, prefs);
-        return AndroidPushResult.binding;
+        return finish(AndroidPushResult.binding);
       }
       _registered = identity;
       _registeredAt = DateTime.now();
-      return AndroidPushResult.registered;
+      return finish(AndroidPushResult.registered);
     } on PlatformException catch (error) {
-      return AndroidPushResult.fromNativeCode(error.code);
+      return finish(AndroidPushResult.fromNativeCode(error.code));
     } on TimeoutException {
-      return AndroidPushResult.network;
+      return finish(AndroidPushResult.network);
     } on http.ClientException {
-      return AndroidPushResult.network;
+      return finish(AndroidPushResult.network);
     } on CloudFailure {
       return AndroidPushResult.authorization;
     } catch (_) {
-      return AndroidPushResult.server;
+      return finish(AndroidPushResult.server);
     } finally {
       client.close();
     }

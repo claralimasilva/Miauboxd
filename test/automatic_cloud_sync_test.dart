@@ -330,4 +330,169 @@ void main() {
       expect(prefs.getInt(cloudRevisionKey(uid)), 8);
     },
   );
+  test('explicit first login retries create-only after transport failure; opt-out and conflict stop it', () async {
+    final prefs = await device();
+    await prefs.remove(cloudAutoKey);
+    expect(cloudAutomaticEnabled(prefs), isFalse);
+    expect(await markFirstCloudBackupPending(prefs, uid), isTrue);
+    expect(cloudAutomaticEnabled(prefs), isTrue);
+    final entries = [film('first')];
+    var failTransport = true, fetches = 0, uploads = 0;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('miauboxd_books_backup_fetch')) {
+        fetches++;
+        return http.Response(
+          failTransport ? '{}' : '[]',
+          failTransport ? 503 : 200,
+        );
+      }
+      if (request.url.path.endsWith('miauboxd_books_backup_upload')) {
+        uploads++;
+        final body = jsonDecode(request.body) as Map;
+        expect(body['expected_revision'], isNull);
+        expect(
+          cloudDigest(Map<String, dynamic>.from(body['snapshot'] as Map)),
+          cloudDigest(cloudPayload(entries, prefs)),
+        );
+        return http.Response('[{"revision":1}]', 200);
+      }
+      if (request.url.path.endsWith('miauboxd_credential_backups')) {
+        return http.Response('[]', 200);
+      }
+      fail('unexpected request');
+    });
+    addTearDown(client.close);
+    await automaticCloudBackup(entries, prefs, client: client);
+    expect(fetches, 1);
+    expect(uploads, 0);
+    expect(prefs.getBool(cloudFirstPendingKey(uid)), isTrue);
+    expect(cloudRetryDue(prefs, uid), isFalse);
+    failTransport = false;
+    await automaticCloudBackup(entries, prefs, client: client);
+    expect(fetches, 1, reason: 'No retry before backoff');
+    await prefs.setInt(cloudRetryAtKey(uid), 0);
+    await prefs.setBool(cloudAutoKey, false);
+    await automaticCloudBackup(entries, prefs, client: client);
+    expect(fetches, 1, reason: 'Opt-out wins');
+    await prefs.remove(cloudAutoKey);
+    await automaticCloudBackup(entries, prefs, client: client);
+    expect(uploads, 1);
+    expect(prefs.getInt(cloudRevisionKey(uid)), 1);
+    expect(prefs.getBool(cloudFirstPendingKey(uid)), isNull);
+    expect(prefs.getInt(cloudRetryAtKey(uid)), isNull);
+  });
+
+  test('first-backup retry never overwrites a divergent remote or copies another owner', () async {
+    final prefs = await device();
+    final local = [film('local')],
+        remote = cloudPayload([film('remote')], prefs);
+    await markFirstCloudBackupPending(prefs, uid);
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      expect(request.method, 'GET');
+      expect(request.url.path, '/rest/v1/rpc/miauboxd_books_backup_fetch');
+      return http.Response(
+        jsonEncode([
+          {'revision': 2, 'payload': remote},
+        ]),
+        200,
+      );
+    });
+    addTearDown(client.close);
+    await automaticCloudBackup(local, prefs, client: client);
+    expect(cloudNeedsDecision(prefs, uid), isTrue);
+    await automaticCloudBackup(local, prefs, client: client);
+    expect(calls, 1, reason: 'Conflict requires explicit choice');
+    await prefs.setString(cloudLocalOwnerKey, 'another-owner');
+    expect(await markFirstCloudBackupPending(prefs, uid), isFalse);
+    await automaticCloudBackup(local, prefs, client: client, force: true);
+    expect(calls, 1);
+  });
+
+  test('credential failure does not invalidate confirmed library; retries only after backoff', () async {
+    final prefs = await device();
+    final entries = [film('same')];
+    final remote = cloudPayload(entries, prefs);
+    var credentialFetches = 0, libraryFetches = 0, revisionFetches = 0;
+    var credentialFail = true;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('miauboxd_books_backup_fetch')) {
+        libraryFetches++;
+        return http.Response(
+          jsonEncode([
+            {'revision': 7, 'payload': remote},
+          ]),
+          200,
+        );
+      }
+      if (request.url.path == '/rest/v1/miau_backups') {
+        revisionFetches++;
+        return http.Response('[{"revision":7}]', 200);
+      }
+      if (request.url.path.endsWith('miauboxd_credential_backups')) {
+        credentialFetches++;
+        return http.Response(
+          credentialFail ? '{}' : '[]',
+          credentialFail ? 503 : 200,
+        );
+      }
+      fail('unexpected request');
+    });
+    addTearDown(client.close);
+    await automaticCloudBackup(entries, prefs, client: client);
+    expect(prefs.getInt(cloudRevisionKey(uid)), 7);
+    expect(prefs.getString(cloudStatusKey), 'Biblioteca sincronizada.');
+    expect(
+      prefs.getString(cloudCredentialStatusKey(uid)),
+      contains('pendentes'),
+    );
+    expect(cloudRetryDue(prefs, uid, credentials: true), isFalse);
+    await automaticCloudBackup(
+      entries,
+      prefs,
+      client: client,
+      revisionCheckFirst: true,
+    );
+    expect(credentialFetches, 1);
+    await prefs.setInt(cloudRetryAtKey(uid, credentials: true), 0);
+    credentialFail = false;
+    await automaticCloudBackup(
+      entries,
+      prefs,
+      client: client,
+      revisionCheckFirst: true,
+    );
+    expect(credentialFetches, 2);
+    expect(libraryFetches, 1);
+    expect(revisionFetches, 2);
+    expect(prefs.getString(cloudCredentialStatusKey(uid)), isNull);
+    expect(prefs.getString(cloudStatusKey), 'Biblioteca sincronizada.');
+  });
+
+  test(
+    'background or opt-out during first fetch does not begin upload',
+    () async {
+      final prefs = await device();
+      await markFirstCloudBackupPending(prefs, uid);
+      bool active = true;
+      var calls = 0;
+      final client = MockClient((request) async {
+        calls++;
+        expect(request.method, 'GET');
+        active = false;
+        return http.Response('[]', 200);
+      });
+      addTearDown(client.close);
+      await automaticCloudBackup(
+        [film('first')],
+        prefs,
+        client: client,
+        canContinue: () => active,
+      );
+      expect(calls, 1);
+      expect(prefs.getBool(cloudFirstPendingKey(uid)), isTrue);
+      expect(prefs.getInt(cloudRevisionKey(uid)), isNull);
+    },
+  );
 }
