@@ -20,7 +20,7 @@ declare n integer;
 begin
   with floor as (
     select greatest(active_after,now()-interval '15 minutes') cutoff
-    from miauboxd_private.friend_activity_push_floor where singleton
+    from miauboxd_private.friend_activity_push_floor where singleton and mode<>'disabled'
   ), events as (
     select a.id,'activity'::text as source,a.user_id as actor,a.happened_at as revision
       from public.miauboxd_social_activity a cross join floor where a.happened_at>floor.cutoff and not a.moderated

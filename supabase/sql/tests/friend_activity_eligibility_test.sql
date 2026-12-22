@@ -55,7 +55,61 @@ do $$ begin
     raise exception 'Pending request exposed friend-only feed';
   end if;
 end $$;
+-- C was pending for the friend-feed assertion above. Now accept that exact
+-- friendship and refresh the synthetic publication after this acceptance,
+-- so the outsider would otherwise be eligible for the same event.
+select public.miauboxd_friendship_change(
+  '00000000-0000-0000-0000-000000000001','accept',
+  (select request_id from public.miauboxd_friendship_status('00000000-0000-0000-0000-000000000001')));
 reset role;
+update public.miauboxd_social_reviews set published_at=clock_timestamp()
+ where catalog_id like 'test:friend:%';
+set local role service_role;
+do $$ declare
+  recipient constant uuid:='00000000-0000-0000-0000-000000000002';
+  stranger constant uuid:='00000000-0000-0000-0000-000000000003';
+  event uuid;
+begin
+  if has_table_privilege('service_role','miauboxd_private.friend_activity_push_floor','UPDATE')
+     or has_table_privilege('authenticated','miauboxd_private.friend_activity_push_floor','SELECT')
+     or has_table_privilege('anon','miauboxd_private.friend_activity_push_floor','SELECT') then
+    raise exception 'Pilot gate is not isolated from clients and dispatcher writes';
+  end if;
+  select id into event from public.miauboxd_social_reviews where work_key=repeat('c',64);
+  if event is null or not exists(select 1 from public.miauboxd_friendships
+      where member_low='00000000-0000-0000-0000-000000000001'
+      and member_high=stranger and accepted_at is not null) then
+    raise exception 'Missing accepted outsider fixture';
+  end if;
+  insert into public.miauboxd_android_push_devices(user_id,device_id,token,registered_at)
+  values (recipient,'20000000-0000-0000-0000-000000000001','synthetic-existing-device-token',now()-interval '1 minute'),
+         (recipient,'20000000-0000-0000-0000-000000000002','synthetic-late-registration-token',now()+interval '1 hour'),
+         (stranger,'20000000-0000-0000-0000-000000000003','synthetic-outside-friend-token',now()-interval '1 minute');
+  if public.miauboxd_friend_activity_eligible(event,'review',recipient) is not null
+     or public.miauboxd_android_friend_activity_collect()<>0 then
+    raise exception 'Default disabled gate allowed a delivery';
+  end if;
+end $$;
+reset role;
+-- Prove the accepted C fixture meets every normal requirement. No collection
+-- happens in enabled mode in this transaction.
+update miauboxd_private.friend_activity_push_floor set mode='enabled' where singleton;
+set local role service_role;
+do $$ declare
+  event uuid;
+begin
+  select id into event from public.miauboxd_social_reviews where work_key=repeat('c',64);
+  if public.miauboxd_friend_activity_eligible(event,'review','00000000-0000-0000-0000-000000000003') is null then
+    raise exception 'Accepted outsider was not otherwise eligible';
+  end if;
+end $$;
+reset role;
+-- Pin the pilot to A and B only; the timestamp stays unchanged in this
+-- synthetic transaction to exercise preconstructed test fixtures.
+update miauboxd_private.friend_activity_push_floor
+  set mode='pilot',pilot_a='00000000-0000-0000-0000-000000000001',
+      pilot_b='00000000-0000-0000-0000-000000000002'
+ where singleton;
 set local role service_role;
 do $$ declare
   recipient constant uuid:='00000000-0000-0000-0000-000000000002';
@@ -75,10 +129,6 @@ begin
      or public.miauboxd_friend_activity_eligible(event,'post',recipient) is not null then
     raise exception 'Unrelated destination or wrong source eligible';
   end if;
-  insert into public.miauboxd_android_push_devices(user_id,device_id,token,registered_at)
-  values (recipient,'20000000-0000-0000-0000-000000000001','synthetic-existing-device-token',now()-interval '1 minute'),
-         (recipient,'20000000-0000-0000-0000-000000000002','synthetic-late-registration-token',now()+interval '1 hour'),
-         (stranger,'20000000-0000-0000-0000-000000000003','synthetic-outside-friend-token',now()-interval '1 minute');
   if public.miauboxd_android_friend_activity_collect()<>7 then
     raise exception 'Expected five reviews, an episode comment and an activity';
   end if;
@@ -114,6 +164,32 @@ begin
       cross join lateral public.miauboxd_android_friend_activity_target(j.job_id,'30000000-0000-0000-0000-000000000002')
       where j.kind=9 and j.notice_id=event) then
     raise exception 'Delivery did not enforce the exact lease';
+  end if;
+end $$;
+reset role;
+-- Closing the database gate must reject a previously accepted leased job
+-- even while the Edge flag remains enabled.
+update miauboxd_private.friend_activity_push_floor
+  set mode='disabled',pilot_a=null,pilot_b=null where singleton;
+set local role service_role;
+do $$ begin
+  if exists(select 1 from public.miauboxd_android_push_jobs j
+      cross join lateral public.miauboxd_android_friend_activity_target(j.job_id,j.claim_id)
+      where j.kind=9) or public.miauboxd_android_friend_activity_collect()<>0 then
+    raise exception 'Disabled gate allowed a queued delivery';
+  end if;
+end $$;
+reset role;
+update miauboxd_private.friend_activity_push_floor
+  set mode='pilot',pilot_a='00000000-0000-0000-0000-000000000001',
+      pilot_b='00000000-0000-0000-0000-000000000002'
+ where singleton;
+set local role service_role;
+do $$ begin
+  if not exists(select 1 from public.miauboxd_android_push_jobs j
+      cross join lateral public.miauboxd_android_friend_activity_target(j.job_id,j.claim_id)
+      where j.kind=9) then
+    raise exception 'Opt-out fixture has no live leased target before opting out';
   end if;
 end $$;
 reset role;

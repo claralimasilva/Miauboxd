@@ -11,6 +11,9 @@ grant select(id,author_id,work_key,kind,catalog_id,episode,created_at,moderated,
 grant select(id,user_id,work_key,kind,catalog_id,published_at,moderated,review)
   on public.miauboxd_social_reviews to service_role;
 
+-- Standalone: friendship invitations need not be installed to activate kind 9.
+grant select(member_low,member_high,accepted_at) on public.miauboxd_friendships to service_role;
+grant select(blocker_id,blocked_id) on public.miauboxd_social_blocks to service_role;
 grant select(recipient,actor,kind,review_id,post_id,post_reply)
   on public.miauboxd_social_notifications to service_role;
 
@@ -18,11 +21,18 @@ grant select(recipient,actor,kind,review_id,post_id,post_reply)
 -- ineligible until the new friendship and legacy follow RLS are aligned.
 create table miauboxd_private.friend_activity_push_floor (
   singleton boolean primary key check (singleton),
-  active_after timestamptz not null
+  active_after timestamptz not null,
+  -- Default closed. The operator can allow exactly two synthetic identities,
+  -- or separately open production after real-device validation.
+  mode text not null default 'disabled' check (mode in ('disabled','pilot','enabled')),
+  pilot_a uuid,
+  pilot_b uuid,
+  check ((mode <> 'pilot' and pilot_a is null and pilot_b is null)
+      or (mode = 'pilot' and pilot_a is not null and pilot_b is not null and pilot_a <> pilot_b))
 );
 insert into miauboxd_private.friend_activity_push_floor(singleton,active_after)
 values(true,clock_timestamp());
-revoke all on miauboxd_private.friend_activity_push_floor from public,anon,authenticated;
+revoke all on miauboxd_private.friend_activity_push_floor from public,anon,authenticated,service_role;
 grant select on miauboxd_private.friend_activity_push_floor to service_role;
 
 create function public.miauboxd_friend_activity_eligible(
@@ -54,6 +64,10 @@ language sql stable security invoker set search_path='' as $$
   join public.miauboxd_social_works w on w.user_id=e.actor and w.work_key=e.work_key
   cross join miauboxd_private.friend_activity_push_floor floor
   where e.actor<>destination and floor.singleton and e.at>floor.active_after
+    -- The same gate is checked again when a leased job resolves its target.
+    and (floor.mode='enabled' or (floor.mode='pilot' and
+         ((e.actor=floor.pilot_a and destination=floor.pilot_b) or
+          (e.actor=floor.pilot_b and destination=floor.pilot_a))))
     and e.at>now()-interval '15 minutes' and e.at<=statement_timestamp()
     and w.kind between 0 and 4
     and (e.kind is null or (e.kind=w.kind and e.catalog=w.catalog_id))
